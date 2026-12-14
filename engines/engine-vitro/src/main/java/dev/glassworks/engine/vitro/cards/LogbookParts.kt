@@ -112,8 +112,14 @@ internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users:
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
     }
-    val radius = USER_BADGE_RADIUS * ctx.dp
     val picture = c.userId?.let { HaLogbook.userPicture(it, users) { id -> ctx.store[id] } }
+    return logbookUserBadge(ctx, c.name, picture, 9f)
+}
+
+/** ha-user-badge: the cause chip and Activity's filter use different inherited font sizes. */
+internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: String?, fontSize: Float): View {
+    val theme = ctx.theme
+    val radius = USER_BADGE_RADIUS * ctx.dp
     if (picture != null) {
         val image = ImageView(ctx.context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -124,14 +130,14 @@ internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users:
         ctx.loadImage(picture, image) { bmp -> if (bmp != null) image.setImageBitmap(bmp) }
         return image
     }
-    val initials = HaLogbook.initials(c.name)
+    val initials = HaLogbook.initials(name)
     return TextView(ctx.context).apply {
         text = initials
         gravity = Gravity.CENTER
         includeFontPadding = false
         maxLines = 1
         // .initials (9 px at the cause's size; `.long`, three letters, `--ha-font-size-s`).
-        val size = if (initials.length > 2) 12f else 9f
+        val size = if (initials.length > 2) 12f else fontSize
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * theme.fontScale)
         cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
         setTextColor(ThemeResolver.parseColor(theme.vars["text-light-primary-color"]) ?: TEXT_LIGHT_PRIMARY)

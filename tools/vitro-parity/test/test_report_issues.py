@@ -48,8 +48,8 @@ def host(case, pixel=0.01, region=0.05, bounds=0.0, font=0.0, missing=(), status
             "reasons": [], "image": f"img/committed/{frame}/{case}.png"}
 
 
-def device_card(case, ink=0.0, ssim=0.95, weight=0.0, width=0.0, problems=(), status="regression", at="w320"):
-    return {"case": case, "width": at, "status": status, "device": {"pixel": 0.0, "ink": ink, "region": 0.0, "ssim": ssim, "weight": weight, "weightText": "On",
+def device_card(case, ink=0.0, ssim=0.95, region=0.0, weight=0.0, width=0.0, problems=(), status="regression", at="w320"):
+    return {"case": case, "width": at, "status": status, "device": {"pixel": 0.0, "ink": ink, "region": region, "ssim": ssim, "weight": weight, "weightText": "On",
                                      "width": width, "widthText": "Kitchen", "textProblems": list(problems), "size": 0}}
 
 
@@ -98,7 +98,7 @@ class Fixture:
         for c in cards:
             os.makedirs(os.path.join(rd, "img", c["width"]), exist_ok=True)
             write(os.path.join(rd, "img", c["width"], c["case"] + ".png"), b"png")
-            results.append({"width": c["width"], "case": c["case"], "status": c.pop("status", "regression"), "reasons": [],
+            results.append({"width": c["width"], "case": c["case"], "status": c.pop("status", "regression"), "reasons": c.pop("reasons", []),
                             "image": f"img/{c['width']}/{c['case']}.png"})
         write(os.path.join(rd, "report.json"), json.dumps({"source": "device", "results": results, "cards": cards, "skipped": {}}))
         return os.path.join(self.d, name)
@@ -519,9 +519,9 @@ class DedupeTest(unittest.TestCase):
         fx.run(rd, "--apply", "--write-device-known")
         [c] = fx.calls("create")  # the glance's card type; the tile's links to #1001 through tile-a's entry
         known = json.loads(read(fx.device_known))
-        self.assertEqual(known["w320/m-tile-dev"], {"ink": "#1001", "text-missing": "#1001"})
+        self.assertEqual(known["w320/m-tile-dev"], {"ink": "#1001", "text-missing": "#1001", "level": "scoped"})
         self.assertEqual(known["w224/tile-a"], {"ink": "#1001"})
-        self.assertEqual(known["w320/glance-a"], {"shape": "#9001"})
+        self.assertEqual(known["w320/glance-a"], {"shape": "#9001", "level": "scoped"})
         self.assertEqual(len(read(fx.device_known).splitlines()), 6)  # one line a card
 
     def test_at_most_max_new_issues_a_run(self):
@@ -1572,6 +1572,165 @@ class BorderlineGateTest(unittest.TestCase):
                 }))
                 fx.run(os.path.join(d, "shards"), "--apply", "--run-id", "200")
                 self.assertEqual([c["args"][2] for c in fx.calls("close")], ["2210"])
+
+
+class ScopedEntryTest(unittest.TestCase):
+    """Scoped device-known entries (#2340): excuse only listed checks and write new entries as scoped."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_scoped_entry_tracks_listed_checks_even_when_clear_and_escalates_unlisted_check(self):
+        fx = Fixture(
+            self.tmp.name,
+            issues=[{"number": 2338, "title": "Vitro parity (device): Tile card differs from HA's", "body": "hand-filed", "comments": []}],
+            device_known={"w320/tile-a": {"region": "#2338", "shape": "#2338", "level": "scoped"}},
+        )
+        # Clear failures on the listed checks only: tracked, no new issue, no comment.
+        rd_ok = fx.device_report([device_card("tile-a", region=0.40, ssim=0.10, status="open")])
+        _, md = fx.run(rd_ok, "--apply")
+        self.assertEqual(fx.calls("create"), [])
+        self.assertEqual(fx.calls("comment"), [])
+        self.assertIn("#2338 (open.json)", md)
+
+        # Recolored body tripping unlisted `ink` alongside listed `region`+`shape`: comments on #2338.
+        rd_bad = fx.device_report([device_card("tile-a", ink=0.25, region=0.40, ssim=0.10, status="regression")])
+        fx.run(rd_bad, "--apply")
+        self.assertEqual(fx.calls("create"), [])
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "2338")
+        self.assertIn("worse than recorded", c["body"])
+
+        # Even after a prior state comment recording region+shape, a newly failing unlisted check still comments.
+        key = "device · native · tile"
+        state = json.dumps({"key": key, "cases": {"w320/tile-a": {"region": 0.4, "shape": 0.9}}}, separators=(",", ":"))
+        with tempfile.TemporaryDirectory() as d:
+            fx2 = Fixture(
+                d,
+                issues=[{
+                    "number": 2338,
+                    "title": "Vitro parity (device): Tile card differs from HA's",
+                    "body": f"hand-filed\n<!-- vitro-parity-state: {state} -->",
+                    "comments": [],
+                }],
+                device_known={"w320/tile-a": {"region": "#2338", "shape": "#2338", "level": "scoped"}},
+            )
+            rd2 = fx2.device_report([device_card("tile-a", ink=0.25, region=0.40, ssim=0.10, status="regression")])
+            fx2.run(rd2, "--apply")
+            [c2] = fx2.calls("comment")
+            self.assertEqual(c2["args"][2], "2338")
+
+    def test_write_device_known_marks_new_entries_scoped_and_keeps_legacy_and_borderline_levels(self):
+        fx = Fixture(
+            self.tmp.name,
+            device_known={
+                "w320/m-tile-dev": {"ink": "", "text-missing": ""},
+                "w224/tile-a": {"ink": "#1001"},
+                "w320/glance-a": {"shape": "", "level": "borderline"},
+            },
+        )
+        rd = fx.device_report([
+            device_card("m-tile-dev", ink=0.2, problems=["not in Vitro: “On”"]),
+            device_card("tile-a", ink=0.2, at="w224"),
+            device_card("glance-a", ssim=0.45, status="regression"),
+        ])
+        fx.run(rd, "--apply", "--write-device-known")
+        known = json.loads(read(fx.device_known))
+        self.assertEqual(known["w320/m-tile-dev"], {"ink": "#1001", "text-missing": "#1001", "level": "scoped"})
+        self.assertEqual(known["w224/tile-a"], {"ink": "#1001"})
+        self.assertEqual(known["w320/glance-a"]["level"], "borderline")
+
+    def test_scoped_entry_comments_once_when_unlisted_cards_check_fails_after_prior_state(self):
+        # Scoped entry with region+shape already recorded in state: a new `cards` failure must comment once and
+        # record `cards` in the state block so an unchanged rerun does not repeat the comment.
+        key = "device · native · tile"
+        state = json.dumps({"key": key, "cases": {"w320/tile-a": {"region": 0.4, "shape": 0.9}}}, separators=(",", ":"))
+        fx = Fixture(
+            self.tmp.name,
+            issues=[{
+                "number": 2338,
+                "title": "Vitro parity (device): Tile card differs from HA's",
+                "body": f"hand-filed\n<!-- vitro-parity-state: {state} -->",
+                "comments": [],
+            }],
+            device_known={"w320/tile-a": {"region": "#2338", "shape": "#2338", "level": "scoped"}},
+        )
+        card = device_card("tile-a", region=0.40, ssim=0.10, status="regression")
+        card["reasons"] = ["the web shows 1 card slot(s), Vitro 2"]
+        rd = fx.device_report([card])
+        fx.run(rd, "--apply")
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "2338")
+        self.assertIn('"cards":1', c["body"])
+
+        # Re-running with that comment recorded on #2338 must NOT post a duplicate comment for the same `cards` delta.
+        with tempfile.TemporaryDirectory() as d:
+            fx2 = Fixture(
+                d,
+                issues=[{
+                    "number": 2338,
+                    "title": "Vitro parity (device): Tile card differs from HA's",
+                    "body": f"hand-filed\n<!-- vitro-parity-state: {state} -->",
+                    "comments": [{"body": c["body"], "author": {"login": "github-actions"}}],
+                }],
+                device_known={"w320/tile-a": {"region": "#2338", "shape": "#2338", "level": "scoped"}},
+            )
+            card2 = device_card("tile-a", region=0.40, ssim=0.10, status="regression")
+            card2["reasons"] = ["the web shows 1 card slot(s), Vitro 2"]
+            rd2 = fx2.device_report([card2])
+            fx2.run(rd2, "--apply")
+            self.assertEqual(fx2.calls("comment"), [])
+
+    def test_backfilled_entry_not_in_current_capture_gets_scoped_and_escalates_later_ink(self):
+        # An unlinked entry linked via backfill_device_known (even when not drawn in the current capture) gets
+        # `"level": "scoped"` so it never becomes a blanket clear excuse (#2340); a later unlisted `ink` failure
+        # escalates and comments once.
+        fx = Fixture(
+            self.tmp.name,
+            issues=[reporter_issue(1303, "device · native · glance", ["w320/glance-a"])],
+            device_known={
+                "w320/tile-a": {"ink": ""},
+                "w320/glance-a": {"shape": "pending"},
+            },
+        )
+        # Only tile-a is in the current capture; glance-a is linked only by backfill.
+        rd = fx.device_report([device_card("tile-a", ink=0.25)])
+        fx.run(rd, "--apply", "--write-device-known")
+        known = json.loads(read(fx.device_known))
+        self.assertEqual(known["w320/tile-a"]["level"], "scoped")
+        self.assertEqual(known["w320/glance-a"], {"shape": "#1303", "level": "scoped"})
+
+        # Because glance-a is scoped to `shape`, a later failure on an unlisted check (`ink`) comments once and
+        # does not repeat on a second run with the updated state.
+        with tempfile.TemporaryDirectory() as d:
+            fx2 = Fixture(
+                d,
+                issues=[{"number": 1303, "title": "Vitro parity (device): Glance card differs from HA's", "body": "hand-filed", "comments": []}],
+                device_known={"w320/glance-a": known["w320/glance-a"]},
+            )
+            rd2 = fx2.device_report([device_card("glance-a", ink=0.25, status="regression")])
+            fx2.run(rd2, "--apply")
+            [c] = fx2.calls("comment")
+            self.assertEqual(c["args"][2], "1303")
+            self.assertIn("ink", c["body"])
+            # Second identical run with that comment recorded on #1303: does not comment a second time.
+            with tempfile.TemporaryDirectory() as d2:
+                fx3 = Fixture(
+                    d2,
+                    issues=[{
+                        "number": 1303,
+                        "title": "Vitro parity (device): Glance card differs from HA's",
+                        "body": "hand-filed",
+                        "comments": [{"body": c["body"], "author": {"login": "github-actions"}}],
+                    }],
+                    device_known={"w320/glance-a": known["w320/glance-a"]},
+                )
+                rd3 = fx3.device_report([device_card("glance-a", ink=0.25, status="regression")])
+                fx3.run(rd3, "--apply")
+                self.assertEqual(fx3.calls("comment"), [])
 
 
 if __name__ == "__main__":

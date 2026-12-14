@@ -20,7 +20,7 @@ import type { StandardFrame } from '../standard/frame';
 import type { StandardSession } from '../standard/session';
 import type { Session } from './session';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
-import { eta, firingSteps, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
+import { eta, firingSteps, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
 import { Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, type ProgressRow } from '../components/Kit';
@@ -63,7 +63,9 @@ export function Connect({ s, session, frame }: P) {
       )}
       {undo && !s.undo.appsBack && s.undo.tried && (
         <Note tone="info" title={s.undo.skipped ? `Skipped removing ${frame.app}` : `Couldn’t remove ${frame.app} first`}>
-          {wipes ? `The factory reset will remove ${frame.app} after your backup is restored.` : 'Kiln will still restore the original software.'}
+          {wipes
+            ? `The factory reset will remove ${frame.app} after your backup is restored.`
+            : `Kiln will restore the original boot software without touching app data. If ${frame.app} was already installed, it will remain on ${the}.`}
         </Note>
       )}
       {/* how long the whole install takes, from the frame's words, in the same line as a choice card's */}
@@ -440,17 +442,23 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
 export function Undo({ s, session, frame }: P) {
   const u = s.undo;
   const file = useRef<HTMLInputElement>(null);
+  const depths = undoDepths(frame);
   const depth = undoDepth(u, frame);
+  const the = frame.the ?? `the ${frame.short}`;
   const refused = u.note?.kind === 'err' && !u.note.usable;
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">Restore original software</h2>
-      <p className="lede">Choose how to restore the panel and which backup to use. Nothing changes on the panel yet.</p>
-      <RadioGroup.Root className="list" value={depth} onValueChange={(v) => session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth } })} aria-label="Restore option">
-        {undoDepths(frame).map((d) => (
-          <RadioGroup.Item key={d} value={d} className="opt"><span className="rd" /><span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span></RadioGroup.Item>
-        ))}
-      </RadioGroup.Root>
+      <p className="lede">{depths.length > 1
+        ? `Choose how to restore ${the} and which backup to use. Nothing changes on ${the} yet.`
+        : `${frame.undo[depth].detail} Nothing changes on ${the} yet.`}</p>
+      {depths.length > 1 && (
+        <RadioGroup.Root className="list" value={depth} onValueChange={(v) => session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth } })} aria-label="Restore option">
+          {depths.map((d) => (
+            <RadioGroup.Item key={d} value={d} className="opt"><span className="rd" /><span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span></RadioGroup.Item>
+          ))}
+        </RadioGroup.Root>
+      )}
       {u.source === 'browser' && u.inBrowser ? (
         <div className="well">
           <span className="grow"><span>{u.locked ? 'Backup for this restore' : 'Backup saved in this browser'}</span><span className="small">{u.inBrowser}</span></span>
@@ -499,6 +507,8 @@ export function UndoRemove({ s, session, frame }: P) {
   const words = frame.undo.giveBack;
   const the = frame.the ?? `the ${frame.short}`;
   const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
+  const canSkip = undoCanSkipRemove(u, frame);
+  const canFactory = undoCanFactoryReset(frame);
   const giving = u.note?.kind === 'busy';
   const canGoOn = undoGivenBack(u, frame);
   const stopped = !giving && !canGoOn && u.note?.kind === 'err';
@@ -527,8 +537,10 @@ export function UndoRemove({ s, session, frame }: P) {
           It shows a list of devices. Pick <code>{frame.asks.connect.pick}</code>, which is {the}, then click Connect.
         </BrowserAsk>
       )}
-      {!canGoOn && depth === 'factory' && (
-        <p className="small">{`If ${the} won’t start or isn’t listed, you can skip this step.${wipes ? ` The factory reset will remove ${frame.app} anyway.` : ''}`}</p>
+      {!canGoOn && canSkip && (
+        <p className="small">{wipes
+          ? `If ${the} won’t start or isn’t listed, you can skip this step. The factory reset will remove ${frame.app} anyway.`
+          : `If ${the} won’t start Android, you can restore the boot image alone without removing ${frame.app}. App data is left as it is, so ${frame.app} stays installed if it was already set up.`}</p>
       )}
       <Foot busy={!!s.busy}>
         {canGoOn ? (
@@ -536,15 +548,15 @@ export function UndoRemove({ s, session, frame }: P) {
             <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>Try again</button>
             <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>Continue to recovery mode</button>
           </>
-        ) : stopped && u.tried && undoDepths(frame).includes('factory') ? (
+        ) : stopped && u.tried && canFactory ? (
           <>
             <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-factory', () => session.undoSwitchToFactory())}>Switch to factory reset</button>
             <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>Try again</button>
           </>
         ) : (
           <>
-            {depth === 'factory'
-              ? <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-skip', () => session.undoSkipRemove())}>Panel won’t start? Skip</button>
+            {canSkip
+              ? <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-skip', () => session.undoSkipRemove())}>{wipes ? 'Panel won’t start? Skip' : stopped && u.tried ? 'Restore boot only' : 'Panel won’t start? Restore boot only'}</button>
               : <span />}
             <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>
               {stopped ? 'Try again' : `Remove ${frame.app}`}

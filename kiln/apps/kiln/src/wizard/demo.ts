@@ -12,7 +12,7 @@ import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
 import { explain, type Written } from './explain';
-import { firstStart, undoDepth, type Changed } from './state';
+import { firstStart, undoCanFactoryReset, undoDepth, type Changed } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import { Session, type SessionDeps } from './session';
 
@@ -254,7 +254,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
         : undefined),
       files: async (meta) => {
         if (which === 'undo-unreadable') throw new DOMException('The operation failed for reasons unrelated to the database itself.', 'UnknownError');
-        return saved.find(s => s.meta.id === meta.id)?.files ?? parts.map((part) => ({ part, data: new Uint8Array(4096), sha256: '', crc: 0 }));
+        return saved.find(s => s.meta.id === meta.id)?.files ?? parts.map((part) => ({ part, data: part === 'boot' || part === 'boot_b' ? demoBootImage(64 << 10) : new Uint8Array(4096), sha256: '', crc: 0 }));
       },
     },
     loadKey: async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as never,
@@ -392,11 +392,13 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
       dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
       return;
-    case 'undo-still-on': // step 2: the maker's apps are back on, but Android would not remove or disable Glassworks
+    case 'undo-still-on': { // step 2: the maker's apps are back on, but Android would not remove or disable Glassworks
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: 'Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again, or switch to a factory reset.' } } });
+      const or = undoCanFactoryReset(frame) ? ', or switch to a factory reset' : '';
+      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again${or}.` } } });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
+    }
     case 'undo-reset-no-usb': // step 2 in factory mode when no panel was picked: try again or continue to recovery mode
       await session.openUndo();
       dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: { kind: 'ok', title: 'Couldn\'t reach the panel over USB', sub: `No panel was selected. The factory reset will remove ${frame.app} instead.` } } });
