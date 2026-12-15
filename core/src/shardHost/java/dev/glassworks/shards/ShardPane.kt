@@ -48,7 +48,18 @@ class ShardServices(
     val volume: PanelVolume = FixedVolume,
     /** A shard's directory of its own kind on the other panels, by shard id ([HaPeers]). */
     val peers: (String) -> dev.glassworks.shard.PeerDirectory = { NoPeers("$it-peer/") },
+    /** The panel's own UI ([ShardPanel]); none for a panel without a screen of its own (tests, previews). */
+    val panel: ShardPanel? = null,
 )
+
+/** Controls for a panel without a screen of its own (tests, previews): it hears nothing and says no to each. */
+object NoPanel : dev.glassworks.shard.PanelControls {
+    override fun listen(kinds: Set<dev.glassworks.shard.PanelEventKind>) {}
+    override fun wakeScreen() = false
+    override fun letScreenSleep() {}
+    override fun showView(path: String) = false
+    override fun startVoiceTurn() = false
+}
 
 /** A directory with no Home Assistant behind it (tests, previews): it lists nothing. */
 class NoPeers(override val prefix: String) : dev.glassworks.shard.PeerDirectory {
@@ -139,6 +150,8 @@ class ShardPane(
             services.microphone.addListener(microphoneListener)
             services.started(loaded.id)
             EspHomeLog.i("Shard ${loaded.id} started")
+            // It runs now: the current values of what it listened for during its start reach it.
+            main.post { session.panelRunning() }
             // What the panel already told the panes: someone else holding the speaker or the microphone, and the volume.
             if (synchronized(othersHolding) { othersHolding.isNotEmpty() }) deliver(ShardEvent.ClaimHeld(Claim.Kind.SPEAKER, true))
             microphoneChanged(services.microphone.holding)
@@ -148,6 +161,7 @@ class ShardPane(
 
     /** After a start that failed: what the shard took is let go, its entities with the rest. */
     private fun failedStart() {
+        session.closePanel()
         session.microphone.stop()
         session.overlays.stop()
         speaker.release()
@@ -167,6 +181,7 @@ class ShardPane(
                 shard.stop()
             }
         } finally {
+            session.closePanel()
             session.microphone.stop()
             session.overlays.stop()
             speaker.release()
@@ -317,6 +332,14 @@ class ShardPane(
         override val microphone = services.microphone.Handle("microphone" in loaded.uses)
         override val settings: SettingsHost get() = settingsHost
         override val status: ShardStatus get() = this@ShardPane.status
+        private val panelControls = services.panel?.Controls(loaded.id) { deliver(it) }
+        override val panel: dev.glassworks.shard.PanelControls = panelControls ?: NoPanel
+
+        /** The shard stopped: no more of the panel's events, and its wake ends. */
+        fun closePanel() { panelControls?.close() }
+
+        /** The shard runs: [ShardPanel.Controls.running]. Main thread. */
+        fun panelRunning() { if (running) panelControls?.running() }
 
         override fun entitiesChanged() {
             recheck()

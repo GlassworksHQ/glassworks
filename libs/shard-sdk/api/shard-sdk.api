@@ -33,6 +33,17 @@ public abstract interface class dev/glassworks/shard/HomeAssistantMedia {
 	public abstract fun list (Ljava/lang/String;)Ljava/util/List;
 }
 
+public final class dev/glassworks/shard/KeyPress : java/lang/Enum {
+	public static final field DOUBLE Ldev/glassworks/shard/KeyPress;
+	public static final field LONG Ldev/glassworks/shard/KeyPress;
+	public static final field RELEASE Ldev/glassworks/shard/KeyPress;
+	public static final field SINGLE Ldev/glassworks/shard/KeyPress;
+	public static final field TRIPLE Ldev/glassworks/shard/KeyPress;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/KeyPress;
+	public static fun values ()[Ldev/glassworks/shard/KeyPress;
+}
+
 public abstract interface class dev/glassworks/shard/Overlay {
 	public abstract fun dismiss ()V
 	public abstract fun isShowing ()Z
@@ -55,6 +66,26 @@ public final class dev/glassworks/shard/OverlayOptions {
 	public final fun getWakeScreen ()Z
 }
 
+public abstract interface class dev/glassworks/shard/PanelControls {
+	public abstract fun letScreenSleep ()V
+	public abstract fun listen (Ljava/util/Set;)V
+	public abstract fun showView (Ljava/lang/String;)Z
+	public abstract fun startVoiceTurn ()Z
+	public abstract fun wakeScreen ()Z
+}
+
+public final class dev/glassworks/shard/PanelEventKind : java/lang/Enum {
+	public static final field KEYS Ldev/glassworks/shard/PanelEventKind;
+	public static final field NOW_PLAYING Ldev/glassworks/shard/PanelEventKind;
+	public static final field PRESENCE Ldev/glassworks/shard/PanelEventKind;
+	public static final field SCREEN Ldev/glassworks/shard/PanelEventKind;
+	public static final field VIEW Ldev/glassworks/shard/PanelEventKind;
+	public static final field VOICE Ldev/glassworks/shard/PanelEventKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/PanelEventKind;
+	public static fun values ()[Ldev/glassworks/shard/PanelEventKind;
+}
+
 public abstract interface class dev/glassworks/shard/PanelVolume {
 	public abstract fun getLevel ()F
 	public abstract fun set (F)V
@@ -71,6 +102,15 @@ public final class dev/glassworks/shard/Peer {
 public abstract interface class dev/glassworks/shard/PeerDirectory {
 	public abstract fun getPrefix ()Ljava/lang/String;
 	public abstract fun list ()Ljava/util/List;
+}
+
+public final class dev/glassworks/shard/PlaybackState : java/lang/Enum {
+	public static final field IDLE Ldev/glassworks/shard/PlaybackState;
+	public static final field PAUSED Ldev/glassworks/shard/PlaybackState;
+	public static final field PLAYING Ldev/glassworks/shard/PlaybackState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/PlaybackState;
+	public static fun values ()[Ldev/glassworks/shard/PlaybackState;
 }
 
 public abstract interface class dev/glassworks/shard/Screensaver {
@@ -192,6 +232,7 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun getId ()Ljava/lang/String;
 	public abstract fun getMicrophone ()Ldev/glassworks/shard/Claim;
 	public abstract fun getOverlays ()Ldev/glassworks/shard/OverlayHost;
+	public abstract fun getPanel ()Ldev/glassworks/shard/PanelControls;
 	public fun getPeers ()Ldev/glassworks/shard/PeerDirectory;
 	public abstract fun getPrefs ()Landroid/content/SharedPreferences;
 	public abstract fun getScreensaver ()Ldev/glassworks/shard/ScreensaverHost;
@@ -229,15 +270,55 @@ public final class dev/glassworks/shard/ShardEvent$HomeAssistantConnected : dev/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/glassworks/shard/ShardEvent$KeyPressed : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Ljava/lang/String;Ldev/glassworks/shard/KeyPress;)V
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getPress ()Ldev/glassworks/shard/KeyPress;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/glassworks/shard/ShardEvent$LanguageChanged : dev/glassworks/shard/ShardEvent {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getLanguage ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/glassworks/shard/ShardEvent$NowPlaying : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Ldev/glassworks/shard/PlaybackState;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getAlbum ()Ljava/lang/String;
+	public final fun getArtist ()Ljava/lang/String;
+	public final fun getState ()Ldev/glassworks/shard/PlaybackState;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/ShardEvent$PresenceChanged : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Z)V
+	public final fun getNear ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/ShardEvent$ScreenChanged : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Z)V
+	public final fun isOn ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/glassworks/shard/ShardEvent$SettingChanged : dev/glassworks/shard/ShardEvent {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getKey ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/ShardEvent$ViewChanged : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/ShardEvent$VoiceChanged : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Ldev/glassworks/shard/VoiceState;)V
+	public final fun getState ()Ldev/glassworks/shard/VoiceState;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -288,6 +369,16 @@ public abstract interface class dev/glassworks/shard/ShardTheme {
 	public abstract fun getTextPrimary ()I
 	public abstract fun getTextSecondary ()I
 	public abstract fun title (Landroid/content/Context;Ljava/lang/String;)Landroid/widget/TextView;
+}
+
+public final class dev/glassworks/shard/VoiceState : java/lang/Enum {
+	public static final field IDLE Ldev/glassworks/shard/VoiceState;
+	public static final field LISTENING Ldev/glassworks/shard/VoiceState;
+	public static final field SPEAKING Ldev/glassworks/shard/VoiceState;
+	public static final field THINKING Ldev/glassworks/shard/VoiceState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/VoiceState;
+	public static fun values ()[Ldev/glassworks/shard/VoiceState;
 }
 
 public abstract interface class dev/glassworks/shard/Words {

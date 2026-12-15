@@ -4,5 +4,6 @@
   "hello.greeting.detail": "Was das Panel zeigt, wenn Home Assistant „Winken“ drückt.",
   "hello.greeting.default": "Hallo von Glassworks!",
   "hello.done": "Verstanden",
-  "hello.waves": "{count, plural, =0 {Noch nicht gewinkt} one {Einmal gewinkt} other {# Mal gewinkt}}"
+  "hello.waves": "{count, plural, =0 {Noch nicht gewinkt} one {Einmal gewinkt} other {# Mal gewinkt}}",
+  "hello.view": "Das Dashboard zeigt {path}"
 }

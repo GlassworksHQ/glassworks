@@ -87,4 +87,81 @@ public abstract class ShardEvent internal constructor() {
         /** A short description, for logs. */
         override fun toString(): String = "HomeAssistantConnected($authenticated)"
     }
+
+    /** The screen turned on or off ([PanelEventKind.SCREEN]). A screen whose light went out to sleep counts as off. */
+    public class ScreenChanged(
+        /** Whether the screen is on now. */
+        public val isOn: Boolean,
+    ) : ShardEvent() {
+        /** A short description, for logs. */
+        override fun toString(): String = "ScreenChanged($isOn)"
+    }
+
+    /**
+     * Someone came near the panel, or nobody is near any more ([PanelEventKind.PRESENCE]), as its presence sensor
+     * says. Only on a panel that has one.
+     */
+    public class PresenceChanged(
+        /** Whether someone is near now. */
+        public val near: Boolean,
+    ) : ShardEvent() {
+        /** A short description, for logs. */
+        override fun toString(): String = "PresenceChanged($near)"
+    }
+
+    /** The panel's voice assistant changed what it's doing ([PanelEventKind.VOICE]). */
+    public class VoiceChanged(
+        /** What it does now. */
+        public val state: VoiceState,
+    ) : ShardEvent() {
+        /** A short description, for logs. */
+        override fun toString(): String = "VoiceChanged($state)"
+    }
+
+    /**
+     * Someone pressed one of the panel's keys ([PanelEventKind.KEYS]). The panel still does what the key does; this
+     * only tells you. Keys are named as their Home Assistant events are: `button_1` to `button_4` and `screen` on the
+     * Shelly Wall Display XL, `base_button_1` and on for an Aqara S1 Plus wall base's keys. Other panels have none.
+     */
+    public class KeyPressed(
+        /** Which key. */
+        public val key: String,
+        /** How it was pressed. */
+        public val press: KeyPress,
+    ) : ShardEvent() {
+        /** A short description, for logs. */
+        override fun toString(): String = "KeyPressed($key, $press)"
+    }
+
+    /**
+     * The dashboard shows another view ([PanelEventKind.VIEW]): someone tapped to it, or something showed it
+     * ([PanelControls.showView]). [path] is the dashboard and the view, such as `/lovelace/kitchen`: no address, no
+     * query. Only dashboards' views; the panel says nothing while other pages show.
+     */
+    public class ViewChanged(
+        /** The view's path. */
+        public val path: String,
+    ) : ShardEvent() {
+        /** A short description, for logs. */
+        override fun toString(): String = "ViewChanged($path)"
+    }
+
+    /**
+     * What the panel's own player plays changed ([PanelEventKind.NOW_PLAYING]): music the panel plays itself (Music
+     * Assistant, AirPlay) or Home Assistant's media player on the panel. The text is null where the player doesn't
+     * know it.
+     */
+    public class NowPlaying(
+        /** Playing, paused or nothing. */
+        public val state: PlaybackState,
+        /** The track's title. */
+        public val title: String?,
+        /** Its artist. */
+        public val artist: String?,
+        /** Its album. */
+        public val album: String?,
+    ) : ShardEvent() {
+        /** A short description, for logs. */
+        override fun toString(): String = "NowPlaying($state, $title, $artist, $album)"
+    }
 }

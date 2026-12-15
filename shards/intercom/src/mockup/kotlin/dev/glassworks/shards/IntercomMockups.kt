@@ -107,6 +107,7 @@ class IntercomMockups {
         override val microphone: Claim get() = error("unused")
         override val overlays: OverlayHost get() = host
         override val volume: PanelVolume get() = Level
+        override val panel: dev.glassworks.shard.PanelControls get() = NoPanel
         override val peers: dev.glassworks.shard.PeerDirectory = NoPeers("intercom-peer/")
         override val settings: SettingsHost get() = error("unused")
         override val status: dev.glassworks.shard.ShardStatus = object : dev.glassworks.shard.ShardStatus {

@@ -66,6 +66,9 @@ public class FakeShardContext(
     /** The panel's master volume. */
     override val volume: FakePanelVolume = FakePanelVolume()
 
+    /** The panel's own UI: what the shard listens for and the controls it used. */
+    override val panel: FakePanelControls = FakePanelControls()
+
     /** The screensaver the shard registered, which a test can show and hide. */
     override val screensaver: FakeScreensaverHost = FakeScreensaverHost()
 

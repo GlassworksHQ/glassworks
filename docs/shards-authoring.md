@@ -233,10 +233,38 @@ app stops.
   when the owner may need to fix something ("Couldn't reach Immich"). Use your own words (`context.words`). One line,
   at most 80 characters; the panel shows at most one change a second, and clears the line when your shard stops.
   `clear()` takes it away.
-- **Events** (`ShardEvent`) tell you when the language changes, a setting changes, or something else holds the speaker
-  or the microphone (`ClaimHeld`).
-  Ignore the ones you don't know. `ShardEvent` and `Setting` are open: later SDKs add subclasses, so keep an `else`
-  branch in every `when` over them.
+- **The panel's own UI.** `context.panel.listen(setOf(PanelEventKind.VIEW))` asks for the panel's own events of those
+  kinds: `SCREEN` (`ScreenChanged`), `PRESENCE` (`PresenceChanged`, on a panel with a presence sensor), `VOICE`
+  (`VoiceChanged`: idle, listening, thinking, speaking), `KEYS` (`KeyPressed`, on a panel with keys; the panel still
+  does what the key does), `VIEW` (`ViewChanged`, the dashboard's path, such as `/lovelace/kitchen`) and `NOW_PLAYING`
+  (`NowPlaying`, the panel's own player). Each kind you ask for comes with its current value right away. The panel does
+  no work for a kind no shard listens to, so ask only for what you use.
+  The controls move only the panel's own screen, never Home Assistant's state. `wakeScreen()` wakes it as a touch would,
+  and keeps it on until `letScreenSleep()`, your stop, or ten minutes; it's refused while Home Assistant keeps the
+  screen off. `showView(path)` shows one of the dashboards' views, in place: only dashboard paths, never Home
+  Assistant's own pages, a query or a fragment. `startVoiceTurn()` is a tap on the microphone, on a screen that's on.
+  Each returns `false` when the panel says no: setup, the settings menu, a pane's card or another shard's urgent card
+  is in front, or you asked too often (six wakes, six views and two voice turns a minute). The panel's log names your
+  shard for each.
+- **Events** (`ShardEvent`) tell you when the language changes, a setting changes, something else holds the speaker
+  or the microphone (`ClaimHeld`), and what you `listen` for. Ignore the ones you don't know. `ShardEvent` and
+  `Setting` are open: later SDKs add subclasses, so keep an `else` branch in every `when` over them. From the template:
+
+  ```kotlin
+  override fun onEvent(event: ShardEvent) {
+      when (event) {
+          // The settings page speaks the panel's language: draw it again in the new one.
+          is ShardEvent.LanguageChanged -> showSettings()
+          // The dashboard shows another view: the settings page says which.
+          is ShardEvent.ViewChanged -> {
+              view = event.path
+              showSettings()
+          }
+          // Later SDKs add events: ignore the ones you don't know.
+          else -> {}
+      }
+  }
+  ```
 
 ### Show an overlay
 
@@ -294,7 +322,9 @@ dependencies {
 
 `runShard` starts your shard, runs the test, stops it, and fails if the shard kept the speaker, the microphone or an
 overlay. Helpers act as the panel and Home Assistant do: `settingChanged`, `pressSettingsButton`, `languageChanged`,
-`claimHeld`, `volumeChanged`, `homeAssistantConnected` and `press` (a button entity). `peers.values` are what other
+`claimHeld`, `volumeChanged`, `homeAssistantConnected` and `press` (a button entity), and for the panel's own events
+`screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged` and `nowPlaying`, which fail the test
+unless your shard listens for their kind. `panel` records the controls your shard used. `peers.values` are what other
 panels running your shard publish. From the template's
 [`HelloShardTest`](../shards/hello/src/test/kotlin/dev/glassworks/shard/hello/HelloShardTest.kt):
 

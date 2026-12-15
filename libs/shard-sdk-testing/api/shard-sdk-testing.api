@@ -36,6 +36,22 @@ public final class dev/glassworks/shard/testing/FakeOverlayHost : dev/glassworks
 	public fun showText (Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/shard/OverlayOptions;)Ldev/glassworks/shard/Overlay;
 }
 
+public final class dev/glassworks/shard/testing/FakePanelControls : dev/glassworks/shard/PanelControls {
+	public fun <init> ()V
+	public final fun getAllowed ()Z
+	public final fun getKeepsScreenOn ()Z
+	public final fun getListening ()Ljava/util/Set;
+	public final fun getViews ()Ljava/util/List;
+	public final fun getVoiceTurns ()I
+	public final fun getWakes ()I
+	public fun letScreenSleep ()V
+	public fun listen (Ljava/util/Set;)V
+	public final fun setAllowed (Z)V
+	public fun showView (Ljava/lang/String;)Z
+	public fun startVoiceTurn ()Z
+	public fun wakeScreen ()Z
+}
+
 public final class dev/glassworks/shard/testing/FakePanelVolume : dev/glassworks/shard/PanelVolume {
 	public fun <init> ()V
 	public final fun getChanges ()Ljava/util/List;
@@ -112,6 +128,8 @@ public final class dev/glassworks/shard/testing/FakeShardContext : dev/glasswork
 	public fun getMicrophone ()Ldev/glassworks/shard/testing/FakeClaim;
 	public synthetic fun getOverlays ()Ldev/glassworks/shard/OverlayHost;
 	public fun getOverlays ()Ldev/glassworks/shard/testing/FakeOverlayHost;
+	public synthetic fun getPanel ()Ldev/glassworks/shard/PanelControls;
+	public fun getPanel ()Ldev/glassworks/shard/testing/FakePanelControls;
 	public synthetic fun getPeers ()Ldev/glassworks/shard/PeerDirectory;
 	public fun getPeers ()Ldev/glassworks/shard/testing/FakePeerDirectory;
 	public synthetic fun getPrefs ()Landroid/content/SharedPreferences;
@@ -180,6 +198,17 @@ public final class dev/glassworks/shard/testing/FakeWords : dev/glassworks/shard
 	public final fun getMessages ()Ljava/util/Map;
 	public fun invoke (Ljava/lang/String;[Lkotlin/Pair;)Ljava/lang/String;
 	public fun setLanguage (Ljava/lang/String;)V
+}
+
+public final class dev/glassworks/shard/testing/PanelRunKt {
+	public static final fun keyPressed (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;Ldev/glassworks/shard/KeyPress;)V
+	public static synthetic fun keyPressed$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;Ldev/glassworks/shard/KeyPress;ILjava/lang/Object;)V
+	public static final fun nowPlaying (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/PlaybackState;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public static synthetic fun nowPlaying$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/PlaybackState;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
+	public static final fun presenceChanged (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Z)V
+	public static final fun screenChanged (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Z)V
+	public static final fun viewChanged (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;)V
+	public static final fun voiceChanged (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/VoiceState;)V
 }
 
 public final class dev/glassworks/shard/testing/ShardRunKt {

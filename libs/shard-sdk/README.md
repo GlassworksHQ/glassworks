@@ -79,11 +79,13 @@ What a shard gets, from `ShardContext`:
 | `overlays` | Views over the dashboard, below voice, timers and setup |
 | `settings` | A settings section on the panel and the Manage page, each setting optionally a `CONFIG` entity |
 | `status` | One status line under the shard's name on the Shards page (`ShardStatus`: `OK`, `WORKING`, `PROBLEM`), at most 80 characters, cleared when it stops |
+| `panel` | The panel's own UI: `listen` for its screen, presence, voice, keys, dashboard view and player, and wake the screen, show a dashboard view or start a voice turn |
 
 The panel tells a shard what happens through `ShardEvent`s: the speaker or the microphone held by something else
-(`ClaimHeld`), the volume, the language, a setting changed, Home Assistant connected. These are the SDK's own events, kept stable while the panel's
-internals change. Ignore the ones you don't know: `ShardEvent` and `Setting` are open, and later SDKs add subclasses, so
-keep an `else` branch in every `when` over them.
+(`ClaimHeld`), the volume, the language, a setting changed, Home Assistant connected; and, for the kinds a shard
+`panel.listen`s for, the screen, presence, voice, keys, the dashboard's view and what the panel plays. These are the SDK's
+own events, kept stable while the panel's internals change. Ignore the ones you don't know: `ShardEvent` and `Setting`
+are open, and later SDKs add subclasses, so keep an `else` branch in every `when` over them.
 
 ## API versions
 
