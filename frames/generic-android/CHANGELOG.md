@@ -15,6 +15,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Vitro pauses off-screen browser cards as you scroll.** They resume as you approach them, with the latest Home Assistant state.
 
 ### Fixed
+- **Vitro shows the camera menu in More Info.** Choose Download snapshot to see that Glassworks doesn’t support saving snapshots.
 - **Vitro’s camera stream badge is easier to read.** A subtler border frames the badge, and a white outline shows when it has keyboard focus.
 - **Vitro keeps More Info and its controls on screen when you rotate the device or resize the window.**
 - **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
