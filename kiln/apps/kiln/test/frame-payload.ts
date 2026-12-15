@@ -173,7 +173,7 @@ export function payloadParityProblems(i: ParityInput): string[] {
       if (m[1] !== m[2]) out.push(`${i.id}: glassworks.rc copies ${m[1]} to /dev/glassworks_boot/${m[2]}: a copy keeps its name`);
       if (!inBoot.has(`${SBIN}${m[1]}`)) out.push(`${i.id}: glassworks.rc copies ${m[1]}, which the boot image doesn't carry`);
     }
-    const notCopied = new Set([FRAME_AGENT_OVERLAY.magiskBusybox, FRAME_AGENT_OVERLAY.bootAnimation]);
+    const notCopied = new Set<string>([FRAME_AGENT_OVERLAY.magiskBusybox, FRAME_AGENT_OVERLAY.bootAnimation]);
     const used = new Set(i.boot.filter((f) => f.path.startsWith(SBIN) && !notCopied.has(f.path)).map((f) => f.path.slice(SBIN.length)));
     for (const m of rcText.matchAll(/\/dev\/glassworks_boot\/(\S+)/g)) used.add(m[1]!);
     for (const name of used) {
