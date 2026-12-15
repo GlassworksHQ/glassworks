@@ -2,7 +2,8 @@
  "case": "x-census-horizontal-stack-of-vertical-stacks",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0ca21dcadfd42611032811516b31032fbffc1b390f7cc1233ff068875a6ab190",
+ "pngSha256": "1e1f1abf0b2ec943fe9a6bc53570db2088584d1171bfc5ac2b1b9d1639d7b4ee",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Humidity",
    "x": 32,
    "y": 23,
-   "w": 53.33,
+   "w": 53,
    "h": 15,
    "size": 13,
    "weight": 900,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Target",
-   "x": 50.17,
+   "x": 50,
    "y": 90.8,
-   "w": 39.66,
+   "w": 40,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "45%",
    "x": 57,
    "y": 169.19,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Now",
-   "x": 161.75,
+   "x": 161.5,
    "y": 90.8,
-   "w": 28.5,
+   "w": 29,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "72%",
    "x": 163,
    "y": 169.19,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -103,7 +104,7 @@
    "text": "Boost",
    "x": 286,
    "y": 23,
-   "w": 34.11,
+   "w": 33,
    "h": 15,
    "size": 13,
    "weight": 900,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Target",
-   "x": 304.17,
+   "x": 304,
    "y": 90.8,
-   "w": 39.66,
+   "w": 40,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "20 min",
-   "x": 302.7,
+   "x": 303,
    "y": 169.19,
-   "w": 42.59,
+   "w": 42,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -140,9 +141,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Now",
-   "x": 415.75,
+   "x": 415.5,
    "y": 90.8,
-   "w": 28.5,
+   "w": 29,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -153,9 +154,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,235 W",
-   "x": 404.95,
+   "x": 405,
    "y": 169.19,
-   "w": 50.09,
+   "w": 50,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -304,9 +305,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.power.name": "Power"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

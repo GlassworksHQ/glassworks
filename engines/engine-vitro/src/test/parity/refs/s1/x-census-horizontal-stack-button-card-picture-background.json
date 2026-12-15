@@ -2,7 +2,8 @@
  "case": "x-census-horizontal-stack-button-card-picture-background",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "04849c66647f89e7bfdffacb890da0386442b89c8d4bb62791c8419cdc73e50b",
+ "pngSha256": "8e12a1666060a42d0f796643932a19114d9a3c10204a586523b391a72891b30e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -16,7 +17,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 156
+  "height": 158
  },
  "docSize": {
   "width": 960,
@@ -27,7 +28,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 139.25,
+   "h": 141.25,
    "type": "hui-horizontal-stack-card"
   }
  ],
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Lounge",
-   "x": 95.27,
-   "y": 108.42,
-   "w": 55.45,
+   "x": 95,
+   "y": 109.42,
+   "w": 56,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Heater",
-   "x": 351.97,
-   "y": 108.42,
-   "w": 50.06,
+   "x": 351.5,
+   "y": 109.42,
+   "w": 51,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -207,10 +208,30 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
+    "component.switch.entity_component.outlet.name": "Outlet",
     "component.switch.entity_component.outlet.state.off": "Off",
     "component.switch.entity_component.outlet.state.on": "On"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
