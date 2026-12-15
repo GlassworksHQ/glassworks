@@ -2,7 +2,8 @@
  "case": "mushroom-chips-long-label",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2a8ba918b2e357d4644ce821c641689137c00506ef8b3212a550befdc51de59a",
+ "pngSha256": "5aaed3a9bb14c1e45b7fd751d68afc8015a6a474a80742783f645b902883746e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Milk, eggs, bread, butter, cheese, apples, pears, coffee and a bag of rice",
    "x": 33.39,
    "y": 11.59,
-   "w": 346.52,
+   "w": 360,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

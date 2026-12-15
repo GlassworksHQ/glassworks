@@ -2,7 +2,8 @@
  "case": "mushroom-chips-person",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "6ec88598432016bdbd938edb42f51ebb6463f96d1a0a9aa513316d3bb65dc85e",
+ "pngSha256": "1009c18255f0f8225489d948033f0ff55b0f92fdeb8f32fe42171fe5fb479c9f",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Home",
    "x": 33.39,
    "y": 11.59,
-   "w": 28.94,
+   "w": 30,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 113.72,
+   "x": 114.78,
    "y": 11.59,
-   "w": 13.52,
+   "w": 14,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -168,5 +169,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
