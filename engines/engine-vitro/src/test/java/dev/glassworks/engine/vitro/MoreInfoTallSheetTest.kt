@@ -12,13 +12,16 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.AlarmModesSelect
+import dev.glassworks.engine.vitro.cards.CameraViewport
 import dev.glassworks.engine.vitro.cards.CoverActionButton
 import dev.glassworks.engine.vitro.cards.CoverControlView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoVacuumView
+import dev.glassworks.engine.vitro.cards.RgbColorWheelView
 import dev.glassworks.engine.vitro.cards.VacuumStatusView
 import dev.glassworks.engine.vitro.cards.HaControlSwitchView
 import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
@@ -74,6 +77,223 @@ class MoreInfoTallSheetTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private inline fun <reified T : View> MoreInfoSheet.one(): T = all(this).filterIsInstance<T>().single { it.visibility == View.VISIBLE }
     private fun MoreInfoSheet.body(): LinearLayout = all(this).filterIsInstance<ScrollView>().single().getChildAt(0) as LinearLayout
+
+    private fun MoreInfoSheet.resize(w: Int, h: Int) {
+        measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        layout(0, 0, w, h)
+    }
+
+    private fun setDecorSize(width: Int, height: Int) {
+        val decor = activity.window.decorView
+        decor.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        decor.layout(0, 0, width, height)
+    }
+
+    private fun splitCamera(width: Int, height: Int): MoreInfoSheet {
+        setDecorSize(width, height)
+        return sheet(EntityState("camera.porch", "streaming", mapOf("supported_features" to 2)))
+    }
+
+    @Test @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    fun aLightFitsASmallerFirstMeasureWithoutASecondPass() {
+        setDecorSize(1280, 800)
+        val s = sheet(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("brightness"))))
+        // ha-adaptive-dialog keeps the open-time dialog. Its small-window CSS fills the available area.
+        assertEquals(400, s.surface.width)
+        assertEquals(0, s.surface.left)
+        assertEquals(0, s.surface.top)
+        assertEquals(800, s.surface.height)
+        assertEquals(4, s.headerChromeView.paddingLeft)
+    }
+
+    @Test @Config(qualifiers = "w400dp-h480dp-port-mdpi")
+    fun aSmallerFirstMeasureDoesNotCancelTheLightSheetEntrance() {
+        setDecorSize(600, 800)
+        val s = sheet(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("brightness"))))
+        assertEquals(4, s.headerChromeView.paddingLeft)
+        assertTrue(s.surface.translationY > 0f)
+        assertNotNull((s.surface as dev.glassworks.engine.vitro.cards.DialogSurface).handleBounds())
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun firstDisplayMeasureKeepsTheCameraDialogInsideTheSplitWindow() {
+        val s = splitCamera(1000, 700)
+        val frame = all(s).single { it is CameraViewport }
+        assertEquals(950, frame.width)
+        s.resize(1000, 700)
+        assertEquals(950, frame.width)
+        assertEquals(25, s.surface.left)
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")
+    fun aSmallerFirstMeasureFitsTheCameraWithoutASecondPass() {
+        // The decor still has the old size. The host only ever offers the new 1000 x 700.
+        val s = splitCamera(1280, 800)
+        val frame = all(s).single { it is CameraViewport }
+        assertEquals(950, frame.width)
+        assertEquals(25, s.surface.left)
+        assertTrue(s.surface.right <= s.width && s.surface.bottom <= s.height)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h600dp-land-mdpi")
+    fun aShorterFirstCameraMeasureCapsHeightEvenWhenWidthIsLarger() {
+        val s = splitCamera(1000, 800)
+        val frame = all(s).single { it is CameraViewport }
+        assertEquals(452, frame.height) // 600 minus 80 margin and 68 header.
+        assertEquals(803, frame.width)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun firstDisplayMeasureDoesNotCancelTheCameraSheetEntrance() {
+        val s = splitCamera(600, 480)
+        assertTrue("still entering after the full-display measure", s.surface.translationY > 0f)
+        s.resize(600, 480)
+        assertTrue("the window itself never changed", s.surface.translationY > 0f)
+        assertEquals(600, s.surface.width)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun controlsFollowTheRealWindowAfterAnInitialDisplayMeasure() {
+        val decor = activity.window.decorView
+        decor.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+        decor.layout(0, 0, 600, 480)
+        // The decor knows the window. The first measure still offers the entire 1280 x 800 display.
+        val s = sheet(EntityState("light.ceiling", "on", mapOf("supported_color_modes" to listOf("brightness"))))
+        val slider = s.one<VerticalSliderPillView>()
+        assertEquals(320, slider.height)
+        s.resize(600, 480)
+        assertEquals(216, slider.height)
+        val params = slider.layoutParams
+        repeat(2) {
+            s.requestLayout()
+            s.resize(600, 480)
+            assertTrue(slider === s.one<VerticalSliderPillView>())
+            assertTrue(params === slider.layoutParams)
+            assertEquals(216, slider.height)
+        }
+        s.resize(0, 0)
+        assertEquals("a transient zero measure leaves the last valid height intact", 216, slider.layoutParams.height)
+        s.resize(640, 600)
+        assertEquals(270, slider.height)
+    }
+
+    @Test @Config(qualifiers = "w300dp-h800dp-port-mdpi")
+    fun lightColorWheelFitsThePaddedWidthAtOpenAndOnResize() {
+        val s = sheet(EntityState("light.ceiling", "on", mapOf(
+            "supported_color_modes" to listOf("hs"), "color_mode" to "hs", "brightness" to 180,
+        )))
+        all(s).filterIsInstance<LightModeButton>().single { it.contentDescription.toString().startsWith("Color") }.performClick()
+        val wheel = s.one<RgbColorWheelView>()
+        fun check(w: Int, h: Int, diameter: Int, row: Int) {
+            s.resize(w, h)
+            val rect = android.graphics.Rect()
+            wheel.getDrawingRect(rect)
+            s.offsetDescendantRectToMyCoords(wheel, rect)
+            assertEquals(diameter, rect.width())
+            assertEquals(row, rect.height())
+            assertEquals((w - diameter) / 2, rect.left)
+            assertTrue(rect.left >= 24 && rect.right <= w - 24)
+        }
+        check(300, 800, 252, 320)
+        check(480, 800, 320, 320)
+        check(240, 600, 192, 270)
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")
+    fun aLightOpenedAsADialogKeepsItsModeButFollowsCssViewportLimits() {
+        val s = sheet(EntityState("light.ceiling", "on", mapOf(
+            "friendly_name" to "Ceiling", "supported_color_modes" to listOf("hs"), "brightness" to 180,
+        )))
+        val panel = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
+        val slider = s.one<VerticalSliderPillView>()
+        // ha-adaptive-dialog keeps its opening mode. ha-dialog clamps to 95vw or fills a short window.
+        fun check(w: Int, h: Int, panelWidth: Int, top: Int, sliderHeight: Int) {
+            s.resize(w, h)
+            assertEquals("panel width at ${w}x$h", panelWidth, panel.width)
+            assertEquals((w - panel.width) / 2, panel.left)
+            assertEquals(top, panel.top)
+            if (top == 0) assertEquals(h, panel.height)
+            assertTrue(panel.handleBounds() == null)
+            assertEquals(if (w >= 450 && h >= 500) 8 else 4, s.headerChromeView.paddingLeft)
+            assertTrue("both header buttons stay on screen", panel.left >= 0 && panel.right <= w)
+            assertTrue("keep the mounted control", slider === s.one<VerticalSliderPillView>())
+            assertEquals("45vh of the resized window", sliderHeight, slider.height)
+        }
+        check(1000, 700, 580, 40, 315)
+        check(480, 700, 456, 40, 315)
+        check(870, 700, 580, 40, 315)
+        check(1000, 501, 580, 40, 225)
+        check(1000, 500, 1000, 0, 225)
+        check(450, 700, 450, 0, 315)
+        check(1000, 480, 1000, 0, 216)
+        check(1000, 700, 580, 40, 315)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h800dp-port-mdpi")
+    fun aLightOpenedAsASheetStaysASheetWhenTheWindowGrows() {
+        val s = sheet(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("brightness"))))
+        val panel = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
+        s.resize(1080, 720)
+        assertEquals(1080, panel.width)
+        assertEquals(48, panel.top)
+        assertEquals(720, panel.bottom)
+        assertNotNull(panel.handleBounds())
+    }
+
+    @Test @Config(qualifiers = "w480dp-h800dp-port-mdpi")
+    fun aCompactResizeAlsoRecomputesThePillAndControlGapsWithoutChangingSheetMode() {
+        val s = sheet(EntityState("humidifier.office", "on", emptyMap()))
+        fun check(w: Int, h: Int, width: Int, height: Int, gap: Int) {
+            s.resize(w, h)
+            val panel = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
+            assertEquals(w, panel.width)
+            assertEquals(48, panel.top)
+            assertNotNull(panel.handleBounds())
+            val pill = s.one<dev.glassworks.engine.vitro.cards.VerticalTogglePillView>()
+            assertEquals(width, pill.width)
+            assertEquals(height, pill.height)
+            assertEquals(gap, (pill.layoutParams as LinearLayout.LayoutParams).topMargin)
+        }
+        check(480, 800, 132, 276, 24)
+        check(900, 480, 116, 196, 10)
+        check(480, 800, 132, 276, 24)
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")
+    fun resizingTheWindowRefitsTheMountedCoverAndItsButtons() {
+        val s = sheet(EntityState("cover.shade", "open", mapOf(
+            "supported_features" to 15, "current_position" to 50, "device_class" to "shade",
+        )))
+        val control = s.one<CoverControlView>()
+        val buttons = all(s).filterIsInstance<CoverActionButton>().first().parent as View
+        fun check(w: Int, h: Int, size: Int, row: Int) {
+            s.resize(w, h)
+            assertEquals(size, control.width)
+            assertEquals(size, control.height)
+            assertEquals(row, buttons.width)
+        }
+        check(1000, 700, 300, 360)
+        check(360, 480, 216, 312)
+        check(300, 800, 252, 252)
+        check(1000, 700, 300, 360)
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")
+    fun controlsUsing45vhFollowTheWindowEvenWithinTheSameLayout() {
+        val alarm = sheet(EntityState("alarm_control_panel.home", "disarmed", mapOf("supported_features" to 1)))
+        val lock = sheet(EntityState("lock.front", "locked", emptyMap()))
+        val toggle = sheet(EntityState("switch.fan", "on", emptyMap()))
+        val fan = sheet(EntityState("fan.office", "on", mapOf(
+            "supported_features" to 1, "percentage_step" to 1, "percentage" to 40,
+        )))
+        for ((h, expected) in listOf(700 to 315, 600 to 270, 480 to 216, 800 to 320)) {
+            for (s in listOf(alarm, lock, toggle, fan)) s.resize(1000, h)
+            assertEquals(expected, alarm.one<AlarmModesSelect>().height)
+            assertEquals(expected, lock.one<HaControlSwitchView>().height)
+            assertEquals(expected, toggle.one<HaControlSwitchView>().height)
+            assertEquals(expected, fan.one<VerticalSliderPillView>().height)
+        }
+    }
 
     /** [v]'s top in [ancestor]'s coordinates. */
     private fun topIn(v: View, ancestor: View): Int {

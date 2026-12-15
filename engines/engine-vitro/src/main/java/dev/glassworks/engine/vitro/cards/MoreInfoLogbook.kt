@@ -44,7 +44,7 @@ import kotlin.math.roundToInt
 internal class MoreInfoLogbookView(
     private val ctx: VitroCardContext,
     private val entityId: String,
-    private val capped: Boolean,
+    private var capped: Boolean,
     private val onEntry: (LogbookEntry) -> Unit,
     private val onShowMore: (String) -> Unit,
     private val onUnsupported: (String) -> Unit,
@@ -64,6 +64,14 @@ internal class MoreInfoLogbookView(
         addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
     private val body = FrameLayout(ctx.context)
+
+    /** ha-more-info-logbook.ts changes the scroll limit without restarting the Activity stream. */
+    fun setHeightCap(enabled: Boolean) {
+        if (capped == enabled) return
+        capped = enabled
+        scroll.isVerticalScrollBarEnabled = enabled
+        scroll.requestLayout()
+    }
 
     /** The entries shown, newest first; null until the stream's first message (HA's spinner). */
     private var entries: List<LogbookEntry>? = null
@@ -357,11 +365,5 @@ internal class MoreInfoLogbookView(
          */
         fun showMoreHref(entityId: String, nowMs: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String =
             "/logbook" + MoreInfoHistoryView.showMoreHref(entityId, nowMs, zone).removePrefix("/history")
-
-        /**
-         * `ha-logbook`'s list height cap applies unless the window is at most 450 CSS px wide or 500 tall
-         * (`--logbook-max-height: unset` there).
-         */
-        fun capped(widthDp: Int, heightDp: Int): Boolean = widthDp > 450 && heightDp > 500
     }
 }
