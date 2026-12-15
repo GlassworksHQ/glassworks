@@ -4,19 +4,18 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
-import android.widget.LinearLayout
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.PopupWindow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.HaToast
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
@@ -24,13 +23,14 @@ import org.json.JSONObject
  * The kiosk never requests or saves a snapshot. Only show the Glassworks notice. */
 internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val entityId: String) {
     private var popup: PopupWindow? = null
+    private var download: View? = null
 
     fun close() {
         popup?.dismiss()
     }
 
     fun update(state: EntityState?) {
-        popup?.contentView?.let { (it as FrameLayout).getChildAt(0) }?.apply {
+        download?.apply {
             isEnabled = state?.state != "unavailable"
             alpha = if (isEnabled) 1f else .5f
         }
@@ -40,43 +40,26 @@ internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val
         if (popup != null) return
         val theme = ctx.theme
         val label = HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")
-        val item = LinearLayout(ctx.context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            val em = ctx.px(14f * theme.fontScale)
-            setPadding(em, 0, em, 0)
-            isFocusable = true
-            contentDescription = label
-            applyHaRipple(this, ctx.px(4f).toFloat(), theme.dark)
-            addView(MdiIconView(context).apply { setIcon("mdi:download", theme.secondaryTextColor) },
-                LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = em * 3 / 4 })
-            addView(cssText(ctx, 14f, theme.primaryTextColor).apply {
-                text = label
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            })
+        val layer = HaDropdown(anchor.rootView, anchor, theme) { close() }
+        download = layer.addItem("download", label).apply {
             setOnGuardedClick {
                 if (ctx.store[entityId]?.state == "unavailable") return@setOnGuardedClick
                 close()
                 ctx.showToast(HaToast(unsupported(HaLocale.current.language)))
             }
         }
-        val list = FrameLayout(ctx.context).apply {
-            val pad = ctx.px(5f)
-            setPadding(pad, pad, pad, pad)
-            addView(item, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            item.minimumHeight = ctx.px(40f)
-        }
-        val window = PopupWindow(list, WRAP_CONTENT, WRAP_CONTENT, true).apply {
-            isOutsideTouchable = true
-            elevation = ctx.px(6f).toFloat()
-            setBackgroundDrawable(GradientDrawable().apply {
-                cornerRadius = ctx.px(8f).toFloat()
-                setColor(theme.cardBackgroundColor)
-            })
-            setOnDismissListener { popup = null }
+        val window = PopupWindow(layer, MATCH_PARENT, MATCH_PARENT, true).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setOnDismissListener {
+                popup = null
+                download = null
+                layer.restoreTrigger()
+            }
         }
         popup = window
         update(ctx.store[entityId])
-        window.showAsDropDown(anchor, 0, 0, Gravity.END)
+        window.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
+        layer.focusFirst(theme.primaryTextColor)
     }
 
     companion object {
