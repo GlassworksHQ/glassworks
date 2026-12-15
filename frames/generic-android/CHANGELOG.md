@@ -16,8 +16,8 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ### Fixed
 - **Vitro shows the camera menu in More Info.** Choose Download snapshot to see that Glassworks doesn’t support saving snapshots.
-- **Fresh Kiln installs on the lululemon Studio Mirror 1.1 no longer offer frame 1.1.6 as an update.** The boot image
-  Kiln writes carries the same files as that bundle, so it now reports frame 1.1.6.
+- **Fresh Kiln installs on the lululemon Studio Mirror 1.1 no longer offer frame 1.1.7 as an update.** The boot image
+  Kiln writes carries the same files as that bundle, so it now reports frame 1.1.7.
 - **Vitro’s camera stream badge is easier to read.** A subtler border frames the badge, and a white outline shows when it has keyboard focus.
 - **Vitro keeps More Info and its controls on screen when you rotate the device or resize the window.**
 - **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
