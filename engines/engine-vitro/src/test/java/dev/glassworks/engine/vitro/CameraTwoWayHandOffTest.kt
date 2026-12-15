@@ -264,6 +264,38 @@ class CameraTwoWayHandOffTest {
         assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top + 5))
     }
 
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeSamplesOnlyTheVisibleTextureAndSurvivesLossOfTheSurface() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        val stream = frame.getChildAt(1) as android.widget.FrameLayout
+        var reads = 0
+        var lost = false
+        val output = object : android.view.TextureView(activity) {
+            override fun isAvailable() = true
+            override fun getBitmap(target: Bitmap): Bitmap {
+                reads++
+                assertEquals(60, target.width)
+                if (lost) throw IllegalStateException("surface lost")
+                target.eraseColor(Color.WHITE)
+                return target
+            }
+        }
+        stream.addView(output)
+        output.layout(0, 0, frame.width, frame.height)
+        fun sample() = frame.pixels().getPixel(button.left + button.width / 2, button.top + 5)
+        output.alpha = 0f
+        assertEquals(Color.BLACK, sample())
+        assertEquals(0, reads)
+        output.alpha = 1f
+        assertEquals(140, Color.red(sample()))
+        assertEquals(1, reads)
+        lost = true
+        assertEquals(Color.BLACK, sample())
+        assertEquals(2, reads)
+    }
+
     private fun fadedBadge(): CameraStreamBadge {
         val button = CameraStreamBadge(ctx()) { listOf(CameraStreamKind.WEB_RTC) }
         val root = android.widget.FrameLayout(activity)
