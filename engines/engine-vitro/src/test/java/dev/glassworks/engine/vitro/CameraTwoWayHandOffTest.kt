@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraPlayers
@@ -184,6 +187,80 @@ class CameraTwoWayHandOffTest {
             sheet.dismiss()
             idle()
         }
+    }
+
+    private fun playerWithBadge(): CameraStreamBadge {
+        val frame = android.widget.FrameLayout(activity)
+        val poster = android.widget.ImageView(activity)
+        val stream = android.widget.FrameLayout(activity)
+        val button = CameraStreamBadge(ctx()) { null }
+        frame.addView(poster)
+        frame.addView(stream)
+        frame.addView(button, android.widget.FrameLayout.LayoutParams(-2, -2).apply {
+            leftMargin = 12
+            topMargin = 12
+        })
+        activity.setContentView(frame)
+        showWindow(activity.window.decorView)
+        frame.measure(MeasureSpec.makeMeasureSpec(360, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(240, MeasureSpec.EXACTLY))
+        frame.layout(0, 0, 360, 240)
+        button.clearFocus()
+        return button
+    }
+
+    private fun View.pixels() = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeBorderBlendsOverTheEntireScrimIncludingTheOuterPixel() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.getChildAt(0).setBackgroundColor(0xff37495e.toInt())
+        val pixels = frame.pixels()
+        val x = button.left + button.width / 2
+        // GeckoView at 1.5x, ha-camera-stream-badge.ts. 15% white over 45% black over the picture.
+        assertEquals(0xff404852.toInt(), pixels.getPixel(x, button.top))
+        assertEquals(0xff1e2834.toInt(), pixels.getPixel(x, button.top + 1))
+        assertEquals(13, button.getChildAt(0).left)
+        assertEquals(31, button.getChildAt(1).left)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeKeyboardOutlineLeavesATwoCssPixelGapAndClearsOnBlur() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.setBackgroundColor(Color.BLACK)
+        val x = button.left + button.width / 2
+        assertTrue(button.requestFocusFromTouch())
+        val pixels = frame.pixels()
+        for (offset in 1..6) {
+            assertEquals("offset $offset", if (offset <= 3) Color.BLACK else Color.WHITE, pixels.getPixel(x, button.top - offset))
+        }
+        frame.isFocusableInTouchMode = true
+        assertTrue(frame.requestFocus())
+        assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top - 5))
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeBlursTheVisiblePictureInsideThePillOnly() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.getChildAt(0).setBackgroundColor(Color.BLACK)
+        val x = button.left + button.width / 2
+        val stream = frame.getChildAt(1) as android.widget.FrameLayout
+        stream.addView(View(activity).apply { setBackgroundColor(Color.WHITE) })
+        stream.getChildAt(0).layout(x, 0, frame.width, frame.height)
+        val pixels = frame.pixels()
+        // blur(8px) has sigma 12 device pixels here. One sigma either side of a step gives
+        // 16% and 84% of the white level (140 after the 45% scrim). Allow for downsampling.
+        fun red(dx: Int) = Color.red(pixels.getPixel(x + dx, button.top + 5))
+        assertTrue("dark side ${red(-12)}", red(-12) in 14..31)
+        assertTrue("light side ${red(12)}", red(12) in 109..128)
+        assertEquals(Color.WHITE, pixels.getPixel(x, button.top - 1))
+        stream.visibility = View.GONE
+        assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top + 5))
     }
 
     private fun fadedBadge(): CameraStreamBadge {
