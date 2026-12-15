@@ -2,7 +2,8 @@
  "case": "s-mushroom-climate-layout-default",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d9e4616318074bac2f1f9d785512a70bca491a30fc1b415b3744eed23813258e",
+ "pngSha256": "e4f37569f08d4dda66fb10ea25d1253c96b76adedc679e0f67042a505bfc5b70",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Hallway Thermostat",
    "x": 56,
    "y": 12,
-   "w": 127.22,
+   "w": 130.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Heat ⸱ 19.5 °C",
    "x": 56,
    "y": 31,
-   "w": 78.83,
+   "w": 81.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -237,5 +238,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
