@@ -5,8 +5,11 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -111,8 +114,15 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
 
 /** ha-control-button with a visible label. Its ::before fill paints over both the text and the slotted icon. */
 private class ScriptButton(private val ctx: VitroCardContext, name: String) : LinearLayout(ctx.context) {
-    private val stop = name == "mdi:stop"
-    private val icon = MdiIconView(ctx.context).apply { setIcon(name, ctx.theme.primaryTextColor); alpha = 0.95f }
+    private val side = ctx.px(20f)
+    private val stop = if (name == "mdi:stop") ColorDrawable() else null
+    private val icon = if (stop != null) {
+        // mdiStop is a square from 6 to 18 of 24. Snap its two edges inside the SVG viewport:
+        // translating the alpha layer by half a pixel would filter the edges a second time.
+        val start = Math.round(side / 4f)
+        val end = side - Math.round(3 * side / 4f)
+        View(ctx.context).apply { background = InsetDrawable(stop, start, start, end, end) }
+    } else MdiIconView(ctx.context).apply { setIcon(name, ctx.theme.primaryTextColor) }
     private val label = cssLine(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
     private val fill = GradientDrawable().apply {
         cornerRadius = ctx.px(8f).toFloat()
@@ -124,7 +134,8 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
         VitroAccess.role(this, A11yRole.BUTTON)
         label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         label.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(4f) })
+        icon.alpha = 0.95f
+        addView(icon, LayoutParams(side, side).apply { marginEnd = ctx.px(4f) })
         addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         applyHaRipple(this, ctx.px(8f).toFloat(), ctx.theme.dark)
     }
@@ -135,7 +146,7 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
         isEnabled = enabled
         val color = if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
         label.setTextColor(color)
-        icon.tintColor = color
+        if (icon is MdiIconView) icon.tintColor = color else stop?.color = color
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -146,11 +157,7 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
         val advance = label.centerRunAt((width + if (rtl) -slot else slot) / 2f)
         val start = (width - slot - advance) / 2f
         val x = if (rtl) width - start - icon.width else start
-        // Gecko snaps the SVG viewport, then the square stop path's edges (6..18 of 24).
-        val inset = if (stop) icon.width / 4f else 0f
-        val edge = Math.round(inset) - inset
-        icon.translationX = Math.round(x) + edge - icon.left
-        icon.translationY = Math.round((height - icon.height) / 2f) + edge - icon.top
+        icon.offsetLeftAndRight(Math.round(x) - icon.left)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
