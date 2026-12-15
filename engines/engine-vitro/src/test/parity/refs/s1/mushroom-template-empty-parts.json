@@ -2,7 +2,8 @@
  "case": "mushroom-template-empty-parts",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b98432653d6ff33f153702cf5429d2ff6cadfde7cecc6ac16d0695d4ebb11e5e",
+ "pngSha256": "fe1ef279946a8b7bf3c9b24573ee2474d79c317c58a930150178cdd87d118368",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room",
    "x": 10,
    "y": 13,
-   "w": 78.83,
+   "w": 80.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Lights off",
    "x": 10,
    "y": 32.39,
-   "w": 54.97,
+   "w": 55,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Kitchen",
-   "x": 352.92,
+   "x": 352.14,
    "y": 13,
-   "w": 48.16,
+   "w": 49.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "2 lights on",
-   "x": 347.08,
+   "x": 346.3,
    "y": 32.39,
-   "w": 59.83,
+   "w": 61.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "Reading lamp",
    "x": 10,
    "y": 77.39,
-   "w": 86.94,
+   "w": 89.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -103,7 +104,7 @@
    "text": "Off",
    "x": 10,
    "y": 96.78,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -212,5 +213,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

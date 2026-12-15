@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Added
+- **Download this browser's ADB key from Kiln:** an *ADB key* link in Kiln lets you copy or download `adbkey.pub` and download the PKCS#8 PEM `adbkey` (for `~/.android/adbkey` or `ADB_VENDOR_KEYS`) without rendering private key material on screen.
+
 ### Changed
 - **Kiln Undo on devices without a `/data` factory reset (Shelly Wall Display XL, SONOFF NSPanel Pro 120, and lululemon Studio Mirror 1.1) now uses a single restore flow** with a *Panel won't start? Restore boot only* rescue skip on the *Remove Glassworks* step, instead of showing a second radio option that doesn't wipe `/data`.
 - **Kiln offers a backup download as soon as it saves the partitions.** If it cannot read the boot image format, the Stopped screen offers a private diagnostic ZIP that Undo will refuse.
@@ -20,6 +23,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   the video's shape, fits above Start talking on short screens, and the state and timestamp row under it is gone.
 
 ### Fixed
+- **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
 - **Vitro’s shopping lists and to-do lists now match Home Assistant’s checkmarks more closely.** Item text, due dates and the lines through completed tasks align more precisely.
 - **Kiln checks for a different panel before Setup changes anything.** When Kiln recognizes a different model, it offers to switch to that panel's setup.
 - **Kiln boot patching on 4-byte-aligned v0 ramdisks:** `openBoot` now handles 1, 2, or 3 trailing zero alignment bytes (instead of only 2) during Install and Undo, while keeping full gzip CRC and length verification.
