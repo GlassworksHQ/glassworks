@@ -17,6 +17,8 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Vitro aligns icons with wrapped text in Entities cards.** Icons beside timestamps that span three lines no longer sit a pixel too high.
 - **Vitro keeps confirmation dialogs centered and highlights the focused button.** The title has more room, and opening a confirmation keeps the panel in full screen.
 - **Vitro aligns the search text, magnifier and clear button in the History and Activity filters with Home Assistant.**
+- **Vitro centers the brightness slider and its white handle in a light’s More Info view.** The timestamp also stays centered when the window changes size.
+- **Vitro centers the Cancel and OK labels in confirmation dialogs.** On screens at 1.5× density, the last letter of OK is no longer clipped.
 
 ## [1.1.8] - 2026-12-15
 
