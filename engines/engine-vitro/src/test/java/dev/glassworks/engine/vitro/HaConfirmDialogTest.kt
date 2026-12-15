@@ -6,8 +6,17 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.DrawableWrapper
+import android.graphics.drawable.RippleDrawable
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+import dev.glassworks.engine.vitro.cards.ConfirmView
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -29,6 +38,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 /**
@@ -77,6 +87,125 @@ class HaConfirmDialogTest {
     }
 
     private fun shown() = HaConfirmDialog.lastView!!
+
+    private fun openAlert(): ConfirmView {
+        act("""{"action":"toggle","confirmation":{"text":"Turn the hall lamp off?"}}""")
+        idle(400)
+        return shown().apply {
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            measure(exact(1440), exact(720))
+            layout(0, 0, 1440, 720)
+        }
+    }
+
+    @Test @Config(sdk = [29])
+    fun alertKeepsTheFullscreenWindowCenteredWithoutAStatusBar() {
+        activity.window.addFlags(FLAG_FULLSCREEN)
+        openAlert()
+        assertEquals(FLAG_FULLSCREEN, HaConfirmDialog.lastShown!!.window!!.attributes.flags and FLAG_FULLSCREEN)
+    }
+
+    @Test fun confirmationKeepsThePhoneHostsVisibleBars() = checkHostBars(status = true, navigation = true)
+
+    @Test fun confirmationKeepsThePanelHostsHiddenBars() = checkHostBars(status = false, navigation = false)
+
+    @Test fun confirmationKeepsTheHostsVisibleNavigationBarOnly() = checkHostBars(status = false, navigation = true)
+
+    private fun checkHostBars(status: Boolean, navigation: Boolean) {
+        activity.hostBarVisibility(status, navigation)
+        openAlert()
+        val bars = HaConfirmDialog.lastShown!!.window!!.insetsController!!
+        val requested = bars.javaClass.getMethod("getRequestedVisibleTypes").invoke(bars) as Int
+        assertEquals(status, requested and WindowInsets.Type.statusBars() != 0)
+        assertEquals(navigation, requested and WindowInsets.Type.navigationBars() != 0)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertBackdropDimsThePageToSixtyEightPercent() {
+        val alert = openAlert()
+        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        alert.draw(Canvas(bitmap))
+        // brightness(68%) over white, rounded to the nearest channel value.
+        assertEquals(0xffadadad.toInt(), bitmap.getPixel(0, 0))
+        bitmap.recycle()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertShadowDarkensTheBackdropUnderTheDialog() {
+        val alert = openAlert()
+        val bitmap = Bitmap.createBitmap(alert.width, alert.height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        alert.draw(Canvas(bitmap))
+        val y = alert.panel.bottom + 8
+        assertTrue(Color.red(bitmap.getPixel(alert.width / 2, y)) < Color.red(bitmap.getPixel(0, y)))
+        bitmap.recycle()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertHeaderAddsVerticalPaddingOutsideTheContentMinimum() {
+        val alert = openAlert()
+        // ha-dialog-header.ts at 20261125.1. The 24 CSS px title starts at y=22 in GeckoView.
+        assertEquals(102, alert.headerChromeView.height)
+        assertEquals(33, alert.titleView.top)
+        assertEquals(36, alert.titleView.height)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertParagraphUsesGeckosNormalLineHeight() {
+        val alert = openAlert()
+        // One 14 CSS px Roboto line at 1.5× occupies 28 device pixels, followed by 24 CSS px padding.
+        assertEquals(28, alert.textView.height)
+        assertEquals(102, alert.footerChromeView.height)
+        assertEquals(268, alert.panel.height)
+        assertEquals(870, alert.panel.width)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertFocusLeavesThePillUntintedButStillShowsPressAndHover() {
+        val alert = openAlert()
+        fun checkButton(button: View) {
+            assertTrue(button.isFocused)
+            button.isPressed = true
+            var effect = button.foreground
+            while (effect is DrawableWrapper) effect = effect.drawable
+            val ripple = effect as RippleDrawable
+            assertTrue(android.R.attr.state_pressed in ripple.state)
+            button.isPressed = false
+            assertFalse("focus is drawn by the outline alone", android.R.attr.state_focused in ripple.state)
+            button.isHovered = true
+            assertTrue(android.R.attr.state_hovered in ripple.state)
+            button.isHovered = false
+        }
+        checkButton(alert.confirmButton)
+        assertTrue(alert.dismissButton.requestFocusFromTouch())
+        checkButton(alert.dismissButton)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertAutofocusRingMovesFromOkToCancelWithoutRunningTheAction() {
+        val alert = openAlert()
+        val footer = alert.footerChromeView
+        val bitmap = Bitmap.createBitmap(footer.width, footer.height, Bitmap.Config.ARGB_8888)
+        fun checkRing(focused: View, other: View) {
+            assertTrue(focused.isFocused)
+            bitmap.eraseColor(0xff1c1c1c.toInt())
+            footer.draw(Canvas(bitmap))
+            // The 2 CSS px outline and its 2 CSS px gap are each three device pixels.
+            // Sample the flat top of each pill, clear of the antialiased end caps.
+            for (dy in 1..7) {
+                val color = if (dy in 4..6) 0xff989898.toInt() else 0xff1c1c1c.toInt()
+                assertEquals("focused offset $dy", color, bitmap.getPixel(focused.left + focused.width / 2, focused.top - dy))
+                assertEquals("unfocused offset $dy", 0xff1c1c1c.toInt(), bitmap.getPixel(other.left + other.width / 2, other.top - dy))
+            }
+        }
+        checkRing(alert.confirmButton, alert.dismissButton)
+        // Leave touch mode as a keyboard would. Only the initial autofocus target accepts touch-mode focus.
+        assertTrue(alert.dismissButton.requestFocusFromTouch())
+        checkRing(alert.dismissButton, alert.confirmButton)
+        assertTrue(calls.isEmpty())
+        bitmap.recycle()
+    }
 
     @Test
     fun asksWithHasOwnWordsAndRunsOnlyOnOk() {
