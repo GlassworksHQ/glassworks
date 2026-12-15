@@ -2,7 +2,8 @@
  "case": "shortcut-area",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "6127a3e1093eb2a732c1ffa988f1db2ed19201b1c4acb2a055fa3d8cd888ea95",
+ "pngSha256": "e27d4083e773c3030ef2beb082a2cf8f78c261b1e5e4b9283bde11b880e722eb",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Hallway",
    "x": 56,
    "y": 19.8,
-   "w": 50.06,
+   "w": 51.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -70,5 +71,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
