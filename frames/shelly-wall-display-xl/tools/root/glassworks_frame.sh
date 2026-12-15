@@ -6,7 +6,7 @@ FRAME_ID=shelly-wall-display-xl
 # 1.1.5: never below the newest released frame bundle (FRAME-CHANGELOG.md). Kiln builds this boot image from main,
 # which is at least as new as that bundle, so a lower stamp made the app offer the older bundle as an update.
 # ShellyXlFrame.MIN_OTA_FRAME_VERSION treats earlier 0.1.0 boot stamps as needing a fresh Kiln boot patch.
-BOOT_FRAME_VERSION=1.1.5
+BOOT_FRAME_VERSION=1.1.8
 PKG=dev.glassworks.shelly_xl
 ACTIVITY=$PKG/dev.glassworks.shellyxl.Launcher
 # The XL keeps its boot animation on /odm (read from the stock odm image, 2026-11-30).
