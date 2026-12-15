@@ -299,7 +299,7 @@ checks the ones marked with a test. The rest need a person or a real panel.
 |---|---|
 | Kiln's boot image and the signed bundle carry the same runtime files; a file left out on purpose is in `BUNDLE_ONLY` with its reason | `kiln/apps/kiln/test/frame-updates-contract.test.ts` |
 | Every asset the recipe asks for, optional ones too, is staged in `kiln/scripts/stage-assets.mjs` and pinned | same |
-| `BOOT_FRAME_VERSION` is at least the newest frame release; bump it in the change that cuts the section | same |
+| `BOOT_FRAME_VERSION` equals the newest frame release (below it only with `BUNDLE_ONLY` files); bump it in the change that cuts the section | same |
 | The boot image ships the verifier and keyring from its first release, so the first boot image already installs frame updates | same |
 | `tools/root/test/run.sh` exists, is a step of `pr.yml`'s `root` job, and runs from Kiln's assembled overlay | `tools/ci/test/test_changes.py` |
 | The frame id and its app line pass every check on the release path | `tools/release/test/test_frame_ids.py` |
