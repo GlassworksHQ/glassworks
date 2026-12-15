@@ -2,7 +2,8 @@
  "case": "x-census-mini-graph-card-thresholds-24h",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2c50a9c7cc11e6468a29894ca237389c1d7366d938a3bdc3e3ce1f13c71e0d99",
+ "pngSha256": "4333bee2a308e78f24db2337ed90da78d8df9db4dc2e891ac9ad773ac1fe3fa6",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Lounge",
    "x": 17,
    "y": 20.39,
-   "w": 55.84,
+   "w": 56,
    "h": 20,
    "size": 16.8,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "18.83",
    "x": 17,
    "y": 57.3,
-   "w": 82.48,
+   "w": 84,
    "h": 39,
    "size": 33.6,
    "weight": 300,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 102.98,
+   "x": 104.5,
    "y": 70.25,
-   "w": 20.09,
+   "w": 20,
    "h": 23,
    "size": 19.6,
    "weight": 400,
@@ -132,12 +133,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "rest/history/period",
