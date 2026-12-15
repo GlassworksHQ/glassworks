@@ -31,11 +31,8 @@ class ShardParentLoader(
     }
 
     companion object {
-        /** The packages a shard sees, exactly; Kotlin's are by prefix. */
-        private val PACKAGES = setOf("dev.glassworks.shard", "dev.glassworks.esphome")
-
-        /** Whether a shard may load class [name] from the panel. */
-        fun visible(name: String): Boolean = name.startsWith("kotlin.") || name.substringBeforeLast('.', "") in PACKAGES
+        /** Whether a shard may load class [name] from the panel ([ShardClasses.visible]). */
+        fun visible(name: String): Boolean = ShardClasses.visible(name)
     }
 }
 
@@ -45,9 +42,6 @@ class ShardParentLoader(
  * manifest's `main` with its no-argument constructor.
  */
 class ShardLoader(private val parent: ClassLoader, private val abi: String) {
-    /** A loaded shard: the instance and the class loader its code runs in, which crash reports trace back to it. */
-    class Loaded(val id: String, val shard: Shard, val loader: ClassLoader, val nativeDir: File?, val name: String = id, val uses: List<String> = emptyList())
-
     /** Why a shard didn't load: its dex, its `main` class, or that class's constructor. */
     class LoadError(message: String, cause: Throwable? = null) : IOException(message, cause)
 
@@ -55,7 +49,7 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
      * Loads [installed]. [beforeMain] gets the shard's class loader before any of its code runs (its main class's static
      * initialiser, its constructor), so a crash there can be traced to it. Throws [LoadError].
      */
-    fun load(installed: ShardStore.Installed, beforeMain: (ClassLoader) -> Unit = {}): Loaded {
+    fun load(installed: ShardStore.Installed, beforeMain: (ClassLoader) -> Unit = {}): RunningShard {
         val m = installed.manifest
         val dexes = installed.dir.listFiles { f -> f.isFile && f.name.matches(DEX) }.orEmpty().sortedBy { it.name }
         if (dexes.isEmpty()) throw LoadError("${m.id} has no classes.dex")
@@ -80,7 +74,7 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
             // (OutOfMemoryError and the like) aren't caught: they're the panel's, not the shard's.
             throw LoadError("${m.id}'s main, ${m.main}, didn't load: ${e.javaClass.simpleName}: ${e.message}", e)
         }
-        return Loaded(m.id, shard, loader, nativeDir, m.name, m.uses)
+        return RunningShard(m.id, shard, loader, nativeDir, m.name, m.uses)
     }
 
     private companion object {

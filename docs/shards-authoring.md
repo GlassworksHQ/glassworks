@@ -5,8 +5,9 @@
 > change before 1.2 ships, and none of them is on Maven Central yet.
 
 **Where shards run.** Use the GitHub or Kiln version of Glassworks to test or install a shard.
-The Google Play version has no shard host or installer. Its Shards page links to [glassworks.dev](https://glassworks.dev)
-on both the panel and Manage.
+The Google Play version can't install a shard: Play lets an app run only code that came with it from Play. It
+carries the official Photos and Intercom shards built in instead, which its Shards page turns on and off. Your own
+shards run on the GitHub and Kiln versions.
 
 A **shard** is an add-on a panel owner installs: your code, running inside Glassworks, adding something Glassworks
 doesn't have. Think of a SIP intercom, a photo screensaver or a doorbell overlay. The [design](design/shards/README.md)

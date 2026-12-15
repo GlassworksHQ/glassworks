@@ -18,9 +18,9 @@ import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
+import dev.glassworks.shards.RunningShard
 import dev.glassworks.shards.ShardCatalog
 import dev.glassworks.shards.ShardHost
-import dev.glassworks.shards.ShardLoader
 import dev.glassworks.shards.ShardPane
 import dev.glassworks.shards.ShardSecrets
 import dev.glassworks.shards.ShardServices
@@ -106,7 +106,7 @@ class PhotosMockups {
         }
         val identity = DeviceIdentity("panel", "Panel", "02:00:00:00:00:01", "2026.10.2", "mockup", "Example", "Test", 0)
         val pane = ShardPane(
-            ShardLoader.Loaded(id, shard, javaClass.classLoader!!, null, "Photos", listOf("network")),
+            RunningShard(id, shard, javaClass.classLoader!!, null, "Photos", listOf("network")),
             ShardCatalog.load(id, RepoFiles.file("shards/photos/src/main/shard/words")),
             prefs, Files.createTempDirectory("photos-mockup").toFile(), secrets,
             ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}),

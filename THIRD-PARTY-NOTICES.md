@@ -775,7 +775,9 @@ renders above:
 ## 5. Official shards
 
 Shards are add-ons a panel owner installs, each a signed `.gwp` file ([docs/design/shards](docs/design/shards/README.md)).
-Their own code is this project's MIT code. What else an official shard carries is listed here.
+Their own code is this project's MIT code. What else an official shard carries is listed here. The Google Play build
+(`dev.glassworks.play`) carries the official Photos and Intercom shards compiled into the app instead (#2483), with
+the same libraries: what's listed here ships in that app too, and its Open source licences screen shows this file.
 
 ### Intercom
 

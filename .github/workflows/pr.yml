@@ -1892,8 +1892,28 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Android SDK platform
-        run: sdkmanager --install "platforms;android-37.2"
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
+
+      # The Play bundle carries the Intercom shard compiled in (#2483), with its native libraries: native/build.sh's,
+      # cached on the same key as the intercom job's, so a hit is the same bytes.
+      - name: Ninja, for the Intercom shard's native libraries
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ninja-build
+      - name: Cache the Intercom shard's native libraries
+        id: intercom-native
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            shards/intercom/native/build
+            ~/.cache/glassworks-intercom/dl
+          key: intercom-native-${{ hashFiles('shards/intercom/native/build.sh', 'shards/intercom/native/CMakeLists.txt', 'shards/intercom/native/jni/**', 'shards/intercom/native/patches/**') }}
+      - name: The Intercom shard's native libraries
+        if: steps.intercom-native.outputs.cache-hit != 'true'
+        env:
+          JOBS: '4'
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" shards/intercom/native/build.sh armeabi-v7a arm64-v8a
 
       - name: Release APKs, one per ABI of the frame
         run: |
@@ -1989,7 +2009,8 @@ jobs:
 
       - name: The Google Play build (#1499)
         # One app bundle with every ABI the frame runs, as dev.glassworks.play, with none of the permissions Play's
-        # policies refuse (src/play/AndroidManifest.xml). The checks are play-bundle.yml's too.
+        # policies refuse (src/play/AndroidManifest.xml), the official shards compiled in (#2483) and no loader. The
+        # checks are play-bundle.yml's too.
         run: |
           ./gradlew :glassworks-core:testPlayUnitTest :generic-android:bundlePlay
           aab=frames/generic-android/android/build/outputs/bundle/play/generic-android-play.aab

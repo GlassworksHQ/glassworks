@@ -68,5 +68,20 @@ class ShardCatalog(
             }.toMap()
             return ShardCatalog(id, catalogs)
         }
+
+        /**
+         * The catalogs of a shard compiled into the app (#2483), from its resources under [base]: `index.txt` lists its
+         * languages, one per line, and `<lang>.json` each one's words. One that doesn't read is left out, and logged.
+         */
+        fun resources(id: String, base: String, loader: ClassLoader = ShardCatalog::class.java.classLoader!!): ShardCatalog {
+            fun read(path: String) = loader.getResourceAsStream(path)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            val langs = read(base + "/index.txt")?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+            if (langs.isEmpty()) EspHomeLog.w("shard $id: no words in the app ($base)")
+            val catalogs = langs.mapNotNull { lang ->
+                runCatching { lang to ShardWords.parse(lang, read(base + "/" + lang + ".json") ?: error("missing")) }
+                    .onFailure { EspHomeLog.w("shard $id: $lang.json left out: ${it.message}") }.getOrNull()
+            }.toMap()
+            return ShardCatalog(id, catalogs)
+        }
     }
 }
