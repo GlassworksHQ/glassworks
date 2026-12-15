@@ -119,6 +119,8 @@ class IframeCardView(
     /** Whether the page is active ([setShown]); a new page starts active. */
     private var pageActive = true
     private val viewport = IslandViewport(this, ctx.dp, ::activatePage)
+    // The first wake can be lost while Gecko is loading. Retry once for a still-visible card.
+    private val retryShow = Runnable { if (pageActive && isShown) page?.setActive(true) }
 
     /** A release queued by a detach, which an attach before it runs takes back (a layout that moves its cards). */
     private val releaseIfDetached = Runnable { if (!isAttachedToWindow) release() }
@@ -220,7 +222,9 @@ class IframeCardView(
     private fun activatePage(shown: Boolean) {
         if (shown == pageActive) return
         pageActive = shown
+        ctx.main.removeCallbacks(retryShow)
         page?.setActive(shown)
+        if (shown) ctx.main.postDelayed(retryShow, WebIslandCardView.SHOW_RETRY_MS)
     }
 
     override fun handOff(): WebIslandCardView.Island? {
@@ -229,6 +233,7 @@ class IframeCardView(
         val id = slotId ?: return null
         val server = ctx.islandServer ?: return null
         pageGone = true
+        ctx.main.removeCallbacks(retryShow)
         server.replaceSlot(id, WebIslandCardView.PARKED)
         frame.removeView(p.view)
         page = null
@@ -240,6 +245,7 @@ class IframeCardView(
         ctx.main.removeCallbacks(releaseIfDetached)
         if (pageGone) return
         pageGone = true
+        ctx.main.removeCallbacks(retryShow)
         slotId?.let { ctx.islandServer?.unregisterSlot(it) }
         slotId = null
         page?.close()

@@ -17,6 +17,8 @@ import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.cards.IframeCardView
+import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -79,8 +81,8 @@ class IslandFitProbe {
         override fun onPortMessage(port: PagePort, message: JSONObject) {}
     }
 
-    /** A real Gecko document on the loopback bridge. No HA connection or external resources. */
-    @Test fun scrollAwayAndBack() {
+    /** Real Gecko documents on the loopback server. No HA connection or external resources. */
+    private fun withWindow(test: (ParityActivity, VitroIslandServer, String, GeckoEngine, FrameLayout) -> Unit) {
         val server = VitroIslandServer(haBase = { null }, accessToken = { null })
         val origin = server.ensureStarted()
         val activity = instrumentation.startActivitySync(Intent(instrumentation.targetContext, ParityActivity::class.java)
@@ -91,6 +93,66 @@ class IslandFitProbe {
             extension = GeckoEngine.Extension("resource://android/assets/parity-extension/", "device-parity@glassworks.dev", nativeApp = "glassworks-parity"),
             logTag = "IslandFitProbe", generatedBy = "IslandFitProbe",
         )
+        lateinit var port: FrameLayout
+        try {
+            instrumentation.runOnMainSync {
+                port = FrameLayout(activity)
+                activity.root.addView(port, 600, 400)
+            }
+            test(activity, server, origin, engine, port)
+        } finally {
+            instrumentation.runOnMainSync {
+                (port.getChildAt(0) as? IslandCard)?.release()
+                activity.root.removeAllViews()
+                activity.finish()
+            }
+            server.stop()
+        }
+    }
+
+    @Test fun iframeSurfaceWhileScrolledAway() = withWindow { activity, server, origin, engine, port ->
+        val calls = LinkedBlockingQueue<Boolean>()
+        val loaded = java.util.concurrent.CountDownLatch(1)
+        val host = object : PageHost by Host(origin) {
+            override fun onPageStop(success: Boolean) { if (success) loaded.countDown() }
+        }
+        lateinit var page: Page
+        instrumentation.runOnMainSync {
+            val ctx = VitroCardContext(
+                context = activity, haBase = origin, store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), false),
+                resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {},
+                openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, islandServer = server,
+                openIslandPage = {
+                    page = engine.open(activity, host, Color.TRANSPARENT)
+                    object : Page by page {
+                        override fun setActive(active: Boolean) {
+                            page.setActive(active)
+                            calls.add(active)
+                        }
+                    }
+                },
+            )
+            val config = JSONObject().put("type", "iframe").put("url", "about:blank")
+            port.addView(IframeCardView(ctx, LovelaceParser.parseCard(config)))
+        }
+        check(loaded.await(20, TimeUnit.SECONDS)) { "Iframe did not finish loading" }
+        instrumentation.runOnMainSync { port.scrollTo(0, 1200) }
+        check(calls.poll(5, TimeUnit.SECONDS) == false) { "No scroll pause" }
+        // Removing just GeckoView loses its surface. The card stays attached and out of range.
+        lateinit var frame: FrameLayout
+        instrumentation.runOnMainSync {
+            frame = page.view.parent as FrameLayout
+            frame.removeView(page.view)
+        }
+        instrumentation.waitForIdleSync()
+        calls.clear()
+        instrumentation.runOnMainSync { frame.addView(page.view) }
+        check(calls.poll(5, TimeUnit.SECONDS) == false) { "No re-pause on the new surface" }
+        instrumentation.runOnMainSync { port.scrollTo(0, 0) }
+        check(calls.poll(5, TimeUnit.SECONDS) == true) { "No resume on return" }
+    }
+
+    @Test fun scrollAwayAndBack() = withWindow { activity, server, origin, engine, port ->
         val script = """
             customElements.define('scroll-probe', class extends HTMLElement {
               setConfig() {
@@ -119,56 +181,44 @@ class IslandFitProbe {
             }
         }
         val store = EntityStore()
-        lateinit var port: FrameLayout
         lateinit var page: Page
-        try {
-            instrumentation.runOnMainSync {
-                port = FrameLayout(activity)
-                store.putLocal(EntityState("light.probe", "off", emptyMap()))
-                val ctx = VitroCardContext(
-                    context = activity, haBase = origin, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), false),
-                    resources = listOf(LovelaceResource("data:text/javascript," + Uri.encode(script), "module")),
-                    accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                    fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, islandServer = server,
-                    openIslandPage = { engine.open(activity, Host(origin), Color.TRANSPARENT).also { page = it } },
-                    callWs = { msg, reply ->
-                        if (msg.optString("type") == "probe") events.add(msg.getString("value"))
-                        reply(true, null, null)
-                    },
-                )
-                val config = JSONObject().put("type", "custom:scroll-probe").put("entity", "light.probe")
-                port.addView(WebIslandCardView(ctx, LovelaceParser.parseCard(config)))
-                activity.root.addView(port, 600, 400)
-            }
-            expect("visible-off")
-            instrumentation.runOnMainSync { port.scrollTo(0, 1200) }
-            expect("hidden-off")
-            instrumentation.runOnMainSync { store.putLocal(EntityState("light.probe", "on", emptyMap())) }
-            expect("hidden-on")
-            instrumentation.runOnMainSync { port.scrollTo(0, 0) }
-            expect("visible-on")
-            // Check the actual compositor output as well as the DOM, allowing a frame to reach GeckoView.
-            val until = SystemClock.elapsedRealtime() + 5000
-            val pixels = LinkedBlockingQueue<Int>()
-            do {
-                instrumentation.runOnMainSync {
-                    page.capture { bitmap ->
-                        pixels.add(bitmap?.getPixel(bitmap.width / 2, bitmap.height / 2) ?: Color.TRANSPARENT)
-                        bitmap?.recycle()
-                    }
-                }
-                if (pixels.poll(1, TimeUnit.SECONDS) == Color.GREEN) return
-                SystemClock.sleep(50)
-            } while (SystemClock.elapsedRealtime() < until)
-            error("The resumed island did not paint the new state")
-        } finally {
-            instrumentation.runOnMainSync {
-                (port.getChildAt(0) as? WebIslandCardView)?.release()
-                activity.root.removeAllViews()
-                activity.finish()
-            }
-            server.stop()
+        instrumentation.runOnMainSync {
+            store.putLocal(EntityState("light.probe", "off", emptyMap()))
+            val ctx = VitroCardContext(
+                context = activity, haBase = origin, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), false),
+                resources = listOf(LovelaceResource("data:text/javascript," + Uri.encode(script), "module")),
+                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, islandServer = server,
+                openIslandPage = { engine.open(activity, Host(origin), Color.TRANSPARENT).also { page = it } },
+                callWs = { msg, reply ->
+                    if (msg.optString("type") == "probe") events.add(msg.getString("value"))
+                    reply(true, null, null)
+                },
+            )
+            val config = JSONObject().put("type", "custom:scroll-probe").put("entity", "light.probe")
+            port.addView(WebIslandCardView(ctx, LovelaceParser.parseCard(config)))
         }
+        expect("visible-off")
+        instrumentation.runOnMainSync { port.scrollTo(0, 1200) }
+        expect("hidden-off")
+        instrumentation.runOnMainSync { store.putLocal(EntityState("light.probe", "on", emptyMap())) }
+        expect("hidden-on")
+        instrumentation.runOnMainSync { port.scrollTo(0, 0) }
+        expect("visible-on")
+        // Check the actual compositor output as well as the DOM, allowing a frame to reach GeckoView.
+        val until = SystemClock.elapsedRealtime() + 5000
+        val pixels = LinkedBlockingQueue<Int>()
+        do {
+            instrumentation.runOnMainSync {
+                page.capture { bitmap ->
+                    pixels.add(bitmap?.getPixel(bitmap.width / 2, bitmap.height / 2) ?: Color.TRANSPARENT)
+                    bitmap?.recycle()
+                }
+            }
+            if (pixels.poll(1, TimeUnit.SECONDS) == Color.GREEN) return@withWindow
+            SystemClock.sleep(50)
+        } while (SystemClock.elapsedRealtime() < until)
+        error("The resumed island did not paint the new state")
     }
 
     @Test

@@ -22,14 +22,12 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
     private var nearby = true
     private val scroll = ViewTreeObserver.OnScrollChangedListener { checkPosition() }
     private val layout = ViewTreeObserver.OnGlobalLayoutListener { checkPosition() }
-    private val settled = Runnable { checkPosition() }
-    private val slide = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-        // A finger hovering at a page boundary alternately exposes and clips the adjacent slide.
-        // Wake immediately, but let the slide settle before pausing it.
-        if (nearby) {
-            card.removeCallbacks(settled)
-            card.postDelayed(settled, 100L)
-        } else checkPosition()
+    private val slide = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> checkPosition() }
+    private var inSwipe = false
+    private var pausePending = false
+    private val settled = Runnable {
+        pausePending = false
+        checkPosition(waitForSlide = false)
     }
 
     /** Gecko can activate a surface independently of the host's last request. */
@@ -38,11 +36,15 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
     fun attach() {
         card.viewTreeObserver.addOnScrollChangedListener(scroll)
         card.viewTreeObserver.addOnGlobalLayoutListener(layout)
-        slides { it.addOnLayoutChangeListener(slide) }
+        slides {
+            inSwipe = true
+            it.addOnLayoutChangeListener(slide)
+        }
     }
 
     fun detach() {
-        card.removeCallbacks(settled)
+        cancelPause()
+        inSwipe = false
         card.viewTreeObserver.removeOnScrollChangedListener(scroll)
         card.viewTreeObserver.removeOnGlobalLayoutListener(layout)
         slides { it.removeOnLayoutChangeListener(slide) }
@@ -59,16 +61,33 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
 
     fun setShown(shown: Boolean) {
         hostShown = shown
-        if (shown) nearby = inRange()
+        if (shown) nearby = shouldDraw(waitForSlide = true) else cancelPause()
         activate(shown && nearby)
     }
 
-    private fun checkPosition() {
+    private fun checkPosition(waitForSlide: Boolean = true) {
         if (!hostShown || !card.isShown) return
-        val next = inRange()
+        val next = shouldDraw(waitForSlide)
         if (next == nearby) return
         nearby = next
         activate(next)
+    }
+
+    // A finger hovering at a snap point can clip a slide by one pixel. All signals, including
+    // unrelated window layouts and scrolls, must observe the same uninterrupted delay.
+    private fun shouldDraw(waitForSlide: Boolean): Boolean {
+        if (inRange()) {
+            cancelPause()
+            return true
+        }
+        if (!inSwipe || !nearby || !waitForSlide) return false
+        if (!pausePending) pausePending = card.postDelayed(settled, 100L)
+        return true
+    }
+
+    private fun cancelPause() {
+        if (pausePending) card.removeCallbacks(settled)
+        pausePending = false
     }
 
     private fun inRange(): Boolean {
