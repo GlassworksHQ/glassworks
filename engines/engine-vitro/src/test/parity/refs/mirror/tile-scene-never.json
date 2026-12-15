@@ -2,8 +2,9 @@
  "case": "tile-scene-never",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "6fd6f694df91ee6ea10e3b6f65c75468cb8f4f81edbe1534423abd494db407ea",
- "haVersion": "2026.11.0",
+ "pngSha256": "3b7e701c1d0bcbd113ada9007a3c959a18485170f39cdbb7f565287c360de5f9",
+ "captureEnv": 3,
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -37,7 +38,7 @@
    "text": "Reading corner",
    "x": 56,
    "y": 12.61,
-   "w": 96.36,
+   "w": 98.41,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "Unknown",
    "x": 56,
    "y": 32,
-   "w": 52.39,
+   "w": 53.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -88,5 +89,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
