@@ -130,6 +130,14 @@ class CameraStreamInfoTest {
             assertEquals(Math.round((14 + 12 * lines) * 1.6f * 1.5f), column.height)
             assertEquals(column.height, description.bottom)
             assertEquals(top, panel.top)
+            // GeckoView at 1.5x, inclusive x=1340..1403 compact and 980..1043 narrow.
+            val tag = panel.textView("In use")
+            assertEquals(64, tag.width)
+            assertEquals(1, tag.lineCount)
+            assertEquals(30, tag.height)
+            val box = android.graphics.Rect(0, 0, tag.width, tag.height)
+            panel.offsetDescendantRectToMyCoords(tag, box)
+            assertEquals(width - 36, box.right)
             dialog.dismiss()
         }
     }
