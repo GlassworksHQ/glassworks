@@ -22,6 +22,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.camera.CameraSlot
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.PlannedStream
@@ -65,7 +66,7 @@ internal data class CameraStatus(
 internal class CameraStreamBadge(
     private val ctx: VitroCardContext,
     private val supported: () -> List<CameraStreamKind>?,
-) : LinearLayout(ctx.context) {
+) : LinearLayout(ctx.context, null, 0, R.style.VitroCameraStreamBadge) {
     private val border = ctx.px(1f).coerceAtLeast(1)
     private val pill = RectF()
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x73000000 }

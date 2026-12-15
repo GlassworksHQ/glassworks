@@ -2,7 +2,8 @@
  "case": "s-mushroom-number-icon-empty",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f6e836ecf04a00c24966adf63486747a128810e29021d6f5455ec179a68a14b5",
+ "pngSha256": "fabac0bb3aeabcc564d3e1444dee77bc5ff62274a99d0ef93ff337f08aa135dd",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Aquarium Light Level",
    "x": 56,
    "y": 17,
-   "w": 134.5,
+   "w": 138,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "40%",
    "x": 56,
    "y": 36,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -119,5 +120,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

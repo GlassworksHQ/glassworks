@@ -8,7 +8,6 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -46,9 +45,9 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
- * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261028): `ha-adaptive-dialog`'s
+ * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261125.1): `ha-adaptive-dialog`'s
  * centred dialog when the window is wider than 870 and taller than 500 CSS px (580 px wide, 40 px from the top), else
- * its bottom sheet (the window's width, as tall as the window less 48 px), over a 25 % black scrim, on the dialog
+ * its bottom sheet (the window's width, as tall as the window less 48 px), over a themed scrim, on the dialog
  * surface of the user's theme (the view's theme never reaches HA's dialogs). Its header names the entity on two lines,
  * area and device over the entity's own name (#885). Each domain gets HA's own controls (the big vertical brightness
  * and toggle pills, cover buttons, climate stepper, option lists, media transport); a sensor gets HA's state row and
@@ -136,6 +135,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private var entityId: String? = null
     private var unsub: (() -> Unit)? = null
+    private var stateGeneration = 0L
     /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
     private var unwatchUser: (() -> Unit)? = null
     private var updater: ((EntityState?) -> Unit)? = null
@@ -151,8 +151,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** Closed, or closing: its exit may still be running (VitroView tidies one a detach cut short). */
     val isDismissed: Boolean get() = dismissed
 
-    /** The dimmed backdrop (`--mdc-dialog-scrim-color`, 25 % black); its alpha fades with the sheet. */
-    private val scrim = ColorDrawable(ThemeResolver.parseColor(theme.vars["mdc-dialog-scrim-color"]) ?: SCRIM)
+    private val scrim = MoreInfoScrim(theme.vars, wide)
     private var scrimAnimator: ValueAnimator? = null
     private var enterListener: ViewTreeObserver.OnPreDrawListener? = null
 
@@ -262,12 +261,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         showingHistory = false
         leaveChild()
         showCloseHeader()
+        header.setCamera(entityId.takeIf { it.startsWith("camera.") })
         dismissed = false
         dismissReported = false
         // Followed before its state is read: a state that arrives or changes while the body is built is then told to
         // the sheet. Read first, it was never seen, and the sheet stayed on what it read, "Unknown" and no controls for
         // an entity its cards showed (#1701).
-        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
+        // Unsubscribing cannot retract updates already posted by an earlier opening.
+        val generation = ++stateGeneration
+        unsub = ctx.store.subscribe(entityId) { s ->
+            ctx.main.post {
+                if (!dismissed && generation == stateGeneration) guarded("update") { onState(entityId, s) }
+            }
+        }
         routed = ctx.store[entityId]?.let { !it.isUnavailable } == true
         words.open(entityId) // asked for now, in the tap's frame, not once the entity is followed
         showHistoryButton(entityId)
@@ -319,6 +325,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
+        header.updateCamera(s)
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
         if (s != null && !showingHistory) {
@@ -353,7 +360,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /**
      * HA 2026's `ha-dialog` / `ha-bottom-sheet` entrance. Narrow: the sheet slides up from its own height over
-     * 240 ms (decelerate) while the scrim fades in. Wide: the card scales 0.94 → 1 and fades in over 200 ms.
+     * 300 ms while the scrim fades in. Wide: the card scales 0.94 → 1 and fades in over 200 ms.
      */
     private fun playEnter() {
         cancelMotion()
@@ -361,8 +368,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.scaleX = 1f
         panel.scaleY = 1f
         panel.translationY = 0f
-        scrim.alpha = 0
-        val duration = if (wide) ENTER_WIDE_MS else ENTER_SHEET_MS
+        scrim.progress = 0
+        val duration = scrim.durationMs
         if (wide) {
             panel.alpha = 0f
             panel.scaleX = ENTER_SCALE
@@ -380,7 +387,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // On a hardware layer while it runs: the panel's content is recorded once and each frame only moves
                 // (or fades) the layer, rather than drawing the whole sheet again over the dashboard's live cameras.
                 // The layer goes when the entrance ends.
-                val anim = panel.animate().setDuration(duration).setInterpolator(HaMotion.decelerate()).withLayer()
+                val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter).withLayer()
                 if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
                 trace?.let { t ->
                     // As the sheet runs it: Android's "Animator duration scale" (0 with "Remove animations").
@@ -391,7 +398,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     anim.withEndAction { t.shown() }
                 }
                 anim.start()
-                fadeScrim(255, duration, HaMotion.decelerate())
+                fadeScrim(255)
                 return true
             }
         }
@@ -399,12 +406,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.viewTreeObserver.addOnPreDrawListener(listener)
     }
 
-    private fun fadeScrim(to: Int, duration: Long, interpolator: android.animation.TimeInterpolator, onEnd: (() -> Unit)? = null) {
+    private fun fadeScrim(to: Int, onEnd: (() -> Unit)? = null) {
         scrimAnimator?.cancel()
-        scrimAnimator = ValueAnimator.ofInt(scrim.alpha, to).apply {
-            this.duration = duration
-            this.interpolator = interpolator
-            addUpdateListener { scrim.alpha = it.animatedValue as Int }
+        scrimAnimator = ValueAnimator.ofInt(scrim.progress, to).apply {
+            duration = scrim.durationMs
+            interpolator = if (to == 0) scrim.exit else scrim.enter
+            addUpdateListener { scrim.progress = it.animatedValue as Int }
             if (onEnd != null) {
                 addListener(object : android.animation.AnimatorListenerAdapter() {
                     private var cancelled = false
@@ -417,8 +424,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /**
-     * Closes the sheet. On screen it slides down (narrow) or fades and shrinks to 0.94 (wide) over 180 ms with the
-     * accelerate ease while the scrim fades out, then calls `onDismiss`; off screen it tears down at once.
+     * Slide down (narrow) or fade and shrink (wide) with the scrim. Off screen, close immediately.
      */
     fun dismiss() {
         if (dismissed) return
@@ -431,14 +437,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return
         }
         cancelMotion()
-        val anim = panel.animate().setDuration(EXIT_MS).setInterpolator(HaMotion.accelerate())
+        val anim = panel.animate().setDuration(scrim.durationMs).setInterpolator(scrim.exit)
         if (wide) {
             anim.alpha(0f).scaleX(ENTER_SCALE).scaleY(ENTER_SCALE)
         } else {
             anim.translationY(panel.height.toFloat().coerceAtLeast(EXIT_MIN_DP * ctx.dp)).alpha(0f)
         }
         anim.start()
-        fadeScrim(0, EXIT_MS, HaMotion.accelerate()) {
+        fadeScrim(0) {
             trace?.closed()
             // The host may already have removed us (and opened another sheet): only report while still attached.
             if (isAttachedToWindow) reportDismissed()
@@ -490,7 +496,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.alpha = 1f
         panel.scaleX = 1f
         panel.scaleY = 1f
-        scrim.alpha = 255
+        scrim.progress = 255
     }
 
     private fun cancelMotion() {
@@ -527,6 +533,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        header.setCamera(null)
         clockTick.cancel()
         words.release()
         unsub?.invoke()
@@ -1396,11 +1403,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** Below this viewport height (dp) the sheet uses its compact landscape sizes. */
         const val COMPACT_HEIGHT_DP = 580
-        const val SCRIM = 0x40000000
         const val BUTTON_SURFACE = 0x14888888
-        const val ENTER_SHEET_MS = 240L
-        const val ENTER_WIDE_MS = 200L
-        const val EXIT_MS = 180L
         const val CROSS_FADE_MS = 150L
         const val ENTER_SCALE = 0.94f
 

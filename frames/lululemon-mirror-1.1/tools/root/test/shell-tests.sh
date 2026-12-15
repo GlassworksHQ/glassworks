@@ -74,8 +74,9 @@ print(m[sys.argv[1]])" "$f" "$p"'
 
 agent() {
   GWA_DIR="$T/agent" GWA_PUB="$T/pub" GWA_MODULES="$T/mods" GWA_MAGISK_BB="$T/busybox" GWA_OV_LIVE="$T/live" \
+  GWA_ELEVATOR_APK="${GWA_ELEVATOR_APK:-$T/vendor/priv-app/co.mirror.elevator/co.mirror.elevator.apk}" \
   GWA_APP_DATA="$T/data" GWA_PROC_NET="$T/net" GWA_ADB_KEYS="$T/adb/adb_keys" GWA_ADB_SETTLE=0 GWA_ADB_RETRY=1 \
-  GWA_ONCE="${GWA_ONCE:-1}" GWA_SLEEP=0 GWA_PORTAL_SLEEP=1 GWA_TZ_SLEEP=1 \
+  GWA_ONCE="${GWA_ONCE:-1}" GWA_SLEEP="${GWA_SLEEP:-0}" GWA_PORTAL_SLEEP=1 GWA_TZ_SLEEP=1 \
   GW_AGENT_LIB="$FRAME_AGENT_DIR/glassworks_agent_lib.sh" \
   GW_BOOT="${GW_BOOT:-$T/boot}" GW_BUNDLE="${BUNDLE-}" GW_SOURCE="${SOURCE:-boot}" "$SH" "$ROOT_DIR/glassworks_agent.sh" >/dev/null 2>&1
 }
@@ -90,7 +91,7 @@ eq "agent: reports boot source" "$(prop sys.glassworks.agent.source)" boot
 eq "time zone: nothing chosen" "$(prop sys.glassworks.timezone.status)" "none: no time zone chosen"
 eq "portal: off without hotspot" "$(prop sys.glassworks.portal.status)" off
 eq "portal: never touches ip6tables when ip6_tables_names omits nat" "$(cat "$T/ip6-calls" 2>/dev/null || true)" ""
-eq "overlays: no APK, no module" "$(ls "$T/mods")" ""
+eq "overlays: no APK, no overlay module" "$(ls "$T/mods/glassworks_mirror11_overlays" 2>/dev/null || true)" ""
 eq "hotspot name: android without overlay APK" "$(prop sys.glassworks.hotspot_name.status)" android
 rm -rf "$T"
 
@@ -122,7 +123,8 @@ eq "overlays: stages Magisk module under system/product/overlay" "$(cat "$T/mods
 has "overlays: reports staged pending restart" "$(prop sys.glassworks.hotspot_name.status)" "glassworks after a restart"
 setp persist.glassworks.hotspot_name android
 agent
-eq "overlays: undo removes Magisk module" "$(ls "$T/mods")" ""
+eq "overlays: undo removes overlay module only" "$(ls "$T/mods/glassworks_mirror11_overlays" 2>/dev/null || true)" ""
+eq "debloat: survives hotspot_name undo" "$([ -f "$T/mods/glassworks_mirror11_debloat/system/vendor/priv-app/co.mirror.elevator/.replace" ] && echo yes || echo no)" yes
 rm -rf "$T"
 
 # 5. ADB lockdown (ro.adb.secure=1, tcp:5555 closed, zero-expiry key timeout) & opt-in Network ADB (port 5556)
@@ -173,6 +175,58 @@ eq "enforcing bridge: relays bundle request file" "$(prop sys.glassworks.bundle.
 eq "enforcing bridge: triggers ctl.start" "$(prop ctl.start)" "glassworks_bundle"
 eq "enforcing bridge: refuses symlink request" "$(prop sys.powerctl)" ""
 eq "enforcing bridge: unlinks processed timezone file" "$(ls "$T/data/files/agent/timezone" 2>/dev/null || true)" ""
+rm -rf "$T"
+
+# 8. Magisk systemless whiteout for persistent co.mirror.elevator
+fresh
+: > "$T/busybox"
+mkdir -p "$T/vendor/priv-app/co.mirror.elevator"
+: > "$T/vendor/priv-app/co.mirror.elevator/co.mirror.elevator.apk"
+agent
+DEBLOAT_MOD="$T/mods/glassworks_mirror11_debloat"
+DEBLOAT_MARK="$DEBLOAT_MOD/system/vendor/priv-app/co.mirror.elevator/.replace"
+has "debloat: writes module.prop" "$(cat "$DEBLOAT_MOD/module.prop" 2>/dev/null || true)" "id=glassworks_mirror11_debloat"
+eq "debloat: creates 0-byte .replace marker" "$([ -f "$DEBLOAT_MARK" ] && [ ! -s "$DEBLOAT_MARK" ] && echo yes || echo no)" yes
+eq "debloat: status reports pending restart while stock APK is still visible" "$(prop sys.glassworks.debloat.status)" "hidden after a restart"
+INO1=$(stat -c %Y:%s:%i "$DEBLOAT_MOD")
+rm -f "$T/vendor/priv-app/co.mirror.elevator/co.mirror.elevator.apk"
+agent
+INO2=$(stat -c %Y:%s:%i "$DEBLOAT_MOD")
+eq "debloat: idempotent on re-run (same inode)" "$INO2" "$INO1"
+eq "debloat: status reports hidden once stock APK is masked" "$(prop sys.glassworks.debloat.status)" "hidden"
+# Preserves Magisk's disable mark if a damaged module is re-staged
+: > "$DEBLOAT_MOD/disable"
+rm -f "$DEBLOAT_MARK"
+agent
+eq "debloat: repairs missing .replace" "$([ -f "$DEBLOAT_MARK" ] && [ ! -s "$DEBLOAT_MARK" ] && echo yes || echo no)" yes
+eq "debloat: preserves Magisk disable marker" "$([ -e "$DEBLOAT_MOD/disable" ] && echo yes || echo no)" yes
+eq "debloat: status reports off after a restart when disabled while still mounted" "$(prop sys.glassworks.debloat.status)" "off after a restart"
+# Refuses to stage unlabelled module under SELinux Enforcing
+rm -rf "$DEBLOAT_MOD"
+mock chcon 'exit 1'
+mock getenforce 'echo Enforcing'
+agent
+eq "debloat: aborts when chcon fails under Enforcing" "$([ -e "$DEBLOAT_MOD" ] && echo yes || echo no)" no
+has "debloat: status reports label error" "$(prop sys.glassworks.debloat.status)" "error: "
+mock chcon ':'
+# Escape-hatch opt-out removes the module cleanly (including live while agent is running)
+agent
+eq "debloat: re-stages once chcon succeeds" "$([ -f "$DEBLOAT_MARK" ] && echo yes || echo no)" yes
+# Background loops sleep too, so write the prop by rename: a `>` rewrite truncates it first, and a getprop in between
+# reads an empty value and stages the module again.
+mock sleep 'printf keep > "$T/props/.mirror_elevator.$$" && mv -f "$T/props/.mirror_elevator.$$" "$T/props/persist.glassworks.mirror_elevator"'
+GWA_ONCE=2 GWA_SLEEP=1 agent
+eq "debloat: live persist.glassworks.mirror_elevator=keep removes module before reboot" "$([ -e "$DEBLOAT_MOD" ] && echo yes || echo no)" no
+eq "debloat: status reports off after a restart on live opt-out" "$(prop sys.glassworks.debloat.status)" "off after a restart"
+rm -rf "$T"
+
+# 9. Debloat retries in the main loop when /data/adb/modules is absent at boot_completed
+fresh
+rmdir "$T/mods"
+# Create $T/mods during the first loop's sleep (simulating Magisk finishing boot_complete mkdir)
+mock sleep 'mkdir -p "$T/mods"'
+GWA_ONCE=2 GWA_SLEEP=1 agent
+eq "debloat: retries once /data/adb/modules appears" "$([ -f "$T/mods/glassworks_mirror11_debloat/system/vendor/priv-app/co.mirror.elevator/.replace" ] && echo yes || echo no)" yes
 rm -rf "$T"
 
 echo ""

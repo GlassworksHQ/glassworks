@@ -2,7 +2,8 @@
  "case": "t-mushroom-climate-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b88c4e551e3005c8f7212d202c38fe79e5dc378a6bf52786f6a1f0c9c65c9d43",
+ "pngSha256": "c1c1ffe0235b45dbad5a2988c3ee61a9788f1f890802784bf87965b439118475",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "climate.climate_heat",
    "x": 56,
    "y": 12,
-   "w": 132.55,
+   "w": 137,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Entity not found",
    "x": 56,
    "y": 31,
-   "w": 90.63,
+   "w": 93.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -242,5 +243,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,7 +2,8 @@
  "case": "mushroom-vacuum",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "6bb0538fef1d02a45e9b668323cc9edfc936b3c9f8cb8d03e26a2c279fab6340",
+ "pngSha256": "e7c80dd0f99468b55d698431b5cdead0ec63162ec84fed7a7594d10f232a8322",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Rover",
    "x": 56,
    "y": 17,
-   "w": 36.38,
+   "w": 37.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "Docked",
    "x": 56,
    "y": 36,
-   "w": 42.48,
+   "w": 42.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -123,5 +124,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

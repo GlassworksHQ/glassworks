@@ -234,7 +234,7 @@ internal class VacuumCleanAreasView(
         }
         val labels = sections.size > 1
         sections.forEachIndexed { i, section ->
-            content.addView(sectionView(section, labels), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = ctx.px(16f) })
+            content.addView(sectionView(section, labels, i), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = ctx.px(16f) })
         }
         val hintSize = 12f
         val hint = cssBlockText(ctx, hintSize, theme.secondaryTextColor).apply {
@@ -255,16 +255,20 @@ internal class VacuumCleanAreasView(
 
     // ha-floor-icon contains a middle-aligned icon. Its center is half an x-height above
     // the baseline. The line must contain both the normal text and the icon on each side.
-    private fun floorLineHeight(name: TextView, iconSize: Int): Int {
+    private fun floorLineHeight(name: TextView, iconSize: Int, floorIndex: Int): Int {
         val fm = name.paint.fontMetrics
         val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, name.textSize)
         if (iconSize == 0) return line.roundToInt()
         val xHeight = GeckoMiddleIcon.xHeight(name.paint)
-        return (maxOf(above, (iconSize + xHeight) / 2) + maxOf(line - above, (iconSize - xHeight) / 2)).roundToInt()
+        val height = maxOf(above, (iconSize + xHeight) / 2) + maxOf(line - above, (iconSize - xHeight) / 2)
+        // All floor headers share one line box. Snap their cumulative edges, not each height
+        // independently: at hdpi two 30.45 px headings take 61 px. The iconless section comes last.
+        val step = GeckoSnap.au(height, ctx.dp)
+        return GeckoSnap.snap((floorIndex + 1) * step, ctx.dp) - GeckoSnap.snap(floorIndex * step, ctx.dp)
     }
 
     /** `.section`: the floor's icon and name (with more than one section), then its areas' grid. */
-    private fun sectionView(section: VacuumAreas.Section, label: Boolean): View = LinearLayout(ctx.context).apply {
+    private fun sectionView(section: VacuumAreas.Section, label: Boolean, index: Int): View = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         if (label) {
             val header = LinearLayout(ctx.context).apply {
@@ -281,7 +285,7 @@ internal class VacuumCleanAreasView(
                 ellipsize = TextUtils.TruncateAt.END
                 text = section.floor?.name ?: HaText.ui("ui.dialogs.more_info_control.vacuum.other_areas")
             }
-            header.minimumHeight = floorLineHeight(name, if (section.floor == null) 0 else iconSize)
+            header.minimumHeight = floorLineHeight(name, if (section.floor == null) 0 else iconSize, index)
             header.addView(name, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(8f) })
         }
@@ -436,15 +440,16 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
         nameView.minHeight = ctx.px(32f)
         lineBox(ctx, nameView, 14f, 1.2f, cumulative = true)
         addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
-        // Absolutely placed: 6 px inside the border (7 px from the view's edge), not inside the 13 px of padding.
+        // Absolutely placed: 6 px inside the border, independent of the 12 px padding.
         addView(badge, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.TOP or Gravity.END).apply {
             topMargin = -ctx.px(6f)
             marginEnd = -ctx.px(6f)
         })
-        // `box-sizing: content-box`: 12 px of padding inside the 1 px border, and `min-height: 80px` is the content's,
-        // so the card is at least 80 + 24 + 2 = 106 px tall (the border drawn inside the view takes its room here).
-        setPadding(ctx.px(13f), ctx.px(13f), ctx.px(13f), ctx.px(13f))
-        minimumHeight = ctx.px(106f)
+        // Gecko floors each CSS border to device pixels before adding it to the content box.
+        // At hdpi the 80 px minimum plus padding and both borders is 120 + 36 + 2, not 159.
+        val inset = ctx.px(12f) + ctx.px(1f)
+        setPadding(inset, inset, inset, inset)
+        minimumHeight = ctx.px(80f) + 2 * inset
         clipToOutline = true
         isClickable = true
         isFocusable = true
