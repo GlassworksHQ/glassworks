@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable.Orientation
 import android.view.View
@@ -238,14 +239,54 @@ class DashboardHeaderTest {
         assertButtonTops(label("Upstairs bedroom").parent as View, 1)
     }
 
+    private fun VitroView.openOverflow(): View {
+        measureAt(1080, 1920)
+        val button = ParityViews.all(header).single { it.isShown && it.contentDescription == HeaderAction.OVERFLOW.label }
+        assertTrue(button.performClick())
+        measureAt(1080, 1920)
+        return button
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun selectedDropdownTriggerPaintsTenPercentOfCurrentColor() {
+        for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
+            val button = openOverflow()
+            val pixels = Bitmap.createBitmap(button.width, button.height, Bitmap.Config.ARGB_8888)
+            // ha-icon-button::after over the stock surface in the GeckoView captures at 1.5×.
+            pixels.eraseColor(if (dark) 0xff1c1c1c.toInt() else 0xffffffff.toInt())
+            button.draw(Canvas(pixels))
+            val expected = if (dark) 0xff303030.toInt() else 0xffe7e7e7.toInt()
+            assertEquals(expected, pixels.getPixel(button.width / 4, button.height / 2))
+            pixels.recycle()
+            assertTrue(goBack())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun dropdownOutlineFollowsTheFourCssPixelItemCorners() {
+        for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
+            openOverflow()
+            val row = label(HeaderAction.ADD.label).parent as View
+            val rows = row.parent as View
+            val pixels = Bitmap.createBitmap(rows.width, rows.height, Bitmap.Config.ARGB_8888)
+            rows.draw(Canvas(pixels))
+            // A 6 px inner radius and a 3 px outside outline. GeckoView covers (3, 2)
+            // from the outline's outer corner with #989898. Allow Skia edge antialiasing.
+            val corner = pixels.getPixel(row.left, row.top - 1)
+            assertTrue("focus arc coverage ${Color.alpha(corner)}", Color.alpha(corner) >= 204)
+            assertEquals(0, Color.alpha(pixels.getPixel(row.left - 2, row.top - 2)))
+            pixels.recycle()
+            assertTrue(goBack())
+        }
+    }
+
     @Test
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun overflowMatchesTheGeckoViewMenuAtPanelDensity() {
         for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
-            measureAt(1080, 1920)
-            val button = ParityViews.all(header).single { it.isShown && it.contentDescription == HeaderAction.OVERFLOW.label }
-            assertTrue(button.performClick())
-            measureAt(1080, 1920)
+            val button = openOverflow()
             val menu = generateSequence<View>(label(HeaderAction.ADD.label)) { it.parent as? View }.filterIsInstance<ScrollView>().first()
             // chrome-header-overflow-{light,dark}: 218.2 × 169.3 CSS px at 1.5 device px per CSS px.
             assertEquals(327, menu.width)

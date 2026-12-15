@@ -2,8 +2,9 @@
  "case": "mushroom-template-weather-icon",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "32a60dab099184fc6cb1004772367b064655bb5ef50b822785cb47e35197bad1",
- "haVersion": "2026.11.0",
+ "pngSha256": "436f7c019696147ccb94caaa4dc5755d3174a881ffa8647d6aaea06b31f275ec",
+ "captureEnv": 3,
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Outside",
    "x": 56,
    "y": 12.61,
-   "w": 49.03,
+   "w": 50.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Sunny",
    "x": 56,
    "y": 32,
-   "w": 34.66,
+   "w": 36,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -80,5 +81,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

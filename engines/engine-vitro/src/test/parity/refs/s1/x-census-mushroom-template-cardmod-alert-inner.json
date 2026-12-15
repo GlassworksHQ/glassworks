@@ -2,7 +2,8 @@
  "case": "x-census-mushroom-template-cardmod-alert-inner",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7e145d68d797a3d411fada06b6bc93be4753c7a66586a0e827b0a87a1cb0922b",
+ "pngSha256": "326ff9957b1bcd8b3ac1da15e0ee9db808cf00f0ff05ea4f52ca2c5dab6f3aff",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bins go out tomorrow",
    "x": 56,
    "y": 12.61,
-   "w": 136.75,
+   "w": 137,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Paper and plastic",
    "x": 56,
    "y": 32,
-   "w": 99.33,
+   "w": 101.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -76,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

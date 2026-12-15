@@ -2,7 +2,8 @@
  "case": "x-census-mushroom-template-vertical-fill",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "71d6d76a8fd4c39efd5876cac5135a5af85c6f3b03ec22479cbf4f8ec1d9e6b5",
+ "pngSha256": "5f81d6a65a33793b1ef5802bc9c15e63fca65474eb52c9a92e9045278966726e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Sunny",
-   "x": 103.44,
+   "x": 103.25,
    "y": 62.8,
-   "w": 39.13,
+   "w": 39.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "14.2 °C outside",
-   "x": 79.39,
+   "x": 79,
    "y": 88.8,
-   "w": 87.22,
+   "w": 88,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -170,5 +171,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
