@@ -219,12 +219,16 @@ open class PlatformApi(
         return true
     }
 
-    /** Keep a dialog in its owner's display mode. Older windows copy the owner's legacy flags instead. */
+    /** Copy the owner's hidden bars. True only if the dialog now handles its own insets. */
     fun matchSystemBarsWithInsets(window: Window, owner: Window): Boolean {
         if (!hasWindowInsetsController) return false
-        Api30.hideSystemBars(window, owner)
-        return true
+        val immersive = Api30.hideSystemBars(window, owner)
+        // Android 15 enforces edge-to-edge for non-floating dialogs targeting 35+, even with visible bars.
+        return immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
     }
+
+    /** Bottom space occupied by the soft keyboard in these insets. Older releases need the visible window frame. */
+    fun imeBottom(insets: WindowInsets): Int = if (hasWindowInsetsController) Api30.imeBottom(insets) else 0
 
     /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
     val hasWindowMetrics: Boolean get() = apiLevel >= 30
@@ -485,24 +489,29 @@ open class PlatformApi(
     // Their arguments and results are types Android 10 has.
 
     private object Api30 {
-        fun hideSystemBars(window: Window, owner: Window? = null) {
+        fun imeBottom(insets: WindowInsets): Int =
+            if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
+
+        fun hideSystemBars(window: Window, owner: Window? = null): Boolean {
             // Keep the SDK check next to the calls so legacy NewApi lint can verify the boundary too.
-            if (Build.VERSION.SDK_INT < 30) return
+            if (Build.VERSION.SDK_INT < 30) return false
             val status = WindowInsets.Type.statusBars()
             val navigation = WindowInsets.Type.navigationBars()
             val both = status or navigation
             var hidden = both
             if (owner != null) {
-                val insets = owner.decorView.rootWindowInsets ?: return
+                val insets = owner.decorView.rootWindowInsets ?: return false
                 if (insets.isVisible(status)) hidden = hidden and status.inv()
                 if (insets.isVisible(navigation)) hidden = hidden and navigation.inv()
             }
-            if (hidden == 0) return
-            if (hidden == both) window.setDecorFitsSystemWindows(false)
+            if (hidden == 0) return false
+            val edgeToEdge = hidden == both
+            if (edgeToEdge) window.setDecorFitsSystemWindows(false)
             window.insetsController?.let {
                 it.hide(hidden)
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
+            return edgeToEdge
         }
 
         fun lastExitReason(context: Context, processName: String): Int? {
