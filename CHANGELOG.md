@@ -24,6 +24,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   the video's shape, fits above Start talking on short screens, and the state and timestamp row under it is gone.
 
 ### Fixed
+- **Tapping Assist in Vitro opens Home Assistant's voice dialog even if the app's setup is slow.** It no longer waits until you press Back.
 - **Vitro shows the camera menu in More Info.** Choose Download snapshot to see that Glassworks doesn’t support saving snapshots.
 - **Vitro’s camera stream badge is easier to read.** A subtler border frames the badge, and a white outline shows when it has keyboard focus.
 - **Focusing the camera stream badge with a keyboard in Vitro no longer adds a gray rectangle.**

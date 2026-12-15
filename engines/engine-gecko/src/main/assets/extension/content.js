@@ -348,19 +348,38 @@
   // show-dialog, so identify the document at document_start, before either side can win the race.
   if (port && window === window.top && params.get("glassworks_assist") === "1" && params.get("conversation") === "1") {
     const dialog = "ha-voice-command-dialog";
+    // Hold for Vitro's options. Slow options still count: the wait only ends once the port is gone,
+    // so if it dies before the options arrive, HA's dialog opens as it is.
+    const OPTIONS_WAIT_MS = 3000;
     let options;
-    let resume;
+    let settled = false;
+    let held = [];
+    let timer;
     let opened = false;
+    // Replays every held event in order, to its original target. Options, if any, are already set.
+    const settle = () => {
+      settled = true;
+      clearTimeout(timer);
+      const pending = held;
+      held = [];
+      for (const { target, event } of pending) target.dispatchEvent(event);
+    };
+    // Checked every OPTIONS_WAIT_MS: while the port lives, options may still be on their way.
+    const checkWait = () => {
+      if (port) timer = setTimeout(checkWait, OPTIONS_WAIT_MS);
+      else settle();
+    };
     window.addEventListener("show-dialog", (event) => {
       const detail = event.wrappedJSObject?.detail;
       if (opened || detail?.dialogTag !== dialog) return;
-      if (!options) {
+      if (!settled) {
         event.stopImmediatePropagation();
         // Preserve HA's original target inside its shadow roots and its dialogImport function.
-        const target = event.composedPath()[0];
-        resume ??= () => target.dispatchEvent(event);
+        if (!held.length) timer = setTimeout(checkWait, OPTIONS_WAIT_MS);
+        held.push({ target: event.composedPath()[0], event });
         return;
       }
+      if (!options) return; // Timed out: HA's own dialog, unchanged.
       opened = true;
       detail.dialogParams.pipeline_id = options.pipeline_id;
       detail.dialogParams.start_listening = options.start_listening === true;
@@ -369,10 +388,9 @@
       if (opened && event.wrappedJSObject?.detail?.dialog === dialog) port?.postMessage({ type: "assistClosed" });
     }, true);
     portListeners.push((m) => {
-      if (m?.type !== "assist" || options) return;
+      if (m?.type !== "assist" || options || settled) return;
       options = m;
-      resume?.();
-      resume = undefined;
+      settle();
     });
   }
 

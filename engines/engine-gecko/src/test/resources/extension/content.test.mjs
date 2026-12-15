@@ -27,6 +27,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const appended = [];
   const events = [];
   const fromApp = [];
+  const onDisconnect = [];
   const winListeners = {};
   // The page's localStorage ([storage]: its items, changed by the test as it goes).
   const items = storage ?? {};
@@ -79,7 +80,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     browser: { runtime: { connectNative: () => ({
       postMessage: (m) => posted.push(JSON.parse(JSON.stringify(m))),
       onMessage: { addListener: (fn) => fromApp.push(fn) },
-      onDisconnect: { addListener() {} },
+      onDisconnect: { addListener: (fn) => onDisconnect.push(fn) },
     }) } },
     MutationObserver: class {
       constructor(cb) { this.cb = cb; observer = this; }
@@ -112,6 +113,8 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     pagehide() { (winListeners.pagehide || []).forEach((f) => f()); },
     /** The app sends [m] over the native port. */
     send(m) { fromApp.forEach((f) => f(m)); },
+    /** The native port dies (the app is gone). */
+    disconnect() { onDisconnect.forEach((f) => f()); },
     fire(type, detail) {
       const delivered = [];
       const target = { dispatchEvent(event) {
@@ -533,6 +536,38 @@ test("an early Assist waits for native options and immediately reports a fast di
   assert.equal(p.posted.filter((m) => m.type === "assistClosed").length, 1);
   p.send({ type: "assist", pipeline_id: "other", start_listening: true });
   assert.equal(shown.length, 1);
+});
+
+test("an early Assist with no options after three seconds and a dead port opens HA's dialog as it is, with every early event", () => {
+  const p = page({ search: assistSearch });
+  const dialog = "ha-voice-command-dialog";
+  const first = { dialogTag: dialog, dialogParams: { pipeline_id: "last_used", start_listening: false } };
+  const second = { dialogTag: dialog, dialogParams: { pipeline_id: "last_used", start_listening: false } };
+  const shownFirst = p.fire("show-dialog", first);
+  const shownSecond = p.fire("show-dialog", second);
+  p.disconnect();
+  assert.equal(shownFirst.length + shownSecond.length, 0);
+  p.advance(2999);
+  assert.equal(shownFirst.length + shownSecond.length, 0);
+  p.advance(1);
+  assert.deepEqual(shownFirst, [first]);
+  assert.deepEqual(shownSecond, [second]);
+  assert.deepEqual(first.dialogParams, { pipeline_id: "last_used", start_listening: false });
+  assert.equal(p.posted.filter((m) => m.type === "assistClosed").length, 0);
+});
+
+test("an early Assist waits past three seconds for slow native options while the port is alive", () => {
+  const p = page({ search: assistSearch });
+  const dialog = "ha-voice-command-dialog";
+  const first = { dialogTag: dialog, dialogParams: { pipeline_id: "last_used", start_listening: false } };
+  const shown = p.fire("show-dialog", first);
+  p.advance(3000);
+  assert.equal(shown.length, 0);
+  p.advance(5000);
+  assert.equal(shown.length, 0);
+  p.send({ type: "assist", pipeline_id: "slow", start_listening: true });
+  assert.deepEqual(shown, [first]);
+  assert.deepEqual(first.dialogParams, { pipeline_id: "slow", start_listening: true });
 });
 
 test("ordinary conversation links and frames do not intercept Assist", () => {
