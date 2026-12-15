@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.SourceCheckbox
 import org.json.JSONObject
@@ -33,10 +35,13 @@ class TodoRowGeometryTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     private fun card(dark: Boolean): TodoListCardView {
-        val session = testSession(haConfig = { JSONObject().put("version", "2026.12.0") })
+        val store = EntityStore()
+        store.putLocal(EntityState("todo.chores", "3", mapOf("supported_features" to 4)))
+        val session = testSession(store = store, haConfig = { JSONObject().put("version", "2026.12.0") })
         val ctx = testContext(activity, theme = testTheme(dark), session = session)
         val config = LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores","hide_create":true}"""))
         return TodoListCardView(ctx, config).apply {
+            activity.setContentView(this)
             setItemsForTest(listOf("Replace", "Descale", "Test", "Clean the dryer filter", "Water", "Wipe").mapIndexed { i, title ->
                 TodoItem(i.toString(), title, i >= 3, due = if (i < 5) "2030-01-15" else null)
             })
@@ -50,7 +55,7 @@ class TodoRowGeometryTest {
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
     }
 
-    private fun top(view: View): Int = generateSequence(view) { it.parent as? View }.sumOf { it.top }
+    private fun top(view: View): Int = generateSequence(view) { it.parent as? View }.takeWhile { it !is TodoListCardView }.sumOf { it.top }
 
     private fun bitmap(view: View): Bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also {
         view.draw(Canvas(it))
