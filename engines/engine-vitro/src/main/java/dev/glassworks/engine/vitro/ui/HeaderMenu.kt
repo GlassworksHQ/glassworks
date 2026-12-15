@@ -11,8 +11,10 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -41,7 +43,7 @@ internal class HeaderMenu(private val owner: VitroView) {
 
     fun show(anchor: View, entries: List<HeaderAction>, theme: ResolvedTheme) = with(owner) {
         close()
-        val layer = HaDropdown(this, anchor, theme) { close() }
+        val layer = HaDropdown(anchor, theme) { close() }
         for (entry in entries) {
             layer.addItem(entry.icon, entry.label).setOnClickListener {
                 close()
@@ -58,11 +60,10 @@ internal class HeaderMenu(private val owner: VitroView) {
 /** HA's bottom-end ha-dropdown (20261125.1), shared by the dashboard and More Info.
  * Web Awesome shifts the menu away from the viewport edge by at least 10 CSS px. */
 internal class HaDropdown(
-    owner: View,
     private val anchor: View,
     private val theme: ResolvedTheme,
     private val close: () -> Unit,
-) : FrameLayout(owner.context) {
+) : ViewGroup(anchor.context) {
     private val dp = resources.displayMetrics.density
     private fun px(value: Float) = (value * dp).toInt()
     private val originalBackground = anchor.background
@@ -88,22 +89,55 @@ internal class HaDropdown(
         addView(rows, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
+    private val origin = IntArray(2)
+    private val trigger = IntArray(2)
+    private val inset = px(10f)
+    private var endInset = 0
+    private var menuTop = 0
+    private var anchorTree: ViewTreeObserver? = null
+    private val followTrigger = ViewTreeObserver.OnGlobalLayoutListener {
+        // The activity can finish resizing after the popup, or move the trigger without resizing it.
+        if (updatePlacement()) requestLayout()
+    }
+
     init {
         layoutDirection = anchor.layoutDirection
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         setOnClickListener { close() }
-        fun location(view: View) = IntArray(2).also { view.getLocationInWindow(it) }
-        val origin = location(owner)
-        val at = location(anchor)
-        val inset = px(10f)
-        val end = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) at[0] - origin[0]
-            else owner.width - (at[0] - origin[0] + anchor.width)
-        addView(surface, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.TOP).apply {
-            marginStart = inset
-            marginEnd = end.coerceAtLeast(inset)
-            topMargin = at[1] - origin[1] + anchor.height
-            bottomMargin = inset
-        })
+        addView(surface)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        anchorTree = anchor.viewTreeObserver.also { it.addOnGlobalLayoutListener(followTrigger) }
+    }
+
+    override fun onDetachedFromWindow() {
+        anchorTree?.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(followTrigger)
+        anchorTree = null
+        super.onDetachedFromWindow()
+    }
+
+    // The popup window and its trigger need not share a window origin (system bars, split screen).
+    private fun updatePlacement(): Boolean {
+        getLocationOnScreen(origin)
+        anchor.getLocationOnScreen(trigger)
+        val left = trigger[0] - origin[0]
+        val end = (if (layoutDirection == LAYOUT_DIRECTION_RTL) left else width - left - anchor.width).coerceAtLeast(inset)
+        val bottom = trigger[1] - origin[1] + anchor.height
+        if (end == endInset && bottom == menuTop) return false
+        endInset = end
+        menuTop = bottom
+        return true
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        updatePlacement()
+        // The full-window layer's origin is final only at layout. Size the scrollable menu to the remaining space.
+        fun atMost(size: Int) = MeasureSpec.makeMeasureSpec(size.coerceAtLeast(0), MeasureSpec.AT_MOST)
+        surface.measure(atMost(width - endInset - inset), atMost(height - menuTop - inset))
+        val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) endInset else width - endInset - surface.measuredWidth
+        surface.layout(x, menuTop, x + surface.measuredWidth, menuTop + surface.measuredHeight)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

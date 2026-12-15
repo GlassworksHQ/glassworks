@@ -40,7 +40,7 @@ internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val
         if (popup != null) return
         val theme = ctx.theme
         val label = HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")
-        val layer = HaDropdown(anchor.rootView, anchor, theme) { close() }
+        val layer = HaDropdown(anchor, theme) { close() }
         download = layer.addItem("download", label).apply {
             setOnGuardedClick {
                 if (ctx.store[entityId]?.state == "unavailable") return@setOnGuardedClick
