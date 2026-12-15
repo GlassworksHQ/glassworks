@@ -8,6 +8,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Changed
+
+- **Device pages no longer show the “How complete” rating or checklist.** Feature support, installation details and Clarity reports remain available.
+
 ### Fixed
 
 - **Vitro’s open menus look closer to Home Assistant.** The focus outline follows the item corners, and the menu button has the same tint in light and dark themes.
