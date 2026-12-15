@@ -2,7 +2,8 @@
  "case": "s-entities-title-living-room",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "adf1b4a3e93e695c7b560440b0b46935bd428cc4ba13ae02579cf75709a39ceb",
+ "pngSha256": "00aa3355e925e59e8a362cafb48eb22862457dd17b3e139940796b1ced4d584a",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room",
    "x": 17,
    "y": 21,
-   "w": 128.86,
+   "w": 129.84,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Kitchen Pendant",
    "x": 73,
    "y": 77.59,
-   "w": 102.09,
+   "w": 103,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Patio Heater",
    "x": 73,
    "y": 125.59,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -198,5 +199,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
