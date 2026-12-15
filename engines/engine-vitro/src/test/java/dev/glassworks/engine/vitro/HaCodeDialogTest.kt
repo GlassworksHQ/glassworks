@@ -379,8 +379,27 @@ class HaCodeDialogTest {
     @Test @Config(sdk = [30], qualifiers = "w720dp-h1280dp-port-hdpi")
     fun fullscreenTextSheetUsesImeInsetsOnAndroid11() = checkKeyboard(454, useInsets = true)
 
+    @Test @Config(sdk = [34], qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun visibleNavigationBarLetsTheResizedWindowAccountForTheKeyboardOnce() {
+        activity.hostBarVisibility(status = false, navigation = true)
+        val v = codeDialog("text")
+        val available = v.height - 454
+        // The decor fits system windows and adjustResize has already excluded the keyboard.
+        v.dispatchApplyWindowInsets(imeInsets(454))
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        v.measure(exact(v.width), exact(available))
+        v.layout(0, 0, v.measuredWidth, available)
+        assertEquals(available, v.panel.top + v.footerChromeView!!.bottom)
+        assertEquals(0, v.paddingBottom)
+    }
+
+    private fun imeInsets(bottom: Int) = android.view.WindowInsets.Builder()
+        .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, bottom))
+        .build()
+
     private fun checkKeyboard(keyboardHeight: Int, useInsets: Boolean = false) {
-        activity.window.addFlags(FLAG_FULLSCREEN)
+        if (useInsets) activity.hostBarVisibility(status = false, navigation = false)
+        else activity.window.addFlags(FLAG_FULLSCREEN)
         val v = codeDialog("text")
         val screen = shadowOf(v.display)
         val h = v.height
@@ -402,10 +421,7 @@ class HaCodeDialogTest {
 
         fun keyboard(bottom: Int) {
             if (useInsets) {
-                val insets = android.view.WindowInsets.Builder()
-                    .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, bottom))
-                    .build()
-                v.dispatchApplyWindowInsets(insets)
+                v.dispatchApplyWindowInsets(imeInsets(bottom))
             } else {
                 // Fullscreen ignores adjustResize. ShadowView takes the visible frame from the display.
                 screen.setHeight(h - bottom)
