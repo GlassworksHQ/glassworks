@@ -32,7 +32,7 @@ private fun backdrop(vars: Map<String, String>, wide: Boolean): Int {
         ThemeResolver.resolveValue(if (wide) fallback else "var(--$sheet, $fallback)", vars, 0)
 
     val color = resolve("ha-bottom-sheet-scrim-color", "var(--mdc-dialog-scrim-color, transparent)")
-    val tint = ThemeResolver.parseColor(color) ?: Color.TRANSPARENT
+    val tint = ButtonCardCss.color(color) ?: Color.TRANSPARENT
     val filter = resolve("ha-bottom-sheet-scrim-backdrop-filter", "var(--ha-dialog-scrim-backdrop-filter, brightness(68%))")
 
     // A black overlay scales every dashboard channel by brightness. Composite the CSS
