@@ -137,7 +137,8 @@ class TodoRowGeometryTest {
         assertEquals(10, rows.first().summary.lineCount)
         // Ten summary lines and the multiline column's padding, with no phantom date.
         assertEquals(396, rows.first().height)
-        assertEquals(1, rows.last().summary.lineCount)
+        // Explicit newlines remain in Android’s layout behind the single-line clip.
+        assertEquals(1, rows.last().summary.maxLines)
         assertEquals(70, rows.last().height)
     }
 
