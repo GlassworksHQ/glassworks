@@ -296,9 +296,23 @@ test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
   });
 });
 
+test('camera More Info waits even before the dialog mounts (#2365)', async () => {
+  await withDialogProbe(async () => {
+    const entity = 'camera.porch';
+    const attributes = { supported_features: 0, access_token: 'fixture' };
+    const hass = { states: { [entity]: { attributes } } };
+    document.querySelector = (sel) => sel === 'home-assistant' ? { hass } : null;
+    for (const passive of [false, true]) {
+      const result = await pageProbe({ moreInfo: entity, passive, dialog: null });
+      assert.equal(result.slots.length, 0);
+      assert.equal(result.mjpegPending, true, 'the dialog has not opened yet');
+    }
+  });
+});
+
 test('camera More Info waits for this stream image on every page, even for a reused URL (#2365)', async () => {
   const entity = 'camera.porch';
-  const src = 'https://homeassistant.local/api/camera_proxy_stream/' + entity;
+  const src = 'https://homeassistant.local/api/camera_proxy_stream/' + entity + '?token=fixture';
   for (const [passive, dark, state] of [[false, true, 'idle'], [true, false, 'unavailable'], [false, false, 'unavailable'], [true, true, 'idle']]) {
     await withDialogProbe(async (dialog, body) => {
       const attributes = { supported_features: 0, access_token: 'fixture' };
@@ -319,7 +333,7 @@ test('camera More Info waits for this stream image on every page, even for a reu
       live.parentNode = dialog;
       assert.equal(await pending(), true, 'no first frame');
       Object.assign(img, decoded);
-      img.currentSrc = src + '?previous';
+      img.currentSrc = src + '-previous';
       assert.equal(await pending(), true, 'decoded pixels belong to the previous request');
       img.src = img.currentSrc;
       assert.equal(await pending(), true, 'player changed source before the image updated');
@@ -328,6 +342,11 @@ test('camera More Info waits for this stream image on every page, even for a reu
       assert.equal(await pending(), true, 'HA still covers the image');
       img.classList = decoded.classList;
       assert.equal(await pending(), false, 'a live MJPEG response never completes');
+      attributes.access_token = 'rotated';
+      assert.equal(await pending(), true, 'the whole player still uses the previous token');
+      live.src = img.src = img.currentSrc = src.replace('fixture', 'rotated');
+      assert.equal(await pending(), false, 'new frame after rotation');
+      attributes.access_token = 'fixture';
       live.src = img.src = img.currentSrc = 'https://homeassistant.local/api/camera_proxy/' + entity;
       assert.equal(await pending(), true, 'poster is not the stream');
       live.src = img.src = img.currentSrc = src;
