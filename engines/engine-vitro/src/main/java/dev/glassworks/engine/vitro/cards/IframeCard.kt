@@ -118,6 +118,7 @@ class IframeCardView(
 
     /** Whether the page is active ([setShown]); a new page starts active. */
     private var pageActive = true
+    private val viewport = IslandViewport(this, ctx.dp, ::activatePage)
 
     /** A release queued by a detach, which an attach before it runs takes back (a layout that moves its cards). */
     private val releaseIfDetached = Runnable { if (!isAttachedToWindow) release() }
@@ -209,7 +210,9 @@ class IframeCardView(
 
     override fun holds(pages: Set<Page>): Boolean = page?.let { it in pages } == true
 
-    override fun setShown(shown: Boolean) {
+    override fun setShown(shown: Boolean) = viewport.setShown(shown)
+
+    private fun activatePage(shown: Boolean) {
         if (shown == pageActive) return
         pageActive = shown
         page?.setActive(shown)
@@ -252,11 +255,13 @@ class IframeCardView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        viewport.attach()
         ctx.main.removeCallbacks(releaseIfDetached)
         dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this)
     }
 
     override fun onDetachedFromWindow() {
+        viewport.detach()
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout that
         // moves its cards between columns detaches and attaches them at once): then it keeps its page.

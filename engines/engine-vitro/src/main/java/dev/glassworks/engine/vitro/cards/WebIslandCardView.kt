@@ -167,6 +167,7 @@ class WebIslandCardView(
 
     /** Whether the island's page is active ([setShown]); a new page starts active. */
     private var pageActive = true
+    private val viewport = IslandViewport(this, ctx.dp, ::activatePage)
 
     /**
      * Whether the page last said it is hidden (its document's `visibilityState`, the `visibility` message). Main
@@ -719,13 +720,16 @@ class WebIslandCardView(
      * Shows or hides the island's page ([Page.setActive]): a page on a view that isn't on screen stops painting.
      * Main thread.
      */
-    override fun setShown(shown: Boolean) {
+    override fun setShown(shown: Boolean) = viewport.setShown(shown)
+
+    private fun activatePage(shown: Boolean) {
         if (shown == pageActive) return
         // Hidden on purpose: no asking it to show again. Shown: a page that says it's still hidden is asked from here on.
         ctx.main.removeCallbacks(showCheck)
         showRetries = 0
         pageActive = shown
         islandPage?.setActive(shown)
+        if (shown && pageHidden) ctx.main.postDelayed(showCheck, SHOW_RETRY_MS)
     }
 
     /**
@@ -895,6 +899,7 @@ class WebIslandCardView(
         super.onAttachedToWindow()
         ctx.main.removeCallbacks(releaseIfDetached)
         // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
+        viewport.attach()
         updateBackdrop()
         if (!fillViewport) {
             viewTreeObserver.addOnPreDrawListener(placeWatch)
@@ -915,6 +920,7 @@ class WebIslandCardView(
     private var attachedOnce = false
 
     override fun onDetachedFromWindow() {
+        viewport.detach()
         viewTreeObserver.removeOnPreDrawListener(placeWatch)
         viewTreeObserver.removeOnGlobalLayoutListener(layoutWatch)
         spill.onDetached()

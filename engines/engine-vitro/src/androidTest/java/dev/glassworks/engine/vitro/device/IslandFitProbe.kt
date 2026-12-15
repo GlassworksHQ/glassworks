@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.device
 
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import android.widget.FrameLayout
@@ -16,10 +17,21 @@ import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.island.VitroIslandServer
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /**
  * Opens one URL in one engine, full screen, and holds it there so you can take a screenshot. Built for the panel-view
@@ -65,6 +77,98 @@ class IslandFitProbe {
         override fun trusts(url: String): Boolean = url.startsWith(origin)
         override fun onConnect(port: PagePort) {}
         override fun onPortMessage(port: PagePort, message: JSONObject) {}
+    }
+
+    /** A real Gecko document on the loopback bridge. No HA connection or external resources. */
+    @Test fun scrollAwayAndBack() {
+        val server = VitroIslandServer(haBase = { null }, accessToken = { null })
+        val origin = server.ensureStarted()
+        val activity = instrumentation.startActivitySync(Intent(instrumentation.targetContext, ParityActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ParityActivity
+        val engine = GeckoEngine(
+            settings = { EngineSettings(secureHosts = listOf("127.0.0.1"), zoom = 1f, remoteDebugging = false,
+                dashboard = origin, localOrigin = origin) },
+            extension = GeckoEngine.Extension("resource://android/assets/parity-extension/", "device-parity@glassworks.dev", nativeApp = "glassworks-parity"),
+            logTag = "IslandFitProbe", generatedBy = "IslandFitProbe",
+        )
+        val script = """
+            customElements.define('scroll-probe', class extends HTMLElement {
+              setConfig() {
+                this.style.cssText = 'display:block;height:100px';
+                document.addEventListener('visibilitychange', () => this.report());
+              }
+              set hass(hass) {
+                this.current = hass;
+                this.state = hass.states['light.probe']?.state;
+                this.style.background = this.state === 'on' ? 'lime' : 'red';
+                this.report();
+              }
+              report() {
+                this.current?.sendWS({type:'probe', value:document.visibilityState + '-' + this.state});
+              }
+            });
+        """.trimIndent()
+        val events = LinkedBlockingQueue<String>()
+        fun expect(value: String) {
+            val until = SystemClock.elapsedRealtime() + 20000
+            while (true) {
+                val event = events.poll(until - SystemClock.elapsedRealtime(), TimeUnit.MILLISECONDS)
+                    ?: error("No $value from the island")
+                Log.i("IslandFitProbe", event)
+                if (event == value) return
+            }
+        }
+        val store = EntityStore()
+        lateinit var port: FrameLayout
+        lateinit var page: Page
+        try {
+            instrumentation.runOnMainSync {
+                port = FrameLayout(activity)
+                store.putLocal(EntityState("light.probe", "off", emptyMap()))
+                val ctx = VitroCardContext(
+                    context = activity, haBase = origin, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), false),
+                    resources = listOf(LovelaceResource("data:text/javascript," + Uri.encode(script), "module")),
+                    accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                    fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, islandServer = server,
+                    openIslandPage = { engine.open(activity, Host(origin), Color.TRANSPARENT).also { page = it } },
+                    callWs = { msg, reply ->
+                        if (msg.optString("type") == "probe") events.add(msg.getString("value"))
+                        reply(true, null, null)
+                    },
+                )
+                val config = JSONObject().put("type", "custom:scroll-probe").put("entity", "light.probe")
+                port.addView(WebIslandCardView(ctx, LovelaceParser.parseCard(config)))
+                activity.root.addView(port, 600, 400)
+            }
+            expect("visible-off")
+            instrumentation.runOnMainSync { port.scrollTo(0, 1200) }
+            expect("hidden-off")
+            instrumentation.runOnMainSync { store.putLocal(EntityState("light.probe", "on", emptyMap())) }
+            expect("hidden-on")
+            instrumentation.runOnMainSync { port.scrollTo(0, 0) }
+            expect("visible-on")
+            // Check the actual compositor output as well as the DOM, allowing a frame to reach GeckoView.
+            val until = SystemClock.elapsedRealtime() + 5000
+            val pixels = LinkedBlockingQueue<Int>()
+            do {
+                instrumentation.runOnMainSync {
+                    page.capture { bitmap ->
+                        pixels.add(bitmap?.getPixel(bitmap.width / 2, bitmap.height / 2) ?: Color.TRANSPARENT)
+                        bitmap?.recycle()
+                    }
+                }
+                if (pixels.poll(1, TimeUnit.SECONDS) == Color.GREEN) return
+                SystemClock.sleep(50)
+            } while (SystemClock.elapsedRealtime() < until)
+            error("The resumed island did not paint the new state")
+        } finally {
+            instrumentation.runOnMainSync {
+                (port.getChildAt(0) as? WebIslandCardView)?.release()
+                activity.root.removeAllViews()
+                activity.finish()
+            }
+            server.stop()
+        }
     }
 
     @Test

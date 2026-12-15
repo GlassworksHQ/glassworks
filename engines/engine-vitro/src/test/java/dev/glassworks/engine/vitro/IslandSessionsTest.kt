@@ -967,6 +967,7 @@ class IslandSessionsTest {
         val frame = IframeCardView(context(EntityStore(), islands, false, pages),
             LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"https://example.com/"}""")))
         val row = FrameLayout(activity).apply {
+            layoutParams = FrameLayout.LayoutParams(1000, 200)
             addView(frame, FrameLayout.LayoutParams(200, 150).apply { leftMargin = 600 })
         }
         val port = viewport(row)
