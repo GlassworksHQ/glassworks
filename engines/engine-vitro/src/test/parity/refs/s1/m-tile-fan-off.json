@@ -2,7 +2,8 @@
  "case": "m-tile-fan-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a03725213e1ed4334739dd5ad33b38fb62ec1a59b3902c782f6dc6aa83537a50",
+ "pngSha256": "7e4d751c9b6792ca75298c22bd394c355938c91b37ef18332134daead20a0004",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 56,
    "y": 12.61,
-   "w": 131.84,
+   "w": 134.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Off",
    "x": 56,
    "y": 32,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -137,5 +138,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

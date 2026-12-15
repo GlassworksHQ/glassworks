@@ -2,7 +2,8 @@
  "case": "m-tile-lock-unlocked",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "25398bacab7374c70c0e2ec856138f51080862e48ee895aae548d9f488da4697",
+ "pngSha256": "f5994a8c9925302c01bc0ebacac3290e90b718d9e5c65e2d0bbfa1a58cfb7327",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Front Door Lock",
    "x": 56,
    "y": 12.61,
-   "w": 101.27,
+   "w": 101.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Unlocked",
    "x": 56,
    "y": 32,
-   "w": 52.73,
+   "w": 53.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -125,5 +126,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
