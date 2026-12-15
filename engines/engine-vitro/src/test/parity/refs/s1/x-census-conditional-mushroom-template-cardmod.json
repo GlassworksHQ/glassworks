@@ -2,7 +2,8 @@
  "case": "x-census-conditional-mushroom-template-cardmod",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "70230122132dbf1c38fbfbd66415466b92e94d33aaeb7d26d421ae6e27cc520f",
+ "pngSha256": "750bf440097e167fc4ae35a0817eda6afb76ddbfdc9076447316a6e6462b5a59",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Guests are staying",
    "x": 57,
    "y": 13.61,
-   "w": 118.05,
+   "w": 120.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "The alarm stays off at night",
    "x": 57,
    "y": 33,
-   "w": 157.56,
+   "w": 161.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -116,5 +117,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

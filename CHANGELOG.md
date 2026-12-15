@@ -10,6 +10,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Changed
 - **Kiln Undo on devices without a `/data` factory reset (Shelly Wall Display XL, SONOFF NSPanel Pro 120, and lululemon Studio Mirror 1.1) now uses a single restore flow** with a *Panel won't start? Restore boot only* rescue skip on the *Remove Glassworks* step, instead of showing a second radio option that doesn't wipe `/data`.
+- **Kiln offers a backup download as soon as it saves the partitions.** If it cannot read the boot image format, the Stopped screen offers a private diagnostic ZIP that Undo will refuse.
 - **Kiln's reports ask "How can we reach you?" instead of for a GitHub username:** leave an email, a Discord name or
   anything else, or nothing. It's public with the report; to stay anonymous, copy the report and email it to
   hi@glassworks.dev.
@@ -20,6 +21,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Fixed
 - **Vitro’s camera stream badge is easier to read.** The picture blurs beneath the badge, and a white outline shows when the badge has keyboard focus.
+- **Kiln checks for a different panel before Setup changes anything.** When Kiln recognizes a different model, it offers to switch to that panel's setup.
 - **Kiln boot patching on 4-byte-aligned v0 ramdisks:** `openBoot` now handles 1, 2, or 3 trailing zero alignment bytes (instead of only 2) during Install and Undo, while keeping full gzip CRC and length verification.
 - **Vitro's More Info History tab header matches Home Assistant's:** shows the back arrow (`‹`) instead of Close (`×`), hides the History icon while you're already on the History tab, and returns to Controls when you tap Back or press Back.
 - **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.

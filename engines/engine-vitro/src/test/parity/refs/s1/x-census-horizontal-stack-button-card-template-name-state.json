@@ -2,7 +2,8 @@
  "case": "x-census-horizontal-stack-button-card-template-name-state",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "551f7c90e64ac79ddf5d5630b1592c1072c34b4b58f1dc298023c822b90ac53a",
+ "pngSha256": "54d1a85f5376c1db6ed774630c633858222274e5f25347741f2cd00c40e04f09",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -16,7 +17,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 40
+  "height": 42
  },
  "docSize": {
   "width": 960,
@@ -27,7 +28,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 24,
+   "h": 26,
    "type": "hui-horizontal-stack-card"
   }
  ],
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Attic: 21.4 °C",
-   "x": 82.58,
-   "y": 4,
-   "w": 80.83,
+   "x": 83,
+   "y": 5,
+   "w": 80,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Load: 1,235 W",
-   "x": 333.02,
-   "y": 4,
-   "w": 87.97,
+   "x": 333,
+   "y": 5,
+   "w": 88,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -141,9 +142,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
