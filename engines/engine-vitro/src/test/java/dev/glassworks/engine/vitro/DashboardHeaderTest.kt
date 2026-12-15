@@ -293,10 +293,37 @@ class DashboardHeaderTest {
             for (action in listOf(HeaderAction.ADD, HeaderAction.SEARCH, HeaderAction.ASSIST, HeaderAction.EDIT)) {
                 val label = label(action.label)
                 val row = label.parent as View
-                assertEquals("Search advance ${search.layout.getLineWidth(0)}", 817.45f,
-                    menu.x + row.x + label.x, 0.1f)
+                assertEquals(action.label, 817.45f, menu.x + row.x + label.x, 0.1f)
             }
             assertTrue(goBack())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun overflowMirrorsTheLabelColumnAndClearsTheRemainderWhenClipped() = dashboard(views("single"), conversation = true) {
+        val info = context.applicationInfo
+        val flags = info.flags
+        try {
+            info.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            header.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            openOverflow()
+            val search = label(HeaderAction.SEARCH.label)
+            val add = label(HeaderAction.ADD.label)
+            val row = add.parent as View
+            val menu = generateSequence<View>(row) { it.parent as? View }.filterIsInstance<ScrollView>().first()
+            assertEquals(15, menu.left)
+            assertEquals(1080 - 817.45f, menu.x + row.x + add.x + add.width, 0.1f)
+            assertEquals(add.translationX, search.translationX, 0f)
+
+            measureAt(240, 600)
+            assertTrue(search.layout.getEllipsisCount(0) > 0)
+            assertEquals(0f, add.translationX, 0f)
+            measureAt(1080, 1920)
+            assertEquals(-0.45f, add.translationX, 0.1f)
+            assertTrue(goBack())
+        } finally {
+            info.flags = flags
         }
     }
 
