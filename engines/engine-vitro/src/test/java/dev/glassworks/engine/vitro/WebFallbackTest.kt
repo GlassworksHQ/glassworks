@@ -1043,6 +1043,25 @@ class WebFallbackTest {
     private val climateView = """{"title": "Climate", "path": "climate", "cards": [$study]}"""
     private val dialTags = listOf("ha-big-number", "ha-control-circular-slider")
 
+    @Test fun islandHandOffNamesTheCardAndBatchOnceInTheParityLog() {
+        server.dashboardConfig = views(climateView.replace("\"climate\"", "\"b070\""))
+        val p = page()
+        p.load("$base/vitro-harness/b070")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val island = islandOf(vitroView(p), "custom:better-thermostat-normal-climate-card")
+        org.robolectric.shadows.ShadowLog.clear()
+        island.handleIslandMessage(needsFrontend(dialTags, listOf("better-thermostat-normal-climate-card"))) {
+            throw AssertionError("no reply")
+        }
+        idle()
+        assertEquals(listOf("$base/vitro-harness/b070"), pageFallback()!!.loads)
+        val lines = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
+            .map { it.msg }.filter { "/vitro-harness/b070" in it }
+        val sample = java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/test/frontend-handoff.txt")
+        assertEquals(listOf(sample.readText().trim()), lines)
+        assertTrue(lines.single(), "`custom:better-thermostat-normal-climate-card`" in lines.single())
+    }
+
     @Test fun noCustomCardIsNamedTheIslandsReportIsWhatSendsOne() {
         // No list of cards: Better Thermostat's climate card is an island like any other until its island reports.
         fun view(card: String) = LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}"""))
