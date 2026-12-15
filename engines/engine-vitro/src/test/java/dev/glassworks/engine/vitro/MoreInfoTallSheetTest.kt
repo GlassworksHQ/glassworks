@@ -137,6 +137,28 @@ class MoreInfoTallSheetTest {
         assertEquals(559, GeckoSnap.topIn(slider, s) + firstSolid)
     }
 
+    private fun MoreInfoSheet.checkCrispHandle(firstRow: Int) {
+        val slider = one<VerticalSliderPillView>()
+        val bitmap = android.graphics.Bitmap.createBitmap(slider.width, slider.height, android.graphics.Bitmap.Config.ARGB_8888)
+        slider.draw(android.graphics.Canvas(bitmap))
+        // At the center, GeckoView paints exactly six white rows surrounded by solid amber.
+        val y = firstRow - GeckoSnap.topIn(slider, this)
+        val blue = (-1..6).map { android.graphics.Color.blue(bitmap.getPixel(slider.width / 2, y + it)) }
+        assertEquals(listOf(7, 255, 255, 255, 255, 255, 255, 7), blue)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h700dp-port-hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theLightHandleStaysCrispInTheGrownSheet() {
+        resizedLight(1620, 1080).checkCrispHandle(584)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theLightHandleStaysCrispInTheShrunkenDialog() {
+        resizedLight(720, 1050).checkCrispHandle(536)
+    }
+
     private fun setDecorSize(width: Int, height: Int) {
         val decor = activity.window.decorView
         decor.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
