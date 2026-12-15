@@ -19,6 +19,8 @@ dependencies {
     testImplementation("org.json:json:20250517")
     testImplementation("org.robolectric:robolectric:4.17")
 
+    // The claim a shard holds (core's ShardCameraClaim) implements the SDK's ShardCamera.
+    androidTestImplementation(project(":shard-sdk"))
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test:core:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
