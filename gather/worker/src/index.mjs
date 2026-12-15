@@ -16,7 +16,7 @@ const clean = (value, limit) => (typeof value === 'string' ? redact(value).trim(
 const directory = (env, creator) => env.WORKSPACES.get(env.WORKSPACES.idFromName(creator));
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url),
       origin = req.headers.get('Origin');
     const isLocal = local(url, env);
@@ -34,20 +34,26 @@ export default {
         return deny();
       return artifact(req, env, await principal(req, env), key, file[1]);
     }
+    if (req.method === 'GET' && url.pathname === '/health') {
+      const data = await catalog(isLocal, ctx);
+      return json({ frames: data.frames.length, source: data.sha ? 'github' : 'bundled', fallback: !!data.fallback });
+    }
     const create = url.pathname === '/rooms' && req.method === 'POST';
     const workspace = url.pathname === '/workspace' && req.method === 'GET';
     if (create || workspace) {
       if (create && (origin !== url.origin || req.headers.get('Content-Type') !== 'application/json')) return deny();
       const user = await principal(req, env);
       if (!user) return json({ error: 'Sign in required' }, 401);
-      let data;
-      try {
-        data = await catalog(isLocal);
-      } catch {
-        return json({ error: 'Catalog unavailable' }, 503);
+      const data = await catalog(isLocal, ctx);
+      if (workspace) {
+        try {
+          const rooms = await directory(env, user.id).list();
+          return json({ ...data, login: user.login, local: isLocal, rooms });
+        } catch {
+          console.warn('Workspace directory unavailable');
+          return json({ error: 'Session directory unavailable' }, 503);
+        }
       }
-      if (workspace)
-        return json({ ...data, login: user.login, local: isLocal, rooms: await directory(env, user.id).list() });
       if (Number(req.headers.get('Content-Length')) > 1024) return deny();
       const input = await req.json().catch(() => null);
       const frame = data.frames.find((f) => f.id === (input?.frame ?? (isLocal ? 'aqara-s1-plus' : null)));

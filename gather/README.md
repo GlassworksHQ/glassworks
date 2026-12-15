@@ -62,6 +62,7 @@ The initial three revisions are bundled with the Worker. The frame catalog refre
 
 ```sh
 npm test --prefix gather/worker
+node --test gather/test/workspace-ui.test.mjs
 npm run test:checks --prefix gather/worker
 npm run check --prefix gather/worker
 npm run typecheck -w @glassworks/kiln-app
@@ -86,7 +87,7 @@ The hosted API only accepts https://gather.glassworks.dev. Sign-in requires a Gi
 - A one-time state and PKCE verifier bind the callback to its browser. The opaque session cookie is Secure, HttpOnly and SameSite=Lax. The user token stays in a server-side Durable Object for up to one hour.
 - Check the exact GitHub repository role on workspace reads, session creation and maintainer WebSocket handshakes. Accept only `maintain` or `admin`. A maintainer can only open rooms created by their own GitHub user ID. Existing sockets reauthorize within five minutes, so logout or removal may take that long to affect an open socket.
 - Owners only need a single-use link. Do not post the link publicly. The fallback configuration disables attachments. The hosted site uses a private R2 bucket for attachments. Keep public bucket access disabled and configure a lifecycle rule as a backstop for interrupted transfers before a pilot. The development Kiln socket and simulator links are disabled on the hosted origin.
-- Local runs build the catalog from the checkout at startup. The hosted Worker resolves the public default branch to one commit and reads the frame definitions at that commit. Refresh uses a five-minute edge cache. No redeploy is needed for catalog changes.
+- Local runs build the catalog from the checkout at startup. The hosted Worker resolves the public default branch to one commit and reads the frame definitions at that commit. The dashboard loads the last successful catalog or the snapshot bundled with Gather. A background refresh checks GitHub every five minutes on demand and retries after one minute on failure. The public [health endpoint](https://gather.glassworks.dev/health) reports the frame count, source and fallback status without any account data. No redeploy is needed for catalog changes.
 - The hosted tests use a simulated GitHub API. Verify sign-in, role removal, logout, link expiry, deletion and rate limits with sample data before using real support data. The service does not yet support production Kiln diagnostics or a private evidence inbox.
 
 ## Upload deployment

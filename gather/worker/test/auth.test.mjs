@@ -30,11 +30,11 @@ const options = {
     if (url.href === 'https://api.github.com/user') return Response.json({ id, login: 'demo' });
     if (url.pathname === '/repos/GlassworksHQ/glassworks/collaborators/demo/permission')
       return Response.json({ permission: 'write', role_name: role, user: { id } });
-    if (url.pathname.endsWith('/commits/main')) return Response.json({ sha: 'a'.repeat(40) });
+    if (url.pathname.endsWith('/git/ref/heads/main')) return Response.json({ object: { sha: 'a'.repeat(40) } });
     if (url.pathname.endsWith('/contents/frames') && url.searchParams.get('ref') === 'a'.repeat(40))
-      return Response.json([{ name: 'test-frame', type: 'dir' }]);
+      return Response.json([{ name: 'aqara-s1-plus', type: 'dir' }]);
     if (url.hostname === 'raw.githubusercontent.com')
-      return Response.json({ id: 'test-frame', name: 'Test frame', status: 'alpha' });
+      return Response.json({ id: 'aqara-s1-plus', name: 'Test frame', status: 'alpha' });
     throw Error('Unexpected network request');
   },
 };
@@ -45,7 +45,7 @@ const post = (path, cookie = '') =>
   mf.dispatchFetch(origin + path, {
     method: 'POST',
     headers: { cookie, origin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ frame: 'test-frame' }),
+    body: JSON.stringify({ frame: 'aqara-s1-plus' }),
     redirect: 'manual',
   });
 const connect = (key, cookie = '') =>
@@ -99,7 +99,7 @@ test('room creator identity, GitHub revocation and logout guard hosted sessions'
   );
   ws.accept();
   const initial = await response;
-  assert.equal(initial.frame.id, 'test-frame');
+  assert.equal(initial.frame.id, 'aqara-s1-plus');
   assert.equal(initial.uploads, false);
   assert.equal((await get('/artifacts/' + randomUUID(), first)).status, 404);
   assert.equal((await connect(initial.invite)).status, 101);
@@ -188,4 +188,44 @@ test('hosted uploads stay private to the owner and the authorized room creator',
   assert.equal((await owner.next()).ended, true);
   assert.equal((await download('', resume)).status, 404);
   assert.equal((await (await mf.getR2Bucket('FILES')).list()).objects.length, 0);
+});
+
+test('a cold workspace and room creation succeed even when the GitHub catalog is rate limited', async (t) => {
+  const original = mf;
+  const stages = [];
+  mf = new Miniflare({
+    ...options,
+    outboundService: async (req) => {
+      const url = new URL(req.url);
+      if (url.pathname.endsWith('/git/ref/heads/main')) {
+        stages.push('throttled');
+        return new Response(null, { status: 403 });
+      }
+      return options.outboundService(req);
+    },
+  });
+  t.after(async () => {
+    await mf.dispose();
+    mf = original;
+  });
+  role = 'admin';
+  id = 11;
+  const cookie = await login();
+  const response = await get('/workspace', cookie);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.ok(body.fallback);
+  assert.ok(body.frames.some((f) => f.id === 'aqara-s1-plus'));
+  assert.deepEqual(body.rooms, []);
+  assert.equal((await post('/rooms', cookie)).status, 201);
+  assert.ok(stages.length > 0);
+  assert.equal((await get('/workspace')).status, 401);
+});
+test('the public health response has no room or account information and refreshes the catalog', async () => {
+  let state = await (await get('/health')).json();
+  for (let i = 0; i < 20 && state.fallback; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    state = await (await get('/health')).json();
+  }
+  assert.deepEqual(state, { frames: 1, source: 'github', fallback: false });
 });

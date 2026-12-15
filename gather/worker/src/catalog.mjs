@@ -15,37 +15,73 @@ export function frame(data, id) {
     throw Error('Invalid frame');
   return { id, name: data.name, status: data.status };
 }
-export async function catalog(isLocal) {
-  if (isLocal) return { sha: null, frames: localFrames.map((f) => frame(f, f.id)) };
-  const key = new Request('https://gather.glassworks.dev/cache/catalog');
-  const prior = await caches.default.match(key);
-  if (prior) return prior.json();
-  async function read(url) {
+const bundled = { sha: null, frames: localFrames.map((f) => frame(f, f.id)) };
+
+export async function catalog(isLocal, ctx) {
+  if (isLocal) return bundled;
+  const key = new Request('https://gather.glassworks.dev/cache/catalog-v2');
+  let prior;
+  try {
+    const cached = await caches.default.match(key);
+    if (cached) prior = await cached.json();
+  } catch {
+    /* A cache outage must not prevent joining or creating a room. */
+  }
+  if (!prior || prior.refreshAt <= Date.now()) {
+    ctx.waitUntil(refresh(key, prior));
+  }
+  return prior || { ...bundled, fallback: true };
+}
+
+async function refresh(key, prior) {
+  let result;
+  try {
+    result = await fetchCatalog();
+  } catch (error) {
+    // Only log the stage and status, never request URLs, payloads or credentials.
+    console.warn('Frame refresh failed', error.stage || 'validation', error.status || 0);
+    result = { ...(prior || bundled), fallback: true };
+  }
+  try {
+    const refreshAt = Date.now() + (result.fallback ? 60000 : 300000);
+    await caches.default.put(
+      key,
+      Response.json({ ...result, refreshAt }, { headers: { 'Cache-Control': 'max-age=86400' } }),
+    );
+  } catch {
+    console.warn('Frame catalog cache unavailable');
+  }
+}
+
+async function fetchCatalog() {
+  async function read(url, stage) {
     const response = await fetch(url, {
       headers: { 'User-Agent': 'Glassworks-Gather' },
       redirect: 'manual',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(7000),
     });
-    if (!response.ok) throw Error('Catalog unavailable');
+    if (!response.ok) throw Object.assign(Error('Catalog unavailable'), { stage, status: response.status });
     return response.json();
   }
-  // Avoid downloading the recursive tree of the entire monorepo on a cold start.
   const api = 'https://api.github.com/repos/' + source;
-  const { sha } = await read(api + '/commits/main');
+  const {
+    object: { sha },
+  } = await read(api + '/git/ref/heads/main', 'revision');
   if (!/^[a-f0-9]{40}$/.test(sha)) throw Error('Invalid commit');
-  const entries = await read(api + '/contents/frames?ref=' + sha);
+  const entries = await read(api + '/contents/frames?ref=' + sha, 'directory');
   const ids = entries.filter((e) => e.type === 'dir').map((e) => e.name);
   if (!ids.length || ids.length > 35 || ids.some((id) => !/^[a-z0-9][a-z0-9.-]{0,80}$/.test(id)))
     throw Error('Unexpected frame directory');
   const frames = await Promise.all(
     ids.map(async (id) =>
       frame(
-        await read('https://raw.githubusercontent.com/' + source + '/' + sha + '/frames/' + id + '/design/frame.json'),
+        await read(
+          'https://raw.githubusercontent.com/' + source + '/' + sha + '/frames/' + id + '/design/frame.json',
+          'frame',
+        ),
         id,
       ),
     ),
   );
-  const result = { sha, frames };
-  await caches.default.put(key, Response.json(result, { headers: { 'Cache-Control': 'max-age=300' } }));
-  return result;
+  return { sha, frames };
 }

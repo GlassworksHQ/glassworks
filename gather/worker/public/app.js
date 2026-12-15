@@ -668,7 +668,9 @@ function drawDetail() {
   el('stage').className = frame.status;
   const ref = workspace.sha || 'main';
   el('source').href = github + '/tree/' + ref + '/frames/' + frame.id;
-  el('source').textContent = (workspace.local ? 'Checkout · ' : 'main · ' + ref.slice(0, 7) + ' · ') + 'View frame ↗';
+  el('source').textContent =
+    (workspace.local ? 'Checkout · ' : workspace.fallback ? 'Saved catalog · ' : 'main · ' + ref.slice(0, 7) + ' · ') +
+    'View frame ↗';
   for (const kind of ['issues', 'pulls'])
     el(kind).href =
       github + '/' + kind + '?q=' + encodeURIComponent('is:' + (kind === 'issues' ? 'issue' : 'pr') + ' ' + frame.name);
@@ -692,8 +694,11 @@ function drawDetail() {
 }
 async function load() {
   el('refresh').disabled = true;
+  let status;
+  el('error').replaceChildren();
   try {
     const res = await fetch('/workspace', { cache: 'no-store' });
+    status = res.status;
     if (res.status === 401) {
       show('signin');
       if (denied) el('error').textContent = 'Could not verify maintainer access. Check your GitHub role and try again.';
@@ -702,7 +707,8 @@ async function load() {
     if (!res.ok) throw Error();
     workspace = await res.json();
     try {
-      recipes = await (await fetch('/checks/index.json')).json();
+      const list = await (await fetch('/checks/index.json')).json();
+      recipes = Array.isArray(list) ? list : [];
     } catch {
       recipes = [];
     }
@@ -715,7 +721,17 @@ async function load() {
     drawFrames();
     drawDetail();
   } catch {
-    el('error').textContent = 'Could not load the workspace. Reload to retry.';
+    const reason =
+      status === 429
+        ? 'Too many requests. Wait a minute before retrying.'
+        : status === 503
+          ? 'The session directory is temporarily unavailable.'
+          : status === 200
+            ? 'Could not display the workspace data.'
+            : status
+              ? 'Workspace request failed (HTTP ' + status + ').'
+              : 'Unable to connect to Gather.';
+    el('error').replaceChildren(reason + ' ', button('Retry', load));
   } finally {
     el('refresh').disabled = false;
   }
