@@ -312,6 +312,16 @@ test('the alarm and both vacuum states reach the tall bottom sheet as well as th
   }
 });
 
+test('switch groups in both themes keep the centered dialog and exercise the compact sheet (#2231)', () => {
+  const dir = new URL('../../../engines/engine-vitro/src/test/parity/corpus/', import.meta.url);
+  for (const id of ['more-info-switch-group-members', 'more-info-switch-group-members-light']) {
+    const c = { id, ...JSON.parse(readFileSync(new URL(`${id}.json`, dir), 'utf8')) };
+    const screens = planBatches([c], { heightOf: () => 200 }).filter((b) => b.more_info === c.more_info);
+    assert.ok(screens.some((b) => !b.viewport), id);
+    assert.ok(screens.some((b) => b.viewport === 'compact'), id);
+  }
+});
+
 const change = (c, states) => ({ ...c, transition: { states } });
 
 test('a transition shares its screen with transitions only, and its change is the screen\'s', () => {
