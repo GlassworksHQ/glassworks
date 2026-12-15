@@ -245,7 +245,7 @@ class CameraTwoWayHandOffTest {
 
     @Test @Config(qualifiers = "hdpi")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    fun badgeBlursTheVisiblePictureInsideThePillOnly() {
+    fun badgeKeepsThePictureEdgeSharpLikeTheShippedFrontend() {
         val button = playerWithBadge()
         val frame = button.parent as android.widget.FrameLayout
         frame.getChildAt(0).setBackgroundColor(Color.BLACK)
@@ -254,11 +254,11 @@ class CameraTwoWayHandOffTest {
         stream.addView(View(activity).apply { setBackgroundColor(Color.WHITE) })
         stream.getChildAt(0).layout(x, 0, frame.width, frame.height)
         val pixels = frame.pixels()
-        // blur(8px) has sigma 12 device pixels here. One sigma either side of a step gives
-        // 16% and 84% of the white level (140 after the 45% scrim). Allow for downsampling.
+        // Both Chromium and GeckoView draw a sharp edge under the 45% black scrim.
+        // The 20261125.1 bundle omits the source's backdrop-filter declaration.
         fun red(dx: Int) = Color.red(pixels.getPixel(x + dx, button.top + 5))
-        assertTrue("dark side ${red(-12)}", red(-12) in 14..31)
-        assertTrue("light side ${red(12)}", red(12) in 109..128)
+        assertEquals(0, red(-1))
+        assertEquals(140, red(0))
         assertEquals(Color.WHITE, pixels.getPixel(x, button.top - 1))
         stream.visibility = View.GONE
         assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top + 5))
@@ -266,34 +266,22 @@ class CameraTwoWayHandOffTest {
 
     @Test @Config(qualifiers = "hdpi")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    fun badgeSamplesOnlyTheVisibleTextureAndSurvivesLossOfTheSurface() {
+    fun badgeNeverReadsBackThePlayingCameraTexture() {
         val button = playerWithBadge()
         val frame = button.parent as android.widget.FrameLayout
         val stream = frame.getChildAt(1) as android.widget.FrameLayout
         var reads = 0
-        var lost = false
         val output = object : android.view.TextureView(activity) {
             override fun isAvailable() = true
             override fun getBitmap(target: Bitmap): Bitmap {
                 reads++
-                assertEquals(60, target.width)
-                if (lost) throw IllegalStateException("surface lost")
-                target.eraseColor(Color.WHITE)
                 return target
             }
         }
         stream.addView(output)
         output.layout(0, 0, frame.width, frame.height)
-        fun sample() = frame.pixels().getPixel(button.left + button.width / 2, button.top + 5)
-        output.alpha = 0f
-        assertEquals(Color.BLACK, sample())
+        frame.pixels()
         assertEquals(0, reads)
-        output.alpha = 1f
-        assertEquals(140, Color.red(sample()))
-        assertEquals(1, reads)
-        lost = true
-        assertEquals(Color.BLACK, sample())
-        assertEquals(2, reads)
     }
 
     private fun fadedBadge(): CameraStreamBadge {
