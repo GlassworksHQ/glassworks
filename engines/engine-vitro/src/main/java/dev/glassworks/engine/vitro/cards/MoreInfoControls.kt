@@ -223,7 +223,16 @@ internal class DialogShadow(
     private val surface: Int,
     private val medium: Boolean = false,
 ) {
-    private class Layer(val dy: Float, val blur: Float, val spread: Float, val alpha: Float)
+    class Layer(val dy: Float, val blur: Float, val spread: Float, val alpha: Float)
+
+    companion object {
+        /** Both ha-dialog and ha-bottom-sheet use Web Awesome's --wa-shadow-l. */
+        fun largeLayers(dark: Boolean) = if (dark) {
+            listOf(Layer(6f, 12f, -3f, 0.4f), Layer(16f, 32f, -6f, 0.55f))
+        } else {
+            listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
+        }
+    }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
@@ -231,8 +240,7 @@ internal class DialogShadow(
     private val layers = when {
         medium && dark -> listOf(Layer(3f, 6f, -1f, 0.349f), Layer(8f, 16f, -2f, 0.451f))
         medium -> listOf(Layer(3f, 6f, -1f, 0.102f), Layer(8f, 16f, -2f, 0.149f))
-        dark -> listOf(Layer(6f, 12f, -3f, 0.4f), Layer(16f, 32f, -6f, 0.55f))
-        else -> listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
+        else -> largeLayers(dark)
     }
 
     fun draw(canvas: Canvas, panel: View) {

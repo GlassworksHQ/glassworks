@@ -2,7 +2,8 @@
  "case": "m-bubble-switch-details-light-on-dimmed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0e896eeebba7abec1f376dd5da6591b1c95ac75c4d8c9915a284c1d1c8d4440c",
+ "pngSha256": "16ac150b2c91e670f4afdeb462c2f1117980a78ff944247aa55ab2d04498c542",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 60,
    "y": 11,
-   "w": 96.28,
+   "w": 93,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -51,7 +52,7 @@
    "text": "On • 35 minutes ago",
    "x": 60,
    "y": 30,
-   "w": 107.52,
+   "w": 110,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

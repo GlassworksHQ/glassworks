@@ -2,7 +2,8 @@
  "case": "x-census-entities-rows-titled",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c0058fafdc91eefe3c2b08c48ee367d9752d1ccd40855a6a7433c3f5f6f7c0b1",
+ "pngSha256": "f7759cf2df9707fb971d9d2f1ba5e10295ec8f6950aa8637b1bdd607c764f495",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Energy and climate",
    "x": 17,
    "y": 21,
-   "w": 197.7,
+   "w": 198.83,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Living Room Temperature",
    "x": 73,
    "y": 77.59,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.4 °C",
-   "x": 437.92,
+   "x": 438,
    "y": 77.59,
-   "w": 45.08,
+   "w": 45,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Living Room Temperature",
    "x": 73,
    "y": 125.59,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,235 W",
-   "x": 432.91,
+   "x": 433,
    "y": 125.59,
-   "w": 50.09,
+   "w": 50,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -103,7 +104,7 @@
    "text": "Living Room Temperature",
    "x": 73,
    "y": 173.59,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "12%",
-   "x": 457.02,
+   "x": 457,
    "y": 173.59,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -129,7 +130,7 @@
    "text": "Living Room Temperature",
    "x": 73,
    "y": 221.59,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -140,9 +141,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Washing",
-   "x": 429.28,
+   "x": 429,
    "y": 221.59,
-   "w": 53.72,
+   "w": 54,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -281,9 +282,31 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

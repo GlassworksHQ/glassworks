@@ -2,7 +2,8 @@
  "case": "m-bubble-state-wrap-sensor-long-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1b9b4787e6084a66ad63e1e51d68b15638e612529fca9de6950c6f084c554d2c",
+ "pngSha256": "0c33a49c3c34413774f4338ace50a185158cd1518c356d3e964faa46c3fbb7cb",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Upstairs Guest Bedroom Reading Nook Temperature Next To The Window By The Big Old Oak Desk",
    "x": 60,
    "y": 2,
-   "w": 378.06,
+   "w": 420,
    "h": 33,
    "size": 13,
    "weight": 600,
@@ -51,7 +52,7 @@
    "text": "21.4 °C",
    "x": 60,
    "y": 39,
-   "w": 38.64,
+   "w": 39,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -119,9 +120,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

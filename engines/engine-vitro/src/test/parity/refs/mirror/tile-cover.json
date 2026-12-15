@@ -2,7 +2,8 @@
  "case": "tile-cover",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "e7b314507836beda6d58da0f9fda291904cbbefb2686b573b4649219471c0b6c",
+ "pngSha256": "5330708305be494641c6e98a8e1cad0e677799002bb9dc97a2aa642a6d7a7b0a",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Office Blind",
    "x": 56,
    "y": 17.61,
-   "w": 74.38,
+   "w": 76.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "Open",
    "x": 56,
    "y": 37,
-   "w": 29.56,
+   "w": 29.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 88.92,
+   "x": 89,
    "y": 37,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "100%",
-   "x": 95.84,
+   "x": 95.81,
    "y": 37,
-   "w": 30.61,
+   "w": 31.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -145,5 +146,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
