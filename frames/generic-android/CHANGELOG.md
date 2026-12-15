@@ -22,6 +22,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Vitro aligns dashboard menu labels with Home Assistant on screens with fractional scaling.**
 - **Vitro now draws Home Assistant’s subtle shadow along the top edge of More Info bottom sheets.**
 - **Vitro lines up script status, queue counts and button icons with Home Assistant in More Info.**
+- **Vitro opens Assist even if the panel’s voice settings don’t arrive.** If Assist is already busy, you can type instead of starting a second microphone session.
 
 ## [1.1.8] - 2026-12-15
 

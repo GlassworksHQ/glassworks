@@ -25,7 +25,11 @@ internal class AssistPrompt {
     ): Boolean {
         if (dialog?.isShowing == true) return true
         if (!ready()) return false
-        if (startListening) return listen()
+        if (startListening) {
+            // A busy controller may still own the microphone. Falling through would start HA's mic too.
+            if (!listen()) typeInstead()
+            return true
+        }
         dialog = AlertDialog.Builder(activity)
             .setTitle("Assist")
             .setIcon(android.R.drawable.ic_btn_speak_now)

@@ -348,20 +348,31 @@
   // show-dialog, so identify the document at document_start, before either side can win the race.
   if (port && window === window.top && params.get("glassworks_assist") === "1" && params.get("conversation") === "1") {
     const dialog = "ha-voice-command-dialog";
-    let options;
-    let resume;
+    const held = [];
+    let timer;
+    let options; // undefined while waiting, null to keep HA's defaults after the deadline.
     let opened = false;
+    function release(message) {
+      if (options !== undefined) return;
+      options = message;
+      clearTimeout(timer);
+      for (const replay of held) replay();
+      held.length = 0;
+    }
     window.addEventListener("show-dialog", (event) => {
       const detail = event.wrappedJSObject?.detail;
       if (opened || detail?.dialogTag !== dialog) return;
-      if (!options) {
+      if (options === undefined) {
         event.stopImmediatePropagation();
+        // A lost port must not strand the tap. Later requests share the first deadline.
+        if (!held.length) timer = setTimeout(() => release(null), 3000);
         // Preserve HA's original target inside its shadow roots and its dialogImport function.
         const target = event.composedPath()[0];
-        resume ??= () => target.dispatchEvent(event);
+        held.push(() => target.dispatchEvent(event));
         return;
       }
       opened = true;
+      if (!options) return;
       detail.dialogParams.pipeline_id = options.pipeline_id;
       detail.dialogParams.start_listening = options.start_listening === true;
     }, true);
@@ -369,10 +380,7 @@
       if (opened && event.wrappedJSObject?.detail?.dialog === dialog) port?.postMessage({ type: "assistClosed" });
     }, true);
     portListeners.push((m) => {
-      if (m?.type !== "assist" || options) return;
-      options = m;
-      resume?.();
-      resume = undefined;
+      if (m?.type === "assist") release(m);
     });
   }
 
