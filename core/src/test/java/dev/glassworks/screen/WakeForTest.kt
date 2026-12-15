@@ -80,6 +80,27 @@ class WakeForTest {
         assertTrue(screen.screenOn)
     }
 
+    @Test fun aWakeOverTheScreensaverEndsItAsATouchWould() {
+        val screen = policy(SleepMode.BACKLIGHT_OFF)
+        val told = ArrayList<Long>()
+        screen.onIdle = { told += it }
+        idle(20)
+        assertTrue("the screensaver hears how long the panel has been idle", told.any { it > 0 })
+        told.clear()
+        assertTrue(screen.wakeFor("shard:a"))
+        assertEquals("idle time 0: the screensaver goes, as for a touch", 0L, told.first())
+        assertTrue(screen.screenOn)
+    }
+
+    @Test fun aWakeAfterAnIdleSleepLightsTheScreenAsATouchWould() {
+        val screen = policy(SleepMode.BACKLIGHT_OFF)
+        idle(31)
+        assertFalse(screen.screenOn)
+        assertTrue(screen.wakeFor("shard:a"))
+        assertTrue(screen.screenOn)
+        assertFalse(screen.offByRequest)
+    }
+
     @Test fun itKeepsTheScreenOnUntilItEndsThenTheIdleTimeoutCountsFromThen() {
         val screen = policy(SleepMode.BACKLIGHT_OFF)
         assertTrue(screen.wakeFor("shard:a"))

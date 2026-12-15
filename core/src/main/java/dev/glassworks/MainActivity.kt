@@ -341,9 +341,14 @@ open class MainActivity : Activity() {
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
             addView(loadingBar, android.widget.FrameLayout.LayoutParams(-1, barHeight, android.view.Gravity.TOP))
             extensionLayer = runtime.extensions?.attach(this, covered = {
-                !this@MainActivity.hasWindowFocus() || setupOverlay.isShowing || settingsOverlay.isShowing ||
-                    threadJoinOverlay.isShowing || loadingOverlay.isShowing ||
-                    overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }
+                // Focus lost only because the display went dark isn't something in front ([PanelCover]).
+                PanelCover.covered(
+                    screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
+                    windowFocus = this@MainActivity.hasWindowFocus(),
+                    panelLayer = setupOverlay.isShowing || settingsOverlay.isShowing ||
+                        threadJoinOverlay.isShowing || loadingOverlay.isShowing ||
+                        overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true },
+                )
             }, hideMenu = {
                 // A shard's call can't ring under the menu: it closes, as it does for a notification.
                 if (settingsOverlay.isShowing) settingsOverlay.hide()

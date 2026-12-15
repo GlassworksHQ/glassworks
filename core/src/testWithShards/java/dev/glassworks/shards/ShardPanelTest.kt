@@ -251,6 +251,20 @@ class ShardPanelTest {
         assertEquals(listOf("http://192.0.2.10:8123/dashboard-hall/porch"), page.shown)
     }
 
+    @Test fun `a panel asleep on its own, its window without focus, is woken as a touch would, while another window on a lit screen refuses`() {
+        val (a, _) = shard()
+        var focus = false
+        panel.covered = { dev.glassworks.PanelCover.covered(screenOn = screen.on, windowFocus = focus, panelLayer = false) }
+        // An idle timeout: the display went dark, and Android took the window's focus with it.
+        screen.on = false
+        assertTrue("nothing is in front of a dark dashboard", a.wakeScreen())
+        assertTrue(screen.on)
+        // Lit, and still without focus: another app or a system dialog is in front.
+        assertFalse(a.wakeScreen())
+        focus = true
+        assertTrue(a.wakeScreen())
+    }
+
     @Test fun `a control that times out waiting for the main thread never acts later`() {
         val (a, _) = shard()
         // Nothing runs the main looper while the call waits: it gives up and says no.
