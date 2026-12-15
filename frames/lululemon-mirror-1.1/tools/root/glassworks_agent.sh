@@ -51,7 +51,11 @@ gw_announce_agent
 
 DEBLOAT_MOD_ID=glassworks_mirror11_debloat
 DEBLOAT_REL=system/vendor/priv-app/co.mirror.elevator/.replace
-DEBLOAT_DONE=""
+DEBLOAT_APK=${GWA_ELEVATOR_APK:-/vendor/priv-app/co.mirror.elevator/co.mirror.elevator.apk}
+DEBLOAT_STATUS=sys.glassworks.debloat.status
+DEBLOAT_MODE=""
+
+debloat_say() { setp "$DEBLOAT_STATUS" "$1"; say "debloat: $1"; }
 
 # Stock co.mirror.elevator (/vendor/priv-app/co.mirror.elevator/) is declared android:persistent="true".
 # On Android 10, disabling it with `pm disable-user --user 0` leaves ActivityManager starting the
@@ -61,61 +65,72 @@ DEBLOAT_DONE=""
 mirror11_debloat_apply() {
   mod_="$OV_MODS/$DEBLOAT_MOD_ID"
   stage_="$DIR/debloat-module.new"
-  rm -rf "$stage_"
-  if [ -e "$stage_" ]; then say "debloat: error: could not clear an earlier run's stage"; return 1; fi
+  if ! rm -rf "$stage_" || [ -e "$stage_" ] || [ -L "$stage_" ]; then
+    debloat_say "error: could not clear an earlier run's stage"
+    return 1
+  fi
 
   if [ "$(getprop persist.glassworks.mirror_elevator 2>/dev/null)" = keep ]; then
     if [ -e "$mod_" ] || [ -L "$mod_" ]; then
       if ! rm -rf "$mod_" || [ -e "$mod_" ] || [ -L "$mod_" ]; then
-        say "debloat: error: could not remove the module"
+        debloat_say "error: could not remove the module"
         return 1
       fi
-      say "debloat: co.mirror.elevator whiteout removed (from the next restart)"
     fi
-    DEBLOAT_DONE=1
+    if [ -f "$DEBLOAT_APK" ]; then debloat_say "off"; else debloat_say "off after a restart"; fi
+    DEBLOAT_MODE=keep
     return 0
   fi
 
-  if [ -d "$mod_" ] && [ ! -L "$mod_" ] && [ -f "$mod_/module.prop" ] \
-      && [ -f "$mod_/$DEBLOAT_REL" ] && [ ! -L "$mod_/$DEBLOAT_REL" ] && [ ! -s "$mod_/$DEBLOAT_REL" ]; then
-    DEBLOAT_DONE=1
-    return 0
-  fi
-
-  [ -d "$OV_MODS" ] || return 1
-  if ! { mkdir -p "$stage_/${DEBLOAT_REL%/*}" &&
-      printf '%s\n' \
-        "id=$DEBLOAT_MOD_ID" \
-        "name=Glassworks Mirror 1.1 debloat" \
-        "version=1" \
-        "versionCode=1" \
-        "author=Glassworks" \
-        "description=Systemlessly hides stock persistent co.mirror.elevator so it does not crash-loop while disabled (installed by the frame agent)" \
-        > "$stage_/module.prop" &&
-      : > "$stage_/$DEBLOAT_REL" &&
-      { [ ! -e "$mod_/disable" ] || : > "$stage_/disable"; } &&
-      chown -R root:root "$stage_" &&
-      find "$stage_" -type d -exec chmod 755 {} + &&
-      find "$stage_" -type f -exec chmod 644 {} +; }; then
-    rm -rf "$stage_"
-    say "debloat: error: could not write the module"
-    return 1
-  fi
-  if ! chcon -R u:object_r:system_file:s0 "$stage_" 2>/dev/null; then
-    if [ "$(getenforce 2>/dev/null)" = Enforcing ]; then
+  if ! { [ -d "$mod_" ] && [ ! -L "$mod_" ] && [ -f "$mod_/module.prop" ] \
+      && [ -f "$mod_/$DEBLOAT_REL" ] && [ ! -L "$mod_/$DEBLOAT_REL" ] && [ ! -s "$mod_/$DEBLOAT_REL" ]; }; then
+    [ -d "$OV_MODS" ] || return 1
+    if ! { mkdir -p "$stage_/${DEBLOAT_REL%/*}" &&
+        printf '%s\n' \
+          "id=$DEBLOAT_MOD_ID" \
+          "name=Glassworks Mirror 1.1 debloat" \
+          "version=1" \
+          "versionCode=1" \
+          "author=Glassworks" \
+          "description=Systemlessly hides stock persistent co.mirror.elevator so it does not crash-loop while disabled (installed by the frame agent)" \
+          > "$stage_/module.prop" &&
+        : > "$stage_/$DEBLOAT_REL" &&
+        { [ ! -e "$mod_/disable" ] || : > "$stage_/disable"; } &&
+        chown -R root:root "$stage_" &&
+        find "$stage_" -type d -exec chmod 755 {} + &&
+        find "$stage_" -type f -exec chmod 644 {} +; }; then
       rm -rf "$stage_"
-      say "debloat: error: could not label the module"
+      debloat_say "error: could not write the module"
+      return 1
+    fi
+    if ! chcon -R u:object_r:system_file:s0 "$stage_" 2>/dev/null; then
+      if [ "$(getenforce 2>/dev/null)" = Enforcing ]; then
+        rm -rf "$stage_"
+        debloat_say "error: could not label the module"
+        return 1
+      fi
+    fi
+    if { { [ -e "$mod_" ] || [ -L "$mod_" ]; } && ! rm -rf "$mod_"; } \
+        || [ -e "$mod_" ] || [ -L "$mod_" ] || ! mv "$stage_" "$mod_"; then
+      rm -rf "$stage_"
+      debloat_say "error: could not put the module in place"
       return 1
     fi
   fi
-  if { { [ -e "$mod_" ] || [ -L "$mod_" ]; } && ! rm -rf "$mod_"; } \
-      || [ -e "$mod_" ] || [ -L "$mod_" ] || ! mv "$stage_" "$mod_"; then
-    rm -rf "$stage_"
-    say "debloat: error: could not put the module in place"
-    return 1
+
+  live_=hidden
+  [ -f "$DEBLOAT_APK" ] && live_=present
+  if [ -e "$mod_/disable" ]; then
+    if [ "$live_" = present ]; then debloat_say "off: the module is disabled in Magisk"
+    else debloat_say "off after a restart"; fi
+  elif [ ! -f "$OV_MAGISK_BB" ]; then
+    debloat_say "off: Magisk loads no modules here (no $OV_MAGISK_BB)"
+  elif [ "$live_" = hidden ]; then
+    debloat_say "hidden"
+  else
+    debloat_say "hidden after a restart"
   fi
-  say "debloat: co.mirror.elevator whiteout in place (from the next restart)"
-  DEBLOAT_DONE=1
+  DEBLOAT_MODE=hide
   return 0
 }
 
@@ -177,7 +192,9 @@ mirror11_poll_requests() {
 
 [ -n "$GWA_ONCE" ] && LOOPS=$GWA_ONCE   # tests: run this many loops, then exit
 while true; do
-  [ -n "$DEBLOAT_DONE" ] || mirror11_debloat_apply
+  _dw=hide
+  [ "$(getprop persist.glassworks.mirror_elevator 2>/dev/null)" = keep ] && _dw=keep
+  [ "$DEBLOAT_MODE" = "$_dw" ] || mirror11_debloat_apply
   mirror11_poll_requests
   adb_harden
   adb_request

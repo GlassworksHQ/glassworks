@@ -74,6 +74,7 @@ print(m[sys.argv[1]])" "$f" "$p"'
 
 agent() {
   GWA_DIR="$T/agent" GWA_PUB="$T/pub" GWA_MODULES="$T/mods" GWA_MAGISK_BB="$T/busybox" GWA_OV_LIVE="$T/live" \
+  GWA_ELEVATOR_APK="${GWA_ELEVATOR_APK:-$T/vendor/priv-app/co.mirror.elevator/co.mirror.elevator.apk}" \
   GWA_APP_DATA="$T/data" GWA_PROC_NET="$T/net" GWA_ADB_KEYS="$T/adb/adb_keys" GWA_ADB_SETTLE=0 GWA_ADB_RETRY=1 \
   GWA_ONCE="${GWA_ONCE:-1}" GWA_SLEEP=0 GWA_PORTAL_SLEEP=1 GWA_TZ_SLEEP=1 \
   GW_AGENT_LIB="$FRAME_AGENT_DIR/glassworks_agent_lib.sh" \
@@ -178,34 +179,43 @@ rm -rf "$T"
 
 # 8. Magisk systemless whiteout for persistent co.mirror.elevator
 fresh
+: > "$T/busybox"
+mkdir -p "$T/vendor/priv-app/co.mirror.elevator"
+: > "$T/vendor/priv-app/co.mirror.elevator/co.mirror.elevator.apk"
 agent
 DEBLOAT_MOD="$T/mods/glassworks_mirror11_debloat"
 DEBLOAT_MARK="$DEBLOAT_MOD/system/vendor/priv-app/co.mirror.elevator/.replace"
 has "debloat: writes module.prop" "$(cat "$DEBLOAT_MOD/module.prop" 2>/dev/null || true)" "id=glassworks_mirror11_debloat"
 eq "debloat: creates 0-byte .replace marker" "$([ -f "$DEBLOAT_MARK" ] && [ ! -s "$DEBLOAT_MARK" ] && echo yes || echo no)" yes
+eq "debloat: status reports pending restart while stock APK is still visible" "$(prop sys.glassworks.debloat.status)" "hidden after a restart"
 INO1=$(stat -c %Y:%s:%i "$DEBLOAT_MOD")
+rm -f "$T/vendor/priv-app/co.mirror.elevator/co.mirror.elevator.apk"
 agent
 INO2=$(stat -c %Y:%s:%i "$DEBLOAT_MOD")
 eq "debloat: idempotent on re-run (same inode)" "$INO2" "$INO1"
+eq "debloat: status reports hidden once stock APK is masked" "$(prop sys.glassworks.debloat.status)" "hidden"
 # Preserves Magisk's disable mark if a damaged module is re-staged
 : > "$DEBLOAT_MOD/disable"
 rm -f "$DEBLOAT_MARK"
 agent
 eq "debloat: repairs missing .replace" "$([ -f "$DEBLOAT_MARK" ] && [ ! -s "$DEBLOAT_MARK" ] && echo yes || echo no)" yes
 eq "debloat: preserves Magisk disable marker" "$([ -e "$DEBLOAT_MOD/disable" ] && echo yes || echo no)" yes
+eq "debloat: status reports off after a restart when disabled while still mounted" "$(prop sys.glassworks.debloat.status)" "off after a restart"
 # Refuses to stage unlabelled module under SELinux Enforcing
 rm -rf "$DEBLOAT_MOD"
 mock chcon 'exit 1'
 mock getenforce 'echo Enforcing'
 agent
 eq "debloat: aborts when chcon fails under Enforcing" "$([ -e "$DEBLOAT_MOD" ] && echo yes || echo no)" no
+has "debloat: status reports label error" "$(prop sys.glassworks.debloat.status)" "error: "
 mock chcon ':'
-# Escape-hatch opt-out removes the module cleanly
+# Escape-hatch opt-out removes the module cleanly (including live while agent is running)
 agent
 eq "debloat: re-stages once chcon succeeds" "$([ -f "$DEBLOAT_MARK" ] && echo yes || echo no)" yes
-setp persist.glassworks.mirror_elevator keep
-agent
-eq "debloat: persist.glassworks.mirror_elevator=keep removes module" "$([ -e "$DEBLOAT_MOD" ] && echo yes || echo no)" no
+mock sleep 'printf keep > "$T/props/persist.glassworks.mirror_elevator"'
+GWA_ONCE=2 GWA_SLEEP=1 agent
+eq "debloat: live persist.glassworks.mirror_elevator=keep removes module before reboot" "$([ -e "$DEBLOAT_MOD" ] && echo yes || echo no)" no
+eq "debloat: status reports off after a restart on live opt-out" "$(prop sys.glassworks.debloat.status)" "off after a restart"
 rm -rf "$T"
 
 # 9. Debloat retries in the main loop when /data/adb/modules is absent at boot_completed
