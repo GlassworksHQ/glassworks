@@ -32,6 +32,7 @@ public class FakeShardCamera : ShardCamera {
     @Volatile public var maxFps: Float = 0f
         private set
 
+    /** Whether [take] can succeed: [available]. */
     override val isAvailable: Boolean get() = available
 
     /** Takes it when [available]. */
@@ -70,7 +71,15 @@ public class FakeShardCamera : ShardCamera {
     }
 }
 
-/** A [CameraFrame] a test makes: [gray] for a plain one. */
+/**
+ * A [CameraFrame] a test makes: [gray] for a plain one.
+ *
+ * @property width Its width in pixels.
+ * @property height Its height in pixels.
+ * @property planes Its planes: Y, then U, then V.
+ * @property rotationDegrees How far to turn it clockwise to show it upright on the panel: 0, 90, 180 or 270.
+ * @property timestampNanos When the camera took it, on `SystemClock.elapsedRealtimeNanos`'s clock.
+ */
 public class FakeCameraFrame(
     override val width: Int,
     override val height: Int,
@@ -78,8 +87,9 @@ public class FakeCameraFrame(
     override val rotationDegrees: Int = 0,
     override val timestampNanos: Long = 0L,
 ) : CameraFrame {
+    /** Makes frames: [gray]. */
     public companion object {
-        /** A [width] x [height] frame of one [luma], with neutral colour, its planes packed. */
+        /** A [width] x [height] frame of one [luma], with neutral color, its planes packed. */
         public fun gray(width: Int, height: Int, luma: Byte = 0x80.toByte()): FakeCameraFrame {
             val chroma = ((width + 1) / 2) * ((height + 1) / 2)
             return FakeCameraFrame(
@@ -94,7 +104,12 @@ public class FakeCameraFrame(
     }
 }
 
-/** A [CameraPlane] a test makes. */
+/**
+ * A [CameraPlane] a test makes, over a read-only view of `buffer`.
+ *
+ * @property rowStride Bytes from one row's start to the next's.
+ * @property pixelStride Bytes from one pixel to the next in a row.
+ */
 public class FakeCameraPlane(
     buffer: ByteBuffer,
     override val rowStride: Int,
