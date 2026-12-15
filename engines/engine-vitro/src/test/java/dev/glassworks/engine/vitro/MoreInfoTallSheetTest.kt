@@ -124,6 +124,19 @@ class MoreInfoTallSheetTest {
         assertEquals(309, GeckoSnap.topIn(time, s) + time.baseline)
     }
 
+    @Test @Config(qualifiers = "w480dp-h700dp-port-hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun growingTheSheetKeepsTheSixtyPercentFillAtItsOwnPixel() {
+        val s = resizedLight(1620, 1080)
+        val slider = s.one<VerticalSliderPillView>()
+        val bitmap = android.graphics.Bitmap.createBitmap(slider.width, slider.height, android.graphics.Bitmap.Config.ARGB_8888)
+        slider.draw(android.graphics.Canvas(bitmap))
+        // Sample 50 device pixels off center, clear of the handle. HA's first solid row stays at 559.
+        val x = slider.width / 2 + 50
+        val firstSolid = (0 until bitmap.height).first { android.graphics.Color.alpha(bitmap.getPixel(x, it)) == 255 }
+        assertEquals(559, GeckoSnap.topIn(slider, s) + firstSolid)
+    }
+
     private fun setDecorSize(width: Int, height: Int) {
         val decor = activity.window.decorView
         decor.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
