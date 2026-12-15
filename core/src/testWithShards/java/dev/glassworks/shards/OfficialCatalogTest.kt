@@ -80,6 +80,21 @@ class OfficialCatalogTest {
         refused(catalog(entry().put("minSdk", 0)), "minSdk must be")
     }
 
+    @Test fun `a missing or malformed app catalog fails closed, offering nothing`() {
+        for (text in listOf(null, "", "{", "[]", JSONObject().put("format", 1).put("shards", listOf(JSONObject().put("id", "chime"))).toString(),
+            JSONObject().put("format", true).put("shards", listOf(entry())).toString(), catalog(entry(), entry()))) {
+            assertTrue("offered something from $text", OfficialCatalog.load(text).entries.isEmpty())
+        }
+        assertEquals(listOf("chime"), OfficialCatalog.load(catalog(entry())).entries.map { it.id })
+    }
+
+    @Test fun `a format that isn't the number 1 is refused`() {
+        refused(JSONObject().put("format", true).put("shards", listOf(entry())).toString(), "format true")
+        // org.json writes a Double 1.0 as 1, so the text says 1.0 itself.
+        refused(catalog(entry()).replaceFirst("\"format\":1", "\"format\":1.0"), "format 1.0")
+        refused(JSONObject().put("format", "1").put("shards", listOf(entry())).toString(), "format 1")
+    }
+
     @Test fun `an entry signed with a key that isn't Glassworks' is refused`() {
         refused(catalog(entry().put("key", "0000 0000 0000 0000 0000 0000 0000 0000")), "isn't one of Glassworks' own")
     }

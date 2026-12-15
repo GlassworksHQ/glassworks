@@ -216,7 +216,7 @@ gh secret set SHARD_SIGNING_KEY --env shard-signing --repo GlassworksHQ/glasswor
 
 The app carries the **official shard catalog**, [`shards/catalog.json`](../shards/catalog.json) (#2483): each shard Glassworks publishes, what it needs to run, and, once it's released, the URL, size and SHA-256 of its signed `.gwp`. Manage and the panel's Shards page install from it. The panel downloads the `.gwp` itself, refuses any other bytes, then checks the signature and installs it as it would any package. So a shard reaches panels with an app release, in this order:
 
-1. **The shard's code is on `main`**, with its version raised in `shards/<id>/build.gradle.kts` and in its catalog entry (`version`, with `gwp` set back to `null`). `tools/release/check_shard_catalog.py` fails a PR whose entry and Gradle build disagree.
+1. **The shard's code is on `main`**, with its version raised in `shards/<id>/build.gradle.kts` only. Its catalog entry keeps the released version and its pin, so an app released in the meantime still offers that one. `tools/release/check_shard_catalog.py` allows the Gradle build to be ahead of a released entry, never behind, and compares `uses` only when the versions match. An entry that was never released (`gwp: null`) must be the shard's own version.
 2. **Sign it:** Actions → *Sign a shard* → `<id>`, from `main` (3d). The run's artifact is the signed `<id>-<version>.gwp`. The catalog pins this artifact's bytes, never a rebuild's.
 3. **Publish it** on its own release, tagged `shards/<id>/v<version>`, never marked latest:
 
@@ -229,7 +229,7 @@ The app carries the **official shard catalog**, [`shards/catalog.json`](../shard
    ```
 
    **`--latest=false` matters:** panels up to 0.4.3 read `releases/latest` for their own update, which must stay the S1 app's release. On GitHub's web page, untick "Set as the latest release".
-4. **Pin it:** a PR sets the entry's `gwp` to `{"url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/<id>/v<version>/<id>-<version>.gwp", "sha256": "<hex>", "size": <bytes>}`. Run `python3 tools/release/check_shard_catalog.py --release` on it: it downloads each released `.gwp` and checks its size and SHA-256, that its manifest says what the entry says, and that its SIGNATURE names the entry's key, one of `OfficialShards.KEYS`.
+4. **Pin it:** a PR moves the entry's `version` (and whatever else changed with it, such as `uses`, `requires` or `abis`) and its `gwp` together, setting `gwp` to `{"url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/<id>/v<version>/<id>-<version>.gwp", "sha256": "<hex>", "size": <bytes>}`. Run `python3 tools/release/check_shard_catalog.py --release` on it: it downloads each released `.gwp` and checks its size and SHA-256, that its manifest says what the entry says, and that its SIGNATURE names the entry's key, one of `OfficialShards.KEYS`.
 5. **Release the app** (below). The Release workflow's plan job runs the same `--release` check before any build, and also fails if a shard release has become the repo's latest. An app is never built with a catalog its releases don't match.
 
 An entry whose `gwp` is still `null` ships, but GitHub builds don't offer it for install.

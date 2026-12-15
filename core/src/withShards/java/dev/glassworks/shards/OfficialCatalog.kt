@@ -86,22 +86,30 @@ class OfficialCatalog(val entries: List<Entry>) {
         private val SHA256 = Regex("^[0-9a-f]{64}$")
 
         /** Shard [id] version [version]'s release tag. */
-        fun tag(id: String, version: String): String = "shards/$id/v$version"
+        fun tag(id: String, version: String): String = "shards/" + id + "/v" + version
 
         /** Where that release's package is. */
         fun url(id: String, version: String): String =
-            "https://github.com/${Releases.REPO}/releases/download/${tag(id, version)}/$id-$version.gwp"
+            "https://github.com/" + Releases.REPO + "/releases/download/" + tag(id, version) + "/" + id + "-" + version + ".gwp"
 
         /** The catalog this app was built with; empty, and logged, if it's missing or doesn't read (a test fails then). */
         val shipped: OfficialCatalog by lazy {
-            try {
-                val text = OfficialCatalog::class.java.getResourceAsStream(RESOURCE)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                    ?: throw Refused("not in the app")
-                parse(text)
-            } catch (e: Refused) {
-                EspHomeLog.w("The official shard catalog left out: ${e.message}")
-                OfficialCatalog(emptyList())
-            }
+            load(OfficialCatalog::class.java.getResourceAsStream(RESOURCE)?.use { it.readBytes().toString(Charsets.UTF_8) })
+        }
+
+        /**
+         * [text], the app's catalog, read as [parse] reads it; fails closed: a missing ([text] null) or malformed catalog
+         * is an empty one, logged, so the panel offers nothing to install rather than something unchecked, or crashes.
+         */
+        @Suppress("TooGenericExceptionCaught") // whatever a bad catalog throws, the panel carries on without one
+        internal fun load(text: String?): OfficialCatalog = try {
+            parse(text ?: throw Refused("not in the app"))
+        } catch (e: Refused) {
+            EspHomeLog.w("The official shard catalog left out: ${e.message}")
+            OfficialCatalog(emptyList())
+        } catch (e: RuntimeException) {
+            EspHomeLog.w("The official shard catalog left out: $e")
+            OfficialCatalog(emptyList())
         }
 
         /**
@@ -129,39 +137,39 @@ class OfficialCatalog(val entries: List<Entry>) {
         }
 
         private fun entry(o: JSONObject, official: (String) -> Boolean): Entry {
-            val where = (o.opt("id") as? String)?.take(40) ?: "an entry"
-            fun bad(what: String): Nothing = throw Refused("$where: $what")
-            o.keys().asSequence().firstOrNull { it !in FIELDS }?.let { bad("an unknown field \"${it.take(40)}\"") }
-            FIELDS.firstOrNull { !o.has(it) }?.let { bad("no $it") }
-            fun str(k: String) = (o.opt(k) as? String)?.takeIf { it.isNotBlank() } ?: bad("$k must be a string")
-            fun int(k: String) = (o.opt(k) as? Int)?.takeIf { it > 0 } ?: bad("$k must be a whole number")
+            val where = (o.opt("id") as? String)?.take(40) ?: "entry"
+            fun formatError(what: String): Nothing = throw Refused("$where: $what")
+            o.keys().asSequence().firstOrNull { it !in FIELDS }?.let { formatError("an unknown field \"${it.take(40)}\"") }
+            FIELDS.firstOrNull { !o.has(it) }?.let { formatError("no $it") }
+            fun str(k: String) = (o.opt(k) as? String)?.takeIf { it.isNotBlank() } ?: formatError("$k must be a string")
+            fun int(k: String) = (o.opt(k) as? Int)?.takeIf { it > 0 } ?: formatError("$k must be a whole number")
             fun list(k: String, allowed: Collection<String>): List<String> {
-                val a = o.opt(k) as? JSONArray ?: bad("$k must be a list")
-                val l = (0 until a.length()).map { a.opt(it) as? String ?: bad("$k must be a list of strings") }
-                if (l.any { it !in allowed } || l.toSet().size != l.size) bad("$k may only name ${allowed.joinToString()}, once each")
+                val a = o.opt(k) as? JSONArray ?: formatError("$k must be a list")
+                val l = (0 until a.length()).map { a.opt(it) as? String ?: formatError("$k must be a list of strings") }
+                if (l.any { it !in allowed } || l.toSet().size != l.size) formatError("$k may only name ${allowed.joinToString()}, once each")
                 return l
             }
 
-            val id = str("id").takeIf(ID::matches) ?: bad("id must be 2 to 32 lowercase letters and digits")
-            val version = str("version").takeIf(SEMVER::matches) ?: bad("version must be MAJOR.MINOR.PATCH")
-            val minApp = str("minApp").takeIf(SEMVER::matches) ?: bad("minApp must be MAJOR.MINOR.PATCH")
+            val id = str("id").takeIf(ID::matches) ?: formatError("id must be 2 to 32 lowercase letters and digits")
+            val version = str("version").takeIf(SEMVER::matches) ?: formatError("version must be MAJOR.MINOR.PATCH")
+            val minApp = str("minApp").takeIf(SEMVER::matches) ?: formatError("minApp must be MAJOR.MINOR.PATCH")
             val uses = list("uses", ShardManifest.USES)
             val requires = list("requires", REQUIRES)
-            if (!uses.containsAll(requires)) bad("requires names hardware it doesn't use")
+            if (!uses.containsAll(requires)) formatError("requires names hardware it doesn't use")
             val key = str("key")
-            if (!official(key)) bad("key $key isn't one of Glassworks' own")
+            if (!official(key)) formatError("key $key isn't one of Glassworks' own")
             val gwp = when (val g = o.opt("gwp")) {
                 JSONObject.NULL -> null
                 is JSONObject -> {
-                    if (g.keys().asSequence().toSet() != GWP_FIELDS) bad("gwp must be null or {url, sha256, size}")
+                    if (g.keys().asSequence().toSet() != GWP_FIELDS) formatError("gwp must be null or {url, sha256, size}")
                     val url = g.opt("url") as? String
-                    if (url != url(id, version)) bad("gwp.url must be ${url(id, version)}")
-                    val sha = (g.opt("sha256") as? String)?.takeIf(SHA256::matches) ?: bad("gwp.sha256 must be 64 lowercase hex digits")
+                    if (url != url(id, version)) formatError("gwp.url must be ${url(id, version)}")
+                    val sha = (g.opt("sha256") as? String)?.takeIf(SHA256::matches) ?: formatError("gwp.sha256 must be 64 lowercase hex digits")
                     val size = (g.opt("size") as? Number)?.takeIf { it is Int || it is Long }?.toLong()
-                        ?.takeIf { it in 1..dev.glassworks.shard.format.ShardPackage.MAX_ZIP } ?: bad("gwp.size must be a package's size")
+                        ?.takeIf { it in 1..dev.glassworks.shard.format.ShardPackage.MAX_ZIP } ?: formatError("gwp.size must be a package's size")
                     Gwp(url, ByteArray(32) { sha.substring(2 * it, 2 * it + 2).toInt(16).toByte() }, size)
                 }
-                else -> bad("gwp must be null or {url, sha256, size}")
+                else -> formatError("gwp must be null or {url, sha256, size}")
             }
             return Entry(
                 id = id, name = str("name"), description = str("description"), version = version,

@@ -110,6 +110,31 @@ class Catalog(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "build.gradle.kts"):
                 self.check(ENTRY | change)
 
+    def test_a_pinned_release_may_lag_its_shard_while_a_release_is_pending(self):
+        old = released(gwp({"version": "0.1.0", "uses": ["network"]}))
+        old.update({"version": "0.1.0", "uses": ["network"], "requires": []})
+        old["gwp"]["url"] = c.release_url(old)
+        self.check(old)  # Gradle is at 0.2.0, with speaker: the pin stays on 0.1.0 until the pin PR moves both.
+
+    def test_a_catalog_ahead_of_its_shard_fails(self):
+        e = released(gwp())
+        e["version"] = "0.3.0"
+        e["gwp"]["url"] = c.release_url(e)
+        with self.assertRaisesRegex(ValueError, "newer than"):
+            self.check(e)
+
+    def test_a_never_released_entry_is_its_shards_own_version(self):
+        with self.assertRaisesRegex(ValueError, "never released"):
+            self.check(ENTRY | {"version": "0.1.0"})
+
+    def test_a_source_or_format_of_the_wrong_type_is_a_clear_failure(self):
+        for source in (5, None, "", ["https://github.com/GlassworksHQ/glassworks/tree/main/shards/chime"]):
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "source must be a string"):
+                self.check(ENTRY | {"source": source})
+        for fmt in (True, 1.0, "1"):
+            with self.subTest(format=fmt), Repo() as repo, self.assertRaisesRegex(ValueError, "this check reads format 1"):
+                c.check_catalog({"format": fmt, "shards": [ENTRY]}, repo.root, c.official_keys(repo.root))
+
     def test_a_key_that_isnt_glassworks_fails(self):
         with self.assertRaisesRegex(ValueError, "isn't one of OfficialShards.KEYS"):
             self.check(ENTRY | {"key": c.fingerprint("33" * 32, SLH)})

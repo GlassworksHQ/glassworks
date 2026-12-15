@@ -7,9 +7,11 @@ other bytes, then runs the usual signature check, so the catalog and the release
   python3 tools/release/check_shard_catalog.py            # offline, in PR CI: the format and the repo
   python3 tools/release/check_shard_catalog.py --release  # also each released .gwp, and what's "latest"
 
-Offline, each entry must name a shard folder whose Gradle `shard { }` block has the same id, version, publisher and
-uses, be signed (by its `key`) with one of Glassworks' keys in OfficialShards.KEYS, and, once released, point at
-`shards/<id>/v<version>/<id>-<version>.gwp` on this repo's releases.
+Offline, each entry must name a shard folder whose Gradle `shard { }` block has the same id and publisher, be signed
+(by its `key`) with one of Glassworks' keys in OfficialShards.KEYS, and, once released, point at
+`shards/<id>/v<version>/<id>-<version>.gwp` on this repo's releases. A released entry keeps its version and pin while
+the shard's code moves ahead to its next release, never behind; `uses` is compared when the versions match. An entry
+never released is the shard's own version.
 
 With --release, each released entry's .gwp is downloaded: its size and SHA-256 must be the catalog's, its manifest
 must say what the entry says, and its SIGNATURE must name the entry's key. A shard release must never be the repo's
@@ -68,6 +70,10 @@ def official_keys(root):
     return keys
 
 
+def semver(v):
+    return tuple(int(x) for x in v.split("."))
+
+
 def release_tag(entry):
     return f"shards/{entry['id']}/v{entry['version']}"
 
@@ -123,7 +129,7 @@ def check_entry(entry, root, keys):
         raise ValueError(f"{where}: no {missing[0]!r}")
     if not ID.match(sid):
         raise ValueError(f"{where}: id must be 2 to 32 lowercase letters and digits, starting with a letter")
-    for k in ("name", "description", "publisher", "license", "key"):
+    for k in ("name", "description", "publisher", "license", "key", "source"):
         if not isinstance(entry[k], str) or not entry[k].strip():
             raise ValueError(f"{sid}: {k} must be a string")
     for k in ("version", "minApp"):
@@ -146,11 +152,25 @@ def check_entry(entry, root, keys):
         raise ValueError(f"{sid}: key {entry['key']} isn't one of OfficialShards.KEYS")
 
     gradle = gradle_shard(root, sid)
-    for k in ("id", "version", "publisher", "uses"):
+    where = f"shards/{sid}/build.gradle.kts"
+    for k in ("id", "publisher"):
         if gradle[k] != entry[k]:
-            raise ValueError(f"{sid}: {k} is {entry[k]!r} here but {gradle[k]!r} in shards/{sid}/build.gradle.kts")
-
+            raise ValueError(f"{sid}: {k} is {entry[k]!r} here but {gradle[k]!r} in {where}")
+    # A released entry keeps its version and pin until the pin PR moves both (docs/releasing.md, 3e): the shard's code
+    # may be ahead of it, with a release pending, never behind. What can change between versions is compared only when
+    # they're the same; --release checks a pinned entry against its own package.
     gwp = entry["gwp"]
+    if not isinstance(gradle["version"], str) or not SEMVER.match(gradle["version"]):
+        raise ValueError(f"{sid}: {where} has version {gradle['version']!r}, not MAJOR.MINOR.PATCH")
+    ahead = semver(gradle["version"]) > semver(entry["version"])
+    if gwp is None and ahead:
+        raise ValueError(f"{sid}: version is {entry['version']!r} here but {gradle['version']!r} in {where}, and it was "
+                         "never released: an unreleased entry is the shard's own version")
+    if semver(entry["version"]) > semver(gradle["version"]):
+        raise ValueError(f"{sid}: version is {entry['version']!r} here, newer than {where}'s {gradle['version']!r}")
+    if not ahead and gradle["uses"] != entry["uses"]:
+        raise ValueError(f"{sid}: uses is {entry['uses']!r} here but {gradle['uses']!r} in {where}")
+
     if gwp is None:
         return
     if not isinstance(gwp, dict) or sorted(gwp) != sorted(GWP_FIELDS):
@@ -167,7 +187,7 @@ def check_catalog(catalog, root, keys):
     """The whole catalog, offline. Returns its entries. Raises ValueError."""
     if not isinstance(catalog, dict) or sorted(catalog) != ["format", "shards"]:
         raise ValueError("the catalog must be {format, shards}")
-    if catalog["format"] != FORMAT:
+    if not isinstance(catalog["format"], int) or isinstance(catalog["format"], bool) or catalog["format"] != FORMAT:
         raise ValueError(f"format {catalog['format']}, but this check reads format {FORMAT}")
     entries = catalog["shards"]
     if not isinstance(entries, list) or not entries:
