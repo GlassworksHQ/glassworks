@@ -50,7 +50,7 @@ import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, s
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
-import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, enterCase, notOurs, warmup } from './lib/harness.mjs';
+import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureFrames, fixtureResources } from './lib/fixtures.mjs';
 import { masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
@@ -1259,13 +1259,7 @@ async function capture() {
           if (fakeMode || !loaded || c.dashboard || resources.length || c.more_info || c.panel) {
             const start = fakeMode && warmup(c.id, c.warmup_card);
             await openCaptureDocument(page, creds.origin + (start ? start.navigation.from : path), fakeMode);
-            if (start) {
-              // Start the replay at navigation. A subscription from the previous card could satisfy
-              // the measured card's request even if HA never made that request in the target view.
-              await page.waitForFunction(enterCase, { ...start.navigation, checkOnly: true }, { timeout: 15000 });
-              graphs.reset();
-              await page.waitForFunction(enterCase, start.navigation, { timeout: 15000 });
-            }
+            if (start) await navigateFromWarmup(page, start.navigation, graphs);
             loaded = !c.dashboard && !resources.length && !c.more_info && !c.panel;
           } else {
             await page.evaluate((p) => { history.pushState(null, '', p); window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } })); scrollTo(0, 0); }, path);

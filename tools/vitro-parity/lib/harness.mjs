@@ -54,6 +54,13 @@ export function enterCase({ from, to, element, checkOnly = false }, page = windo
   return false;
 }
 
+/** Keep warm-up subscriptions out of the replay, including their late replies. */
+export async function navigateFromWarmup(page, navigation, graphs) {
+  await page.waitForFunction(enterCase, { ...navigation, checkOnly: true }, { timeout: 15000 });
+  graphs.reset();
+  await page.waitForFunction(enterCase, navigation, { timeout: 15000 });
+}
+
 /** What capture.mjs creates the dashboard with. */
 export const HARNESS_META = { url_path: HARNESS, title: HARNESS_TITLE, icon: 'mdi:test-tube', show_in_sidebar: false, require_admin: true, mode: 'storage' };
 

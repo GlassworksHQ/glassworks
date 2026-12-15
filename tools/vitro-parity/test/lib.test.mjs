@@ -181,6 +181,39 @@ test('a warm-up view loads the requested element before navigating to the unmodi
   assert.equal(visits.length, 2, 'another probe must not navigate again');
 });
 
+test('a warm-up subscription cannot supply the measured view’s replay', async () => {
+  const { enterCase, navigateFromWarmup, warmup } = await import('../lib/harness.mjs');
+  const { wsRecorder } = await import('../lib/wsdata.mjs');
+  const { navigation } = warmup('b001', { type: 'shopping-list' });
+  const graphs = wsRecorder();
+  const socket = graphs.socket();
+  const page = {
+    async waitForFunction(fn, options) {
+      assert.equal(fn, enterCase);
+      const id = options.checkOnly ? 1 : 2;
+      socket.sent({ type: 'todo/item/subscribe', entity_id: 'todo.chores', id });
+    },
+  };
+  await navigateFromWarmup(page, navigation, graphs);
+  socket.received({ type: 'event', id: 1, event: 'late warm-up' });
+  socket.received({ type: 'event', id: 2, event: 'target' });
+  assert.deepEqual(graphs.calls.map((call) => call.events), [['target']]);
+});
+
+test('the device probe returns no slots or text while waiting on the warm-up view', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { warmup } = await import('../lib/harness.mjs');
+  const { probeSource } = await import('../lib/devicepage.mjs');
+  const { topLevelViewCards } = await import('../lib/slots.mjs');
+  const { navigation } = warmup('b001', { type: 'shopping-list' });
+  const window = { location: { pathname: navigation.from }, customElements: new Map() };
+  const probe = runInNewContext(probeSource(topLevelViewCards), { window });
+  const result = await probe({ navigation });
+  assert.equal(result.loaded, false);
+  assert.equal(result.slots.length, 0);
+  assert.equal(result.texts.length, 0);
+});
+
 test('a vitro-harness dashboard the tool did not make is never overwritten', async () => {
   const { notOurs, HARNESS_META, MARKER_KEY, MARKER_VALUE } = await import('../lib/harness.mjs');
   const entry = { ...HARNESS_META, id: 'x' };
