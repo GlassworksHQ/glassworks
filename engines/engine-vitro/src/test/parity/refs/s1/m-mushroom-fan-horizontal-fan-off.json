@@ -2,7 +2,8 @@
  "case": "m-mushroom-fan-horizontal-fan-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c1a596d1c492fdfde6011f398a760d577e36b59d2731455e5e2535139ff09092",
+ "pngSha256": "b43063a53ac1dcca702d70db189e21a2eb638378e22ffa8c6e77711d9e615188",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 56,
    "y": 12,
-   "w": 131.84,
+   "w": 134.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Off",
    "x": 56,
    "y": 31,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -137,5 +138,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

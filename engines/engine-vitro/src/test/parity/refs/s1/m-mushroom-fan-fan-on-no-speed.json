@@ -2,7 +2,8 @@
  "case": "m-mushroom-fan-fan-on-no-speed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "5dea034df84b90ed53621dea1277bcf63315aa7eaa36e7917fa63b788674ad7f",
+ "pngSha256": "131bf36718ff6ee1de50b62ce2bd6009de9396587ca7c96d0729bfca250cc70e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 56,
    "y": 44,
-   "w": 131.84,
+   "w": 134.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "On",
    "x": 56,
    "y": 63,
-   "w": 15.67,
+   "w": 15.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -135,5 +136,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
