@@ -57,8 +57,32 @@ import kotlin.math.max
  * The signed-in user's name, as the corpus's home.json gives HA's page: Vitro's `{{ user }}` then renders what HA's
  * does, so the text compares.
  */
-internal val HOME_USER_NAME: String by lazy {
-    JSONObject(File(ParityFiles.committed, "home.json").readText()).optJSONObject("user")?.optString("name", "")?.ifEmpty { null } ?: "Harness"
+private val home by lazy { JSONObject(File(ParityFiles.committed, "home.json").readText()) }
+internal val HOME_USER_NAME: String by lazy { home.optJSONObject("user")?.optString("name", "")?.ifEmpty { null } ?: "Harness" }
+
+/** The instant fakehome.py uses for a fixture, in the home's time zone. */
+private val fixtureNowMs by lazy {
+    java.time.LocalDateTime.parse(home.getString("now"))
+        .atZone(java.time.ZoneId.of(home.getJSONObject("config").getString("time_zone"))).toInstant().toEpochMilli()
+}
+
+private val offsetPart = Regex("""(\d+(?:\.\d+)?)([smhdw])""")
+private val unitSeconds = mapOf("s" to 1, "m" to 60, "h" to 3600, "d" to 86400, "w" to 604800)
+
+/** fakehome.py offset(): bare numbers are signed seconds. A duration without a sign is in the past. */
+internal fun fixtureOffsetSeconds(spec: String): Double {
+    val value = spec.trim()
+    value.toDoubleOrNull()?.let { return it }
+    var i = if (value.startsWith('+') || value.startsWith('-')) 1 else 0
+    require(i < value.length) { "Empty fixture time offset: $spec" }
+    var seconds = 0.0
+    while (i < value.length) {
+        val part = requireNotNull(offsetPart.matchAt(value, i)) { "Invalid fixture time offset: $spec" }
+        val (amount, unit) = part.destructured
+        seconds += amount.toDouble() * unitSeconds.getValue(unit)
+        i = part.range.last + 1
+    }
+    return if (value.startsWith('+')) seconds else -seconds
 }
 
 class VitroText(
@@ -596,13 +620,21 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
      * HA's compressed `subscribe_entities` event for fixture or `before` states: each entity added (`a`) with its state
      * and attributes, or removed (`r`) when it's `null`.
      */
-    private fun fixtureEvent(states: JSONObject): JSONObject {
+    private fun fixtureEvent(states: JSONObject, nowMs: Long? = null): JSONObject {
         val added = JSONObject()
         val removed = org.json.JSONArray()
         for (id in states.keys()) {
             val st = states.optJSONObject(id)
             if (st == null) removed.put(id)
-            else added.put(id, JSONObject().put("s", st.optString("state")).put("a", st.optJSONObject("attributes") ?: JSONObject()))
+            else {
+                val state = JSONObject().put("s", st.optString("state")).put("a", st.optJSONObject("attributes") ?: JSONObject())
+                if (nowMs != null) {
+                    val now = nowMs / 1000.0
+                    state.put("lc", now + fixtureOffsetSeconds(st.optString("last_changed", "-3600")))
+                    if (st.has("last_updated")) state.put("lu", now + fixtureOffsetSeconds(st.getString("last_updated")))
+                }
+                added.put(id, state)
+            }
         }
         return JSONObject().put("a", added).put("r", removed)
     }
@@ -617,6 +649,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // Each reference is a fresh HA page: its timeline's generic state colors start over.
         dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
         val store = EntityStore()
+        val clock = ref?.now ?: case.frontendFixture?.let { fixtureNowMs }
         // A transition case draws its first states, then the change (below); any other case draws HA's states.
         val before = ref?.statesBefore
         (before ?: ref?.states)?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
@@ -624,7 +657,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // in HA, as the first event of the view's subscription tells Vitro on a panel (a tile's "Entity not found").
         // Frontend-only sweeps have no capture. Seed their store for the accessibility walk (#2477).
         if (ref != null) store.markSnapshot(emptySet())
-        else case.frontendFixture?.optJSONObject("states")?.let { store.applyCompressedEvent(fixtureEvent(it)) }
+        else case.frontendFixture?.optJSONObject("states")?.let { store.applyCompressedEvent(fixtureEvent(it, clock)) }
         // A state-change case: the `before` states first ([ParityCase.before]).
         case.before?.let { store.applyCompressedEvent(fixtureEvent(it.getJSONObject("states"))) }
         val templates = ref?.templates.orEmpty()
@@ -676,7 +709,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     navigate = {},
                     openMoreInfo = {},
                     // HA's REST history, as mini-graph-card read it in HA's page (`rest/history/period` in the reference).
-                    fetchHistory = { ids, hours, done -> ws.restHistory(ids, hours, ref?.now ?: System.currentTimeMillis()) { main.post { done(it) } } },
+                    fetchHistory = { ids, hours, done -> ws.restHistory(ids, hours, clock ?: System.currentTimeMillis()) { main.post { done(it) } } },
                     callWs = { msg, done ->
                         when {
                             // A service a card calls over the socket (a to-do item's checkbox): what the disabled-control
@@ -725,7 +758,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         })
                     },
                     // HA's page drew at the pinned instant (refs/*.json "now"): the graphs' time windows end there too.
-                    now = { ref?.now ?: System.currentTimeMillis() },
+                    now = { clock ?: System.currentTimeMillis() },
                     // The pointer HA's page had: coarse when the capture emulated the frame's touch screen.
                     touch = ref?.json?.optJSONObject("viewport")?.optBoolean("touch", false) ?: false,
                     subscribeTemplate = { tpl, onRendered ->

@@ -871,6 +871,15 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun fixtureTimeOffsetsMatchTheFakeHomeClock() {
+        assertEquals(-480.0, fixtureOffsetSeconds("-480"), 0.0)
+        assertEquals(-3900.0, fixtureOffsetSeconds("-1h5m"), 0.0)
+        assertEquals(-90.0, fixtureOffsetSeconds("1.5m"), 0.0)
+        assertEquals(86401.0, fixtureOffsetSeconds("+1d1s"), 0.0)
+        assertTrue(runCatching { fixtureOffsetSeconds("1h?") }.isFailure)
+    }
+
+    @Test
     fun frontendEntitySweepsStillWalkTheSensorSheetWithoutCaptures() {
         val (root, shared, frame) = A11yWalk.setUp()
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
@@ -885,6 +894,9 @@ class ParityHarnessSelfTest {
                 val sensor = requireNotNull(view.store["sensor.sensor_temperature"])
                 assertEquals("21.42", sensor.state)
                 assertEquals("°C", sensor.attributes["unit_of_measurement"])
+                // The same two minutes before home.json's fixed clock as in the original S1 capture.
+                assertEquals(1794499560.0, sensor.lastChanged, 0.0)
+                assertEquals(sensor.lastChanged, sensor.lastUpdated, 0.0)
                 val sheet = requireNotNull(view.openSheet)
                 assertTrue(ParityViews.all(sheet).filterIsInstance<android.widget.TextView>().any {
                     it.text.contains("Living Room Temperature")
