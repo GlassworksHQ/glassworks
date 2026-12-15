@@ -12,7 +12,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Fixed
-- **Vitro’s camera stream badge is easier to read.** The picture blurs beneath the badge, and a white outline shows when the badge has keyboard focus.
+- **Vitro’s camera stream badge is easier to read.** A subtler border frames the badge, and a white outline shows when it has keyboard focus.
 - **Vitro's More Info History tab header matches Home Assistant's:** shows the back arrow (`‹`) instead of Close (`×`), hides the History icon while you're already on the History tab, and returns to Controls when you tap Back or press Back.
 - **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.
 - **Statistics chart bands in Vitro match Home Assistant's shading opacity.**

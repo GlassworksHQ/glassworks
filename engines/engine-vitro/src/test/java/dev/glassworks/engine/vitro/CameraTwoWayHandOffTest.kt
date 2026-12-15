@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.CameraStreamBadge
-import dev.glassworks.engine.vitro.cards.CameraBadgeBackdrop
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraTalkRow
 import dev.glassworks.engine.vitro.cards.HaSpinner
@@ -194,7 +193,7 @@ class CameraTwoWayHandOffTest {
         val frame = android.widget.FrameLayout(activity)
         val poster = android.widget.ImageView(activity)
         val stream = android.widget.FrameLayout(activity)
-        val button = CameraStreamBadge(ctx(), CameraBadgeBackdrop(poster, stream, ctx().dp)) { null }
+        val button = CameraStreamBadge(ctx()) { null }
         frame.addView(poster)
         frame.addView(stream)
         frame.addView(button, android.widget.FrameLayout.LayoutParams(-2, -2).apply {

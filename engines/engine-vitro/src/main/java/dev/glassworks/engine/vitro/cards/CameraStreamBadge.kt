@@ -16,7 +16,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -65,7 +64,6 @@ internal data class CameraStatus(
 /** ha-camera-stream-badge and ha-camera-player's visibility rules. Only the foreground player mounts it. */
 internal class CameraStreamBadge(
     private val ctx: VitroCardContext,
-    private val backdrop: CameraBadgeBackdrop? = null,
     private val supported: () -> List<CameraStreamKind>?,
 ) : LinearLayout(ctx.context) {
     private val border = ctx.px(1f).coerceAtLeast(1)
@@ -79,17 +77,6 @@ internal class CameraStreamBadge(
     private val outline = GradientDrawable().apply {
         cornerRadius = 999f
         setStroke(ctx.px(2f), Color.WHITE)
-    }
-    // A TextureView updates independently of the badge's display list. Sample only on
-    // existing draws while visible, without posting frames on an idle picture.
-    private var nextSample = 0L
-    private val refresh = ViewTreeObserver.OnPreDrawListener {
-        val now = android.os.SystemClock.uptimeMillis()
-        if (alpha > 0f && isShown && now >= nextSample) {
-            nextSample = now + 100L
-            invalidate()
-        }
-        true
     }
     private val dot = View(context)
     private val label = caption()
@@ -141,7 +128,6 @@ internal class CameraStreamBadge(
     override fun onDraw(canvas: Canvas) {
         pill.set(0f, 0f, width.toFloat(), height.toFloat())
         val r = height / 2f
-        backdrop?.draw(canvas, this, pill)
         // CSS paints the background under the translucent border too. GradientDrawable
         // insets its fill by half the stroke, making the hairline too bright.
         canvas.drawRoundRect(pill, r, r, tint)
@@ -256,7 +242,6 @@ internal class CameraStreamBadge(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (backdrop != null) viewTreeObserver.addOnPreDrawListener(refresh)
         accessibility?.addAccessibilityStateChangeListener(accessibilityChanged)
         updatePulse()
         reveal()
@@ -264,8 +249,6 @@ internal class CameraStreamBadge(
 
     fun release() {
         (parent as? ViewGroup)?.overlay?.remove(outline)
-        if (backdrop != null) viewTreeObserver.removeOnPreDrawListener(refresh)
-        backdrop?.clear()
         accessibility?.removeAccessibilityStateChangeListener(accessibilityChanged)
         removeCallbacks(hide)
         pulse?.cancel()
