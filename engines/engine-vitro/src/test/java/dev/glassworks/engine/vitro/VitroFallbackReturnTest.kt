@@ -288,6 +288,19 @@ class VitroFallbackReturnTest {
         assertTrue(fb.pages.isEmpty())
     }
 
+    @Test fun assistDeclinedWhileBusyOpensOnlyOneDialogWithTheMicrophoneIdle() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        host.assist = { listen ->
+            assertTrue(listen)
+            host.typeInstead!!()
+            true
+        }
+        ask(page, """{"action":"assist","start_listening":true}""")
+        verifyAssistOptions(fb, "last_used")
+    }
+
     @Test fun assistTypeInsteadOpensTheLastUsedPipelineWithoutListening() {
         val fb = RecordingEngine()
         host.trust = { true }
