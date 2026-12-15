@@ -982,6 +982,46 @@ class IslandSessionsTest {
         assertEquals("retry until Gecko confirms the page is visible", listOf(true, true), calls.takeLast(2))
     }
 
+    @Test fun anOffscreenIframeStaysPausedWhenItsLoadFinishes() = checkIframePause("load")
+
+    @Test fun anOffscreenIframeStaysPausedWhenGeckoRecreatesItsSurface() = checkIframePause("visibilitychange")
+
+    private fun checkIframePause(event: String) {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val frame = IframeCardView(context(EntityStore(), islands, false, pages),
+            LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"https://example.com/"}""")))
+        val port = viewport(frame)
+        val page = pages.single()
+        port.move(y = frame.bottom + 2000)
+        assertFalse(page.active)
+
+        // Run only the outer document's script. Its event goes through the real loopback slot.
+        val script = frame.html.substringAfter("<script>", "").substringBefore("</script>")
+        fun notifyPage() {
+            val js = """
+                const window = new EventTarget(), document = new EventTarget();
+                const location = new URL(process.env.SLOT);
+                document.hidden = false;
+                $script
+                const event = '$event';
+                (event === 'load' ? window : document).dispatchEvent(new Event(event));
+            """.trimIndent()
+            val (exit, output) = IslandNode.run(IslandNode.require(), listOf("-e", js), mapOf("SLOT" to page.loads.single()))
+            assertEquals(output, 0, exit)
+        }
+        page.setActive(true) // Gecko acted independently of the viewport.
+        notifyPage()
+        idle()
+        assertFalse("Gecko's $event woke the off-screen iframe", page.active)
+
+        // The main thread can scroll the page back before processing a notification.
+        notifyPage()
+        port.move()
+        idle()
+        assertTrue("a late $event paused a visible iframe", page.active)
+    }
+
     @Test @Config(qualifiers = "mdpi")
     fun aNestedHorizontalClipPausesTheIframeAndScrollingCannotOverrideTheHost() {
         val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
