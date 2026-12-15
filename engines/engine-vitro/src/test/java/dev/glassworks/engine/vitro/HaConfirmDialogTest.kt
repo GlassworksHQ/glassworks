@@ -153,11 +153,11 @@ class HaConfirmDialogTest {
             bitmap.eraseColor(0xff1c1c1c.toInt())
             footer.draw(Canvas(bitmap))
             // The 2 CSS px outline and its 2 CSS px gap are each three device pixels.
-            val y = (focused.top + focused.bottom) / 2
-            for (dx in 0..5) {
-                val color = if (dx < 3) 0xff1c1c1c.toInt() else 0xff989898.toInt()
-                assertEquals(color, bitmap.getPixel(focused.right + dx, y))
-                assertEquals(0xff1c1c1c.toInt(), bitmap.getPixel(other.right + dx, y))
+            // Sample the flat top of each pill, clear of the antialiased end caps.
+            for (dy in 1..7) {
+                val color = if (dy in 4..6) 0xff989898.toInt() else 0xff1c1c1c.toInt()
+                assertEquals("focused offset $dy", color, bitmap.getPixel(focused.left + focused.width / 2, focused.top - dy))
+                assertEquals("unfocused offset $dy", 0xff1c1c1c.toInt(), bitmap.getPixel(other.left + other.width / 2, other.top - dy))
             }
         }
         checkRing(alert.confirmButton, alert.dismissButton)
