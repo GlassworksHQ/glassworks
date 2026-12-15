@@ -447,18 +447,6 @@
       "uses": "The chips inside: the SoC, Wi-Fi and Bluetooth, audio and camera. Our note mirror-android.md cites it, and the frame's Bluetooth rating comes from it."
     }
   ],
-  "facts": {
-    "install": [],
-    "silentUpdates": "Yes: the app is a system app that may install apps",
-    "kiosk": { "onlyHome": true, "noVendorUi": true, "survivesReboot": true, "sleepsAndWakes": true },
-    "setup": ["computer", "hotspot"],
-    "branding": { "bootAnimation": true, "vendorLogo": true },
-    "panelRuns": true,
-    "notes": {
-      "setup": "It has no touch, so setup runs from the computer during the install, or from a phone on the setup hotspot.",
-      "branding": "lululemon's logo shows first, because it lives in the locked bootloader. The Glassworks boot animation follows."
-    }
-  },
   "release": {
     "app": ["generic-android-legacy"],
     "frame": {

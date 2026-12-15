@@ -2,7 +2,8 @@
  "case": "t-feature-cover-open-close-state-open-position-to-closed-position",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "965e4b83d2efe6016112f2d0e7a614082b1c4a6f2b9de129ee4e81dd5f1cec95",
+ "pngSha256": "280fa0fb340dfc701c9276f5a3bf89fde03f29ec1a1024687312705717f3e057",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Office Blind",
    "x": 56,
    "y": 17.61,
-   "w": 74.38,
+   "w": 76.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Closed",
    "x": 56,
    "y": 37,
-   "w": 39.28,
+   "w": 39.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -130,7 +131,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind"
    },
    "entity": {}
   }
@@ -151,5 +153,24 @@
  "controls": {
   "total": 6,
   "enabled": 4
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

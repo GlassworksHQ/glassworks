@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.datasource.BaseDataSource
@@ -84,6 +85,7 @@ class HlsCameraStreamTest {
         answer: (JSONObject) -> Triple<Boolean, Any?, JSONObject?> = { Triple(true, JSONObject().put("url", "/api/hls/t0k3n/master_playlist.m3u8"), null) },
         source: () -> MediaSource = { FakeMediaSource(FakeTimeline(), ExoPlayerTestRunner.VIDEO_FORMAT) },
         surface: () -> Boolean = { true },
+        playerClock: Clock? = null,
     ) = HlsCameraStream(
         activity, main, "camera.porch", "http://192.0.2.10:8123",
         callWs = { msg, done ->
@@ -91,7 +93,11 @@ class HlsCameraStreamTest {
             val (ok, result, error) = answer(msg)
             done(ok, result, error)
         },
-        newPlayer = { ctx -> TestExoPlayerBuilder(ctx).build().also { players += it } },
+        newPlayer = { ctx ->
+            val builder = TestExoPlayerBuilder(ctx)
+            if (playerClock != null) builder.setClock(playerClock)
+            builder.build().also { players += it }
+        },
         newSource = { url -> sources += url; source() },
         attachOutput = { p, _ -> outputs += "attach"; p.setVideoSurface(Surface(SurfaceTexture(1))) },
         detachOutput = { p, _ -> outputs += "detach"; p.clearVideoSurface() },
@@ -228,7 +234,9 @@ class HlsCameraStreamTest {
 
     @Test
     fun aStreamThatShowsNoVideoInTimeFailsAndFreesThePlayer() {
-        val s = stream(source = ::stuck)
+        // Media3's auto-advancing FakeClock can move Robolectric's uptime while the player buffers.
+        // Share the main handler's paused clock so only advance() moves time forward.
+        val s = stream(source = ::stuck, playerClock = Clock.DEFAULT)
         val events = Events()
         s.listener = events
         s.start()
@@ -236,7 +244,7 @@ class HlsCameraStreamTest {
         assertEquals(1, players.size)
         assertTrue(s.noVideoPending)
         advance(HlsCameraStream.NO_VIDEO_MS - 1)
-        assertTrue("not yet", events.log.isEmpty())
+        assertTrue("before the no-video deadline: ${events.log}", events.log.isEmpty())
         advance(1)
         assertEquals(listOf("error hls: no_video"), events.log)
         assertTrue(players.single().isReleased)

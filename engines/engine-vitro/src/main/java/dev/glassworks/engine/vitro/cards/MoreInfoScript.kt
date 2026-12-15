@@ -5,8 +5,11 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -42,9 +45,16 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val ctx = host.ctx
-        val header = MoreInfoStateHeader(ctx)
+        val header = MoreInfoStateHeader(ctx, centerRuns = true)
         host.body.addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val queue = cssLine(ctx, 14f, ctx.theme.secondaryTextColor)
+        // .queue reserves 21 CSS px, but its normal line starts at the top of that slot.
+        queue.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val fm = queue.paint.fontMetrics
+            val above = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, queue.textSize)[1]
+            queue.baselineAt(queue.top + Math.round(above))
+            queue.centerRunAt(queue.left + queue.width / 2f)
+        }
         host.body.addView(queue, LayoutParams(MATCH_PARENT, Math.round(21f * ctx.dp)).apply { bottomMargin = ctx.px(16f) })
 
         val cancel = ScriptButton(ctx, "mdi:stop")
@@ -90,7 +100,11 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
                 }
                 val at = (state?.attributes?.get("last_triggered") as? String)?.let { EntityStore.parseIsoEpochSeconds(it) }
                 header.bind(state, label, changedOverrideMs = at?.let { (it * 1000).toLong() } ?: 0L)
-                queue.text = if (queued) HaText.ui("ui.card.script.running_queued", "queued" to count - 1) else ""
+                val waiting = if (queued) HaText.ui("ui.card.script.running_queued", "queued" to count - 1) else ""
+                if (queue.text.toString() != waiting) {
+                    queue.text = waiting
+                    queue.requestLayout()
+                }
                 cancel.bind(if (queued || parallel) HaText.ui("ui.card.script.cancel_all") else HaText.ui("ui.card.script.cancel"), count > 0)
                 run.bind(HaText.ui("ui.card.script.run"), canRun(state))
             }
@@ -100,7 +114,15 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
 
 /** ha-control-button with a visible label. Its ::before fill paints over both the text and the slotted icon. */
 private class ScriptButton(private val ctx: VitroCardContext, name: String) : LinearLayout(ctx.context) {
-    private val icon = MdiIconView(ctx.context).apply { setIcon(name, ctx.theme.primaryTextColor); alpha = 0.95f }
+    private val side = ctx.px(20f)
+    private val stop = if (name == "mdi:stop") ColorDrawable() else null
+    private val icon = if (stop != null) {
+        // mdiStop is a square from 6 to 18 of 24. Snap its two edges inside the SVG viewport:
+        // translating the alpha layer by half a pixel would filter the edges a second time.
+        val start = Math.round(side / 4f)
+        val end = side - Math.round(3 * side / 4f)
+        View(ctx.context).apply { background = InsetDrawable(stop, start, start, end, end) }
+    } else MdiIconView(ctx.context).apply { setIcon(name, ctx.theme.primaryTextColor) }
     private val label = cssLine(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
     private val fill = GradientDrawable().apply {
         cornerRadius = ctx.px(8f).toFloat()
@@ -110,8 +132,10 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
     init {
         gravity = Gravity.CENTER
         VitroAccess.role(this, A11yRole.BUTTON)
+        label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         label.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(4f) })
+        icon.alpha = 0.95f
+        addView(icon, LayoutParams(side, side).apply { marginEnd = ctx.px(4f) })
         addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         applyHaRipple(this, ctx.px(8f).toFloat(), ctx.theme.dark)
     }
@@ -122,7 +146,18 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
         isEnabled = enabled
         val color = if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
         label.setTextColor(color)
-        icon.tintColor = color
+        if (icon is MdiIconView) icon.tintColor = color else stop?.color = color
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // ha-control-button centers the icon, gap and unrounded label advance as one flex group.
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val slot = icon.width + (icon.layoutParams as LayoutParams).marginEnd
+        val advance = label.centerRunAt((width + if (rtl) -slot else slot) / 2f)
+        val start = (width - slot - advance) / 2f
+        val x = if (rtl) width - start - icon.width else start
+        icon.offsetLeftAndRight(Math.round(x) - icon.left)
     }
 
     override fun dispatchDraw(canvas: Canvas) {

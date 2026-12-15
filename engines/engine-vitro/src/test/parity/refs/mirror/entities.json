@@ -2,7 +2,8 @@
  "case": "entities",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "00d99229cd51b09056c3c008e4c399f896e021da78eedbf626d4d870677b207d",
+ "pngSha256": "4dd97af0a7041b33401732a5588c49b8f538860fed13d5562e807c148d463a66",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Kitchen",
    "x": 17,
    "y": 21,
-   "w": 78.44,
+   "w": 78.98,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -50,7 +51,7 @@
    "text": "Fridge Temperature",
    "x": 73,
    "y": 77.59,
-   "w": 121.09,
+   "w": 121,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "3.4 °C",
-   "x": 445.78,
+   "x": 446,
    "y": 77.59,
-   "w": 37.22,
+   "w": 37,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -76,7 +77,7 @@
    "text": "Fridge Power",
    "x": 73,
    "y": 125.59,
-   "w": 81.73,
+   "w": 82,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -87,9 +88,9 @@
    "slot": 0,
    "clipped": false,
    "text": "49 W",
-   "x": 451.39,
+   "x": 452,
    "y": 125.59,
-   "w": 31.61,
+   "w": 31,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -102,7 +103,7 @@
    "text": "Fridge Door",
    "x": 73,
    "y": 173.59,
-   "w": 72.22,
+   "w": 72,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -113,9 +114,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Closed",
-   "x": 439.97,
+   "x": 441,
    "y": 173.59,
-   "w": 43.03,
+   "w": 42,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -128,7 +129,7 @@
    "text": "Vacation mode",
    "x": 73,
    "y": 230.59,
-   "w": 93.88,
+   "w": 94,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -141,7 +142,7 @@
    "text": "Accent",
    "x": 73,
    "y": 278.59,
-   "w": 43.52,
+   "w": 43,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -347,6 +348,7 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open",
     "component.input_boolean.entity_component._.state.off": "Off",
@@ -393,11 +395,32 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

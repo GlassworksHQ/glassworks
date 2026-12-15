@@ -1,0 +1,98 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.View
+import android.view.View.MeasureSpec
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ConfirmView
+import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The English dialog-confirm fixtures at 1.5× in GeckoView, relative to the panel (#2531). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1080dp-h720dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HaButtonGeometryTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private fun checkFooter(dark: Boolean, rtl: Boolean = false) {
+        val info = activity.applicationInfo
+        val flags = info.flags
+        try {
+            info.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            checkLabels(dark, rtl)
+        } finally {
+            info.flags = flags
+        }
+    }
+
+    private fun checkLabels(dark: Boolean, rtl: Boolean) {
+        val ctx = testContext(activity, theme = testTheme(dark))
+        val dialog = ConfirmView(ctx, HaConfirmDialog.Words("Confirm", "Continue?", "Cancel", "OK"), {}, {})
+        val panel = dialog.panel
+        panel.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        panel.measure(MeasureSpec.makeMeasureSpec(870, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1080, MeasureSpec.AT_MOST))
+        panel.layout(0, 0, panel.measuredWidth, panel.measuredHeight)
+        val footer = dialog.footerChromeView
+        val bitmap = Bitmap.createBitmap(footer.width, footer.height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(if (dark) Color.rgb(28, 28, 28) else Color.WHITE)
+        footer.draw(Canvas(bitmap))
+        fun ink(button: HaButton): IntRange {
+            val mid = (button.top + button.bottom) / 2
+            val background = bitmap.getPixel(button.left + 15, mid)
+            val xs = (button.left + 16 until button.right - 16).filter { x ->
+                (mid - 13 until mid + 13).any { y ->
+                    val color = bitmap.getPixel(x, y)
+                    (0..16 step 8).any { kotlin.math.abs((color shr it and 255) - (background shr it and 255)) > 100 }
+                }
+            }
+            return xs.first()..xs.last()
+        }
+        assertEquals(if (rtl) 24 else 768, dialog.confirmButton.left)
+        assertEquals(78, dialog.confirmButton.width)
+        // The label boxes start at x=660.85 and 793.25. In RTL their mirrored starts are
+        // x=144.75 and 49. The English text keeps its own direction inside each box.
+        fun origin(button: HaButton): Float {
+            val label = button.getChildAt(0) as TextView
+            return button.left + label.x + label.layout.getPrimaryHorizontal(0)
+        }
+        assertEquals(if (rtl) 144.75f else 660.85f, origin(dialog.dismissButton), 0.05f)
+        assertEquals(if (rtl) 49f else 793.25f, origin(dialog.confirmButton), 0.05f)
+        val actual = listOf(ink(dialog.dismissButton), ink(dialog.confirmButton))
+        if (rtl) {
+            // Mirror the boxes, not the glyphs. Compare with the full English runs at those origins,
+            // without a TextView clip that could hide the last column of the K.
+            fun uncut(button: HaButton, x: Float): IntRange {
+                val label = button.getChildAt(0) as TextView
+                bitmap.eraseColor(if (button === dialog.confirmButton) Color.rgb(0, 154, 199) else Color.WHITE)
+                Canvas(bitmap).drawText(label.text.toString(), x, (button.top + label.top + label.baseline).toFloat(), label.paint)
+                return ink(button)
+            }
+            val ok = uncut(dialog.confirmButton, 49f)
+            assertEquals(50..76, ok)
+            assertEquals(listOf(uncut(dialog.dismissButton, 144.75f), ok), actual)
+        } else {
+            assertEquals(listOf(662..723, 794..820), actual)
+        }
+    }
+
+    @Test fun rtlFooter() = checkFooter(false, rtl = true)
+    @Test fun lightFooter() = checkFooter(false)
+    @Test fun darkFooter() = checkFooter(true)
+}

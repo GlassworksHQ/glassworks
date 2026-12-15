@@ -8,12 +8,21 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Changed
+
+- **Device pages no longer show the “How complete” rating or checklist.** Feature support, installation details and Clarity reports remain available.
+
 ### Fixed
 
 - **Vitro’s open menus look closer to Home Assistant.** The focus outline follows the item corners, and the menu button has the same tint in light and dark themes.
 - **Vitro aligns icons with wrapped text in Entities cards.** Icons beside timestamps that span three lines no longer sit a pixel too high.
 - **Vitro keeps confirmation dialogs centered and highlights the focused button.** The title has more room, and opening a confirmation keeps the panel in full screen.
 - **Vitro aligns the search text, magnifier and clear button in the History and Activity filters with Home Assistant.**
+- **Vitro centers the brightness slider and its white handle in a light’s More Info view.** The timestamp also stays centered when the window changes size.
+- **Vitro centers the Cancel and OK labels in confirmation dialogs.** On screens at 1.5× density, the last letter of OK is no longer clipped.
+- **Vitro aligns dashboard menu labels with Home Assistant on screens with fractional scaling.**
+- **Vitro now draws Home Assistant’s subtle shadow along the top edge of More Info bottom sheets.**
+- **Vitro lines up script status, queue counts and button icons with Home Assistant in More Info.**
 - **Vitro centers the switches and On and Off buttons in More Info more precisely on high-density screens.**
 
 ## [1.1.8] - 2026-12-15

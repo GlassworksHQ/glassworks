@@ -2,7 +2,8 @@
  "case": "tile-timer-paused",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "8db03a8eed578a24dd98ccd4727808409da03fa88f1d3b63eeab7ef47162a4c4",
+ "pngSha256": "9000d32af13df805a3f9e867143c4cec7219c1a2090f7bd370cc8ece5a7ce942",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Oven",
    "x": 56,
    "y": 12.61,
-   "w": 32.2,
+   "w": 33.41,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "41:07 (Paused)",
    "x": 56,
    "y": 32,
-   "w": 86.67,
+   "w": 88.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -113,5 +114,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

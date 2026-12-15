@@ -2,7 +2,8 @@
  "case": "t-feature-fan-speed-state-on-speed-to-on-no-speed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f8012ad8688f53f40776481e69061f89e376a25b57bd0c93db945e78b3c5d002",
+ "pngSha256": "ef4243ce01c86f7f81aa3b6511390ef8cd0730dbf5c7def2dc486d30be02d3c2",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 56,
    "y": 38.61,
-   "w": 131.84,
+   "w": 134.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "On",
    "x": 56,
    "y": 58,
-   "w": 15.67,
+   "w": 15.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -152,5 +153,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -180,6 +180,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // keys, which close it with Close, Back or Escape as HA's dialog does.
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(this)
 
+        // The drawer moves on its own layer. Keep the shadow in the parent in sync, including a snap back.
+        if (!wide) panel.animate().setUpdateListener { invalidate() }
         panel.orientation = LinearLayout.VERTICAL
         panel.isClickable = true // swallows taps so only the scrim dismisses
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(panel)
@@ -478,6 +480,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         dismissed -> true
         swipeDragging -> {
             drag.trackSwipe(event)
+            invalidate()
             true
         }
         else -> super.onTouchEvent(event)
@@ -510,7 +513,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
     private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) }
 
+    private val drawerShadow = if (wide) null else DrawerShadow(theme.dark, ctx.dp)
+
     override fun dispatchDraw(canvas: Canvas) {
+        drawerShadow?.draw(canvas, panel)
         if (wide && !fillWindow) dialogShadow.draw(canvas, panel)
         super.dispatchDraw(canvas)
     }

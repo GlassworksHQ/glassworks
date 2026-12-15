@@ -2,7 +2,8 @@
  "case": "x-census-entities-sections-full-width",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "24856d71b3083b8b91816225c4460a428580004c3208b1fb1bb88c9ba337febd",
+ "pngSha256": "fd3079454d73473f954a01d8731665a2cd2f194d95da1e808c101a9fe6694bbd",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Away",
    "x": 17,
    "y": 21,
-   "w": 56.39,
+   "w": 56.86,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Vacation mode while everyone is away",
    "x": 73,
    "y": 77.59,
-   "w": 239.02,
+   "w": 238,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Night mode",
    "x": 73,
    "y": 125.59,
-   "w": 72.56,
+   "w": 72,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Guests staying",
    "x": 73,
    "y": 173.59,
-   "w": 92.06,
+   "w": 93,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -174,5 +175,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,7 +2,8 @@
  "case": "entities-name-parts",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "8db641543b57c4e321a8d54236431623e5f6eeb3b55035acc376b903c7951c4a",
+ "pngSha256": "f8d36950181bec2bde4756ea459556a00a92cb5a5daa6d148f9b021cdc47ba65",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Kitchen Pendant",
    "x": 73,
    "y": 28.8,
-   "w": 102.09,
+   "w": 103,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -50,7 +51,7 @@
    "text": "Study Reading Lamp",
    "x": 73,
    "y": 76.8,
-   "w": 127.86,
+   "w": 129,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -63,7 +64,7 @@
    "text": "Kitchen Kitchen Pendant",
    "x": 73,
    "y": 124.8,
-   "w": 152.48,
+   "w": 153,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "12.4 W",
-   "x": 439.84,
+   "x": 440,
    "y": 124.8,
-   "w": 43.16,
+   "w": 43,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -265,11 +266,31 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power"
    },
    "entity": {
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

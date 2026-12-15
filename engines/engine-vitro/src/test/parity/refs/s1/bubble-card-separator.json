@@ -2,7 +2,8 @@
  "case": "bubble-card-separator",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "22603c8e5073993fab81365da582614dbc33b2475b9eaf86c561a8dfb3c57fad",
+ "pngSha256": "7cc487d5e108b18f5ce630e7a12397c0ef70af8057e498ac828e010de0063a4b",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Lights",
    "x": 54,
    "y": 11.8,
-   "w": 44.63,
+   "w": 44,
    "h": 19,
    "size": 16,
    "weight": 600,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
