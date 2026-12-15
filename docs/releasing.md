@@ -661,6 +661,13 @@ release lines and `stage-assets.mjs` all skip it, and `FrameUpdateTest` checks t
   Mirror frame release at any other version (`versionFile` in its frame's data); a dry run on the Unreleased notes
   only warns.
 
+- **A signed frame's boot stamp.** Kiln builds the boot image from main, so on a frame whose boot image carries every
+  file its bundle does, `BOOT_FRAME_VERSION` in `tools/root/glassworks_frame.sh` must be at least the newest release.
+  Bump it in the change that cuts the section, or fresh installs are offered that release over newer files.
+  `kiln/apps/kiln/test/frame-updates-contract.test.ts` fails until you do. A frame whose bundle carries files its
+  boot image leaves out on purpose (`BUNDLE_ONLY` in `kiln/apps/kiln/test/frame-payload.ts`, the S1) keeps its stamp
+  below, so fresh installs are still offered the bundle.
+
 Panels see it within 24 hours, or at once through `homeassistant.update_entity` on the Frame update entity. No
 frame release exists before 1.0.0, so until then every device shows its frame version and no update.
 
