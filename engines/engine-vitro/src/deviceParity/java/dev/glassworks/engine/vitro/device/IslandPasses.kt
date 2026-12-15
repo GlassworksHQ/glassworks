@@ -21,6 +21,24 @@ internal class IslandPasses(
      */
     data class Island(val page: String?, val undrawn: Boolean, val partial: Boolean, val done: Boolean)
 
+    /**
+     * 1620 x 8100 screenshots compete with Gecko for software compositing time (#2560).
+     * While page reports block settling, poll them between shots. Resume on progress,
+     * leave room for two final passes and keep checking the pixels even on a stalled page.
+     */
+    fun awaitNext(
+        pending: Boolean, deadline: Long, passMs: Long, clock: () -> Long, sleep: (Long) -> Unit,
+        stillPending: () -> Boolean,
+    ) {
+        val until = minOf(clock() + passMs, deadline - 2 * passMs)
+        sleep(500)
+        while (pending && clock() < until && stillPending()) {
+            val remaining = until - clock()
+            if (remaining <= 0) return
+            sleep(minOf(500, remaining))
+        }
+    }
+
     /** When each page was first done, in the current run of passes it stayed done. */
     private val doneSince = HashMap<String, Long>()
 

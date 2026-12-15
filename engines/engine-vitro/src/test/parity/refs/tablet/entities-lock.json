@@ -2,7 +2,8 @@
  "case": "entities-lock",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "534745c71dc3f692265dc5790ce94e4d42296a5431fd527aa44d3cbd68933e4e",
+ "pngSha256": "f68f976df1b95e40bc12ddbcab6860e9cebf639d14f50aee571ccaf6499de6f3",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Front door",
    "x": 73,
    "y": 28.8,
-   "w": 64.52,
+   "w": 66,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unlock",
-   "x": 433.73,
+   "x": 433.83,
    "y": 29,
-   "w": 43.09,
+   "w": 43,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -64,7 +65,7 @@
    "text": "Garage side",
    "x": 73,
    "y": 76.8,
-   "w": 73.91,
+   "w": 74,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Lock",
-   "x": 446.64,
+   "x": 446.83,
    "y": 77,
-   "w": 30.19,
+   "w": 30,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -90,7 +91,7 @@
    "text": "Shed",
    "x": 73,
    "y": 124.8,
-   "w": 31.34,
+   "w": 31,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Lock",
-   "x": 446.64,
+   "x": 446.83,
    "y": 125,
-   "w": 30.19,
+   "w": 30,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -116,7 +117,7 @@
    "text": "Cellar",
    "x": 73,
    "y": 172.8,
-   "w": 35.69,
+   "w": 35,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Lock",
-   "x": 446.64,
+   "x": 446.83,
    "y": 173,
-   "w": 30.19,
+   "w": 30,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -237,5 +238,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

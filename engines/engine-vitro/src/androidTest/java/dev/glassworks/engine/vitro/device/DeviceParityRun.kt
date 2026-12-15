@@ -63,11 +63,11 @@ class DeviceParityRun {
         return out.get().getOrThrow()
     }
 
-    private fun http(method: String, url: String, body: ByteArray? = null, type: String = "application/json"): String {
+    private fun http(method: String, url: String, body: ByteArray? = null, type: String = "application/json", timeoutMs: Int = 120_000): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = method
-        c.connectTimeout = 10_000
-        c.readTimeout = 120_000
+        c.connectTimeout = minOf(10_000, timeoutMs)
+        c.readTimeout = timeoutMs
         if (body != null) {
             c.doOutput = true
             c.setRequestProperty("Content-Type", type)
@@ -1103,18 +1103,19 @@ class DeviceParityRun {
             val states = runCatching { JSONObject(http("GET", "$control/island/states")) }.getOrNull()
             if (states != null && states.length() > 0) reported = true
             val now = SystemClock.elapsedRealtime()
-            val pageDone = islands.map { s ->
+            fun pageDone(s: JSONObject, reports: JSONObject?, at: Long): Boolean {
                 // An island with no page (no island server: its placeholder) has nothing to report: its pixels decide.
                 val ids = s.optJSONArray("islandIds")
-                ids == null || ids.length() == 0 || (0 until ids.length()).all { k ->
+                return ids == null || ids.length() == 0 || (0 until ids.length()).all { k ->
                     val id = ids.getString(k)
-                    islandDone(id, states?.optJSONObject(id), held, now)
+                    islandDone(id, reports?.optJSONObject(id), held, at)
                 }
             }
-            val pending = islands.filterIndexed { k, _ -> !pageDone[k] }
+            val doneBySlot = islands.map { pageDone(it, states, now) }
+            val pending = islands.filterIndexed { k, _ -> !doneBySlot[k] }
             val tally = islands.mapIndexed { k, s ->
                 val page = s.optJSONArray("islandIds")?.optString(0)?.takeIf { it.isNotEmpty() }
-                IslandPasses.Island(page, undrawn = flats[k], partial = partial[k], done = page != null && pageDone[k])
+                IslandPasses.Island(page, undrawn = flats[k], partial = partial[k], done = page != null && doneBySlot[k])
             }
             // Drawn, or a page that has been done a while and draws nothing.
             val shown = passes.pass(tally, now)
@@ -1138,7 +1139,14 @@ class DeviceParityRun {
                 inSince = 0L
             }
             prevCrops = crops
-            SystemClock.sleep(500)
+            // A progress poll can prompt a new screenshot, never certify a frame or replace the
+            // reports read after it. Resume full passes on any progress or a failed poll.
+            passes.awaitNext(!pagesIn && reported, deadline, ISLAND_PASS_MS, SystemClock::elapsedRealtime, SystemClock::sleep) {
+                val reports = runCatching { JSONObject(http("GET", "$control/island/states", timeoutMs = 500)) }
+                    .getOrNull() ?: return@awaitNext false
+                val at = SystemClock.elapsedRealtime()
+                pending.none { pageDone(it, reports, at) }
+            }
         }
         Log.i(TAG, "islands: $drawn of $total drawn, $done of $total pages done${if (reported) "" else " (no island page reported)"} after " +
             "${SystemClock.elapsedRealtime() - t0} ms: $outcome; all drawn at ${if (allDrawnAt < 0) "-" else "$allDrawnAt ms"}, all pages done at " +
