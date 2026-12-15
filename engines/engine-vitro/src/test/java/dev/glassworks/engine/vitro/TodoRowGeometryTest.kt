@@ -38,9 +38,11 @@ import org.robolectric.annotation.GraphicsMode
 class TodoRowGeometryTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private fun card(dark: Boolean, first: String = "Replace", scale: Float = 1f, version: String = "2026.12.0"): TodoListCardView {
+    private fun card(
+        dark: Boolean, first: String = "Replace", scale: Float = 1f, version: String = "2026.12.0", features: Int = 4,
+    ): TodoListCardView {
         val store = EntityStore()
-        store.putLocal(EntityState("todo.chores", "3", mapOf("supported_features" to 4)))
+        store.putLocal(EntityState("todo.chores", "3", mapOf("supported_features" to features)))
         val session = testSession(store = store, haConfig = { JSONObject().put("version", version) })
         val ctx = testContext(activity, theme = testTheme(dark).copy(fontScale = scale), session = session)
         val config = LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores","hide_create":true}"""))
@@ -105,6 +107,38 @@ class TodoRowGeometryTest {
         title.text = "Active"
         relayout(list)
         assertEquals(68, header.height)
+    }
+
+    @Test fun sectionTitleWrapsEvenWhenTheMenuKeepsItsHeightFixed() {
+        val list = card(false, scale = 0.625f, features = 8)
+        val header = descendants(list).filterIsInstance<TodoHeaderRow>().first()
+        val title = header.getChildAt(0) as TextView
+        assertEquals(View.VISIBLE, header.getChildAt(1).visibility)
+        assertEquals(1, title.lineCount)
+        assertEquals(72, header.height)
+        title.text = "Unchecked\nitems"
+        relayout(list, 486)
+        assertEquals(72, header.height)
+        assertEquals(2, title.lineCount)
+        // 14 CSS px × 1.5 density × 0.625 scale × 1.6 line height.
+        assertEquals(21, title.layout.getLineBaseline(1) - title.layout.getLineBaseline(0))
+    }
+
+    @Test fun anUnformattableDueStillGivesTheSummaryRoomToWrap() {
+        val list = card(true)
+        val summary = (1..10).joinToString("\n")
+        list.setItemsForTest(listOf(
+            TodoItem("a", summary, false, due = "1970-01-01T00:00:00Z"),
+            TodoItem("b", summary, false),
+        ))
+        relayout(list, 486)
+        val rows = descendants(list).filterIsInstance<TodoItemRow>().toList()
+        assertTrue(rows.first().due == null)
+        assertEquals(10, rows.first().summary.lineCount)
+        // Ten summary lines and the multiline column's padding, with no phantom date.
+        assertEquals(396, rows.first().height)
+        assertEquals(1, rows.last().summary.lineCount)
+        assertEquals(70, rows.last().height)
     }
 
     @Test fun scaledWrappedDescriptionUsesTheFractionalBlockOrigin() {
