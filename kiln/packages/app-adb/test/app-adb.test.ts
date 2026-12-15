@@ -435,16 +435,29 @@ describe('applySettings', () => {
     await expect(applySettings(new Steps(at('').p), { now: 1.5 }, APP)).rejects.toThrow(/bad time/);
   });
 
+  it.each(['refused', 'rejected'])('reports a %s time zone request and applies the remaining preferences', async mode => {
+    const panel = new Shell(cmd => {
+      if (!cmd.startsWith('setprop ')) return { code: 0, out: '' };
+      if (mode === 'rejected') throw new Error('command rejected');
+      return { code: 1, out: 'permission denied' };
+    });
+    const details: string[] = [];
+    const steps = new Steps(panel, (_, detail) => { if (detail) details.push(detail); });
+    await applySettings(steps, { timezone: 'Europe/London', useTimeZoneAgent: true, clock24: false, locale: 'en-GB' }, APP);
+    expect(details.some(d => d.includes('Could not save the time zone'))).toBe(true);
+    expect(panel.cmds).toContain('settings put system time_12_24 12');
+    expect(panel.cmds.at(-1)).toBe("am start -n dev.example.app/.Main --es set_locale 'en-GB'");
+  });
+
   it('leaves what wasn\'t picked as it is, and refuses a value that isn\'t a time zone or a language before running anything', async () => {
     const { cmds, p } = device();
     await applySettings(new Steps(p), { clock24: false }, APP);
     expect(cmds).toEqual(['settings put system time_12_24 12', 'am start -n dev.example.app/.Main']);
     const bad = device();
     await expect(applySettings(new Steps(bad.p), { timezone: 'x; reboot', clock24: true }, APP)).rejects.toThrow(/bad time zone/);
-    await expect(applySettings(new Steps(bad.p), { timezone: 'Europe/London', timeZoneProp: 'bad prop;id' }, APP)).rejects.toThrow(/bad time zone property/);
     await expect(applySettings(new Steps(bad.p), { locale: 'en_GB; reboot', clock24: true }, APP)).rejects.toThrow(/bad locale/);
     const prop = device();
-    await applySettings(new Steps(prop.p), { timezone: 'America/Los_Angeles', timeZoneProp: 'persist.glassworks.timezone' }, APP);
+    await applySettings(new Steps(prop.p), { timezone: 'America/Los_Angeles', useTimeZoneAgent: true }, APP);
     expect(prop.cmds).toContain("setprop persist.glassworks.timezone 'America/Los_Angeles'");
     expect(bad.cmds).toEqual([]);
   });

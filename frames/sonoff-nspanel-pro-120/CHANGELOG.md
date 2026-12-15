@@ -10,7 +10,7 @@ Home Assistant shows on the update card.
 ## [Unreleased]
 
 ### Fixed
-- **Kiln Setup time zone on Android 8.1:** Also sets `persist.glassworks.timezone` so the root frame agent applies the chosen time zone when shell lacks `SET_TIME_ZONE`, and bumps `BOOT_FRAME_VERSION` to `0.3.0` so fresh Kiln installs don't offer a redundant `0.2.0 → 0.3.0` frame update.
+- **Kiln Setup asks the frame agent to save your time zone on Android 8.1.** The setup log warns you if the panel rejects the request. Fresh installs report frame 0.3.0 so they skip the redundant update.
 
 ## [0.4.0] - 2026-12-15
 
