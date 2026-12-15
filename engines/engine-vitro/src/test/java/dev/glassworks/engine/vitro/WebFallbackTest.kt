@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -854,7 +855,7 @@ class WebFallbackTest {
         vv.holdFirstBuildForResourcesMs = holdMs
         val web = ArrayList<String>()
         val built = ArrayList<Int>()
-        vv.onWebView = { v, reason -> web += "${v.path}: $reason" }
+        vv.onWebView = { v, decision -> web += "${v.path}: ${decision.reason}" }
         vv.onMetrics = { built += vv.currentViewIndex }
         vv.useTestSession(
             haBase = base,
@@ -1042,6 +1043,68 @@ class WebFallbackTest {
     private val study = """{"type": "custom:better-thermostat-normal-climate-card", "entity": "light.lounge_lamp"}"""
     private val climateView = """{"title": "Climate", "path": "climate", "cards": [$study]}"""
     private val dialTags = listOf("ha-big-number", "ha-control-circular-slider")
+
+    @Test fun handOffLogOmitsTheOriginQueryAndFreeFormReason() {
+        val url = "$base/vitro-harness/b400?view=other#section"
+        val reason = "on `upstairs`, a `custom:mushroom-template-card` with `sensor.plants` and a private title"
+        assertEquals(
+            "Vitro doesn't draw `custom:mushroom-template-card`; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
+            fallbackLog(url, WebFallback.Decision(reason, "custom:mushroom-template-card")),
+        )
+        for (type in listOf(null, "tile` from a private title")) {
+            assertEquals("Vitro doesn't draw this view; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
+                fallbackLog(url, WebFallback.Decision(reason, type)))
+        }
+        assertEquals("Routing non-dashboard URL to fallback engine: http://…/vitro-harness/b400?…", fallbackLog(url, null))
+    }
+
+    private fun loggedHandOff(path: String) = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
+        .map { it.msg }.single { "/vitro-harness/$path" in it }
+
+    @Test fun handOffLogUsesTheFailedCardEvenWhenTheViewNameIsACardType() {
+        server.dashboardConfig = views(climateView.replace("Climate", "tile"))
+        val p = page()
+        p.load("$base/vitro-harness/climate")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(p)
+        org.robolectric.shadows.ShadowLog.clear()
+        view.cardFailedInIsland(view.dashboard!!.views.single().cards.single(), "view `tile`: the island failed")
+        idle()
+        val line = loggedHandOff("climate")
+        assertTrue(line, "`custom:better-thermostat-normal-climate-card`" in line)
+        assertFalse(line, "`tile`" in line)
+    }
+
+    @Test fun handOffLogNamesANestedMapEvenWithoutANativeRenderer() {
+        server.dashboardConfig = views(living, """{"title":"Map","path":"b071","cards":[
+            {"type":"vertical-stack","cards":[{"type":"tile"},{"type":"map"}]}]}""")
+        val p = page()
+        p.load("$base/vitro-harness/living")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        org.robolectric.shadows.ShadowLog.clear()
+        tab(vitroView(p), "Map").performClick()
+        idle()
+        val line = loggedHandOff("b071")
+        assertTrue(line, "`map`" in line)
+    }
+
+    @Test fun islandHandOffNamesTheCardAndBatchOnceInTheParityLog() {
+        server.dashboardConfig = views(climateView.replace("\"climate\"", "\"b070\""))
+        val p = page()
+        p.load("$base/vitro-harness/b070")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val island = islandOf(vitroView(p), "custom:better-thermostat-normal-climate-card")
+        org.robolectric.shadows.ShadowLog.clear()
+        island.handleIslandMessage(needsFrontend(dialTags, listOf("better-thermostat-normal-climate-card"))) {
+            throw AssertionError("no reply")
+        }
+        idle()
+        assertEquals(listOf("$base/vitro-harness/b070"), pageFallback()!!.loads)
+        val line = loggedHandOff("b070")
+        val sample = java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/test/frontend-handoff.txt")
+        assertEquals(sample.readText().trim(), line)
+        assertTrue(line, "`custom:better-thermostat-normal-climate-card`" in line)
+    }
 
     @Test fun noCustomCardIsNamedTheIslandsReportIsWhatSendsOne() {
         // No list of cards: Better Thermostat's climate card is an island like any other until its island reports.

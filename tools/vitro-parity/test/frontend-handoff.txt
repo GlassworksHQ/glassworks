@@ -1,0 +1,1 @@
+Vitro doesn't draw `custom:better-thermostat-normal-climate-card`; Home Assistant's frontend shows http://…/vitro-harness/b070
