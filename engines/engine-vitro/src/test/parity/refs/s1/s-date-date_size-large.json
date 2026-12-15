@@ -2,7 +2,8 @@
  "case": "s-date-date_size-large",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3e24313d66611aaab8ffa03610c73a1a9f0123ba8ff038f895fcb09d197efb6d",
+ "pngSha256": "d964766daaa39488f7479b8f3548eb3058fd2ef15bde4120ce7f0b55f7247dec",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Thursday, November 12",
-   "x": 30.63,
+   "x": 30.5,
    "y": 17,
-   "w": 184.73,
+   "w": 185,
    "h": 143,
    "size": 40,
    "weight": 500,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

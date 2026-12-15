@@ -2,7 +2,8 @@
  "case": "statistic-change",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "5ef2cfb4a20769ef5754fc36949224aa38d060a613475bea1190ed520de26a3d",
+ "pngSha256": "be45a9e99b5d0e6ec89d2b387b0a7dbdd1bd59f42d8ca877ffb854f15b44ac1b",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Energy",
    "x": 17,
    "y": 19,
-   "w": 107.09,
+   "w": 108,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "96.6",
    "x": 17,
    "y": 69.41,
-   "w": 54.55,
+   "w": 55,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "kWh",
-   "x": 75.55,
+   "x": 76,
    "y": 80.41,
-   "w": 31.13,
+   "w": 31,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -118,12 +119,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.energy.name": "Energy"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "recorder/get_statistics_metadata",
