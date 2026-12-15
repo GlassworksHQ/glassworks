@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraPlayers
@@ -242,6 +243,20 @@ class CameraTwoWayHandOffTest {
         frame.isFocusableInTouchMode = true
         assertTrue(frame.requestFocus())
         assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top - 5))
+    }
+
+    @Test @Config(sdk = [23], qualifiers = "mdpi")
+    fun legacyBadgeDrawsItsOwnWhiteOutlineOnFocus() {
+        val button = playerWithBadge()
+        // Robolectric's API 23 canvas doesn't rasterize the stroke. Check the actual overlay drawable.
+        val ring = org.robolectric.util.ReflectionHelpers.getField<GradientDrawable>(button, "outline")
+        assertNull(ring.callback)
+        assertTrue(button.requestFocusFromTouch())
+        (button.parent as View).pixels()
+        assertTrue("focus attaches the ring to the overlay", ring.callback != null && ring.isVisible)
+        assertEquals(Color.WHITE, shadowOf(ring).strokeColor)
+        assertEquals(2, shadowOf(ring).strokeWidth)
+        assertEquals(button.top - 4, ring.bounds.top)
     }
 
     @Test @Config(sdk = [29], qualifiers = "hdpi")
