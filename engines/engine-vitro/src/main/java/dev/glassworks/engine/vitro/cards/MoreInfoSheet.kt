@@ -216,7 +216,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val height = MeasureSpec.getSize(heightMeasureSpec)
         // Ignore transient zero sizes. The first measure can offer the whole display in multi-window.
         if (!dismissed && width > 0 && height > 0 && (width != lastWidth || height != lastHeight)) {
-            if (lastWidth > 0) guarded("measure") { resizeViewport(width / ctx.dp, height / ctx.dp) }
+            if (lastWidth > 0 || body.getChildAt(0) is CameraViewport) guarded("measure") {
+                val w = width / ctx.dp
+                val h = height / ctx.dp
+                // At open either the decor or the offered bounds can still be full-display.
+                // Fit the camera inside both. Later window resizes can grow it again.
+                if (lastWidth == 0) resizeViewport(minOf(w, viewportDp.first), minOf(h, viewportDp.second))
+                else resizeViewport(w, h)
+            }
             lastWidth = width
             lastHeight = height
         }
@@ -231,7 +238,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val wasCompact = compact
             viewportDp = w to h
             header.resize(wideHeader)
-            if (!wide) resetSheetMotion()
+            if (!wide && lastWidth > 0) resetSheetMotion()
             if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DIALOG_RADIUS * ctx.dp)
             if (wide) panel.layoutParams = panelParams()
             (body.getChildAt(0) as? CameraViewport)?.resize()

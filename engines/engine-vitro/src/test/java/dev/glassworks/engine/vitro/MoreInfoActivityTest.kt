@@ -105,8 +105,10 @@ class MoreInfoActivityTest {
             extra.forEach { (k, v) -> put(k, v) }
         }
 
-    private fun message(vararg rows: JSONObject, partial: Boolean = true) =
-        JSONObject().put("events", JSONArray(rows.toList())).put("start_time", nowSec - 86_400).put("end_time", nowSec).apply {
+    private fun message(vararg rows: JSONObject, partial: Boolean = true) = message(rows.asList(), partial)
+
+    private fun message(rows: List<JSONObject>, partial: Boolean = true) =
+        JSONObject().put("events", JSONArray(rows)).put("start_time", nowSec - 86_400).put("end_time", nowSec).apply {
             if (partial) put("partial", true)
         }
 
@@ -349,7 +351,7 @@ class MoreInfoActivityTest {
     fun atMostAHundredRowsShow() {
         val sheet = open(store(door()), DOOR)
         val rows = (0 until 120).map { i -> row(DOOR, if (i % 2 == 0) "on" else "off", 80_000.0 - i * 600) }
-        logbook().onEvent(message(*rows.toTypedArray()), true)
+        logbook().onEvent(message(rows), true)
         idle()
         assertEquals(MoreInfoLogbookView.MAX_ENTRIES, sheet.activityView().rows.size)
     }
@@ -505,7 +507,7 @@ class MoreInfoActivityTest {
         sheet.historyTabButton.performClick()
         idle()
         val feed = logbook()
-        feed.onEvent(message(*Array(10) { row(light.entityId, if (it % 2 == 0) "on" else "off", 60.0 + it) }), true)
+        feed.onEvent(message(List(10) { row(light.entityId, if (it % 2 == 0) "on" else "off", 60.0 + it) }), true)
         idle()
         val scroll = all(sheet.activityView()).filterIsInstance<android.widget.ScrollView>().single()
         fun check(width: Int, height: Int) {
