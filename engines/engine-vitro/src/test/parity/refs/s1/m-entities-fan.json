@@ -2,7 +2,8 @@
  "case": "m-entities-fan",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "fc94d27e1b7156df5185102d3da318bc9e66186c68a310ba3d9d2771114a0769",
+ "pngSha256": "e667ee3bf30d922b458dc53928c3b44b57dd16d595ccd79202e65b281c1dee67",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 73,
    "y": 28.8,
-   "w": 128.95,
+   "w": 128,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 73,
    "y": 76.8,
-   "w": 128.95,
+   "w": 128,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 73,
    "y": 124.8,
-   "w": 128.95,
+   "w": 128,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 73,
    "y": 172.8,
-   "w": 128.95,
+   "w": 128,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -214,5 +215,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

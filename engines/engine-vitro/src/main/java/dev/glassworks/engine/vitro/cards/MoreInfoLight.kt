@@ -224,7 +224,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             if (controls.childCount > 0) lp.topMargin = ctx.px(24f)
             controls.addView(v, lp)
         }
-        if (!caps.brightness) add(toggle, LayoutParams(ctx.px(130f), h))
+        if (!caps.brightness) add(toggle, LayoutParams(MATCH_PARENT, h))
         if (caps.brightness || caps.color || caps.colorTemp) {
             main.addView(slider, FrameLayout.LayoutParams(ctx.px(130f), h, Gravity.CENTER))
             // ha-hs-color-picker keeps its 45vh row and contains the wheel within the padded width.
@@ -612,5 +612,6 @@ internal class HaControlSwitchView(
         val y = if (checked) paddingTop else paddingTop + h
         button.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         button.layout(paddingLeft, y, paddingLeft + w, y + h)
+        icon.offsetTopAndBottom((h - icon.height + 1) / 2 - icon.top)
     }
 }

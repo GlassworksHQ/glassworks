@@ -2,7 +2,8 @@
  "case": "x-census-bar-card-split-inside-severity",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3b812659f7c3452b918345869ee3ae6346d219c02e416448ad9cb4d7fe980f6a",
+ "pngSha256": "8d8cb011c172e09d0f5f15024c2004fd5869904383f06dc1c104bb20886785e8",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room Temperature",
    "x": 74,
    "y": 40.81,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "12",
-   "x": 449.53,
+   "x": 450,
    "y": 40.81,
-   "w": 15.73,
+   "w": 16,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 468.73,
+   "x": 469,
    "y": 40.81,
-   "w": 10.27,
+   "w": 10,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -144,9 +145,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

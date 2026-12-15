@@ -2,7 +2,8 @@
  "case": "x-census-button-card-template-header",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9f7f9510fa6b31c6709ad2b385b7c2051374799d8e8313bde62c46c91bb51599",
+ "pngSha256": "e5d1215a991a0708655cd5b1d6bfd4286966ad8e15c745f4383223d0f79ce1e8",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Garden",
-   "x": 227.33,
+   "x": 226.5,
    "y": 13,
-   "w": 45.33,
+   "w": 47,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

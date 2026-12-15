@@ -2,7 +2,8 @@
  "case": "s-row-text-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c755f696a3e4d3714b6d849fbd2c4b4da48e3e10dd58ed9c53f1738319bd91e2",
+ "pngSha256": "15bb42d135a424c748f8d5ce8ab44ea6a9e1f6237200d17413e5242e30616a1d",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Note",
    "x": 73,
    "y": 28.95,
-   "w": 29.97,
+   "w": 30,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Bins go out tonight",
-   "x": 365.75,
+   "x": 365,
    "y": 28.95,
-   "w": 117.25,
+   "w": 118,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -76,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

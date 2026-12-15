@@ -190,10 +190,12 @@ object ParityIslands {
     /**
      * Draws every island under [root] in Chromium while the main looper keeps turning (the bridge posts to it: states
      * go out, the page's height comes back and the island resizes), then runs [relayout] and lays the shots over
-     * [bitmap]'s islands. Returns what went wrong, or null. [nowMs] is the instant HA's page was frozen at (the reference's
-     * "now"): each island page's clock stands still there too, so a relative time ("35 minutes ago") reads as HA's did.
+     * the bitmap's islands. Use [ref] for both the frozen clock and the font metrics HA's page used.
      */
-    fun shoot(root: View, density: Float, dark: Boolean, relayout: () -> Unit, bitmapAfter: () -> Bitmap, texts: MutableMap<View, String> = HashMap(), nowMs: Long? = null): Pair<Bitmap?, String?> {
+    fun shoot(
+        root: View, density: Float, dark: Boolean, ref: ParityReference?,
+        relayout: () -> Unit, bitmapAfter: () -> Bitmap, texts: MutableMap<View, String>,
+    ): Pair<Bitmap?, String?> {
         val islands = ParityViews.all(root).filterIsInstance<WebIslandCardView>().filter { it.isShown && it.width > 0 }.toList()
         // None shown (a conditional that hides its island, a card the compat rule kept native): Vitro's render as it
         // is, which the comparison then judges against HA's.
@@ -205,9 +207,10 @@ object ParityIslands {
             islands.forEachIndexed { i, island ->
                 jobs.put(JSONObject().put("name", "island-$i").put("url", urlOf(island)).put("width", island.width / density.toDouble())
                     .put("density", density.toDouble()).put("dark", dark).put("png", File(out, "island-$i.png").path)
-                    .apply { if (nowMs != null) put("now", nowMs) })
+                    .apply { if (ref != null) put("now", ref.now) })
             }
             val payload = JSONObject().put("islands", jobs).put("timeZone", java.util.TimeZone.getDefault().id)
+                .put("captureEnv", ref?.json?.optInt("captureEnv", 1) ?: 1)
                 .apply { roboto?.let { put("roboto", it.path) } }.toString()
             var result: Pair<Int, String>? = null
             var failure: Throwable? = null

@@ -2,7 +2,8 @@
  "case": "x-census-entities-named-rows-no-header-toggle",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6023cd7e2a6548be2637062bb221c4f7ffb96b0ff0a2017f232d8eb90ff07995",
+ "pngSha256": "14ecd0b428b3a69d13caf555912eb80dc9fe8d0591dc1f37c0c4db4f4f9ffc2c",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Inside",
    "x": 73,
    "y": 28.8,
-   "w": 37.47,
+   "w": 37,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.4 °C",
-   "x": 437.92,
+   "x": 438,
    "y": 28.8,
-   "w": 45.08,
+   "w": 45,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Humidity",
    "x": 73,
    "y": 76.8,
-   "w": 55.86,
+   "w": 56,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "72%",
-   "x": 457.02,
+   "x": 457,
    "y": 76.8,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "Load",
    "x": 73,
    "y": 124.8,
-   "w": 31.03,
+   "w": 32,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,235 W",
-   "x": 432.91,
+   "x": 433,
    "y": 124.8,
-   "w": 50.09,
+   "w": 50,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -116,7 +117,7 @@
    "text": "Remote",
    "x": 73,
    "y": 172.8,
-   "w": 48.3,
+   "w": 48,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "12%",
-   "x": 457.02,
+   "x": 457,
    "y": 172.8,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -278,9 +279,32 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

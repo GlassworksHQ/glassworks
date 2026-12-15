@@ -2,7 +2,8 @@
  "case": "s-row-button-action_name-go",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c7e9b5a8e4ea0cba8d99c0f6966e14f26f6001c33da8172b217b3d9bee0bf271",
+ "pngSha256": "fa5d71c6fe2d7d8a7310c93093af11b4a8e58052f80b1aaba5e1d38ea8afd499",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Run",
    "x": 73,
    "y": 28.94,
-   "w": 24.06,
+   "w": 25,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Go",
-   "x": 452.5,
+   "x": 452,
    "y": 29.14,
-   "w": 17.5,
+   "w": 18,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

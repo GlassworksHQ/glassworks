@@ -2,7 +2,8 @@
  "case": "modern-circular-gauge",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "70ab1141c3150526127643f8017af1f635b2f96089a6fd1fe7a4e977e80550c7",
+ "pngSha256": "4352b00fdee1c75ea8498510e2ad27f2e70957754d760539dc7fba846aeb274d",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Humidity",
-   "x": 94.66,
+   "x": 94.59,
    "y": 219,
-   "w": 56.67,
+   "w": 56.81,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "47",
-   "x": 84.14,
+   "x": 84.48,
    "y": 88.2,
-   "w": 60.37,
+   "w": 60,
    "h": 63,
    "size": 24,
    "weight": 400,
@@ -62,7 +63,7 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 148.86,
+   "x": 148.52,
    "y": 98.49,
    "w": 13,
    "h": 20,
@@ -132,9 +133,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
