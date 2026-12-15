@@ -8,6 +8,11 @@ A version's section is the release notes of `sonoff-nspanel-pro-120-v<version>`.
 Home Assistant shows on the update card.
 
 ## [Unreleased]
+### Changed
+- **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
+
+### Fixed
+- **Kiln Setup asks the frame agent to save your time zone on Android 8.1.** The setup log warns you if the panel rejects the request. Fresh installs report frame 0.3.0 so they skip the redundant update.
 
 ## [0.4.0] - 2026-12-15
 

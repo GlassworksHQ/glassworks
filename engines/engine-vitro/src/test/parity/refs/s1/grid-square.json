@@ -2,7 +2,8 @@
  "case": "grid-square",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ec0a0a5b1f3f991e20a9cf87bf623236661b35419f0fa8661e95f353a7fac200",
+ "pngSha256": "f2f90d0207b1da90fc6d78c6033f52c25c3e063ade547794f3db25ef6b8ebd2f",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Desk",
-   "x": 53.66,
+   "x": 53.83,
    "y": 93.86,
-   "w": 35.33,
+   "w": 35,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Accent",
-   "x": 197.13,
+   "x": 197.98,
    "y": 93.86,
-   "w": 49.72,
+   "w": 48,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Shelf",
-   "x": 354.55,
+   "x": 354.16,
    "y": 93.86,
-   "w": 36.22,
+   "w": 37,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -247,5 +248,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

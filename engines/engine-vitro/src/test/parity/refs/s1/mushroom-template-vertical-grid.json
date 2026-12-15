@@ -2,7 +2,8 @@
  "case": "mushroom-template-vertical-grid",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b5ef0a9ebe28ff7625c7627e6f3af229d1cf9c2fa4634605acbc57f2abf60892",
+ "pngSha256": "73a1a87b4ce323347b365028f83830e5ee28571557860f316b939f0b7e6bf04b",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living",
-   "x": 104,
+   "x": 103.19,
    "y": 71,
-   "w": 37.98,
+   "w": 39.61,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Bedroom",
-   "x": 348.13,
+   "x": 347.64,
    "y": 71,
-   "w": 57.75,
+   "w": 58.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1 of 2 on",
-   "x": 351.77,
+   "x": 351.19,
    "y": 90.39,
-   "w": 50.47,
+   "w": 51.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -102,5 +103,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
