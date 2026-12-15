@@ -68,7 +68,9 @@ export function bundleEntries(scriptPath: string, scriptText: string, repo: stri
     if (value !== undefined) vars.set(m[1]!, resolve(value));
   }
   const out: BundleEntry[] = [];
-  for (const m of scriptText.matchAll(/--(file|dir)\s+"([^"=]+)=([^"]+)"/g)) {
+  // A commented-out argument is not in the bundle.
+  const live = scriptText.replace(/(^|\s)#.*$/gm, '$1');
+  for (const m of live.matchAll(/--(file|dir)\s+"([^"=]+)=([^"]+)"/g)) {
     const dir = m[1] === 'dir';
     const raw = dir ? m[3]! : m[3]!.replace(/:0[0-7]{3}$/, '');
     const abs = expand(raw, vars);
@@ -142,7 +144,7 @@ export function payloadParityProblems(i: ParityInput): string[] {
   // Frames whose services run from a copy in /dev/glassworks_boot (Magisk mounts a fresh /sbin, NSPanel): every file
   // they use must be copied there at post-fs-data, and every copy must have a source in the boot image.
   const copies = [...i.rcText.matchAll(/^\s*copy\s+\$\{MAGISKTMP\}\/(\S+)\s+\/dev\/glassworks_boot\/(\S+)\s*$/gm)];
-  if (copies.length) {
+  if (i.rcText.includes('/dev/glassworks_boot/')) {
     const copied = new Set(copies.map((m) => m[2]!));
     const inBoot = new Set(i.boot.map((f) => f.path));
     for (const m of copies) {

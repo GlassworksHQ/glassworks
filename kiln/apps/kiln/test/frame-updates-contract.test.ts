@@ -562,6 +562,22 @@ describe('cross-layer frame-update contract', () => {
         'service glassworks_agent /system/bin/sh /dev/glassworks_boot/glassworks_loader.sh run agent',
       ].join('\n');
       expect(payloadParityProblems({ ...base, rcText: devRc }).join('\n')).toMatch(/never copies glassworks_radio\.sh there/);
+      const noCopies = devRc.split('\n').filter((l) => !l.includes(' copy ')).join('\n');
+      expect(payloadParityProblems({ ...base, rcText: noCopies }).join('\n')).toMatch(/never copies glassworks_loader\.sh there/);
+    });
+
+    it('bundle entries leave out commented-out arguments', () => {
+      const script = [
+        'HERE="$(cd "$(dirname "$0")" && pwd)"',
+        'python3 make-bundle.py \\',
+        '  --file "services/agent.sh=$REPO/agent.sh:0755" \\',
+        '  # --file "services/radio.sh=$REPO/radio.sh:0755" \\',
+        '  --dir "sisdk=$REPO/sisdk"  # release-built',
+      ].join('\n');
+      expect(bundleEntries('/repo/frames/x/tools/root/frame-bundle.sh', script, '/repo')).toEqual([
+        { dest: 'services/agent.sh', src: 'agent.sh' },
+        { dest: 'sisdk/', src: 'sisdk' },
+      ]);
     });
   });
 });
