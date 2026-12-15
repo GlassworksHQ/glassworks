@@ -255,6 +255,19 @@ class HaCodeDialogTest {
     private fun EnterCodeView.codeLabel() = all(this).filterIsInstance<TextView>().single { it.text.toString() == "Code" }
 
     @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun keypadCentersAnOddSizedDigitAtTheNearestPixel() {
+        val key = codeDialog("number").keys.getValue("2") as ViewGroup
+        val digit = key.getChildAt(0)
+        // Gecko's 1.5× capture has a 21 × 43 device-pixel digit in an 84 × 84 key.
+        digit.layoutParams = digit.layoutParams.apply { width = 21; height = 43 }
+        val exact = View.MeasureSpec.makeMeasureSpec(84, View.MeasureSpec.EXACTLY)
+        key.measure(exact, exact)
+        key.layout(0, 0, 84, 84)
+        assertEquals(32, digit.left)
+        assertEquals(21, digit.top)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
     fun passwordToggleHasTheInputEndPaddingAndIconButtonColor() {
         val v = codeDialog("number")
         val toggle = all(v).single { it.contentDescription == "Show password" }
