@@ -62,7 +62,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** Window viewport size in CSS dp: actual window bounds first (matches CSS vw/vh in multi-window frames), else display metrics. */
     private var viewportDp = viewportDp(ctx.context, ctx.dp)
 
-    // The fullscreen 45vh controls include the status bar area even when Android excludes it from configuration.
+    // Seed before layout. GeckoView's vh then follows the page offer, including in split windows.
     private var controlHeightDp = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
 
     // ha-adaptive-dialog chooses once. More Info omits allow-mode-change, so a sheet stays a sheet.
@@ -218,12 +218,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (!dismissed && width > 0 && height > 0 && (width != lastWidth || height != lastHeight)) {
             val w = width / ctx.dp
             val h = height / ctx.dp
-            if (lastWidth > 0) {
-                guarded("measure") { resizeViewport(w, h) }
-            } else if (w < viewportDp.first || h < viewportDp.second) {
-                // At open either the decor or the offer may still be full-display. Fit inside
-                // both, without cancelling the entrance. Later resizes can grow the sheet again.
-                guarded("measure") { resizeViewport(minOf(w, viewportDp.first), minOf(h, viewportDp.second)) }
+            val first = lastWidth == 0
+            // At open either the decor or the offer may still be full-display. Fit the panel
+            // inside both. The 45vh controls use the actual page height independently.
+            val panelWidth = if (first) minOf(w, viewportDp.first) else w
+            val panelHeight = if (first) minOf(h, viewportDp.second) else h
+            if (panelWidth != viewportDp.first || panelHeight != viewportDp.second || h != controlHeightDp) {
+                controlHeightDp = h
+                guarded("measure") { resizeViewport(panelWidth, panelHeight) }
             }
             lastWidth = width
             lastHeight = height
@@ -232,7 +234,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun resizeViewport(w: Float, h: Float) {
-        controlHeightDp = controlViewportHeight(h)
         if (w != viewportDp.first || h != viewportDp.second) {
             val filled = fillWindow
             val wasCompact = compact
@@ -246,19 +247,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             if (compact != wasCompact && controlPadding) pad(MoreInfoPadding.CONTROL)
         }
         resizers.forEach { it() }
-    }
-
-    private fun controlViewportHeight(h: Float): Float {
-        // Android can deduct the status bar from configuration, then decor from the content.
-        // Fit the panel to the offer, but keep fullscreen vh when it is exactly that inset
-        // content. A smaller offer during a window resize must still shrink the controls.
-        val decor = rootView
-        val display = resources.displayMetrics
-        if (decor !== this && decor.width == display.widthPixels && decor.height < display.heightPixels &&
-            Math.round(decor.height / ctx.dp) == resources.configuration.screenHeightDp &&
-            decor.findViewById<View>(android.R.id.content)?.height == Math.round(h * ctx.dp)
-        ) return display.heightPixels / ctx.dp
-        return h
     }
 
     /** Its entity's state words, which its body and footer wait for (#1744), and the device parity run (#1723). */
