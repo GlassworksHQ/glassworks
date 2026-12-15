@@ -8,7 +8,8 @@ A version's section is the release notes of `sonoff-nspanel-pro-120-v<version>`.
 Home Assistant shows on the update card.
 
 ## [Unreleased]
-**Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
+### Changed
+- **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
 
 ## [0.4.0] - 2026-12-15
 
