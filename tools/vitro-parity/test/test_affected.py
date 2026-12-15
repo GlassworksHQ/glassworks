@@ -752,6 +752,33 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
 class CorpusTest(unittest.TestCase):
     cases = A.load_cases(A.ROOT)
 
+    def test_kotlin_option_checks_reach_island_cards_but_renderer_edits_do_not(self):
+        path = CARDS + "CustomButtonCard.kt"
+        fixture = "x-census-button-card-js-card-styles"
+        cases = {fixture: self.cases[fixture], "native": {"card": {"type": "custom:button-card"}}}
+        source = """package dev.glassworks.engine.vitro.cards
+class CustomButtonCardView(ctx: Ctx, card: CardConfig, enabled: Boolean)
+object ButtonCardCompat { fun check() = true }
+internal object CustomButtonCardSpec : CardSpec(
+    type = "custom:button-card",
+    build = { CustomButtonCardView(ctx, card, ButtonCardCompat.check()) },
+    optionCheck = { ButtonCardCompat.check() },
+)
+"""
+        m = module(**{path: source})
+
+        def selected(*edits):
+            ranges = [(i, i) for i, line in enumerate(source.splitlines(), 1) if line.strip().startswith(edits)]
+            self.assertEqual(len(ranges), len(edits))
+            result = A.choose(ch(path), cases, kotlin=lambda: ((m, m), {path: (ranges, ranges)}))
+            return set(result.affected)
+
+        self.assertEqual(selected("class CustomButtonCardView"), {"native"})
+        self.assertEqual(selected("optionCheck"), set(cases))
+        # A helper can affect both construction and eligibility. Keep the optionCheck edge.
+        self.assertEqual(selected("object ButtonCardCompat"), set(cases))
+        self.assertEqual(selected("class CustomButtonCardView", "object ButtonCardCompat"), set(cases))
+
     def test_island_cards_use_the_island_renderer_but_still_follow_routing_changes(self):
         mushroom = "custom:mushroom-template-card"
         islands = {"x-census-mushroom-template-cardmod-horizontal-stripe",
