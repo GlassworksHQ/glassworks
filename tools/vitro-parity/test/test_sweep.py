@@ -114,6 +114,22 @@ class SweepTest(unittest.TestCase):
                     self.assertIsNone(case["card"][field])
                     self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
 
+    def test_home_cards_keep_explicit_null_options(self):
+        # Required keys (entity, content, summary) need a real null too, even if HA rejects the card.
+        fields = {
+            "alert": ("entity", "icon", "name", "alert_color", "clear_color"),
+            "empty-state": ("content", "icon", "icon_color", "title"),
+            "home-summary": ("summary",),
+            "shortcut": ("color", "description", "icon", "label"),
+        }
+        for card, keys in fields.items():
+            for key in keys:
+                with self.subTest(card=card, field=key):
+                    case = self.cases[f"s-{card}-{key}-null"]
+                    self.assertEqual(card, case["card"]["type"])
+                    self.assertIsNone(case["card"][key])
+                    self.assertEqual([{"field": key, "arm": "null"}], case["branches"])
+
     def test_a_committed_route_holds_only_for_the_same_inputs(self):
         # A case whose config or fixture changed under the same id needs a fresh route (ParityRoutesDumpTest).
         old = {"card": {"type": "custom:x"}, "fixture": {"states": {}}, "route": "island"}
