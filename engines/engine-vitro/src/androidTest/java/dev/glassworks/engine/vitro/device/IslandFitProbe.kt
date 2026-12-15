@@ -50,7 +50,7 @@ import java.util.concurrent.TimeUnit
  *       -e class dev.glassworks.engine.vitro.device.IslandFitProbe \
  *       dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner
  *
- * The probe writes no files. Take the screenshots yourself while it holds the page, e.g.
+ * The hold probe writes no files. Take the screenshots yourself while it holds the page, e.g.
  * `adb exec-out screencap -p > shot.png` in the last 20 s of the hold, and keep them outside the repo.
  *
  * The default build (`./gradlew :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=<abi>`) gives Vitro the current

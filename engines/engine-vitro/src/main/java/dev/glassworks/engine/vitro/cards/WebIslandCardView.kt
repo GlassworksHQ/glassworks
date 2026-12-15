@@ -444,7 +444,9 @@ class WebIslandCardView(
                     }
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
-                    ctx.main.post { showPageAgain(ShowAsk.CONNECTED) }
+                    ctx.main.post {
+                        if (viewport.pausedByScroll) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
+                    }
                 }
 
                 override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
@@ -634,6 +636,8 @@ class WebIslandCardView(
                     if (!hidden) {
                         showRetries = 0
                         ctx.main.removeCallbacks(showCheck)
+                        // A new Gecko surface can show a page that is still scrolled away.
+                        if (viewport.pausedByScroll) islandPage?.setActive(false)
                     } else {
                         showPageAgain(ShowAsk.HIDDEN)
                     }
@@ -898,8 +902,8 @@ class WebIslandCardView(
         // and any concurrent `onDisplay` quiet until the reseed + `noteDisplaySynced()` block below completes (#1771).
         super.onAttachedToWindow()
         ctx.main.removeCallbacks(releaseIfDetached)
-        // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
         viewport.attach()
+        // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
         updateBackdrop()
         if (!fillViewport) {
             viewTreeObserver.addOnPreDrawListener(placeWatch)

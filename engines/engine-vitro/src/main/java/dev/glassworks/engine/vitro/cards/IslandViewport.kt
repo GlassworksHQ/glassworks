@@ -22,7 +22,18 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
     private var nearby = true
     private val scroll = ViewTreeObserver.OnScrollChangedListener { checkPosition() }
     private val layout = ViewTreeObserver.OnGlobalLayoutListener { checkPosition() }
-    private val slide = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> checkPosition() }
+    private val settled = Runnable { checkPosition() }
+    private val slide = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        // A finger hovering at a page boundary alternately exposes and clips the adjacent slide.
+        // Wake immediately, but let the slide settle before pausing it.
+        if (nearby) {
+            card.removeCallbacks(settled)
+            card.postDelayed(settled, 100L)
+        } else checkPosition()
+    }
+
+    /** Gecko can activate a surface independently of the host's last request. */
+    val pausedByScroll: Boolean get() = hostShown && !nearby
 
     fun attach() {
         card.viewTreeObserver.addOnScrollChangedListener(scroll)
@@ -31,6 +42,7 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
     }
 
     fun detach() {
+        card.removeCallbacks(settled)
         card.viewTreeObserver.removeOnScrollChangedListener(scroll)
         card.viewTreeObserver.removeOnGlobalLayoutListener(layout)
         slides { it.removeOnLayoutChangeListener(slide) }
