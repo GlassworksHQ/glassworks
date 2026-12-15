@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
 import android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE
 import android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+import android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmModesSelect
 import dev.glassworks.engine.vitro.cards.EnterCodeView
@@ -283,23 +284,32 @@ class HaCodeDialogTest {
     }
 
     @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
-    fun textSheetAt720WaitsForATapBeforeFocusingTheInput() {
+    fun textSheetAt720HonorsTheSlottedAutofocusRequest() {
         val v = codeDialog("text")
         assertFalse(v.wide)
-        assertFalse(v.codeInput.isFocused)
+        // dialog-enter-code sets autofocus above 450 x 500, even in a sheet (#2554).
+        assertTrue(v.codeInput.isFocused)
         val mode = HaCodeDialog.lastShown!!.window!!.attributes.softInputMode
-        assertEquals(SOFT_INPUT_STATE_ALWAYS_HIDDEN, mode and SOFT_INPUT_MASK_STATE)
-        val label = v.codeLabel()
-        assertEquals(21f, label.textSize, 0f)
-        assertEquals(30, label.top)
-        assertTrue(v.codeInput.requestFocusFromTouch())
-        assertEquals(15f, label.textSize, 0f)
+        assertEquals(SOFT_INPUT_STATE_VISIBLE, mode and SOFT_INPUT_MASK_STATE)
+        assertEquals(15f, v.codeLabel().textSize, 0f)
     }
 
     @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun numberSheetAt720FocusesTheFieldButUsesItsOwnKeypad() {
+        val v = codeDialog("number")
+        assertFalse(v.wide)
+        assertTrue(v.codeInput.isFocused)
+        val mode = HaCodeDialog.lastShown!!.window!!.attributes.softInputMode
+        assertEquals(SOFT_INPUT_STATE_ALWAYS_HIDDEN, mode and SOFT_INPUT_MASK_STATE)
+        assertEquals(15f, v.codeLabel().textSize, 0f)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun numberSheetRaisesTheLabelForAKeypadValueWithoutFocusing() {
         val v = codeDialog("number")
         assertFalse(v.codeInput.isFocused)
+        assertEquals(21f, v.codeLabel().textSize, 0f)
+        assertEquals(30, v.codeLabel().top)
         v.keys.getValue("1").performClick()
         assertFalse(v.codeInput.isFocused)
         assertEquals(15f, v.codeLabel().textSize, 0f)
