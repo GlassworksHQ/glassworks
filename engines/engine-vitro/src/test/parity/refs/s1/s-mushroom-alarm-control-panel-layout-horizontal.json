@@ -2,7 +2,8 @@
  "case": "s-mushroom-alarm-control-panel-layout-horizontal",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b4dac21a8be06d66a2577efc97a46329c1e24b18cfa1c3c0ec48f99fe6756ba1",
+ "pngSha256": "a9a5a75715aed1fb3327428739558a06b7ccae661ed68ad18b7dddc4f80304d7",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "House Alarm",
    "x": 56,
    "y": 12,
-   "w": 82.59,
+   "w": 83.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Disarmed",
    "x": 56,
    "y": 31,
-   "w": 54.41,
+   "w": 55.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -138,5 +139,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

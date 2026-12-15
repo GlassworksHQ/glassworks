@@ -2,7 +2,8 @@
  "case": "s-mushroom-alarm-control-panel-primary_info-state",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "cb3dba2f339d016effb78203381ac5205fbc5703e796a05edd6ebe5d44ce1cb2",
+ "pngSha256": "1f8e48e1b6c20823c049e749884a385af8f1f55d4580b5931a213fa18d4eabf0",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Disarmed",
    "x": 56,
    "y": 12,
-   "w": 60.84,
+   "w": 61.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Disarmed",
    "x": 56,
    "y": 31,
-   "w": 54.41,
+   "w": 55.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -138,5 +139,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

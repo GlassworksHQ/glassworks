@@ -2,7 +2,8 @@
  "case": "s-mushroom-alarm-control-panel-states-armed-home-armed-away",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9e3816464b83831117398f3a0c481e242d4faff06c2539b15421a08a06ea9464",
+ "pngSha256": "c2bcea8c07e28b98e2a6fd666e2004750abfb9c7120769efe1b606016fdfc39c",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "House Alarm",
    "x": 56,
    "y": 17,
-   "w": 82.59,
+   "w": 83.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Disarmed",
    "x": 56,
    "y": 36,
-   "w": 54.41,
+   "w": 55.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -138,5 +139,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

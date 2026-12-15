@@ -2,7 +2,8 @@
  "case": "t-mushroom-alarm-control-panel-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d9f891cd0a0cf27745c74ed2d88261cd75a598b91f88be330fd377c3f1d43163",
+ "pngSha256": "3f64a6df0b5525770516e6b7fb3d6325e5870b7de13dbb4875c430d06ac86c6c",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "House Alarm",
    "x": 56,
    "y": 12,
-   "w": 82.59,
+   "w": 83.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Unavailable",
    "x": 56,
    "y": 31,
-   "w": 65.86,
+   "w": 68.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -153,5 +154,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
