@@ -171,7 +171,7 @@ const STUB_RRO_APK = zipStored({
 const STUB_HYBRID_VERIFY_ARM = elfStub(EM_ARM, '--hybrid');
 const STUB_HYBRID_VERIFY_ARM64 = elfStub(EM_AARCH64, '--hybrid');
 /** The only expected stops AFTER overlay assembly has succeeded and patchBoot() begins reading Magisk/boot payloads. */
-const EXPECTED_POST_OVERLAY_STOP = new RegExp(`^Magisk APK has no lib\\/[^/]+\\/libmagiskinit\\.so$|not an Android boot image|^${capture.STOP}$`);
+const EXPECTED_POST_OVERLAY_STOP = /^Magisk APK has no lib\/[^/]+\/libmagiskinit\.so$|not an Android boot image/;
 
 /**
  * Run a wizard recipe's real patchBoot() with both branding=false and branding=true to observe every requested asset and
@@ -222,7 +222,7 @@ async function probeWizardRecipe(
       if (!overlayError) overlayError = `recipe.patchBoot(branding=${branding}) returned without reaching boot patching`;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (!EXPECTED_POST_OVERLAY_STOP.test(msg) && !overlayError) {
+      if (!EXPECTED_POST_OVERLAY_STOP.test(msg) && msg !== capture.STOP && !overlayError) {
         overlayError = msg;
       }
     }
