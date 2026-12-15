@@ -32,7 +32,7 @@ interface RecipeProbe {
   optionalInstallAssets?: string[];
   /** Assets declared in recipe.fel.brandingAssets, if the recipe prefetches them for branded installs. */
   brandingAssets?: string[];
-  /** Assets declared in recipe.fel.loader, installAssets, and brandingAssets; excludes optionalInstallAssets. */
+  /** Assets declared in recipe.fel.loader, installAssets, optionalInstallAssets, and brandingAssets. */
   declaredAssets: string[];
   /** Non-null if overlay assembly threw (e.g. frameAgentOverlay refusing a missing verifier/key). */
   overlayError?: string;
@@ -152,10 +152,15 @@ const STUB_HYBRID_VERIFY_ARM64 = elfStub(EM_AARCH64, '--hybrid');
 /** The only expected stops AFTER overlay assembly has succeeded and patchBoot() begins reading Magisk/boot payloads. */
 const EXPECTED_POST_OVERLAY_STOP = /^Magisk APK has no lib\/[^/]+\/libmagiskinit\.so$|not an Android boot image/;
 
-/** Run a wizard recipe's real patchBoot() with both branding=false and branding=true to observe every requested asset and verify overlay assembly. */
+/**
+ * Run a wizard recipe's real patchBoot() with both branding=false and branding=true to observe every requested asset and
+ * verify overlay assembly. hasAsset() answers yes for every name, so each optional branch runs and asks for its asset:
+ * in Kiln, hasAsset() is "is it staged?", so an optional asset stage-assets.mjs forgets is skipped without a word and
+ * the boot image ships without it (#1454's XL overlays, #2306's Mirror 1.1 hotspot-name overlay). Asking for every one
+ * here turns that silence into the "does not stage" error below.
+ */
 async function probeWizardRecipe(
   entry: Extract<Awaited<ReturnType<NonNullable<(typeof KILN)[string]>>>, { kind: 'wizard' }>,
-  stagedNames: Set<string>,
   repoFiles: Map<string, string>,
   locked: Map<string, LockAsset>,
 ): Promise<RecipeProbe> {
@@ -164,6 +169,7 @@ async function probeWizardRecipe(
   const declaredAssets = [
     ...fel.loader,
     ...(fel.installAssets ?? []),
+    ...(fel.optionalInstallAssets ?? []),
     ...(fel.brandingAssets ?? []),
   ];
   let overlayError: string | undefined;
@@ -185,7 +191,7 @@ async function probeWizardRecipe(
           if (lock && /\.apk$/i.test(lock.url)) return STUB_RRO_APK;
           return elfStub(lock && /aarch64|arm64/i.test(lock.url) ? EM_AARCH64 : EM_ARM, `stub:${name}`);
         },
-        hasAsset: async (name: string) => stagedNames.has(name),
+        hasAsset: async () => true,
         adbPublicKey: 'QAAAAtestkey test@kiln',
         branding,
         log: () => {},
@@ -340,7 +346,7 @@ describe('cross-layer frame-update contract', () => {
     if (KILN[id]) {
       const entry = await KILN[id]!();
       if (entry.kind === 'wizard') {
-        recipe = await probeWizardRecipe(entry, stagedNames, repoFiles, locked);
+        recipe = await probeWizardRecipe(entry, repoFiles, locked);
       }
     }
     expect(frameUpdateProblems({
@@ -431,6 +437,16 @@ describe('cross-layer frame-update contract', () => {
         declaredAssets: [...xlAssets, 'missing-blob'],
       };
       expect(frameUpdateProblems({ ...base, recipe: unstaged }).join('\n')).toMatch(/stage-assets\.mjs does not stage/);
+    });
+
+    it('fails when an optional asset the recipe asks for is not staged (#2306: Mirror 1.1 hotspot-name overlay)', () => {
+      const optional: RecipeProbe = {
+        patchBootAssets: [...xlAssets, 'xl-rro-not-staged'],
+        installAssets: xlAssets,
+        optionalInstallAssets: ['xl-rro-not-staged'],
+        declaredAssets: [...xlAssets, 'xl-rro-not-staged'],
+      };
+      expect(frameUpdateProblems({ ...base, recipe: optional }).join('\n')).toMatch(/'xl-rro-not-staged', which kiln\/scripts\/stage-assets\.mjs does not stage/);
     });
 
     it('fails when glassworks.rc omits the bundle install service on a signed frame', () => {
