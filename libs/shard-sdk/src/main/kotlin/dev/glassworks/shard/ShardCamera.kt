@@ -13,8 +13,9 @@ import java.nio.ByteBuffer
  * time. The panel's own uses of the camera (presence, Home Assistant's stills and stream) never lose it: they share
  * the same frames, which is why the rate a shard gets may drop while the panel streams to Home Assistant.
  *
- * Take it off the UI thread: [take] opens the camera and waits up to two seconds for its first frame. On false
- * (unavailable, another shard holds it, or no frame came), nothing is queued. While a shard analyzes frames, the panel
+ * Take it off the UI thread: [take] opens the camera and waits for its first frame, up to ten seconds on a camera slow
+ * to start. On false (unavailable, another shard holds it, or no frame came), nothing is queued. If the privacy switch
+ * goes on while you hold it, frames stop and [ShardEvent.ClaimHeld] tells you, as when another app takes the camera. While a shard analyzes frames, the panel
  * counts them as frames leaving it: its privacy indicator shows, as for a stream. Nothing is recorded to disk by the
  * panel. Release it as soon as you're done, and always in [Shard.stop].
  */
@@ -26,7 +27,9 @@ public interface ShardCamera : Claim {
      * Frames to [analyzer], at most [maxFps] a second, while the shard holds the camera; null stops them. Replaces the
      * analyzer and rate set before. Frames are YUV_420_888 at a size the panel chooses, upright after
      * [CameraFrame.rotationDegrees], and come on a thread of the panel's own, one at a time: while [analyzer] works on
-     * one, newer ones replace each other and only the newest waits. Any thread.
+     * one, newer ones replace each other and only the newest waits. Once you release the camera no new frame reaches
+     * [analyzer], and [release] returns after one it was working on finishes, waiting up to a second (not when called
+     * from [analyzer] itself). Any thread.
      */
     public fun analyze(maxFps: Float, analyzer: CameraAnalyzer?)
 }

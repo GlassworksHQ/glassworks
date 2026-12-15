@@ -157,7 +157,8 @@ class ShardPane(
         if (running && refused == null) {
             Language.addListener(languageListener)
             services.microphone.addListener(microphoneListener)
-            services.camera.addListener(cameraListener)
+            // Only a shard that declares the camera hears of it: one built before Claim.Kind.CAMERA never does.
+            if (usesCamera) services.camera.addListener(cameraListener)
             services.started(loaded.id)
             EspHomeLog.i("Shard ${loaded.id} started")
             // It runs now: the current values of what it listened for during its start reach it.
@@ -165,7 +166,7 @@ class ShardPane(
             // What the panel already told the panes: someone else holding the speaker or the microphone, and the volume.
             if (synchronized(othersHolding) { othersHolding.isNotEmpty() }) deliver(ShardEvent.ClaimHeld(Claim.Kind.SPEAKER, true))
             microphoneChanged(services.microphone.holding)
-            cameraChanged(services.camera.holding)
+            if (usesCamera) cameraChanged(services.camera.holding)
             lastGain?.let { deliver(ShardEvent.VolumeGain(it.gain, it.level)) }
         }
     }

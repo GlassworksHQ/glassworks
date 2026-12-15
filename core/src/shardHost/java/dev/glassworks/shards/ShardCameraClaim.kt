@@ -66,6 +66,8 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
         private var sink: AutoCloseable? = null
         private var leaving: AutoCloseable? = null
         private var fps = TAKE_FPS
+        /** Grows with each take and release: a take's wait and cleanup act only on the take they belong to. */
+        private var generation = 0L
         @Volatile private var analyzer: CameraAnalyzer? = null
         private val worker = FrameWorker()
 
@@ -73,27 +75,53 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
 
         override val isAvailable: Boolean get() = declared && !synchronized(this@ShardCameraClaim) { stopped } && camera()?.usable == true
 
+        @Suppress("TooGenericExceptionCaught") // whatever the camera's open throws, the claim mustn't stay taken
         override fun take(): Boolean {
             val first = CountDownLatch(1)
+            val mine: Long
+            val waitMs: Long
             val holding = synchronized(this@ShardCameraClaim) {
                 if (owner === this) return true
                 if (stopped || !declared || owner != null) return false
                 val cam = camera()?.takeIf { it.usable } ?: return false
+                val opened = try {
+                    cam.open(TAKE_FPS, Sink(first))
+                } catch (e: RuntimeException) {
+                    // Nothing was taken, so nobody hears of it.
+                    EspHomeLog.w("Shard $id: the camera didn't open", e)
+                    return false
+                }
                 owner = this
                 shared = cam
                 fps = TAKE_FPS
-                sink = cam.open(fps, Sink(first))
+                sink = opened
+                mine = ++generation
+                waitMs = cam.firstFrameMs
                 next()
             }
             changed(holding)
             // Frames flowing, or no claim: a camera another app holds, or that won't start, isn't the shard's.
-            if (!first.await(FIRST_FRAME_MS, TimeUnit.MILLISECONDS)) {
-                EspHomeLog.i("Shard $id: the camera sent no frame in ${FIRST_FRAME_MS} ms; claim refused")
-                release()
+            val came = try {
+                first.await(waitMs, TimeUnit.MILLISECONDS)
+            } catch (e: InterruptedException) {
+                releaseTake(mine)
+                Thread.currentThread().interrupt()
                 return false
             }
+            if (!came) {
+                EspHomeLog.i("Shard $id: the camera sent no frame in $waitMs ms; claim refused")
+                releaseTake(mine)
+                return false
+            }
+            // Let go of and maybe taken again while it waited: only this take's own claim counts.
+            if (synchronized(this@ShardCameraClaim) { owner !== this || generation != mine }) return false
             EspHomeLog.i("Shard $id: took the camera")
             return true
+        }
+
+        /** Lets go of the claim only if it is still take [mine]'s: a later take's is not this one's to end. */
+        private fun releaseTake(mine: Long) {
+            if (synchronized(this@ShardCameraClaim) { owner === this && generation == mine }) release(mine)
         }
 
         override fun analyze(maxFps: Float, analyzer: CameraAnalyzer?) {
@@ -119,9 +147,13 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
             }
         }
 
-        override fun release() {
+        override fun release() = release(null)
+
+        private fun release(onlyTake: Long?) {
             val holding = synchronized(this@ShardCameraClaim) {
                 if (owner !== this) return
+                if (onlyTake != null && generation != onlyTake) return
+                generation++
                 owner = null
                 analyzer = null
                 sink?.close()
@@ -129,17 +161,21 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                 leaving?.close()
                 leaving = null
                 shared = null
-                worker.stop()
+                worker.clear()
                 next()
             }
             EspHomeLog.i("Shard $id: let go of the camera")
             changed(holding)
+            // So what the shard tears down after its release isn't still in use by its analyzer.
+            worker.awaitIdle(RELEASE_WAIT_MS)
         }
 
-        /** The shard stopped: it can't take the camera again, and lets go of it. */
+        /** The shard stopped: it can't take the camera again, and lets go of it. Its analyzer's thread ends. */
         fun stop() {
             synchronized(this@ShardCameraClaim) { stopped = true }
             release()
+            worker.end()
+            worker.awaitIdle(RELEASE_WAIT_MS)
         }
 
         /** The camera's frames for this claim, on the camera's thread. [first] counts down at the first one. */
@@ -160,18 +196,25 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
             }
         }
 
-        /** Hands the analyzer the newest frame, on a thread of its own, one at a time. */
+        /**
+         * Hands the analyzer the newest frame, one at a time, on one thread for the claim's life: analyses never overlap,
+         * across a release and a take again included. A frame waiting at a release is dropped, so no analysis starts
+         * after it; one already under way finishes.
+         */
         private inner class FrameWorker {
             private val lock = Object()
             private var pending: Buffered? = null
             private var spare: Buffered? = null
             private var thread: Thread? = null
+            private var busy = false
+            private var ended = false
 
             /** On the camera's thread: copies [frame] and keeps it as the newest, over any not yet analyzed. */
             fun offer(frame: SharedCamera.Frame) {
-                val b = synchronized(lock) { spare.also { spare = null } } ?: Buffered()
+                val b = synchronized(lock) { if (ended) return; spare.also { spare = null } } ?: Buffered()
                 b.copy(frame)
                 synchronized(lock) {
+                    if (ended) return
                     pending?.let { spare = it }
                     pending = b
                     if (thread == null) {
@@ -181,27 +224,48 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                 }
             }
 
-            fun stop() {
+            /** Drops the frame waiting, if any. */
+            fun clear() = synchronized(lock) { pending = null }
+
+            /** Ends the thread once any analysis under way is done. */
+            fun end() = synchronized(lock) {
+                ended = true
+                pending = null
+                lock.notifyAll()
+            }
+
+            /** Waits up to [waitMs] for an analysis under way, unless called from the analyzer itself. */
+            fun awaitIdle(waitMs: Long) {
                 synchronized(lock) {
-                    thread?.interrupt()
-                    thread = null
-                    pending = null
-                    lock.notifyAll()
+                    if (Thread.currentThread() === thread) return
+                    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs)
+                    while (busy) {
+                        val left = TimeUnit.NANOSECONDS.toMillis(until - System.nanoTime())
+                        if (left <= 0) { EspHomeLog.w("Shard $id: its camera analyzer still runs after ${waitMs} ms"); return }
+                        try { lock.wait(left) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); return }
+                    }
                 }
             }
 
             private fun loop() {
-                val me = Thread.currentThread()
                 while (true) {
                     val b = synchronized(lock) {
-                        while (pending == null && thread === me) {
+                        while (pending == null && !ended) {
                             try { lock.wait() } catch (e: InterruptedException) { return }
                         }
-                        if (thread !== me) return
+                        if (ended) return
+                        busy = true
                         pending.also { pending = null }
-                    } ?: continue
-                    analyzer?.let { a -> guard { a.analyze(b.view) } }
-                    synchronized(lock) { if (spare == null) spare = b }
+                    }
+                    try {
+                        if (b != null) analyzer?.let { a -> guard { a.analyze(b.view) } }
+                    } finally {
+                        synchronized(lock) {
+                            busy = false
+                            if (b != null && spare == null) spare = b
+                            lock.notifyAll()
+                        }
+                    }
                 }
             }
         }
@@ -249,8 +313,8 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
     }
 
     companion object {
-        /** How long [Handle.take] waits for the camera's first frame: the microphone's bound. */
-        const val FIRST_FRAME_MS = 2_000L
+        /** How long a release waits for an analysis under way. */
+        const val RELEASE_WAIT_MS = 1_000L
         /** The rate the camera runs for a claim with no analyzer yet. */
         const val TAKE_FPS = 2f
         const val MIN_FPS = 0.1f

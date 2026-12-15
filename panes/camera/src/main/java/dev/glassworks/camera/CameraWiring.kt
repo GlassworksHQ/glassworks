@@ -61,10 +61,18 @@ object CameraWiring {
      * The camera for installed shards ([SharedCamera]): the same hub as the pane's, so the pane's uses share frames with
      * a shard's and never lose the camera to it. Usable while Android allows the camera and the pane's privacy is off,
      * whether the pane is on or not. Nothing opens until a shard asks.
+     *
+     * The privacy switch going on stops a shard's frames, even one already holding the camera, and closes the camera if
+     * nothing else wants it; going off opens it again for that shard, whether the pane is on or not.
      */
     private fun shared(glassworks: Glassworks, ctx: Context, def: CameraDefinition): SharedCamera = object : SharedCamera {
+        // Held here, never read: Android keeps a preference listener only while something else does.
+        @Suppress("unused")
+        private val privacy = def.prefs.onPrivacyChanged { synchronized(this@CameraWiring) { processHub }?.idle() }
         override val usable: Boolean get() = granted(ctx) && !def.prefs.privacy
-        override fun open(fps: Float, sink: SharedCamera.Sink): AutoCloseable = hub(glassworks, ctx).openYuv(fps, sink)
+        override fun open(fps: Float, sink: SharedCamera.Sink): AutoCloseable =
+            hub(glassworks, ctx).openYuv(fps, sink) { !def.prefs.privacy }
+        override val firstFrameMs: Long get() = CameraHub.FIRST_FRAME_MS
         override fun leaving(): AutoCloseable = egress(glassworks).stream()
     }
 

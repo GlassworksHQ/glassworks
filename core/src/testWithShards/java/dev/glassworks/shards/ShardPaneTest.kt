@@ -750,6 +750,50 @@ class ShardPaneTest {
         first.stop()
     }
 
+    @Test fun `another shard taking the camera reaches only shards that declare the camera`() {
+        val camera = object : dev.glassworks.pane.SharedCamera {
+            override val usable = true
+            override fun open(fps: Float, sink: dev.glassworks.pane.SharedCamera.Sink): AutoCloseable {
+                // Frames flowing: a take needs one.
+                Thread { sink.frame(object : dev.glassworks.pane.SharedCamera.Frame {
+                    override val width = 2
+                    override val height = 2
+                    override val rotationDegrees = 0
+                    override val timestampNanos = 0L
+                    override val y: java.nio.ByteBuffer = java.nio.ByteBuffer.allocate(4)
+                    override val yRowStride = 2
+                    override val u: java.nio.ByteBuffer = java.nio.ByteBuffer.allocate(1)
+                    override val v: java.nio.ByteBuffer = java.nio.ByteBuffer.allocate(1)
+                    override val uvRowStride = 1
+                    override val uvPixelStride = 1
+                }) }.start()
+                return AutoCloseable {}
+            }
+            override fun leaving() = AutoCloseable {}
+        }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, services.overlays, camera = ShardCameraClaim { camera })
+        val a = TestShard()
+        val b = TestShard()
+        val c = TestShard()
+        val holder = pane(a, uses = listOf("camera"), panel = panel)
+        val declares = pane(b, "other", listOf("camera"), panel)
+        val doesnt = pane(c, "third", listOf("microphone"), panel)
+        holder.start()
+        declares.start()
+        doesnt.start()
+        fun heard(s: TestShard): List<String> {
+            shadowOf(Looper.getMainLooper()).idle()
+            return s.events.filterIsInstance<ShardEvent.ClaimHeld>().map { "${it.claim} ${it.held}" }
+        }
+        assertTrue(a.ctx.camera.take())
+        a.ctx.camera.release()
+        assertEquals(listOf("CAMERA true", "CAMERA false"), heard(b))
+        assertEquals("a shard that doesn't declare the camera never hears of it", emptyList<String>(), heard(c))
+        holder.stop()
+        declares.stop()
+        doesnt.stop()
+    }
+
     @Test fun `microphone changes heard out of order, or a listener that throws, can't leave a shard wrong`() {
         val voice = object : dev.glassworks.pane.VoiceMicrophone {
             override fun yieldMicrophone() = true

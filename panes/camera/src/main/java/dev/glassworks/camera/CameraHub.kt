@@ -84,7 +84,11 @@ class CameraHub(
     internal val looper get() = thread.looper
 
     private class Sink(val fps: Float, val sink: FrameSink) { var lastMs = 0L }
-    private class YuvSink(val fps: Float, val sink: dev.glassworks.pane.SharedCamera.Sink) { var lastMs = 0L }
+    /** [on]: [allowed] said yes when last asked; a sink that may not have frames gets none and doesn't keep the camera open. */
+    private class YuvSink(val fps: Float, val sink: dev.glassworks.pane.SharedCamera.Sink, val allowed: () -> Boolean) {
+        var lastMs = 0L
+        var on = true
+    }
     private class Waiter(val latch: CountDownLatch) { @Volatile var jpeg: ByteArray? = null }
 
     // Owned by the hub's thread.
@@ -133,7 +137,7 @@ class CameraHub(
     /** Waiting for another app to free this camera (any camera, for [ANY_CAMERA]), else null: its freeing ends the wait. */
     private var freeFor: String? = null
 
-    private val wanted get() = sinks.isNotEmpty() || yuvSinks.isNotEmpty() || waiters.isNotEmpty() || encoder != null ||
+    private val wanted get() = sinks.isNotEmpty() || yuvSinks.any { it.on } || waiters.isNotEmpty() || encoder != null ||
         SystemClock.elapsedRealtime() < lingerUntil
 
     override fun open(fps: Float, sink: FrameSink): AutoCloseable {
@@ -145,9 +149,13 @@ class CameraHub(
     /**
      * Whole YUV frames for something other than the pane (a shard, #2493), at about [fps], from the same session as
      * every other use: no second camera. [sink] hears on the hub's thread; a frame is valid only during its call.
+     *
+     * [allowed] is asked at each frame and each [idle]: while it says no (the camera's privacy switch), [sink] gets no
+     * frame and hears [dev.glassworks.pane.SharedCamera.Sink.lost], and the camera closes if nothing else wants it. Call [idle] when it may
+     * say yes again, to open the camera for it.
      */
-    fun openYuv(fps: Float, sink: dev.glassworks.pane.SharedCamera.Sink): AutoCloseable {
-        val s = YuvSink(fps, sink)
+    fun openYuv(fps: Float, sink: dev.glassworks.pane.SharedCamera.Sink, allowed: () -> Boolean = { true }): AutoCloseable {
+        val s = YuvSink(fps, sink, allowed)
         handler.post { yuvSinks += s; settle() }
         return AutoCloseable { handler.post { yuvSinks -= s; settle() } }
     }
@@ -223,6 +231,7 @@ class CameraHub(
     private fun settle() {
         noteRate()
         if (released) return
+        gateYuv()
         // Nobody wants the camera (privacy, the pane stopping): the next use starts without a backoff.
         // A camera that failed to open keeps its wait: another app holding it doesn't free it because nobody here wants it.
         if (!wanted) { closeCamera(); reopen.reset(); reopenAt = 0L; return }
@@ -475,7 +484,7 @@ class CameraHub(
                         blanks = 0
                         deadline.started(SystemClock.elapsedRealtime())
                         sinks.forEach { it.sink.started() }
-                        yuvSinks.forEach { guarded { it.sink.started() } }
+                        yuvSinks.filter { it.on }.forEach { guarded { it.sink.started() } }
                         watchSilence(gen, deadline.nextCheck(SystemClock.elapsedRealtime()))
                     } catch (e: Exception) {
                         val reason = e.javaClass.simpleName
@@ -530,11 +539,14 @@ class CameraHub(
             val frame = try { luma() } catch (e: IllegalStateException) { null }
             if (frame != null) for (s in due) { s.lastMs = now; s.sink.frame(frame) }
         }
-        val dueYuv = yuvSinks.filter { now - it.lastMs >= (1000f / it.fps).toLong() }
+        // Privacy going on stops a shard's frames at the next one, and closes the camera if nothing else wants it.
+        val gated = gateYuv()
+        val dueYuv = yuvSinks.filter { it.on && now - it.lastMs >= (1000f / it.fps).toLong() }
         if (dueYuv.isNotEmpty()) {
             val frame = try { yuv() } catch (e: IllegalStateException) { null }
             if (frame != null) for (s in dueYuv) { s.lastMs = now; guarded { s.sink.frame(frame) } }
         }
+        if (gated) handler.post(::settle)
         if (waiters.isNotEmpty()) {
             val still = try { jpeg() } catch (e: Exception) { log("still failed: ${e.javaClass.simpleName}"); null }
             waiters.forEach { it.jpeg = still; it.latch.countDown() }
@@ -567,6 +579,22 @@ class CameraHub(
 
     /** Another module's code on the hub's thread (a shard's sink): what it throws is logged, and the camera goes on. */
     @Suppress("TooGenericExceptionCaught") // the boundary around another module's sink
+    /**
+     * Asks each shard's sink whether it may have frames now: one that may no longer hears [dev.glassworks.pane.SharedCamera.Sink.lost], one
+     * that may again hears [dev.glassworks.pane.SharedCamera.Sink.started] if a session runs (otherwise when one starts). True if any changed.
+     */
+    private fun gateYuv(): Boolean {
+        var changed = false
+        for (s in yuvSinks) {
+            val now = try { s.allowed() } catch (e: Exception) { log("camera: a sink's gate failed: ${e.javaClass.simpleName}"); false }
+            if (now == s.on) continue
+            s.on = now
+            changed = true
+            if (!now) guarded { s.sink.lost() } else if (session != null) guarded { s.sink.started() }
+        }
+        return changed
+    }
+
     private inline fun guarded(block: () -> Unit) {
         try { block() } catch (e: Exception) { log("camera: a frame sink failed: ${e.javaClass.simpleName}") }
     }
@@ -621,7 +649,7 @@ class CameraHub(
             log("camera: reopen ${reopen.attempt} ${if (wait == 0L) "now" else "in ${wait / 1000} s"} ($why)")
             // Before the reopen's started() gives presence a new grace, so the silence is reported, not skipped.
             sinks.forEach { it.sink.lost(why, display) }
-            yuvSinks.forEach { guarded { it.sink.lost() } }
+            yuvSinks.filter { it.on }.forEach { guarded { it.sink.lost() } }
             closeCamera()
             reopenAt = SystemClock.elapsedRealtime() + wait
             handler.postDelayed(::settle, wait)
@@ -637,7 +665,7 @@ class CameraHub(
         sizes.drop()
         closeCamera()
         sinks.forEach { it.sink.lost(why, display) }
-        yuvSinks.forEach { guarded { it.sink.lost() } }
+        yuvSinks.filter { it.on }.forEach { guarded { it.sink.lost() } }
         waiters.forEach { it.latch.countDown() }
         waiters.clear()
         val wait = connect.failed(SystemClock.elapsedRealtime())

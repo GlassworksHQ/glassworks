@@ -535,6 +535,35 @@ class CameraHubTest {
         assertEquals(listOf(4, 6), widths.toList())
     }
 
+    /** Privacy going on while a shard holds the camera: its frames stop, and the camera closes if nothing else wants it. */
+    @Test fun privacyStopsAShardsFramesAndClosesTheCameraUntilItGoesOff() {
+        val hub = silentCamera()
+        var allowed = true
+        val got = mutableListOf<Int>()
+        val heard = mutableListOf<String>()
+        hub.openYuv(1000f, object : dev.glassworks.pane.SharedCamera.Sink {
+            override fun frame(frame: dev.glassworks.pane.SharedCamera.Frame) { got += frame.width }
+            override fun lost() { heard += "lost" }
+            override fun started() { heard += "started" }
+        }) { allowed }
+        opened(); settled(hub)
+        val luma = { LumaFrame(2, 2, 2, ByteArray(4)) }
+        val t = android.os.SystemClock.elapsedRealtime() + 10_000
+        onHub(hub) { hub.onFrame(t, false, luma, noStill) { yuvFrame(4) } }
+        assertEquals(listOf(4), got)
+        heard.clear()
+        allowed = false
+        onHub(hub) { hub.onFrame(t + 100, false, luma, noStill) { yuvFrame(6) } }
+        assertEquals("no frame once privacy is on", listOf(4), got)
+        assertEquals(listOf("lost"), heard)
+        assertTrue("nothing else wants it: closed", synchronized(logs) { "camera closed" in logs })
+        hub.idle(); settled(hub) // what the wiring does when privacy goes off again
+        assertEquals("still closed", 1, opens())
+        allowed = true
+        hub.idle(); settled(hub)
+        assertEquals("open again for the shard", 2, opens())
+    }
+
     @Test fun aBlankFrameReachesNoShard() {
         val hub = hub()
         val got = mutableListOf<Int>()

@@ -231,16 +231,17 @@ app stops.
   `ShardEvent.ClaimHeld` says when something else holds the speaker or the microphone, or lets it go: go quiet while
   another holds the speaker, and don't try for the microphone while another shard holds it.
 - **The camera** is a claim too (`context.camera`), on a panel that has one. Declare `camera` in `uses`. Take it off
-  the UI thread: `take()` opens the camera and waits up to two seconds for its first frame. Then
+  the UI thread: `take()` opens the camera and waits for its first frame, up to ten seconds on a camera slow to start. Then
   `camera.analyze(maxFps) { frame -> … }` gets YUV_420_888 frames at a size the panel chooses, with the turn that shows
   them upright, on a thread of the panel's own. A frame is valid only during the call, so copy what you keep. A slow
   analyzer gets the newest frame, never a queue.
   The camera pane's own uses (presence, Home Assistant's stills and stream) share the same frames and never lose the
   camera to you, so your rate may drop while the panel streams. One shard holds it at a time. `ClaimHeld(CAMERA, …)`
-  says when another shard does; while you hold it, it says when its frames stop and come back.
-  `isAvailable` is false without a camera, without Android's permission (the panel asks for it while a shard that
+  says when another shard does; while you hold it, it says when its frames stop and come back, which includes the
+  privacy switch going on. `isAvailable` is false without a camera, without Android's permission (the panel asks for it while a shard that
   declares the camera is on), or while the camera pane's privacy switch is on. While you analyze, the panel's privacy
-  indicator shows, as for a stream. The panel records nothing; `release()` when you're done, and in `stop()`.
+  indicator shows, as for a stream. The panel records nothing; `release()` when you're done, and in `stop()`. Once
+  `release()` returns, your analyzer isn't running (it waits up to a second for a frame under way).
 - **Volume.** `ShardEvent.VolumeGain` comes after `start` and on every change of the panel's volume. Scale audio you
   play on Android's media stream by `gain` (1 unless the device's volume is fixed). Audio on another stream, such as a
   call's `VOICE_COMMUNICATION`, doesn't follow the panel's volume: scale it by `level` yourself, 0 is silence.

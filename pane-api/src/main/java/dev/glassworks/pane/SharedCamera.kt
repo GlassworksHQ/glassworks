@@ -15,8 +15,15 @@ interface SharedCamera {
     /** Whether the camera may be used now: Android allows it and the camera pane's privacy switch is off. Any thread. */
     val usable: Boolean
 
-    /** Frames to [sink], at about [fps] a second, until closed. Any thread; [sink] hears on the camera's thread. */
+    /**
+     * Frames to [sink], at about [fps] a second, until closed. Any thread; [sink] hears on the camera's thread. While the
+     * camera may not be used ([usable] false, the privacy switch on), [sink] gets no frame: it hears [Sink.lost], and
+     * [Sink.started] once frames come again.
+     */
     fun open(fps: Float, sink: Sink): AutoCloseable
+
+    /** How long a camera opening fresh may take to send its first frame: some take more than five seconds (#674). */
+    val firstFrameMs: Long get() = DEFAULT_FIRST_FRAME_MS
 
     /** Frames leave the panel while this is open: the privacy indicator shows, as for a stream. Any thread. */
     fun leaving(): AutoCloseable
@@ -48,6 +55,9 @@ interface SharedCamera {
     }
 
     companion object {
+        /** [firstFrameMs] for a camera that says nothing else. */
+        const val DEFAULT_FIRST_FRAME_MS = 2_000L
+
         /** The panel's camera, once the camera pane's wiring made it; null on a frame without one. */
         @Volatile var current: SharedCamera? = null
     }

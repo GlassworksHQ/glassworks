@@ -17,11 +17,17 @@ import java.util.concurrent.TimeUnit
 /** The camera claim for shards (#2493): who may take it, one holder at a time, frames newest-only, the indicator. */
 class ShardCameraClaimTest {
     /** A camera whose frames the test sends: each open sink, and what's leaving the panel. */
-    private class Camera(@Volatile var on: Boolean = true, val autoFirstFrame: Boolean = true) : SharedCamera {
+    private class Camera(
+        @Volatile var on: Boolean = true,
+        val autoFirstFrame: Boolean = true,
+        override val firstFrameMs: Long = 2_000L,
+    ) : SharedCamera {
         val sinks = CopyOnWriteArrayList<Pair<Float, SharedCamera.Sink>>()
         @Volatile var leavingOpen = 0
+        @Volatile var failOpen = false
         override val usable: Boolean get() = on
         override fun open(fps: Float, sink: SharedCamera.Sink): AutoCloseable {
+            if (failOpen) throw IllegalStateException("the hub is gone")
             val entry = fps to sink
             sinks += entry
             // A camera opening fresh sends a first frame, which a claim's take waits for. A sink opened beside another (a new
@@ -152,6 +158,121 @@ class ShardCameraClaimTest {
         camera.sinks.forEach { it.second.started() }
         assertEquals(listOf(true, false), lost.toList())
         a.release()
+    }
+
+    @Test fun anOpenThatFailsLeavesTheCameraFreeAndTellsNoOne() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val heard = CopyOnWriteArrayList<Any?>()
+        claim.addListener { heard += it.holder }
+        val a = claim.Handle("a", declared = true)
+        camera.failOpen = true
+        assertFalse(runCatching { a.take() }.getOrDefault(false))
+        assertFalse(a.isHeld)
+        assertEquals("nobody heard of a claim that never was", emptyList<Any?>(), heard.toList())
+        camera.failOpen = false
+        assertTrue("free for the next take", claim.Handle("b", declared = true).take())
+    }
+
+    @Test fun aTakeInterruptedWhileWaitingForTheFirstFrameLetsGoOfIt() {
+        val camera = Camera(autoFirstFrame = false, firstFrameMs = 10_000L)
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        var result: Result<Boolean>? = null
+        var stillInterrupted = false
+        val t = Thread {
+            result = runCatching { a.take() }
+            stillInterrupted = Thread.currentThread().isInterrupted
+        }
+        t.start()
+        waitFor { camera.sinks.size == 1 }
+        t.interrupt()
+        t.join(5_000)
+        assertEquals(false, result?.getOrNull())
+        assertTrue("the interrupt is kept for the caller", stillInterrupted)
+        assertFalse(a.isHeld)
+        assertTrue("its sink is closed", camera.sinks.isEmpty())
+        assertEquals(null, claim.holding.holder)
+    }
+
+    @Test fun aTimedOutTakeDoesNotLetGoOfANewerTake() {
+        val camera = Camera(autoFirstFrame = false, firstFrameMs = 600L)
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        var old: Boolean? = null
+        val t = Thread { old = a.take() }
+        t.start()
+        waitFor { camera.sinks.size == 1 }
+        a.release()
+        var newer: Boolean? = null
+        val u = Thread { newer = a.take() }
+        u.start()
+        waitFor { camera.sinks.size == 1 }
+        camera.send(frame(4))
+        u.join(5_000)
+        t.join(5_000)
+        assertEquals(true, newer)
+        assertEquals(false, old)
+        assertTrue("the newer take still holds it", a.isHeld)
+        a.release()
+    }
+
+    @Test fun aSlowCameraGetsAsLongAsItSaysForItsFirstFrame() {
+        val camera = Camera(autoFirstFrame = false, firstFrameMs = 6_000L)
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        var took: Boolean? = null
+        val t = Thread { took = a.take() }
+        t.start()
+        waitFor { camera.sinks.size == 1 }
+        Thread.sleep(2_500) // past the old two seconds
+        camera.send(frame(4))
+        t.join(5_000)
+        assertEquals(true, took)
+        a.release()
+    }
+
+    @Test fun analysesNeverOverlapAcrossAReleaseAndATakeAndStopWaitsForTheOneUnderWay() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        val inside = java.util.concurrent.atomic.AtomicInteger()
+        val most = java.util.concurrent.atomic.AtomicInteger()
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val hold = java.util.concurrent.atomic.AtomicBoolean(true)
+        val analyzer = dev.glassworks.shard.CameraAnalyzer {
+            most.accumulateAndGet(inside.incrementAndGet(), ::maxOf)
+            calls.incrementAndGet()
+            // Deaf to interrupts, as a shard's code may be.
+            val until = System.currentTimeMillis() + 5_000
+            while (hold.get() && System.currentTimeMillis() < until) Thread.onSpinWait()
+            inside.decrementAndGet()
+        }
+        assertTrue(a.take())
+        a.analyze(10f, analyzer)
+        camera.send(frame(2))
+        waitFor { inside.get() == 1 }
+        a.release()
+        assertTrue(a.take())
+        a.analyze(10f, analyzer)
+        camera.send(frame(4))
+        Thread.sleep(300)
+        assertEquals("no second analysis while the first runs", 1, most.get())
+        Thread { Thread.sleep(300); hold.set(false) }.start()
+        a.stop()
+        assertEquals("stop returned once the analysis under way was done", 0, inside.get())
+        val after = calls.get()
+        Thread.sleep(300)
+        assertEquals("nothing after stop", after, calls.get())
+        assertEquals(1, most.get())
+    }
+
+    private fun waitFor(condition: () -> Boolean) {
+        val until = System.currentTimeMillis() + 5_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < until) { "timed out" }
+            Thread.sleep(10)
+        }
     }
 
     @Test fun aStoppedShardCantTakeItAgain() {
