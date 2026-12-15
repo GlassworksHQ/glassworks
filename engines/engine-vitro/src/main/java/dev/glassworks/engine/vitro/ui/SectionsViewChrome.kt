@@ -494,7 +494,8 @@ internal class SectionsViewLayout(
         val cols = columnCount.coerceAtLeast(1)
         val avail = (width - 2 * colGap).coerceAtLeast(0)
         innerWidth = min(avail, (cols * columnMaxPx + (cols - 1) * colGap).roundToInt())
-        innerLeft = colGap + (avail - innerWidth) / 2
+        // hui-sections-view's auto margins share the spare width. Gecko snaps a half pixel to the right.
+        innerLeft = colGap + (avail - innerWidth + 1) / 2
         var y = 0
         if (headerShown()) {
             header!!.measure(exactly(innerWidth), unspecified)

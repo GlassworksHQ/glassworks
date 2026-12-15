@@ -241,12 +241,29 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         spillIcon()
+        tileContainer?.let { snapTileState(it) }
         val row = mushroom?.row ?: return
         val lp = row.layoutParams as? FrameLayout.LayoutParams ?: return
         if (row.visibility == GONE || lp.gravity and Gravity.VERTICAL_GRAVITY_MASK != Gravity.CENTER_VERTICAL) return
         val free = (bottom - top) - paddingTop - paddingBottom - row.measuredHeight - lp.topMargin - lp.bottomMargin
         val want = paddingTop + kotlin.math.floor(free / 2f + 0.5f).toInt() + lp.topMargin
         if (want != row.top) row.offsetTopAndBottom(want - row.top)
+    }
+
+    // ha-tile-info centers both lines together. The container's negative border margins
+    // cancel around the center, but rounding its edges first can move the state down a pixel.
+    private fun snapTileState(container: View) {
+        if (verticalInfo || titleView.visibility != VISIBLE || stateView.visibility != VISIBLE || missingWarning != null) return
+        val labels = stateView.parent as View
+        val row = labels.parent as View
+        val dp = ctx.dp
+        val below = container.height - row.height
+        val box = GeckoSnap.au((height - paddingTop - paddingBottom - below).toFloat(), dp)
+        val start = (paddingTop - GeckoSnap.topIn(labels, this)) * GeckoSnap.perPx(dp)
+        val primary = GeckoSnap.lineAu(titleView.paint, dp)
+        val secondary = GeckoSnap.au(1.2f * stateView.textSize, dp)
+        val top = start + (box - primary - secondary) / 2 + primary
+        stateView.baselineAt(GeckoSnap.snap(top + GeckoSnap.baselineInLine(stateView.paint, secondary, dp), dp))
     }
 
     /** Whether the icon (with its badge) runs past the card's edges, and the card lets it show there ([spillIcon]). */
