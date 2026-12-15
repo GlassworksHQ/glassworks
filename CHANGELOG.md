@@ -26,6 +26,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Fixed
 - **Vitro shows the camera menu in More Info.** Choose Download snapshot to see that Glassworks doesn’t support saving snapshots.
 - **Vitro’s camera stream badge is easier to read.** A subtler border frames the badge, and a white outline shows when it has keyboard focus.
+- **Focusing the camera stream badge with a keyboard in Vitro no longer adds a gray rectangle.**
 - **Vitro keeps More Info and its controls on screen when you rotate the device or resize the window.**
 - **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
 - **Vitro’s shopping lists and to-do lists now match Home Assistant’s checkmarks more closely.** Item text, due dates and the lines through completed tasks align more precisely. Rows and section headings grow to fit larger text.
