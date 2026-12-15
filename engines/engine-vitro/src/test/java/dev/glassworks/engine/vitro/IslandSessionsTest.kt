@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.cards.IframeCardView
+import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
@@ -912,6 +914,96 @@ class IslandSessionsTest {
     private fun lamp(state: String) = dev.glassworks.engine.vitro.data.EntityState("light.lounge_lamp", state, emptyMap())
 
     private val cardJson = """{"type": "custom:acme-card", "entity": "light.lounge_lamp"}"""
+
+    private fun viewport(child: View, width: Int = 300, height: Int = 300): FrameLayout {
+        val port = FrameLayout(activity).apply { addView(child) }
+        activity.setContentView(FrameLayout(activity).apply { addView(port, width, height) })
+        idle()
+        return port
+    }
+
+    private fun FrameLayout.move(x: Int = 0, y: Int = 0) {
+        scrollTo(x, y)
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(viewTreeObserver, "dispatchOnScrollChanged")
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun scrollingPausesOnceAndResumesBeforeTheIslandReturnsWithCurrentState() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val store = EntityStore().apply { putLocal(lamp("on")) }
+        val card = WebIslandCardView(context(store, islands, false, pages), LovelaceParser.parseCard(JSONObject(cardJson)))
+        val port = viewport(card)
+        val sent = ArrayList<JSONObject>()
+        slots(islands).values.single().onConnected { sent += it }
+        idle()
+        val calls = pages.single().actives
+        calls.clear()
+        val end = card.bottom
+        assertTrue(end > 0)
+        port.move(y = end + 80)
+        assertTrue("keep a nearby page warm", calls.isEmpty())
+        port.move(y = end + 240)
+        assertEquals(listOf(false), calls.toList())
+        visibility(card, hidden = true)
+        idle()
+        store.putLocal(lamp("off"))
+        assertEquals("off", sent.last { it.getString("type") == "patch" }
+            .getJSONObject("states").getJSONObject("light.lounge_lamp").getString("state"))
+        repeat(12) { port.move(y = end + 160 + it % 2) }
+        assertEquals("still asleep", listOf(false), calls.toList())
+        port.move(y = end + 96)
+        assertEquals("reactivate before the first pixel", listOf(false, true), calls.toList())
+        repeat(12) { port.move(y = end + 160 + it % 2) }
+        port.move()
+        assertEquals("no chatter in the overlap", listOf(false, true), calls.toList())
+        assertFalse(pages.single().closed)
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun aNestedHorizontalClipPausesTheIframeAndScrollingCannotOverrideTheHost() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val frame = IframeCardView(context(EntityStore(), islands, false, pages),
+            LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"https://example.com/"}""")))
+        val row = FrameLayout(activity).apply {
+            addView(frame, FrameLayout.LayoutParams(200, 150).apply { leftMargin = 600 })
+        }
+        val port = viewport(row)
+        val calls = pages.single().actives
+        assertEquals("off to the right on first layout", listOf(false), calls.toList())
+        port.move(x = 240)
+        port.move(x = 1100)
+        assertEquals(listOf(false, true, false), calls.toList())
+        frame.setShown(false)
+        port.move(x = 600)
+        assertEquals("backgrounded", listOf(false, true, false), calls.toList())
+        frame.setShown(true)
+        assertEquals(listOf(false, true, false, true), calls.toList())
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun aSwipeCardMovesItsSlidesWithoutScrollingTheWindow() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val ctx = context(EntityStore(), islands, false, pages)
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[$cardJson,$cardJson]}"""))
+        val swipe = SwipeCardView(ctx, config) { FrameLayout(activity).apply { addView(WebIslandCardView(ctx, it)) } }
+        viewport(swipe)
+        idleFor(300)
+        assertEquals(listOf(false), pages[1].actives.toList())
+        fun drag(action: Int, x: Float) {
+            val event = android.view.MotionEvent.obtain(0, 0, action, x, 100f, 0)
+            try { swipe.onTouchEvent(event) } finally { event.recycle() }
+        }
+        drag(android.view.MotionEvent.ACTION_DOWN, 290f)
+        drag(android.view.MotionEvent.ACTION_MOVE, 180f)
+        assertEquals(listOf(false, true), pages[1].actives.toList())
+        assertTrue(pages[0].actives.isEmpty())
+        drag(android.view.MotionEvent.ACTION_MOVE, -10f)
+        idleFor(300)
+        assertEquals(listOf(false), pages[0].actives.toList())
+    }
 
     @Test fun aCardMovedWithinTheLayoutKeepsItsIslandAndOneThatLeavesClosesIt() {
         val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
