@@ -15,6 +15,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
 import android.widget.TextView
+import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraStreamInfo
@@ -43,14 +44,14 @@ class CameraStreamInfoTest {
 
     private fun open(dark: Boolean = true): Dialog = details(dark).show()
 
-    private fun details(dark: Boolean): CameraStreamInfo {
+    private fun details(dark: Boolean, status: CameraStatus = CameraStatus(WEB_RTC, false)): CameraStreamInfo {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
             accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        return CameraStreamInfo(ctx, CameraStatus(WEB_RTC, false), listOf(WEB_RTC))
+        return CameraStreamInfo(ctx, status, listOfNotNull(status.type, status.upgrading))
     }
 
     private fun layout(dialog: Dialog, width: Int = 960, height: Int = 480): ViewGroup {
@@ -134,12 +135,31 @@ class CameraStreamInfoTest {
             val tag = panel.textView("In use")
             assertEquals(64, tag.width)
             assertEquals(1, tag.lineCount)
+            // The 40.45 px label needs 41 px inside the snapped box. Only the end gives up a pixel.
+            assertEquals(12, tag.paddingStart)
+            assertEquals(11, tag.paddingEnd)
             assertEquals(30, tag.height)
             val box = android.graphics.Rect(0, 0, tag.width, tag.height)
             panel.offsetDescendantRectToMyCoords(tag, box)
             assertEquals(width - 36, box.right)
             dialog.dismiss()
         }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun connectingTagRoundsUpAndKeepsBothInsets() {
+        val status = CameraStatus(HLS, connecting = false, upgrading = WEB_RTC)
+        val dialog = details(dark = true, status = status).show()
+        val tag = layout(dialog, 1440, 720).textView("Connecting")
+        // At 1.5x, Roboto Medium's 76.64 px run rounds up to 77 px between two 12 px insets.
+        assertEquals(101, tag.width)
+        assertEquals(12, tag.paddingEnd)
+        assertEquals(1, tag.lineCount)
+        assertEquals(0xff9b9b9b.toInt(), tag.currentTextColor)
+        val fill = tag.background as android.graphics.drawable.GradientDrawable
+        assertEquals(0xff141414.toInt(), fill.color!!.defaultColor)
+        dialog.dismiss()
     }
 
     @Test fun currentTagUsesTheSuccessQuietPaletteAndTheRowsLineHeight() {
