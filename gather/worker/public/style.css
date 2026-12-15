@@ -555,7 +555,7 @@ main {
 .detail {
   min-width: 0;
   padding: 28px 36px 48px;
-  max-width: 1180px;
+  max-width: 1560px;
 }
 .frameHead {
   display: grid;
@@ -805,6 +805,8 @@ main {
   color: var(--text-2);
 }
 #revisions code {
+  flex: none;
+  white-space: nowrap;
   padding: 1px 6px;
   border-radius: 5px;
   background: var(--surface-2);
