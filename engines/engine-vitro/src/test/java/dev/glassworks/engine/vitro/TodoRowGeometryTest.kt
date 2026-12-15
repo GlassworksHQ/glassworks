@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 class TodoRowGeometryTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private fun card(dark: Boolean): TodoListCardView {
+    private fun card(dark: Boolean, first: String = "Replace"): TodoListCardView {
         val store = EntityStore()
         store.putLocal(EntityState("todo.chores", "3", mapOf("supported_features" to 4)))
         val session = testSession(store = store, haConfig = { JSONObject().put("version", "2026.12.0") })
@@ -42,7 +42,7 @@ class TodoRowGeometryTest {
         val config = LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores","hide_create":true}"""))
         return TodoListCardView(ctx, config).apply {
             activity.setContentView(this)
-            setItemsForTest(listOf("Replace", "Descale", "Test", "Clean the dryer filter", "Water", "Wipe").mapIndexed { i, title ->
+            setItemsForTest(listOf(first, "Descale", "Test", "Clean the dryer filter", "Water", "Wipe").mapIndexed { i, title ->
                 TodoItem(i.toString(), title, i >= 3, due = if (i < 5) "2030-01-15" else null)
             })
             measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
@@ -81,6 +81,16 @@ class TodoRowGeometryTest {
         assertEquals(listOf(135, 165, 258, 288, 380, 410, 602, 633, 725, 755, 835),
             baselines.filterIndexed { i, _ -> i != 0 && i != 7 })
         assertEquals(listOf(128, 250, 372, 595, 717, 813), views.filter { it.width == 30 && it.height == 30 }.map(::top))
+    }
+
+    @Test fun wrappedSummaryLinesDoNotEachGainAPixel() {
+        // Force the same four lines as the 150 CSS px crop independently of host line breaking.
+        val first = "Replace\nthe\nhallway\nbulb"
+        val label = descendants(card(true, first)).filterIsInstance<TextView>().single { it.text.toString() == first }
+        val line0 = top(label) + label.baseline
+        assertEquals(listOf(135, 169, 202, 236), (0 until label.lineCount).map {
+            line0 + label.layout.getLineBaseline(it) - label.layout.getLineBaseline(0)
+        })
     }
 
     @Test fun completedSummaryHasOneSolidStrikeAtTheGeckoPosition() {
