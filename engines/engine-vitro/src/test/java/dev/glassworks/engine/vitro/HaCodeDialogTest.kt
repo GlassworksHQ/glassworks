@@ -62,9 +62,9 @@ class HaCodeDialogTest {
         HaCodeDialog.lastView = null
     }
 
-    private fun ctx() = VitroCardContext(
+    private fun ctx(dark: Boolean = true) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, data, _ -> calls += Triple(d, s, data) },
         callWs = { msg, done -> ws += msg; done(true, wsAnswer(msg), null) },
@@ -252,6 +252,32 @@ class HaCodeDialogTest {
     }
 
     private fun EnterCodeView.codeLabel() = all(this).filterIsInstance<TextView>().single { it.text.toString() == "Code" }
+
+    @Test fun bareKeypadDigitsUseTheButtonFillOverTheTextInBothThemes() {
+        for (dark in listOf(false, true)) {
+            HaCodeDialog.ask(ctx(dark), "number", "Arm", "Arm", onCancel = {}) {}
+            val v = HaCodeDialog.lastView!!
+            val ink = if (dark) 194 else 54
+            for (number in 0..9) {
+                val digit = all(v.keys.getValue(number.toString())).filterIsInstance<TextView>().single()
+                assertEquals(Color.rgb(ink, ink, ink), digit.currentTextColor)
+                assertEquals(1f, digit.alpha, 0f)
+            }
+            HaCodeDialog.lastShown!!.dismiss()
+        }
+    }
+
+    @Test fun compactCodeLabelUsesTheSecondaryTextColorUntilFocus() {
+        for (dark in listOf(false, true)) {
+            HaCodeDialog.ask(ctx(dark), "text", "Unlock", "Unlock", onCancel = {}) {}
+            val v = HaCodeDialog.lastView!!
+            val ink = if (dark) 155 else 94
+            assertEquals(Color.rgb(ink, ink, ink), v.codeLabel().currentTextColor)
+            v.codeInput.requestFocus()
+            assertEquals(ctx(dark).theme.primaryColor, v.codeLabel().currentTextColor)
+            HaCodeDialog.lastShown!!.dismiss()
+        }
+    }
 
     @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
     fun codeHeaderCentersTheCloseButtonAndTitleInThePaddedMinimum() {
