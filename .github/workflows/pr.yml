@@ -1458,9 +1458,9 @@ jobs:
   root:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.root != 'false') }}
-    # An Arm runner: the 32-bit ARM containers run on its CPU when it can, not under QEMU on x86 (about 20 minutes, #536).
+    # Some Arm runners need QEMU for 32-bit containers. Two runs hit 40 minutes during the final suite.
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
