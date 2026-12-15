@@ -79,6 +79,7 @@ class MoreInfoCameraMenuTest {
     }
 
     private fun View.xOnScreen() = IntArray(2).also { getLocationOnScreen(it) }[0]
+    private fun View.yOnScreen() = IntArray(2).also { getLocationOnScreen(it) }[1]
 
     private fun View.menuSurface() = generateSequence(parent as? View) { it.parent as? View }
         .first { it.background is GradientDrawable }
@@ -101,6 +102,23 @@ class MoreInfoCameraMenuTest {
         val popup = menu(sheet)
         val surface = popup.contentView.control("Download snapshot").menuSurface()
         assertEquals(15, surface.xOnScreen())
+        popup.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-hdpi")
+    fun insetPopupKeepsItsSurfaceDirectlyBelowTheTrigger() {
+        val sheet = open(false, "streaming")
+        val anchor = sheet.headerChromeView.control("Menu")
+        val popup = menu(sheet)
+        val layer = popup.contentView
+        // A status bar and side inset shift the popup window but leave the sheet's window in place.
+        popup.update(30, 54, layer.width - 60, layer.height - 54)
+        idleMainLooper()
+        assertEquals(54, layer.yOnScreen() - sheet.rootView.yOnScreen())
+        assertEquals(30, layer.xOnScreen() - sheet.rootView.xOnScreen())
+        val surface = layer.control("Download snapshot").menuSurface()
+        assertEquals(anchor.yOnScreen() + anchor.height, surface.yOnScreen())
+        assertEquals(anchor.xOnScreen() + anchor.width, surface.xOnScreen() + surface.width)
         popup.dismiss()
     }
 
