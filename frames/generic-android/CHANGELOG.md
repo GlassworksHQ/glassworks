@@ -11,28 +11,53 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
-### Changed
-- **Vitro pauses off-screen browser cards as you scroll.** They resume as you approach them, with the latest Home Assistant state.
-
 ### Fixed
 - **Vitro centers the brightness slider and its white handle in a light’s More Info view.** The timestamp also stays centered when the window changes size.
+
+## [1.1.8] - 2026-12-15
+
+**Vitro can talk through two-way cameras, cancel running scripts and filter Activity by what triggered it.**
+
+### Added
+- **Vitro can talk through a two-way camera from More Info,** on cameras that stream over WebRTC. *Start talking*
+  shows under the picture and needs microphone access. A level meter moves while you speak, and talking stops when the
+  panel is muted or you close the sheet. On short screens the picture fits above the button.
+- **Camera More Info opens Home Assistant's player for one-way cameras and stills,** with zoom, fullscreen and sound
+  controls where the camera has them. A badge shows the stream that is playing: tap it for the connection details,
+  and swipe down to close them.
+- **Scripts can be run and cancelled from Vitro's More Info,** which shows how many runs are active or queued.
+- **On wide screens, History and Activity in Vitro filter by integration,** and Activity also by the person,
+  automation or script that triggered an event.
+
+### Changed
+- **Vitro pauses browser cards scrolled out of view** and resumes them as they come back, with the latest Home
+  Assistant state.
+- **On Home Assistant before 2026.12, Vitro shows saved cover positions** and opens Home Assistant's own controls for
+  blinds that tilt.
+
+### Fixed
+- **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the
+  screen off yourself.
+- **More Info in Vitro no longer drops back to the dashboard** while Home Assistant is still opening the dialog.
+- **Vitro keeps More Info and its controls on screen** when you rotate the device or resize the window.
 - **Vitro keeps the light’s brightness slider, power button and timestamp aligned with Home Assistant when the window changes size.**
-- **Vitro keeps the camera menu clear of the screen edge.** The menu button and focused action are highlighted while the menu is open.
-- **Vitro shows the camera menu in More Info.** Choose Download snapshot to see that Glassworks doesn’t support saving snapshots.
-- **Fresh Kiln installs on the lululemon Studio Mirror 1.1 no longer offer frame 1.1.7 as an update.** The boot image
-  Kiln writes carries the same files as that bundle, so it now reports frame 1.1.7.
-- **Vitro’s camera stream badge is easier to read.** A subtler border frames the badge, and a white outline shows when it has keyboard focus.
-- **Focusing the camera stream badge with a keyboard in Vitro no longer adds a gray rectangle.**
 - **Vitro dims the dashboard like Home Assistant when you open More Info.** The backdrop follows your theme and fades smoothly when you close the sheet or dialog.
 - **Vitro aligns the vacuum’s Clean areas dialog with Home Assistant.** The area cards and Start cleaning button now fit the same height at 1.5× density.
-- **Vitro keeps More Info and its controls on screen when you rotate the device or resize the window.**
-- **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
-- **Vitro’s shopping lists and to-do lists now match Home Assistant’s checkmarks more closely.** Item text, due dates and the lines through completed tasks align more precisely. Rows and section headings grow to fit larger text.
-- **Vitro aligns the camera connection details with Home Assistant on compact screens.**
-- **The “In use” label in Vitro’s camera connection details now matches Home Assistant’s width.**
-- **Vitro's More Info History tab header matches Home Assistant's:** shows the back arrow (`‹`) instead of Close (`×`), hides the History icon while you're already on the History tab, and returns to Controls when you tap Back or press Back.
-- **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.
-- **Statistics chart bands in Vitro match Home Assistant's shading opacity.**
+- **Vitro shows the camera menu in More Info.** Choosing Download snapshot explains that Glassworks can't save
+  snapshots.
+- **Vitro keeps the camera menu clear of the screen edge.** The menu button and focused action are highlighted while the menu is open.
+- **Changing the color of a very dim RGB light keeps it on** at the same brightness.
+- **Mushroom title and chip cards skip blank fields:** no empty title lines, no placeholder chips before their state
+  arrives, and an empty label leaves the icon on its own.
+- **Screen readers hear Turn on and Turn off in More Info as buttons,** and no longer call the active one selected.
+- **In right-to-left languages, climate menus keep the right end of a cut-off label,** with the ellipsis on the left.
+- **The History tab in Vitro's More Info has a back arrow,** as in Home Assistant, and Back returns to the controls.
+- **Fresh Kiln installs on the lululemon Studio Mirror 1.1 no longer offer frame 1.1.7 as an update.** The boot image
+  Kiln writes carries the same files as that bundle, so it now reports frame 1.1.7.
+- **Vitro matches Home Assistant in smaller details:** heating and cooling shading in climate history and statistics
+  graphs, shopping and to-do list checkmarks, the dashboard toolbar buttons and menu icon spacing, the light group hue
+  track and color wheel, the headers, date range and Sources search in History and Activity, the camera stream badge
+  (its border, and keyboard focus without a gray box) and connection details, and the vacuum's buttons on tall sheets.
 
 ## [1.1.6] - 2026-12-13
 
