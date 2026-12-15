@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.cards.EnterCodeView
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -31,24 +32,34 @@ class CodeScrimTest {
 
     private fun checkBackdrop(wide: Boolean) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        fun tile(dark: Boolean, vars: Map<String, String> = emptyMap()): Int {
+        fun exactSize(px: Int) = MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY)
+        fun checkTile(dark: Boolean, expected: Int, vars: Map<String, String> = emptyMap()) {
             val theme = testTheme(dark)
             val view = EnterCodeView(
                 testContext(activity, theme = theme.copy(vars = theme.vars + vars)),
                 numeric = false, title = "Unlock", submitText = "Unlock", onSubmit = {}, onCancel = {},
             )
             assertEquals(wide, view.wide)
-            val pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-            pixel.eraseColor(theme.cardBackgroundColor)
-            view.background.setBounds(0, 0, 1, 1)
-            view.background.draw(Canvas(pixel))
-            return pixel.getPixel(0, 0).also { pixel.recycle() }
+            val screen = activity.resources.displayMetrics
+            view.measure(exactSize(screen.widthPixels), exactSize(screen.heightPixels))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(theme.cardBackgroundColor)
+                view.draw(Canvas(bitmap))
+                assertEquals("screen corner", expected, bitmap.getPixel(0, 0))
+                // The same tile point as the 1.5× GeckoView captures, above both panels.
+                assertEquals("dashboard tile", expected, bitmap.getPixel(212, 48))
+            } finally {
+                bitmap.recycle()
+            }
         }
 
-        assertEquals(Color.rgb(173, 173, 173), tile(dark = false))
-        assertEquals(Color.rgb(19, 19, 19), tile(dark = true))
+        val light = Color.rgb(173, 173, 173)
+        checkTile(dark = false, expected = light)
+        checkTile(dark = true, expected = Color.rgb(19, 19, 19))
         // Only the compact prompt should pick up the sheet-specific override.
         val sheet = mapOf("ha-bottom-sheet-scrim-backdrop-filter" to "none")
-        assertEquals(if (wide) Color.rgb(173, 173, 173) else Color.WHITE, tile(dark = false, vars = sheet))
+        checkTile(dark = false, expected = if (wide) light else Color.WHITE, vars = sheet)
     }
 }
