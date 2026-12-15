@@ -2,7 +2,8 @@
  "case": "grid-title",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "8bb5a82a587d9df806e7ac0e7de8472502f3c6d9f3e72b582d3eb05984060dfd",
+ "pngSha256": "36e0a1390ecaee6f9e7c9157209039d1e44d3b5ab97b84d556f9c6a43a6aad7c",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Lights",
    "x": 16,
    "y": 24,
-   "w": 63.92,
+   "w": 63.28,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Desk",
-   "x": 105.33,
+   "x": 105.5,
    "y": 235,
-   "w": 35.33,
+   "w": 35,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Accent",
-   "x": 352.14,
+   "x": 353,
    "y": 235,
-   "w": 49.72,
+   "w": 48,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Shelf",
-   "x": 104.89,
+   "x": 104.5,
    "y": 489,
-   "w": 36.22,
+   "w": 37,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -259,5 +260,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
