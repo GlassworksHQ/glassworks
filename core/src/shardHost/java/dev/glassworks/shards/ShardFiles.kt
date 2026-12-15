@@ -23,6 +23,8 @@ class RunningShard(
     val nativeDir: File?,
     val name: String = id,
     val uses: List<String> = emptyList(),
+    /** The files it ships: its package's extracted `assets/`, or a built-in's resources ([ShardAssetFiles]). */
+    val assets: dev.glassworks.shard.ShardAssets = ShardAssetFiles.NONE,
 )
 
 /** Names the host and the store share: where shards live, and their preferences files. */

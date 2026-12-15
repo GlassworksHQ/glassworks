@@ -29,11 +29,13 @@ import java.nio.file.Files
  * @param appContext What [ShardContext.appContext] returns.
  * @param id The shard's id, as its manifest would say. Object ids are `shard_<id>_<name>`.
  * @param files The shard's folder; a new temporary one by default.
+ * @param assets The files it ships: by default the module's `src/main/shard/assets` ([FakeShardAssets]).
  */
 public class FakeShardContext(
     override val appContext: Context,
     override val id: String = "test",
     override val files: File = Files.createTempDirectory("shard-$id").toFile(),
+    override val assets: FakeShardAssets = FakeShardAssets(),
 ) : ShardContext {
     /** The SDK `apiVersion` the fake panel implements: this SDK's, unless a test sets an older or newer one. */
     override var apiVersion: Int = ShardSdk.API_VERSION

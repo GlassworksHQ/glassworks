@@ -25,6 +25,7 @@ class ShardPluginTest {
         assertEquals(emptyList<String>(), shard.uses.get())
         assertEquals(File(project.projectDir, "src/main/shard/icon.svg"), shard.icon.get().asFile)
         assertEquals(File(project.projectDir, "src/main/shard/words"), shard.words.get().asFile)
+        assertEquals(File(project.projectDir, "src/main/shard/assets"), shard.assets.get().asFile)
         // The signing key lives in the Gradle user home, not the project (ProjectBuilder keeps its own home in a temp dir).
         assertEquals(File(project.gradle.gradleUserHomeDir, "glassworks/shard-signing.key"), shard.signingKey.get().asFile)
     }

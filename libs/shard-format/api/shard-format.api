@@ -60,9 +60,13 @@ public final class dev/glassworks/shard/format/ShardManifest$Companion {
 }
 
 public final class dev/glassworks/shard/format/ShardPackage {
+	public static final field ASSETS Ljava/lang/String;
 	public static final field Companion Ldev/glassworks/shard/format/ShardPackage$Companion;
 	public static final field ICON Ljava/lang/String;
 	public static final field MANIFEST Ljava/lang/String;
+	public static final field MAX_ASSETS J
+	public static final field MAX_ASSET_DEPTH I
+	public static final field MAX_ASSET_PATH I
 	public static final field MAX_FILE J
 	public static final field MAX_FILES I
 	public static final field MAX_ICON I
@@ -74,6 +78,7 @@ public final class dev/glassworks/shard/format/ShardPackage {
 	public static final field SIGNATURE Ljava/lang/String;
 	public synthetic fun <init> (Ldev/glassworks/shard/format/ShardManifest;Ldev/glassworks/shard/format/ShardKey;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun extract (Ljava/io/File;Ljava/io/File;)V
+	public final fun getAssets ()Ljava/util/List;
 	public final fun getFiles ()Ljava/util/List;
 	public final fun getLanguages ()Ljava/util/List;
 	public final fun getManifest ()Ldev/glassworks/shard/format/ShardManifest;
@@ -85,6 +90,7 @@ public final class dev/glassworks/shard/format/ShardPackage {
 
 public final class dev/glassworks/shard/format/ShardPackage$Companion {
 	public final fun allowedPath (Ljava/lang/String;)Z
+	public final fun isAssetPath (Ljava/lang/String;)Z
 	public final fun open (Ljava/io/File;Ldev/glassworks/shard/format/ShardKey;)Ldev/glassworks/shard/format/ShardPackage;
 	public static synthetic fun open$default (Ldev/glassworks/shard/format/ShardPackage$Companion;Ljava/io/File;Ldev/glassworks/shard/format/ShardKey;ILjava/lang/Object;)Ldev/glassworks/shard/format/ShardPackage;
 }

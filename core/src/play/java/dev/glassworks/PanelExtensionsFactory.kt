@@ -14,6 +14,7 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.shards.BuiltInShards
 import dev.glassworks.shards.BuiltInShardsPage
 import dev.glassworks.shards.RunningShard
+import dev.glassworks.shards.ShardAssetFiles
 import dev.glassworks.shards.ShardCatalog
 import dev.glassworks.shards.ShardFiles
 import dev.glassworks.shards.ShardPane
@@ -74,7 +75,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
             sentinel.trackPackage(b.packagePrefix, id)
             try {
                 ShardPane(
-                    RunningShard(id, b.make(), BuiltIns::class.java.classLoader!!, null, b.name, b.uses),
+                    RunningShard(id, b.make(), BuiltIns::class.java.classLoader!!, null, b.name, b.uses, ShardAssetFiles.Resources(b.assets)),
                     ShardCatalog.resources(id, b.words),
                     ShardFiles.open(app, ShardFiles.prefsName(id)),
                     dataDir(app, id),

@@ -15,6 +15,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Install the official Photos and Intercom shards from the Shards page, on the panel or in Manage.** Under Add a shard, Glassworks downloads each one from GitHub, checks it's exactly the copy this version expects, and installs it turned off. A shard your panel can't run says why.
 - **Shard SDK (developer preview): developers can build and sign shards.** See [Writing a shard](docs/shards-authoring.md).
 - **Shards can follow the panel's screen, presence, voice, keys, dashboard view and player, and wake the screen, show a dashboard view or start a voice turn.** Only the panel's own screen moves, never Home Assistant's state: a shard can't wake a screen Home Assistant turned off, or act while setup, the settings menu or a card is in front.
+- **Shards can ship their own images, sounds and data, up to 16 MB (developer preview).** Put them in `src/main/shard/assets` and read them with `ShardContext.assets`; the panel checks every path before it installs one (#2490).
 - **The panel, Kiln and the setup page now have draft translations in French, Spanish, Italian and Brazilian Portuguese.**
 - **Camera, Zigbee and Thread, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**
 - **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**

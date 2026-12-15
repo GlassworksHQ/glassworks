@@ -197,13 +197,50 @@ class ShardPackageTest {
     }
 
     @Test fun `a file outside the layout is refused`() {
-        for (odd in listOf("assets/x.png", "res/layout.xml", "lib/mips/libx.so", "lib/arm64-v8a/x.so", "lib/arm64-v8a/sub/libx.so", "words/English.json", "classes1.dex", "AndroidManifest.xml")) {
+        for (odd in listOf("assets/.hidden", "assets/-x", "res/layout.xml", "lib/mips/libx.so", "lib/arm64-v8a/x.so", "lib/arm64-v8a/sub/libx.so", "words/English.json", "classes1.dex", "AndroidManifest.xml")) {
             val zip = Packages.zip(File(dir, "odd.gwp"), Packages.read(valid) + (odd to byteArrayOf(1)))
             refused(Kind.LAYOUT, "$odd isn't part of a shard's layout") { ShardPackage.open(zip) }
         }
         refused(Kind.LAYOUT, "isn't part of a shard's layout") {
-            ShardPackageWriter.write(File(dir, "w.gwp"), Packages.manifest(), Packages.files(dir, mapOf("assets/x.png" to byteArrayOf(1))), key)
+            ShardPackageWriter.write(File(dir, "w.gwp"), Packages.manifest(), Packages.files(dir, mapOf("res/x.png" to byteArrayOf(1))), key)
         }
+    }
+
+    // Assets.
+
+    @Test fun `assets are packed, signed and extracted like every other file`() {
+        val wave = ByteArray(300) { it.toByte() }
+        val zip = Packages.write(File(dir, "assets").apply { mkdirs() }, extra = mapOf("assets/wave.png" to wave, "assets/sounds/chime-1.ogg" to byteArrayOf(1, 2)))
+        val p = ShardPackage.open(zip)
+        assertEquals(listOf("assets/sounds/chime-1.ogg", "assets/wave.png"), p.assets.map { it.path })
+        val into = File(dir, "assets-out/hello")
+        p.extract(zip, into)
+        assertArrayEquals(wave, File(into, "assets/wave.png").readBytes())
+    }
+
+    @Test fun `an asset path follows the rules`() {
+        for (good in listOf("wave.png", "_x", "a/b/c/d/e/f/g/h.txt", "Images/Wave-2.PNG", "x".repeat(ShardPackage.MAX_ASSET_PATH))) {
+            assertTrue(good, ShardPackage.isAssetPath(good))
+        }
+        for (bad in listOf("", "/wave.png", "a//b", "a/", "../x", "./x", ".x", "a/..", "-x", "a b", "a\\b", "é.png", "a/b/c/d/e/f/g/h/i.txt", "x".repeat(ShardPackage.MAX_ASSET_PATH + 1))) {
+            assertTrue(bad, !ShardPackage.isAssetPath(bad))
+        }
+    }
+
+    @Test fun `assets that differ only in case, or a file where a folder is, are refused`() {
+        val case = Packages.zip(File(dir, "case.gwp"), Packages.read(valid) + ("assets/Wave.png" to byteArrayOf(1)) + ("assets/wave.png" to byteArrayOf(2)))
+        refused(Kind.LAYOUT, "assets/Wave.png and assets/wave.png differ only in case") { ShardPackage.open(case) }
+        val folder = Packages.zip(File(dir, "folder.gwp"), Packages.read(valid) + ("assets/a" to byteArrayOf(1)) + ("assets/A/b.png" to byteArrayOf(2)))
+        refused(Kind.LAYOUT, "assets/a is a file, but assets/A/b.png puts a folder there") { ShardPackage.open(folder) }
+    }
+
+    @Test fun `assets over the cap are refused`() {
+        refused(Kind.TOO_LARGE, "the assets add up to more than 16 MB") {
+            ShardPackage.checkAssets(mapOf("assets/a.bin" to ShardPackage.MAX_ASSETS, "assets/b.bin" to 1L))
+        }
+        ShardPackage.checkAssets(mapOf("assets/a.bin" to ShardPackage.MAX_ASSETS - 1, "assets/b.bin" to 1L))
+        val big = Packages.zip(File(dir, "big.gwp"), Packages.read(valid) + ("assets/a.bin" to ByteArray(ShardPackage.MAX_ASSETS.toInt() + 1)))
+        refused(Kind.TOO_LARGE, "the assets add up to more than 16 MB") { ShardPackage.open(big) }
     }
 
     @Test fun `a required file missing is refused`() {

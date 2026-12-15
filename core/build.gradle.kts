@@ -65,16 +65,20 @@ val shardCatalogResource = tasks.register<ShardCatalogResource>("shardCatalogRes
 }
 
 // The official shards compiled into the Google Play build (#2483): Photos and Intercom from their own folders, built as
-// the app's own code (src/play/.../BuiltInShards.kt names them). Their words go in as resources, with an index of the
-// languages each has; Intercom's native libraries (shards/intercom/native/build.sh's output, 16 KB-aligned) go in as
-// the app's. The GitHub builds install the same shards as signed packages instead.
+// the app's own code (src/play/.../BuiltInShards.kt names them). Their words and assets go in as resources, with an
+// index of the languages and asset paths each has; Intercom's native libraries (shards/intercom/native/build.sh's
+// output, 16 KB-aligned) go in as the app's. The GitHub builds install the same shards as signed packages instead.
 val builtInShards = listOf("photos", "intercom")
 coreSources.getByName("play").kotlin.srcDirs(builtInShards.map { rootProject.file("shards/$it/src/main/kotlin") })
 
-abstract class BuiltInShardWords : DefaultTask() {
+abstract class BuiltInShardFiles : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val words: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val assets: ConfigurableFileCollection
 
     @get:Input
     abstract val ids: ListProperty<String>
@@ -96,14 +100,29 @@ abstract class BuiltInShardWords : DefaultTask() {
             val to = File(root, "$id/words").apply { mkdirs() }
             files.forEach { it.copyTo(File(to, it.name)) }
             File(to, "index.txt").writeText(files.joinToString("") { it.name.removeSuffix(".json") + "\n" })
+
+            // Its assets, as the package would carry them (the plugin's rules, shard-format's ShardPackage.isAssetPath),
+            // with an index of their paths beside the folder (assets.txt), never in it: the app can't list its own resources,
+            // and a shard may have an asset of any allowed name, index.txt too.
+            val assetsDir = shardsDir.get().dir("$id/src/main/shard/assets").asFile
+            val assetFiles = assetsDir.walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList()
+            val paths = assetFiles.map { it.relativeTo(assetsDir).invariantSeparatorsPath }
+            val name = Regex("^[A-Za-z0-9_][A-Za-z0-9._-]*$")
+            paths.firstOrNull { p -> p.length > 200 || p.split('/').let { it.size > 8 || !it.all(name::matches) } }
+                ?.let { throw GradleException("shards/$id: assets/$it isn't a path an asset can have") }
+            if (assetFiles.sumOf { it.length() } > 16L * 1024 * 1024) throw GradleException("shards/$id: the assets add up to more than 16 MB")
+            val assetsTo = File(root, "$id/assets").apply { mkdirs() }
+            assetFiles.zip(paths).forEach { (f, p) -> f.copyTo(File(assetsTo, p)) }
+            File(root, "$id/assets.txt").writeText(paths.joinToString("") { it + "\n" })
         }
     }
 }
 
-val builtInShardWords = tasks.register<BuiltInShardWords>("builtInShardWords") {
+val builtInShardFiles = tasks.register<BuiltInShardFiles>("builtInShardFiles") {
     ids.set(builtInShards)
     shardsDir.set(rootProject.layout.projectDirectory.dir("shards"))
     words.from(builtInShards.map { rootProject.file("shards/$it/src/main/shard/words") })
+    assets.from(builtInShards.map { rootProject.file("shards/$it/src/main/shard/assets") })
 }
 
 // Intercom's three libraries per ABI, and only those (not the test CLI). Run shards/intercom/native/build.sh first, or
@@ -144,7 +163,7 @@ val builtInShardJni = tasks.register<BuiltInShardJni>("builtInShardJni") {
 
 androidComponents {
     onVariants(selector().withBuildType("play")) {
-        it.sources.resources?.addGeneratedSourceDirectory(builtInShardWords, BuiltInShardWords::output)
+        it.sources.resources?.addGeneratedSourceDirectory(builtInShardFiles, BuiltInShardFiles::output)
         it.sources.jniLibs?.addGeneratedSourceDirectory(builtInShardJni, BuiltInShardJni::output)
     }
     onVariants(selector().withBuildType("debug")) { it.sources.resources?.addGeneratedSourceDirectory(shardCatalogResource, ShardCatalogResource::output) }

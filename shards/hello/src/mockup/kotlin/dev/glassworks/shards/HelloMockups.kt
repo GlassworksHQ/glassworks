@@ -63,7 +63,7 @@ class HelloMockups {
                 val greeting = words("hello.greeting.default")
                 host.showText(words("hello.greeting.title"), greeting, OverlayOptions(5_000))
                 save("before")
-                showGreetingCard(app, theme, words, host, greeting)
+                showGreetingCard(app, theme, words, host, greeting, android.graphics.BitmapFactory.decodeFile(File(root, "shards/hello/src/main/shard/assets/wave.png").path))
                 save("after")
                 host.show(buttons(lang), OverlayOptions(5_000))
                 save("buttons")

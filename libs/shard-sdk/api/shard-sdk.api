@@ -223,10 +223,16 @@ public abstract interface class dev/glassworks/shard/Shard {
 	public abstract fun stop ()V
 }
 
+public abstract interface class dev/glassworks/shard/ShardAssets {
+	public abstract fun list (Ljava/lang/String;)Ljava/util/List;
+	public abstract fun open (Ljava/lang/String;)Ljava/io/InputStream;
+}
+
 public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun entitiesChanged ()V
 	public abstract fun getApiVersion ()I
 	public abstract fun getAppContext ()Landroid/content/Context;
+	public abstract fun getAssets ()Ldev/glassworks/shard/ShardAssets;
 	public abstract fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
 	public abstract fun getFiles ()Ljava/io/File;
 	public abstract fun getId ()Ljava/lang/String;

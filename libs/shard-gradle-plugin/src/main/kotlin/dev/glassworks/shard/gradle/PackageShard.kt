@@ -11,6 +11,7 @@ import dev.glassworks.shard.format.ShardWords
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
@@ -31,7 +32,8 @@ import java.util.zip.ZipFile
 import javax.inject.Inject
 
 /**
- * Builds a shard package from an Android library's release AAR: D8, native libraries, icon, words, manifest, signature.
+ * Builds a shard package from an Android library's release AAR: D8, native libraries, icon, words, assets, manifest,
+ * signature.
  * [ShardPlugin] sets it up as `packageShard`; its inputs mirror the `shard { }` block.
  */
 @DisableCachingByDefault(because = "The package is signed with a private key that stays on this machine")
@@ -99,6 +101,14 @@ public abstract class PackageShard : DefaultTask() {
     @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)
     public abstract val words: ConfigurableFileCollection
 
+    /** The assets folder, `src/main/shard/assets` by default: its files go in the package's `assets/`. */
+    @get:Internal
+    public abstract val assetsDir: DirectoryProperty
+
+    /** The files in [assetsDir], so a change to one builds again. */
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE)
+    public abstract val assets: ConfigurableFileCollection
+
     /** The signing key file. Not an input (its contents are a secret); [signingKeyPath] is. */
     @get:Internal
     public abstract val signingKey: RegularFileProperty
@@ -154,7 +164,7 @@ public abstract class PackageShard : DefaultTask() {
             throw GradleException("shard { apiVersion }: this plugin knows SDK apiVersion ${ShardManifest.API_VERSION} at most; update the plugin")
         }
         if (aarDir.resolve("assets").walkTopDown().any { it.isFile }) {
-            throw GradleException("a shard has no Android assets (a panel can't load them). Ship data in words/, or fetch it at run time.")
+            throw GradleException("a shard has no Android assets (a panel can't load them): put files it reads in src/main/shard/assets instead.")
         }
 
         val program = listOf(aarDir.resolve("classes.jar")) +
@@ -174,6 +184,7 @@ public abstract class PackageShard : DefaultTask() {
         for (d in dexes) files[d.name] = d
         val natives = nativeLibraries(aarDir.resolve("jni"), runtimeJni.files)
         files.putAll(natives)
+        files.putAll(AssetFolder.collect(assetsDir.get().asFile))
         val iconFile = icon.files.singleOrNull()?.takeIf { it.isFile }
             ?: throw GradleException("no shard icon: put an SVG at src/main/shard/icon.svg, or set shard { icon }")
         files[ShardPackage.ICON] = iconFile

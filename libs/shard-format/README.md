@@ -23,6 +23,7 @@ classes.dex            the shard's code (d8 output); classes2.dex... when it nee
 lib/<abi>/lib*.so      native libraries, one folder per ABI in abis (optional)
 words/<lang>.json      its words, words/en.json required, in Glassworks' catalog format
 icon.svg               its icon on the Shards list
+assets/<path>          files the shard reads at run time (optional), 16 MB in all
 SIGNATURE              the publisher's key, every other file's SHA-256, Ed25519 + SLH-DSA signatures
 ```
 
@@ -51,6 +52,8 @@ slh-dsa-sha2-128s <signature hex>
 - **The words:** each catalog parses, every message is in the catalog subset, and other languages use only English's
   keys, with its arguments.
 - **The icon:** an SVG, with nothing in it that runs.
+- **The assets:** each path's folders and name are letters, digits, `.`, `_` and `-`, none starting with `.` or `-`; at
+  most 8 deep and 200 characters; no two that differ only in case; 16 MB in all.
 
 ## Use
 

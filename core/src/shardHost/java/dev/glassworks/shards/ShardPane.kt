@@ -324,6 +324,7 @@ class ShardPane(
         override val prefs: SharedPreferences get() = this@ShardPane.prefs
         override val files: File get() = this@ShardPane.files.also { it.mkdirs() }
         override val secrets: dev.glassworks.shard.SecretStore get() = this@ShardPane.secrets
+        override val assets: dev.glassworks.shard.ShardAssets get() = loaded.assets
         override val words: Words get() = this@ShardPane.words
         override val device: DeviceIdentity get() = services.device()
         override val speaker: Claim get() = this@ShardPane.speaker

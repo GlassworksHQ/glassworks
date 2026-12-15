@@ -46,6 +46,9 @@ class HelloShardTest {
             shadowOf(Looper.getMainLooper()).idle()
             val card = checkNotNull(context.overlays.current?.view)
             assertTrue(texts(card).toString(), "Hi from the hallway" in texts(card))
+            // Its picture, from the module's own src/main/shard/assets.
+            assertEquals(listOf("wave.png"), context.assets.opened)
+            assertEquals(listOf("wave.png"), context.assets.list(""))
             assertEquals("hello.waves(count=1)", (context.settings.current.last() as Setting.Note).text)
         }
         // runShard checked that stop took the greeting down.

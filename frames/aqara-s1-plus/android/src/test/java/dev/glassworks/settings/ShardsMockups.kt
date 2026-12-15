@@ -95,10 +95,12 @@ class ShardsMockups {
         return CatalogPage(OfficialCatalog.parse(text, official = { true }), host.store, installer, ShardPanel(1, "1.2.0", 34, "armeabi-v7a")) { true }
     }
 
-    /** Status lines (#2492): the doorbell's fine, the photo frame can't reach its server. Illustrative words. */
+    /**
+     * Status lines (#2492), as the panel gives them: only a running shard has one, so the doorbell's says it's fine and
+     * the photo frame, which the sentinel turned off, has none. Illustrative words.
+     */
     private val statuses = mapOf(
         "doorbell" to dev.glassworks.shards.ShardStatusLine.Line("Connected to 2 panels", dev.glassworks.shard.ShardStatus.State.OK),
-        "frame" to dev.glassworks.shards.ShardStatusLine.Line("Couldn't reach Immich", dev.glassworks.shard.ShardStatus.State.PROBLEM),
     )
 
     /** The doorbell's own settings, as step 5 adds a running shard's (ShardPane.section): under Shards, after All shards. */

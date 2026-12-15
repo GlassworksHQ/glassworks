@@ -114,12 +114,24 @@ public final class dev/glassworks/shard/testing/FakeSettingsHost : dev/glasswork
 	public fun show (Ljava/util/List;)V
 }
 
+public final class dev/glassworks/shard/testing/FakeShardAssets : dev/glassworks/shard/ShardAssets {
+	public fun <init> ()V
+	public fun <init> (Ljava/io/File;)V
+	public synthetic fun <init> (Ljava/io/File;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getOpened ()Ljava/util/List;
+	public final fun getRoot ()Ljava/io/File;
+	public fun list (Ljava/lang/String;)Ljava/util/List;
+	public fun open (Ljava/lang/String;)Ljava/io/InputStream;
+}
+
 public final class dev/glassworks/shard/testing/FakeShardContext : dev/glassworks/shard/ShardContext {
-	public fun <init> (Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)V
-	public synthetic fun <init> (Landroid/content/Context;Ljava/lang/String;Ljava/io/File;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/content/Context;Ljava/lang/String;Ljava/io/File;Ldev/glassworks/shard/testing/FakeShardAssets;)V
+	public synthetic fun <init> (Landroid/content/Context;Ljava/lang/String;Ljava/io/File;Ldev/glassworks/shard/testing/FakeShardAssets;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun entitiesChanged ()V
 	public fun getApiVersion ()I
 	public fun getAppContext ()Landroid/content/Context;
+	public synthetic fun getAssets ()Ldev/glassworks/shard/ShardAssets;
+	public fun getAssets ()Ldev/glassworks/shard/testing/FakeShardAssets;
 	public fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
 	public final fun getEntitiesChangedCount ()I
 	public fun getFiles ()Ljava/io/File;

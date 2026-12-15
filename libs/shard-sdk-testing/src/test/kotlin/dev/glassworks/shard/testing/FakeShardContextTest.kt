@@ -278,4 +278,51 @@ class FakeShardContextTest {
         assertEquals("remove, then put", "3", prefs.getString("a", null))
         assertEquals(listOf<String?>("a", "a"), heard)
     }
+
+    @Test fun `assets read a folder with the panel's path rules`() {
+        val root = java.nio.file.Files.createTempDirectory("assets").toFile()
+        java.io.File(root, "images").mkdirs()
+        java.io.File(root, "images/wave.png").writeBytes(byteArrayOf(1, 2, 3))
+        java.io.File(root, "notes.txt").writeText("hi")
+        java.io.File(root, ".hidden").writeText("no")
+        val assets = FakeShardContext(app, assets = FakeShardAssets(root)).assets
+        assertEquals(listOf("images", "notes.txt"), assets.list(""))
+        assertEquals(listOf("wave.png"), assets.list("images"))
+        assertEquals(emptyList<String>(), assets.list("nothing"))
+        assertEquals(emptyList<String>(), assets.list("../"))
+        assertEquals(listOf<Byte>(1, 2, 3), assets.open("images/wave.png").use { it.readBytes() }.toList())
+        for (refused in listOf("missing.png", "../notes.txt", "/notes.txt", ".hidden", "images", "images\\wave.png")) {
+            try {
+                assets.open(refused).close()
+                fail("$refused opened")
+            } catch (expected: java.io.FileNotFoundException) {
+            }
+        }
+        assertEquals("images/wave.png", assets.opened.first())
+    }
+
+    @Test fun `assets never follow a link, at any depth`() {
+        val outside = java.nio.file.Files.createTempDirectory("outside").toFile()
+        java.io.File(outside, "deep").mkdirs()
+        java.io.File(outside, "deep/secret.txt").writeText("not yours")
+        val root = java.nio.file.Files.createTempDirectory("assets").toFile()
+        java.io.File(root, "a").mkdirs()
+        val made = runCatching { java.nio.file.Files.createSymbolicLink(java.io.File(root, "a/up").toPath(), outside.toPath()) }.isSuccess
+        org.junit.Assume.assumeTrue("this file system has no links", made)
+        val assets = FakeShardAssets(root)
+        assertEquals(emptyList<String>(), assets.list("a"))
+        assertEquals(emptyList<String>(), assets.list("a/up"))
+        assertEquals(emptyList<String>(), assets.list("a/up/deep"))
+        for (path in listOf("a/up/deep/secret.txt", "a/up/deep")) {
+            try {
+                assets.open(path).close()
+                fail("$path opened")
+            } catch (expected: java.io.FileNotFoundException) {
+            }
+        }
+    }
+
+    @Test fun `assets default to the module's own folder`() {
+        assertEquals(java.io.File("src/main/shard/assets"), FakeShardContext(app).assets.root)
+    }
 }

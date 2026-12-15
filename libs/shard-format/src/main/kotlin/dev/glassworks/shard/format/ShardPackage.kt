@@ -55,6 +55,8 @@ public class ShardPanel(
  * lib/<abi>/lib*.so      native libraries, one folder per ABI in manifest.json's abis (optional)
  * words/<lang>.json      its words, words/en.json required (ShardWords)
  * icon.svg               its icon on the Shards list
+ * assets/<path>          files the shard reads at run time (optional): images, sounds, data; [isAssetPath] rules,
+ *                        [MAX_ASSETS] in all
  * SIGNATURE              the publisher's key, every other file's SHA-256, Ed25519 + SLH-DSA signatures
  * ```
  *
@@ -96,6 +98,9 @@ public class ShardPackage private constructor(
             throw if (e is IOException) e else ShardRefusal(Kind.ZIP, "the zip can't be read (${e.javaClass.simpleName})")
         }
     }
+
+    /** Its assets, the files under `assets/`, or none. */
+    public val assets: List<ShardFile> get() = files.filter { it.path.startsWith(ASSETS) }
 
     /** The files under `lib/` for [abi], or none. */
     public fun nativeLibraries(abi: String): List<ShardFile> = files.filter { it.path.startsWith("lib/$abi/") }
@@ -151,11 +156,36 @@ public class ShardPackage private constructor(
         /** The path of the signature file in a package. */
         public const val SIGNATURE: String = SignatureFile.NAME
 
+        /** The most a package's assets may add up to, uncompressed. */
+        public const val MAX_ASSETS: Long = 16L * 1024 * 1024
+
+        /** The most folders deep an asset may be, its own name included: `a/b/c.png` is 3. */
+        public const val MAX_ASSET_DEPTH: Int = 8
+
+        /** The longest an asset's path may be, under `assets/`. */
+        public const val MAX_ASSET_PATH: Int = 200
+
+        /** The folder of a package's assets. */
+        public const val ASSETS: String = "assets/"
+
         /** The path of the icon in a package. */
         public const val ICON: String = "icon.svg"
 
         private val DEX = Regex("^classes([2-9]|[1-9][0-9])?\\.dex$")
         private val SO = Regex("^lib[A-Za-z0-9._+-]{1,100}\\.so$")
+        private val ASSET_NAME = Regex("^[A-Za-z0-9_][A-Za-z0-9._-]*$")
+
+        /**
+         * Whether [path], a path under `assets/` (`images/wave.png`, no `assets/` in front), is one an asset may have:
+         * folders and a name of letters, digits, `.`, `_` and `-`, none starting with `.` or `-` (so no `..`), joined by
+         * `/` with no leading one; at most [MAX_ASSET_DEPTH] deep and [MAX_ASSET_PATH] characters. A package also may
+         * not hold two that differ only in case, or a file where another's folder is ([open] checks those).
+         */
+        public fun isAssetPath(path: String): Boolean {
+            if (path.isEmpty() || path.length > MAX_ASSET_PATH) return false
+            val parts = path.split('/')
+            return parts.size <= MAX_ASSET_DEPTH && parts.all { ASSET_NAME.matches(it) }
+        }
 
         /** Whether [path] is a path the layout allows (SIGNATURE included). */
         public fun allowedPath(path: String): Boolean {
@@ -164,6 +194,7 @@ public class ShardPackage private constructor(
             return when (parts[0]) {
                 "words" -> parts.size == 2 && parts[1].endsWith(".json") && ShardWords.isLanguage(parts[1].removeSuffix(".json"))
                 "lib" -> parts.size == 3 && parts[1] in ShardManifest.ABIS && SO.matches(parts[2])
+                "assets" -> isAssetPath(path.removePrefix(ASSETS))
                 else -> false
             }
         }
@@ -205,6 +236,7 @@ public class ShardPackage private constructor(
                 total += e.size
             }
             if (total > MAX_TOTAL) refuse(Kind.TOO_LARGE, "the files add up to more than ${MAX_TOTAL / (1024 * 1024)} MB")
+            checkAssets(names.filterKeys { it.startsWith(ASSETS) }.mapValues { it.value.size })
             for (required in listOf(SIGNATURE, MANIFEST, "classes.dex", ICON, "words/${ShardWords.SOURCE}.json")) {
                 if (required !in names) refuse(Kind.LAYOUT, "no $required")
             }
@@ -266,6 +298,27 @@ public class ShardPackage private constructor(
             } catch (e: Exception) {
                 // ZipFile's own errors (a bad local header, a corrupt stream) arrive as other exceptions.
                 refuse(Kind.ZIP, "the zip can't be read (${e.javaClass.simpleName})")
+            }
+        }
+
+        /**
+         * The assets, by path with their sizes, as a whole: no more than [MAX_ASSETS], no two paths that differ only in
+         * case (a panel's storage may not tell them apart), and no file where another one's folder is.
+         */
+        internal fun checkAssets(assets: Map<String, Long>) {
+            if (assets.values.sum() > MAX_ASSETS) {
+                refuse(Kind.TOO_LARGE, "the assets add up to more than ${MAX_ASSETS / (1024 * 1024)} MB")
+            }
+            val seen = HashMap<String, String>()
+            for (path in assets.keys) {
+                seen.put(path.lowercase(), path)?.let { refuse(Kind.LAYOUT, "$it and $path differ only in case") }
+            }
+            for (path in assets.keys) {
+                var folder = path.substringBeforeLast('/', "")
+                while (folder.length > ASSETS.length - 1) {
+                    seen[folder.lowercase()]?.let { refuse(Kind.LAYOUT, "$it is a file, but $path puts a folder there") }
+                    folder = folder.substringBeforeLast('/', "")
+                }
             }
         }
 

@@ -34,6 +34,9 @@ object BuiltInShards {
     ) {
         /** Where its words are among the app's resources ([ShardCatalog.resources]). */
         val words: String get() = "dev/glassworks/shards/builtin/" + id + "/words"
+
+        /** Where its assets are among the app's resources ([ShardAssetFiles.Resources]). */
+        val assets: String get() = "dev/glassworks/shards/builtin/" + id + "/assets"
     }
 
     val ALL: List<BuiltIn> = listOf(

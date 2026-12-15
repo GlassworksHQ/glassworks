@@ -7,6 +7,9 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **Assets in a package.** `assets/<path>` holds files a shard reads at run time, up to 16 MB in all: `isAssetPath` says which paths are allowed, and `ShardPackage.assets` lists them (#2490).
+
 ### Changed
 - **The shared ZIP reader moved to `dev.glassworks:zip-listing`.** Frame updates can now check archives without including the shard package format (#2286).
 

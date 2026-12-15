@@ -53,7 +53,9 @@ dependencies {
 2. **Native libraries** from the module (`src/main/jniLibs`, or an NDK build) and its dependencies go in
    `lib/<abi>/`, and the manifest's `abis` lists the ABIs they cover.
 3. **The icon** comes from `src/main/shard/icon.svg`, and **the words** from `src/main/shard/words/<lang>.json`,
-   `en.json` required.
+   `en.json` required. **Assets**, the files a shard reads at run time with `ShardContext.assets`, come from
+   `src/main/shard/assets` (optional, 16 MB in all): each path's folders and name are letters, digits, `.`, `_` and
+   `-`, none starting with `.` or `-`, at most 8 deep and 200 characters.
 4. **The manifest** comes from `shard { }`. `apiVersion` defaults to the newest the plugin knows, and `minApp` to
    1.2.0.
 5. **The signature:** your key signs every file. On first use the plugin makes one at
@@ -63,7 +65,7 @@ dependencies {
 
 Before it writes the file, the plugin opens the package as a panel will ([shard-format](../shard-format/README.md)), so
 a package it builds is one a panel reads. A module with Android resources or assets is refused: a panel can't load
-them, so build views in code and put text in your words.
+them, so build views in code, put text in your words, and put files in `src/main/shard/assets`.
 
 D8 is `com.android.tools:r8` 9.3.28 from Google's Maven repository, the version AGP 9.3 carries; it runs in a JVM of
 its own. To run another, declare it in the `shardD8` configuration.
