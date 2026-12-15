@@ -2,7 +2,8 @@
  "case": "t-media-control-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3a6cd70a952d2e25a38f23f56459350ca2a2e0048d0eea46bf024d73c3c65175",
+ "pngSha256": "1971939973809cecca25c25c3ffd2fbe1b536de825f7b7a865d900371f9693b5",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Den Speaker",
    "x": 49,
    "y": 20.95,
-   "w": 78.09,
+   "w": 77,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -166,7 +167,8 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
@@ -195,5 +197,24 @@
  "controls": {
   "total": 2,
   "enabled": 2
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

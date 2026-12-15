@@ -2,7 +2,8 @@
  "case": "s-todo-list-hide_completed-true",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4654382d4f79418d85c980f48e255540f4fd3fd7c49b6221c06fc4d6742fe85c",
+ "pngSha256": "4de75a17536efb7e7f14ece792d937aa676d441e657bdeee919ae6b961f91aa6",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Active",
    "x": 17,
    "y": 23.61,
-   "w": 39.23,
+   "w": 40,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Replace the hallway bulb",
    "x": 65,
    "y": 77.61,
-   "w": 153.36,
+   "w": 153,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "In 2 days",
    "x": 83,
    "y": 99,
-   "w": 47.64,
+   "w": 49,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Descale the kettle",
    "x": 65,
    "y": 159.19,
-   "w": 110.55,
+   "w": 108,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "Today",
    "x": 83,
    "y": 180.58,
-   "w": 32.31,
+   "w": 33,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -103,7 +104,7 @@
    "text": "Test the smoke alarms",
    "x": 65,
    "y": 240.77,
-   "w": 141.7,
+   "w": 139,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -116,7 +117,7 @@
    "text": "In 2 weeks",
    "x": 83,
    "y": 262.16,
-   "w": 56.58,
+   "w": 56,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -167,6 +168,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "todo/item/subscribe",
