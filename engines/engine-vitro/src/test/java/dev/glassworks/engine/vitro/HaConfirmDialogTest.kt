@@ -14,6 +14,7 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
 import dev.glassworks.engine.vitro.cards.ConfirmView
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
@@ -102,6 +103,21 @@ class HaConfirmDialogTest {
         activity.window.addFlags(FLAG_FULLSCREEN)
         openAlert()
         assertEquals(FLAG_FULLSCREEN, HaConfirmDialog.lastShown!!.window!!.attributes.flags and FLAG_FULLSCREEN)
+    }
+
+    @Test fun confirmationKeepsThePhoneHostsVisibleBars() = checkHostBars(status = true, navigation = true)
+
+    @Test fun confirmationKeepsThePanelHostsHiddenBars() = checkHostBars(status = false, navigation = false)
+
+    @Test fun confirmationKeepsTheHostsVisibleNavigationBarOnly() = checkHostBars(status = false, navigation = true)
+
+    private fun checkHostBars(status: Boolean, navigation: Boolean) {
+        activity.hostBarVisibility(status, navigation)
+        openAlert()
+        val bars = HaConfirmDialog.lastShown!!.window!!.insetsController!!
+        val requested = bars.javaClass.getMethod("getRequestedVisibleTypes").invoke(bars) as Int
+        assertEquals(status, requested and WindowInsets.Type.statusBars() != 0)
+        assertEquals(navigation, requested and WindowInsets.Type.navigationBars() != 0)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
