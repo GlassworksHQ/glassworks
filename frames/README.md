@@ -290,6 +290,23 @@ it out, and says why:
 4. A frame that lacks something the pane needs can't run it: `no`, "Needs a microphone."
 5. Otherwise it runs at the pane's status (`planned` while the frame doesn't ship): "Has a microphone."
 
+## Done for a full frame
+
+A `kind: "full"` frame (Kiln install, frame agent, signed frame updates) is done when the items below hold. CI
+checks the ones marked with a test. The rest need a person or a real panel.
+
+| Item | Checked by |
+|---|---|
+| Kiln's boot image and the signed bundle carry the same runtime files; a file left out on purpose is in `BUNDLE_ONLY` with its reason | `kiln/apps/kiln/test/frame-updates-contract.test.ts` |
+| Every asset the recipe asks for, optional ones too, is staged in `kiln/scripts/stage-assets.mjs` and pinned | same |
+| `BOOT_FRAME_VERSION` is at least the newest frame release; bump it in the change that cuts the section | same |
+| The boot image ships the verifier and keyring from its first release, so the first boot image already installs frame updates | same |
+| `tools/root/test/run.sh` exists, is a step of `pr.yml`'s `root` job, and runs from Kiln's assembled overlay | `tools/ci/test/test_changes.py` |
+| The frame id and its app line pass every check on the release path | `tools/release/test/test_frame_ids.py` |
+| The first release of its app line and of its frame gets a dry run before the real one ([releasing.md](../docs/releasing.md#dry-run)) | a person |
+| Setup asks the agent for what needs root (time zone), and the Device page has update channel, silent updates, frame version and frame update | a person |
+| Install, first boot, a reboot, a frame update and Undo, on every stock firmware seen, recorded in `research/` ([hard rule 4](../AGENTS.md)) | a real panel |
+
 ## How complete it is
 
 Each frame's page on glassworks.dev shows how complete Glassworks is on it: a checklist of eight
