@@ -51,6 +51,18 @@ internal fun cssLine(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: 
         gravity = Gravity.CENTER
     }
 
+/** Place a whole Android line at a fractional CSS center. Leave shaping and glyph advances to Minikin. */
+internal fun TextView.centerRunAt(center: Float) {
+    val line = layout
+    if (line == null || line.lineCount != 1 || line.getEllipsisCount(0) != 0) {
+        translationX = 0f
+        return
+    }
+    val first = line.getPrimaryHorizontal(0)
+    val last = line.getPrimaryHorizontal(line.getLineEnd(0))
+    translationX = center - left - totalPaddingLeft - (first + last) / 2f
+}
+
 /** [lineHeight] × [sizeCss] in pixels: a CSS line box. */
 internal fun lineBoxPx(ctx: VitroCardContext, sizeCss: Float, lineHeight: Float): Int =
     Math.round(sizeCss * lineHeight * ctx.dp * ctx.theme.fontScale)
@@ -61,7 +73,10 @@ internal fun lineBoxPx(ctx: VitroCardContext, sizeCss: Float, lineHeight: Float)
  * `ha-absolute-time` instead, and back), or `changedTextOverride` in its place, 20 px above what follows, with an
  * optional view at its end (the `after-time` slot, centred on the row).
  */
-internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLayout(ctx.context) {
+internal class MoreInfoStateHeader(
+    private val ctx: VitroCardContext,
+    private val centerRuns: Boolean = false,
+) : LinearLayout(ctx.context) {
     private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor)
     private val timeText = cssLine(ctx, 16f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { setCssLetterSpacing(0.1f / 16f) }
     private val timeRow = FrameLayout(ctx.context)
@@ -94,6 +109,10 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
         else line + GeckoSnap.au(8f * dp, dp)
         val baseline = GeckoSnap.centeredBaseline(start, box, line, timeText.paint, dp)
         timeText.baselineAt(baseline - timeRow.top)
+        if (centerRuns) {
+            stateText.centerRunAt(width / 2f)
+            timeText.centerRunAt(timeRow.width / 2f)
+        }
     }
 
     /** Puts [v] in the `after-time` slot: at the row's end, centred on it. */
@@ -107,7 +126,11 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
      * change. [accent] draws the state in the primary color (`stateAccent`: what a drag will set).
      */
     fun bind(s: EntityState?, state: String, changedOverrideMs: Long? = null, changedText: String? = null, accent: Boolean = false) {
-        if (stateText.text?.toString() != state) stateText.text = state
+        if (stateText.text?.toString() != state) {
+            stateText.text = state
+            // A fixed-size TextView can replace its line without scheduling a new layout.
+            if (centerRuns) requestLayout()
+        }
         stateText.setTextColor(if (accent) ctx.theme.primaryColor else ctx.theme.primaryTextColor)
         changedMs = changedOverrideMs ?: ((s?.lastChanged ?: 0.0) * 1000).toLong()
         // A script supplies an explicit zero until its first run. The time remains tappable.

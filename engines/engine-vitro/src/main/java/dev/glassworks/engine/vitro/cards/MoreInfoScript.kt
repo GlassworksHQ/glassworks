@@ -42,9 +42,16 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val ctx = host.ctx
-        val header = MoreInfoStateHeader(ctx)
+        val header = MoreInfoStateHeader(ctx, centerRuns = true)
         host.body.addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val queue = cssLine(ctx, 14f, ctx.theme.secondaryTextColor)
+        // .queue reserves 21 CSS px, but its normal line starts at the top of that slot.
+        queue.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val fm = queue.paint.fontMetrics
+            val above = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, queue.textSize)[1]
+            queue.baselineAt(queue.top + Math.round(above))
+            queue.centerRunAt(queue.left + queue.width / 2f)
+        }
         host.body.addView(queue, LayoutParams(MATCH_PARENT, Math.round(21f * ctx.dp)).apply { bottomMargin = ctx.px(16f) })
 
         val cancel = ScriptButton(ctx, "mdi:stop")
@@ -100,6 +107,7 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
 
 /** ha-control-button with a visible label. Its ::before fill paints over both the text and the slotted icon. */
 private class ScriptButton(private val ctx: VitroCardContext, name: String) : LinearLayout(ctx.context) {
+    private val stop = name == "mdi:stop"
     private val icon = MdiIconView(ctx.context).apply { setIcon(name, ctx.theme.primaryTextColor); alpha = 0.95f }
     private val label = cssLine(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
     private val fill = GradientDrawable().apply {
@@ -110,6 +118,7 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
     init {
         gravity = Gravity.CENTER
         VitroAccess.role(this, A11yRole.BUTTON)
+        label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         label.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(4f) })
         addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -123,6 +132,25 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
         val color = if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
         label.setTextColor(color)
         icon.tintColor = color
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // ha-control-button centers the icon, gap and unrounded label advance as one flex group.
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val slot = icon.width + (icon.layoutParams as LayoutParams).marginEnd
+        val line = label.layout
+        val advance = if (line != null && line.lineCount == 1 && line.getEllipsisCount(0) == 0) {
+            line.getLineWidth(0)
+        } else label.width.toFloat()
+        val start = (width - slot - advance) / 2f
+        label.centerRunAt((width + if (rtl) -slot else slot) / 2f)
+        val x = if (rtl) width - start - icon.width else start
+        // Gecko snaps the SVG viewport, then the square stop path's edges (6..18 of 24).
+        val inset = if (stop) icon.width / 4f else 0f
+        val edge = Math.round(inset) - inset
+        icon.translationX = Math.round(x) + edge - icon.left
+        icon.translationY = Math.round((height - icon.height) / 2f) + edge - icon.top
     }
 
     override fun dispatchDraw(canvas: Canvas) {
