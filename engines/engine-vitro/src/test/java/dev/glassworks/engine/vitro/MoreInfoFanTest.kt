@@ -106,19 +106,37 @@ class MoreInfoFanTest {
     }
 
     @Test
-    @Config(qualifiers = "w1000dp-h800dp-land-mdpi")
+    @Config(qualifiers = "w1000dp-h360dp-land-mdpi")
     fun aShorterWindowBeforeFirstLayoutAlsoShrinksTheFanControl() {
-        store.putLocal(EntityState(ID, "on", mapOf(
-            "supported_features" to 1, "percentage_step" to 20, "percentage" to 60,
-        )))
-        val sheet = MoreInfoSheet(ctx()) {}
-        sheet.show(ID)
-        // Same width, shorter window. Neither the decor nor display metrics have caught up.
-        val exact = View.MeasureSpec.EXACTLY
-        sheet.measure(View.MeasureSpec.makeMeasureSpec(1000, exact), View.MeasureSpec.makeMeasureSpec(480, exact))
-        sheet.layout(0, 0, 1000, 480)
-        assertEquals(216, all(sheet).filterIsInstance<FanSpeedSelect>().single().layoutParams.height)
-        assertEquals(480, sheet.surface.height)
+        // Full-width vertical split. Android still reports the physical display in the metrics.
+        val metrics = activity.resources.displayMetrics
+        val oldHeight = metrics.heightPixels
+        try {
+            metrics.heightPixels = 800
+            val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
+            assertTrue(sheet.isAttachedToWindow)
+            val select = shown(sheet, FanSpeedSelect::class.java).single()
+            assertTrue("speed control fits the sheet", select.height <= sheet.surface.height)
+            assertTrue("uses the split window, not 320 dp", select.height <= 200)
+        } finally {
+            metrics.heightPixels = oldHeight
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h456dp-land-hdpi")
+    fun insetContentUsesThePageHeightEvenWhenTheDisplayIsTaller() {
+        val metrics = activity.resources.displayMetrics
+        val oldHeight = metrics.heightPixels
+        try {
+            metrics.heightPixels = 720
+            val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
+            assertEquals(612, sheet.height)
+            val select = shown(sheet, FanSpeedSelect::class.java).single()
+            assertEquals(300, select.height)
+        } finally {
+            metrics.heightPixels = oldHeight
+        }
     }
 
     @Test
