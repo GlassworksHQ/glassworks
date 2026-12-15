@@ -8,9 +8,12 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+import dev.glassworks.engine.vitro.cards.ConfirmView
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -82,14 +85,43 @@ class HaConfirmDialogTest {
 
     private fun shown() = HaConfirmDialog.lastView!!
 
-    private fun openAlert() = run {
+    private fun openAlert(): ConfirmView {
         act("""{"action":"toggle","confirmation":{"text":"Turn the hall lamp off?"}}""")
         idle(400)
-        shown().apply {
+        return shown().apply {
             fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
             measure(exact(1440), exact(720))
             layout(0, 0, 1440, 720)
         }
+    }
+
+    @Test @Config(sdk = [29])
+    fun alertKeepsTheFullscreenWindowCenteredWithoutAStatusBar() {
+        activity.window.addFlags(FLAG_FULLSCREEN)
+        openAlert()
+        assertEquals(FLAG_FULLSCREEN, HaConfirmDialog.lastShown!!.window!!.attributes.flags and FLAG_FULLSCREEN)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertBackdropDimsThePageToSixtyEightPercent() {
+        val alert = openAlert()
+        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        alert.draw(Canvas(bitmap))
+        // brightness(68%) over white, rounded to the nearest channel value.
+        assertEquals(0xffadadad.toInt(), bitmap.getPixel(0, 0))
+        bitmap.recycle()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertShadowDarkensTheBackdropUnderTheDialog() {
+        val alert = openAlert()
+        val bitmap = Bitmap.createBitmap(alert.width, alert.height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        alert.draw(Canvas(bitmap))
+        val y = alert.panel.bottom + 8
+        assertTrue(Color.red(bitmap.getPixel(alert.width / 2, y)) < Color.red(bitmap.getPixel(0, y)))
+        bitmap.recycle()
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
