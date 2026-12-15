@@ -117,6 +117,9 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         // `.controls` (flex: 1): centred between the header and the div under it ([MoreInfoFlex]).
         MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        host.onResize {
+            controls.getChildAt(0)?.let { it.layoutParams = it.layoutParams.apply { height = host.controlHeightPx } }
+        }
         MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: the div after it is always there, so 24 px under the controls.
         addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
@@ -235,9 +238,6 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         removeCallbacks(buttonReset)
     }
 
-    /** `45vh` uses the fullscreen viewport. Android can exclude the status bar from screenHeightDp. */
-    private fun controlHeightDp(): Float = (resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f)
-
     private fun build(s: EntityState) {
         val jammed = s.state == "jammed"
         val unknown = s.state == "unknown"
@@ -246,7 +246,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         if (key == built) return
         built = key
         controls.removeAllViews()
-        val h = ctx.px(controlHeightDp())
+        val h = host.controlHeightPx
         // `.controls > *:not(:last-child)`: 24 px between its children.
         fun add(v: View, lp: LayoutParams) {
             if (controls.childCount > 0) lp.topMargin = ctx.px(24f)

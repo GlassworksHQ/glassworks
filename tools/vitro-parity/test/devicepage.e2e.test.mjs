@@ -723,6 +723,58 @@ test("calendars: a month grid's weeks, its \"+N\" links and its scroll, by HA's 
   }
 });
 
+test('moreInfo: compact sheet clips group members across a nested ha-card as it scrolls (#2231)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 960, height: 480 }, deviceScaleFactor: 1.5 });
+    await page.setContent('<home-assistant></home-assistant><ha-more-info-dialog></ha-more-info-dialog>');
+    await page.evaluate(() => {
+      const host = document.querySelector('ha-more-info-dialog');
+      const drawer = document.createElement('wa-drawer');
+      host.attachShadow({ mode: 'open' }).append(drawer);
+      const sheet = document.createElement('dialog');
+      sheet.open = true;
+      sheet.style.cssText = 'position:fixed;left:0;top:48px;width:960px;height:432px;margin:0;padding:0;border:0;overflow:hidden;font:16px/20px sans-serif';
+      drawer.attachShadow({ mode: 'open' }).append(sheet);
+      const scroller = document.createElement('div');
+      scroller.style.cssText = 'height:400px;overflow:auto';
+      sheet.append(scroller);
+      scroller.append(document.createElement('slot'));
+      const info = document.createElement('ha-more-info-info');
+      drawer.append(info);
+      const card = document.createElement('ha-card');
+      card.style.display = 'block';
+      info.attachShadow({ mode: 'open' }).append(card);
+      for (const [name, height] of [['Study', 432.8], ['Desk', 64], ['Shelf', 64]]) {
+        const row = document.createElement('div');
+        row.style.height = height + 'px';
+        row.textContent = name;
+        card.append(row);
+      }
+      window.scrollMembers = (offset) => { scroller.scrollTop = offset; };
+    });
+    const labels = async (offset) => {
+      await page.evaluate((y) => window.scrollMembers(y), offset);
+      const result = await page.evaluate(`(${probeSource(topLevelViewCards)})({moreInfo:'switch.study'})`);
+      assert.equal(result.slots[0].mode, 'bottom-sheet');
+      return result.texts.map((t) => t.visible);
+    };
+    assert.deepEqual(await labels(0), ['Study'], 'Desk starts below the viewport at 480.8');
+    assert.deepEqual(await labels(36), [], 'inside viewport but below the scroll clip except for a sliver');
+    assert.deepEqual(await labels(48), ['Desk'], 'partly visible label with its middle inside');
+    assert.deepEqual(await labels(150), ['Desk', 'Shelf'], 'same members scrolled into view');
+    await page.evaluate(() => {
+      const drawer = document.querySelector('ha-more-info-dialog').shadowRoot.querySelector('wa-drawer');
+      const sheet = drawer.shadowRoot.querySelector('dialog');
+      sheet.style.height = sheet.firstElementChild.style.height = '600px';
+    });
+    assert.deepEqual(await labels(0), ['Study'], 'even a scroll container past the viewport cannot expose these labels');
+  } finally {
+    await browser.close();
+  }
+});
+
 test("moreInfo: the probe opens HA's More Info as a card's tap does and reads its dialog as the one slot", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
