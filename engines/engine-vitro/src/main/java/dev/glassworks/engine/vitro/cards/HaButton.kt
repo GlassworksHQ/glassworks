@@ -105,6 +105,13 @@ internal class HaButton(
         return endRemainder + spare
     }
 
+    // A centered run can start a pixel inside its wrap-content TextView, clipping the last
+    // column of "OK". Align the whole TextView in the footer instead.
+    fun setFooterLabel(text: String) {
+        label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        setLabel(text)
+    }
+
     fun setLabel(text: String) {
         label.text = text
         // Wrapped lines on `line-height: 1`, 14 px each.

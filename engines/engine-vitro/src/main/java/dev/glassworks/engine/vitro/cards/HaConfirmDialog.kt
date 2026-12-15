@@ -392,8 +392,8 @@ internal class ConfirmView(
         text = words.text
         cssWrap()
     }
-    val dismissButton = HaButton(ctx, accent = false).apply { setLabel(words.dismiss) }
-    val confirmButton = HaButton(ctx, accent = true).apply { setLabel(words.confirm) }
+    val dismissButton = HaButton(ctx, accent = false).apply { setFooterLabel(words.dismiss) }
+    val confirmButton = HaButton(ctx, accent = true).apply { setFooterLabel(words.confirm) }
 
     /** The dialog's header bar (`ha-dialog-header`), for device-parity chrome checks (#2212). */
     internal val headerChromeView: android.view.View
