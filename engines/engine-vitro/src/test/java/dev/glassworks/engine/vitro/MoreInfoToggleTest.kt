@@ -99,6 +99,23 @@ class MoreInfoToggleTest {
         (sheet.surface as ViewGroup).offsetDescendantRectToMyCoords(view, it)
     }
 
+    @Test @Config(qualifiers = "w1080dp-h900dp-land-hdpi")
+    fun fanAndOnOffLightLetTheToggleCenterItsTrackAcrossTheFullRow() {
+        fun checkRow(domain: String) {
+            layoutDialog()
+            val control = visible<HaStateControlToggle>().single()
+            val row = control.parent as View
+            assertTrue(domain, row.width > toggle().width)
+            assertEquals(domain, box(row), box(control))
+            assertEquals(domain, 195, toggle().width)
+            assertEquals(domain, 338, box(toggle()).left)
+        }
+        open("fan", "on", "supported_features" to 48)
+        checkRow("fan")
+        open("light", "on", "supported_color_modes" to listOf("onoff"))
+        checkRow("light")
+    }
+
     // GeckoView at 1.5× (#2228), relative to the 870 px wide dialog.
     @Test @Config(qualifiers = "w1080dp-h900dp-land-hdpi")
     fun fanToggleTrackRoundsTheHalfPixelToTheRight() {
