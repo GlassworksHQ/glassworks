@@ -871,6 +871,32 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun frontendEntitySweepsStillWalkTheSensorSheetWithoutCaptures() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val ids = listOf("s-entity-attribute-brightness", "s-entity-attribute-empty")
+        val cases = A11yWalk.corpus(root, frame, selected = false).filter { it.id in ids }
+        assertEquals(ids, cases.map { it.id })
+        val opened = mutableListOf<String>()
+        for (case in cases) {
+            assertEquals(ParityRoute.FRONTEND, ParityRoute.of(case, root, frame)?.first)
+            assertEquals(null, ParityReference.find(root, frame, case))
+            val walk = A11yWalk.case(root, frame, shared, case) { view ->
+                val sensor = requireNotNull(view.store["sensor.sensor_temperature"])
+                assertEquals("21.42", sensor.state)
+                assertEquals("°C", sensor.attributes["unit_of_measurement"])
+                val sheet = requireNotNull(view.openSheet)
+                assertTrue(ParityViews.all(sheet).filterIsInstance<android.widget.TextView>().any {
+                    it.text.contains("Living Room Temperature")
+                })
+                opened += case.id
+            }
+            assertEquals(emptyList<String>(), walk.problems)
+        }
+        assertEquals(ids, opened)
+    }
+
+    @Test
     fun everyCaseHasAReferenceOnEachOfItsFrames() {
         val root = ParityFiles.committed
         val frameIds = ParityFrame.load().map { it.id }.toSet()
