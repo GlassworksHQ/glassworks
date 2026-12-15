@@ -6,21 +6,19 @@ import { detectFrameFromIdentity, type DetectedFrame } from '@glassworks/frames/
 /**
  * Checks whether the connected device belongs to a different dedicated frame than `expectedFrameId`.
  * Returns the detected frame when mismatched, or undefined when it matches or cannot be identified.
- * Never throws: read failures fall back cleanly to the frame's own checks.
+ * An interrupted probe must stop setup. Empty properties are normal on stock devices.
  */
 export async function detectWrongFrame(
   panel: PanelShell,
   expectedFrameId: string,
-  signal?: AbortSignal,
-  o: { checkPackages?: boolean } = {},
+  signal: AbortSignal = AbortSignal.timeout(8_000),
 ): Promise<DetectedFrame | undefined> {
   const read = async (cmd: string) => {
-    try {
-      const r = await panel.run(cmd, signal);
-      return r.code === 0 ? r.out.trim() : '';
-    } catch {
-      return '';
-    }
+    signal.throwIfAborted();
+    const r = await panel.run(cmd, signal);
+    signal.throwIfAborted();
+    if (r.code !== 0) throw new Error('Could not verify the connected panel. Nothing was changed.');
+    return r.out.trim();
   };
 
   const frameId = await read('getprop ro.glassworks.frame.id');
@@ -29,13 +27,7 @@ export async function detectWrongFrame(
 
   const hardware = await read('getprop ro.hardware');
   const productVersion = await read('getprop ro.product.version');
-  const byHw = detectFrameFromIdentity({ hardware, productVersion });
-  if (byHw) return byHw.id === expectedFrameId ? undefined : byHw;
-
-  if (o.checkPackages === false) return undefined;
-  const pkgOut = await read('pm list packages');
-  if (!pkgOut) return undefined;
-  const packages = pkgOut.split(/\r?\n/).map((l) => l.trim().replace(/^package:/, '')).filter(Boolean);
-  const byPkg = packages.length ? detectFrameFromIdentity({ packages }) : undefined;
-  return byPkg && byPkg.id !== expectedFrameId ? byPkg : undefined;
+  const packages = (await read('pm list packages')).split(/\r?\n/).map(l => l.trim().replace(/^package:/, ''));
+  const found = detectFrameFromIdentity({ hardware, productVersion, packages });
+  return found && found.id !== expectedFrameId ? found : undefined;
 }

@@ -591,7 +591,7 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
           detected={ownDetected}
           expectedName={dev.name}
           onSwitch={() => { setDismissedOwn(true); session.close(); }}
-          onDismiss={() => setDismissedOwn(true)}
+          onDismiss={() => { setDismissedOwn(true); }}
         />
       </Shell>
     </UsbFrameContext.Provider>

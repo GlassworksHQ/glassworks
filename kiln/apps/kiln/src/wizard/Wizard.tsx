@@ -72,8 +72,8 @@ export function Wizard({ session, frame, base }: { session: Session; frame: Kiln
       <WrongFrameDialog
         detected={s.wrongFrame}
         expectedName={frame.name}
-        onSwitch={() => { session.dismissWrongFrame(); session.close(); }}
-        onDismiss={() => session.dismissWrongFrame()}
+        onSwitch={() => { session.close(); }}
+        onDismiss={() => { session.dismissWrongFrame(); }}
       />
       <p className="visually-hidden" aria-live="polite">{announce(s, frame)}</p>
     </Shell>

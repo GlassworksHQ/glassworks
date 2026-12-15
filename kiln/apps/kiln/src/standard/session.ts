@@ -245,14 +245,21 @@ export class StandardSession implements SetupSteps, WifiSteps {
       if (this.closed) return false;
       const p = (await this.sd.devices.knownAdb(key).catch(() => undefined))
         ?? (this.closed ? undefined : await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal));
-      // closed meanwhile: a connection that came late is let go, not kept by a session nobody looks at
-      if (this.closed || !p) { void (p as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {}); return false; }
-      const wrong = await detectWrongFrame(p, this.standard.id, this.lid(4000));
-      if (this.closed) { void (p as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {}); return false; }
-      if (wrong) {
-        void (p as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
-        this.ui.log(`detected ${wrong.name} (${wrong.id}), expected ${this.standard.name}; stopped before changing anything`);
-        this.dispatch({ type: 'wrong-frame', detected: wrong });
+      if (!p) return false;
+      if (this.closed) { await p.close?.(); return false; }
+      let wrong;
+      try {
+        wrong = await detectWrongFrame(p, this.standard.id);
+      } catch (error) {
+        await p.close?.();
+        throw error;
+      }
+      if (wrong || this.closed) {
+        await p.close?.();
+        if (wrong && !this.closed) {
+          this.ui.log(`Detected ${wrong.name}. Stopped before changing anything.`);
+          this.dispatch({ type: 'wrong-frame', detected: wrong });
+        }
         return false;
       }
       this.panel = p;
@@ -267,9 +274,14 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** Dismisses the wrong-frame popup without switching frames. */
   dismissWrongFrame(): void {
+    if (!this.s.wrongFrame) return;
     this.dispatch({ type: 'wrong-frame', detected: undefined });
     if (this.s.screen === 'setup' && this.s.setup.phase === 'waiting') {
-      this.dispatch({ type: 'go', screen: 'connect' });
+      const fix = `Connect ${this.standard.the} you selected, then choose Try again.`;
+      this.dispatch({ type: 'fail', failure: {
+        at: 3, wrote: false, title: 'Setup paused', body: fix, happened: 'Nothing was changed.',
+        fix, raw: '', tips: [],
+      } });
     }
   }
 

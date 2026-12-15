@@ -328,7 +328,7 @@ describe('the session', () => {
     await s.connect();
     expect(s.state.screen).toBe('error');
     expect(s.state.error).toMatch(/Nothing was changed\.$/);
-    expect(tablet.cmds.filter((c) => !/^(getprop|dumpsys package)/.test(c))).toEqual([]);
+    expect(tablet.cmds.filter((c) => !/^(getprop|dumpsys package)/.test(c) && c !== 'pm list packages')).toEqual([]);
   });
 
   /** A tablet whose USB link can go: every command after `pull` throws, as a WebUSB transfer does once the cable is out. */

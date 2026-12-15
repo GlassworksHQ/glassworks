@@ -4,8 +4,6 @@ import * as Dialog from '@radix-ui/react-dialog';
 import Link from 'next/link';
 import type { DetectedFrame } from '@glassworks/frames/catalog';
 
-const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
-
 export function WrongFrameDialog({
   detected,
   expectedName,
@@ -22,14 +20,14 @@ export function WrongFrameDialog({
     <Dialog.Root open={!!detected} onOpenChange={(open) => { if (!open) onDismiss(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="sheet">
+        <Dialog.Content className="sheet dialog">
           {detected && (
             <>
               <Dialog.Title asChild><h3>Different panel detected</h3></Dialog.Title>
               <Dialog.Description>
-                {`Oops, we detected ${withArticle(detected.name)}, not ${withArticle(expectedName)}. Nothing was changed. Switch to ${detected.name} setup?`}
+                {`You selected ${expectedName}, but Kiln detected ${detected.name}. Nothing was changed. Switch to the matching setup?`}
               </Dialog.Description>
-              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '16px', flexWrap: 'wrap' }}>
+              <div className="dlg-foot">
                 <button type="button" className="btn ghost" onClick={onDismiss}>Cancel</button>
                 <Link className="btn ember" href={target} onClick={onSwitch}>
                   {`Switch to ${detected.name}`}

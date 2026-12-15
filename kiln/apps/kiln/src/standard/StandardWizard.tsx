@@ -49,8 +49,8 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
       <WrongFrameDialog
         detected={s.wrongFrame}
         expectedName={f.name}
-        onSwitch={() => { session.dismissWrongFrame(); session.close(); }}
-        onDismiss={() => session.dismissWrongFrame()}
+        onSwitch={() => { session.close(); }}
+        onDismiss={() => { session.dismissWrongFrame(); }}
       />
       <p className="visually-hidden" aria-live="polite">{announce(s, f)}</p>
     </Shell>

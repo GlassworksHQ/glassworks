@@ -251,40 +251,29 @@ const byId = (id: string, hasGlassworks: boolean): DetectedFrame | undefined => 
   return f && route ? { id: f.id, name: f.name, route, hasGlassworks } : undefined;
 };
 
-/** Frame-specific Glassworks packages that uniquely identify one frame (excludes shared generic packages). */
-const UNIQUE_APP_FRAME: ReadonlyMap<string, string> = (() => {
-  const counts = new Map<string, string[]>();
-  for (const f of FRAMES) {
-    const pkg = (f as FrameDesign & { app?: { id?: string } }).app?.id;
-    if (!pkg || !INSTALLERS[f.id]?.route) continue;
-    const list = counts.get(pkg) ?? [];
-    list.push(f.id);
-    counts.set(pkg, list);
-  }
-  const out = new Map<string, string>();
-  for (const [pkg, ids] of counts) if (ids.length === 1) out.set(pkg, ids[0]!);
-  return out;
-})();
+// Both Mirror variants use generic APKs. Neither generic package can identify a device.
+const dedicatedApps = new Map([
+  ['sh.edm.s1kiosk', s1Plus.id],
+  [shellyXl.release.lines['shelly-wall-display-xl'].package, shellyXl.id],
+  [nspanelPro120.app.id, nspanelPro120.id],
+]);
 
-/** Identify a dedicated frame from read-only ADB facts, or undefined for generic/unknown devices. */
+/** Installed apps can corroborate the hardware, but a stray APK must never override the device. */
 export function detectFrameFromIdentity(d: DeviceIdentity): DetectedFrame | undefined {
   const frameId = d.frameId?.trim();
   if (frameId) {
-    const m = byId(frameId, true);
-    if (m) return m;
+    const frame = byId(frameId, true);
+    if (frame) return frame;
   }
-  if (d.packages?.length) {
-    for (const pkg of d.packages) {
-      const id = UNIQUE_APP_FRAME.get(pkg.trim());
-      if (id) {
-        const m = byId(id, true);
-        if (m) return m;
-      }
-    }
+  const apps = new Set<string>();
+  for (const pkg of d.packages ?? []) {
+    const id = dedicatedApps.get(pkg.trim());
+    if (id) apps.add(id);
   }
-  const hw = d.hardware?.trim();
-  if (hw === 'sun50iw10p1') return byId(s1Plus.id, false);
-  const ver = d.productVersion?.trim();
-  if (ver && /^NSPanel120P_\d+\.\d+\.\d+$/.test(ver)) return byId(nspanelPro120.id, false);
-  return undefined;
+  if (d.hardware?.trim() === 'sun50iw10p1') return byId(s1Plus.id, apps.has(s1Plus.id));
+  if (/^NSPanel120P_\d+\.\d+\.\d+$/.test(d.productVersion?.trim() ?? ''))
+    return byId(nspanelPro120.id, apps.has(nspanelPro120.id));
+  if (apps.size > 1) throw new Error('Several Glassworks apps are installed. Kiln could not identify this panel.');
+  const [id] = apps;
+  return id ? byId(id, true) : undefined;
 }

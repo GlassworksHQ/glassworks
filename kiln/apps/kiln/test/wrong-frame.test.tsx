@@ -13,7 +13,7 @@ afterEach(cleanup);
 
 function fakePanel(answers: Record<string, string>, onClose = vi.fn()): PanelShell & { close: ReturnType<typeof vi.fn> } {
   return {
-    run: vi.fn(async (cmd: string) => ({ code: cmd in answers ? 0 : 1, out: answers[cmd] ?? '' })),
+    run: vi.fn(async (cmd: string) => ({ code: 0, out: answers[cmd] ?? '' })),
     push: vi.fn(async () => {}),
     close: onClose,
   };
@@ -55,10 +55,27 @@ describe('detectFrameFromIdentity & detectWrongFrame', () => {
     expect(detectFrameFromIdentity({ packages: ['dev.glassworks.generic_android'] })).toBeUndefined();
   });
 
-  it('StandardSession.connectPanel closes a mismatched panel, sets wrongFrame, and refuses to proceed', async () => {
-    const close = vi.fn(async () => {});
-    const p = fakePanel({ 'getprop ro.glassworks.frame.id': 'sonoff-nspanel-pro-120\n' }, close);
-    const session = new StandardSession({
+  it('uses package evidence for setup without mistaking a stray app for the hardware', async () => {
+    const answers = { 'getprop ro.product.version': 'NSPanel120P_4.5.3', 'pm list packages': 'package:sh.edm.s1kiosk\npackage:dev.glassworks.nspanel_pro_120' };
+    await expect(detectWrongFrame(fakePanel(answers), 'aqara-s1-plus')).resolves.toMatchObject({ id: 'sonoff-nspanel-pro-120', hasGlassworks: true });
+    expect(detectFrameFromIdentity({ packages: ['dev.glassworks.generic_android.legacy'] })).toBeUndefined();
+    expect(detectFrameFromIdentity({ packages: ['dev.glassworks.shelly_xl'] })?.id).toBe('shelly-wall-display-xl');
+    expect(detectFrameFromIdentity({ packages: ['sh.edm.s1kiosk'] })?.id).toBe('aqara-s1-plus');
+    expect(() => detectFrameFromIdentity({ packages: ['sh.edm.s1kiosk', 'dev.glassworks.shelly_xl'] })).toThrow(/Several/);
+  });
+
+  it('propagates aborted, rejected and unsuccessful identity checks', async () => {
+    const panel = fakePanel({});
+    await expect(detectWrongFrame(panel, 'other', AbortSignal.abort(new Error('cancelled')))).rejects.toThrow(/cancelled/);
+    expect(panel.run).not.toHaveBeenCalled();
+    vi.mocked(panel.run).mockRejectedValueOnce(new Error('timed out'));
+    await expect(detectWrongFrame(panel, 'other')).rejects.toThrow(/timed out/);
+    vi.mocked(panel.run).mockResolvedValueOnce({ code: 1, out: '' });
+    await expect(detectWrongFrame(panel, 'other')).rejects.toThrow(/verify/);
+  });
+
+  function sessionFor(p: PanelShell) {
+    return new StandardSession({
       standard: standardOf(s1Demo.frame),
       devices: {
         knownAdb: async () => p,
@@ -67,6 +84,39 @@ describe('detectFrameFromIdentity & detectWrongFrame', () => {
       loadKey: async () => ({ publicKey: 'QAAAAtest', store: { generateKey: () => ({ buffer: new Uint8Array(), name: 't' }), iterateKeys: () => [] } }),
       sleep: async () => {},
     });
+  }
+
+  it('waits for the old connection to close before offering to switch', async () => {
+    let release = () => {};
+    const closing = new Promise<void>(resolve => { release = resolve; });
+    let markStarted = () => {};
+    const started = new Promise<void>(resolve => { markStarted = resolve; });
+    const session = sessionFor(fakePanel({ 'getprop ro.glassworks.frame.id': 'sonoff-nspanel-pro-120' }, vi.fn(() => {
+      markStarted();
+      return closing;
+    })));
+    const connected = session.connectPanel();
+    await started;
+    expect(session.store.state.wrongFrame).toBeUndefined();
+    release();
+    expect(await connected).toBe(false);
+    expect(session.store.state.wrongFrame?.id).toBe('sonoff-nspanel-pro-120');
+    session.close();
+  });
+
+  it('withholds the switch and allows retry if the device cannot close', async () => {
+    const close = vi.fn(async () => { throw new Error('cannot close'); });
+    const session = sessionFor(fakePanel({ 'getprop ro.glassworks.frame.id': 'sonoff-nspanel-pro-120' }, close));
+    expect(await session.connectPanel()).toBe(false);
+    expect(session.store.state.screen).toBe('error');
+    expect(session.store.state.wrongFrame).toBeUndefined();
+    session.close();
+  });
+
+  it('StandardSession.connectPanel closes a mismatched panel, sets wrongFrame, and refuses to proceed', async () => {
+    const close = vi.fn(async () => {});
+    const p = fakePanel({ 'getprop ro.glassworks.frame.id': 'sonoff-nspanel-pro-120\n' }, close);
+    const session = sessionFor(p);
     const ok = await session.connectPanel();
     expect(ok).toBe(false);
     expect(close).toHaveBeenCalled();
@@ -78,6 +128,8 @@ describe('detectFrameFromIdentity & detectWrongFrame', () => {
     });
     session.dismissWrongFrame();
     expect(session.store.state.wrongFrame).toBeUndefined();
+    expect(session.store.state.screen).toBe('error');
+    expect(session.store.state.failure).toMatchObject({ at: 3, wrote: false });
     session.close();
   });
 });
@@ -94,7 +146,7 @@ describe('WrongFrameDialog', () => {
         onDismiss={onDismiss}
       />,
     );
-    expect(screen.getByText(/Oops, we detected a SONOFF NSPanel Pro 120, not an Aqara S1 Plus/)).toBeTruthy();
+    expect(screen.getByText(/You selected Aqara S1 Plus, but Kiln detected SONOFF NSPanel Pro 120/)).toBeTruthy();
     const link = screen.getByRole('link', { name: 'Switch to SONOFF NSPanel Pro 120' });
     expect(link.getAttribute('href')).toBe('/sonoff-nspanel-pro-120/set-up');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
