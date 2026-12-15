@@ -152,8 +152,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   // Unlike the tab record used by Done, this is set only after this install saves its files.
   protected savedThisRun?: SavedBackup;
-  // In-memory raw partition reads kept when `isPatched` throws before `backups.save` (never stored for Undo, #2442).
+  // In-memory raw partition reads kept when `isPatched` throws before `backups.save` (never stored for Undo).
   protected rawDump?: { id: string; files: BackupFile[] };
+
+  retryConnection() {
+    this.rawDump = undefined;
+    this.dispatch({ type: 'go', screen: 'connect' });
+  }
 
   protected fail(at: number, e: unknown, installed = false) {
     console.error(e);
@@ -168,7 +173,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       failure.backup = {
         name: `${this.rawDump.id}.zip`,
         info: `${this.rawDump.files.length} partitions · ${fmtSize(total)} · diagnostic dump`,
-        hint: 'Kiln could not inspect this boot image, so this dump was not saved for Undo. Download it to inspect the partitions or share header details.',
+        hint: 'This ZIP cannot be used for Undo. It may contain private device data. Keep it private. Leaving this screen discards the diagnostic copy.',
         diagnostic: true,
       };
     }

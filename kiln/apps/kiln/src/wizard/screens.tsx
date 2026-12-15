@@ -400,7 +400,7 @@ function BackupDownload({ backup, session, stopped = false }: {
         </button>
       </div>
       <p className="small">{backup.hint}{!stopped && !backup.diagnostic && <> To restore this panel, select <b>Undo</b> and then <b>Choose a backup file</b>.</>}</p>
-      {error && <p role="alert" className="status err">Kiln couldn’t download this backup. Try again or use a saved ZIP in Undo.</p>}
+      {error && <p role="alert" className="status err">{backup.diagnostic ? 'Kiln couldn’t download the diagnostic ZIP. Try again before leaving this screen.' : 'Kiln couldn’t download this backup. Try again or use a saved ZIP in Undo.'}</p>}
       {preview && <p role="status" className="small">This demo has no device data. After a real install, this button downloads your backup ZIP.</p>}
       {backup.error && <p className="status err" role="alert">{backup.error}</p>}
     </>
@@ -580,7 +580,7 @@ export function Failure({ s, session, help }: { s: WizardState; session: Standar
   const [open, setOpen] = useState(false);
   const retry = () => {
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
-    else session.store.dispatch({ type: 'go', screen: 'connect' });
+    else session.retryConnection();
   };
   return (
     <section className="card err" aria-labelledby="h" role="alert">

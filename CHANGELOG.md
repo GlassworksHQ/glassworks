@@ -8,11 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
-### Added
-- **Earlier backup download & diagnostic dump in Kiln:** offers the backup ZIP download on the progress screen as soon as partitions are saved, and keeps a clearly labeled non-restorable diagnostic ZIP on the Stopped screen if `isPatched` fails on an unrecognized boot layout.
-
 ### Changed
 - **Kiln Undo on devices without a `/data` factory reset (Shelly Wall Display XL, SONOFF NSPanel Pro 120, and lululemon Studio Mirror 1.1) now uses a single restore flow** with a *Panel won't start? Restore boot only* rescue skip on the *Remove Glassworks* step, instead of showing a second radio option that doesn't wipe `/data`.
+- **Kiln offers a backup download as soon as it saves the partitions.** If it cannot read the boot image format, the Stopped screen offers a private diagnostic ZIP that Undo will refuse.
 - **Kiln's reports ask "How can we reach you?" instead of for a GitHub username:** leave an email, a Discord name or
   anything else, or nothing. It's public with the report; to stay anonymous, copy the report and email it to
   hi@glassworks.dev.

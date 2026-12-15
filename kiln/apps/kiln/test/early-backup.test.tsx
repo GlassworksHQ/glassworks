@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readNamedBackupZip, type BackupFile, type BackupMeta, type InstallerLink, type LoaderDevice } from '@glassworks/kiln-core';
+import { readBackupZip, readNamedBackupZip, type BackupFile, type BackupMeta, type InstallerLink, type LoaderDevice } from '@glassworks/kiln-core';
 import { Firing, Failure } from '../src/wizard/screens';
 import { Session } from '../src/wizard/session';
 import { demoFrame as s1Demo } from './s1-frame';
 
 afterEach(cleanup);
 
-function makeSession(o: { isPatchedThrows?: boolean; onDownload?: (name: string, blob: Blob) => void } = {}) {
+function makeSession(o: { isPatchedThrows?: boolean; cancelRetry?: boolean; onDownload?: (name: string, blob: Blob) => void } = {}) {
   const saved: { meta: BackupMeta; files: BackupFile[] }[] = [];
   const base = s1Demo.frame;
   const boot = new Uint8Array(64).fill(0x42);
@@ -41,6 +41,7 @@ function makeSession(o: { isPatchedThrows?: boolean; onDownload?: (name: string,
     patchBoot: async () => new Uint8Array(64).fill(0x99),
     writesBeforeBoot: async () => [],
   };
+  let attempts = 0;
   const session = new Session({
     recipe,
     frame: base,
@@ -50,7 +51,10 @@ function makeSession(o: { isPatchedThrows?: boolean; onDownload?: (name: string,
       knownAdb: async () => undefined,
       requestAdb: async () => { throw new Error('no adb'); },
     },
-    requestFel: async () => loader,
+    requestFel: async () => {
+      if (o.cancelRetry && attempts++ > 0) throw new DOMException('Cancelled', 'NotFoundError');
+      return loader;
+    },
     asset: async () => new Uint8Array(),
     hasAsset: async () => false,
     backups: {
@@ -103,11 +107,38 @@ describe('early backup download and raw diagnostic dump (#2442)', () => {
       r.onerror = () => reject(r.error);
       r.readAsArrayBuffer(downloads[0]!.blob);
     });
+    await expect(readBackupZip({ arrayBuffer: async () => bytes } as Blob)).rejects.toThrow(/cannot be used for Undo/);
     const parsed = await readNamedBackupZip({ arrayBuffer: async () => bytes } as Blob);
     expect(parsed.files.map((f) => f.filename).sort()).toEqual(
       base.recipe.backup.parts.map((p) => `${p}.img`).sort(),
     );
     expect(parsed.files.some((f) => f.filename === 'backup.json')).toBe(false);
+    session.close();
+  });
+
+  it('drops a diagnostic download in flight when the session closes', async () => {
+    const onDownload = vi.fn();
+    const { session } = makeSession({ isPatchedThrows: true, onDownload });
+    await session.connectFel();
+    expect(session.store.state.failure?.backup?.diagnostic).toBe(true);
+    const pending = session.downloadBackup();
+    session.close();
+    await pending;
+    expect(onDownload).not.toHaveBeenCalled();
+  });
+
+  it('a cancelled retry does not inherit the diagnostic or finish the previous download', async () => {
+    const onDownload = vi.fn();
+    const { session } = makeSession({ isPatchedThrows: true, cancelRetry: true, onDownload });
+    await session.connectFel();
+    expect(session.store.state.failure?.backup?.diagnostic).toBe(true);
+    const pending = session.downloadBackup();
+    session.retryConnection();
+    await session.connectFel();
+    await pending;
+    expect(session.store.state.screen).toBe('error');
+    expect(session.store.state.failure?.backup).toBeUndefined();
+    expect(onDownload).not.toHaveBeenCalled();
     session.close();
   });
 });

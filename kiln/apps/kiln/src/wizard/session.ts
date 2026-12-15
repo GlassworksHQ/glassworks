@@ -72,7 +72,7 @@ export class Session extends StandardSession {
         original: () => this.d.backups.original(),
       },
       onUnparsedBackup: (id, files) => {
-        this.rawDump = { id, files };
+        if (!this.closed) this.rawDump = { id, files };
       },
       key,
       devices: this.d.devices,
@@ -85,6 +85,8 @@ export class Session extends StandardSession {
 
   /** The Connect button. The browser's picker opens first, inside the click. */
   connectFel(): Promise<void> {
+    // Even a cancelled picker belongs to a new attempt.
+    this.rawDump = undefined;
     const picked = this.d.requestFel();
     return this.afterFel(picked);
   }
@@ -118,7 +120,6 @@ export class Session extends StandardSession {
     this.loader = fel;
     this.began = true;
     this.savedThisRun = undefined;
-    this.rawDump = undefined;
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
@@ -178,6 +179,7 @@ export class Session extends StandardSession {
 
   /** #/resume, #/wifi, #/home-assistant, #/radio (the standard flow's), and #/undo, #/install. */
   override async route(r: string): Promise<void> {
+    this.rawDump = undefined;
     switch (r) {
       case 'install': this.dispatch({ type: 'go', screen: 'connect', flow: 'install' }); return;
       case 'undo': return this.openUndo();
@@ -226,12 +228,20 @@ export class Session extends StandardSession {
   /** Done, in-progress and failed installs download the files from this session's run, or from this browser's store for an earlier session's. */
   override async downloadBackup(): Promise<void> {
     const stopped = this.s.screen === 'error' ? this.s.failure : undefined;
-    if (stopped && this.rawDump && stopped.backup?.name === `${this.rawDump.id}.zip`) {
-      const zip = await namedBackupZip(
-        this.rawDump.files.map((f) => ({ filename: `${f.part}.img`, data: f.data })),
-        { dir: this.rawDump.id },
-      );
-      (this.d.download ?? saveBlob)(`${this.rawDump.id}.zip`, zip);
+    if (stopped?.backup?.diagnostic) {
+      const dump = this.rawDump;
+      const name = stopped.backup.name;
+      if (!dump || name !== `${dump.id}.zip` || this.closed) return;
+      const current = () => !this.closed && this.rawDump === dump && this.s.screen === 'error' && this.s.failure === stopped;
+      try {
+        const zip = await namedBackupZip(
+          dump.files.map((f) => ({ filename: `${f.part}.img`, data: f.data })),
+          { dir: dump.id },
+        );
+        if (current()) (this.d.download ?? saveBlob)(name, zip);
+      } catch (e) {
+        if (current()) throw e;
+      }
       return;
     }
     const b = this.s.backup;
@@ -241,6 +251,7 @@ export class Session extends StandardSession {
     if (stopped && stopped.backup?.name !== `${b.id}.zip`) return;
     try {
       const files = this.result?.meta.id === b.id ? this.result.files : await this.d.backups.files(b);
+      if (this.closed || this.s.backup !== b || (stopped && this.s.failure !== stopped)) return;
       (this.d.download ?? saveBlob)(`${b.id}.zip`, backupZip(b, files));
     } catch (e) {
       if (stopped) {
