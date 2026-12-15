@@ -960,6 +960,28 @@ class IslandSessionsTest {
         assertFalse(pages.single().closed)
     }
 
+    @Test fun aScrolledAwayPageThatFinishesLoadingOrGetsANewSurfaceStaysPaused() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val card = WebIslandCardView(context(EntityStore(), islands, false, pages), LovelaceParser.parseCard(JSONObject(cardJson)))
+        val port = viewport(card)
+        port.move(y = card.bottom + 2000)
+        val calls = pages.single().actives
+        assertEquals(listOf(false), calls.toList())
+        // Gecko can drop the initial setActive while loading, and a fresh surface activates its session.
+        slots(islands).values.single().onConnected {}
+        idle()
+        assertEquals(listOf(false, false), calls.toList())
+        visibility(card, hidden = false)
+        idle()
+        assertEquals(listOf(false, false, false), calls.toList())
+        visibility(card, hidden = true)
+        idle()
+        port.move()
+        idleFor(WebIslandCardView.SHOW_RETRY_MS + 1)
+        assertEquals("retry until Gecko confirms the page is visible", listOf(true, true), calls.takeLast(2))
+    }
+
     @Test @Config(qualifiers = "mdpi")
     fun aNestedHorizontalClipPausesTheIframeAndScrollingCannotOverrideTheHost() {
         val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
