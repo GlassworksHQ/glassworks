@@ -150,6 +150,8 @@ class ShardPane(
             services.microphone.addListener(microphoneListener)
             services.started(loaded.id)
             EspHomeLog.i("Shard ${loaded.id} started")
+            // It runs now: the current values of what it listened for during its start reach it.
+            main.post { session.panelRunning() }
             // What the panel already told the panes: someone else holding the speaker or the microphone, and the volume.
             if (synchronized(othersHolding) { othersHolding.isNotEmpty() }) deliver(ShardEvent.ClaimHeld(Claim.Kind.SPEAKER, true))
             microphoneChanged(services.microphone.holding)
@@ -335,6 +337,9 @@ class ShardPane(
 
         /** The shard stopped: no more of the panel's events, and its wake ends. */
         fun closePanel() { panelControls?.close() }
+
+        /** The shard runs: [ShardPanel.Controls.running]. Main thread. */
+        fun panelRunning() { if (running) panelControls?.running() }
 
         override fun entitiesChanged() {
             recheck()

@@ -345,7 +345,8 @@ class PanelDevice(
             exec.execute { server?.publishStates() }
             PanelSignals.playerChanged()
         }
-        PanelSignals.addPlayer(SPEAKER_PLAYER, speakerPlaying)
+        // Under the lifecycle lock: a stop that already ran never leaves it registered, released.
+        if (!unlessStopped { PanelSignals.addPlayer(SPEAKER_PLAYER, speakerPlaying) }) return
         voicePlayer.onStateChanged = {
             host?.onVoicePlaying?.invoke(voicePlayer.isPlaying)
             exec.execute { server?.publishStates() }

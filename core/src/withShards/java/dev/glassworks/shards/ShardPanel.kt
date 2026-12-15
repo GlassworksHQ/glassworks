@@ -110,7 +110,9 @@ class ShardPanel(
     /** What the voice assistant does changed ([PanelExtensions.voiceChanged]). Any thread. */
     fun voiceChanged(state: String) {
         if (PanelEventKind.VOICE !in wanted) return
-        main.post { voiceNow() }
+        // The state that changed, not the latest when the post runs: quick changes arrive in order, none skipped.
+        val now = voiceOf(state)
+        main.post { voiceNow(now) }
     }
 
     /** The page went to [url] ([PanelExtensions.Layer.locationChanged]). Main thread. */
@@ -126,11 +128,39 @@ class ShardPanel(
     /** The controls for the shard [id], whose events go to [deliver] (main thread). [close] them when it stops. */
     inner class Controls(private val id: String, private val deliver: (ShardEvent) -> Unit) : PanelControls {
         @Volatile private var closed = false
+        /** Whether the shard runs: until then, the current values it asked for wait ([running]). Main thread. */
+        private var running = false
+        /** The kinds whose current value the shard hasn't heard yet. Main thread. */
+        private val pending = HashSet<PanelEventKind>()
+
+        /**
+         * The shard's start returned and it runs: it hears the current value of what it listened for during its
+         * start. Before this, a value sent would be dropped, as a stopped shard's events are. Main thread.
+         */
+        fun running() {
+            if (closed || running) return
+            running = true
+            snapshot()
+        }
+
+        /** The current value of each kind in [pending] the shard still listens for, read now. Main thread. */
+        private fun snapshot() {
+            val kinds = listening[id]?.kinds.orEmpty()
+            val due = pending.filter { it in kinds }.toSet()
+            pending.clear()
+            if (!running || closed || due.isEmpty()) return
+            snapshotOf(due).forEach(deliver)
+        }
         private val reason = SHARD_REASON + id
 
         override fun listen(kinds: Set<PanelEventKind>) {
             val copy = kinds.toSet()
-            onMain { if (!closed) setListening(id, copy, deliver) }
+            onMain {
+                if (closed) return@onMain
+                pending += setListening(id, copy, deliver)
+                // After this call returns, on the main thread: what changes meanwhile is newer, and goes out after.
+                if (running) main.post { snapshot() }
+            }
         }
 
         override fun wakeScreen(): Boolean = control(Control.WAKE_SCREEN) { screen.wakeFor(reason) }
@@ -190,22 +220,21 @@ class ShardPanel(
         }
     }
 
-    private fun setListening(id: String, kinds: Set<PanelEventKind>, deliver: (ShardEvent) -> Unit) {
+    /** Sets what [id] listens for; returns the kinds it added, whose current value it should hear. */
+    private fun setListening(id: String, kinds: Set<PanelEventKind>, deliver: (ShardEvent) -> Unit): Set<PanelEventKind> {
         val before = listening[id]?.kinds.orEmpty()
         if (kinds.isEmpty()) listening.remove(id) else listening[id] = Listening(kinds, deliver)
         rewire()
-        // What it now listens for that has a value: to this shard only, right after the call (a shard listens from its
-        // start, and hears nothing before that returns).
-        val added = kinds - before
-        if (added.isEmpty() || id !in listening) return
-        val now = buildList {
-            if (PanelEventKind.SCREEN in added) add(ShardEvent.ScreenChanged(screen.on))
-            if (PanelEventKind.PRESENCE in added && screen.hasPresence) add(ShardEvent.PresenceChanged(screen.near))
-            if (PanelEventKind.VOICE in added) add(ShardEvent.VoiceChanged(voiceOf(voiceState())))
-            if (PanelEventKind.VIEW in added) viewOf(page?.url)?.let { add(ShardEvent.ViewChanged(it)) }
-            if (PanelEventKind.NOW_PLAYING in added) add(playingNow())
-        }
-        main.post { now.forEach(deliver) }
+        return kinds - before
+    }
+
+    /** The current value of each of [kinds] that has one, read now. Main thread. */
+    private fun snapshotOf(kinds: Set<PanelEventKind>): List<ShardEvent> = buildList {
+        if (PanelEventKind.SCREEN in kinds) add(ShardEvent.ScreenChanged(screen.on))
+        if (PanelEventKind.PRESENCE in kinds && screen.hasPresence) add(ShardEvent.PresenceChanged(screen.near))
+        if (PanelEventKind.VOICE in kinds) add(ShardEvent.VoiceChanged(voiceOf(voiceState())))
+        if (PanelEventKind.VIEW in kinds) viewOf(page?.url)?.let { add(ShardEvent.ViewChanged(it)) }
+        if (PanelEventKind.NOW_PLAYING in kinds) add(playingNow())
     }
 
     /** Attaches what some shard listens for now, and only that. */
@@ -250,9 +279,8 @@ class ShardPanel(
         }
     }
 
-    private fun voiceNow() {
+    private fun voiceNow(state: VoiceState) {
         if (PanelEventKind.VOICE !in wanted) return
-        val state = voiceOf(voiceState())
         if (state == lastVoice) return
         lastVoice = state
         send(PanelEventKind.VOICE, ShardEvent.VoiceChanged(state))
@@ -280,12 +308,27 @@ class ShardPanel(
         return times.size < limit
     }
 
-    /** [block] on the main thread: now when called there, else posted and waited for, up to [MAIN_WAIT_MS]. */
+    /**
+     * [block] on the main thread: now when called there, else posted and waited for, up to [MAIN_WAIT_MS]. A block the
+     * wait gave up on before it began never runs: a control that returned false never wakes or navigates later.
+     */
     private fun onMain(block: () -> Unit) {
         if (Looper.myLooper() == main.looper) return block()
         val done = CountDownLatch(1)
-        main.post { try { block() } finally { done.countDown() } }
-        if (!done.await(MAIN_WAIT_MS, TimeUnit.MILLISECONDS)) EspHomeLog.w("shard panel: the main thread took over ${MAIN_WAIT_MS} ms")
+        val begun = AtomicBoolean(false)
+        val abandoned = AtomicBoolean(false)
+        main.post {
+            if (abandoned.get() || !begun.compareAndSet(false, true)) return@post
+            try { block() } finally { done.countDown() }
+        }
+        if (done.await(MAIN_WAIT_MS, TimeUnit.MILLISECONDS)) return
+        abandoned.set(true)
+        if (begun.compareAndSet(false, true)) {
+            EspHomeLog.w("shard panel: the main thread took over $MAIN_WAIT_MS ms; given up")
+        } else {
+            // It began: wait for its end, so its outcome is the one returned.
+            done.await()
+        }
     }
 
     companion object {

@@ -84,7 +84,7 @@ class ShardPanelTest {
 
     private fun shard(id: String = "a"): Pair<ShardPanel.Controls, MutableList<ShardEvent>> {
         val heard = ArrayList<ShardEvent>()
-        return panel.Controls(id) { heard += it } to heard
+        return panel.Controls(id) { heard += it }.also { it.running() } to heard
     }
 
     @After fun quiet() = PanelSignals.listen(null, emptySet())
@@ -123,10 +123,46 @@ class ShardPanelTest {
         )
     }
 
+    @Test fun `what a shard listens for during its start reaches it once it runs, read then`() {
+        val heard = ArrayList<ShardEvent>()
+        val a = panel.Controls("a") { heard += it }
+        a.listen(setOf(PanelEventKind.SCREEN, PanelEventKind.VOICE))
+        idle()
+        assertTrue("not before it runs: it would be dropped", heard.isEmpty())
+        screen.on = false
+        voice = "speaking"
+        a.running()
+        assertEquals("the values when it runs, not when it asked", listOf("ScreenChanged(false)", "VoiceChanged(SPEAKING)"), heard.map { "$it" })
+    }
+
+    @Test fun `a kind dropped before its value goes out never arrives`() {
+        val (a, heard) = shard()
+        a.listen(setOf(PanelEventKind.SCREEN))
+        a.listen(emptySet())
+        idle()
+        assertTrue(heard.isEmpty())
+    }
+
+    @Test fun `quick voice changes arrive in order, none skipped`() {
+        val (a, heard) = shard()
+        a.listen(setOf(PanelEventKind.VOICE))
+        idle()
+        heard.clear()
+        for (state in listOf("listening", "thinking", "speaking", "idle")) {
+            voice = state
+            panel.voiceChanged(state)
+        }
+        idle()
+        assertEquals(
+            listOf("VoiceChanged(LISTENING)", "VoiceChanged(THINKING)", "VoiceChanged(SPEAKING)", "VoiceChanged(IDLE)"),
+            heard.map { "$it" },
+        )
+    }
+
     @Test fun `presence comes only from a frame with a sensor of its own`() {
         val bare = ShardPanel(Screen(hasPresence = false), { "idle" }, { true }, { emptyList() })
         val heard = ArrayList<ShardEvent>()
-        bare.Controls("a") { heard += it }.listen(setOf(PanelEventKind.PRESENCE))
+        bare.Controls("a") { heard += it }.also { it.running() }.listen(setOf(PanelEventKind.PRESENCE))
         idle()
         assertTrue(heard.isEmpty())
     }
