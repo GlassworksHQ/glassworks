@@ -15,6 +15,7 @@ import dev.glassworks.manage.ManageShards
 import dev.glassworks.pane.DoNotDisturb
 import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.shards.*
+import java.io.File
 
 internal fun panelExtensions(runtime: Glassworks): PanelExtensions = InstalledShards(runtime)
 
@@ -51,7 +52,25 @@ private class InstalledShards(private val runtime: Glassworks) : PanelExtensions
 
     override fun screensavers() = active.mapNotNull { it.screensaver?.let { host -> host.id to host.name } }
     override fun settings() = active.mapNotNull { it.section() }
-    override fun page(context: Context, restart: () -> Unit) = ShardsPage(host(context), restart = restart).section()
+    override fun page(context: Context, restart: () -> Unit) =
+        ShardsPage(host(context), restart = restart, catalog = catalogPage(context, restart)).section()
+
+    /** One installer for the app, so an install the page started is still known when the page is drawn again. */
+    private var installer: CatalogInstaller? = null
+
+    private fun catalogPage(context: Context, restart: () -> Unit): CatalogPage {
+        val host = host(context)
+        val app = context.applicationContext ?: context
+        val installer = synchronized(this) {
+            installer ?: CatalogInstaller(
+                host.store, host.links(runtime.releases.id), File(app.cacheDir, "shard-catalog"),
+                freeSpace = { app.filesDir.usableSpace },
+                background = { work -> Thread(work, "gw-shard-catalog").apply { isDaemon = true }.start() },
+                restart = restart,
+            ).also { installer = it }
+        }
+        return CatalogPage(debugCatalog(app) ?: OfficialCatalog.shipped, host.store, installer, host.panel, CatalogPage.hardware(app))
+    }
     override fun clear(context: Context) = host(context).removeAll()
 
     override fun manage(context: Context, restart: () -> Unit): ManageExtensions {

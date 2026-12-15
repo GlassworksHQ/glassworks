@@ -182,6 +182,8 @@ Manage has a **Shards** page, and the panel's settings have the same page ([pari
 4. **Updates:** a shard installed from a link checks that link when Manage opens. An update installs only with the same key, and asks again if what it uses grows.
 5. **Remove** stops the shard and deletes its files, settings and entities.
 
+**Official shards from the catalog (#2483, decided 2026-12-14).** The app ships the official catalog ([`shards/catalog.json`](../../../shards/catalog.json), [releasing](../../releasing.md#3e-official-shards)). Under **Add a shard**, the Shards page lists each released official shard with what it uses and what this panel can do about it: install it, update it, nothing (it's installed), or why it can't run here (a newer Glassworks or Android, another processor, no microphone or speaker). The panel downloads the package from the shard's GitHub release itself, refuses any bytes but the catalog's (SHA-256 and size), then installs it as any package: signature, key pin, installed off. On Manage, installing one still needs an HA admin and the panel's code. On the panel it asks only the question, as turning a shard on does: the pinned SHA-256 and Glassworks' key are the trust, and only catalog entries install this way. An update comes with the app release that carries a newer catalog; there are no background checks for them.
+
 ## Publishing official shards
 
 Glassworks publishes some shards itself, starting with the [first shards](#the-first-shards). Authors sign with their own key on their own machine; Glassworks' shards are signed in a release workflow instead, the way frame bundles are (#1430):

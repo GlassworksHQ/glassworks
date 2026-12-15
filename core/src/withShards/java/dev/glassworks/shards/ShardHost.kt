@@ -46,12 +46,15 @@ class ShardHost(
         ShardLoader(ShardParentLoader(ShardHost::class.java.classLoader!!, Context::class.java.classLoader), Platform.processAbi)
     },
 ) {
+    /** What this panel offers a shard: what a package is checked against, and the catalog's entries ([CatalogPage]). */
+    val panel: ShardPanel get() = ShardPanel(ShardSdk.API_VERSION, build.versionName, Platform.apiLevel, Platform.processAbi)
+
     /** The installed shards. Made on first use; making it reads nothing. */
     val store: ShardStore by lazy {
         ShardStore(
             File(context.filesDir, ROOT),
             context.getSharedPreferences(STATE, Context.MODE_PRIVATE),
-            ShardPanel(ShardSdk.API_VERSION, build.versionName, Platform.apiLevel, Platform.processAbi),
+            panel,
             deletePrefs = { id ->
                 // Both, whatever the first gives: a secrets file is never left for want of trying.
                 val settings = deletePrefs(prefsName(id))
