@@ -1,0 +1,55 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.view.animation.PathInterpolator
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import kotlin.math.roundToInt
+
+/** HA 20261125.1 ha-bottom-sheet.ts and ha-dialog.ts, over main.globals.ts's brightness(68%). */
+internal class MoreInfoScrim(vars: Map<String, String>, wide: Boolean) : ColorDrawable(backdrop(vars, wide)) {
+    val durationMs = if (wide) 200L else 300L
+
+    // Web Awesome's show-backdrop runs CSS ease forwards on show and in reverse on hide.
+    val enter = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
+    val exit = PathInterpolator(0.75f, 0f, 0.75f, 0.9f)
+
+    // ColorDrawable.getAlpha returns the already modulated alpha. Keep the animation's
+    // progress separately so dismissing during entrance starts at the current opacity.
+    var progress = 255
+        set(value) {
+            field = value
+            alpha = value
+        }
+}
+
+private fun backdrop(vars: Map<String, String>, wide: Boolean): Int {
+    fun resolve(sheet: String, fallback: String): String =
+        ThemeResolver.resolveValue(if (wide) fallback else "var(--$sheet, $fallback)", vars, 0)
+
+    val color = resolve("ha-bottom-sheet-scrim-color", "var(--mdc-dialog-scrim-color, transparent)")
+    val tint = ThemeResolver.parseColor(color) ?: Color.TRANSPARENT
+    val filter = resolve("ha-bottom-sheet-scrim-backdrop-filter", "var(--ha-dialog-scrim-backdrop-filter, brightness(68%))")
+
+    // A black overlay scales every dashboard channel by brightness. Composite the CSS
+    // background over that overlay once, so fading it needs only one ordinary drawable.
+    val brightness = brightnessFactor(filter)
+    val a = Color.alpha(tint) / 255f
+    val opacity = 1f - brightness * (1f - a)
+    if (opacity == 0f) return Color.TRANSPARENT
+    fun channel(value: Int) = (value * a / opacity).roundToInt()
+    return Color.argb((opacity * 255).roundToInt(), channel(Color.red(tint)), channel(Color.green(tint)), channel(Color.blue(tint)))
+}
+
+// Only dimming can be expressed as source-over black. Other filters leave just the tint.
+private fun brightnessFactor(filter: String): Float {
+    if (!filter.startsWith("brightness(") || !filter.endsWith(')')) return 1f
+    val value = filter.substringAfter('(').dropLast(1).trim()
+    val amount = value.removeSuffix("%").toFloatOrNull() ?: return 1f
+    val factor = if (value.endsWith('%')) amount / 100f else amount
+    return if (factor in 0f..1f) factor else 1f
+}
