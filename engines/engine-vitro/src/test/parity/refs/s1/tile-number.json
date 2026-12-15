@@ -2,7 +2,8 @@
  "case": "tile-number",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8287ac661641791222927449662ab1fd8fc6a6b5eee18d7e2ab3b0b0911e52e7",
+ "pngSha256": "dee94ce66611c21510f0da4758a874a3b6c9152f8b088435726b448aacd4a6c7",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Target temperature",
    "x": 56,
    "y": 17.61,
-   "w": 121.89,
+   "w": 126.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "22.0 °C",
    "x": 56,
    "y": 37,
-   "w": 41.44,
+   "w": 41.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "22",
-   "x": 106.06,
+   "x": 106.5,
    "y": 79,
-   "w": 15.92,
+   "w": 16,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 125.47,
+   "x": 125.5,
    "y": 79,
-   "w": 14.47,
+   "w": 14,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -139,5 +140,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

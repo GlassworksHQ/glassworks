@@ -2,7 +2,8 @@
  "case": "m-mushroom-light-horizontal-light-on-dimmed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ede842925a5bf71e190f33493888d182acf47009973b399ff57cedde724151d2",
+ "pngSha256": "c15fa8bdcdeb576a52e4bc141ab4ddb226e0ef70ba53781853cd4409ba012d10",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 56,
    "y": 12,
-   "w": 104.53,
+   "w": 107.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "65%",
    "x": 56,
    "y": 31,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

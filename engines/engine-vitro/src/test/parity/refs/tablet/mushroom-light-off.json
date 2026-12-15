@@ -2,7 +2,8 @@
  "case": "mushroom-light-off",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "fe929f1a83100b4401239485f56ef20ee777c2e5a6ac7c9018cd7b5e54758dca",
+ "pngSha256": "fa17eb58b9ceec89fe766e325e3e516cb248cf6efb97179f6ebc50dc25182b18",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Strip Accent",
    "x": 56,
    "y": 17,
-   "w": 139.44,
+   "w": 140,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Off",
    "x": 56,
    "y": 36,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -181,5 +182,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

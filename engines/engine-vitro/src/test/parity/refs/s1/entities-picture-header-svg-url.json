@@ -3,6 +3,7 @@
  "frame": "s1",
  "source": "fakeha",
  "pngSha256": "7444c7a198214eb37344e5b59b004c79a1cbfd18b9e5a8989641b27c5b72bd31",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

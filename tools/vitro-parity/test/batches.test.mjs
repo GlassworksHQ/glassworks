@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -10,6 +10,25 @@ const light = (id, state, extra = {}) => ({
   ...extra,
 });
 const sensor = (id) => ({ id, card: { type: 'tile', entity: 'sensor.t' }, fixture: { states: { 'sensor.t': { state: '21' } } } });
+
+test('a frontend patch is isolated to its own reference screen', () => {
+  const cases = [sensor('stock'), sensor('patched'), sensor('other')];
+  cases[1].fixture.oracle_patch = '#123';
+  cases[2].fixture.oracle_patch = '#456';
+  const batches = planBatches(cases, { heightOf: () => 100, budget: 2400 });
+  assert.equal(batches.length, 3);
+  for (const b of batches) {
+    const c = cases.find((candidate) => candidate.id === b.cases[0]);
+    assert.equal(b.fixture.oracle_patch, c.fixture.oracle_patch);
+    if (b.fixture.oracle_patch) b.oraclePatchSha256 = 'a'.repeat(64);
+    const manifest = batchManifest(b, [c]);
+    assert.equal(manifest.oraclePatch, c.fixture.oracle_patch);
+    assert.equal(manifest.oraclePatchSha256, b.oraclePatchSha256);
+  }
+  const b = batches.find((batch) => batch.fixture.oracle_patch === '#123');
+  assert.deepEqual(fixtureForEngine(b, 'vitro'), cases[0].fixture);
+  assert.deepEqual(fixtureForEngine(b, 'web'), cases[1].fixture);
+});
 
 test('fixtures that agree merge; a disagreement leaves the batch alone', () => {
   const into = {};

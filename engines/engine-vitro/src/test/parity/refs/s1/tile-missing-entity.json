@@ -2,7 +2,8 @@
  "case": "tile-missing-entity",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "aefb7784b81b0a5511b2ebd1cd67e95b296ef3657e2a5bf08056cbeecd48baff",
+ "pngSha256": "9435a3a2e1b7039fb0cd3916d17fb970ddfc0bb05b9d3178ea854f6c21ec92ca",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Entity not found",
    "x": 48,
    "y": 19.95,
-   "w": 99.88,
+   "w": 101,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -51,6 +51,17 @@ internal fun cssLine(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: 
         gravity = Gravity.CENTER
     }
 
+/**
+ * Center an unmargined child in its unpadded row. FrameLayout drops a half pixel on the left,
+ * while Gecko rounds it to the right. Return the fraction for descendants that snap their own edges.
+ */
+internal fun View.snapCenteredLeft(rowWidth: Int): Float {
+    val origin = (rowWidth - width) / 2f
+    val snapped = Math.round(origin)
+    if (left != snapped) offsetLeftAndRight(snapped - left)
+    return origin - snapped
+}
+
 /** Center a complete line and return its advance for adjacent icons. Minikin still shapes the text. */
 internal fun TextView.centerRunAt(center: Float): Float {
     val line = layout
@@ -110,6 +121,7 @@ internal class MoreInfoStateHeader(
         val box = if (timeRow.height > timeText.height) GeckoSnap.au(timeRow.height.toFloat(), dp)
         else line + GeckoSnap.au(8f * dp, dp)
         val baseline = GeckoSnap.centeredBaseline(start, box, line, timeText.paint, dp)
+        timeText.snapCenteredLeft(timeRow.width)
         timeText.baselineAt(baseline - timeRow.top)
         if (centerRuns) {
             stateText.centerRunAt(width / 2f)

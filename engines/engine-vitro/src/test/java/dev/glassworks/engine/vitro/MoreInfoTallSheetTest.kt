@@ -137,6 +137,61 @@ class MoreInfoTallSheetTest {
         assertEquals(559, GeckoSnap.topIn(slider, s) + firstSolid)
     }
 
+    private fun MoreInfoSheet.leftOf(view: View): Int =
+        android.graphics.Rect().also { offsetDescendantRectToMyCoords(view, it) }.left
+
+    private fun MoreInfoSheet.checkLightEdges(track: IntRange, handle: IntRange) {
+        val slider = one<VerticalSliderPillView>()
+        val x = leftOf(slider)
+        val bitmap = android.graphics.Bitmap.createBitmap(slider.width, slider.height, android.graphics.Bitmap.Config.ARGB_8888)
+        slider.draw(android.graphics.Canvas(bitmap))
+        // Sample a middle row of the white handle inside the amber fill.
+        fun white(i: Int, j: Int) = android.graphics.Color.blue(bitmap.getPixel(i, j)) > 127
+        val center = slider.width / 2
+        val y = (slider.height - 1 downTo 0).first { white(center, it) } - 2
+        val start = (0 until center).first { white(it, y) }
+        val end = (slider.width - 1 downTo center).first { white(it, y) }
+        assertEquals(listOf(track, handle), listOf(x until x + slider.width, x + start..x + end))
+    }
+
+    @Test @Config(qualifiers = "w480dp-h700dp-port-hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun lightEdgesInTheGrownSheetSnapIndependently() {
+        val sheet = resizedLight(1620, 1080)
+        sheet.checkLightEdges(713..907, 761..858)
+        sheet.resize(1619, 1080)
+        sheet.checkLightEdges(712..906, 761..857)
+        sheet.resize(1620, 1080)
+        sheet.checkLightEdges(713..907, 761..858)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun lightEdgesInTheShrunkenDialogSnapIndependently() {
+        resizedLight(720, 1050).checkLightEdges(263..457, 311..408)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h700dp-port-xhdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun lightEdgesStayCenteredAtDoubleDensity() {
+        resizedLight(2160, 1440).checkLightEdges(950..1209, 1015..1144)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h700dp-port-hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun lightTimestampCentersItsOwnBoxAfterResize() {
+        val sheet = resizedLight(1620, 1080)
+        val header = sheet.one<MoreInfoStateHeader>()
+        val time = all(header).filterIsInstance<android.widget.TextView>().single { it.isClickable }
+        time.text = "25 minutes ago"
+        sheet.resize(1620, 1080)
+        // The 168.625 device px text box begins at 725.675 in the GeckoView capture.
+        assertEquals(169, time.width)
+        assertEquals(726, sheet.leftOf(time))
+        sheet.resize(720, 1050)
+        assertEquals(276, sheet.leftOf(time))
+    }
+
     private fun MoreInfoSheet.checkCrispHandle(firstRow: Int) {
         val slider = one<VerticalSliderPillView>()
         val bitmap = android.graphics.Bitmap.createBitmap(slider.width, slider.height, android.graphics.Bitmap.Config.ARGB_8888)

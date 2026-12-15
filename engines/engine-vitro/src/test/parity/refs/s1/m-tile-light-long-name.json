@@ -2,7 +2,8 @@
  "case": "m-tile-light-long-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "cd43c929470f9478e0ff589889534bacb5bf7414a72106285b3ea561753f2cf6",
+ "pngSha256": "6eb3d2b8c77a39a5a0c6f5cd1b4521ca261b304e983271cd07db18aad72976a0",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Upstairs Guest Bedroom Reading Nook Ceiling Light Over The Desk",
    "x": 56,
    "y": 12.61,
-   "w": 425.94,
+   "w": 432.31,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "65%",
    "x": 56,
    "y": 32,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

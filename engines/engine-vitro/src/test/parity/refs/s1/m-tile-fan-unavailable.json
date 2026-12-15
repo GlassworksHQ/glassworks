@@ -2,7 +2,8 @@
  "case": "m-tile-fan-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8ac1be8ee2a0b844583054dbfec25da3ba7d75dc979f43fed6866433b42d9dea",
+ "pngSha256": "9c5213345cdef5c490e67d17bb5932a9b2e43cb06f2748bd2403ab83aab22a9c",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 56,
    "y": 12.61,
-   "w": 131.84,
+   "w": 134.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Unavailable",
    "x": 56,
    "y": 32,
-   "w": 65.86,
+   "w": 68.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -136,5 +137,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
