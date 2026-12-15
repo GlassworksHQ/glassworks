@@ -2,7 +2,8 @@
  "case": "t-mushroom-cover-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7f7ff7f8b94d09f3b6e59dc77a7eddf3733e4bfb2a614ec9940e5db41058ba92",
+ "pngSha256": "881dbab05f591db3760d3a21d0f2aedff9e3b1e5c154a49b019b26b78de1c31c",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "cover.cover_open_position",
    "x": 56,
    "y": 12,
-   "w": 168.59,
+   "w": 171.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Entity not found",
    "x": 56,
    "y": 31,
-   "w": 90.63,
+   "w": 93.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -131,5 +132,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
