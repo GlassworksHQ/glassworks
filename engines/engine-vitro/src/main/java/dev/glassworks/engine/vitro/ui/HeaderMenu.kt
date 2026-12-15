@@ -22,6 +22,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.cards.withAlpha
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import kotlin.math.roundToInt
@@ -169,7 +170,8 @@ internal class HaDropdown(
                     row.foreground = null
                     val ring = px(2f)
                     row.background = InsetDrawable(GradientDrawable().apply {
-                        cornerRadius = 4f * dp + ring
+                        // GradientDrawable measures the radius to the stroke center.
+                        cornerRadius = 4f * dp + ring / 2f
                         setColor(color("ha-color-fill-neutral-normal-resting", 0xffe6e6e6.toInt(), 0xff202020.toInt()))
                         setStroke(ring, ThemeResolver.parseColor(theme.vars["ha-color-focus"]) ?: 0xff989898.toInt())
                     }, -ring)
@@ -210,8 +212,8 @@ internal class HaDropdown(
         anchor.isSelected = true
         anchor.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(triggerColor)
-            alpha = 26
+            // Drawable alpha would modulate 255 down to 25 instead of the CSS 26.
+            setColor(withAlpha(triggerColor, .1f))
         }
         // Focus only the initial row in touch mode. Other rows must act on the first tap.
         (rows.getChildAt(0)?.takeIf { it.isEnabled } ?: this).apply {

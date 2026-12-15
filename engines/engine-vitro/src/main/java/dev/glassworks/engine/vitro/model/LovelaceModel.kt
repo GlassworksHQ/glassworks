@@ -139,7 +139,8 @@ data class ViewConfig(
     val layoutCardType: String? get() = type.takeIf { it in LAYOUT_CARD_VIEW_TYPES }?.removePrefix("custom:")
 
     /** Why this view goes to HA's own frontend instead of being drawn ([WebFallback.viewReason]), or null. */
-    val webFallbackReason: String? by lazy { WebFallback.viewReason(this) }
+    internal val webFallback by lazy { WebFallback.viewDecision(this) }
+    val webFallbackReason: String? get() = webFallback?.reason
 
     /**
      * True when a card the view builds is (or holds) `custom:auto-entities`, whose matches are checked at run time

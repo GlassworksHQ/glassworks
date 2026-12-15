@@ -2,7 +2,8 @@
  "case": "x-census-mushroom-template-cardmod-nav-vertical",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "28f08ac5fc7e96a317af5d2cb2fb07b795c76bd7f45bc80bb3a2827a0f11082e",
+ "pngSha256": "5e946f6fd80cd49cc1ead5e0264b1aff31bb3773a6201d863f7b24462ba30678",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Rooms",
-   "x": 100.7,
+   "x": 100.75,
    "y": 70,
-   "w": 44.59,
+   "w": 44.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

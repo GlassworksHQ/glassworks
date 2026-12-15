@@ -50,6 +50,9 @@ import org.json.JSONObject
  *   goes to HA's page, as it would with that row in its config. It's checked again whenever the matches change.
  */
 object WebFallback {
+    /** The card type that triggered the hand-off, if any, and the explanation shown in Labs. */
+    data class Decision(val reason: String, val cardType: String? = null)
+
     /** Why the whole [dashboard] goes to HA's page, or null when Vitro draws it. */
     fun dashboardReason(dashboard: DashboardConfig): String? =
         if (dashboard.strategy) "a strategy dashboard (HA's frontend generates its views)" else null
@@ -58,13 +61,15 @@ object WebFallback {
      * Why [view] goes to HA's page, or null when Vitro draws it. [learned]: what this session found about a card
      * ([IslandFrontend]): a reason for a card an island found drawing with HA's own elements, or null.
      */
-    fun viewReason(view: ViewConfig, learned: ((CardConfig) -> String?)? = null): String? {
-        if (view.strategy) return "a strategy view (HA's frontend generates its cards)"
-        if (view.type !in NATIVE_VIEW_TYPES) return "a `${view.type}` view (a layout Vitro doesn't draw)"
-        if (view.allSections.any { it.strategy }) return "a strategy section (HA's frontend generates its cards)"
-        NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return it }
+    fun viewReason(view: ViewConfig, learned: ((CardConfig) -> String?)? = null): String? = viewDecision(view, learned)?.reason
+
+    internal fun viewDecision(view: ViewConfig, learned: ((CardConfig) -> String?)? = null): Decision? {
+        if (view.strategy) return Decision("a strategy view (HA's frontend generates its cards)")
+        if (view.type !in NATIVE_VIEW_TYPES) return Decision("a `${view.type}` view (a layout Vitro doesn't draw)")
+        if (view.allSections.any { it.strategy }) return Decision("a strategy section (HA's frontend generates its cards)")
+        NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return Decision(it) }
         // Only the cards the view builds: a panel view's first card, a sections view's section cards.
-        for (root in CardRouter.viewRoots(view)) cardReason(root.card, learned)?.let { return it }
+        for (root in CardRouter.viewRoots(view)) cardDecision(root.card, learned, true)?.let { return it }
         return null
     }
 
@@ -72,13 +77,13 @@ object WebFallback {
      * Why [card], or a card it builds, needs HA's frontend, or null when Vitro or an island draws all of it.
      * [learned]: as for [viewReason].
      */
-    fun cardReason(card: CardConfig, learned: ((CardConfig) -> String?)? = null): String? = cardReason(card, learned, true)
+    fun cardReason(card: CardConfig, learned: ((CardConfig) -> String?)? = null): String? = cardDecision(card, learned, true)?.reason
 
     /**
      * [cardReason]; [options]: false for a config Vitro made itself (entity-filter's and auto-entities' inner card),
      * whose keys aren't all the user's.
      */
-    private fun cardReason(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): String? {
+    private fun ownReason(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): String? {
         val type = card.type
         if (!type.startsWith("custom:") && type !in VitroSupport.CORE_CARD_TYPES) return "the built-in `$type` card"
         learned?.invoke(card)?.let { return it }
@@ -99,6 +104,12 @@ object WebFallback {
             if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return it }
         }
         if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return it }
+        return null
+    }
+
+    private fun cardDecision(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): Decision? {
+        val type = card.type
+        ownReason(card, learned, options)?.let { return Decision(it, type) }
         // auto-entities' inner card holds what it matched in its `card_param` field, which Vitro wrote: the user's own
         // options are the rest of it, and the explicit `entities:` entries, which it always lists there (the ones a
         // filter adds depend on live states). Under `card_param: cards` those entries are cards, checked on their own.
@@ -110,14 +121,16 @@ object WebFallback {
                     remove(written)
                     if (written != "cards") card.raw.optJSONArray("entities")?.let { put(written, JSONArray(it.toString())) }
                 }
-                if (child.value.nativeOnly) NativeOptions.cardReasons(child.value.type, own).firstOrNull()?.let { return it }
-                cardReason(child.value, learned, false)?.let { return it }
+                if (child.value.nativeOnly) NativeOptions.cardReasons(child.value.type, own).firstOrNull()?.let {
+                    return Decision(it, child.value.type)
+                }
+                cardDecision(child.value, learned, false)?.let { return it }
             } else {
-                cardReason(child.value, learned, true)?.let { return it }
+                cardDecision(child.value, learned, true)?.let { return it }
             }
         }
         // HA builds the passing entities into the inner card; its options were checked with entity-filter's.
-        if (type == "entity-filter") cardReason(EntityFilterConfig.innerCard(card), learned, false)?.let { return it }
+        if (type == "entity-filter") cardDecision(EntityFilterConfig.innerCard(card), learned, false)?.let { return it }
         return null
     }
 
@@ -135,7 +148,7 @@ object WebFallback {
      * wrote in its `card_param` field included, so every option of it is checked, the matches' own `options` too.
      */
     fun matchedReason(inner: CardConfig): String? =
-        cardReason(inner, null, true)?.let { "a row `custom:auto-entities` matched: $it" }
+        cardReason(inner)?.let { "a row `custom:auto-entities` matched: $it" }
 
     /**
      * [matchedReason] for every `custom:auto-entities` card Vitro draws natively in [view], over [states] now (an
