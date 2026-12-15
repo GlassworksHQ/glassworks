@@ -227,6 +227,7 @@ class RelayPane(
         }
         val (n, type) = hit
         ctx.sendEvent(buttonEntities[n - 1], type)
+        dev.glassworks.pane.PanelSignals.key(buttonId(n), type)
         if (type == ButtonPresses.PRESS) {
             when (config.buttonMode(n)) {
                 ButtonMode.BUTTON -> Unit

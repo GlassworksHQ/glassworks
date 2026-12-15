@@ -12,6 +12,7 @@ import dev.glassworks.shard.testing.FakeShardContext
 import dev.glassworks.shard.testing.press
 import dev.glassworks.shard.testing.runShard
 import dev.glassworks.shard.testing.settingChanged
+import dev.glassworks.shard.testing.viewChanged
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,5 +49,13 @@ class HelloShardTest {
             assertEquals("hello.waves(count=1)", (context.settings.current.last() as Setting.Note).text)
         }
         // runShard checked that stop took the greeting down.
+    }
+
+    @Test fun `the settings page says which view the dashboard shows`() {
+        context.runShard(HelloShard()) { shard ->
+            context.viewChanged(shard, "/lovelace/kitchen")
+            val notes = context.settings.current.filterIsInstance<Setting.Note>().map { it.text }
+            assertEquals(listOf("hello.view(path=/lovelace/kitchen)", "hello.waves(count=0)"), notes)
+        }
     }
 }

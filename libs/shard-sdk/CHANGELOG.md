@@ -13,6 +13,7 @@ publish the matching section below as the release notes.
 - **The panel's volume.** `ShardContext.volume`, a `PanelVolume` to read and set the panel's master volume and step it up and down, and `ShardEvent.VolumeGain.level`, the master level for audio on a stream the panel's volume doesn't reach, such as a call's (#940).
 - **A status line on the Shards page.** `ShardContext.status`, a `ShardStatus`: `show(text, state)` with `OK`, `WORKING` or `PROBLEM`, and `clear()`. One line, at most 80 characters, under the shard's name on the panel's and Manage's Shards pages; the panel shows at most one change a second and clears it when the shard stops (#2492).
 - **`ShardContext` is the panel's to implement.** Only the panel and shard-sdk-testing implement it, and later SDKs may add members to it, abstract ones included: a shard only calls them.
+- **The panel's own UI.** `ShardContext.panel`, a `PanelControls`: `listen` for the panel's screen, presence, voice, keys, dashboard view and player (`ShardEvent.ScreenChanged`, `PresenceChanged`, `VoiceChanged`, `KeyPressed`, `ViewChanged` and `NowPlaying`), and ask it to wake the screen as a touch would, show a dashboard's view, or start a voice turn. The controls move only the panel's own screen, are limited each minute and refuse while something is in front (#2489).
 - **Consumer keep rules.** An app that shrinks with R8 keeps the SDK's public API, which shards link against by name (#2287).
 
 ### Changed

@@ -56,10 +56,13 @@ What each fake records or lets a test set:
 | `FakeSettingsHost` (`settings`) | `sections` and `current` |
 | `FakePeerDirectory` (`peers`) | `values`, the peer values other panels publish; `reachable = false` makes `list` throw; `asks` |
 | `FakeShardTheme` (`theme`) | The panel's dark palette with system fonts |
+| `FakePanelControls` (`panel`) | `listening`, `wakes`, `keepsScreenOn`, `views`, `voiceTurns`; `allowed = false` makes every control refuse |
 | `FakeShardContext` | `sentEvents`, `entitiesChangedCount`, `publishStatesCount`; `apiVersion` and `device` to set |
 
 Events: `send`, `languageChanged`, `settingChanged`, `pressSettingsButton`, `claimHeld`, `volumeChanged` and
-`homeAssistantConnected`; and `press` for a button entity, as Home Assistant presses it.
+`homeAssistantConnected`; and `press` for a button entity, as Home Assistant presses it. The panel's own events
+(`screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged` and `nowPlaying`) fail the test unless
+the shard listens for their kind, as the panel would never send them.
 
 ## In step with the SDK
 

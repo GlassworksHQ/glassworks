@@ -23,6 +23,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.pane.PanelSignals
 import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.pane.forEachPane
 import dev.glassworks.pane.stopAll
@@ -93,6 +94,9 @@ class PanelDevice(
     )
 
     companion object {
+        /** Home Assistant's media player on the panel, by name among the panel's players ([PanelSignals]). */
+        const val SPEAKER_PLAYER = "speaker"
+
         /**
          * The MAC for a chip [serial]. The salt is the device's identity, not branding: a new one gives every panel a new
          * MAC and HA a new device, so it keeps the old app's name (#527).
@@ -213,6 +217,15 @@ class PanelDevice(
     private lateinit var coreEntities: List<ApiEntity>
     private val voicePlayer = ExoAudioPlayer(context, "voice", AudioAttributes.USAGE_ASSISTANT)
     private val mediaPlayer = ExoAudioPlayer(context, "media", AudioAttributes.USAGE_MEDIA)
+
+    /** Home Assistant's media player on the panel, for a shard ([PanelSignals]): it plays a URL, so no track text. */
+    private val speakerPlaying = PanelSignals.Player {
+        PanelSignals.Playing(when {
+            mediaPlayer.isPlaying -> PanelSignals.Playing.State.PLAYING
+            mediaPlayer.isPaused -> PanelSignals.Playing.State.PAUSED
+            else -> PanelSignals.Playing.State.IDLE
+        })
+    }
     private var chimePlayer: TtsPlayer? = null
     /** The master volume: Home Assistant's *Speaker* volume and mute set it, whichever panes are on. */
     private val volume = runtime.volume(ctx)
@@ -287,6 +300,7 @@ class PanelDevice(
         mdns.stop()
         synchronized(lifecycle) { server.also { server = null } }?.stop()
         updates.stop()
+        PanelSignals.removePlayer(SPEAKER_PLAYER, speakerPlaying)
         voicePlayer.release()
         mediaPlayer.release()
         chimePlayer?.release()
@@ -327,7 +341,11 @@ class PanelDevice(
         if (!unlessStopped { initEntities(id); acquireLocks() }) return
         applyVolume()
         if (!unlessStopped { volume.onChange = volumeListener }) return
-        mediaPlayer.onStateChanged = { exec.execute { server?.publishStates() } }
+        mediaPlayer.onStateChanged = {
+            exec.execute { server?.publishStates() }
+            PanelSignals.playerChanged()
+        }
+        PanelSignals.addPlayer(SPEAKER_PLAYER, speakerPlaying)
         voicePlayer.onStateChanged = {
             host?.onVoicePlaying?.invoke(voicePlayer.isPlaying)
             exec.execute { server?.publishStates() }

@@ -25,9 +25,25 @@ interface PanelExtensions {
     fun manage(context: Context, restart: () -> Unit): ManageExtensions
     /**
      * The extensions' layer over [root]. [covered]: something of the panel's is over the dashboard. [hideMenu] closes
-     * the settings menu, for a card that can't wait under it (a shard's call, as a notification does).
+     * the settings menu, for a card that can't wait under it (a shard's call, as a notification does). [page]: the
+     * dashboard, for what a shard may ask of it (#2489).
      */
-    fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit = {}): Layer
+    fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit = {}, page: Page? = null): Layer
+
+    /** What the voice assistant does now changed ([Glassworks.voiceState]'s words). Any thread. */
+    fun voiceChanged(state: String) {}
+
+    /** The dashboard, as the activity shows it. Main thread. */
+    interface Page {
+        /** The page's address now, or null while none shows. */
+        val url: String?
+
+        /** Shows [url], an address on the page's own Home Assistant, in place, as a link to it would; false if it can't. */
+        fun show(url: String): Boolean
+
+        /** Opens Assist listening, as its microphone button does; false if it can't now. */
+        fun startVoice(): Boolean
+    }
 
     interface Layer {
         fun bindIdle(prefs: KioskPrefs)
@@ -37,5 +53,8 @@ interface PanelExtensions {
         fun back(): Boolean
         fun languageChanged()
         fun detach()
+
+        /** The page went to [url] ([Page.url]). */
+        fun locationChanged(url: String?) {}
     }
 }

@@ -61,6 +61,9 @@ public interface ShardContext {
     /** The panel's master volume. Changing it changes the panel's volume for everyone. */
     public val volume: PanelVolume
 
+    /** The panel's own UI: its screen, voice, keys, dashboard and player ([PanelControls.listen]), and a few controls. */
+    public val panel: PanelControls
+
     /**
      * This same shard's published `peer` value on the other Glassworks panels in this Home Assistant ([PeerDirectory]).
      * The empty fallback is for test hosts, so a shard built against an older SDK still has a context to fake; the

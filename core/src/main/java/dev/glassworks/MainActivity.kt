@@ -347,7 +347,7 @@ open class MainActivity : Activity() {
             }, hideMenu = {
                 // A shard's call can't ring under the menu: it closes, as it does for a notification.
                 if (settingsOverlay.isShowing) settingsOverlay.hide()
-            })
+            }, page = shardPage)
             addView(setupOverlay, android.widget.FrameLayout.LayoutParams(-1, -1))
             // Z order (elevation): setup 20 dp > the panes' layers (the S1's: voice 16 dp, notifications 14 dp, timers 12 dp) > page.
             overlays.filterNot { it.aboveMenus }.forEach { addView(it.view, it.layoutParams) }
@@ -478,6 +478,24 @@ open class MainActivity : Activity() {
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
         override fun hideMenu() { if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.hide() }
         override fun post(block: () -> Unit) { handler.post(block) }
+    }
+
+    /** The dashboard, for what a shard may ask of it (#2489): its address, a view in place, a voice turn. */
+    private val shardPage = object : PanelExtensions.Page {
+        override val url: String? get() = currentUrl
+
+        override fun show(url: String): Boolean {
+            val p = page ?: return false
+            if (!FrontendUrls.sameOrigin(currentUrl, url)) return false
+            p.post(JSONObject().put("type", "navigate").put("url", url).put("replace", false))
+            return true
+        }
+
+        override fun startVoice(): Boolean {
+            if (!resumed) return false
+            val assist = glassworks.runningPane("assist") as? AssistLauncher ?: return false
+            return assist.openAssist(this@MainActivity, startListening = true, typeInstead = {})
+        }
     }
 
     /** Where the page was before a notification opened a view full screen. */
@@ -1627,6 +1645,7 @@ open class MainActivity : Activity() {
 
         override fun onLocationChange(url: String?) {
             currentUrl = url
+            extensionLayer?.locationChanged(url)
             clarityFrames.onLocation(url, glassworks.screen.testDashboard)
             // An unauthenticated HA frontend redirects to /auth/authorize: the setup screen covers it
             // with the QR code (unless the user asked for the panel's own login page).

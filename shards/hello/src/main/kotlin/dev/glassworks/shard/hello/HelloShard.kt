@@ -7,6 +7,7 @@ import android.os.Looper
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.ButtonEntity
 import dev.glassworks.shard.Overlay
+import dev.glassworks.shard.PanelEventKind
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.Shard
@@ -22,6 +23,7 @@ class HelloShard : Shard {
     private val main = Handler(Looper.getMainLooper())
     private var overlay: Overlay? = null
     private var waves = 0
+    private var view: String? = null
 
     // Made once per start: Home Assistant keeps an entity's name from when it first saw it.
     private lateinit var wave: ButtonEntity
@@ -31,6 +33,8 @@ class HelloShard : Shard {
         wave = ButtonEntity(context.objectId("wave"), context.words("hello.wave"), icon = "mdi:hand-wave") {
             main.post(::showGreeting)
         }
+        // The panel's own events: only the kinds you ask for, so the panel does no work for the rest.
+        context.panel.listen(setOf(PanelEventKind.VIEW))
         showSettings()
     }
 
@@ -43,8 +47,17 @@ class HelloShard : Shard {
     override fun entities(): List<ApiEntity> = listOf(wave)
 
     override fun onEvent(event: ShardEvent) {
-        // The settings page speaks the panel's language: draw it again in the new one.
-        if (event is ShardEvent.LanguageChanged) showSettings()
+        when (event) {
+            // The settings page speaks the panel's language: draw it again in the new one.
+            is ShardEvent.LanguageChanged -> showSettings()
+            // The dashboard shows another view: the settings page says which.
+            is ShardEvent.ViewChanged -> {
+                view = event.path
+                showSettings()
+            }
+            // Later SDKs add events: ignore the ones you don't know.
+            else -> {}
+        }
     }
 
     private fun showSettings() {
@@ -58,6 +71,8 @@ class HelloShard : Shard {
                     default = words("hello.greeting.default"),
                     entity = SettingEntity.DISABLED_BY_DEFAULT,
                 ),
+            ) + listOfNotNull(
+                view?.let { Setting.Note(words("hello.view", "path" to it)) },
                 Setting.Note(words("hello.waves", "count" to waves)),
             ),
         )

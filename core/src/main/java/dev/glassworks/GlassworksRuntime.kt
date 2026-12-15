@@ -237,6 +237,11 @@ class GlassworksRuntime(
     override val dashboardAccount = dev.glassworks.auth.DashboardAccount({ dev.glassworks.auth.HaAuth.stored }, dev.glassworks.auth.HaAuth::askAccount)
 
     @Volatile override var voiceState: String = "off"
+        set(v) {
+            val changed = field != v
+            field = v
+            if (changed) extensions?.voiceChanged(v)
+        }
 
     override var onVoiceUi: (() -> Unit)? = null
 

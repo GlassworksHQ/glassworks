@@ -16,6 +16,7 @@ import dev.glassworks.shards.IdleDisplay
 import dev.glassworks.shards.ShardMicrophone
 import dev.glassworks.shards.ShardOverlays
 import dev.glassworks.shards.ShardPane
+import dev.glassworks.shards.ShardPanel
 import dev.glassworks.shards.ShardServices
 import dev.glassworks.shards.ShardVolume
 import dev.glassworks.shards.WakeTouch
@@ -29,6 +30,44 @@ import dev.glassworks.shards.WakeTouch
 internal abstract class ShardExtensions(protected val runtime: Glassworks) : PanelExtensions {
     protected val overlays = ShardOverlays()
     @Volatile protected var active: List<ShardPane> = emptyList()
+    @Volatile private var microphone: ShardMicrophone? = null
+    @Volatile private var panel: ShardPanel? = null
+
+    /** The panel's own UI for its shards (#2489), made on first use: nothing listens until a shard asks. */
+    private fun panel(context: Context): ShardPanel = synchronized(this) {
+        panel ?: run {
+            val app = context.applicationContext ?: context
+            val screen = runtime.screen
+            val homeAssistant = { url: String? ->
+                val base = KioskPrefs(app).haBase
+                dev.glassworks.auth.FrontendUrls.sameOrigin(url, base) && !dev.glassworks.auth.FrontendUrls.isAuthorizePage(url, base)
+            }
+            ShardPanel(
+                screen = object : ShardPanel.Screen {
+                    override val on get() = screen.screenOn
+                    override val near get() = screen.near
+                    override val hasPresence get() = runtime.frame.presence != null
+                    override fun addListener(l: () -> Unit) = screen.addListener(l)
+                    override fun removeListener(l: () -> Unit) = screen.removeListener(l)
+                    override fun wakeFor(reason: String) = screen.wakeFor(reason)
+                    override fun endWake(reason: String) = screen.endWake(reason)
+                },
+                voiceState = { runtime.voiceState },
+                ownHomeAssistant = homeAssistant,
+                dashboards = {
+                    val list = dev.glassworks.dashboard.Dashboards.latest
+                        ?: dev.glassworks.dashboard.DashboardOptions.parse(KioskPrefs(app).dashboardsJson).orEmpty()
+                    list.map { it.urlPath }
+                },
+                microphoneHeld = { microphone?.holding?.holder != null },
+                urgentFromAnother = overlays::urgentShowing,
+            ).also { panel = it }
+        }
+    }
+
+    override fun voiceChanged(state: String) {
+        panel?.voiceChanged(state)
+    }
 
     /** The panes of the shards that are on, made with [services]; ready to start. */
     protected abstract fun run(context: Context, services: ShardServices): List<ShardPane>
@@ -47,7 +86,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 sendEvent = context.sendEvent,
                 emit = context.emit,
                 overlays = overlays,
-                microphone = ShardMicrophone(voice),
+                microphone = ShardMicrophone(voice).also { microphone = it },
+                panel = panel(app),
                 started = { id -> started(app, id) },
                 volume = ShardVolume(runtime.volume(app)),
                 peers = { id -> HaPeers(id) },
@@ -65,11 +105,13 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
     override fun screensavers() = active.mapNotNull { it.screensaver?.let { host -> host.id to host.name } }
     override fun settings() = active.mapNotNull { it.section() }
 
-    override fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit): PanelExtensions.Layer =
-        ShardLayer(root, covered, hideMenu)
+    override fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit, page: PanelExtensions.Page?): PanelExtensions.Layer =
+        ShardLayer(root, covered, hideMenu, page)
 
-    private inner class ShardLayer(private val root: FrameLayout, private val covered: () -> Boolean, hideMenu: () -> Unit) :
-        FrameLayout(root.context), PanelExtensions.Layer {
+    private inner class ShardLayer(
+        private val root: FrameLayout, private val covered: () -> Boolean, hideMenu: () -> Unit, page: PanelExtensions.Page?,
+    ) : FrameLayout(root.context), PanelExtensions.Layer {
+        private val shardPanel = panel(root.context)
         private val touch = WakeTouch()
         private var display: IdleDisplay? = null
 
@@ -79,6 +121,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
             overlays.attach(this, {
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
             }, { runtime.screen.wake("shard") }, hideMenu)
+            shardPanel.page = page
+            shardPanel.covered = covered
         }
 
         override fun bindIdle(prefs: KioskPrefs) {
@@ -102,6 +146,15 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         override fun consume(action: Int) = touch.consume(action) { display?.dismiss() == true }
         override fun back() = overlays.back()
         override fun languageChanged() { overlays.languageChanged() }
-        override fun detach() { overlays.detach(this) }
+        override fun locationChanged(url: String?) = shardPanel.locationChanged(url)
+
+        override fun detach() {
+            overlays.detach(this)
+            // Only if no newer layer took over: a shard's controls then refuse until the activity is back.
+            if (shardPanel.covered === covered) {
+                shardPanel.page = null
+                shardPanel.covered = { true }
+            }
+        }
     }
 }
