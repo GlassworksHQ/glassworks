@@ -167,6 +167,7 @@ class WebIslandCardView(
 
     /** Whether the island's page is active ([setShown]); a new page starts active. */
     private var pageActive = true
+    private val viewport = IslandViewport(this, ctx.dp, ::activatePage)
 
     /**
      * Whether the page last said it is hidden (its document's `visibilityState`, the `visibility` message). Main
@@ -443,7 +444,9 @@ class WebIslandCardView(
                     }
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
-                    ctx.main.post { showPageAgain(ShowAsk.CONNECTED) }
+                    ctx.main.post {
+                        if (viewport.pausedByScroll) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
+                    }
                 }
 
                 override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
@@ -633,6 +636,8 @@ class WebIslandCardView(
                     if (!hidden) {
                         showRetries = 0
                         ctx.main.removeCallbacks(showCheck)
+                        // A new Gecko surface can show a page that is still scrolled away.
+                        if (viewport.pausedByScroll) islandPage?.setActive(false)
                     } else {
                         showPageAgain(ShowAsk.HIDDEN)
                     }
@@ -719,13 +724,16 @@ class WebIslandCardView(
      * Shows or hides the island's page ([Page.setActive]): a page on a view that isn't on screen stops painting.
      * Main thread.
      */
-    override fun setShown(shown: Boolean) {
+    override fun setShown(shown: Boolean) = viewport.setShown(shown)
+
+    private fun activatePage(shown: Boolean) {
         if (shown == pageActive) return
         // Hidden on purpose: no asking it to show again. Shown: a page that says it's still hidden is asked from here on.
         ctx.main.removeCallbacks(showCheck)
         showRetries = 0
         pageActive = shown
         islandPage?.setActive(shown)
+        if (shown && pageHidden) ctx.main.postDelayed(showCheck, SHOW_RETRY_MS)
     }
 
     /**
@@ -894,6 +902,7 @@ class WebIslandCardView(
         // and any concurrent `onDisplay` quiet until the reseed + `noteDisplaySynced()` block below completes (#1771).
         super.onAttachedToWindow()
         ctx.main.removeCallbacks(releaseIfDetached)
+        viewport.attach()
         // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
         updateBackdrop()
         if (!fillViewport) {
@@ -915,6 +924,7 @@ class WebIslandCardView(
     private var attachedOnce = false
 
     override fun onDetachedFromWindow() {
+        viewport.detach()
         viewTreeObserver.removeOnPreDrawListener(placeWatch)
         viewTreeObserver.removeOnGlobalLayoutListener(layoutWatch)
         spill.onDetached()

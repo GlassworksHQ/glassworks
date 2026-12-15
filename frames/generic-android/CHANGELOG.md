@@ -11,6 +11,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Changed
+- **Vitro pauses off-screen browser cards as you scroll.** They resume as you approach them, with the latest Home Assistant state.
+
 ### Fixed
 - **Vitro’s camera stream badge is easier to read.** A subtler border frames the badge, and a white outline shows when it has keyboard focus.
 - **Vitro keeps More Info and its controls on screen when you rotate the device or resize the window.**
