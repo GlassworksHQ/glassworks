@@ -2,7 +2,8 @@
  "case": "tile-select",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "e7a7cf8b795a9bb7e8053c9c07117774912b2de19a08a52a5fadba19154dbf2e",
+ "pngSha256": "5d8d45dbdb1c04605e1c68ae3bd3478446b5e13a0f5846c134faf34bd31b492e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Blind Position",
    "x": 56,
    "y": 17.61,
-   "w": 88.19,
+   "w": 90.41,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "open",
    "x": 56,
    "y": 37,
-   "w": 28.16,
+   "w": 28.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -63,7 +64,7 @@
    "text": "open",
    "x": 32,
    "y": 79,
-   "w": 31.98,
+   "w": 32,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -116,5 +117,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
