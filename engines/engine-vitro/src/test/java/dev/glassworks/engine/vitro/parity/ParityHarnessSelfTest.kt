@@ -871,6 +871,96 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun fixtureTimeOffsetsMatchTheFakeHomeClock() {
+        assertEquals(-480.0, fixtureOffsetSeconds("-480"), 0.0)
+        assertEquals(-3900.0, fixtureOffsetSeconds("-1h5m"), 0.0)
+        assertEquals(-90.0, fixtureOffsetSeconds("1.5m"), 0.0)
+        assertEquals(86401.0, fixtureOffsetSeconds("+1d1s"), 0.0)
+        assertEquals(-86400.0, fixtureOffsetSeconds("1d"), 0.0)
+        assertTrue(runCatching { fixtureOffsetSeconds("1h?") }.isFailure)
+    }
+
+    @Test
+    fun aFrontendCaptureTakesPrecedenceOverItsFixture() {
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val root = ParityFiles.committed
+        val tile = ParityCase.parse("captured", JSONObject("""{
+            "route":"frontend","card":{"type":"tile","entity":"sensor.fridge"},
+            "fixture":{"states":{"sensor.fridge":{"state":"99"}},"entities":[{"ei":"sensor.fridge","dp":2}]}
+        }"""))
+        val ref = ParityReference(File(root, "none.png"), JSONObject("""{
+            "now":1234567890000,
+            "states":{"sensor.fridge":{"s":"1.1234","a":{"device_class":"temperature","unit_of_measurement":"°C"}}},
+            "display":{"entities":[{"ei":"sensor.fridge","pl":"demo","dp":1}]}
+        }"""))
+        val controller = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        try {
+            val render = ParityRenderer(controller.get(), frame, root, null).render(tile, ref)
+            val view = render.root as dev.glassworks.engine.vitro.ui.VitroView
+            assertEquals("1.1234", view.store["sensor.fridge"]?.state)
+            assertEquals(ref.now, requireNotNull(view.session).now())
+            assertTrue(render.texts(0).any { it.normalized == "1.1 °C" })
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun frontendFixtureTimesReachTheStore() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val id = "s-media-control-entity-empty"
+        val doc = JSONObject(File(root, "corpus/$id.json").readText())
+        val states = doc.getJSONObject("fixture").getJSONObject("states")
+        states.put("sensor.start", JSONObject("""{"state":"@-2h","attributes":{
+            "schedule":["@D+1",{"at":"@D+1 14:30"},"@D+200 14:30","@D-1 03:04:05","@+0.25s"]}}"""))
+        states.put("sensor.mode", JSONObject().put("state", "@standby"))
+        var opened = false
+        // fakehome.py resolve() uses UTC for offsets and the home's zone on the requested calendar day.
+        A11yWalk.case(root, frame, shared, ParityCase.parse(id, doc)) { view ->
+            val player = requireNotNull(view.store["media_player.media_player_playing"])
+            assertEquals("2026-11-12T16:07:00+00:00", player.attributes["media_position_updated_at"])
+            val start = requireNotNull(view.store["sensor.start"])
+            assertEquals("2026-11-12T14:08:00+00:00", start.state)
+            assertEquals(listOf("2026-11-13", mapOf("at" to "2026-11-13T14:30:00-06:00"),
+                "2027-05-31T14:30:00-05:00", "2026-11-11T03:04:05-06:00", "2026-11-12T16:08:00.250000+00:00"),
+                start.attributes["schedule"])
+            assertEquals("@standby", view.store["sensor.mode"]?.state)
+            opened = true
+        }
+        assertTrue(opened)
+    }
+
+    @Test
+    fun frontendEntitySweepsStillWalkTheSensorSheetWithoutCaptures() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val ids = listOf("s-entity-attribute-brightness", "s-entity-attribute-empty")
+        val cases = A11yWalk.corpus(root, frame, selected = false).filter { it.id in ids }
+        assertEquals(ids, cases.map { it.id })
+        val opened = mutableListOf<String>()
+        for (case in cases) {
+            assertEquals(ParityRoute.FRONTEND, ParityRoute.of(case, root, frame)?.first)
+            assertEquals(null, ParityReference.find(root, frame, case))
+            val walk = A11yWalk.case(root, frame, shared, case) { view ->
+                val sensor = requireNotNull(view.store["sensor.sensor_temperature"])
+                assertEquals("21.42", sensor.state)
+                assertEquals("°C", sensor.attributes["unit_of_measurement"])
+                // The same two minutes before home.json's fixed clock as in the original S1 capture.
+                assertEquals(1794499560.0, sensor.lastChanged, 0.0)
+                assertEquals(sensor.lastChanged, sensor.lastUpdated, 0.0)
+                val sheet = requireNotNull(view.openSheet)
+                assertTrue(ParityViews.all(sheet).filterIsInstance<android.widget.TextView>().any {
+                    it.text.contains("Living Room Temperature")
+                })
+                opened += case.id
+            }
+            assertEquals(emptyList<String>(), walk.problems)
+        }
+        assertEquals(ids, opened)
+    }
+
+    @Test
     fun everyCaseHasAReferenceOnEachOfItsFrames() {
         val root = ParityFiles.committed
         val frameIds = ParityFrame.load().map { it.id }.toSet()
