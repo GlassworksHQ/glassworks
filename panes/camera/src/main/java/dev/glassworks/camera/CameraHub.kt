@@ -67,7 +67,14 @@ class CameraHub(
     private val app = context.applicationContext
     private val manager = app.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     // Started on first use, not when the hub is made: a panel whose camera nothing uses runs no camera thread (#2493).
-    private val threadOnce = lazy { HandlerThread("glassworks-camera").apply { start() } }
+    private val threadOnce = lazy {
+        HandlerThread("glassworks-camera").apply {
+            start()
+            // Hearing another app free the camera starts with the thread too: nothing before first use.
+            val h = Handler(looper)
+            h.post { manager.registerAvailabilityCallback(availability, h) }
+        }
+    }
     private val thread by threadOnce
 
     /** Whether anything ever used the hub, so its thread runs. */
@@ -348,10 +355,6 @@ class CameraHub(
 
     // On the hub's thread, not the caller's: it is the process's first call to the camera service, and the panes are
     // built on the main thread at start. release() unregisters on the same thread, after it.
-    init {
-        handler.post { manager.registerAvailabilityCallback(availability, handler) }
-    }
-
     /**
      * The reader size ([yuvSizeFor]) and stream ([streamFitFor]) of camera [id] (null: the panel has none now): the
      * encoder runs at the reader's size, or not at all. The stream asks before it opens a port, the hub when it opens

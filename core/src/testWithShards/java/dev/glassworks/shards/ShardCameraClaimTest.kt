@@ -24,7 +24,9 @@ class ShardCameraClaimTest {
         override fun open(fps: Float, sink: SharedCamera.Sink): AutoCloseable {
             val entry = fps to sink
             sinks += entry
-            if (autoFirstFrame) Thread { sink.frame(frame(1)) }.start()
+            // A camera opening fresh sends a first frame, which a claim's take waits for. A sink opened beside another (a new
+            // rate) gets only what the test sends.
+            if (autoFirstFrame && sinks.size == 1) Thread { sink.frame(frame(1)) }.start()
             return AutoCloseable { sinks -= entry }
         }
         override fun leaving(): AutoCloseable {
