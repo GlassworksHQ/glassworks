@@ -2,7 +2,8 @@
  "case": "layout-card-horizontal",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "48ffc9cde7ea85ed4e5adace6544bd81f0090c146bca5396c74b657581623366",
+ "pngSha256": "b92bf0d926630b10e946d2f70fbcd207ea5ae83629b9d486c06cb0ba8c51504f",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Strip Accent",
    "x": 64,
    "y": 20.61,
-   "w": 139.44,
+   "w": 140,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Off",
    "x": 64,
    "y": 40,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Office Blind",
    "x": 64,
    "y": 84.61,
-   "w": 74.38,
+   "w": 76.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -77,7 +78,7 @@
    "text": "Open",
    "x": 64,
    "y": 104,
-   "w": 29.56,
+   "w": 29.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 96.92,
+   "x": 97,
    "y": 104,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "100%",
-   "x": 103.84,
+   "x": 103.81,
    "y": 104,
-   "w": 30.61,
+   "w": 31.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -116,7 +117,7 @@
    "text": "Reading Lamp Reading",
    "x": 282,
    "y": 20.61,
-   "w": 146.23,
+   "w": 150,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -129,7 +130,7 @@
    "text": "Off",
    "x": 282,
    "y": 40,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -142,7 +143,7 @@
    "text": "Ceiling Fan",
    "x": 282,
    "y": 84.61,
-   "w": 70.52,
+   "w": 73.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -155,7 +156,7 @@
    "text": "20%",
    "x": 282,
    "y": 104,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -426,5 +427,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
