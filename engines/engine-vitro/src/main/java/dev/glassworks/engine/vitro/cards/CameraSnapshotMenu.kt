@@ -21,7 +21,7 @@ import org.json.JSONObject
 
 /** ha-more-info-dialog.ts (20261125.1), downloadSnapshotMenuItem. Available to members too.
  * The kiosk never requests or saves a snapshot. Only show the Glassworks notice. */
-internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val id: String) {
+internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val entityId: String) {
     private var popup: PopupWindow? = null
 
     fun close() {
@@ -53,7 +53,7 @@ internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             })
             setOnGuardedClick {
-                if (ctx.store[id]?.state == "unavailable") return@setOnGuardedClick
+                if (ctx.store[entityId]?.state == "unavailable") return@setOnGuardedClick
                 close()
                 ctx.showToast(HaToast(unsupported(HaLocale.current.language)))
             }
@@ -74,7 +74,7 @@ internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val
             setOnDismissListener { popup = null }
         }
         popup = window
-        update(ctx.store[id])
+        update(ctx.store[entityId])
         window.showAsDropDown(anchor, 0, 0, Gravity.END)
     }
 
