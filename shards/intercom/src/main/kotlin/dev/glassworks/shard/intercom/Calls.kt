@@ -2,6 +2,7 @@
 
 package dev.glassworks.shard.intercom
 
+import android.view.Surface
 import dev.glassworks.shard.Claim
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
@@ -16,7 +17,9 @@ interface CallScreen {
     fun calling(target: String)
 
     /** A call is on with [peer] since [sinceMs] (the [Calls] clock's): a timer, the volume, Mute mic and Hang up. */
-    fun inCall(peer: String, sinceMs: Long, muted: Boolean)
+    fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo? = null)
+
+    fun videoSize(video: CallVideo, width: Int, height: Int) {}
 
     /** The panel's volume is now [level], 0 to 1: the card reads it out. */
     fun volume(level: Float) {}
@@ -32,6 +35,22 @@ interface CallScreen {
 interface Ringer {
     fun start()
     fun stop()
+}
+
+/** A single negotiated video stream. On the UI thread a new card can attach before the old one is destroyed. */
+class CallVideo internal constructor(private val display: CallVideo.(Surface?) -> Unit) {
+    private var current: Surface? = null
+
+    fun attach(surface: Surface) {
+        current = surface
+        display(surface)
+    }
+
+    fun detach(surface: Surface) {
+        if (current !== surface) return
+        current = null
+        display(null)
+    }
 }
 
 /**
@@ -70,7 +89,7 @@ class Calls(
         data class Ringing(val id: String, val caller: String, val panel: String? = null) : State("ringing")
         /** Calling out; [id] comes with the agent's first event about it. [panel]: the called panel's id. */
         data class Calling(val id: String?, val target: String, val hangUpWhenKnown: Boolean = false, val panel: String? = null) : State("calling")
-        data class InCall(val id: String, val peer: String, val sinceMs: Long, val muted: Boolean) : State("in_call")
+        data class InCall(val id: String, val peer: String, val sinceMs: Long, val muted: Boolean, val video: CallVideo? = null) : State("in_call")
     }
 
     @Volatile var state: State = State.Idle
@@ -94,9 +113,19 @@ class Calls(
                 if (s.hangUpWhenKnown) sip.hangUp(e.id)
             }
             is SipEvent.Established -> when {
-                s is State.Ringing && s.id == e.id -> established(e.id, s.caller)
+                s is State.Ringing && s.id == e.id -> established(e.id, s.caller, s.panel == null && e.video)
                 s is State.Calling && s.id == e.id && s.panel != null -> answeredByPanel(s, e)
-                s is State.Calling && s.id == e.id -> established(e.id, shown(s.target))
+                s is State.Calling && s.id == e.id -> established(e.id, shown(s.target), e.video)
+            }
+            is SipEvent.Video -> if (s is State.InCall && e.id == s.id && e.receiving != (s.video != null)) {
+                // The old card's eventual detach is stale once we replace the stream.
+                if (!e.receiving) sip.display(s.id, null)
+                val video = if (e.receiving) videoFor(s.id) else null
+                state = s.copy(video = video)
+                screen.inCall(s.peer, s.sinceMs, s.muted, video)
+            }
+            is SipEvent.VideoSize -> if (s is State.InCall && e.id == s.id && s.video != null) {
+                screen.videoSize(s.video, e.width, e.height)
             }
             is SipEvent.Secure -> if (idOf(s) == e.id) log("call media encrypted")
             is SipEvent.Message -> gate?.message(e.source, e.body)
@@ -169,16 +198,22 @@ class Calls(
         // The bridge muted the microphone on this call when the answer came (intercom.c, ESTABLISHED): it opens now
         // that the answer proved it's that panel, so nothing of this room reaches whoever else might have answered.
         sip.mute(e.id, false)
-        established(e.id, s.target)
+        established(e.id, s.target, receiveVideo = false)
     }
 
-    private fun established(id: String, peer: String) {
+    private fun established(id: String, peer: String, receiveVideo: Boolean) {
         ringer.stop()
         audio(true)
         val since = clock()
-        state = State.InCall(id, peer, since, muted = false)
-        screen.inCall(peer, since, muted = false)
+        val video = if (receiveVideo) videoFor(id) else null
+        state = State.InCall(id, peer, since, muted = false, video = video)
+        screen.inCall(peer, since, muted = false, video = video)
         changed()
+    }
+
+    /** Surface callbacks cross to the SIP executor. A late callback cannot attach to a different call. */
+    private fun videoFor(id: String) = CallVideo { surface ->
+        post { if ((state as? State.InCall)?.video === this) sip.display(id, surface) }
     }
 
     /** The call ended: its audio first, then the claims, so voice gets a microphone nobody holds. */
@@ -310,7 +345,7 @@ class Calls(
         val err = sip.mute(s.id, muted)
         if (err != 0) return@await Problem(CANT_MUTE, err)
         state = s.copy(muted = muted)
-        screen.inCall(s.peer, s.sinceMs, muted)
+        screen.inCall(s.peer, s.sinceMs, muted, s.video)
         null
     }
 

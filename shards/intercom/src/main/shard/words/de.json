@@ -23,7 +23,7 @@
   "intercom.account.title": "SIP-Konto",
   "intercom.display_name.title": "Name bei Anrufen",
   "intercom.display_name.detail": "Was die Gegenseite sieht, wenn das Panel anruft. Leer lassen, um das Konto zu zeigen.",
-  "intercom.beta": "Beta: vorerst nur Sprachanrufe. Video von Türsprechanlagen kommt später.",
+  "intercom.beta": "In dieser Beta siehst du das Bild kompatibler Türsprechanlagen. Dein Panel überträgt nur Ton.",
   "intercom.problem.busy": "Das Panel telefoniert schon.",
   "intercom.problem.microphone_busy": "Das Mikrofon ist belegt: Ein Sprachdialog nutzt es.",
   "intercom.problem.speaker_busy": "Der Lautsprecher ist belegt.",

@@ -23,7 +23,7 @@
   "intercom.account.title": "Konto SIP",
   "intercom.display_name.title": "Nazwa w rozmowach",
   "intercom.display_name.detail": "To, co widzi druga strona, gdy panel dzwoni. Zostaw puste, by pokazać konto.",
-  "intercom.beta": "Beta: na razie tylko rozmowy głosowe. Obraz ze stacji bramowych pojawi się później.",
+  "intercom.beta": "W tej wersji beta możesz oglądać obraz ze zgodnych wideodomofonów. Panel wysyła tylko dźwięk.",
   "intercom.problem.busy": "Panel już prowadzi rozmowę.",
   "intercom.problem.microphone_busy": "Mikrofon jest zajęty: używa go rozmowa głosowa.",
   "intercom.problem.speaker_busy": "Głośnik jest zajęty.",

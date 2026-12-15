@@ -6,11 +6,15 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
+import android.view.TextureView
 import android.widget.FrameLayout
+import android.widget.ImageView
 import dev.glassworks.i18n.Language
 import dev.glassworks.shard.Claim
 import dev.glassworks.esphome.DeviceIdentity
@@ -23,6 +27,8 @@ import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.Words
 import dev.glassworks.shard.format.ShardWords
 import dev.glassworks.shard.intercom.CallVolume
+import dev.glassworks.shard.intercom.CallVideo
+import dev.glassworks.shard.intercom.DoorVideo
 import dev.glassworks.shard.intercom.OverlayCallScreen
 import dev.glassworks.shard.intercom.Pairing
 import dev.glassworks.shard.intercom.PairingCards
@@ -153,6 +159,59 @@ class IntercomMockups {
         idle()
         p.overlays.detach(p.layer)
     }
+
+    private fun View.picture(): DoorVideo? = when (this) {
+        is DoorVideo -> this
+        is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).picture() }
+        else -> null
+    }
+
+    private fun calls(w: Int, h: Int) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        val p = Panel()
+        val start = System.currentTimeMillis() - 42_000
+        p.screen.inCall("Front door", start, muted = false)
+        idle()
+        check(p.layer.picture() == null)
+        save("intercom-audio-$w", p.layer, w, h)
+
+        val stream = CallVideo {}
+        p.screen.inCall("Front door", start, muted = false, video = stream)
+        idle()
+        val picture = checkNotNull(p.layer.picture())
+        val texture = picture.getChildAt(0) as TextureView
+        p.screen.inCall("Front door", start, muted = true, video = stream)
+        idle()
+        check(p.layer.picture()?.getChildAt(0) === texture)
+        p.screen.inCall("Front door", start, muted = false, video = stream)
+        idle()
+        // Robolectric has no MediaCodec output. Substitute only the pixels inside the real video area.
+        picture.removeView(texture)
+        picture.addView(ImageView(app).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageBitmap(BitmapFactory.decodeFile(File(repo, "tools/showcase/photos/front-garden.jpg").path))
+        }, -1, -1)
+        save("intercom-video-$w", p.layer, w, h)
+        check(picture.width > 0 && picture.height > 0 && picture.width <= w)
+        p.screen.dismiss()
+        idle()
+        p.overlays.detach(p.layer)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    fun call360() = calls(360, 800)
+
+    @Test @Config(qualifiers = "w600dp-h960dp-port-mdpi")
+    fun call600() = calls(600, 960)
+
+    @Test @Config(qualifiers = "w900dp-h600dp-land-mdpi")
+    fun call900() = calls(900, 600)
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun call1280() = calls(1280, 720)
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun callS1() = calls(1440, 720)
 
     /** The S1 Plus: 1440x720 px at hdpi. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")

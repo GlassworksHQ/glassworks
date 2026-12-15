@@ -23,7 +23,7 @@
   "intercom.account.title": "Account SIP",
   "intercom.display_name.title": "Nome nelle chiamate",
   "intercom.display_name.detail": "Ciò che vede l’altra parte quando il pannello chiama. Lascialo vuoto per mostrare l’account.",
-  "intercom.beta": "Beta: per ora solo chiamate audio. Il video dei citofoni arriverà più avanti.",
+  "intercom.beta": "In questa versione beta puoi vedere le immagini dei videocitofoni compatibili. Il pannello trasmette solo l’audio.",
   "intercom.problem.busy": "Il pannello è già in chiamata.",
   "intercom.problem.microphone_busy": "Il microfono è occupato: lo usa una conversazione vocale.",
   "intercom.problem.speaker_busy": "L’altoparlante è occupato.",

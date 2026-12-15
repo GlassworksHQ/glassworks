@@ -21,6 +21,7 @@ class NativeBaresip : Sip {
     override fun sync() = nativeSync()
     override fun playbackGain(gain: Float) = nativeGain(gain)
     override fun register(): Int = nativeRegister()
+    override fun display(id: String, surface: android.view.Surface?) = nativeDisplay(id, surface)
     override fun local(aor: String?): Int = nativeLocal(aor)
     override fun answer(id: String, header: String): Int = nativeAnswerWith(id, header)
     override fun refuse(id: String, clocksDisagree: Boolean): Int = nativeRefuse(id, clocksDisagree)
@@ -51,11 +52,13 @@ class NativeBaresip : Sip {
             3 -> SipEvent.Incoming(id ?: return, peer.orEmpty(), name?.takeIf { it.isNotBlank() }, panelCall(extra))
             4 -> SipEvent.Outgoing(id ?: return, peer.orEmpty())
             5 -> SipEvent.Ringing(id ?: return)
-            6 -> SipEvent.Established(id ?: return, panelCall(extra))
+            6 -> SipEvent.Established(id ?: return, panelCall(extra), video = text == "video")
             7 -> SipEvent.Closed(id ?: return, text.orEmpty())
             8 -> SipEvent.AudioError(id.orEmpty(), text.orEmpty())
             9 -> SipEvent.Secure(id ?: return)
             10 -> SipEvent.Message(extra ?: return, text ?: return)
+            11 -> SipEvent.Video(id ?: return, text == "video")
+            12 -> SipEvent.VideoSize(id ?: return, text?.toIntOrNull() ?: return, extra?.toIntOrNull() ?: return)
             else -> return
         }
         listener(e)
@@ -77,6 +80,7 @@ class NativeBaresip : Sip {
     private external fun nativePanelConnect(uri: String): Int
     private external fun nativeLocalFingerprint(id: String): String?
     private external fun nativeMessage(uri: String, body: String): Int
+    private external fun nativeDisplay(id: String, surface: android.view.Surface?)
 
     companion object {
         private const val ANSWER = 1

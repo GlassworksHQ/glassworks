@@ -2,6 +2,7 @@
 
 package dev.glassworks.shard.intercom
 
+import android.view.Surface
 import dev.glassworks.shard.Claim
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +29,7 @@ class CallsTest {
         override fun decline(id: String) = result.also { log += "decline $id" }
         override fun hangUp(id: String) = result.also { log += "hang up $id" }
         override fun mute(id: String, muted: Boolean) = result.also { log += "mute $id $muted" }
+        override fun display(id: String, surface: Surface?) { log += "display $id ${surface != null}" }
         override fun addresses(ips: List<String>) = 0
         override fun sync() { log += "sync" }
         override fun playbackGain(gain: Float) { log += "gain $gain" }
@@ -47,10 +49,18 @@ class CallsTest {
     }
 
     private val screenLog = ArrayList<String>()
+    private var screenVideo: CallVideo? = null
     private val screen = object : CallScreen {
         override fun incoming(caller: String) { screenLog += "incoming $caller" }
         override fun calling(target: String) { screenLog += "calling $target" }
-        override fun inCall(peer: String, sinceMs: Long, muted: Boolean) { screenLog += "in call $peer${if (muted) " muted" else ""}" }
+        override fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo?) {
+            screenVideo = video
+            screenLog += "in call $peer${if (muted) " muted" else ""}"
+        }
+        override fun videoSize(video: CallVideo, width: Int, height: Int) {
+            assertTrue(screenVideo === video)
+            screenLog += "$width x $height"
+        }
         override fun dismiss() { screenLog += "dismiss" }
     }
     private val ringer = object : Ringer {
@@ -103,6 +113,7 @@ class CallsTest {
         sip.send(SipEvent.Established("p1", PanelCall("10.0.0.40", "answer", "sha-256 AA")))
         assertEquals("unmuted only now", "mute p1 false", log.first())
         assertTrue(proven.state is Calls.State.InCall)
+        assertNull((proven.state as Calls.State.InCall).video)
         sip.send(SipEvent.Closed("p1", ""))
 
         val unproven = panelCalls(Gate(trust = false))
@@ -113,6 +124,67 @@ class CallsTest {
         assertTrue(log.toString(), "hang up p2" in log)
         assertTrue("never unmuted", log.none { it == "mute p2 false" })
         assertEquals(Calls.State.Idle, unproven.state)
+    }
+
+    @Test fun `a re-INVITE adds and removes the camera without restarting audio or losing mute`() {
+        sip.send(SipEvent.Incoming("door", "sip:door@homeassistant.local", null))
+        assertNull(calls.answer())
+        sip.send(SipEvent.Established("door"))
+        assertNull(calls.mute(true))
+        val audio = calls.state as Calls.State.InCall
+        val before = log.toList()
+        sip.send(SipEvent.Video("other", true))
+        assertNull(screenVideo)
+        sip.send(SipEvent.Video("door", true))
+        val stream = screenVideo!!
+        assertEquals(audio.copy(video = stream), calls.state)
+        sip.send(SipEvent.VideoSize("door", 640, 480))
+        sip.send(SipEvent.Video("door", true))
+        assertTrue(screenVideo === stream)
+        assertEquals("640 x 480", screenLog.last())
+        sip.send(SipEvent.Video("door", false))
+        sip.send(SipEvent.VideoSize("door", 1280, 720))
+        assertNull(screenVideo)
+        assertEquals(audio, calls.state)
+        assertEquals("in call door muted", screenLog.last())
+        assertEquals(before + "display door false", log)
+    }
+
+    @Test fun `the camera fits a narrow card and a short panel at the station's aspect ratio`() {
+        assertEquals(320 to 240, fitVideo(640, 480, 320, 600))
+        assertEquals(400 to 300, fitVideo(640, 480, 900, 300))
+        assertEquals(320 to 180, fitVideo(1280, 720, 320, 600))
+        assertEquals(160 to 90, fitVideo(1280, 720, 900, 90))
+    }
+
+    @Test fun `only the current card and call can drive the video surface`() {
+        sip.send(SipEvent.Incoming("door", "sip:door@homeassistant.local", null))
+        assertNull(calls.answer())
+        sip.send(SipEvent.Established("door", video = true))
+        val video = (calls.state as Calls.State.InCall).video!!
+        assertTrue(screenVideo === video)
+        val first = Surface(null)
+        val replacement = Surface(null)
+        video.attach(first)
+        assertNull(calls.mute(true))
+        assertTrue((calls.state as Calls.State.InCall).video === video)
+        assertTrue(screenVideo === video)
+        video.attach(replacement)
+        video.detach(first)
+        video.detach(replacement)
+        settle()
+        assertEquals(listOf("display door true", "display door true", "display door false"),
+            log.filter { it.startsWith("display") })
+        sip.send(SipEvent.Closed("door", ""))
+        sip.send(SipEvent.Incoming("gate", "sip:gate@homeassistant.local", null))
+        assertNull(calls.answer())
+        sip.send(SipEvent.Established("gate", video = true))
+        video.attach(first)
+        video.detach(first)
+        settle()
+        assertEquals(3, log.count { it.startsWith("display") })
+        first.release()
+        replacement.release()
     }
 
     @Test fun `a call comes in, rings, is answered and hung up, and the claims follow it`() {
@@ -126,6 +198,8 @@ class CallsTest {
         assertNull(calls.answer())
         sip.send(SipEvent.Established("c1"))
         assertEquals("in_call", calls.state.word)
+        assertNull((calls.state as Calls.State.InCall).video)
+        assertNull(screenVideo)
         assertEquals("in call Front door", screenLog.last())
 
         assertNull(calls.mute(true))
