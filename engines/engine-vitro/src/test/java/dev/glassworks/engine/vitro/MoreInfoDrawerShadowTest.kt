@@ -33,7 +33,7 @@ class MoreInfoDrawerShadowTest {
         sheet.measure(MeasureSpec.makeMeasureSpec(1440, exact), MeasureSpec.makeMeasureSpec(720, exact))
         sheet.layout(0, 0, 1440, 720)
         // Fix the drawer at the measured edge, independent of the presenter's current contents.
-        sheet.getChildAt(0).layout(0, 72, 1440, 720)
+        sheet.surface.layout(0, 72, 1440, 720)
         return sheet
     }
 
@@ -57,7 +57,7 @@ class MoreInfoDrawerShadowTest {
     @Test fun theShadowFollowsTheDrawerAndStopsAtItsRectangularEdge() {
         val sheet = sheet(false)
         sheet.background = null
-        val panel = sheet.getChildAt(0)
+        val panel = sheet.surface
         panel.translationY = 30f
         val strip = sheet.strip(Color.TRANSPARENT)
         fun alpha(x: Int, y: Int) = Color.alpha(strip.getPixel(x, y))
