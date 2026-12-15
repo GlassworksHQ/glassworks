@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.FanSpeedSelect
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
@@ -116,8 +117,7 @@ class MoreInfoFanTest {
             val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
             assertTrue(sheet.isAttachedToWindow)
             val select = shown(sheet, FanSpeedSelect::class.java).single()
-            assertTrue("speed control fits the sheet", select.height <= sheet.surface.height)
-            assertTrue("uses the split window, not 320 dp", select.height <= 200)
+            assertEquals("HA's CSS minimum in a short split", 200, select.height)
         } finally {
             metrics.heightPixels = oldHeight
         }
@@ -133,7 +133,15 @@ class MoreInfoFanTest {
             val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
             assertEquals(612, sheet.height)
             val select = shown(sheet, FanSpeedSelect::class.java).single()
+            // Same-emulator GeckoView: innerHeight 408, 45vh 183.6, min-height 200 CSS px.
             assertEquals(300, select.height)
+            val scroll = all(sheet).filterIsInstance<ScrollView>().single()
+            fun top(view: View) = IntArray(2).also { view.getLocationOnScreen(it) }[1]
+            val below = top(select) + select.height - top(scroll) - scroll.height
+            assertTrue("the last speed starts below the fold", below > 0)
+            scroll.scrollBy(0, below)
+            assertTrue(top(select) >= top(scroll))
+            assertTrue(top(select) + select.height <= top(scroll) + scroll.height)
         } finally {
             metrics.heightPixels = oldHeight
         }
@@ -142,14 +150,20 @@ class MoreInfoFanTest {
     @Test
     @Config(qualifiers = "w960dp-h456dp-land-hdpi")
     fun speedHeightUsesTheFullViewportWhenConfigurationExcludesTheStatusBar() {
-        // The fullscreen emulator draws 480 CSS px but Android's configuration deducts 24.
+        // A fullscreen 720 px page has 480 CSS px even if Android reports a 456 dp configuration.
         val metrics = activity.resources.displayMetrics
         val oldHeight = metrics.heightPixels
         try {
             metrics.heightPixels = 720
             val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
             val select = shown(sheet, FanSpeedSelect::class.java).single()
-            assertEquals(324, select.layoutParams.height) // 45vh at 1.5x
+            // A side bar can reduce width independently of the page height.
+            for (width in listOf(1440, 1368)) {
+                val exact = View.MeasureSpec.EXACTLY
+                sheet.measure(View.MeasureSpec.makeMeasureSpec(width, exact), View.MeasureSpec.makeMeasureSpec(720, exact))
+                sheet.layout(0, 0, width, 720)
+                assertEquals(324, select.height)
+            }
         } finally {
             metrics.heightPixels = oldHeight
         }
