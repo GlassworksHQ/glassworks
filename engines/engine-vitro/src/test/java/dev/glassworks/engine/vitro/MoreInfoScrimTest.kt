@@ -54,6 +54,29 @@ class MoreInfoScrimTest {
         }
     }
 
+    private fun checkDimming(filter: String, alpha: Int) {
+        val vars = mapOf("ha-dialog-scrim-backdrop-filter" to filter)
+        assertEquals(filter, alpha, Color.alpha(sheet(vars = vars).color))
+    }
+
+    @Test fun dimmingSurvivesAnUnsupportedFilterOnEitherSide() {
+        checkDimming("brightness(68%) blur(5px)", 82)
+        checkDimming("blur(5px) brightness(.5)", 128)
+        checkDimming("drop-shadow(0 2px 3px rgb(0 0 0 / 0.2))\tBRIGHTNESS( 40% )", 153)
+    }
+
+    @Test fun eachBrightnessIsClampedBeforeMultiplying() {
+        checkDimming("brightness(.5) brightness(60%)", 179)
+        checkDimming("brightness(200%) brightness(0.4)", 153)
+        checkDimming("brightness(-0.2)", 255)
+    }
+
+    @Test fun missingOrUnparseableDimmingLeavesTheDashboardAlone() {
+        for (value in listOf("none", "blur(2px)", "brightness(abc)", "brightness(NaN)", "brightness(5px)", "brightness(.5")) {
+            checkDimming(value, 0)
+        }
+    }
+
     @Test fun aSheetCanDisableDimmingAndInheritTheLegacyTint() {
         val vars = mapOf(
             "ha-bottom-sheet-scrim-backdrop-filter" to "none",
