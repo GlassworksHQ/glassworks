@@ -10,6 +10,7 @@ Home Assistant shows on the update card.
 ## [Unreleased]
 
 ### Fixed
+- **Kiln Setup and Undo on stock 4.5.3 HOME activity:** recognize any valid activity under `com.eWeLinkControlPanel` (including `4.5.3`'s `com.coolkit.nspanelpro.ui.activity.MainActivity`) and resolve eWeLink's HOME component dynamically (`-p com.eWeLinkControlPanel`) when restoring the stock launcher.
 - **Kiln fresh installs on 4-byte-aligned v0 boot images (including stock 4.5.3):** accept 1–3 trailing zero alignment bytes in `openBoot` (covering both Install and Undo), stage `glassworks_radio.sh` and `glassworks_serial_bridge` in the Kiln boot image so Zigbee coordinator mode works right out of the box (with a graceful contract v1 fallback if absent), and accept any positive agent contract version during Setup.
 - **Idle screen-off and approach wake:** Inverted the STK3A5x proximity sensor polarity (`0.0` = far, `1.0` = near) so resting readings no longer keep the screen awake or wake it when walking away.
 

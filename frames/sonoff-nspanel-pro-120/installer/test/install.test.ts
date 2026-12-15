@@ -148,7 +148,7 @@ describe('the install', async () => {
     expect(a.installed).toBe(true);
     expect(a.home).toBe(NSPANEL_APP.home);
     expect(a.calls.some((c) => /pm uninstall|pm disable-user/.test(c))).toBe(false);
-    expect(a.calls).toContain(`cmd package set-home-activity ${NSPANEL_APP.home}`);
+    expect(a.calls).toContain(`cmd package set-home-activity '${NSPANEL_APP.home}'`);
   });
 
   it('undo: unlocks again, puts the stock boot and loader back, each read back, Copy B untouched', async () => {

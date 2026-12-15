@@ -6,11 +6,11 @@ import type { PanelShell } from '@glassworks/adb';
 import { applySettings, apkHome, apkInfo, dropAdmin, kioskVersion, Steps, type StepFn } from '@glassworks/app-adb';
 import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
-import { APK_ABI, checkAndroid, NSPANEL_APP, STOCK_HOME, UNREADABLE } from './app';
+import { APK_ABI, checkAndroid, isStockHome, NSPANEL_APP, STOCK_PACKAGE, UNREADABLE } from './app';
 
 const app = { ...NSPANEL_APP, name: design.name };
 const pkg = app.package;
-const stock = STOCK_HOME.split('/')[0]!;
+const stock = STOCK_PACKAGE;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** The panel as Kiln identifies it on this page: no brand picker, nothing to tap beyond what the flow declares. */
@@ -63,6 +63,7 @@ async function inspect(p: PanelShell, sleep: (ms: number) => Promise<void> = wai
   }
   if (!(await read(p, `pm list packages -e ${stock}`)).split(/\r?\n/).includes(`package:${stock}`))
     throw new Refused('eWeLink must be enabled for Undo.');
+  await stockHome(p);
   return state;
 }
 
@@ -144,9 +145,17 @@ async function foreground(p: PanelShell, target: string, sleep: typeof wait) {
   throw new Error('Android could not confirm the launcher is running.');
 }
 
+/** Resolve eWeLink's HOME activity on this firmware (`.MainActivity` on 3.7.0, `com.coolkit...MainActivity` on 4.5.3). */
+async function stockHome(p: PanelShell): Promise<string> {
+  const found = (await read(p, `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${stock}`))
+    .split(/\r?\n/).at(-1)?.trim() ?? '';
+  if (!isStockHome(found)) throw new Refused('Could not resolve eWeLink home activity for Undo.');
+  return found;
+}
+
 async function home(p: PanelShell, to: 'stock' | 'glassworks', sleep: typeof wait) {
-  const component = to === 'stock' ? STOCK_HOME : app.home;
-  await read(p, `cmd package set-home-activity ${component}`);
+  const component = to === 'stock' ? await stockHome(p) : app.home;
+  await read(p, `cmd package set-home-activity '${component}'`);
   if ((await checkAndroid(p)).home !== to) throw new Error('Android did not keep the selected home screen.');
   await read(p, 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME');
   await foreground(p, to === 'stock' ? stock : pkg, sleep);
