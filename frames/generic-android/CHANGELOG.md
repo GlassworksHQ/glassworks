@@ -12,6 +12,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Fixed
+- **Vitro’s camera stream badge is easier to read.** A subtler border frames the badge, and a white outline shows when it has keyboard focus.
 - **Vitro dims the dashboard like Home Assistant when you open More Info.** The backdrop follows your theme and fades smoothly when you close the sheet or dialog.
 - **Vitro keeps More Info and its controls on screen when you rotate the device or resize the window.**
 - **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.

@@ -2,7 +2,8 @@
  "case": "s-mushroom-fan-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "10ded32d0aa5d7e626fd75023caef343bc9db5648c861a5932993e2ba8d8d5e3",
+ "pngSha256": "404d0cda7acebf655249aadc6f4ae671c5a19fc4da56446b97e72175252fa741",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 56,
    "y": 12,
-   "w": 131.84,
+   "w": 134.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "67%",
    "x": 56,
    "y": 31,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -137,5 +138,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

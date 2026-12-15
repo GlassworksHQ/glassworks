@@ -2,7 +2,8 @@
  "case": "s-mushroom-fan-primary_info-last-updated",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f46fa1019ebad5548fe35c70b228a0afb58c4db2f2e257b72480d4c659e18253",
+ "pngSha256": "93455ab9284001f7374d1ccf2e8fc6ac94234349a3b76e72b28d0342b86fa2b2",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "25 minutes ago",
    "x": 56,
    "y": 12,
-   "w": 98.48,
+   "w": 99.41,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "67%",
    "x": 56,
    "y": 31,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -137,5 +138,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

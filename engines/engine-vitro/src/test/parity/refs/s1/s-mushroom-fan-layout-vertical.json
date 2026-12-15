@@ -2,7 +2,8 @@
  "case": "s-mushroom-fan-layout-vertical",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c34a5f6f640ec65e393492e3fd109f02d0fc32b5dc52424a5aa984bf5b389d06",
+ "pngSha256": "24d092c75461542c387e33382cb1347ea2538dfbbcba8e5ad36b4a7ad694ee49",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Bedroom Ceiling Fan",
-   "x": 57.08,
+   "x": 55.55,
    "y": 67,
-   "w": 131.84,
+   "w": 134.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "67%",
-   "x": 111.27,
+   "x": 110.89,
    "y": 86,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -137,5 +138,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

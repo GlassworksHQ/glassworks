@@ -2,7 +2,8 @@
  "case": "mushroom-fan",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "dcb9dfd72a83ec9b049469d96ef3bf0890a3f4552c95a465d5e2d08938a9dbf5",
+ "pngSha256": "5d0819f7441e887e9f6aa88beb9a6ab8d6bd9b50b2986a286dfdf3471fabd323",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Ceiling Fan",
    "x": 56,
    "y": 17,
-   "w": 70.52,
+   "w": 73.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "20%",
    "x": 56,
    "y": 36,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -161,5 +162,24 @@
     "component.zha.entity.fan.fan.state_attributes.preset_mode.state.smart": "Smart"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

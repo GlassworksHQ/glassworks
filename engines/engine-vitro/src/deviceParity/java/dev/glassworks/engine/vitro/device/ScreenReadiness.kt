@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.device
 
+import org.json.JSONObject
+
 /**
  * When the device parity run (DeviceParityRun, src/androidTest) captures a screen: its rule, apart so a unit test on
  * the computer checks it too (src/deviceParity is in both source sets).
@@ -47,7 +49,7 @@ object ScreenReadiness {
      * Whether a More Info dialog probe is still loading and must hold readiness: while [dialogPending] > 0, a normal
      * dialog waits up to half the screen budget ([waitedMs] < [timeoutMs] / 2), whereas a requested tab (e.g. History,
      * [moreInfoTab] != null) never settles early so an unloaded tab times out as not-ready instead of capturing the
-     * loading placeholder at [LATE_MS] (#2226).
+     * loading placeholder at [LATE_MS] (#2226). A fixture's MJPEG frame is also required, even without a spinner.
      */
     fun dialogStillPending(
         dialogOpen: Boolean,
@@ -55,7 +57,12 @@ object ScreenReadiness {
         moreInfoTab: String?,
         waitedMs: Long,
         timeoutMs: Long,
-    ): Boolean = dialogOpen && dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)
+        mjpegPending: Boolean = false,
+    ): Boolean = dialogOpen && (mjpegPending || (dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)))
+
+    /** A screenshot can only show the stream if the frame was ready around the capture. */
+    fun mjpegPending(before: JSONObject?, after: JSONObject?): Boolean =
+        before?.optBoolean("mjpegPending") == true || after?.optBoolean("mjpegPending") == true
 
     /**
      * Specific abort reason when a requested More Info tab's dialog never opened (absent for >= [DIALOG_MISSING_MS]
