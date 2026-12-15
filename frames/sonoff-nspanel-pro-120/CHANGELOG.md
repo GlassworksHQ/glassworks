@@ -9,10 +9,21 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+**Fixes idle screen-off and approach wake, plus full stock 4.5.3 install support in Kiln.**
+
 ### Fixed
-- **Kiln Setup and Undo on stock 4.5.3 HOME activity:** recognize any valid activity under `com.eWeLinkControlPanel` (including `4.5.3`'s `com.coolkit.nspanelpro.ui.activity.MainActivity`) and resolve eWeLink's HOME component dynamically (`-p com.eWeLinkControlPanel`) when restoring the stock launcher.
-- **Kiln fresh installs on 4-byte-aligned v0 boot images (including stock 4.5.3):** accept 1–3 trailing zero alignment bytes in `openBoot` (covering both Install and Undo), stage `glassworks_radio.sh` and `glassworks_serial_bridge` in the Kiln boot image so Zigbee coordinator mode works right out of the box (with a graceful contract v1 fallback if absent), and accept any positive agent contract version during Setup.
-- **Idle screen-off and approach wake:** Inverted the STK3A5x proximity sensor polarity (`0.0` = far, `1.0` = near) so resting readings no longer keep the screen awake or wake it when walking away.
+- **Idle screen-off and approach wake:** Inverted the STK3A5x proximity sensor polarity (`0.0` = far, `1.0` = near) so
+  resting readings no longer keep the screen awake or wake it when walking away.
+- **Stock 4.5.3 installs and Undo in Kiln:** Accepted 1–3 trailing zero alignment bytes on v0 boot ramdisks, staged
+  `glassworks_radio.sh` and `glassworks_serial_bridge` directly in the Kiln boot image so Zigbee coordinator mode works
+  out of the box, and resolved eWeLink's HOME activity dynamically (`com.eWeLinkControlPanel`) across both `3.7.0` and
+  `4.5.3`.
+
+### Changed
+- **Vitro camera More Info:** Matches Home Assistant's camera stream details sheet, supports two-way audio talk, and
+  preserves fullscreen mode.
 
 ## [0.3.0] - 2026-12-14
 
