@@ -2,7 +2,8 @@
  "case": "s-row-perform-action-action_name-go",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "172b4510cad9ec4aee0d8785e6a04659df23b2204982f163252ca0b62e8e60ce",
+ "pngSha256": "b3ae9a429226ae0902e56992b5d50dde64f3183d1b5f25dc0f30b64adeb93772",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Wake",
    "x": 49,
    "y": 24.8,
-   "w": 34.19,
+   "w": 34,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Go",
-   "x": 452.5,
+   "x": 452,
    "y": 25,
-   "w": 17.5,
+   "w": 18,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -76,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
