@@ -6,6 +6,11 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.os.Looper
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraPlayers
@@ -184,6 +189,134 @@ class CameraTwoWayHandOffTest {
             sheet.dismiss()
             idle()
         }
+    }
+
+    private fun playerWithBadge(): CameraStreamBadge {
+        val frame = android.widget.FrameLayout(activity)
+        val poster = android.widget.ImageView(activity)
+        val stream = android.widget.FrameLayout(activity)
+        val button = CameraStreamBadge(ctx()) { null }
+        frame.addView(poster)
+        frame.addView(stream)
+        frame.addView(button, android.widget.FrameLayout.LayoutParams(-2, -2).apply {
+            leftMargin = 12
+            topMargin = 12
+        })
+        activity.setContentView(frame)
+        showWindow(activity.window.decorView)
+        frame.measure(MeasureSpec.makeMeasureSpec(360, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(240, MeasureSpec.EXACTLY))
+        frame.layout(0, 0, 360, 240)
+        button.clearFocus()
+        return button
+    }
+
+    private fun View.pixels() = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeBorderBlendsOverTheEntireScrimIncludingTheOuterPixel() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.getChildAt(0).setBackgroundColor(0xff37495e.toInt())
+        val pixels = frame.pixels()
+        val x = button.left + button.width / 2
+        // GeckoView at 1.5x, ha-camera-stream-badge.ts. 15% white over 45% black over the picture.
+        assertEquals(0xff404852.toInt(), pixels.getPixel(x, button.top))
+        assertEquals(0xff1e2834.toInt(), pixels.getPixel(x, button.top + 1))
+        assertEquals(13, button.getChildAt(0).left)
+        assertEquals(31, button.getChildAt(1).left)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeKeyboardOutlineLeavesATwoCssPixelGapAndClearsOnBlur() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.setBackgroundColor(Color.BLACK)
+        val x = button.left + button.width / 2
+        assertTrue(button.requestFocusFromTouch())
+        val pixels = frame.pixels()
+        for (offset in 1..6) {
+            assertEquals("offset $offset", if (offset <= 3) Color.BLACK else Color.WHITE, pixels.getPixel(x, button.top - offset))
+        }
+        frame.isFocusableInTouchMode = true
+        assertTrue(frame.requestFocus())
+        assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top - 5))
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun focusedBadgeInvalidatesTheNewOutlineWhenAnUpgradeAppears() {
+        val button = playerWithBadge()
+        val frame = button.parent as View
+        fun showHls(upgrading: CameraStreamKind?) {
+            button.update(CameraStatus(CameraStreamKind.HLS, connecting = false, upgrading = upgrading))
+            frame.measure(MeasureSpec.makeMeasureSpec(360, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(240, MeasureSpec.EXACTLY))
+            frame.layout(0, 0, 360, 240)
+        }
+        showHls(null)
+        assertTrue(button.requestFocusFromTouch())
+        val outline = org.robolectric.util.ReflectionHelpers.getField<Drawable>(button, "outline")
+        val overlay = requireNotNull(outline.callback)
+        val old = outline.copyBounds()
+        val damage = Rect()
+        val observer = object : Drawable.Callback by overlay {
+            override fun invalidateDrawable(who: Drawable) {
+                damage.union(who.bounds)
+                overlay.invalidateDrawable(who)
+            }
+        }
+        outline.callback = observer
+        try {
+            showHls(CameraStreamKind.WEB_RTC)
+            assertTrue(button.isFocused)
+            assertTrue(outline.bounds.right > old.right)
+            assertTrue(damage.contains(old))
+            assertTrue("damage $damage must reach ${outline.bounds}", damage.contains(outline.bounds))
+        } finally {
+            outline.callback = overlay
+        }
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeKeepsThePictureEdgeSharpLikeTheShippedFrontend() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.getChildAt(0).setBackgroundColor(Color.BLACK)
+        val x = button.left + button.width / 2
+        val stream = frame.getChildAt(1) as android.widget.FrameLayout
+        stream.addView(View(activity).apply { setBackgroundColor(Color.WHITE) })
+        stream.getChildAt(0).layout(x, 0, frame.width, frame.height)
+        val pixels = frame.pixels()
+        // Both Chromium and GeckoView draw a sharp edge under the 45% black scrim.
+        // The 20261125.1 bundle omits the source's backdrop-filter declaration.
+        fun red(dx: Int) = Color.red(pixels.getPixel(x + dx, button.top + 5))
+        assertEquals(0, red(-1))
+        assertEquals(140, red(0))
+        assertEquals(Color.WHITE, pixels.getPixel(x, button.top - 1))
+        stream.visibility = View.GONE
+        assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top + 5))
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeNeverReadsBackThePlayingCameraTexture() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        val stream = frame.getChildAt(1) as android.widget.FrameLayout
+        var reads = 0
+        val output = object : android.view.TextureView(activity) {
+            override fun isAvailable() = true
+            override fun getBitmap(target: Bitmap): Bitmap {
+                reads++
+                return target
+            }
+        }
+        stream.addView(output)
+        output.layout(0, 0, frame.width, frame.height)
+        frame.pixels()
+        assertEquals(0, reads)
     }
 
     private fun fadedBadge(): CameraStreamBadge {
