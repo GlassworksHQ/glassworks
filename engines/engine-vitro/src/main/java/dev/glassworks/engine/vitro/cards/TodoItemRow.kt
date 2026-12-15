@@ -32,6 +32,18 @@ internal open class TodoRow(context: Context) : LinearLayout(context) {
 
     protected open fun onCenterChanged() {}
 
+    // The span is relative to the rounded top of the text block, not its first baseline.
+    protected fun snapLines(text: TextView, top: Float) {
+        if (text.lineCount <= 1) return
+        val split = above(text)
+        val run = CssLineBoxSpan.Run(0, 0, split, text.textSize * 1.6f - split)
+        val first = top - top.roundToInt() + split
+        val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = first)
+        text.text = SpannableString(text.text.toString()).apply {
+            setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        }
+    }
+
     protected fun above(text: TextView): Float {
         val fm = text.paint.fontMetrics
         return CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, text.textSize, text.textSize * 1.6f)
@@ -39,11 +51,23 @@ internal open class TodoRow(context: Context) : LinearLayout(context) {
 }
 
 internal class TodoHeaderRow(context: Context) : TodoRow(context) {
+    private val title get() = getChildAt(0) as TextView
+    var lines = 1
+        private set
+    private val blockTop get() = middle - lines * title.textSize * 1.6f / 2
+
+    fun updateLines(): Boolean {
+        val count = title.lineCount.coerceAtLeast(1)
+        if (count == lines) return false
+        lines = count
+        return true
+    }
+
+    override fun onCenterChanged() = snapLines(title, blockTop)
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        val title = getChildAt(0) as TextView
-        if (title.lineCount != 1) return
-        val baseline = middle - title.textSize * 1.6f / 2 + above(title)
+        val baseline = blockTop + above(title)
         title.offsetTopAndBottom(baseline.roundToInt() - title.top - title.baseline)
     }
 }
@@ -74,19 +98,7 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
         // wrapRows has just measured the breaks. Give the second measure the fractional
         // first baseline too, so e.g. 640.65 + 28.8 snaps to 669, not 641 + 29.
         if (summary.lineCount == 0) return
-        lines { text, top ->
-            if (text.lineCount > 1) {
-                val split = above(text)
-                val baseline = top + split
-                val height = text.textSize * 1.6f
-                val run = CssLineBoxSpan.Run(0, 0, split, height - split)
-                val first = split.roundToInt() + (baseline - baseline.roundToInt())
-                val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = first)
-                text.text = SpannableString(text.text.toString()).apply {
-                    setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-                }
-            }
-        }
+        lines(::snapLines)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
