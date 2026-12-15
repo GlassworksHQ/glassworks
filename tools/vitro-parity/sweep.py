@@ -468,8 +468,10 @@ FIELD_CONTEXT = {
     ("chip:entity", "name"): {"content_info": "name"},
     # state-content.js legacyStateContent: show_attribute shows `attribute`, and nothing without one
     ("card:custom:bubble-card", "show_attribute"): {"attribute": "brightness"},
-    # text-scrolling.js: scrolling_effect only changes a name too long for its line (scrolls, or wraps to two lines)
-    ("card:custom:bubble-card", "scrolling_effect"): {"name": f"Ceiling Light Over The Desk In The {matrix.LONG_ROOM}"},
+    # text-scrolling.js: the same name must overflow even on the widest device card to exercise both layouts.
+    ("card:custom:bubble-card", "scrolling_effect"): {
+        "name": f"Ceiling Light Over The Desk In The {matrix.LONG_ROOM} Between The Bookshelves And The East Window",
+    },
     # icon.js getImage: force_icon draws the icon instead of the entity's picture, and the base light has none
     ("card:custom:bubble-card", "force_icon"): {"entity": E("person", "picture")},
     # hui-sensor-card.ts: limits are read only for `graph: line`
