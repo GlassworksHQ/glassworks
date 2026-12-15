@@ -283,6 +283,21 @@ class EntityRowViewTest {
     }
 
     @Test
+    fun theInlineBadgeIconSnapsInsideAThreeLineTimestamp() {
+        put("button.restart", java.time.Instant.ofEpochMilli(NOW - 3_600_000L).toString(), "friendly_name" to "Restart")
+        val json = """{"type":"entities","entities":[{"type":"simple-entity","entity":"button.restart","time_format":"relative"}]}"""
+        val (card, _) = render(json, widthPx = 225)
+        val row = all(card).filterIsInstance<EntityRowView>().single()
+        assertEquals("1 hour ago", row.stateText.toString())
+        assertEquals(3, row.drawnTexts().last().layout.lineCount)
+        assertEquals("GeckoView at 150 CSS px and 1.5×", 33, row.iconBounds().top)
+        val (wide, _) = render(json, widthPx = 486)
+        val single = all(wide).filterIsInstance<EntityRowView>().single()
+        assertEquals(1, single.drawnTexts().last().layout.lineCount)
+        assertEquals(12, single.iconBounds().top)
+    }
+
+    @Test
     fun aStateWithBlanksWrapsAsHaFlexShrinksIt() {
         // The device run's `m-entities-alarm` and `entities-timestamp` at 150 px: the state's `div` shrinks with `.info`
         // (`flex: 1 1 30%`) down to its widest word and wraps at its blanks, 22.4 px a line, so "Armed away" makes a
