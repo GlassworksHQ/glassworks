@@ -238,7 +238,7 @@ app stops.
   The camera pane's own uses (presence, Home Assistant's stills and stream) share the same frames and never lose the
   camera to you, so your rate may drop while the panel streams. One shard holds it at a time. `ClaimHeld(CAMERA, …)`
   says when another shard does; while you hold it, it says when its frames stop and come back, which includes the
-  privacy switch going on. `isAvailable` is false without a camera, without Android's permission (the panel asks for it while a shard that
+  privacy switch going on (the indicator goes off; you keep the claim, and frames come back when it's off again). `isAvailable` is false without a camera, without Android's permission (the panel asks for it while a shard that
   declares the camera is on), or while the camera pane's privacy switch is on. While you analyze, the panel's privacy
   indicator shows, as for a stream. The panel records nothing; `release()` when you're done, and in `stop()`. Once
   `release()` returns, your analyzer isn't running (it waits up to a second for a frame under way).
@@ -266,9 +266,10 @@ app stops.
   Each returns `false` when the panel says no: setup, the settings menu, a pane's card or another shard's urgent card
   is in front, or you asked too often (six wakes, six views and two voice turns a minute). The panel's log names your
   shard for each.
-- **Events** (`ShardEvent`) tell you when the language changes, a setting changes, something else holds the speaker
-  or the microphone (`ClaimHeld`), and what you `listen` for. Ignore the ones you don't know. `ShardEvent` and
-  `Setting` are open: later SDKs add subclasses, so keep an `else` branch in every `when` over them. From the template:
+- **Events** (`ShardEvent`) tell you when the language changes, a setting changes, something else holds the speaker,
+  the microphone or the camera (`ClaimHeld`), and what you `listen` for. Ignore the ones you don't know. `ShardEvent`
+  and `Setting` are open, and `Claim.Kind` may gain kinds: later SDKs add them, so keep an `else` branch in every
+  `when` over them. From the template:
 
   ```kotlin
   override fun onEvent(event: ShardEvent) {

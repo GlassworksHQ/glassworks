@@ -68,6 +68,8 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
         private var fps = TAKE_FPS
         /** Grows with each take and release: a take's wait and cleanup act only on the take they belong to. */
         private var generation = 0L
+        /** The camera stopped sending frames while this holds it (privacy went on, another app took it). */
+        private var framesLost = false
         @Volatile private var analyzer: CameraAnalyzer? = null
         private val worker = FrameWorker()
 
@@ -95,6 +97,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                 shared = cam
                 fps = TAKE_FPS
                 sink = opened
+                framesLost = false
                 mine = ++generation
                 waitMs = cam.firstFrameMs
                 next()
@@ -142,8 +145,8 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                     sink = cam.open(fps, Sink(null))
                     old?.close()
                 }
-                // A shard's frames may leave the panel: the privacy indicator shows, as for a stream.
-                if (leaving == null) leaving = cam.leaving()
+                // A shard's frames may leave the panel: the privacy indicator shows, as for a stream, while frames come.
+                if (leaving == null && !framesLost) leaving = cam.leaving()
             }
         }
 
@@ -178,22 +181,34 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
             worker.awaitIdle(RELEASE_WAIT_MS)
         }
 
-        /** The camera's frames for this claim, on the camera's thread. [first] counts down at the first one. */
+        /**
+         * The camera's frames for this claim, on the camera's thread. [first] counts down at the first one. While frames
+         * are lost nothing leaves the panel, so the indicator a shard's analyzer keeps on goes off, and comes back with
+         * them.
+         */
         private inner class Sink(private val first: CountDownLatch?) : SharedCamera.Sink {
-            @Volatile private var lost = false
-
             override fun frame(frame: SharedCamera.Frame) {
                 first?.countDown()
                 if (analyzer != null) worker.offer(frame)
             }
 
-            override fun started() {
-                if (lost) { lost = false; selfLost(false) }
-            }
+            override fun started() = framesChanged(lost = false)
 
-            override fun lost() {
-                if (!lost) { lost = true; selfLost(true) }
+            override fun lost() = framesChanged(lost = true)
+        }
+
+        private fun framesChanged(lost: Boolean) {
+            synchronized(this@ShardCameraClaim) {
+                if (owner !== this || framesLost == lost) return
+                framesLost = lost
+                if (lost) {
+                    leaving?.close()
+                    leaving = null
+                } else if (analyzer != null && leaving == null) {
+                    leaving = shared?.leaving()
+                }
             }
+            selfLost(lost)
         }
 
         /**

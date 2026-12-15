@@ -26,7 +26,10 @@ public interface Claim {
     /** Lets go of the claim. Releasing one you don't hold does nothing. */
     public fun release()
 
-    /** Which of the panel's shared devices a claim is on ([ShardEvent.ClaimHeld]). */
+    /**
+     * Which of the panel's shared devices a claim is on ([ShardEvent.ClaimHeld]). Later SDKs may add kinds: keep an
+     * `else` branch in a `when` over it.
+     */
     public enum class Kind {
         /** The panel's speaker ([ShardContext.speaker]). */
         SPEAKER,

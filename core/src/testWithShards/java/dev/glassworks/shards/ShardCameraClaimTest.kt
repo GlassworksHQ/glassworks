@@ -160,6 +160,29 @@ class ShardCameraClaimTest {
         a.release()
     }
 
+    /** Privacy going on (or another app taking the camera) stops the frames: nothing leaves, so the indicator goes off. */
+    @Test fun theIndicatorIsOffWhileTheHoldersFramesAreLostAndBackWhenTheyReturn() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val lost = CopyOnWriteArrayList<Boolean>()
+        val a = claim.Handle("a", declared = true, selfLost = { lost += it })
+        assertTrue(a.take())
+        a.analyze(5f) {}
+        assertEquals(1, camera.leavingOpen)
+        camera.sinks.forEach { it.second.lost() }
+        assertEquals("no frames, nothing leaving", 0, camera.leavingOpen)
+        assertEquals(listOf(true), lost.toList())
+        camera.sinks.forEach { it.second.started() }
+        assertEquals("frames again, for an analyzer still set", 1, camera.leavingOpen)
+        assertEquals(listOf(true, false), lost.toList())
+        a.analyze(5f, null)
+        camera.sinks.forEach { it.second.lost() }
+        camera.sinks.forEach { it.second.started() }
+        assertEquals("no analyzer: nothing leaves on the way back", 0, camera.leavingOpen)
+        a.release()
+        assertEquals(0, camera.leavingOpen)
+    }
+
     @Test fun anOpenThatFailsLeavesTheCameraFreeAndTellsNoOne() {
         val camera = Camera()
         val claim = ShardCameraClaim { camera }

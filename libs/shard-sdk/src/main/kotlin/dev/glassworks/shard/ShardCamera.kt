@@ -15,7 +15,9 @@ import java.nio.ByteBuffer
  *
  * Take it off the UI thread: [take] opens the camera and waits for its first frame, up to ten seconds on a camera slow
  * to start. On false (unavailable, another shard holds it, or no frame came), nothing is queued. If the privacy switch
- * goes on while you hold it, frames stop and [ShardEvent.ClaimHeld] tells you, as when another app takes the camera. While a shard analyzes frames, the panel
+ * goes on while you hold it, frames stop at once and [ShardEvent.ClaimHeld] (held true) tells you, as when another app
+ * takes the camera; the indicator goes off. You keep the claim: when privacy goes off, frames come back without another
+ * [take], and `ClaimHeld` (held false) says so. While a shard analyzes frames, the panel
  * counts them as frames leaving it: its privacy indicator shows, as for a stream. Nothing is recorded to disk by the
  * panel. Release it as soon as you're done, and always in [Shard.stop].
  */
