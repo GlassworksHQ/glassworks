@@ -47,7 +47,7 @@ object ScreenReadiness {
      * Whether a More Info dialog probe is still loading and must hold readiness: while [dialogPending] > 0, a normal
      * dialog waits up to half the screen budget ([waitedMs] < [timeoutMs] / 2), whereas a requested tab (e.g. History,
      * [moreInfoTab] != null) never settles early so an unloaded tab times out as not-ready instead of capturing the
-     * loading placeholder at [LATE_MS] (#2226).
+     * loading placeholder at [LATE_MS] (#2226). A fixture's MJPEG frame is also required, even without a spinner.
      */
     fun dialogStillPending(
         dialogOpen: Boolean,
@@ -56,7 +56,7 @@ object ScreenReadiness {
         waitedMs: Long,
         timeoutMs: Long,
         mjpegPending: Boolean = false,
-    ): Boolean = dialogOpen && dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)
+    ): Boolean = dialogOpen && (mjpegPending || (dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)))
 
     /**
      * Specific abort reason when a requested More Info tab's dialog never opened (absent for >= [DIALOG_MISSING_MS]

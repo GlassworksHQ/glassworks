@@ -182,6 +182,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   // dialog host holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
   // box. A card's spinner on the page under the dialog can't hold the dialog's readiness.
   let dialogPending = 0;
+  let mjpegPending = false;
   let dialogSwitchExhausted = false;
   const nowMono = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
   const askedDialog = dialogMode && typeof window !== 'undefined' && window.__gwMoreInfo && window.__gwMoreInfo.id === opts.moreInfo ? window.__gwMoreInfo : null;
@@ -202,6 +203,21 @@ export async function pageProbe(opts, topLevelViewCards) {
     });
     let owner = opts.dialog.el;
     for (let n = opts.dialog.el; n; n = upComposed(n)) if (n.localName === hostTag) { owner = n; break; }
+    // HA 20261125.1: ha-camera-stream uses MJPEG for cameras without STREAM (2), and
+    // computeMJPEGStreamUrl needs an access token. fakehome loops the still even for unavailable.
+    // A framed dialog can precede its player. Never reuse readiness across pages, even for one URL.
+    if (opts.moreInfo?.startsWith('camera.') && !opts.moreInfoTab) {
+      const attrs = document.querySelector('home-assistant')?.hass?.states?.[opts.moreInfo]?.attributes;
+      if (attrs?.access_token && !(attrs.supported_features & 2)) {
+        const player = all.find((e) => e.localName === 'ha-mjpeg-player' && inHost(e, owner));
+        const img = player?.shadowRoot?.querySelector('img#stream');
+        // A multipart stream never completes. Like ha-mjpeg-player._checkLoaded, require a
+        // decoded frame. During a source change currentSrc can still identify the previous frame.
+        mjpegPending = !(img?.naturalWidth > 0 && img.naturalHeight > 0 && !img.classList.contains('loading')
+          && img.currentSrc === img.src && img.src === player.src
+          && new URL(img.src).pathname === '/api/camera_proxy_stream/' + opts.moreInfo);
+      }
+    }
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
       if (!inHost(e, owner)) return false;
@@ -1129,7 +1145,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     addReg('view-header', viewHeaderRect, true);
   }
   return {
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

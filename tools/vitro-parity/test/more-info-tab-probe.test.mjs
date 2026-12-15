@@ -328,6 +328,9 @@ test('camera More Info waits for this stream image on every page, even for a reu
       assert.equal(await pending(), true, 'HA still covers the image');
       img.classList = decoded.classList;
       assert.equal(await pending(), false, 'a live MJPEG response never completes');
+      live.src = img.src = img.currentSrc = 'https://homeassistant.local/api/camera_proxy/' + entity;
+      assert.equal(await pending(), true, 'poster is not the stream');
+      live.src = img.src = img.currentSrc = src;
       img.naturalWidth = 0;
       assert.equal(await pending(), true, 'same URL restarted');
       attributes.supported_features = 2;
