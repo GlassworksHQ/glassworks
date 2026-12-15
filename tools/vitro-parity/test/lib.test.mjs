@@ -631,21 +631,38 @@ test('keepCall keeps the user list only from the fake HA and only for a logbook 
   assert.equal(keepCall({ request: { type: 'subscribe_events', event_type: 'state_changed' } }, false, { type: 'tile' }), true);
 });
 
-test('the serialized page installer registers each Roboto weight under all panel names', () => {
-  const read = (path) => Buffer.from(path);
-  const faces = islandFontFaces('/fonts', read);
-  assert.equal(faces.length, 4);
+function installedFonts(faces, captureEnv, island = false) {
   const installed = [];
   // Like Playwright's addInitScript, run without access to the module's bindings.
-  runInNewContext(`(${installCaptureFonts})({ faces, captureEnv: 3 })`, {
-    faces, atob,
-    document: { fonts: { add: (face) => installed.push(face) } },
+  runInNewContext(`(${installCaptureFonts})({ faces, captureEnv, island })`, {
+    faces, captureEnv, island, atob,
+    document: { fonts: { add: (face) => installed.push({ ...face }) } },
     FontFace: class {
       constructor(family, bytes, descriptors) {
         Object.assign(this, { family, path: Buffer.from(bytes).toString() }, descriptors);
       }
     },
   });
+  return installed;
+}
+
+test('older HA captures have no aliases and older islands keep their four original aliases', () => {
+  const faces = [{ family: 'Roboto', weight: '400', data: 'YQ==' }];
+  for (const revision of [undefined, 1, 2]) {
+    const capture = installedFonts(faces, revision);
+    const island = installedFonts(faces, revision, true);
+    assert.deepEqual(capture.map((face) => face.family), ['Roboto']);
+    assert.deepEqual(island.map((face) => face.family).sort(), ['Arial', 'Helvetica', 'Roboto', 'Tahoma', 'Verdana']);
+    for (const face of [...capture, ...island]) assert.equal(face.lineGapOverride, undefined);
+  }
+});
+
+test('the serialized page installer registers each Roboto weight under all panel names', () => {
+  const read = (path) => Buffer.from(path);
+  const faces = islandFontFaces('/fonts', read);
+  assert.equal(faces.length, 4);
+  const installed = installedFonts(faces, 3);
+  assert.deepEqual(installedFonts(faces, 3, true), installed);
   assert.equal(installed.length, 4 * 6);
   for (const family of ['Roboto', 'Arial', 'Helvetica', 'Tahoma', 'Verdana', 'Helvetica Neue']) {
     const weights = installed.filter((f) => f.family === family);
@@ -653,7 +670,7 @@ test('the serialized page installer registers each Roboto weight under all panel
       ['300', join('/fonts', 'Roboto-Light.woff2')], ['400', join('/fonts', 'Roboto-Regular.woff2')],
       ['500', join('/fonts', 'Roboto-Medium.woff2')], ['700', join('/fonts', 'Roboto-Bold.woff2')],
     ]);
-    for (const face of weights) assert.equal('lineGapOverride' in face, family === 'Roboto');
+    for (const face of weights) assert.equal(face.lineGapOverride, `${100 * 301 / 2048}%`, family);
   }
   // No folder (frontend_pin.py failed): no faces, and the island draws in the host's fonts.
   assert.deepEqual(islandFontFaces(null, read), []);
