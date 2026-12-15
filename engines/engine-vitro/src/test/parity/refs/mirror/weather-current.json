@@ -2,7 +2,8 @@
  "case": "weather-current",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "6ce5fb58e9664db2648215131214b9d6c5960d6e6e8081bfca9e1de18ba31ac3",
+ "pngSha256": "8a707df3ceb5be896ee8e546724a2d19b7e3a3e79201f1aa365b78224bb4fc30",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Partly cloudy",
    "x": 81,
    "y": 35.59,
-   "w": 137.94,
+   "w": 139,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -50,7 +51,7 @@
    "text": "Home",
    "x": 81,
    "y": 64.39,
-   "w": 37.66,
+   "w": 37,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "12.2",
-   "x": 406.3,
+   "x": 408,
    "y": 35.59,
-   "w": 46.75,
+   "w": 45,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -76,7 +77,7 @@
    "text": "°C",
    "x": 459,
    "y": 36.59,
-   "w": 24.59,
+   "w": 25,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -87,9 +88,9 @@
    "slot": 0,
    "clipped": false,
    "text": "76%",
-   "x": 457.02,
+   "x": 457,
    "y": 65.09,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -208,5 +209,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
