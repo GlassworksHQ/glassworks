@@ -16,6 +16,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ### Fixed
 - **Vitro keeps the camera menu clear of the screen edge.** The menu button and focused action are highlighted while the menu is open.
+- **Vitro’s open menus look closer to Home Assistant.** The focus outline follows the item corners, and the menu button has the same tint in light and dark themes.
 - **Vitro shows the camera menu in More Info.** Choose Download snapshot to see that Glassworks doesn’t support saving snapshots.
 - **Fresh Kiln installs on the lululemon Studio Mirror 1.1 no longer offer frame 1.1.7 as an update.** The boot image
   Kiln writes carries the same files as that bundle, so it now reports frame 1.1.7.
