@@ -43,7 +43,7 @@ internal class HeaderMenu(private val owner: VitroView) {
 
     fun show(anchor: View, entries: List<HeaderAction>, theme: ResolvedTheme) = with(owner) {
         close()
-        val layer = HaDropdown(anchor, theme) { close() }
+        val layer = HaDropdown(anchor, theme, initialHost = this) { close() }
         for (entry in entries) {
             layer.addItem(entry.icon, entry.label).setOnClickListener {
                 close()
@@ -62,6 +62,7 @@ internal class HeaderMenu(private val owner: VitroView) {
 internal class HaDropdown(
     private val anchor: View,
     private val theme: ResolvedTheme,
+    initialHost: View? = null,
     private val close: () -> Unit,
 ) : ViewGroup(anchor.context) {
     private val dp = resources.displayMetrics.density
@@ -102,6 +103,9 @@ internal class HaDropdown(
 
     init {
         layoutDirection = anchor.layoutDirection
+        // A toolbar breakpoint can replace the trigger before the overlay's first layout.
+        // Keep its last valid inset in that case. A separate popup always uses its own origin.
+        if (initialHost != null) updatePlacement(initialHost)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         setOnClickListener { close() }
         addView(surface)
@@ -119,11 +123,12 @@ internal class HaDropdown(
     }
 
     // The popup window and its trigger need not share a window origin (system bars, split screen).
-    private fun updatePlacement(): Boolean {
-        getLocationOnScreen(origin)
+    private fun updatePlacement(layer: View = this): Boolean {
+        if (!anchor.isAttachedToWindow) return false
+        layer.getLocationOnScreen(origin)
         anchor.getLocationOnScreen(trigger)
         val left = trigger[0] - origin[0]
-        val end = (if (layoutDirection == LAYOUT_DIRECTION_RTL) left else width - left - anchor.width).coerceAtLeast(inset)
+        val end = (if (layoutDirection == LAYOUT_DIRECTION_RTL) left else layer.width - left - anchor.width).coerceAtLeast(inset)
         val bottom = trigger[1] - origin[1] + anchor.height
         if (end == endInset && bottom == menuTop) return false
         endInset = end
