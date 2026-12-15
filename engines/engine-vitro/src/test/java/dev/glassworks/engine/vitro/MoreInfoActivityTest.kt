@@ -105,8 +105,10 @@ class MoreInfoActivityTest {
             extra.forEach { (k, v) -> put(k, v) }
         }
 
-    private fun message(vararg rows: JSONObject, partial: Boolean = true) =
-        JSONObject().put("events", JSONArray(rows.toList())).put("start_time", nowSec - 86_400).put("end_time", nowSec).apply {
+    private fun message(vararg rows: JSONObject, partial: Boolean = true) = message(rows.asList(), partial)
+
+    private fun message(rows: List<JSONObject>, partial: Boolean = true) =
+        JSONObject().put("events", JSONArray(rows)).put("start_time", nowSec - 86_400).put("end_time", nowSec).apply {
             if (partial) put("partial", true)
         }
 
@@ -349,7 +351,7 @@ class MoreInfoActivityTest {
     fun atMostAHundredRowsShow() {
         val sheet = open(store(door()), DOOR)
         val rows = (0 until 120).map { i -> row(DOOR, if (i % 2 == 0) "on" else "off", 80_000.0 - i * 600) }
-        logbook().onEvent(message(*rows.toTypedArray()), true)
+        logbook().onEvent(message(rows), true)
         idle()
         assertEquals(MoreInfoLogbookView.MAX_ENTRIES, sheet.activityView().rows.size)
     }
@@ -491,6 +493,37 @@ class MoreInfoActivityTest {
         row.performClick()
         assertEquals(DOOR, handedOff.single().first)
         assertEquals("info", handedOff.single().second)
+    }
+
+    @Test @Config(qualifiers = "w400dp-h720dp-port-mdpi")
+    fun growingTheHistoryTabCapsActivityWithoutResubscribing() = checkActivityResize(400, 720)
+
+    @Test @Config(qualifiers = "w720dp-h800dp-port-mdpi")
+    fun shrinkingTheHistoryTabUncapsActivityWithoutResubscribing() = checkActivityResize(720, 400)
+
+    private fun checkActivityResize(start: Int, end: Int) {
+        val light = EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("onoff")))
+        val sheet = open(store(light), light.entityId)
+        sheet.historyTabButton.performClick()
+        idle()
+        val feed = logbook()
+        feed.onEvent(message(List(10) { row(light.entityId, if (it % 2 == 0) "on" else "off", 60.0 + it) }), true)
+        idle()
+        val scroll = all(sheet.activityView()).filterIsInstance<android.widget.ScrollView>().single()
+        fun check(width: Int, height: Int) {
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, width, height)
+            val capped = width > 450 && height > 500
+            if (capped) assertEquals(250, scroll.height) else assertTrue("height was ${scroll.height}", scroll.height > 250)
+            assertEquals(capped, scroll.isVerticalScrollBarEnabled)
+            assertTrue(feed === logbook() && !feed.closed)
+        }
+        check(start, 800)
+        check(end, 800)
+        check(720, 500)
+        check(720, 501)
+        check(450, 800)
     }
 
     @Test
