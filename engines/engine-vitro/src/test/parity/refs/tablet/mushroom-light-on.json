@@ -2,7 +2,8 @@
  "case": "mushroom-light-on",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "1582779eb48df56135961faf270e9688cc2f4ea5d61abc9a547dea974c4ec56d",
+ "pngSha256": "15e8af668553dac4e7ba70b444df2b1071337d8ac3997fd1d2df5a9eeb4c8bed",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Pendant",
    "x": 56,
    "y": 12,
-   "w": 52.78,
+   "w": 54.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "On",
    "x": 56,
    "y": 31,
-   "w": 15.67,
+   "w": 15.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -154,5 +155,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

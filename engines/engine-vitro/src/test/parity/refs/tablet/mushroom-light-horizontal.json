@@ -2,7 +2,8 @@
  "case": "mushroom-light-horizontal",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "65609c6125145dc41433ddfda8f45968eea31beb7972c1cb50ecf556bd296df4",
+ "pngSha256": "30353f68cff8ae39caa7d75fbcbe1f2e11a0fa0626c579738202ecbad49153b3",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living room",
    "x": 56,
    "y": 12,
-   "w": 74.77,
+   "w": 76.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "65%",
    "x": 56,
    "y": 31,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -142,5 +143,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
