@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -1051,6 +1052,36 @@ class WebFallbackTest {
             fallbackLog(url, reason),
         )
         assertEquals("Routing non-dashboard URL to fallback engine: http://…/vitro-harness/b400?…", fallbackLog(url, null))
+    }
+
+    private fun loggedHandOff(path: String) = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
+        .map { it.msg }.single { "/vitro-harness/$path" in it }
+
+    @Test fun handOffLogUsesTheFailedCardEvenWhenTheViewNameIsACardType() {
+        server.dashboardConfig = views(climateView.replace("Climate", "tile"))
+        val p = page()
+        p.load("$base/vitro-harness/climate")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(p)
+        org.robolectric.shadows.ShadowLog.clear()
+        view.cardFailedInIsland(view.dashboard!!.views.single().cards.single(), "view `tile`: the island failed")
+        idle()
+        val line = loggedHandOff("climate")
+        assertTrue(line, "`custom:better-thermostat-normal-climate-card`" in line)
+        assertFalse(line, "`tile`" in line)
+    }
+
+    @Test fun handOffLogNamesANestedMapEvenWithoutANativeRenderer() {
+        server.dashboardConfig = views(living, """{"title":"Map","path":"b071","cards":[
+            {"type":"vertical-stack","cards":[{"type":"tile"},{"type":"map"}]}]}""")
+        val p = page()
+        p.load("$base/vitro-harness/living")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        org.robolectric.shadows.ShadowLog.clear()
+        tab(vitroView(p), "Map").performClick()
+        idle()
+        val line = loggedHandOff("b071")
+        assertTrue(line, "`map`" in line)
     }
 
     @Test fun islandHandOffNamesTheCardAndBatchOnceInTheParityLog() {
