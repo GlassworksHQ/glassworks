@@ -146,9 +146,11 @@ test('a warm-up view loads the requested element before navigating to the unmodi
     getBoundingClientRect: () => bounds,
   };
   const stack = { children: [element] };
-  page.document = { children: [{ children: [], shadowRoot: { children: [{ children: [], shadowRoot: stack }] } }] };
+  const panel = { children: [{ children: [], shadowRoot: stack }] };
+  page.document = { children: [{ children: [], shadowRoot: { children: [panel] } }] };
   page.getComputedStyle = () => style;
   const pending = (reason) => {
+    assert.equal(enterCase({ ...navigation, checkOnly: true }, page), false, reason);
     assert.equal(enterCase(navigation, page), false, reason);
     assert.deepEqual(visits, [], reason);
   };

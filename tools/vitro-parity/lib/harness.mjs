@@ -30,9 +30,25 @@ export function warmup(id, card) {
 }
 
 /** Self-contained for Chromium and GeckoView. Poll again after navigation, before measuring the target. */
-export function enterCase({ from, to, element }, page = window) {
+export function enterCase({ from, to, element, checkOnly = false }, page = window) {
   if (page.location.pathname === to) return true;
   if (page.location.pathname !== from || !page.customElements.get(element)) return false;
+
+  // HA registers the element before the warm-up view necessarily displays it. Follow both
+  // the light DOM and open shadow roots, including the stack around the card.
+  function visibleCard(root) {
+    for (const child of root.children) {
+      if (child.localName === element && child.isConnected) {
+        const { width, height } = child.getBoundingClientRect();
+        if (width > 0 && height > 0 && page.getComputedStyle(child).visibility === 'visible') return true;
+      }
+      if (child.shadowRoot && visibleCard(child.shadowRoot)) return true;
+      if (visibleCard(child)) return true;
+    }
+    return false;
+  }
+  if (!visibleCard(page.document)) return false;
+  if (checkOnly) return true;
   page.history.pushState(null, '', to + page.location.search);
   page.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
   return false;

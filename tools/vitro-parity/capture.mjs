@@ -1262,8 +1262,7 @@ async function capture() {
             if (start) {
               // Start the replay at navigation. A subscription from the previous card could satisfy
               // the measured card's request even if HA never made that request in the target view.
-              await page.waitForSelector(start.navigation.element, { state: 'visible', timeout: 15000 });
-              await page.waitForFunction((element) => !!customElements.get(element), start.navigation.element, { timeout: 15000 });
+              await page.waitForFunction(enterCase, { ...start.navigation, checkOnly: true }, { timeout: 15000 });
               graphs.reset();
               await page.waitForFunction(enterCase, start.navigation, { timeout: 15000 });
             }
