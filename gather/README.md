@@ -77,17 +77,17 @@ GATHER_LIVE_TEST=1 node --test gather/test/live-ui.test.mjs
 GATHER_LIVE_TEST=1 npm test -w @glassworks/kiln-app -- test/gather-live.test.tsx
 ```
 
-The Worker check is a local bundle dry run. Use the check:pilot script to verify the pilot without an R2 binding. No deployment is configured. The hosted configuration must be verified with a real GitHub App before a pilot.
+The Worker check is a local bundle dry run. The separate check:pilot script verifies the fallback build without R2. The upload-enabled build is served at [gather.glassworks.dev](https://gather.glassworks.dev).
 
 ## Hosted sign-in and frame catalog
 
-The hosted API only accepts https://gather.glassworks.dev. Use a GitHub App installed on GlassworksHQ/glassworks with read-only repository metadata and callback URL `https://gather.glassworks.dev/auth/callback`. Configure `GITHUB_CLIENT_ID` and the secret `GITHUB_CLIENT_SECRET` on the Worker. Never configure `LOCAL_DEMO` on a hosted deployment. No production domain or credentials are set in this checkout.
+The hosted API only accepts https://gather.glassworks.dev. Sign-in requires a GitHub App installed on GlassworksHQ/glassworks with at least read-only repository metadata and callback URL `https://gather.glassworks.dev/auth/callback`. Configure `GITHUB_CLIENT_ID` and the secret `GITHUB_CLIENT_SECRET` on the Worker. Never configure `LOCAL_DEMO` on a hosted deployment. The deployment script specifies the custom domain. Keep credentials in the Worker secret store.
 
 - A one-time state and PKCE verifier bind the callback to its browser. The opaque session cookie is Secure, HttpOnly and SameSite=Lax. The user token stays in a server-side Durable Object for up to one hour.
 - Check the exact GitHub repository role on workspace reads, session creation and maintainer WebSocket handshakes. Accept only `maintain` or `admin`. A maintainer can only open rooms created by their own GitHub user ID. Existing sockets reauthorize within five minutes, so logout or removal may take that long to affect an open socket.
-- Owners only need a single-use link. Do not post the link publicly. The pilot configuration disables attachments. Other hosted rooms require a private R2 bucket for attachments. Keep public bucket access disabled and configure a lifecycle rule as a backstop for interrupted transfers before a pilot. The development Kiln socket and simulator links are disabled on the hosted origin.
+- Owners only need a single-use link. Do not post the link publicly. The fallback configuration disables attachments. The hosted site uses a private R2 bucket for attachments. Keep public bucket access disabled and configure a lifecycle rule as a backstop for interrupted transfers before a pilot. The development Kiln socket and simulator links are disabled on the hosted origin.
 - Local runs build the catalog from the checkout at startup. The hosted Worker resolves the public default branch to one commit and reads the frame definitions at that commit. Refresh uses a five-minute edge cache. No redeploy is needed for catalog changes.
-- The hosted tests use a simulated GitHub API. Before exposing a pilot, verify real sign-in, role removal, logout, link expiry, deletion and rate limits with sample data. The service does not yet support production Kiln diagnostics or a private evidence inbox.
+- The hosted tests use a simulated GitHub API. Verify sign-in, role removal, logout, link expiry, deletion and rate limits with sample data before using real support data. The service does not yet support production Kiln diagnostics or a private evidence inbox.
 
 ## Upload deployment
 
