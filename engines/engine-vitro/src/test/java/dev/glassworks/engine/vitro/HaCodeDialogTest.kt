@@ -6,10 +6,16 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+import android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE
+import android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmModesSelect
 import dev.glassworks.engine.vitro.cards.EnterCodeView
@@ -34,6 +40,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * HA's code dialog (`dialog-enter-code`, frontend 20261125.1) drawn natively ([HaCodeDialog]), and the alarm's More
@@ -231,6 +238,101 @@ class HaCodeDialogTest {
         val view = HaCodeDialog.lastView!!
         assertTrue(view.wide)
         assertTrue(view.autofocus)
+    }
+
+    private fun codeDialog(format: String): EnterCodeView {
+        ask(format)
+        val view = HaCodeDialog.lastView!!
+        val screen = activity.resources.displayMetrics
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        view.measure(exact(screen.widthPixels), exact(screen.heightPixels))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        return view
+    }
+
+    private fun EnterCodeView.codeLabel() = all(this).filterIsInstance<TextView>().single { it.text.toString() == "Code" }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun codeHeaderCentersTheCloseButtonAndTitleInThePaddedMinimum() {
+        val v = codeDialog("number")
+        assertEquals(102, v.headerChromeView.height)
+        assertEquals(15, v.closeButton.top)
+        val title = all(v.headerChromeView).filterIsInstance<TextView>().single()
+        assertEquals(33, title.top)
+        assertEquals(36, title.height)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun numericInputLeavesItsBottomPaddingBeforeTheKeypad() {
+        val v = codeDialog("number")
+        val field = v.codeInput.parent as View
+        val keypad = v.keys.getValue("1").parent as View
+        assertEquals(84, field.height)
+        assertEquals(30, keypad.top - field.bottom)
+        assertEquals(732, v.panel.height)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun centeredTextCodeFocusRaisesTheLabelAndLeavesSpaceBeforeTheFooter() {
+        val v = codeDialog("text")
+        assertTrue(v.codeInput.isFocused)
+        val label = v.codeLabel()
+        assertEquals(15f, label.textSize, 0f)
+        assertEquals(18, label.top)
+        assertEquals(336, v.panel.height)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun textSheetAt720WaitsForATapBeforeFocusingTheInput() {
+        val v = codeDialog("text")
+        assertFalse(v.wide)
+        assertFalse(v.codeInput.isFocused)
+        val mode = HaCodeDialog.lastShown!!.window!!.attributes.softInputMode
+        assertEquals(SOFT_INPUT_STATE_ALWAYS_HIDDEN, mode and SOFT_INPUT_MASK_STATE)
+        val label = v.codeLabel()
+        assertEquals(21f, label.textSize, 0f)
+        assertEquals(30, label.top)
+        assertTrue(v.codeInput.requestFocusFromTouch())
+        assertEquals(15f, label.textSize, 0f)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun numberSheetRaisesTheLabelForAKeypadValueWithoutFocusing() {
+        val v = codeDialog("number")
+        assertFalse(v.codeInput.isFocused)
+        v.keys.getValue("1").performClick()
+        assertFalse(v.codeInput.isFocused)
+        assertEquals(15f, v.codeLabel().textSize, 0f)
+        v.keys.getValue("clear").performClick()
+        assertEquals(21f, v.codeLabel().textSize, 0f)
+    }
+
+    @Test @Config(sdk = [29])
+    fun codeDialogKeepsTheImmersivePanelWindow() {
+        activity.window.addFlags(FLAG_FULLSCREEN)
+        codeDialog("number")
+        assertEquals(FLAG_FULLSCREEN, HaCodeDialog.lastShown!!.window!!.attributes.flags and FLAG_FULLSCREEN)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun codeBackdropDimsWhiteLikeHomeAssistant() {
+        val v = codeDialog("text")
+        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        v.draw(Canvas(bitmap))
+        assertEquals(0xffadadad.toInt(), bitmap.getPixel(0, 0))
+        bitmap.recycle()
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun centeredCodeDialogCastsAShadow() {
+        val v = codeDialog("text")
+        val bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        v.draw(Canvas(bitmap))
+        val y = v.panel.bottom + 8
+        assertTrue(Color.red(bitmap.getPixel(v.width / 2, y)) < Color.red(bitmap.getPixel(0, y)))
+        bitmap.recycle()
     }
 
     // ---- The alarm's More Info ----
