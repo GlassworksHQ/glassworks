@@ -27,16 +27,11 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": [
-        "Room"
-      ]
+      "new_sqlite_classes": ["Room"]
     },
     {
       "tag": "v2",
-      "new_sqlite_classes": [
-        "Login",
-        "Workspace"
-      ]
+      "new_sqlite_classes": ["Login", "Workspace"]
     }
   ],
   "ratelimits": [
@@ -47,6 +42,12 @@
         "limit": 60,
         "period": 60
       }
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "glassworks-gather-temporary"
     }
   ]
 }

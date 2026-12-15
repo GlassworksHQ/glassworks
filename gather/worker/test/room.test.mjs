@@ -8,6 +8,7 @@ const kiln = 'http://127.0.0.1:5174';
 const config = JSON.parse(readFileSync('wrangler.json'));
 const mf = new Miniflare({
   modules: true,
+  r2Buckets: ['FILES'],
   scriptPath: config.main,
   compatibilityDate: config.compatibility_date,
   bindings: { LOCAL_DEMO: '1' },
@@ -65,7 +66,7 @@ async function room() {
   const joined = await m.next();
   assert.equal(joined.kiln, undefined);
   const credential = new URL(link.kiln).hash.slice(8);
-  return { m, o, key, invite, credential };
+  return { m, o, key, invite, credential, owner: link.resume };
 }
 const progress = {
   op: 'progress',
@@ -210,5 +211,129 @@ test('accepting an invitation rotates the key and only the accepting socket can 
   assert.equal((await upgrade(invite)).status, 404);
   const reconnect = await open(admitted.resume);
   assert.equal((await reconnect.next()).joined, true);
+  m.send({ op: 'end' });
+});
+
+test(
+  'notes never reach owners and a guest cannot post as a maintainer or inject a file into a DM',
+  timeout,
+  async () => {
+    const { m, o, owner } = await room();
+    m.send({ op: 'chat', channel: 'notes', text: 'internal only' });
+    assert.equal((await m.next()).events.at(-1).channel, 'notes');
+    o.send({ op: 'chat', channel: 'notes', text: 'hidden' });
+    await o.until((d) => d.error);
+    o.send({ op: 'chat', channel: 'direct', role: 'maintainer', file: 'anything', text: 'human text' });
+    const data = await o.until((d) => d.events?.at(-1).channel === 'direct');
+    assert.equal(data.events.at(-1).role, 'owner');
+    assert.equal(data.events.at(-1).file, undefined);
+    const again = await open(owner);
+    assert.ok(!(await again.next()).events.some((e) => e.channel === 'notes'));
+    o.send({ op: 'end' });
+  },
+);
+
+test('inline physical step accepts one owner decision with redacted text', timeout, async () => {
+  const { m, o } = await room();
+  m.send({ op: 'ask', check: 'physical', reason: 'What do you see?' });
+  const { id } = (await o.next()).request;
+  m.send({ op: 'resolve', id, action: 'answer' });
+  await m.until((d) => d.error);
+  o.send({ op: 'resolve', id, action: 'answer', text: 'Waiting, token=example' });
+  const result = await m.until((d) => d.events.at(-1).requestId === id);
+  assert.equal(result.events.at(-1).output, 'Waiting, token=[redacted]');
+  o.send({ op: 'resolve', id, action: 'decline' });
+  await o.until((d) => d.error);
+  m.send({ op: 'end' });
+});
+
+async function transfer(key, id, method = 'GET', body, opts = {}) {
+  const headers = { Authorization: 'Bearer ' + key, Origin: origin };
+  if (body) {
+    const digest = await crypto.subtle.digest('SHA-256', body);
+    headers['X-SHA256'] = Buffer.from(digest).toString('hex');
+    headers['X-Consent'] = 'share';
+    headers['Content-Length'] = String(body.byteLength);
+  }
+  return mf.dispatchFetch(origin + '/artifacts/' + id, { method, headers: { ...headers, ...opts }, body });
+}
+test(
+  'a requested file requires owner consent, validates bytes, scopes downloads and erases storage on end',
+  timeout,
+  async () => {
+    const { m, o, key, owner, credential } = await room();
+    const other = await room();
+    m.send({ op: 'ask', check: 'boot', reason: 'Compare the demo image' });
+    const { id } = (await o.next()).request;
+    const bytes = new TextEncoder().encode('ANDROID!fake test image');
+    assert.equal((await transfer(key, id, 'PUT', bytes)).status, 404);
+    assert.equal((await transfer(other.owner, id, 'PUT', bytes)).status, 404);
+    assert.equal((await transfer(owner, id, 'PUT', bytes, { 'X-Consent': 'no' })).status, 400);
+    assert.equal((await transfer(owner, id, 'PUT', bytes, { 'X-SHA256': '0'.repeat(64) })).status, 422);
+    assert.equal((await transfer(owner, id, 'PUT', bytes, { 'X-Archive': 'yes' })).status, 204);
+    const ready = await m.until((d) => d.files.length);
+    assert.equal(ready.files[0].archive, true);
+    assert.equal(ready.files[0].object, undefined);
+    assert.equal(ready.files[0].sha, undefined);
+    assert.equal((await transfer(owner, id, 'PUT', bytes)).status, 404);
+    for (const who of [credential, other.key, other.owner]) assert.equal((await transfer(who, id)).status, 404);
+    const received = await transfer(key, id);
+    assert.equal(received.status, 200);
+    assert.deepEqual(new Uint8Array(await received.arrayBuffer()), bytes);
+    const bucket = await mf.getR2Bucket('FILES');
+    assert.equal((await bucket.list()).objects.length, 1);
+    m.send({ op: 'end' });
+    await o.until((d) => d.ended);
+    assert.equal((await bucket.list()).objects.length, 0);
+    assert.equal((await transfer(key, id)).status, 404);
+    other.m.send({ op: 'end' });
+  },
+);
+
+test('only an owner can approve later archival for a specific shared image', timeout, async () => {
+  const { m, o, key, owner } = await room();
+  m.send({ op: 'ask', check: 'boot', reason: 'Verify the synthetic image' });
+  const { id } = (await o.next()).request;
+  const bytes = new TextEncoder().encode('ANDROID!sample');
+  const invalid = new TextEncoder().encode('other data');
+  assert.equal((await transfer(owner, id, 'PUT', invalid)).status, 422);
+  assert.equal((await transfer(owner, id, 'PUT', bytes)).status, 204);
+  const shared = await m.until((d) => d.files.length);
+  assert.equal(shared.files[0].archive, false);
+  m.send({ op: 'archive', id });
+  const request = (await o.until((d) => d.request?.check === 'archive')).request;
+  assert.equal(request.fileId, id);
+  m.send({ op: 'resolve', id: request.id, action: 'archive' });
+  await m.until((d) => d.error);
+  o.send({ op: 'resolve', id: request.id, action: 'archive' });
+  await m.until((d) => d.files?.[0]?.archive);
+  assert.equal((await transfer(key, id, 'DELETE')).status, 204);
+  assert.equal((await transfer(owner, id)).status, 404);
+  assert.equal((await (await mf.getR2Bucket('FILES')).list()).objects.length, 0);
+  m.send({ op: 'end' });
+});
+
+test('photo and screenshot requests cannot be archived or reused after decline', timeout, async () => {
+  const { m, o, owner, key } = await room();
+  for (const [check, header] of [
+    ['photo', [255, 216, 255, 224]],
+    ['screenshot', [137, 80, 78, 71, 13, 10, 26, 10]],
+  ]) {
+    m.send({ op: 'ask', check, reason: 'Review a test image' });
+    const { id } = (await o.until((d) => d.request?.check === check)).request;
+    const body = new Uint8Array(header);
+    assert.equal((await transfer(owner, id, 'PUT', body, { 'X-Archive': 'yes' })).status, 400);
+    assert.equal((await transfer(owner, id, 'PUT', body)).status, 204);
+    const entry = await m.until((d) => d.files?.some((f) => f.id === id));
+    assert.equal(entry.files.find((f) => f.id === id).archive, false);
+    m.send({ op: 'archive', id });
+    await m.until((d) => d.error);
+    assert.equal((await transfer(key, id, 'DELETE')).status, 204);
+    m.send({ op: 'ask', check, reason: 'Another image' });
+    const req = (await o.until((d) => d.request?.check === check && d.request.id !== id)).request;
+    o.send({ op: 'resolve', id: req.id, action: 'decline' });
+    await m.until((d) => d.events?.at(-1).status === 'Declined');
+    assert.equal((await transfer(owner, req.id, 'PUT', body)).status, 404);
+  }
   m.send({ op: 'end' });
 });

@@ -1,6 +1,6 @@
 # Gather Live
 
-Gather connects a maintainer and a panel owner during a Kiln install. The dashboard groups sessions by frame. Every frame supports chat. The **Aqara S1 Plus simulator** also supports Kiln progress and diagnostic requests in local development. The two people can chat, follow progress, request a screen description and review a single read of Android’s startup flag. No AI, real hardware or file transfers are connected. Local development uses a shared demo identity.
+Gather connects a maintainer and a panel owner during a Kiln install. The dashboard groups sessions by frame. Every frame supports chat. The **Aqara S1 Plus simulator** also supports Kiln progress and diagnostic requests in local development. The two people can chat, follow progress, request a screen description and review a single read of Android’s startup flag. Owners can also share a requested file. No AI or real hardware is connected. Local development uses a shared demo identity.
 
 The [design previews](design/README.md) illustrate the broader proposal in [#2343](https://github.com/GlassworksHQ/glassworks/issues/2343). See the [Remote Bench feature inventory](REMOTE-BENCH.md) before moving any existing workflow.
 
@@ -29,10 +29,18 @@ Keep the original [Remote Bench](../tools/remote-bench/README.md) on its own por
 
 ## How this slice works
 
-- The initial POST creates a SQLite-backed Durable Object with a one-hour lifetime. Each participant connects over a hibernatable WebSocket. Live updates, requests, claims, replies and chat use that socket with no polling. There is no D1, R2, TURN or AI service to provision.
+- The initial POST creates a SQLite-backed Durable Object with a one-hour lifetime. Each participant connects over a hibernatable WebSocket. Live updates, requests, claims, replies and chat use that socket with no polling. File bytes use separate authenticated HTTP transfers to a private R2 binding. Wrangler emulates R2 locally.
 - Capability links use URL fragments removed on arrival. A chat tab can resume from session storage. Reconnecting gets the latest 40 events, with no re-execution of operations. The first owner to accept the invitation gets a fresh tab credential. A consumed invitation cannot be reused. The local demo directory is accessible to all users of this computer.
 - Kiln connects only after consent. It gets no chat history and never receives a command string to execute. The client uses the simulator’s own shell and a fixed diagnostic checked against the existing Remote Bench policy. The server sends a one-time authorization only after persisting the claim. Dropping the connection invalidates the Kiln link and cancels pending work. A claimed read without a result has an unknown outcome.
-- The end action and expiry alarm clear the object’s room state. The included UI has a single conversation between two people. Do not put private data in it. The private-text and AI audiences shown in the mockups need server-side enforcement before the agent connects.
+- The end action and expiry alarm remove the room and its stored files. The owner and maintainer share Everyone and a separate direct text conversation. Team notes are filtered out of owner snapshots on the server. A future agent must only receive shared items and Everyone messages. No agent has access today.
+
+## Try an inline request
+
+In **Everyone** or **Requests**, choose **+ Request** as the maintainer. Explain the physical step, photo, screenshot or stock boot image you need. Only one request can be open at a time. The owner can respond or decline. Kiln reads still need approval inside Kiln. Progress-only sharing disables new requests.
+
+For the local demo use synthetic files. Do not use device backups or personal photos. A room holds up to six files. The owner reviews photos and screenshots locally, then sends the re-encoded preview (10 MiB limit, maximum dimension 2048 pixels). Screenshots come from a file picker. A stock boot.img must be at most 64 MiB. A header check cannot prove an image is stock or free of personal data. The browser computes SHA-256 before upload and checks the bytes again on download.
+
+A boot image is for diagnosis by default. An owner can also allow private archival at upload or answer a later request from **Files**. That permission is recorded against the specific room file. No GitHub upload happens automatically. Both participants can remove a room copy. Deletion cannot recall a download.
 
 ## Test
 
@@ -45,9 +53,10 @@ node tools/remote-bench/build.mjs
 node --test tools/remote-bench/*.test.mjs
 ```
 
-With the Worker running, use the following to exercise the WebSockets, the Kiln React component and the actual simulated panel together. The test uses jsdom and needs no live Next server.
+With the Worker running, use the following to exercise the WebSockets, the Kiln React component and the actual simulated panel together. These tests use jsdom and need no live Next server.
 
 ```sh
+GATHER_LIVE_TEST=1 node --test gather/test/live-ui.test.mjs
 GATHER_LIVE_TEST=1 npm test -w @glassworks/kiln-app -- test/gather-live.test.tsx
 ```
 
@@ -59,6 +68,6 @@ The hosted API only accepts https://gather.glassworks.dev. Use a GitHub App inst
 
 - A one-time state and PKCE verifier bind the callback to its browser. The opaque session cookie is Secure, HttpOnly and SameSite=Lax. The user token stays in a server-side Durable Object for up to one hour.
 - Check the exact GitHub repository role on workspace reads, session creation and maintainer WebSocket handshakes. Accept only `maintain` or `admin`. A maintainer can only open rooms created by their own GitHub user ID. Existing sockets reauthorize within five minutes, so logout or removal may take that long to affect an open socket.
-- Owners only need a single-use link. Do not post the link publicly. Hosted rooms support chat only. The development Kiln socket and simulator links are disabled on the hosted origin.
+- Owners only need a single-use link. Do not post the link publicly. Hosted rooms require a private R2 bucket for attachments. Keep public bucket access disabled and configure a lifecycle rule as a backstop for interrupted transfers before a pilot. The development Kiln socket and simulator links are disabled on the hosted origin.
 - Local runs build the catalog from the checkout at startup. The hosted Worker resolves the public default branch to one commit and reads the frame definitions at that commit. Refresh uses a five-minute edge cache. No redeploy is needed for catalog changes.
 - The hosted tests use a simulated GitHub API. Before exposing a pilot, verify real sign-in, role removal, logout, link expiry, deletion and rate limits with sample data. The service does not yet support production Kiln diagnostics or a private evidence inbox.

@@ -1,0 +1,103 @@
+// Opt in with a local Wrangler instance. The DOM and app code are always read
+// from this checkout. Only session protocol traffic goes to the local Worker.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { JSDOM } from 'jsdom';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const origin = 'http://127.0.0.1:8792';
+const read = (file) => readFileSync(new URL('../worker/public/' + file, import.meta.url), 'utf8');
+async function wait(check) {
+  const deadline = Date.now() + 3500;
+  while (!check()) {
+    if (Date.now() > deadline) throw Error('Timed out waiting for ' + check);
+    await delay(20);
+  }
+}
+function tab(t, url = origin) {
+  const { window } = new JSDOM(read('index.html'), { url, runScripts: 'outside-only' });
+  t.after(() => window.close());
+  window.AbortController = AbortController;
+  Object.defineProperty(window.crypto, 'subtle', { value: crypto.subtle });
+  window.fetch = (path, opts) => fetch(origin + path, { ...opts, headers: { ...opts?.headers, origin } });
+  window.eval(read('app.js'));
+  const el = (id) => window.document.getElementById(id);
+  return {
+    el,
+    select: (name) =>
+      el('channels')
+        .querySelector('[data-tab="' + name + '"]')
+        .click(),
+    chat: (text) => {
+      el('message').value = text;
+      el('chat').requestSubmit();
+    },
+  };
+}
+
+test(
+  'live owner and maintainer keep private drafts separate and exchange a requested artifact',
+  { skip: process.env.GATHER_LIVE_TEST !== '1', timeout: 20000 },
+  async (t) => {
+    const m = tab(t);
+    await wait(() => m.el('frames').querySelector('.frame'));
+    m.el('create').click();
+    await wait(() => m.el('openOwner').href);
+    const o = tab(t, m.el('openOwner').href);
+    await wait(() => !o.el('invitation').hidden);
+    o.el('join').click();
+    await wait(() => !m.el('connected').hidden);
+    m.select('notes');
+    m.chat('Internal only');
+    await wait(() => m.el('feed').textContent.includes('Internal only'));
+    assert.equal(o.el('feed').textContent.includes('Internal only'), false);
+    m.select('direct');
+    o.select('direct');
+    o.chat('Private discussion');
+    await wait(() => m.el('feed').textContent.includes('Private discussion'));
+    m.select('all');
+    assert.equal(m.el('feed').textContent.includes('Private discussion'), false);
+    o.el('message').value = 'Keep this private';
+    const ask = (kind) => {
+      m.el('ask').click();
+      m.el('kind').value = kind;
+      m.el('reason').value = 'Check the sample';
+      m.el('composeRequest').requestSubmit();
+    };
+    ask('physical');
+    await wait(() => o.el('review').querySelector('input'));
+    assert.equal(o.el('review').hidden, true);
+    o.select('all');
+    assert.equal(o.el('message').value, '');
+    o.el('review').querySelector('input').value = 'Home screen';
+    o.el('review').querySelector('button').click();
+    await wait(() => m.el('feed').textContent.includes('Home screen'));
+    o.select('direct');
+    assert.equal(o.el('message').value, 'Keep this private');
+    o.select('all');
+    ask('boot');
+    await wait(() => o.el('review').querySelector('input[type=file]'));
+    const picker = o.el('review').querySelector('input[type=file]');
+    Object.defineProperty(picker, 'files', { value: [new File(['ANDROID!synthetic'], 'boot.img')] });
+    await picker.onchange();
+    assert.equal(o.el('review').querySelector('button').disabled, false);
+    assert.equal(o.el('review').querySelector('input[type=checkbox]').checked, false);
+    o.el('review').querySelector('button').click();
+    await wait(() => m.el('fileCount').textContent === '1');
+    m.select('files');
+    assert.match(m.el('feed').textContent, /Session use only/);
+    m.el('feed').querySelector('button').click();
+    await wait(() => o.el('review').textContent.includes('Allow private archiving'));
+    o.el('review').querySelector('button').click();
+    await wait(() => !m.el('requestCount').textContent);
+    m.select('files');
+    assert.match(m.el('feed').textContent, /Private archiving permitted/);
+    const remove = m.el('feed').querySelector('.quiet');
+    remove.click();
+    remove.click();
+    await wait(() => !o.el('fileCount').textContent);
+    m.el('end').click();
+    await wait(() => o.el('room').hidden);
+  },
+);

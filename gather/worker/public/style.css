@@ -302,3 +302,258 @@ h4 {
     padding: 15px;
   }
 }
+#room {
+  max-width: 1040px;
+  padding: 0;
+  overflow: hidden;
+  background: #0d141f;
+}
+#room > .line,
+#room > #status,
+#invite {
+  padding: 18px 24px 0;
+}
+#room > #status {
+  padding-top: 0;
+  margin: 6px 0 18px;
+  font-size: 13px;
+}
+#invite {
+  border-top: 1px solid #293747;
+  padding-bottom: 26px;
+}
+.roomgrid {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  min-height: 520px;
+  border-top: 1px solid #263240;
+}
+.roomgrid aside {
+  background: #101a26;
+  border-right: 1px solid #263240;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+}
+.roomgrid h4 {
+  color: #93a6bd;
+  margin: 12px 10px;
+}
+#channels {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 24px;
+}
+#channels button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: none;
+  color: #b5c6d9;
+  font-weight: 480;
+  text-align: left;
+  padding: 10px;
+  white-space: nowrap;
+}
+#channels button[aria-pressed='true'] {
+  background: #173536;
+  color: #b4faea;
+  box-shadow: inset 0 0 0 1px #65e6da29;
+}
+#channels button span:not(:empty) {
+  padding: 2px 7px;
+  background: #ffffff10;
+  border-radius: 6px;
+}
+.connection {
+  margin-top: auto;
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid #293644;
+  padding: 14px 7px;
+  font-size: 13px;
+  color: #b4c8d7;
+  overflow-wrap: anywhere;
+}
+.thread {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 24px;
+}
+.thread p {
+  font-size: 13px;
+  margin: 6px 0 12px;
+}
+.thread ol {
+  flex: 1;
+  margin: 0 0 12px;
+  padding-right: 4px;
+  min-height: 100px;
+  max-height: 430px;
+}
+.thread li {
+  font-size: 14px;
+}
+.thread li.chat {
+  border: 0;
+  padding: 10px 0;
+}
+.thread .own {
+  text-align: right;
+  color: #c5f5e6;
+}
+.thread li.joined,
+.thread li.progress,
+.thread li.paused {
+  font-size: 12px;
+  color: #97b1c7;
+}
+.thread li.joined b,
+.thread li.progress b,
+.thread li.paused b {
+  display: inline;
+  margin-right: 12px;
+  color: #93adbf;
+}
+.thread li button,
+.thread #review .quiet {
+  margin-left: 10px;
+}
+#review,
+#composeRequest {
+  display: block;
+  background: linear-gradient(120deg, #153338, #13202f);
+  border: 1px solid #386061;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 0 0 15px;
+  overflow-wrap: anywhere;
+}
+#review > small {
+  display: block;
+  font-size: 12px;
+  margin: 6px 0;
+}
+#review > small:first-child {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #7fe0cc;
+}
+#review input,
+#composeRequest select,
+#composeRequest textarea {
+  width: 100%;
+  margin: 8px 0;
+  font-size: 14px;
+}
+#review img {
+  display: block;
+  width: auto;
+  max-height: 180px;
+  max-width: 100%;
+  margin: 10px 0;
+}
+#review .choice {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  align-items: flex-start;
+}
+#review input[type='checkbox'] {
+  flex: none;
+  width: auto;
+  margin: 4px 0;
+  accent-color: #8debdb;
+}
+#composeRequest label {
+  display: block;
+  color: #b3ccde;
+  font-size: 13px;
+}
+select,
+textarea {
+  display: block;
+  font: inherit;
+  color: inherit;
+  background: #0b121a;
+  border: 1px solid #334863;
+  border-radius: 8px;
+  padding: 10px;
+}
+textarea {
+  resize: vertical;
+}
+#chat {
+  padding: 9px;
+  background: #121e2c;
+  border-radius: 10px;
+  border: 1px solid #304156;
+}
+#chat input {
+  border: 0;
+  background: none;
+  font-size: 14px;
+}
+#chat:focus-within {
+  border-color: #60d4c8;
+}
+#feedback {
+  font-size: 13px;
+  color: #f3ba86;
+}
+#feedback:not(:empty) {
+  margin-top: 12px;
+}
+@media (max-width: 700px) {
+  .roomgrid {
+    display: block;
+  }
+  .roomgrid aside {
+    padding: 10px;
+    border: 0;
+    border-bottom: 1px solid #273340;
+  }
+  .roomgrid h4 {
+    display: none;
+  }
+  #channels {
+    display: flex;
+    overflow: auto;
+    margin: 0;
+  }
+  #channels button {
+    gap: 5px;
+    padding: 8px;
+  }
+  .thread {
+    padding: 15px;
+  }
+  .connection {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 5px 0;
+    margin-top: 8px;
+  }
+  #room > .line,
+  #room > #status,
+  #invite {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  #chat {
+    gap: 4px;
+  }
+}
+.file small {
+  display: block;
+  color: #9bb1c7;
+  margin-bottom: 10px;
+}
+.file button {
+  margin: 0 8px 6px 0;
+}
+#review p {
+  white-space: pre-wrap;
+}

@@ -73,25 +73,65 @@
         <button id="copy" class="secondary">Copy invitation</button>
       </div>
       <div id="connected" hidden>
-        <div class="bar">
-          <strong id="step"></strong>
-          <a target="_blank" rel="noreferrer" id="kiln" hidden>Open Kiln demo ↗</a>
-          <div id="actions" hidden>
-            <button class="secondary" id="screen">Ask about screen</button>
-            <button class="secondary" id="startup">Check Android startup</button>
+        <div class="roomgrid">
+          <aside>
+            <h4>Conversations</h4>
+            <nav id="channels" aria-label="Conversations">
+              <button data-tab="all">Everyone</button>
+              <button data-tab="direct" id="dm">Private text</button>
+              <button data-tab="notes" id="notes">Team notes</button>
+              <h4>Session</h4>
+              <button data-tab="requests">Requests <span id="requestCount"></span></button>
+              <button data-tab="files">Files <span id="fileCount"></span></button>
+              <button data-tab="activity">Activity</button>
+            </nav>
+            <div class="connection">
+              <strong id="step"></strong>
+              <a target="_blank" rel="noreferrer" id="kiln" hidden>Open Kiln demo ↗</a>
+            </div>
+          </aside>
+          <div class="thread">
+            <div class="line">
+              <h3 id="subject"></h3>
+              <button id="ask" class="secondary" hidden>＋ Request</button>
+            </div>
+            <p id="audience"></p>
+            <form id="composeRequest" hidden>
+              <label
+                >Request<select id="kind">
+                  <option value="physical">Physical step</option>
+                  <option value="photo">Photo</option>
+                  <option value="screenshot">Screenshot</option>
+                  <option value="boot">Stock boot.img</option>
+                </select></label
+              >
+              <label
+                >Explain what you need and why<textarea id="reason" rows="2" required maxlength="300"></textarea>
+              </label>
+              <div class="line">
+                <button>Send request</button><button type="button" id="dismiss" class="quiet">Cancel</button>
+              </div>
+            </form>
+            <div id="actions" hidden>
+              <button class="secondary" id="screen">Ask about screen</button>
+              <button class="secondary" id="startup">Check Android startup</button>
+            </div>
+            <ol id="feed" role="log" aria-label="Session history"></ol>
+            <div id="review" hidden></div>
+            <form id="chat">
+              <input
+                id="message"
+                aria-label="Message"
+                placeholder="Message everyone"
+                required
+                maxlength="500"
+                autocomplete="off"
+              />
+              <button id="send">Send</button>
+            </form>
+            <div id="feedback" role="status"></div>
           </div>
         </div>
-        <ol id="feed" role="log" aria-label="Session history"></ol>
-        <form id="chat">
-          <input
-            id="message"
-            aria-label="Message"
-            placeholder="Message the session"
-            required
-            maxlength="500"
-            autocomplete="off"
-          /><button>Send</button>
-        </form>
       </div>
     </section>
     <a id="home" href="/" class="quiet" hidden>← Back to frames</a>

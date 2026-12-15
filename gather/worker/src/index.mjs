@@ -1,3 +1,4 @@
+import { artifact, types, limit } from './artifacts.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
 
@@ -25,6 +26,13 @@ export default {
       if (!(await env.ENTRY_LIMIT.limit({ key })).success) return json({ error: 'Please retry later' }, 429);
     }
     if (url.pathname.startsWith('/auth/')) return auth(req, env);
+    const file = /^\/artifacts\/([a-f0-9-]{36})$/.exec(url.pathname);
+    if (file) {
+      const key = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('Authorization') || '')?.[1];
+      if (!key || !['GET', 'PUT', 'DELETE'].includes(req.method) || (req.method !== 'GET' && origin !== url.origin))
+        return deny();
+      return artifact(req, env, await principal(req, env), key, file[1]);
+    }
     const create = url.pathname === '/rooms' && req.method === 'POST';
     const workspace = url.pathname === '/workspace' && req.method === 'GET';
     if (create || workspace) {
@@ -77,7 +85,11 @@ function record(room, type, fields = {}) {
 }
 function cancel(room) {
   if (!room.pending) return;
-  record(room, 'result', { title: room.pending.title, status: room.pending.running ? 'Unknown outcome' : 'Canceled' });
+  record(room, 'result', {
+    requestId: room.pending.id,
+    title: room.pending.title,
+    status: room.pending.running ? 'Unknown outcome' : 'Canceled',
+  });
   delete room.pending;
 }
 
@@ -115,6 +127,47 @@ export class Room extends DurableObject {
       if (role === 'kiln') await this.commit(room);
       else this.send(pair[1], room, role);
       return new Response(null, { status: 101, webSocket: pair[0], headers: { 'Sec-WebSocket-Protocol': 'gather' } });
+    });
+  }
+
+  async access(key, creator, id, method) {
+    const room = await this.ctx.storage.get('room');
+    if (!room?.joined || room.expires <= Date.now()) return null;
+    const owner = room.keys.owner === key;
+    const maintainer = room.keys.maintainer === key && creator === room.creator;
+    if (!owner && !maintainer) return null;
+    if (method === 'PUT') {
+      const p = room.request;
+      if (!owner || p?.id !== id || !Object.hasOwn(types, p.check) || (room.files?.length ?? 0) >= limit) return null;
+      return { check: p.check };
+    }
+    return room.files?.find((f) => f.id === id) ?? null;
+  }
+
+  completeFile(key, file) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const allowed = await this.access(key, null, file.id, 'PUT');
+      if (!allowed) return false;
+      const room = await this.ctx.storage.get('room');
+      const { name } = types[allowed.check];
+      (room.files ??= []).push({ ...file, name, at: Date.now() });
+      record(room, 'shared', { requestId: file.id, title: name, status: 'File shared' });
+      delete room.request;
+      await this.commit(room);
+      return true;
+    });
+  }
+  removeFile(key, creator, id) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const file = await this.access(key, creator, id, 'DELETE');
+      if (!file) return false;
+      const room = await this.ctx.storage.get('room');
+      await this.env.FILES.delete(file.object);
+      room.files = room.files.filter((item) => item.id !== id);
+      if (room.request?.fileId === id) delete room.request;
+      record(room, 'removed', { title: file.name, status: 'File removed' });
+      await this.commit(room);
+      return true;
     });
   }
 
@@ -173,12 +226,62 @@ export class Room extends DurableObject {
         record(room, 'joined');
       } else if (!room.joined) return this.reject(ws);
       else if (b.op === 'chat' && clean(b.text, 500)) {
-        record(room, 'chat', { role, text: clean(b.text, 500) });
+        const channel = b.channel ?? 'all';
+        if (!['all', 'direct', 'notes'].includes(channel) || (channel === 'notes' && role !== 'maintainer'))
+          return this.reject(ws);
+        record(room, 'chat', { role, channel, text: clean(b.text, 500) });
+      } else if (b.op === 'archive' && role === 'maintainer') {
+        const file = room.files?.find((f) => f.id === b.id && f.name === 'boot.img');
+        if (!file || file.archive || room.request || room.pending || room.progress?.support === false)
+          return this.reject(ws);
+        room.request = {
+          id: crypto.randomUUID(),
+          check: 'archive',
+          fileId: file.id,
+          title: 'Keep boot.img in the private archive?',
+          reason:
+            'The maintainer wants to keep the image shared at ' +
+            new Date(file.at).toISOString() +
+            ' after this session. Members of the private GitHub repository could download it. You can decline and continue support.',
+        };
+        record(room, 'request', { ...room.request });
+      } else if (b.op === 'ask' && role === 'maintainer') {
+        if (room.request || room.pending || room.progress?.support === false || !clean(b.reason, 300))
+          return this.reject(ws);
+        if (typeof b.check !== 'string' || (b.channel !== undefined && b.channel !== 'all')) return this.reject(ws);
+        const file = Object.hasOwn(types, b.check);
+        if ((!file && b.check !== 'physical') || (file && (room.files?.length ?? 0) >= limit)) return this.reject(ws);
+        room.request = {
+          id: crypto.randomUUID(),
+          check: b.check,
+          title: file ? types[b.check].title : 'Physical step',
+          reason: clean(b.reason, 300),
+        };
+        record(room, 'request', { ...room.request });
+      } else if (b.op === 'resolve' && room.request && b.id === room.request.id) {
+        const p = room.request;
+        const decline = b.action === 'decline' && role === 'owner';
+        const cancel = b.action === 'cancel' && role === 'maintainer';
+        const answer = b.action === 'answer' && role === 'owner' && p.check === 'physical';
+        const archive =
+          b.action === 'archive' &&
+          role === 'owner' &&
+          p.check === 'archive' &&
+          room.files?.find((f) => f.id === p.fileId);
+        if (!decline && !cancel && !answer && !archive) return this.reject(ws);
+        if (archive) archive.archive = true;
+        record(room, 'result', {
+          requestId: p.id,
+          title: p.title,
+          status: cancel ? 'Canceled' : decline ? 'Declined' : archive ? 'Private archiving approved' : 'Owner reply',
+          output: answer ? clean(b.text, 500) : '',
+        });
+        delete room.request;
       } else if (b.op === 'request' && role === 'maintainer' && Object.hasOwn(checks, b.check)) {
-        if (room.pending || !room.progress?.support || !room.connection) return this.reject(ws);
+        if (room.request || room.pending || !room.progress?.support || !room.connection) return this.reject(ws);
         if (b.check === 'startup' && (!room.progress.adb || room.progress.busy)) return this.reject(ws);
         room.pending = { id: crypto.randomUUID(), check: b.check, title: checks[b.check], running: false };
-        record(room, 'request', { title: room.pending.title });
+        record(room, 'request', { title: room.pending.title, id: room.pending.id, check: b.check });
       } else return this.reject(ws);
       await this.commit(room);
     });
@@ -203,6 +306,10 @@ export class Room extends DurableObject {
         ((!progress.adb || progress.busy) && room.pending?.check === 'startup')
       )
         cancel(room);
+      if (!progress.support && room.request) {
+        record(room, 'result', { title: room.request.title, requestId: room.request.id, status: 'Canceled' });
+        delete room.request;
+      }
       room.progress = progress;
       record(room, 'progress', progress);
       return true;
@@ -226,7 +333,7 @@ export class Room extends DurableObject {
       status = 'Device output';
       output = b.started === true ? 'Android started' : 'Startup not confirmed';
     } else return false;
-    record(room, 'result', { title: p.title, status, output });
+    record(room, 'result', { title: p.title, status, output, requestId: p.id });
     delete room.pending;
     return true;
   }
@@ -252,9 +359,12 @@ export class Room extends DurableObject {
       local: room.local,
       joined: room.joined,
       expires: room.expires,
-      events: room.events,
+      events: room.events.filter((e) => e.channel !== 'notes' || role === 'maintainer'),
+      request: room.request ?? null,
+      files: (room.files || []).map(({ object, sha, ...publicFile }) => publicFile),
+      diagnostic: room.pending ?? null,
       progress: room.progress,
-      pending: !!room.pending,
+      pending: !!(room.pending || room.request),
     };
     if (role === 'maintainer') {
       data.reauthorize = ws.deserializeAttachment().until;
@@ -302,6 +412,7 @@ export class Room extends DurableObject {
   }
   async erase() {
     const room = await this.ctx.storage.get('room');
+    if (room?.files?.length) await this.env.FILES.delete(room.files.map((f) => f.object));
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.deleteAlarm();
     if (room) this.ctx.waitUntil(directory(this.env, room.creator).remove(room.id));

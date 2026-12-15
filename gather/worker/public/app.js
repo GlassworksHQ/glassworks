@@ -19,6 +19,8 @@ const show = (id) => {
 };
 let renew;
 function end(message) {
+  releasePreview();
+  el('review').replaceChildren();
   clearTimeout(renew);
   try {
     sessionStorage.removeItem('gather.room');
@@ -86,38 +88,363 @@ function render() {
     : room.local && room.frame.id === 'aqara-s1-plus'
       ? 'Kiln disconnected'
       : 'Live chat · No device access';
+  renderThread();
+}
+let tab = 'all',
+  drafts = {},
+  reviewId,
+  transfer;
+const rooms = {
+  all: 'Everyone',
+  direct: 'Private text',
+  notes: 'Team notes',
+  requests: 'Requests',
+  files: 'Shared files',
+  activity: 'Activity',
+};
+const labels = { joined: 'Owner joined', paused: 'Kiln progress stopped', approved: 'Owner approved the diagnostic' };
+function button(label, handler, style = 'secondary') {
+  const element = piece('button', label, style);
+  element.type = 'button';
+  element.onclick = handler;
+  return element;
+}
+function selectTab(next) {
+  drafts[tab] = el('message').value;
+  tab = next;
+  el('message').value = drafts[tab] || '';
+  el('composeRequest').hidden = true;
+  el('feedback').textContent = '';
+  renderThread(true);
+}
+function renderThread(scroll = false) {
+  const owner = room.role === 'owner';
+  const chat = ['all', 'direct', 'notes'].includes(tab);
+  const shared = tab === 'all' || tab === 'requests';
+  el('notes').hidden = owner;
+  el('dm').textContent = owner ? 'Maintainer only' : 'Owner only';
+  el('requestCount').textContent = room.pending ? '1' : '';
+  el('fileCount').textContent = room.files.length || '';
+  for (const item of document.querySelectorAll('[data-tab]'))
+    item.setAttribute('aria-pressed', String(item.dataset.tab === tab));
+  el('subject').textContent = rooms[tab];
+  const who = owner ? 'the maintainer' : 'the owner';
+  el('audience').textContent = {
+    all: 'You and ' + who + ' · Gather AI is offline.',
+    direct: 'Text only between you and ' + who + '. Never sent to AI.',
+    notes: 'Only you can read these notes. Hidden from the owner and AI.',
+    requests: 'Review requests here or in Everyone. Kiln diagnostics require approval in Kiln.',
+    files:
+      'Shared with the maintainer and eligible for AI review. Gather AI is offline. Files expire with this session.',
+    activity: 'Connection changes and decisions. Private messages are excluded.',
+  }[tab];
+  el('ask').hidden = owner || !shared || room.progress?.support === false;
+  el('ask').disabled = room.pending;
+  if (el('ask').hidden || room.pending) el('composeRequest').hidden = true;
+  el('actions').hidden = owner || !shared || !room.progress?.support;
+  el('chat').hidden = !chat;
+  el('message').placeholder =
+    tab === 'all' ? 'Message everyone' : tab === 'notes' ? 'Write an internal note' : 'Message ' + who + ' privately';
+  el('send').textContent = tab === 'notes' ? 'Save note' : tab === 'direct' ? 'Send privately' : 'Send';
   const feed = el('feed');
-  const follow = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 45;
-  feed.replaceChildren();
+  const follow = scroll || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 45;
+  const rows = [];
+  const decisions = new Map(room.events.filter((e) => e.requestId).map((e) => [e.requestId, e]));
   for (const e of room.events) {
-    const li = document.createElement('li'),
-      label = document.createElement('b');
-    const messages = {
-      joined: 'Owner joined',
-      paused: 'Kiln progress stopped',
-      approved: 'Owner approved the diagnostic',
-    };
-    li.className = e.type;
-    label.textContent =
-      (e.type === 'chat'
+    if (e.type === 'chat' ? (e.channel || 'all') !== tab : !shared && tab !== 'activity') continue;
+    if (tab === 'requests' && !['request', 'result', 'shared', 'approved'].includes(e.type)) continue;
+    if (shared && e.type === 'request' && decisions.has(e.id)) continue;
+    if (shared && e.type === 'request' && e.id && (e.id === room.request?.id || e.id === room.diagnostic?.id)) continue;
+    if (tab === 'all' && e.type === 'progress') continue;
+    const li = piece('li', '', e.type);
+    const speaker =
+      e.type === 'chat'
         ? e.role === room.role
           ? 'You'
           : e.role === 'maintainer'
-            ? 'Maintainer'
+            ? room.login
             : 'Owner'
-        : e.status || (e.type === 'progress' ? 'Kiln' : e.type === 'request' ? 'Request' : 'Gather')) +
-      ' · ' +
-      new Date(e.at).toLocaleTimeString();
+        : e.status || (e.type === 'progress' ? 'Kiln' : e.type === 'request' ? 'Request' : 'Gather');
+    if (e.type === 'chat' && e.role === room.role) li.classList.add('own');
     li.append(
-      label,
-      messages[e.type] ||
+      piece('b', speaker + ' · ' + new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
+      labels[e.type] ||
         e.text ||
-        [e.title, e.output, e.step, e.state, e.percent != null ? e.percent + '%' : ''].filter(Boolean).join(' · '),
+        [e.title, e.reason, e.output, e.step, e.state, e.percent != null ? e.percent + '%' : '']
+          .filter(Boolean)
+          .join(' · '),
     );
-    feed.append(li);
+    if (tab === 'all' && e.type === 'shared' && room.files.some((f) => f.id === e.requestId))
+      li.append(button('View files', () => selectTab('files'), 'quiet'));
+    rows.push(li);
   }
+  if (tab === 'files') for (const file of room.files) rows.push(fileCard(file));
+  if (!rows.length && (!room.pending || !shared))
+    rows.push(
+      piece(
+        'li',
+        chat ? 'No messages here yet.' : tab === 'files' ? 'No files shared yet.' : 'No activity yet.',
+        'empty',
+      ),
+    );
+  feed.replaceChildren(...rows);
   if (follow) feed.scrollTop = feed.scrollHeight;
+  const request = room.request || room.diagnostic;
+  el('review').hidden = !shared || !request;
+  if (!request || reviewId !== request.id) {
+    releasePreview();
+    el('review').replaceChildren();
+    reviewId = request?.id;
+    if (request) reviewCard(request);
+  }
+  if (room.diagnostic)
+    el('decision').textContent = request.running ? 'Running in Kiln…' : 'Waiting for the owner to review in Kiln.';
 }
+function reviewCard(r) {
+  const box = el('review');
+  box.append(piece('small', room.diagnostic ? 'KILN · READ ONLY' : 'REQUEST FROM ' + room.login), piece('h3', r.title));
+  if (room.diagnostic) {
+    box.append(
+      piece(
+        'p',
+        r.check === 'startup'
+          ? 'Read the simulated startup flag once. No other commands will run.'
+          : 'What do you see on the panel?',
+      ),
+    );
+    const status = piece('small', '');
+    status.id = 'decision';
+    box.append(status);
+    return;
+  }
+  box.append(piece('p', r.reason));
+  const resolve = (action, text) => send({ op: 'resolve', id: r.id, action, text });
+  if (room.role === 'maintainer') {
+    box.append(
+      piece('small', 'Waiting for the owner'),
+      button('Cancel request', () => resolve('cancel'), 'quiet'),
+    );
+    return;
+  }
+  const controls = piece('div', '', 'line');
+  if (r.check !== 'archive')
+    box.append(
+      piece('small', 'Shared with the maintainer and available to Gather AI. No AI is connected in this build.'),
+    );
+  if (r.check === 'archive') {
+    controls.append(button('Allow private archiving', () => resolve('archive'), 'primary'));
+  } else if (r.check === 'physical') {
+    const reply = piece('input', '');
+    reply.placeholder = 'Optional reply';
+    reply.maxLength = 500;
+    reply.setAttribute('aria-label', 'Reply to request');
+    box.append(reply);
+    controls.append(button('Done', () => resolve('answer', reply.value), 'primary'));
+  } else filePicker(box, controls, r);
+  controls.append(button('Decline', () => resolve('decline'), 'quiet'));
+  box.append(controls);
+}
+let preview;
+function releasePreview() {
+  if (preview) URL.revokeObjectURL(preview);
+  preview = undefined;
+  transfer?.abort();
+  transfer = undefined;
+}
+async function digest(blob) {
+  const sum = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return Array.from(new Uint8Array(sum), (v) => v.toString(16).padStart(2, '0')).join('');
+}
+async function prepareFile(file, kind) {
+  if (!file.size) throw Error('Empty file.');
+  if (kind === 'boot') {
+    if (file.name !== 'boot.img' || file.size > 64 * 1024 * 1024 || (await file.slice(0, 8).text()) !== 'ANDROID!')
+      throw Error('Choose a stock Android boot.img up to 64 MiB.');
+    return file;
+  }
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024)
+    throw Error('Choose a JPEG, PNG or WebP up to 10 MiB.');
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, kind === 'photo' ? 'image/jpeg' : 'image/png', 0.9),
+    );
+    if (!blob || blob.size > 10 * 1024 * 1024) throw Error('Image too large. Choose a smaller one.');
+    return blob;
+  } finally {
+    bitmap.close();
+  }
+}
+function filePicker(box, controls, r) {
+  const boot = r.check === 'boot',
+    input = document.createElement('input'),
+    detail = piece('div', ''),
+    archive = document.createElement('input');
+  input.type = 'file';
+  input.accept = boot ? '.img' : 'image/jpeg,image/webp,image/png';
+  input.setAttribute('aria-label', 'Choose ' + r.title);
+  archive.type = 'checkbox';
+  archive.onchange = () => (submit.textContent = archive.checked ? 'Share and allow archiving' : 'Share once');
+  box.append(
+    piece(
+      'p',
+      boot
+        ? 'Use a stock image only. It is not redacted. Keep your recovery copy.'
+        : 'Preview the image first. Metadata is removed, but anything visible in the image will be shared.',
+    ),
+    input,
+    detail,
+  );
+  if (boot) {
+    const label = piece('label', '', 'choice');
+    label.append(archive, 'Also allow this exact image to be kept in the private GitHub archive after the session.');
+    box.append(label);
+  }
+  box.append(piece('p', 'The room copy expires with the session. Downloaded copies cannot be recalled.'));
+  let prepared;
+  const submit = button(
+    'Share once',
+    async () => {
+      if (!prepared || transfer || reviewId !== r.id) return;
+      const controller = new AbortController();
+      transfer = controller;
+      controls.querySelector('.quiet').disabled = true;
+      input.disabled = submit.disabled = archive.disabled = true;
+      submit.textContent = 'Sharing…';
+      try {
+        const sha = await digest(prepared);
+        const response = await fetch('/artifacts/' + r.id, {
+          method: 'PUT',
+          headers: {
+            Authorization: 'Bearer ' + key,
+            'X-SHA256': sha,
+            'X-Consent': 'share',
+            'X-Archive': archive.checked ? 'yes' : 'no',
+          },
+          body: prepared,
+          signal: controller.signal,
+        });
+        if (!response.ok) throw Error();
+      } catch {
+        if (!controller.signal.aborted)
+          el('feedback').textContent = 'Upload not confirmed. Check the Files tab before retrying.';
+      } finally {
+        if (transfer === controller) transfer = undefined;
+        controls.querySelector('.quiet').disabled = false;
+        submit.textContent = archive.checked ? 'Share and allow archiving' : 'Share once';
+        input.disabled = submit.disabled = archive.disabled = false;
+      }
+    },
+    'primary',
+  );
+  submit.disabled = true;
+  controls.append(submit);
+  input.onchange = async () => {
+    const file = input.files[0];
+    releasePreview();
+    prepared = null;
+    archive.checked = false;
+    submit.textContent = 'Share once';
+    submit.disabled = true;
+    detail.replaceChildren();
+    if (!file) return;
+    try {
+      const blob = await prepareFile(file, r.check);
+      if (!box.isConnected || reviewId !== r.id || file !== input.files[0]) return;
+      if (!boot) {
+        const img = document.createElement('img');
+        preview = URL.createObjectURL(blob);
+        img.src = preview;
+        img.alt = 'Local image preview';
+        detail.append(img);
+      }
+      detail.append(piece('small', 'Ready to share · ' + size(blob.size)));
+      prepared = blob;
+      submit.disabled = false;
+    } catch {
+      if (file === input.files[0])
+        detail.textContent = boot
+          ? 'Choose a stock boot.img up to 64 MiB.'
+          : 'Choose a smaller valid JPEG, PNG or WebP up to 10 MiB.';
+    }
+  };
+}
+const size = (n) => (n < 1024 ? n + ' bytes' : (n / 1048576).toFixed(2) + ' MiB');
+function fileCard(file) {
+  const li = piece('li', '', 'file');
+  li.append(
+    piece('strong', file.name),
+    piece('p', size(file.size) + ' · ' + (file.archive ? 'Private archiving permitted' : 'Session use only')),
+  );
+  li.append(piece('small', 'Shared ' + new Date(file.at).toISOString()));
+  if (file.name === 'boot.img' && !file.archive && room.role === 'maintainer') {
+    const ask = button('Ask to archive', () => {
+      if (send({ op: 'archive', id: file.id })) selectTab('all');
+    });
+    ask.disabled = room.pending || room.progress?.support === false;
+    li.append(ask);
+  }
+  li.append(
+    button('Download', async () => {
+      try {
+        const response = await fetch('/artifacts/' + file.id, { headers: { Authorization: 'Bearer ' + key } });
+        if (!response.ok) throw Error();
+        const blob = await response.blob();
+        if (blob.size !== file.size || (await digest(blob)) !== response.headers.get('X-SHA256')) throw Error();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = file.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      } catch {
+        el('feedback').textContent = 'Could not verify the download.';
+      }
+    }),
+  );
+  li.append(
+    button(
+      'Remove',
+      async (e) => {
+        if (e.target.textContent === 'Remove') {
+          e.target.textContent = 'Confirm removal';
+          return;
+        }
+        try {
+          const res = await fetch('/artifacts/' + file.id, {
+            method: 'DELETE',
+            headers: { Authorization: 'Bearer ' + key },
+          });
+          if (!res.ok) throw Error();
+        } catch {
+          el('feedback').textContent = 'Removal not confirmed.';
+        }
+      },
+      'quiet',
+    ),
+  );
+  return li;
+}
+for (const item of document.querySelectorAll('[data-tab]')) item.onclick = () => selectTab(item.dataset.tab);
+el('ask').onclick = () => {
+  el('composeRequest').hidden = !el('composeRequest').hidden;
+  el('reason').focus();
+};
+el('dismiss').onclick = () => {
+  el('composeRequest').hidden = true;
+};
+el('composeRequest').onsubmit = (e) => {
+  e.preventDefault();
+  if (send({ op: 'ask', check: el('kind').value, reason: el('reason').value })) {
+    el('composeRequest').hidden = true;
+    el('reason').value = '';
+    selectTab('all');
+  }
+};
 function listen() {
   socket = new WebSocket(endpoint, ['gather', key]);
   socket.onmessage = (e) => {
@@ -188,7 +515,10 @@ for (const check of ['screen', 'startup']) el(check).onclick = () => send({ op: 
 el('chat').onsubmit = (e) => {
   e.preventDefault();
   const text = el('message').value;
-  if (text.trim() && send({ op: 'chat', text }) && el('message').value === text) el('message').value = '';
+  if (text.trim() && send({ op: 'chat', text, channel: tab }) && el('message').value === text) {
+    el('message').value = '';
+    drafts[tab] = '';
+  }
 };
 let selected = 'aqara-s1-plus',
   workspace,
