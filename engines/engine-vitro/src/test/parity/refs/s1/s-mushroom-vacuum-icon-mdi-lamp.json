@@ -2,7 +2,8 @@
  "case": "s-mushroom-vacuum-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "02269b48249acc58697660b0d059bd33589749869ccf510da01ca77b0708822c",
+ "pngSha256": "dee3dcc0c603e915a8c2c9b93f8654d2dbda32af1b7c3daf07d0c80950849426",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Ground Floor Robot",
    "x": 56,
    "y": 12,
-   "w": 123.77,
+   "w": 125.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Docked",
    "x": 56,
    "y": 31,
-   "w": 42.48,
+   "w": 42.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -122,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
