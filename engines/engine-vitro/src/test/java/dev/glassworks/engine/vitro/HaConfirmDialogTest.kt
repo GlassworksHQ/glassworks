@@ -6,8 +6,11 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -29,6 +32,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 /**
@@ -77,6 +81,59 @@ class HaConfirmDialogTest {
     }
 
     private fun shown() = HaConfirmDialog.lastView!!
+
+    private fun openAlert() = run {
+        act("""{"action":"toggle","confirmation":{"text":"Turn the hall lamp off?"}}""")
+        idle(400)
+        shown().apply {
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            measure(exact(1440), exact(720))
+            layout(0, 0, 1440, 720)
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertHeaderAddsVerticalPaddingOutsideTheContentMinimum() {
+        val alert = openAlert()
+        // ha-dialog-header.ts at 20261125.1. The 24 CSS px title starts at y=22 in GeckoView.
+        assertEquals(102, alert.headerChromeView.height)
+        assertEquals(33, alert.titleView.top)
+        assertEquals(36, alert.titleView.height)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertParagraphUsesGeckosNormalLineHeight() {
+        val alert = openAlert()
+        // One 14 CSS px Roboto line at 1.5× occupies 28 device pixels, followed by 24 CSS px padding.
+        assertEquals(28, alert.textView.height)
+        assertEquals(102, alert.footerChromeView.height)
+        assertEquals(268, alert.panel.height)
+        assertEquals(870, alert.panel.width)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertAutofocusRingMovesFromOkToCancelWithoutRunningTheAction() {
+        val alert = openAlert()
+        val footer = alert.footerChromeView
+        val bitmap = Bitmap.createBitmap(footer.width, footer.height, Bitmap.Config.ARGB_8888)
+        fun checkRing(focused: View, other: View) {
+            assertTrue(focused.isFocused)
+            bitmap.eraseColor(0xff1c1c1c.toInt())
+            footer.draw(Canvas(bitmap))
+            // The 2 CSS px outline and its 2 CSS px gap are each three device pixels.
+            val y = footer.height / 2 - 3
+            for (dx in 0..5) {
+                val color = if (dx < 3) 0xff1c1c1c.toInt() else 0xff989898.toInt()
+                assertEquals(color, bitmap.getPixel(focused.right + dx, y))
+                assertEquals(0xff1c1c1c.toInt(), bitmap.getPixel(other.right + dx, y))
+            }
+        }
+        checkRing(alert.confirmButton, alert.dismissButton)
+        assertTrue(alert.dismissButton.requestFocus())
+        checkRing(alert.dismissButton, alert.confirmButton)
+        assertTrue(calls.isEmpty())
+        bitmap.recycle()
+    }
 
     @Test
     fun asksWithHasOwnWordsAndRunsOnlyOnOk() {
