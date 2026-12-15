@@ -1001,6 +1001,9 @@ class IslandSessionsTest {
         drag(android.view.MotionEvent.ACTION_MOVE, 180f)
         assertEquals(listOf(false, true), pages[1].actives.toList())
         assertTrue(pages[0].actives.isEmpty())
+        // A finger wavering at the snap point clips the neighbouring page on alternate moves.
+        repeat(6) { drag(android.view.MotionEvent.ACTION_MOVE, 290f - it % 2) }
+        assertEquals("no flapping at the snap point", listOf(false, true), pages[1].actives.toList())
         drag(android.view.MotionEvent.ACTION_MOVE, -10f)
         idleFor(300)
         assertEquals(listOf(false), pages[0].actives.toList())
