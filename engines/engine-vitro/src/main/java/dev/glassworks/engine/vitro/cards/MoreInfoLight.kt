@@ -166,7 +166,11 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         // LinearLayout gives the last weighted gap the odd pixel. Gecko rounds a half-pixel top down the page.
-        if (belowControls.height > aboveControls.height) controls.offsetTopAndBottom(1)
+        val centerOffset = (belowControls.height - aboveControls.height) / 2f
+        val shift = Math.round(centerOffset)
+        controls.offsetTopAndBottom(shift)
+        // The brightness fill is translated from the unsnapped track, then snapped independently.
+        slider.trackTopRemainder = centerOffset - shift
     }
 
     /** HA's dialog reads the entity's registry entry (`config/entity_registry/get`): its favorite colors. */

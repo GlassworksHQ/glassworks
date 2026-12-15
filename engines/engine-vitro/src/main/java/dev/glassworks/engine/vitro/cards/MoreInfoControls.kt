@@ -403,6 +403,9 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     var showHandle = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    var trackTopRemainder = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     /**
      * ha-control-slider (vertical): the track bar, as tall as the slider, moved down by (1 − value) of
      * `--slider-size`: the whole height, or with [showHandle] the height less two `--handle-margin`s (thickness / 8)
@@ -423,7 +426,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         canvas.drawRect(rect, trackPaint)
         val margin = w / 8f
         val handle = 4f * dp
-        val top = barTop()
+        val top = if (showHandle) Math.round(barTop() + trackTopRemainder).toFloat() else barTop()
         if (pct > 0f && top < h) {
             fillPaint.color = activeColor
             handleRect.set(0f, top, w, top + h)
