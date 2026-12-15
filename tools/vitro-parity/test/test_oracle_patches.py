@@ -33,7 +33,10 @@ class OracleTest(unittest.TestCase):
         self.enterContext(patch.object(home, "ORACLES", catalog))
         self.enterContext(patch.object(home, "FRONTEND_VERSION", "test"))
         self.enterContext(patch.object(home, "frontend_root", return_value=root))
-        self.enterContext(patch.object(home, "CASE", {}))
+        # Hub reads D.states() immediately, before the first POST selects a case.
+        self.enterContext(patch.object(home, "CASE", {"id": None, "fixture": {}, "resources": []}))
+        self.enterContext(patch.object(home, "HELD", {"now": None}))
+        self.enterContext(patch.object(fakeha, "D", home))
         self.enterContext(patch.object(fakeha.Handler, "hub", fakeha.Hub()))
 
     def test_patch_files_must_name_the_issue_and_origin_and_only_target_frontend_chunks(self):
