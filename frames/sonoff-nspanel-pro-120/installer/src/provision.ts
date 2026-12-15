@@ -211,7 +211,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   ];
   steps.detail(grants.map((g) => `${g.what}: ${g.result}${g.detail ? ` (${g.detail})` : ''}`).join(', '));
   phase({ step: 'prefs' });
-  await applySettings(steps, o, app);
+  await applySettings(steps, { ...o, useTimeZoneAgent: true }, app);
   phase({ step: 'start' });
   steps.step('Home screen');
   await read(p, `am start -W -n ${app.home}`);

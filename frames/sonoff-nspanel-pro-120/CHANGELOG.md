@@ -9,6 +9,9 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Fixed
+- **Kiln Setup asks the frame agent to save your time zone on Android 8.1.** The setup log warns you if the panel rejects the request. Fresh installs report frame 0.3.0 so they skip the redundant update.
+
 ## [0.4.0] - 2026-12-15
 
 **Fixes idle screen-off and approach wake, plus full stock 4.5.3 install support in Kiln.**
