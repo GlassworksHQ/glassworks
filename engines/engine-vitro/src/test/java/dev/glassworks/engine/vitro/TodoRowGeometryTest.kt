@@ -93,6 +93,27 @@ class TodoRowGeometryTest {
         })
     }
 
+    @Test fun aWrappedSecondLineUsesTheFractionLeftByPreviousItems() {
+        val list = card(true)
+        // Line counts from the narrow capture. Force the breaks so the host's font and
+        // relative time formatting cannot change the starting position of the completed section.
+        list.setItemsForTest(listOf(
+            TodoItem("a", "Replace\nthe\nhallway\nbulb", false, description = "In 2\ndays"),
+            TodoItem("b", "Descale\nthe kettle", false, description = "Today"),
+            TodoItem("c", "Test the\nsmoke\nalarms", false, description = "In 2\nweeks"),
+            TodoItem("d", "Clean the\ndryer filter", true, description = "3 days\nago"),
+        ))
+        list.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        list.layout(0, 0, list.measuredWidth, list.measuredHeight)
+        val labels = descendants(list).filterIsInstance<TextView>().filter { it.height > 0 && it.text.isNotEmpty() }.toList()
+        val baselines = labels.slice(6..8).flatMap { label ->
+            (0 until label.lineCount).map {
+                top(label) + label.baseline + label.layout.getLineBaseline(it) - label.layout.getLineBaseline(0)
+            }
+        }
+        assertEquals(listOf(641, 669, 781, 862, 895), baselines)
+    }
+
     @Test fun completedSummaryHasOneSolidStrikeAtTheGeckoPosition() {
         val list = card(true)
         val image = bitmap(list)
