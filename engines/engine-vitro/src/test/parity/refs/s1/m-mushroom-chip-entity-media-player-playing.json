@@ -2,7 +2,8 @@
  "case": "m-mushroom-chip-entity-media-player-playing",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a9587e86bf15c61648f44fec9d8ae2c06f0d4481b26ef218b6e3df1d9054ac59",
+ "pngSha256": "012c40f6f3f0e105bb7ede921739073490802a7b4a1470c39786b3926bcbac34",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Playing",
    "x": 33.39,
    "y": 11.59,
-   "w": 36.05,
+   "w": 37,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -174,9 +175,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
