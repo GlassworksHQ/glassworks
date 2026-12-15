@@ -705,7 +705,7 @@ class HistoryPanelViewTest {
     ): android.graphics.Bitmap {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val theme = testTheme(false).copy(fontScale = scale, vars = vars)
-        val box = dev.glassworks.engine.vitro.panels.SourceCheckbox(testContext(activity, theme = theme), checked, mixed)
+        val box = dev.glassworks.engine.vitro.ui.HaCheckbox(testContext(activity, theme = theme), checked, mixed)
         val spec = View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY)
         box.measure(spec, spec)
         box.layout(0, 0, 20, 20)

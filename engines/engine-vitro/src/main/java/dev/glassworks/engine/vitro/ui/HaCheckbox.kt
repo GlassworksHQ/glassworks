@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.engine.vitro.panels
+package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Canvas
 import android.graphics.Color
@@ -11,13 +11,12 @@ import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /** ha-list-item-option delegates the checkbox semantics and touches to the row. Its ha-checkbox
  * draws a 20 px control with a 2 px outline, and scales Web Awesome's 1em (14 px) icon by 0.9.
  * In the icon's 16-unit square the mixed stroke spans 4/7 of the width. The tick's centerline
  * runs from (32,320) through (160,448) to (416,96) in the 448 by 512 check. */
-internal class SourceCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Boolean) : View(ctx.context) {
+internal class HaCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Boolean) : View(ctx.context) {
     private val vars = ctx.theme.vars
     private fun color(key: String): Int? = vars[key]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
 

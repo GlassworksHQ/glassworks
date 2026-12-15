@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -420,6 +421,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         var y = ((if (titleView.visibility == VISIBLE) 72.8f else 0f) +
             (if (addRow.visibility == VISIBLE) 80f else 0f) + (if (modern) 8f else 16f)) * d
         fun box(v: View, hPx: Float) {
+            if (v is TodoItemRow) v.snap(y, hPx)
             val px = Math.round(y + hPx) - Math.round(y)
             y += hPx
             (v.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let { it.height = px; v.layoutParams = it }
@@ -499,7 +501,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /** ha-check-list-item: 20 px in, a 20 px square checkbox, 8 px, then the summary (struck through when done). */
     private fun itemRow(item: TodoItem): View {
-        val row = LinearLayout(ctx.context).apply {
+        val row = if (modern) TodoItemRow(ctx.context, item.completed) else LinearLayout(ctx.context)
+        row.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(20f), 0, ctx.px(20f), 0)
@@ -510,7 +513,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
         // ha-check-list-item: a checkbox named by its summary, checked once done.
         dev.glassworks.engine.vitro.ui.VitroAccess.role(row, dev.glassworks.engine.vitro.ui.A11yRole.CHECKBOX) { item.completed }
-        val box = FrameLayout(ctx.context).apply {
+        val box = if (modern) HaCheckbox(ctx, item.completed, mixed = false) else FrameLayout(ctx.context).apply {
             background = GradientDrawable().apply {
                 cornerRadius = 4f * ctx.dp
                 setStroke(ctx.px(2f), if (item.completed) CHECKED else 0xFF7A7A7A.toInt())
@@ -518,9 +521,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             }
             if (item.completed) addView(MdiIconView(ctx.context).apply { setIcon("mdi:check-bold", Color.WHITE) },
                 FrameLayout.LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
-            // A disabled checkbox at half opacity (measured on HA's render: the checked fill is #009ac7 at 50%).
-            if (unavailable) alpha = 0.5f
         }
+        if (unavailable) box.alpha = 0.5f
         row.addView(box, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(if (modern) 24f else 8f) })
         // A one-line row's summary is clipped at its box with no "…": the ellipsis is on the item's text box, and the
         // summary sits in `.column`, a block of its own inside it, which the ellipsis never reaches (GeckoCutText.clip).
@@ -535,9 +537,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
-            if (item.completed) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            if (!modern && item.completed) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             if (clipped) (this as GeckoCutText).clip = true
         }
+        if (row is TodoItemRow) row.summary = text
         if (!isMultiline(item)) {
             row.addView(text, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             return row
@@ -594,7 +597,11 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             }, lineLp(12f))
         }
         row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (wraps) rowTexts[row] = RowTexts(text, descView, dueView)
+        if (row is TodoItemRow) {
+            row.description = descView
+            row.due = dueView
+            rowTexts[row] = RowTexts(text, descView, dueView)
+        }
         return row
     }
 

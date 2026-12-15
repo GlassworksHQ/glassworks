@@ -16,7 +16,7 @@ import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
-import dev.glassworks.engine.vitro.panels.SourceCheckbox
+import dev.glassworks.engine.vitro.ui.HaCheckbox
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,7 +66,7 @@ class TodoRowGeometryTest {
             val boxes = descendants(card(dark)).filter { it.width == 30 && it.height == 30 }.toList()
             assertEquals(6, boxes.size)
             for (checked in listOf(false, true)) {
-                val expected = SourceCheckbox(testContext(activity, theme = testTheme(dark)), checked, false)
+                val expected = HaCheckbox(testContext(activity, theme = testTheme(dark)), checked, false)
                 expected.layout(0, 0, 30, 30)
                 assertTrue("checked=$checked dark=$dark", bitmap(expected).sameAs(bitmap(boxes[if (checked) 3 else 0])))
             }
