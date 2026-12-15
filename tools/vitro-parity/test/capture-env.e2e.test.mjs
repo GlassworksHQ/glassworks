@@ -74,6 +74,36 @@ function robotoDir() {
   return join(root, 'static/fonts/roboto');
 }
 
+function robotoFaces() {
+  const roboto = robotoDir();
+  return ROBOTO_FACES.map(([name, weight]) => ({
+    family: 'Roboto', weight,
+    data: readFileSync(join(roboto, `Roboto-${name}.woff2`)).toString('base64'),
+  }));
+}
+
+for (const [name, family, label, size] of [
+  ['ApexCharts ticks', 'Helvetica, Arial, sans-serif', '09:40:00 am', 12],
+  ['Calendar Card Pro popovers', '"Helvetica Neue", system-ui, sans-serif', 'Bins out', 15],
+]) {
+  test(`HA capture measures ${name} with Roboto`, { skip }, async (t) => {
+    const browser = await launchForCapture();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ deviceScaleFactor: 1.5 });
+    await page.addInitScript(installCaptureFonts, { faces: robotoFaces(), captureEnv: 3 });
+    await page.goto('data:text/html,' + encodeURIComponent(`<span>${label}</span>`));
+    const [actual, expected] = await page.evaluate(async ({ family, size }) => {
+      await document.fonts.ready;
+      const el = document.querySelector('span');
+      return [family, 'Roboto'].map((font) => {
+        el.style.font = `400 ${size}px ${font}`;
+        return el.getBoundingClientRect().width;
+      });
+    }, { family, size });
+    assert.equal(actual, expected);
+  });
+}
+
 test('island shots match the captured Roboto line across revisions in one worker', { skip }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'island-lines-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -106,11 +136,7 @@ test('island shots match the captured Roboto line across revisions in one worker
 
 // HA's ha-marquee-text puts an inline block at vertical-align: middle in a normal line.
 test('revision 3 adds panel leading only to normal Roboto lines', { skip }, async () => {
-  const roboto = robotoDir();
-  const faces = ROBOTO_FACES.map(([name, weight]) => ({
-    family: 'Roboto', weight,
-    data: readFileSync(join(roboto, `Roboto-${name}.woff2`)).toString('base64'),
-  }));
+  const faces = robotoFaces();
   faces.push({ family: 'Inter', weight: '100 900', data: interBytes().toString('base64') });
   const browser = await launchForCapture();
   try {

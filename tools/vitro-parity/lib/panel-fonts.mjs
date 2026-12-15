@@ -1,43 +1,30 @@
-// The fonts a panel's web view draws an island in, for the parity harness's island shots
-// (engines/engine-vitro/src/test/js/island-shot.mjs). Headless Chromium on a desk or CI draws with the host's fonts,
-// which a panel doesn't have: what a family the page names resolves to has to be the panel's.
-//
-// A panel's sans is Roboto, and Android's font config (fonts.xml, Android 10) aliases Arial, Helvetica, Tahoma and
-// Verdana to it. A card that names one of them draws Roboto there: ApexCharts' default "Helvetica, Arial, sans-serif"
-// (apexcharts-card's axes) does. On a Linux host Chromium found neither and drew the axes in DejaVu Sans, about 15 %
-// wider, so ApexCharts dropped every other time label as overlapping, where HA's page (Helvetica, whose advances are
-// Arial's, about Roboto's) drew them all. So HA's Roboto goes into the island page under its own name and under each
-// alias, as faces added from bytes, which win over a system font of the same name.
-//
-// Pure: reads the font files it's given, touches nothing else.
+// The HA capture and the host island worker draw with the same panel fonts. A wider fallback
+// on either page can make ApexCharts drop every other time label as overlapping (#2621).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** HA's Roboto files (its frontend's static/fonts/roboto) and the weight each is. */
 export const ROBOTO_FACES = [['Light', '300'], ['Regular', '400'], ['Medium', '500'], ['Bold', '700']];
 
-/** The families Android 10's fonts.xml aliases to its sans (`<alias name="arial" to="sans-serif" />`, …). */
-export const ANDROID_SANS_ALIASES = ['Arial', 'Helvetica', 'Tahoma', 'Verdana'];
-
-/**
- * The faces an island page gets: each Roboto weight in [robotoDir], as Roboto and as each of Android's sans aliases,
- * as { family, weight, data } (data in base64). None without a folder: the island draws in the host's fonts.
- */
+/** Read each island font once. Without a folder the island draws in the host's fonts. */
 export function islandFontFaces(robotoDir, read = readFileSync) {
   if (!robotoDir) return [];
-  const faces = [];
-  for (const [name, weight] of ROBOTO_FACES) {
-    const data = read(join(robotoDir, `Roboto-${name}.woff2`)).toString('base64');
-    for (const family of ['Roboto', ...ANDROID_SANS_ALIASES]) faces.push({ family, weight, data });
-  }
-  return faces;
+  return ROBOTO_FACES.map(([name, weight]) => ({
+    family: 'Roboto', weight, data: read(join(robotoDir, `Roboto-${name}.woff2`)).toString('base64'),
+  }));
 }
 
 /** Runs in the capture page before HA loads. Playwright serializes this function without its module scope. */
 export function installCaptureFonts({ faces, captureEnv }) {
+  // Android 10 aliases the first four families to its sans. Calendar Card Pro's Helvetica Neue
+  // falls through to system-ui on Android, also Roboto. Register both paths before layout.
+  const aliases = ['Arial', 'Helvetica', 'Tahoma', 'Verdana', 'Helvetica Neue'];
   for (const f of faces) {
     const bytes = Uint8Array.from(atob(f.data), (ch) => ch.charCodeAt(0));
     const descriptors = { weight: f.weight, style: 'normal' };
+    if (f.family === 'Roboto') {
+      for (const family of aliases) document.fonts.add(new FontFace(family, bytes, descriptors));
+    }
     if (captureEnv === 3 && f.family === 'Roboto') {
       // Gecko uses the taller of Android 10 Roboto's OS/2 typo box and its hhea box for normal
       // lines. Chromium uses HA Roboto's hhea. Both hhea boxes match. Add only the difference
