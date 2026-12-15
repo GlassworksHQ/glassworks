@@ -234,6 +234,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         showingHistory = false
         leaveChild()
         showCloseHeader()
+        header.setCamera(entityId.takeIf { it.startsWith("camera.") })
         dismissed = false
         dismissReported = false
         // Followed before its state is read: a state that arrives or changes while the body is built is then told to
@@ -291,6 +292,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
+        header.updateCamera(s)
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
         if (s != null && !showingHistory) {
@@ -499,6 +501,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        header.setCamera(null)
         clockTick.cancel()
         words.release()
         unsub?.invoke()

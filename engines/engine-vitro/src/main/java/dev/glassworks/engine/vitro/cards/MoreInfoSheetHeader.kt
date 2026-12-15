@@ -70,6 +70,25 @@ internal class MoreInfoSheetHeader(
 
     /** The header's place for a child view's action (HA's `viewHeaderTag`), where the History button was. */
     private val headerActions = FrameLayout(ctx.context)
+    private var cameraMenu: CameraSnapshotMenu? = null
+
+    fun setCamera(id: String?) {
+        cameraMenu?.let {
+            it.close()
+            setAction(null)
+        }
+        cameraMenu = id?.let { CameraSnapshotMenu(ctx, it) }
+        cameraMenu?.let { menu ->
+            setAction(iconButton(MdiIconView(ctx.context), "mdi:dots-vertical").apply {
+                contentDescription = HaText.ui("ui.common.menu")
+                setOnGuardedClick { menu.show(it) }
+            })
+        }
+    }
+
+    fun updateCamera(state: EntityState?) {
+        cameraMenu?.update(state)
+    }
 
     fun resize(wide: Boolean) = bar.applySides(wide)
 

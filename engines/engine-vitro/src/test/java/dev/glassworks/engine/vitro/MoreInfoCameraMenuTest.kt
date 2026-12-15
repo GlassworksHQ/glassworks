@@ -8,9 +8,11 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.widget.PopupWindow
+import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.TableIntlSource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -85,6 +87,19 @@ class MoreInfoCameraMenuTest {
             sheet.dismiss()
             assertFalse(menu.isShowing)
         }
+    }
+
+    @Test fun theKioskNoticeCoversEveryFrontendLocale() {
+        val file = java.io.File("src/main/resources/dev/glassworks/engine/vitro/strings/not-supported.json")
+        val catalog = JSONObject(file.readText())
+        assertEquals(TableIntlSource.languages.toSet(), catalog.keys().asSequence().toSet())
+        for (tag in TableIntlSource.languages) {
+            val text = catalog.getString(tag)
+            assertTrue(tag, text.contains("Glassworks"))
+            assertEquals(tag, text, CameraSnapshotMenu.unsupported(tag))
+        }
+        assertEquals("Non pris en charge sur Glassworks", CameraSnapshotMenu.unsupported("fr-CA"))
+        assertEquals("Not supported on Glassworks", CameraSnapshotMenu.unsupported("und"))
     }
 
     @Test @Config(qualifiers = "w1200dp-h800dp")
