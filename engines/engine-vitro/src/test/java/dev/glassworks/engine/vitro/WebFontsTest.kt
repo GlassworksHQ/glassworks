@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.widget.TextView
+import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.Sfnt
 import dev.glassworks.engine.vitro.fonts.WebFonts
@@ -21,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.testing.RepoFiles
 import java.io.File
+import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.concurrent.Executor
@@ -447,6 +449,70 @@ class WebFontsTest {
         drain()
         // The sheet is read again once, in the background, in case it changed.
         assertEquals(listOf("$base/local/fonts.css"), fetched)
+    }
+
+    @Test
+    fun cachedFontsRevalidateOnceOnUseAndOnlySwapForUsableReplacements() {
+        val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+        val requests = java.util.concurrent.ConcurrentLinkedQueue<Pair<String?, String?>>()
+        val date = "Wed, 21 Oct 2015 07:28:00 GMT"
+        server.createContext("/local/fonts.css") { exchange ->
+            val sheet = "@font-face {font-family: Brand; src: url(brand.ttf)}".toByteArray()
+            exchange.sendResponseHeaders(200, sheet.size.toLong())
+            exchange.responseBody.use { it.write(sheet) }
+        }
+        server.createContext("/local/brand.ttf") { exchange ->
+            val headers = exchange.requestHeaders
+            requests.add(headers.getFirst("If-None-Match") to headers.getFirst("If-Modified-Since"))
+            val bytes = when (requests.size) {
+                1 -> File(fonts, "pacifico.ttf").readBytes()
+                2 -> null
+                3 -> byteArrayOf(0, 1, 0, 0) // Truncated sfnt. Keep the old face and its validator.
+                else -> File(fonts, "comic-neue-400.ttf").readBytes()
+            }
+            if (bytes == null) {
+                exchange.sendResponseHeaders(304, -1)
+                exchange.close()
+            } else {
+                if (requests.size == 1) exchange.responseHeaders.add("ETag", "\"one\"")
+                exchange.responseHeaders.add("Last-Modified", date)
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+        }
+        server.start()
+        try {
+            WebFonts.fetcher = realFetcher
+            fun restart() {
+                WebFonts.reset()
+                val resource = LovelaceResource("/local/fonts.css", "css")
+                WebFonts.configure("http://localhost:${server.address.port}", listOf(resource), cache)
+                drain()
+            }
+            fun face() = (WebFonts.lookup("Brand", 400, false) as WebFonts.Lookup.Ready).typeface
+            restart()
+            WebFonts.lookup("Brand", 400, false)
+            drain()
+            val original = width(face())
+            repeat(3) { i ->
+                restart()
+                assertEquals("preload is offline", i + 1, requests.size)
+                assertEquals(original, width(face()), 0f)
+                face()
+                drain()
+                assertEquals(i + 2, requests.size)
+                assertEquals("\"one\"" to date, requests.last())
+                if (i < 2) assertEquals(original, width(face()), 0f)
+            }
+            val updated = width(face())
+            assertNotEquals(original, updated)
+            restart()
+            assertEquals(updated, width(face()), 0f)
+            drain()
+            assertEquals(null to date, requests.last())
+        } finally {
+            server.stop(0)
+        }
     }
 
     @Test
