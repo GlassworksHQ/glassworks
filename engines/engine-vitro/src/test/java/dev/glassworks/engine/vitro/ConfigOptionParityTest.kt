@@ -280,6 +280,7 @@ class ConfigOptionParityTest {
     @Test
     fun pictureElementsDoesNotObserveABlankCameraOrIconEntity() {
         PictureElementsCardView(ctx(), card("""{"type":"picture-elements","camera_image":null,
+            "entity":"light.kitchen","state_image":{"on":"/static/x.png"},
             "elements":[{"type":"icon","icon":"mdi:home","entity":null}]}"""))
         assertEquals(0, store.listenerCount("null"))
     }
