@@ -14,6 +14,7 @@ import { apkPackage } from '@glassworks/app-adb';
 import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
+import { detectWrongFrame } from '../standard/detectFrame';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkAbi, apkMode, installable, releaseApk, type ApkFrom, type ListedRelease, type ReleaseApk, type ReleaseLine } from '../release/apk';
 import { within } from './imageSession';
@@ -287,6 +288,14 @@ export class UsbSession {
 
   private async install(): Promise<void> {
     await this.work(async () => {
+      const wrong = await detectWrongFrame(this.device!, this.d.frame.id, undefined, { checkPackages: false });
+      if (wrong) {
+        const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
+        throw new OwnFrameRefused(
+          { frame: wrong.id, name: wrong.name, route, hardware: '' },
+          `This is ${/^[aeiou]/i.test(wrong.name) ? 'an' : 'a'} ${wrong.name}, which has its own install in Kiln (${route}).`,
+        );
+      }
       if (this.d.release) await this.releaseFor(this.device!);
       const plan = await this.d.frame.plan(this.device!, this.apk!);
       this.set({ plan, identified: plan.identified });

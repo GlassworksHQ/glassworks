@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import type { Entry } from '../wizard/registry';
 import { ROUTES, status } from '../wizard/routes';
 import { Browser, Done, Failure, SetUp, Waiting, YourTurn } from '../wizard/screens';
@@ -45,6 +46,12 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
         : s.screen === 'error' ? <Failure s={s} session={session} />
         : <Waiting setup={{ phase: 'waiting', note: '' }} />}
       <YourTurn s={s} session={session} asks={{ connect: f.connect }} the={f.the} />
+      <WrongFrameDialog
+        detected={s.wrongFrame}
+        expectedName={f.name}
+        onSwitch={() => { session.dismissWrongFrame(); session.close(); }}
+        onDismiss={() => session.dismissWrongFrame()}
+      />
       <p className="visually-hidden" aria-live="polite">{announce(s, f)}</p>
     </Shell>
   );

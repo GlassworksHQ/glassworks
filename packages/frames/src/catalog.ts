@@ -228,3 +228,63 @@ export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, ge
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));
+
+/** A dedicated frame identified on a connected device over ADB. */
+export interface DetectedFrame {
+  id: string;
+  name: string;
+  route: string;
+  /** True when the panel already carries Glassworks' frame id or frame-specific APK (can resume at `<route>/set-up`). */
+  hasGlassworks: boolean;
+}
+
+export interface DeviceIdentity {
+  frameId?: string;
+  hardware?: string;
+  productVersion?: string;
+  packages?: readonly string[];
+}
+
+const byId = (id: string, hasGlassworks: boolean): DetectedFrame | undefined => {
+  const f = FRAMES.find((x) => x.id === id);
+  const route = INSTALLERS[id]?.route;
+  return f && route ? { id: f.id, name: f.name, route, hasGlassworks } : undefined;
+};
+
+/** Frame-specific Glassworks packages that uniquely identify one frame (excludes shared generic packages). */
+const UNIQUE_APP_FRAME: ReadonlyMap<string, string> = (() => {
+  const counts = new Map<string, string[]>();
+  for (const f of FRAMES) {
+    const pkg = (f as FrameDesign & { app?: { id?: string } }).app?.id;
+    if (!pkg || !INSTALLERS[f.id]?.route) continue;
+    const list = counts.get(pkg) ?? [];
+    list.push(f.id);
+    counts.set(pkg, list);
+  }
+  const out = new Map<string, string>();
+  for (const [pkg, ids] of counts) if (ids.length === 1) out.set(pkg, ids[0]!);
+  return out;
+})();
+
+/** Identify a dedicated frame from read-only ADB facts, or undefined for generic/unknown devices. */
+export function detectFrameFromIdentity(d: DeviceIdentity): DetectedFrame | undefined {
+  const frameId = d.frameId?.trim();
+  if (frameId) {
+    const m = byId(frameId, true);
+    if (m) return m;
+  }
+  if (d.packages?.length) {
+    for (const pkg of d.packages) {
+      const id = UNIQUE_APP_FRAME.get(pkg.trim());
+      if (id) {
+        const m = byId(id, true);
+        if (m) return m;
+      }
+    }
+  }
+  const hw = d.hardware?.trim();
+  if (hw === 'sun50iw10p1') return byId(s1Plus.id, false);
+  const ver = d.productVersion?.trim();
+  if (ver && /^NSPanel120P_\d+\.\d+\.\d+$/.test(ver)) return byId(nspanelPro120.id, false);
+  return undefined;
+}

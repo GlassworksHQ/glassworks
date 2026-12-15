@@ -13,6 +13,7 @@ import { explain } from '../wizard/explain';
 import { AskBridge, flowUi } from '../wizard/flowUi';
 import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
+import { detectWrongFrame } from './detectFrame';
 
 function describeBackup(b: SavedBackup) {
   const total = b.files.reduce((n, f) => n + f.size, 0);
@@ -245,7 +246,15 @@ export class StandardSession implements SetupSteps, WifiSteps {
       const p = (await this.sd.devices.knownAdb(key).catch(() => undefined))
         ?? (this.closed ? undefined : await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal));
       // closed meanwhile: a connection that came late is let go, not kept by a session nobody looks at
+      if (this.closed || !p) { void (p as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {}); return false; }
+      const wrong = await detectWrongFrame(p, this.standard.id, this.lid(4000));
       if (this.closed) { void (p as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {}); return false; }
+      if (wrong) {
+        void (p as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
+        this.ui.log(`detected ${wrong.name} (${wrong.id}), expected ${this.standard.name}; stopped before changing anything`);
+        this.dispatch({ type: 'wrong-frame', detected: wrong });
+        return false;
+      }
       this.panel = p;
       return true;
     } catch (e) {
@@ -253,6 +262,14 @@ export class StandardSession implements SetupSteps, WifiSteps {
       return false;
     } finally {
       if (this.asking === asking) this.asking = undefined;
+    }
+  }
+
+  /** Dismisses the wrong-frame popup without switching frames. */
+  dismissWrongFrame(): void {
+    this.dispatch({ type: 'wrong-frame', detected: undefined });
+    if (this.s.screen === 'setup' && this.s.setup.phase === 'waiting') {
+      this.dispatch({ type: 'go', screen: 'connect' });
     }
   }
 
