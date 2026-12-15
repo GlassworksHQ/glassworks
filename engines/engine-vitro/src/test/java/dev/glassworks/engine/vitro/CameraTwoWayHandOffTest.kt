@@ -9,6 +9,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.os.Looper
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraPlayers
@@ -240,6 +242,40 @@ class CameraTwoWayHandOffTest {
         frame.isFocusableInTouchMode = true
         assertTrue(frame.requestFocus())
         assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top - 5))
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun focusedBadgeInvalidatesTheNewOutlineWhenAnUpgradeAppears() {
+        val button = playerWithBadge()
+        val frame = button.parent as View
+        fun showHls(upgrading: CameraStreamKind?) {
+            button.update(CameraStatus(CameraStreamKind.HLS, connecting = false, upgrading = upgrading))
+            frame.measure(MeasureSpec.makeMeasureSpec(360, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(240, MeasureSpec.EXACTLY))
+            frame.layout(0, 0, 360, 240)
+        }
+        showHls(null)
+        assertTrue(button.requestFocusFromTouch())
+        val outline = org.robolectric.util.ReflectionHelpers.getField<Drawable>(button, "outline")
+        val overlay = requireNotNull(outline.callback)
+        val old = outline.copyBounds()
+        val damage = Rect()
+        val observer = object : Drawable.Callback by overlay {
+            override fun invalidateDrawable(who: Drawable) {
+                damage.union(who.bounds)
+                overlay.invalidateDrawable(who)
+            }
+        }
+        outline.callback = observer
+        try {
+            showHls(CameraStreamKind.WEB_RTC)
+            assertTrue(button.isFocused)
+            assertTrue(outline.bounds.right > old.right)
+            assertTrue(damage.contains(old))
+            assertTrue("damage $damage must reach ${outline.bounds}", damage.contains(outline.bounds))
+        } finally {
+            outline.callback = overlay
+        }
     }
 
     @Test @Config(qualifiers = "hdpi")
