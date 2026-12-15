@@ -2,7 +2,8 @@
  "case": "s-chip-weather-show_conditions-true",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0bf6155eb82a2bb9bafe2a11e6a1b0faf72ced1f8defdf8de0fc8e366f602885",
+ "pngSha256": "119b6d1ecbcf06cd2bdf2ba1c4d1c8131b2161e09d30b5bddb00bc7382f97adb",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Sunny",
    "x": 33.39,
    "y": 11.59,
-   "w": 30.2,
+   "w": 31,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -150,5 +151,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

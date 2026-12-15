@@ -2,7 +2,8 @@
  "case": "m-tile-sensor-power",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "55deb6bc46ec633f448420961a4e9c912d04ff311fbc9a44f82e5aea1137b149",
+ "pngSha256": "6de549a20e0211667b0c37abd530082eacebba016b115451b9b9f531168778de",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room Temperature",
    "x": 56,
    "y": 12.61,
-   "w": 163.11,
+   "w": 167.31,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "1,235 W",
    "x": 56,
    "y": 32,
-   "w": 45.73,
+   "w": 46.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -119,9 +120,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

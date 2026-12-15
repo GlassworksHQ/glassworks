@@ -2,7 +2,8 @@
  "case": "m-tile-number-value",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f11ca2028a7ecbb0287ab6e21288c274360048d476eff074d8523ff45861745a",
+ "pngSha256": "b2ab0e0ff70d300c9f6b3d3302d24b3963d34bffb7869331653f719f0d7a9e23",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Aquarium Light Level",
    "x": 56,
    "y": 12.61,
-   "w": 134.5,
+   "w": 138,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "40%",
    "x": 56,
    "y": 32,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -119,5 +120,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -37,7 +37,7 @@ srv.serve_forever()`;
   const origin = `http://127.0.0.1:${port}`;
   const post = async (p, b) => {
     const r = await fetch(origin + p, { method: 'POST', body: JSON.stringify(b), headers: { 'Content-Type': 'application/json' } });
-    if (!r.ok) throw new Error(`fake HA ${p}: HTTP ${r.status}`);
+    if (!r.ok) throw new Error(`fake HA ${p}: HTTP ${r.status} ${await r.text()}`);
     return r.json();
   };
   return { origin, post, child };

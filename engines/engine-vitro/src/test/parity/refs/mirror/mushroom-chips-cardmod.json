@@ -2,7 +2,8 @@
  "case": "mushroom-chips-cardmod",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "5873366539e647007bad99b7cced30964d67b668016cbba050513c90d84c81c6",
+ "pngSha256": "653f7531cd6d52af4b3143a4be38cab39b4af615068f4942cd774f411a20d7bf",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "CO2 512",
    "x": 37.8,
    "y": 15.2,
-   "w": 38.98,
+   "w": 38,
    "h": 11,
    "size": 9.6,
    "weight": 700,
@@ -109,9 +110,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.carbon_dioxide.name": "Carbon dioxide"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

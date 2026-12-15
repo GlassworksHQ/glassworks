@@ -1030,6 +1030,9 @@ class Corpus(unittest.TestCase):
                     continue
                 ref = load(os.path.join(refs, frame, f))
                 fx = cases[cid]["fixture"]
+                release_key = cases[cid].get("ha") or H._frontend.DEFAULT
+                if not H.oracle_patches.fresh(H.ORACLES, fx, H._frontend.RELEASES[release_key][0], ref):
+                    stale.append(f"{frame}/{cid}: frontend patch changed, recapture this case")
                 change = (cases[cid].get("transition") or {}).get("states")
                 if change:
                     # a transition case's reference holds the states after its change (fakehome.transition)
@@ -1037,7 +1040,7 @@ class Corpus(unittest.TestCase):
                     fx = dict(fx, states={k: dict(v, last_changed=v.get("last_changed", -60)) for k, v in sts.items()})
                 H.CASE.update(id=cid, fixture=fx)
                 # The fake answers as the release that drew the reference (a case's `ha`, else the default).
-                os.environ["GW_VITRO_PARITY_HA"] = cases[cid].get("ha") or H._frontend.DEFAULT
+                os.environ["GW_VITRO_PARITY_HA"] = release_key
                 if ref.get("now") != round(H.NOW * 1000):
                     stale.append(f"{frame}/{cid}: drawn at {ref.get('now')}, home.json says {round(H.NOW * 1000)}")
                     continue

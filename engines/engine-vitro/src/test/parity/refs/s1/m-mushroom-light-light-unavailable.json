@@ -2,7 +2,8 @@
  "case": "m-mushroom-light-light-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "84a53dd554236846682c206dc7139f1a094d20716c37f8f123aeb9a8ce13acba",
+ "pngSha256": "26ced1fc3d89d1947651862da1befad5ebe4894c132c5ad836a40f55844cd36b",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 56,
    "y": 17,
-   "w": 104.53,
+   "w": 107.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Unavailable",
    "x": 56,
    "y": 36,
-   "w": 65.86,
+   "w": 68.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -154,5 +155,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

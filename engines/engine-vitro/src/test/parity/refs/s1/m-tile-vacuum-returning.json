@@ -2,7 +2,8 @@
  "case": "m-tile-vacuum-returning",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f1eef73fdfb437d58ef592e3b0de44a1bef59bc2254a48a6e82ac95d37432ded",
+ "pngSha256": "922f39a3e671600423122e9d6f3727e6a1a28c896a7e67ca959987b9c1d703a4",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Ground Floor Robot",
    "x": 56,
    "y": 12.61,
-   "w": 123.77,
+   "w": 125.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Returning to dock",
    "x": 56,
    "y": 32,
-   "w": 100.59,
+   "w": 101.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -122,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

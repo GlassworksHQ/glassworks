@@ -10,10 +10,49 @@ import { interBytes } from '../lib/inter.mjs';
 import { installCaptureFonts, ROBOTO_FACES } from '../lib/panel-fonts.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { captureEnvProblems, checkCaptureEnv, launchForCapture, measureCaptureEnv } from '../lib/browser.mjs';
+import { captureEnvProblems, checkCaptureEnv, launchForCapture, measureCaptureEnv, newCaptureContext, openCaptureDocument } from '../lib/browser.mjs';
 
 const run = process.env.GW_VITRO_CAPTURE_ENV_E2E === '1';
 const skip = !run && 'GW_VITRO_CAPTURE_ENV_E2E=1 runs it';
+
+test('stock → patched → stock evaluates the selected module even across fragment-only navigations', { skip }, async (t) => {
+  const browser = await launchForCapture();
+  t.after(() => browser.close());
+  const context = await newCaptureContext(browser);
+  const page = await context.newPage();
+  const origin = 'http://127.0.0.1';
+  let source;
+  await context.route(origin + '/**', (route) => {
+    const module = route.request().url().endsWith('/frontend_latest/sample.js');
+    return route.fulfill({
+      headers: { 'Cache-Control': 'no-store' },
+      contentType: module ? 'application/javascript' : 'text/html',
+      body: module ? source : '<script type="module" src="/frontend_latest/sample.js"></script>',
+    });
+  });
+  const values = [];
+  for (const id of ['stock', 'patched', 'again']) {
+    source = id === 'patched' ? 'window.value = 2;' : 'window.value = 1;';
+    await openCaptureDocument(page, origin + '/dashboard#' + id, true);
+    values.push(await page.evaluate(() => window.value));
+  }
+  assert.deepEqual(values, [1, 2, 1]);
+});
+
+test('a reference cannot register a worker or accept a controlled page', { skip }, async (t) => {
+  const browser = await launchForCapture();
+  t.after(() => browser.close());
+  const context = await newCaptureContext(browser);
+  const page = await context.newPage();
+  const url = 'http://127.0.0.1/dashboard';
+  await page.route(url, (route) => route.fulfill({ contentType: 'text/html', body: '<body></body>' }));
+  await openCaptureDocument(page, url, true);
+  assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null);
+  await page.evaluate(() => navigator.serviceWorker.register('/sw-modern.js'));
+  assert.equal(context.serviceWorkers().length, 0);
+  await page.addInitScript(() => Object.defineProperty(navigator.serviceWorker, 'controller', { value: {} }));
+  await assert.rejects(openCaptureDocument(page, url, true), /service worker/i);
+});
 
 test('the capture\'s browser draws as a panel: no scrollbar gutter, a CJK font', { skip }, async () => {
   const browser = await launchForCapture();

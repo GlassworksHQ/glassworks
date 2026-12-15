@@ -17,6 +17,8 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.Window
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -110,6 +112,18 @@ internal class StateCardRow(context: Context, private val badge: View, private v
         center(labels, badge.measuredWidth + Math.round(8f * dp))
         // `.flex { justify-content: flex-end }`: the control at the `.flex`'s end, which is the row's unless it overflows.
         control?.let { c -> center(c, infoPx + flexWidthPx - c.measuredWidth) }
+    }
+}
+
+/** Preserve the panel's immersive window when a dialog opens over it. */
+@Suppress("DEPRECATION")
+internal fun Window.keepPanelFullscreen(context: Context) {
+    var host = context
+    while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
+    (host as? android.app.Activity)?.window?.let { owner ->
+        if (dev.glassworks.platform.Platform.matchSystemBarsWithInsets(this, owner)) return
+        setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        decorView.systemUiVisibility = owner.decorView.systemUiVisibility
     }
 }
 
@@ -403,6 +417,9 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     var showHandle = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    var trackLeftRemainder = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     var trackTopRemainder = 0f
         set(v) { if (field != v) { field = v; invalidate() } }
 
@@ -434,7 +451,9 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             // Gecko snaps the ::after box independently of the bar, after adding --handle-margin.
             val handleTop = if (showHandle) Math.round(rawTop + margin).toFloat() else rawTop + margin
             val handle = if (showHandle) Math.round(4f * dp).toFloat() else 4f * dp
-            handleRect.set(w / 4f, handleTop, w * 3f / 4f, handleTop + handle)
+            val left = if (showHandle) Math.round(trackLeftRemainder + w / 4f).toFloat() else w / 4f
+            val right = if (showHandle) Math.round(trackLeftRemainder + w * 3f / 4f).toFloat() else w * 3f / 4f
+            handleRect.set(left, handleTop, right, handleTop + handle)
             canvas.drawRoundRect(handleRect, handle, handle, handlePaint)
         }
         canvas.restore()
