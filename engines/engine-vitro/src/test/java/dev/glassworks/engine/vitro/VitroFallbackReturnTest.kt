@@ -288,6 +288,18 @@ class VitroFallbackReturnTest {
         assertTrue(fb.pages.isEmpty())
     }
 
+    @Test fun assistWithAnUnreadyPanePreservesTheListeningRequestForHomeAssistant() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        host.hasAssistPane = true
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests += it; false }
+        ask(page, """{"action":"assist","start_listening":true}""")
+        assertEquals(listOf(true), requests)
+        verifyAssistOptions(fb, "last_used", listen = true)
+    }
+
     @Test fun assistDeclinedWhileBusyOpensOnlyOneDialogWithTheMicrophoneIdle() {
         val fb = RecordingEngine()
         host.trust = { true }
@@ -325,7 +337,7 @@ class VitroFallbackReturnTest {
         verifyAssistOptions(fb, "home")
     }
 
-    private fun verifyAssistOptions(fb: RecordingEngine, pipeline: String) {
+    private fun verifyAssistOptions(fb: RecordingEngine, pipeline: String, listen: Boolean = false) {
         val address = fb.pages.single().loads.single()
         val sent = mutableListOf<JSONObject>()
         fb.opens.single().host.onConnect(object : PagePort {
@@ -334,7 +346,7 @@ class VitroFallbackReturnTest {
             override fun post(message: JSONObject) { sent += message }
         })
         val options = sent.single { it.optString("type") == "assist" }
-        assertFalse(options.getBoolean("start_listening"))
+        assertEquals(listen, options.getBoolean("start_listening"))
         assertEquals(pipeline, options.getString("pipeline_id"))
     }
 

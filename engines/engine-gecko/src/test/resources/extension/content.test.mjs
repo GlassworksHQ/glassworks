@@ -541,13 +541,28 @@ test("a second early Assist event reaches its own target and only the first gets
   const p = page({ search: assistSearch });
   const dialogTag = "ha-voice-command-dialog";
   const first = p.fire("show-dialog", { dialogTag, dialogParams: {} });
-  const second = p.fire("show-dialog", { dialogTag, dialogParams: { pipeline_id: "kitchen" } });
+  const second = p.fire("show-dialog", { dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: true } });
   assert.equal(first.length, 0);
   assert.equal(second.length, 0);
   p.send({ type: "assist", pipeline_id: "office", start_listening: true });
   p.advance(3000);
   assert.deepEqual(first, [{ dialogTag, dialogParams: { pipeline_id: "office", start_listening: true } }]);
-  assert.deepEqual(second, [{ dialogTag, dialogParams: { pipeline_id: "kitchen" } }]);
+  assert.deepEqual(second, [{ dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: false } }]);
+});
+
+test("an Assist timeout silences all later replays but leaves new requests alone", () => {
+  const p = page({ search: assistSearch });
+  const dialogTag = "ha-voice-command-dialog";
+  const request = (pipeline_id) => p.fire("show-dialog", { dialogTag, dialogParams: { pipeline_id, start_listening: true } });
+  const first = p.fire("show-dialog", { dialogTag, dialogParams: {} });
+  p.advance(2999);
+  const second = request("kitchen");
+  const third = request("office");
+  p.advance(1);
+  assert.deepEqual(first, [{ dialogTag, dialogParams: {} }]);
+  assert.deepEqual(second, [{ dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: false } }]);
+  assert.deepEqual(third, [{ dialogTag, dialogParams: { pipeline_id: "office", start_listening: false } }]);
+  assert.deepEqual(request("new"), [{ dialogTag, dialogParams: { pipeline_id: "new", start_listening: true } }]);
 });
 
 test("an early Assist waits for native options and immediately reports a fast dismissal", () => {

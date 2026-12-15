@@ -29,6 +29,13 @@ class AssistPromptTest {
     private var accepted = true
     private fun open(listen: Boolean) = prompt.open(activity, listen, { ready }, { typed++ }) { runs++; accepted }
 
+    @Test fun anUnreadyPaneLeavesTheImmediateRequestToHomeAssistant() {
+        ready = false
+        assertFalse(open(true))
+        assertEquals(0, runs)
+        assertEquals(0, typed)
+    }
+
     @Test fun aBusyPaneOffersTypingAndConsumesTheImmediateStart() {
         accepted = false
         assertTrue("falling through would ask the browser to start listening", open(true))

@@ -352,13 +352,26 @@
     let timer;
     let options; // undefined while waiting, null to keep HA's defaults after the deadline.
     let opened = false;
-    function release(message) {
+    const prepareDialog = (detail) => {
+      if (opened) {
+        // Another buffered request keeps its pipeline, but must not start a second microphone.
+        detail.dialogParams.start_listening = false;
+      } else if (options) {
+        detail.dialogParams.pipeline_id = options.pipeline_id;
+        detail.dialogParams.start_listening = options.start_listening === true;
+      }
+      opened = true;
+    };
+    const release = (message) => {
       if (options !== undefined) return;
       options = message;
       clearTimeout(timer);
-      for (const replay of held) replay();
+      for (const { target, event, detail } of held) {
+        prepareDialog(detail);
+        target.dispatchEvent(event);
+      }
       held.length = 0;
-    }
+    };
     window.addEventListener("show-dialog", (event) => {
       const detail = event.wrappedJSObject?.detail;
       if (opened || detail?.dialogTag !== dialog) return;
@@ -367,14 +380,10 @@
         // A lost port must not strand the tap. Later requests share the first deadline.
         if (!held.length) timer = setTimeout(() => release(null), 3000);
         // Preserve HA's original target inside its shadow roots and its dialogImport function.
-        const target = event.composedPath()[0];
-        held.push(() => target.dispatchEvent(event));
+        held.push({ target: event.composedPath()[0], event, detail });
         return;
       }
-      opened = true;
-      if (!options) return;
-      detail.dialogParams.pipeline_id = options.pipeline_id;
-      detail.dialogParams.start_listening = options.start_listening === true;
+      prepareDialog(detail);
     }, true);
     window.addEventListener("dialog-closed", (event) => {
       if (opened && event.wrappedJSObject?.detail?.dialog === dialog) port?.postMessage({ type: "assistClosed" });
