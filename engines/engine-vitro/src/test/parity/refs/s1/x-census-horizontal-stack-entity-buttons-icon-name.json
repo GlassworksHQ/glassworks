@@ -2,7 +2,8 @@
  "case": "x-census-horizontal-stack-entity-buttons-icon-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0cfe5ef1d5a2fd4bca4d805f7458873af53831e07f14f22969ca406aafea7f36",
+ "pngSha256": "dbe8689af501f8b870599b903ceeb772b2de5cecf9b215d3db1295f4007be6d3",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Movie",
-   "x": 59.11,
+   "x": 59.16,
    "y": 79.17,
-   "w": 43.09,
+   "w": 43,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Morning",
-   "x": 220.47,
+   "x": 220.48,
    "y": 79.17,
-   "w": 59.03,
+   "w": 59,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Night",
-   "x": 400.16,
+   "x": 400.31,
    "y": 79.17,
-   "w": 38.31,
+   "w": 38,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -176,5 +177,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

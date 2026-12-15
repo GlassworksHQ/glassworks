@@ -228,3 +228,53 @@ export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, ge
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));
+
+/** A dedicated frame identified on a connected device over ADB. */
+export interface DetectedFrame {
+  id: string;
+  name: string;
+  route: string;
+  /** True when the panel already carries Glassworks' frame id or frame-specific APK (can resume at `<route>/set-up`). */
+  hasGlassworks: boolean;
+}
+
+export interface DeviceIdentity {
+  frameId?: string;
+  hardware?: string;
+  productVersion?: string;
+  packages?: readonly string[];
+}
+
+const byId = (id: string, hasGlassworks: boolean): DetectedFrame | undefined => {
+  const f = FRAMES.find((x) => x.id === id);
+  const entry = Object.hasOwn(INSTALLERS, id) ? INSTALLERS[id] : undefined;
+  if (!f || !entry) return undefined;
+  return { id: f.id, name: f.name, route: entry.route, hasGlassworks };
+};
+
+// Both Mirror variants use generic APKs. Neither generic package can identify a device.
+const dedicatedApps = new Map([
+  ['sh.edm.s1kiosk', s1Plus.id],
+  [shellyXl.release.lines['shelly-wall-display-xl'].package, shellyXl.id],
+  [nspanelPro120.app.id, nspanelPro120.id],
+]);
+
+/** Installed apps can corroborate the hardware, but a stray APK must never override the device. */
+export function detectFrameFromIdentity(d: DeviceIdentity): DetectedFrame | undefined {
+  const frameId = d.frameId?.trim();
+  if (frameId) {
+    const frame = byId(frameId, true);
+    if (frame) return frame;
+  }
+  const apps = new Set<string>();
+  for (const pkg of d.packages ?? []) {
+    const id = dedicatedApps.get(pkg.trim());
+    if (id) apps.add(id);
+  }
+  if (d.hardware?.trim() === 'sun50iw10p1') return byId(s1Plus.id, apps.has(s1Plus.id));
+  if (/^NSPanel120P_\d+\.\d+\.\d+$/.test(d.productVersion?.trim() ?? ''))
+    return byId(nspanelPro120.id, apps.has(nspanelPro120.id));
+  if (apps.size > 1) throw new Error('Several Glassworks apps are installed. Kiln could not identify this panel.');
+  const [id] = apps;
+  return id ? byId(id, true) : undefined;
+}

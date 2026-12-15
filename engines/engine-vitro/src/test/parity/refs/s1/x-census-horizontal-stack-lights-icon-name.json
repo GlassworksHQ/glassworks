@@ -2,7 +2,8 @@
  "case": "x-census-horizontal-stack-lights-icon-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c6cad1a8ff0a4ca8fd2500969e8340afce8679c67ac94c22ac91135b60f38bec",
+ "pngSha256": "38520379f01641ec907cc93748d21b8040724e61c6e59cf4bc9bd3ef1454ddcf",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Sofa",
-   "x": 105.75,
+   "x": 105.5,
    "y": 222.88,
-   "w": 34.5,
+   "w": 35,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Dining table",
-   "x": 332.86,
+   "x": 332.5,
    "y": 222.88,
-   "w": 88.28,
+   "w": 89,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -196,5 +197,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
