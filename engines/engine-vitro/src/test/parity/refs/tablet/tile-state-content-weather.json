@@ -2,7 +2,8 @@
  "case": "tile-state-content-weather",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "3d653f1759c399c67cc0b800614604030a0119bd98739599a167bafcb16c8040",
+ "pngSha256": "bcf92bac41174bfc780f83b98b50e09e935ab9fd3181ed6a8ceafb1952bbb9c0",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Home",
    "x": 56,
    "y": 12.61,
-   "w": 38.02,
+   "w": 38.41,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Partly cloudy",
    "x": 56,
    "y": 32,
-   "w": 74.17,
+   "w": 76.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 133.53,
+   "x": 135.59,
    "y": 32,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "12.2 °C",
-   "x": 140.45,
+   "x": 142.41,
    "y": 32,
-   "w": 41.44,
+   "w": 41.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 185.25,
+   "x": 187.61,
    "y": 32,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "76%",
-   "x": 192.17,
+   "x": 194.42,
    "y": 32,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 219,
+   "x": 222.02,
    "y": 32,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": true,
    "text": "1,021.5 hPa",
-   "x": 225.92,
+   "x": 228.83,
    "y": 32,
-   "w": 67.22,
+   "w": 69.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -248,5 +249,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

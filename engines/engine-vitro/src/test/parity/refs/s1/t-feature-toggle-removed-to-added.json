@@ -2,7 +2,8 @@
  "case": "t-feature-toggle-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d3bec9a8afddcbc59c95c71540a3b0abf0b8145db5e4cedba056f9f775184a34",
+ "pngSha256": "de810a40e330e0a00244e18efe2cee7fa33c901f973969c8a057fbae0f145978",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Patio Heater",
    "x": 56,
    "y": 17.61,
-   "w": 79.47,
+   "w": 82.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "On",
    "x": 56,
    "y": 37,
-   "w": 15.67,
+   "w": 15.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -117,5 +118,24 @@
  "controls": {
   "total": 1,
   "enabled": 1
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -8,7 +8,6 @@ import { FactRow, ListCard, Row, Sq, StageChip, manage as m } from "@/components
 import { BaseGlyph, BookGlyph, CreditGlyph, DownloadGlyph, KilnGlyph, SensorGlyph, DeviceGlyph, AppsGlyph, UndoGlyph, KeyGlyph } from "@/components/Glyphs";
 import { ClarityChipLink } from "@/components/clarity/ClarityChipLink";
 import { ClarityPanel } from "@/components/clarity/Clarity";
-import { CompletenessPanel } from "@/components/completeness/Completeness";
 import { StarOnGitHub } from "@/components/StarOnGitHub";
 import { RecipeList } from "@/components/Recipes";
 import { clarityFor, lostDecides, ms, vitroFor, type Clarity } from "@/lib/clarity";
@@ -18,7 +17,7 @@ import { obtainiumLink } from "@/lib/obtainium";
 import { recipesForFrame } from "@/lib/recipes";
 import { getDocs } from "@/lib/docs";
 import { researchUrl } from "@/lib/docs/research";
-import { completeness, testedText } from "@glassworks/frame-card";
+import { testedText } from "@glassworks/frame-card";
 import { tierLabel, frameSeo, ratingKeys, ships, type Support } from "@/lib/frameText";
 import { JsonLd } from "@/components/JsonLd";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
@@ -82,7 +81,6 @@ async function Device({ params }: { params: Params }) {
     .filter(spec => spec !== undefined)
     .slice(0, dock ? 2 : 3);
   const live = ships(d.status);
-  const done = completeness(d, { base, clarity: c.state === "graded" ? (c.grade.grade ?? undefined) : undefined });
 
   const rows = panesForDevice(d.id)
     .map((p) => ({ p, ...support(d, p.id) }))
@@ -261,8 +259,7 @@ async function Device({ params }: { params: Params }) {
               </div>
             ))}
           </dl>
-          {/* a tested device's dated run on a real unit is the install these ratings describe */}
-          {((!live && !d.run?.on) || d.unverified) && <p className={s.expected}>Expected—we haven&rsquo;t run this on hardware yet.</p>}
+          {((!live && !d.tested) || d.unverified) && <p className={s.expected}>Expected—we haven&rsquo;t run this on hardware yet.</p>}
         </section>
       </section>
 
@@ -305,10 +302,6 @@ async function Device({ params }: { params: Params }) {
         </div>
 
         {!hasReport && <ClarityPanel frame={d} />}
-        <details className={s.checklist}>
-          <summary>View the hardware and software checklist</summary>
-          <CompletenessPanel c={done} community={d.tested?.by === "community"} />
-        </details>
       </section>
 
       {matchingRecipes.length > 0 && (

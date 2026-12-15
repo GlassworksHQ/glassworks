@@ -2,7 +2,8 @@
  "case": "x-census-entities-icon-name-rows-titled-no-header-toggle",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "23643d729920d259eafd70c68ba4a27e576241eb6e61e46431432cd647a8d1fb",
+ "pngSha256": "a2f262a932e0c6df93fcfc7db7a8e656b721f92c454c1cf464d8e5376563c3c5",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Network",
    "x": 17,
    "y": 21,
-   "w": 87.66,
+   "w": 87.98,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Access point",
    "x": 73,
    "y": 77.59,
-   "w": 80.66,
+   "w": 79,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Guest network",
    "x": 73,
    "y": 125.59,
-   "w": 89.98,
+   "w": 91,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Switch",
    "x": 73,
    "y": 173.59,
-   "w": 41.84,
+   "w": 42,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -172,10 +173,30 @@
    "entity_component": {
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
+    "component.switch.entity_component.outlet.name": "Outlet",
     "component.switch.entity_component.outlet.state.off": "Off",
     "component.switch.entity_component.outlet.state.on": "On"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,7 +2,8 @@
  "case": "tile-color-brightness",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "88999fd02006df319a521352ab2a465af99879377626b5418e23e99fef693d74",
+ "pngSha256": "15521b5c0b5ff27eac9f185371833df161bac79404a0000ea4992b569cb706a2",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Desk Lamp",
    "x": 56,
    "y": 17.61,
-   "w": 70.8,
+   "w": 70.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "65%",
    "x": 56,
    "y": 37,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -173,5 +174,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

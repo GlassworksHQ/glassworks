@@ -1,5 +1,5 @@
 {
- "title": "card:custom:bubble-card: scrolling_effect = true, with name = \"Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook\" (branch sweep)",
+ "title": "card:custom:bubble-card: scrolling_effect = true, with name = \"Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook Between The Bookshelves And The East Window\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -18,7 +18,7 @@
   "card_type": "button",
   "button_type": "switch",
   "entity": "light.light_on_dimmed",
-  "name": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook",
+  "name": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook Between The Bookshelves And The East Window",
   "scrolling_effect": true
  },
  "fixture": {

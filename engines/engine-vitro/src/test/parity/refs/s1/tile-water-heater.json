@@ -2,7 +2,8 @@
  "case": "tile-water-heater",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ab0a074abcaecf58e2f4ad37c661b03357656e01a6e5e89c3500ef58090b3946",
+ "pngSha256": "93b0940503cb8850135df5bee4a00ad7ec26d9d9071ba156597315b673b57a42",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Boiler",
    "x": 56,
    "y": 17.61,
-   "w": 37,
+   "w": 38.61,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Eco",
    "x": 56,
    "y": 37,
-   "w": 21.05,
+   "w": 21.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -162,5 +163,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

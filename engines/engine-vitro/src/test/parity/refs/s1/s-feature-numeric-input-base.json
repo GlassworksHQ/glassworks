@@ -2,7 +2,8 @@
  "case": "s-feature-numeric-input-base",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "256e5d4a86f61157fee80860b4f9c91f8f244a5168aac73174feaa9cb10cfe95",
+ "pngSha256": "13b441c78bbf967f783b9ebe12517f37e0d55c86c0e46a211ff8d49eb64d5e07",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Aquarium Light Level",
    "x": 56,
    "y": 17.61,
-   "w": 134.5,
+   "w": 138,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "40%",
    "x": 56,
    "y": 37,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "40",
-   "x": 109.89,
+   "x": 110,
    "y": 79,
-   "w": 15.92,
+   "w": 16,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 125.81,
+   "x": 126,
    "y": 79,
-   "w": 10.28,
+   "w": 10,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -145,5 +146,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -38,15 +38,22 @@ import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
 import org.json.JSONObject
 import org.robolectric.Shadows.shadowOf
 import java.io.Closeable
 import java.io.File
 import java.net.InetSocketAddress
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Date
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.max
+import kotlin.math.roundToLong
 
 /**
  * A text Vitro shows: the view that draws it (a TextView, or an entities row that draws its own, [EntityRowView]), its
@@ -57,8 +64,66 @@ import kotlin.math.max
  * The signed-in user's name, as the corpus's home.json gives HA's page: Vitro's `{{ user }}` then renders what HA's
  * does, so the text compares.
  */
-internal val HOME_USER_NAME: String by lazy {
-    JSONObject(File(ParityFiles.committed, "home.json").readText()).optJSONObject("user")?.optString("name", "")?.ifEmpty { null } ?: "Harness"
+private val home by lazy { JSONObject(File(ParityFiles.committed, "home.json").readText()) }
+internal val HOME_USER_NAME: String by lazy { home.optJSONObject("user")?.optString("name", "")?.ifEmpty { null } ?: "Harness" }
+
+private val fixtureZone by lazy { ZoneId.of(home.getJSONObject("config").getString("time_zone")) }
+
+/** The instant fakehome.py uses for a fixture, in the home's time zone. */
+private val fixtureNowMs by lazy {
+    java.time.LocalDateTime.parse(home.getString("now")).atZone(fixtureZone).toInstant().toEpochMilli()
+}
+
+private val bareSeconds = Regex("""[+-]?\d+(?:\.\d+)?""")
+private val offsetPart = Regex("""(\d+(?:\.\d+)?)([smhdw])""")
+private val unitSeconds = mapOf("s" to 1, "m" to 60, "h" to 3600, "d" to 86400, "w" to 604800)
+
+/** fakehome.py offset(): bare numbers are signed seconds. A duration without a sign is in the past. */
+internal fun fixtureOffsetSeconds(spec: String): Double {
+    val value = spec.trim()
+    if (bareSeconds.matches(value)) return value.toDouble() // Double alone accepts "1d" as one second.
+    var i = if (value.startsWith('+') || value.startsWith('-')) 1 else 0
+    require(i < value.length) { "Empty fixture time offset: $spec" }
+    var seconds = 0.0
+    while (i < value.length) {
+        val part = requireNotNull(offsetPart.matchAt(value, i)) { "Invalid fixture time offset: $spec" }
+        val (amount, unit) = part.destructured
+        seconds += amount.toDouble() * unitSeconds.getValue(unit)
+        i = part.range.last + 1
+    }
+    return if (value.startsWith('+')) seconds else -seconds
+}
+
+private val localDay = Regex("""D([+-]\d+)(?: (\d\d):(\d\d)(?::(\d\d))?)?""")
+private val isoSeconds = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssxxx", Locale.ROOT)
+private val isoMicros = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSSxxx", Locale.ROOT)
+
+/** fakehome.py resolve(): D specs are local calendar days. Elapsed offsets produce UTC timestamps. */
+private fun fixtureTime(value: String, nowMs: Long): String {
+    if (!value.startsWith('@')) return value
+    val spec = value.drop(1)
+    val now = Instant.ofEpochMilli(nowMs)
+    localDay.matchEntire(spec)?.let {
+        val (days, hour, minute, second) = it.destructured
+        val day = now.atZone(fixtureZone).toLocalDate().plusDays(days.toLong())
+        if (hour.isEmpty()) return day.toString()
+        val local = day.atTime(hour.toInt(), minute.toInt(), second.toIntOrNull() ?: 0)
+        return local.atOffset(fixtureZone.rules.getOffset(local)).format(isoSeconds)
+    }
+    val micros = (fixtureOffsetSeconds(spec) * 1_000_000).roundToLong()
+    val utc = now.plus(micros, java.time.temporal.ChronoUnit.MICROS).atOffset(ZoneOffset.UTC)
+    return utc.format(if (utc.nano == 0) isoSeconds else isoMicros)
+}
+
+private fun fixtureValue(value: Any, nowMs: Long): Any = when (value) {
+    is JSONObject -> JSONObject().also { out ->
+        for (key in value.keys()) out.put(key, fixtureValue(value.get(key), nowMs))
+    }
+    is JSONArray -> JSONArray().also { out ->
+        for (i in 0 until value.length()) out.put(fixtureValue(value.get(i), nowMs))
+    }
+    is String -> fixtureTime(value, nowMs)
+    else -> value
 }
 
 class VitroText(
@@ -541,7 +606,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     HaText.install(lang, o.keys().asSequence().associateWith { o.getString(it) })
                 }
             }
-            ref?.display?.let(::applyDisplay)
+            (if (ref == null) case.frontendFixture else ref.display)?.let(::applyDisplay)
             return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps)
         } finally {
             HaDisplay.reset()
@@ -593,16 +658,29 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
-     * HA's compressed `subscribe_entities` event for a case's `before` states: each entity added (`a`) with its state
+     * HA's compressed `subscribe_entities` event for fixture or `before` states: each entity added (`a`) with its state
      * and attributes, or removed (`r`) when it's `null`.
      */
-    private fun beforeEvent(states: JSONObject): JSONObject {
+    private fun fixtureEvent(states: JSONObject, nowMs: Long? = null): JSONObject {
         val added = JSONObject()
         val removed = org.json.JSONArray()
         for (id in states.keys()) {
             val st = states.optJSONObject(id)
             if (st == null) removed.put(id)
-            else added.put(id, JSONObject().put("s", st.optString("state")).put("a", st.optJSONObject("attributes") ?: JSONObject()))
+            else {
+                val raw = st.optString("state")
+                val attrs = st.optJSONObject("attributes") ?: JSONObject()
+                val state = JSONObject().put("s", raw).put("a", attrs)
+                if (nowMs != null) {
+                    // Only states may be literal @ text (e.g. @standby), as in fakehome.py resolve_state().
+                    state.put("s", runCatching { fixtureTime(raw, nowMs) }.getOrDefault(raw))
+                    state.put("a", fixtureValue(attrs, nowMs))
+                    val now = nowMs / 1000.0
+                    state.put("lc", now + fixtureOffsetSeconds(st.optString("last_changed", "-3600")))
+                    if (st.has("last_updated")) state.put("lu", now + fixtureOffsetSeconds(st.getString("last_updated")))
+                }
+                added.put(id, state)
+            }
         }
         return JSONObject().put("a", added).put("r", removed)
     }
@@ -617,15 +695,17 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // Each reference is a fresh HA page: its timeline's generic state colors start over.
         dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
         val store = EntityStore()
+        val clock = ref?.now ?: case.frontendFixture?.let { fixtureNowMs }
         // A transition case draws its first states, then the change (below); any other case draws HA's states.
         val before = ref?.statesBefore
         (before ?: ref?.states)?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
         // A reference's states are every one HA's page held for the case's entities: one it had none for doesn't exist
         // in HA, as the first event of the view's subscription tells Vitro on a panel (a tile's "Entity not found").
-        // Without a reference nothing is known, and nothing is missing.
+        // Frontend-only sweeps have no capture. Seed their store for the accessibility walk (#2477).
         if (ref != null) store.markSnapshot(emptySet())
+        else case.frontendFixture?.optJSONObject("states")?.let { store.applyCompressedEvent(fixtureEvent(it, clock)) }
         // A state-change case: the `before` states first ([ParityCase.before]).
-        case.before?.let { store.applyCompressedEvent(beforeEvent(it.getJSONObject("states"))) }
+        case.before?.let { store.applyCompressedEvent(fixtureEvent(it.getJSONObject("states"))) }
         val templates = ref?.templates.orEmpty()
         val asked = CopyOnWriteArrayList<String>()
         val missing = CopyOnWriteArrayList<String>()
@@ -675,7 +755,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     navigate = {},
                     openMoreInfo = {},
                     // HA's REST history, as mini-graph-card read it in HA's page (`rest/history/period` in the reference).
-                    fetchHistory = { ids, hours, done -> ws.restHistory(ids, hours, ref?.now ?: System.currentTimeMillis()) { main.post { done(it) } } },
+                    fetchHistory = { ids, hours, done -> ws.restHistory(ids, hours, clock ?: System.currentTimeMillis()) { main.post { done(it) } } },
                     callWs = { msg, done ->
                         when {
                             // A service a card calls over the socket (a to-do item's checkbox): what the disabled-control
@@ -724,7 +804,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         })
                     },
                     // HA's page drew at the pinned instant (refs/*.json "now"): the graphs' time windows end there too.
-                    now = { ref?.now ?: System.currentTimeMillis() },
+                    now = { clock ?: System.currentTimeMillis() },
                     // The pointer HA's page had: coarse when the capture emulated the frame's touch screen.
                     touch = ref?.json?.optJSONObject("viewport")?.optBoolean("touch", false) ?: false,
                     subscribeTemplate = { tpl, onRendered ->

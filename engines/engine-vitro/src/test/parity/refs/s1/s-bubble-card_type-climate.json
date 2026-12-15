@@ -2,7 +2,8 @@
  "case": "s-bubble-card_type-climate",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8a6bb4f8d586fd19be8fa6bc06409e91e4685e33eea355ac8cb4e9e19a2f4c59",
+ "pngSha256": "4051480da47bc3ef8484359247b00356f59b311b0113395beab11f9a9b8689a4",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 60,
    "y": 20,
-   "w": 96.28,
+   "w": 93,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -142,5 +143,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

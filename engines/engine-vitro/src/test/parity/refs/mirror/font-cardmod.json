@@ -2,7 +2,8 @@
  "case": "font-cardmod",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "64295fef37c05586a9e67799a68c7d9c82d2737ea2251d0c7104082187da78ca",
+ "pngSha256": "23f41ac34f6a1bd170744b32c8af1b4c083eea763016222da56ce43dbf3138ae",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Hallway Ceiling Light Hallway Ceiling Ring",
    "x": 56,
    "y": 13.61,
-   "w": 266.44,
+   "w": 273.2,
    "h": 24,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "Off",
    "x": 56,
    "y": 33,
-   "w": 19.66,
+   "w": 19.2,
    "h": 21,
    "size": 12,
    "weight": 400,
@@ -182,5 +183,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

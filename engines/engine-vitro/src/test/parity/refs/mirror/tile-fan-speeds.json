@@ -2,7 +2,8 @@
  "case": "tile-fan-speeds",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "4a637948cd234dbc8318dc71615359adbad14a6b46318a35ab031d44c91f50e8",
+ "pngSha256": "d3032e63965a282f1b41a44a549896c27ab27b8255004fd54f2fd3c0cf9c63ac",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Ceiling Fan",
    "x": 56,
    "y": 17.61,
-   "w": 70.52,
+   "w": 73.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "67%",
    "x": 56,
    "y": 37,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -160,5 +161,24 @@
     "component.zha.entity.fan.fan.state_attributes.preset_mode.state.smart": "Smart"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

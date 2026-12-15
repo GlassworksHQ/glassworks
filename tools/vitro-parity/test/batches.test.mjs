@@ -213,12 +213,27 @@ test("a spilling section ends its row, so its spill runs onto no other case; the
   assert.ok(sectionOrder([grid('g1'), sensor('s')]).every((s) => !('spills' in s)), 'sections keep their shape');
 });
 
+const parityRoot = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
+const corpusDir = decodeURIComponent(parityRoot.pathname).replace(/^\/([A-Za-z]:)/, '$1');
+
+test('Bubble Card scrolling and wrapping stay distinct even at the widest device width', () => {
+  const name = (arm) => refOf(corpusDir, `s-bubble-scrolling_effect-${arm}`).texts[0];
+  const wrapped = name('false');
+  const widest = Math.max(...WIDTHS.map((width) => width.css));
+  for (const arm of ['true', 'unset']) {
+    const scrolling = name(arm);
+    assert.equal(scrolling.text, wrapped.text);
+    // Even without the icon and padding, the full line must overflow the card.
+    assert.ok(scrolling.w > widest, `${arm}: ${scrolling.w}px fits a ${widest}px card`);
+    assert.equal(scrolling.clipped, true);
+    assert.ok(wrapped.h > scrolling.h);
+  }
+});
+
 test("on the whole corpus, as the device run packs it, no spilling section has a case after it in its row", () => {
-  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
-  const dir = decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1');
-  const cases = aliasTransitions(loadCases(dir)).filter((c) => !skipReason(c));
+  const cases = aliasTransitions(loadCases(corpusDir)).filter((c) => !skipReason(c));
   const byId = new Map(cases.map((c) => [c.id, c]));
-  const screens = planBatches(cases, { heightOf: (c) => planHeightOf(c, refOf(dir, c.id)), budget: CANVAS.height, maxCards: 60, prefix: 'b' });
+  const screens = planBatches(cases, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)), budget: CANVAS.height, maxCards: 60, prefix: 'b' });
   let spilling = 0;
   for (const b of screens) {
     const cs = b.cases.map((id) => byId.get(id));

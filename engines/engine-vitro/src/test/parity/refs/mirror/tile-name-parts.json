@@ -2,7 +2,8 @@
  "case": "tile-name-parts",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "56d87b291c3986850dac0cbc3e96a93c7630ea7e3c91da58449138c01ff3803e",
+ "pngSha256": "9629e94171d5d92ba1254b4a23af262ea644e27a729482cc7bbfbe6075b618a7",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Kitchen Ceiling",
    "x": 56,
    "y": 12.61,
-   "w": 95.55,
+   "w": 98.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "71%",
    "x": 56,
    "y": 32,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -182,5 +183,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

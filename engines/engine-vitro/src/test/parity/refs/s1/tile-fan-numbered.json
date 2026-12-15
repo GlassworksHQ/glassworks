@@ -2,7 +2,8 @@
  "case": "tile-fan-numbered",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "71b40c4b69a89ed9d5b519371443bd0db8aad3e665e3c4dd8ce7bf53c10c4afb",
+ "pngSha256": "42f6ab4297230a8994f872704858ff42332dd8d625e1ddd5e81bb8068b56f824",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Ceiling Fan",
    "x": 56,
    "y": 17.61,
-   "w": 70.52,
+   "w": 73.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "50%",
    "x": 56,
    "y": 37,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1",
-   "x": 74.63,
+   "x": 74.61,
    "y": 78.59,
-   "w": 7.97,
+   "w": 8,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "2",
-   "x": 119.03,
+   "x": 119.02,
    "y": 78.59,
-   "w": 7.97,
+   "w": 8,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "3",
-   "x": 163.44,
+   "x": 163.42,
    "y": 78.59,
-   "w": 7.97,
+   "w": 8,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "4",
-   "x": 207.84,
+   "x": 207.83,
    "y": 78.59,
-   "w": 7.97,
+   "w": 8,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -213,5 +214,24 @@
     "component.zha.entity.fan.fan.state_attributes.preset_mode.state.smart": "Smart"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

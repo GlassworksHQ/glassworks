@@ -1,6 +1,5 @@
 // A frame's design data, `frames/<id>/design/frame.json` (the format is in frames/README.md), and the
 // card's words for it. Kiln and glassworks.dev read the same files through these types.
-import type { FrameFacts, FrameRun } from './completeness';
 
 type V3 = [number, number, number];
 /** a side's colour facing away from the light, and facing it */
@@ -151,10 +150,6 @@ export interface FrameDesign {
   unverified?: boolean;
   /** the outside work the frame stands on: images, unlocks, tools, research (frames/README.md#credits) */
   credits?: FrameCredit[];
-  /** what its panels show, for the checklist (completeness.ts; frames/README.md#how-complete-it-is). Not on a tested device */
-  facts?: FrameFacts;
-  /** a tested device only: its run on a real unit, which its checklist comes from */
-  run?: FrameRun;
   /** a tested device only, and every one has it: who tested it, on which Android, and where they wrote it up */
   tested?: FrameTested;
   /** what the Release workflow ships for it: its app lines and its frame release (tools/release/plan.py; frames/README.md#release) */
@@ -363,7 +358,7 @@ export function kindProblems(f: Pick<FrameDesign, 'kind' | 'base' | 'kiln' | 'ap
 const FIELDS: Record<keyof FrameDesign, true> = {
   id: true, kind: true, base: true, name: true, brand: true, aka: true, status: true, summary: true, tagline: true, project: true,
   kiln: true, model: true, recovery: true, render: true, display: true, boot: true, abis: true, engines: true, app: true, specs: true, panes: true,
-  provides: true, agent: true, dock: true, camera: true, install: true, ratings: true, ratingsNote: true, notice: true, legacy: true, unverified: true, credits: true, facts: true, run: true, tested: true, release: true,
+  provides: true, agent: true, dock: true, camera: true, install: true, ratings: true, ratingsNote: true, notice: true, legacy: true, unverified: true, credits: true, tested: true, release: true,
 };
 
 /**

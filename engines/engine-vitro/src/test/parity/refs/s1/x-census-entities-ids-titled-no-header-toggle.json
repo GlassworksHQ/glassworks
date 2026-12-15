@@ -2,7 +2,8 @@
  "case": "x-census-entities-ids-titled-no-header-toggle",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1dd27fcabb84e6bebd87d0ff2724b1f07caa6c1f627dac8df22e1198f71f0771",
+ "pngSha256": "7d2f5d60e5da5de0f42b8fe124be07350d0f1cb7ac39b591a72de370a2da2ae8",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Lights",
    "x": 17,
    "y": 21,
-   "w": 63.92,
+   "w": 63.28,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Kitchen Pendant",
    "x": 73,
    "y": 77.59,
-   "w": 102.09,
+   "w": 103,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Kitchen Pendant",
    "x": 73,
    "y": 125.59,
-   "w": 102.09,
+   "w": 103,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Patio Heater",
    "x": 73,
    "y": 173.59,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -235,5 +236,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
