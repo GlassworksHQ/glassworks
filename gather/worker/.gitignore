@@ -1,2 +1,4 @@
 /src/local-catalog.mjs
 /public/checks/
+/.dev.vars*
+/.env*

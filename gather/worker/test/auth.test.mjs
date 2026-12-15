@@ -9,7 +9,7 @@ const config = JSON.parse(readFileSync('wrangler.json'));
 let role = 'admin',
   id = 7,
   challenge;
-const mf = new Miniflare({
+const options = {
   modules: true,
   ratelimits: { ENTRY_LIMIT: { namespace_id: '2001', simple: { limit: 60, period: 60 } } },
   scriptPath: config.main,
@@ -37,7 +37,8 @@ const mf = new Miniflare({
       return Response.json({ id: 'test-frame', name: 'Test frame', status: 'alpha' });
     throw Error('Unexpected network request');
   },
-});
+};
+let mf = new Miniflare(options);
 after(() => mf.dispose());
 const get = (path, cookie = '') => mf.dispatchFetch(origin + path, { headers: { cookie }, redirect: 'manual' });
 const post = (path, cookie = '') =>
@@ -116,4 +117,75 @@ test('room creator identity, GitHub revocation and logout guard hosted sessions'
   assert.equal((await post('/auth/logout', fresh)).status, 303);
   assert.equal((await get('/workspace', fresh)).status, 401);
   ws.close();
+});
+
+test('hosted uploads stay private to the owner and the authorized room creator', { timeout: 10000 }, async (t) => {
+  const original = mf;
+  mf = new Miniflare({ ...options, r2Buckets: ['FILES'] });
+  t.after(async () => {
+    await mf.dispose();
+    mf = original;
+  });
+  role = 'maintain';
+  id = 10;
+  const cookie = await login();
+  const { key } = await (await post('/rooms', cookie)).json();
+  function participant(socket) {
+    const queue = [],
+      readers = [];
+    socket.addEventListener('message', (e) => {
+      const pkt = JSON.parse(e.data);
+      if (readers.length) readers.shift()(pkt);
+      else queue.push(pkt);
+    });
+    socket.accept();
+    return {
+      send: (p) => socket.send(JSON.stringify(p)),
+      next: () => (queue.length ? Promise.resolve(queue.shift()) : new Promise((resolve) => readers.push(resolve))),
+    };
+  }
+  const maintainer = participant((await connect(key, cookie)).webSocket);
+  const invitation = await maintainer.next();
+  assert.equal(invitation.uploads, true);
+  const owner = participant((await connect(invitation.invite)).webSocket);
+  await owner.next();
+  owner.send({ op: 'join' });
+  const { resume } = await owner.next();
+  await maintainer.next();
+  maintainer.send({ op: 'ask', check: 'boot', reason: 'Check the sample' });
+  const file = (await owner.next()).request.id;
+  const path = origin + '/artifacts/' + file;
+  const sample = new TextEncoder().encode('ANDROID!sample');
+  const digest = createHash('sha256').update(sample).digest('hex');
+  const response = await mf.dispatchFetch(path, {
+    method: 'PUT',
+    headers: {
+      origin,
+      Authorization: 'Bearer ' + resume,
+      'Content-Length': String(sample.length),
+      'X-Consent': 'share',
+      'X-SHA256': digest,
+    },
+    body: sample,
+  });
+  assert.equal(response.status, 204);
+  const download = (auth, capability = key) =>
+    mf.dispatchFetch(path, { headers: { cookie: auth, Authorization: 'Bearer ' + capability } });
+  assert.equal((await download('')).status, 404);
+  assert.equal((await download('', invitation.invite)).status, 404);
+  const received = await download(cookie);
+  assert.equal(received.headers.get('X-SHA256'), digest);
+  assert.deepEqual(new Uint8Array(await received.arrayBuffer()), sample);
+  id = 11;
+  const other = await login();
+  assert.equal((await download(other)).status, 404);
+  id = 10;
+  role = 'write';
+  assert.equal((await download(cookie)).status, 404);
+  assert.equal((await download('', resume)).status, 200);
+  await owner.next();
+  owner.send({ op: 'end' });
+  assert.equal((await owner.next()).ended, true);
+  assert.equal((await download('', resume)).status, 404);
+  assert.equal((await (await mf.getR2Bucket('FILES')).list()).objects.length, 0);
 });

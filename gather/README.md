@@ -88,3 +88,11 @@ The hosted API only accepts https://gather.glassworks.dev. Use a GitHub App inst
 - Owners only need a single-use link. Do not post the link publicly. The pilot configuration disables attachments. Other hosted rooms require a private R2 bucket for attachments. Keep public bucket access disabled and configure a lifecycle rule as a backstop for interrupted transfers before a pilot. The development Kiln socket and simulator links are disabled on the hosted origin.
 - Local runs build the catalog from the checkout at startup. The hosted Worker resolves the public default branch to one commit and reads the frame definitions at that commit. Refresh uses a five-minute edge cache. No redeploy is needed for catalog changes.
 - The hosted tests use a simulated GitHub API. Before exposing a pilot, verify real sign-in, role removal, logout, link expiry, deletion and rate limits with sample data. The service does not yet support production Kiln diagnostics or a private evidence inbox.
+
+## Upload deployment
+
+Use the upload-enabled configuration only after R2 activation. It expects the dedicated bucket named in [wrangler.json](worker/wrangler.json). Keep the r2.dev URL disabled and do not attach any bucket domains. Configure an enabled one-day expiration rule over all prefixes for interrupted transfers. Normal room shutdown removes shared files immediately.
+
+From the repository root, `npm run preflight --prefix gather/worker` checks the account and bucket without making changes. The `deploy:hosted` script runs this check before building or attaching the Worker to the Gather domain. First deployment requires the GitHub App client ID and client secret as Worker secrets. Never put them in a tracked file or pass their values as command-line arguments. The OAuth flow does not use an app signing key.
+
+The hosted upload test uses a simulated GitHub identity and local R2. It checks that an invitation cannot download a file, that a different maintainer cannot use the creator's capability, and that a revoked maintainer loses download access even if a socket is still open.
