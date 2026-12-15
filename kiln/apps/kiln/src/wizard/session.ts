@@ -4,7 +4,7 @@
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
-  BackupRefused, InstallFlow, backupZip, checkRestorable, readBackupZip, restoreFromBackup,
+  BackupRefused, InstallFlow, backupZip, checkRestorable, namedBackupZip, readBackupZip, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
@@ -64,11 +64,15 @@ export class Session extends StandardSession {
           await this.d.backups.save(meta, files);
           if (meta.checkpoint) return;
           const { serial: _, ...backup } = meta;
+          this.rawDump = undefined;
           this.savedThisRun = backup;
           this.dispatch({ type: 'backup', backup });
         },
         files: (meta) => this.d.backups.files(meta),
         original: () => this.d.backups.original(),
+      },
+      onUnparsedBackup: (id, files) => {
+        if (!this.closed) this.rawDump = { id, files };
       },
       key,
       devices: this.d.devices,
@@ -81,6 +85,8 @@ export class Session extends StandardSession {
 
   /** The Connect button. The browser's picker opens first, inside the click. */
   connectFel(): Promise<void> {
+    // Even a cancelled picker belongs to a new attempt.
+    this.rawDump = undefined;
     const picked = this.d.requestFel();
     return this.afterFel(picked);
   }
@@ -92,6 +98,7 @@ export class Session extends StandardSession {
 
   override close(): void {
     super.close();
+    this.rawDump = undefined;
     const loader = this.loader;
     this.loader = undefined;
     void loader?.close?.().catch(() => {});
@@ -172,6 +179,7 @@ export class Session extends StandardSession {
 
   /** #/resume, #/wifi, #/home-assistant, #/radio (the standard flow's), and #/undo, #/install. */
   override async route(r: string): Promise<void> {
+    this.rawDump = undefined;
     switch (r) {
       case 'install': this.dispatch({ type: 'go', screen: 'connect', flow: 'install' }); return;
       case 'undo': return this.openUndo();
@@ -217,19 +225,41 @@ export class Session extends StandardSession {
     }));
   }
 
-  /** Done and failed installs download the files from this session's run, or from this browser's store for an earlier session's. */
+  /** Done, in-progress and failed installs download the files from this session's run, or from this browser's store for an earlier session's. */
   override async downloadBackup(): Promise<void> {
+    const stopped = this.s.screen === 'error' ? this.s.failure : undefined;
+    if (stopped?.backup?.diagnostic) {
+      const dump = this.rawDump;
+      const name = stopped.backup.name;
+      if (!dump || name !== `${dump.id}.zip` || this.closed) return;
+      const current = () => !this.closed && this.rawDump === dump && this.s.screen === 'error' && this.s.failure === stopped;
+      try {
+        const zip = await namedBackupZip(
+          dump.files.map((f) => ({ filename: `${f.part}.img`, data: f.data })),
+          { dir: dump.id },
+        );
+        if (current()) (this.d.download ?? saveBlob)(name, zip);
+      } catch (e) {
+        if (current()) throw e;
+      }
+      return;
+    }
     const b = this.s.backup;
     if (!b) return;
     const shown = this.s.done;
-    const stopped = this.s.screen === 'error' ? this.s.failure : undefined;
+    const firing = this.s.screen === 'firing';
     if (stopped && stopped.backup?.name !== `${b.id}.zip`) return;
     try {
       const files = this.result?.meta.id === b.id ? this.result.files : await this.d.backups.files(b);
+      if (this.closed || this.s.backup !== b || (stopped && this.s.failure !== stopped)) return;
       (this.d.download ?? saveBlob)(`${b.id}.zip`, backupZip(b, files));
     } catch (e) {
       if (stopped) {
         if (this.s.screen === 'error' && this.s.failure === stopped && !this.closed) throw e;
+        return;
+      }
+      if (firing) {
+        if (this.s.screen === 'firing' && this.s.backup?.id === b.id && !this.closed) throw e;
         return;
       }
       // Only on the Done that asked, by its backup: after Undo or a new run, a late error must not bring it back.

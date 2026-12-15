@@ -14,6 +14,7 @@ import { apkPackage } from '@glassworks/app-adb';
 import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
+import { detectWrongFrame } from '../standard/detectFrame';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkAbi, apkMode, installable, releaseApk, type ApkFrom, type ListedRelease, type ReleaseApk, type ReleaseLine } from '../release/apk';
 import { within } from './imageSession';
@@ -287,11 +288,25 @@ export class UsbSession {
 
   private async install(): Promise<void> {
     await this.work(async () => {
-      if (this.d.release) await this.releaseFor(this.device!);
-      const plan = await this.d.frame.plan(this.device!, this.apk!);
+      const device = this.device;
+      if (!device) throw new Error('No panel is connected. Nothing was changed.');
+      const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
+      if (device !== this.device) throw new Error('The panel disconnected. Nothing was changed.');
+      if (wrong) {
+        const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
+        throw new OwnFrameRefused(
+          { frame: wrong.id, name: wrong.name, route, hardware: '' },
+          `This is ${/^[aeiou]/i.test(wrong.name) ? 'an' : 'a'} ${wrong.name}, which has its own install in Kiln (${route}).`,
+        );
+      }
+      if (this.d.release) await this.releaseFor(device);
+      const apk = this.apk;
+      if (!apk || device !== this.device) throw new Error('Setup was interrupted. Nothing was changed.');
+      const plan = await this.d.frame.plan(device, apk);
+      if (device !== this.device) throw new Error('The panel disconnected. Nothing was changed.');
       this.set({ plan, identified: plan.identified });
-      const installed = await this.d.frame.install(this.device!, {
-        apk: this.apk!, onStep: this.log, sleep: this.d.sleep, homeTimeoutMs: this.d.homeTimeoutMs, setupTries: this.d.setupTries,
+      const installed = await this.d.frame.install(device, {
+        apk, onStep: this.log, sleep: this.d.sleep, homeTimeoutMs: this.d.homeTimeoutMs, setupTries: this.d.setupTries,
         // the standard flow sets it up next, over this USB: no hand-over to its setup page
         ...(this.d.handOver ? { handoff: false } : {}),
         onPhase: (p) => this.set({ phases: [...this.state.phases, p], ...(p.step === 'granted' ? { granted: { grants: p.grants, silentUpdates: p.silentUpdates } } : {}) }),
@@ -350,7 +365,17 @@ export class UsbSession {
       this.release();
       this.set({ screen: 'done', changed: undefined, result });
     } catch (e) {
-      if (!(e instanceof Refused)) this.release();
+      if (e instanceof OwnFrameRefused) {
+        const device = this.device;
+        this.device = undefined;
+        try {
+          await device?.close?.();
+        } catch {
+          this.set({ screen: 'error', error: 'Could not release the panel. Disconnect it before trying again.' });
+          return;
+        }
+        this.d.progress?.set(undefined);
+      } else if (!(e instanceof Refused)) this.release();
       this.log('Stopped');
       this.log('', (e as Error).message);
       this.set({ screen: 'error', error: (e as Error).message, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });

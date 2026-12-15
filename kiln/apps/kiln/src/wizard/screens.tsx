@@ -17,7 +17,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Recovery } from '../recovery/Recovery';
 import type { AppPhase, AskCopy, AskKind, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
-import type { StandardSession } from '../standard/session';
+import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
@@ -166,7 +166,7 @@ function TechLog({ s }: { s: WizardState }) {
 }
 
 /** 4 · Install: the firing. Every step with its mark and its word, what the person does (nothing), the log on request. */
-export function Firing({ s, frame }: P) {
+export function Firing({ s, session, frame }: P) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const writesLoader = !!frame.recipe.fel.writes;
@@ -186,6 +186,11 @@ export function Firing({ s, frame }: P) {
         : frame.recipe.fel.checkpoint && (s.progress.phase === 'boot' || s.progress.phase === 'backup') ? 'Kiln verifies the loader backup first. The full Undo backup is still pending.'
         : s.progress.phase === 'boot' || s.progress.phase === 'backup' ? `Kiln backs up the ${frame.short} before it writes anything.`
         : 'Your backup is saved in this browser. Kiln reads every write back to check it.'}</Note>
+      {!undo && s.backupSavedThisRun && s.backup && (
+        <div className={x.step} role="group" aria-label="Saved backup">
+          <BackupDownload backup={describeBackup(s.backup)} session={session} stopped />
+        </div>
+      )}
       <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
       <TechLog s={s} />
     </section>
@@ -387,15 +392,15 @@ function BackupDownload({ backup, session, stopped = false }: {
           <strong>{backup.name}</strong>
           <span id="backup-info">{backup.info}</span>
         </div>
-        <button type="button" className={stopped ? 'btn ghost' : 'btn ember'} disabled={preparing} aria-describedby="backup-info" onClick={() => { void saveBackup(); }}>
+        <button type="button" className={stopped || backup.diagnostic ? 'btn ghost' : 'btn ember'} disabled={preparing} aria-describedby="backup-info" onClick={() => { void saveBackup(); }}>
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
           </svg>
-          {preparing ? 'Preparing…' : stopped ? 'Download backup' : 'Download ZIP'}
+          {preparing ? 'Preparing…' : backup.diagnostic ? 'Download diagnostic ZIP' : stopped ? 'Download backup' : 'Download ZIP'}
         </button>
       </div>
-      <p className="small">{backup.hint}{!stopped && <> To restore this panel, select <b>Undo</b> and then <b>Choose a backup file</b>.</>}</p>
-      {error && <p role="alert" className="status err">Kiln couldn’t download this backup. Try again or use a saved ZIP in Undo.</p>}
+      <p className="small">{backup.hint}{!stopped && !backup.diagnostic && <> To restore this panel, select <b>Undo</b> and then <b>Choose a backup file</b>.</>}</p>
+      {error && <p role="alert" className="status err">{backup.diagnostic ? 'Kiln couldn’t download the diagnostic ZIP. Try again before leaving this screen.' : 'Kiln couldn’t download this backup. Try again or use a saved ZIP in Undo.'}</p>}
       {preview && <p role="status" className="small">This demo has no device data. After a real install, this button downloads your backup ZIP.</p>}
       {backup.error && <p className="status err" role="alert">{backup.error}</p>}
     </>
@@ -575,7 +580,7 @@ export function Failure({ s, session, help }: { s: WizardState; session: Standar
   const [open, setOpen] = useState(false);
   const retry = () => {
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
-    else session.store.dispatch({ type: 'go', screen: 'connect' });
+    else session.retryConnection();
   };
   return (
     <section className="card err" aria-labelledby="h" role="alert">

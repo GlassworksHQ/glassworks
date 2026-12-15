@@ -2,7 +2,8 @@
  "case": "horizontal-stack",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "5865cddf0d2445b28ebafe704e8f8ffe9c8c9e558cf4821eb92d467bfa17e6be",
+ "pngSha256": "fd05bb313b9a1bfc7a840004e88080689561f0403155cc95d7fd66f8d5b42ea7",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Bedroom Strip Accent",
-   "x": 45.19,
+   "x": 46.5,
    "y": 116.42,
-   "w": 155.63,
+   "w": 153,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Reading Lamp Reading",
-   "x": 295.14,
+   "x": 294.5,
    "y": 116.42,
-   "w": 163.72,
+   "w": 165,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -210,5 +211,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
