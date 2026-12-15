@@ -96,6 +96,15 @@ class SweepTest(unittest.TestCase):
         self.assertIsNone(self.cases["s-mushroom-template-primary-null"]["card"]["primary"])
         self.assertIsNone(self.cases["s-chip-entity-content_info-null"]["card"]["chips"][0]["content_info"])
 
+    def test_clock_and_date_cards_keep_explicit_null_options(self):
+        # #1880: leave the clock digital, where the analog-only options must have no effect.
+        for card, extra in (("clock", ("clock_style", "face_style", "ticks", "seconds_motion")), ("date", ())):
+            for field in ("title", "time_zone", "date_format", f"{card}_size", *extra):
+                with self.subTest(card=card, field=field):
+                    case = self.cases[f"s-{card}-{field}-null"]
+                    self.assertEqual({"type": card, field: None}, case["card"])
+                    self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
+
     def test_entity_cards_get_explicit_nulls_for_their_string_options(self):
         # #1880: keep the key in the config, even when it is required (entity) or has a default (unit).
         extra = {
