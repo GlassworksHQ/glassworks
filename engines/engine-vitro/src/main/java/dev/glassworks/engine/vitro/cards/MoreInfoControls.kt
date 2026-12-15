@@ -403,6 +403,9 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     var showHandle = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    var trackLeftRemainder = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     var trackTopRemainder = 0f
         set(v) { if (field != v) { field = v; invalidate() } }
 
@@ -434,7 +437,9 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             // Gecko snaps the ::after box independently of the bar, after adding --handle-margin.
             val handleTop = if (showHandle) Math.round(rawTop + margin).toFloat() else rawTop + margin
             val handle = if (showHandle) Math.round(4f * dp).toFloat() else 4f * dp
-            handleRect.set(w / 4f, handleTop, w * 3f / 4f, handleTop + handle)
+            val left = if (showHandle) Math.round(trackLeftRemainder + w / 4f).toFloat() else w / 4f
+            val right = if (showHandle) Math.round(trackLeftRemainder + w * 3f / 4f).toFloat() else w * 3f / 4f
+            handleRect.set(left, handleTop, right, handleTop + handle)
             canvas.drawRoundRect(handleRect, handle, handle, handlePaint)
         }
         canvas.restore()

@@ -171,6 +171,9 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         controls.offsetTopAndBottom(shift)
         // The brightness fill is translated from the unsnapped track, then snapped independently.
         slider.trackTopRemainder = centerOffset - shift
+        if (slider.parent === main && slider.visibility == VISIBLE) {
+            slider.trackLeftRemainder = slider.snapCenteredLeft(main.width)
+        }
     }
 
     /** HA's dialog reads the entity's registry entry (`config/entity_registry/get`): its favorite colors. */
