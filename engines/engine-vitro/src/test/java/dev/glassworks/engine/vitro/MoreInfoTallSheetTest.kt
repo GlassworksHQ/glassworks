@@ -100,6 +100,24 @@ class MoreInfoTallSheetTest {
         assertEquals(25, s.surface.left)
     }
 
+    @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")
+    fun aSmallerFirstMeasureFitsTheCameraWithoutASecondPass() {
+        // The decor still has the old size. The host only ever offers the new 1000 x 700.
+        val s = splitCamera(1280, 800)
+        val frame = all(s).single { it is CameraViewport }
+        assertEquals(950, frame.width)
+        assertEquals(25, s.surface.left)
+        assertTrue(s.surface.right <= s.width && s.surface.bottom <= s.height)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h600dp-land-mdpi")
+    fun aShorterFirstCameraMeasureCapsHeightEvenWhenWidthIsLarger() {
+        val s = splitCamera(1000, 800)
+        val frame = all(s).single { it is CameraViewport }
+        assertEquals(452, frame.height) // 600 minus 80 margin and 68 header.
+        assertEquals(803, frame.width)
+    }
+
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun firstDisplayMeasureDoesNotCancelTheCameraSheetEntrance() {
         val s = splitCamera(600, 480)
