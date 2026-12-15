@@ -67,7 +67,7 @@ class CameraHub(
     private val app = context.applicationContext
     private val manager = app.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     // Started on first use, not when the hub is made: a panel whose camera nothing uses runs no camera thread (#2493).
-    private val threadOnce = lazy {
+    private val threadOnce: Lazy<HandlerThread> = lazy {
         HandlerThread("glassworks-camera").apply {
             start()
             // Hearing another app free the camera starts with the thread too: nothing before first use.
@@ -75,11 +75,11 @@ class CameraHub(
             h.post { manager.registerAvailabilityCallback(availability, h) }
         }
     }
-    private val thread by threadOnce
+    private val thread: HandlerThread by threadOnce
 
     /** Whether anything ever used the hub, so its thread runs. */
     val started: Boolean get() = threadOnce.isInitialized()
-    private val handler by lazy { Handler(thread.looper) }
+    private val handler: Handler by lazy { Handler(thread.looper) }
     /** The hub's thread, for tests that run its work on Robolectric's clock. */
     internal val looper get() = thread.looper
 
