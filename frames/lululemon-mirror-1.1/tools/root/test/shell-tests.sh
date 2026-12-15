@@ -212,7 +212,9 @@ mock chcon ':'
 # Escape-hatch opt-out removes the module cleanly (including live while agent is running)
 agent
 eq "debloat: re-stages once chcon succeeds" "$([ -f "$DEBLOAT_MARK" ] && echo yes || echo no)" yes
-mock sleep 'printf keep > "$T/props/persist.glassworks.mirror_elevator"'
+# Background loops sleep too, so write the prop by rename: a `>` rewrite truncates it first, and a getprop in between
+# reads an empty value and stages the module again.
+mock sleep 'printf keep > "$T/props/.mirror_elevator.$$" && mv -f "$T/props/.mirror_elevator.$$" "$T/props/persist.glassworks.mirror_elevator"'
 GWA_ONCE=2 GWA_SLEEP=1 agent
 eq "debloat: live persist.glassworks.mirror_elevator=keep removes module before reboot" "$([ -e "$DEBLOAT_MOD" ] && echo yes || echo no)" no
 eq "debloat: status reports off after a restart on live opt-out" "$(prop sys.glassworks.debloat.status)" "off after a restart"
