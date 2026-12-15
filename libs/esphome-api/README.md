@@ -167,8 +167,7 @@ camera entity `camera.my_device_porch`.
   call the frame function, so nothing from the camera leaves the device unless a client asks.
 - **`authOnly`** works for both: the action runs, or the camera sends images, only over Noise with
   the provisioned key.
-- **Not in yet:** the camera's idle image every few seconds (ESPHome's `idle_update_interval`), and
-  argument descriptions (HA doesn't show them).
+- **Not in yet:** the camera's idle image every few seconds (ESPHome's `idle_update_interval`).
 
 ## Compared with ESPHome
 
@@ -189,7 +188,7 @@ Status words:
 - **Not yet**: no decision either way.
 - **Not planned**: we won't, for the reason given.
 
-**Count for esphome-api** (against ESPHome 2026.10.2): 32 supported, 9 partial, 0 planned, 15 not yet, 15 not planned.
+**Count for esphome-api** (against ESPHome 2026.10.2): 33 supported, 8 partial, 0 planned, 15 not yet, 15 not planned.
 
 `tools/check-parity-tables.py` checks these words and the count. `ParityTableTest` checks that the
 entity types marked Supported or Partial are exactly the ones the server lists.
@@ -256,7 +255,7 @@ entity types marked Supported or Partial are exactly the ones the server lists.
 
 | Feature | ESPHome | esphome-api | Since | Notes |
 |---|---|---|---|---|
-| User-defined actions | `ListEntitiesServicesResponse`, `ExecuteServiceRequest` (41, 42) | Partial: no descriptions | 0.1.0 | All eight argument types. The action's and arguments' `description` and `example` aren't sent |
+| User-defined actions | `ListEntitiesServicesResponse`, `ExecuteServiceRequest` (41, 42) | Supported | 0.1.0 | All eight argument types. The action's and each argument's `description` (and each argument's `example`) are sent. ESPHome's api.proto has no action-level `example`, so none is sent |
 | Action responses | `ExecuteServiceResponse` (131) | Supported | 0.1.0 | Status, error message and JSON data |
 | Events on HA's bus | `HomeassistantActionRequest` (35) with `is_event` | Supported | 0.1.0 | `sendHomeAssistantEvent` |
 | Calling HA actions from the device | `HomeassistantActionRequest` (35), `homeassistant.action` | Not yet | | Events only. HA needs "Allow the device to perform Home Assistant actions" for these |
