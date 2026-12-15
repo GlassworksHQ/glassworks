@@ -36,15 +36,17 @@ Home Assistant shows on the update card.
 
 ### Fixed
 - **Kiln installs no longer stop after the loader, or lose the device owner on reboot, on newer panels with Shelly
-  2.8.6.** Glassworks keeps Shelly's Stargate app from taking the device owner back at boot. Panels that update from
-  Home Assistant get this with frame update 1.1.8, released alongside. A fresh Kiln run also adds the boot image's own
-  check (frame 0.2.1).
+  2.8.6.** The new boot image (frame 0.2.1) keeps Shelly's Stargate app from taking the device owner back at boot, so
+  run Kiln again to get it. Frame update 1.1.8, released alongside, only helps the agent take the device owner back
+  after Stargate has taken it.
 - **Kiln's Undo with *Keep your settings* no longer leaves Shelly's apps off or the panel in a reboot loop** on Shelly
   2.8.5 and 2.8.6. Kiln gives the device owner back to Stargate before it restores the stock boot image.
 - **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the
   screen off yourself.
 - **More Info in Vitro no longer drops back to the dashboard** while Home Assistant is still opening the dialog.
 - **Vitro keeps More Info and its controls on screen** when you rotate the device or resize the window.
+- **Vitro shows the camera menu in More Info.** Choosing Download snapshot explains that Glassworks can't save
+  snapshots.
 - **Changing the color of a very dim RGB light keeps it on** at the same brightness.
 - **Mushroom title and chip cards skip blank fields:** no empty title lines, no placeholder chips before their state
   arrives, and an empty label leaves the icon on its own.

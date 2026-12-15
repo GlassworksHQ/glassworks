@@ -11,12 +11,14 @@ Assistant's Frame update card shows.
 
 ## [1.1.8] - 2026-12-15
 
-**Keeps Shelly's Stargate app from taking the device owner back on Shelly 2.8.6.**
+**Glassworks takes the device owner back from Shelly's Stargate app in more cases.**
 
 ### Fixed
-- **Shelly's Stargate app can no longer take the device owner back from Glassworks.** At each boot the frame clears
-  the owner files that name Stargate, masks the templates Shelly 2.8.6 copies back, and refuses `dpm` calls that name
-  it. If Stargate is still the owner at first boot, the frame restarts Android's framework once.
+- **If Shelly's Stargate app has taken the device owner, the frame agent now also finds it in older owner files,
+  their backups and profile owners,** and hands the panel back to Glassworks. This can take one restart.
+
+This update doesn't stop Stargate on Shelly 2.8.6 from taking the device owner back at boot. That guard is in the boot
+image: run Kiln again to get it (frame 0.2.1).
 
 ## [1.1.5] - 2026-12-13
 
