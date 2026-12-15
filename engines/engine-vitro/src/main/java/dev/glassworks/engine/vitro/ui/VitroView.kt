@@ -285,7 +285,7 @@ class VitroView(
      * Such a view is never built: no empty page and no island for a card the island can't draw. Null builds every view
      * as it is (a view with no page).
      */
-    var onWebView: ((ViewConfig, String) -> Unit)? = null
+    var onWebView: ((ViewConfig, WebFallback.Decision) -> Unit)? = null
 
     /** The engine knows when a panel needs HA's editor. Prefer that reason over a generic strategy handoff. */
     internal var panelFrontendReason: ((ViewConfig) -> String?)? = null
