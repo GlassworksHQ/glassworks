@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -14,7 +17,6 @@ import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,16 +82,22 @@ class MoreInfoScriptGeometryTest {
     }
 
     private fun checkButtons(panel: View, cancel: String, stopLeft: Int, playLeft: Int) {
-        fun icon(text: String): MdiIconView {
+        fun icon(text: String): View {
             val button = panel.label(text).parent as ViewGroup
             assertEquals(text, button.contentDescription)
-            return descendants(button).filterIsInstance<MdiIconView>().single()
+            return button.getChildAt(0)
         }
         val stop = icon(cancel)
         val play = icon("Run")
-        // MDI stop fills the middle half of its slot. The play path starts at 8/24.
-        assertEquals(stopLeft.toFloat(), stop.x + stop.width / 4f, 0.01f)
-        assertEquals(362f, GeckoSnap.topIn(stop, panel) + stop.translationY + stop.height / 4f, 0.01f)
+        // The GPU interpolates an alpha layer at a fractional origin, smearing even a crisp path.
+        assertEquals(stop.x.toInt().toFloat(), stop.x, 0f)
+        assertEquals(stop.y.toInt().toFloat(), stop.y, 0f)
+        val bitmap = Bitmap.createBitmap(stop.width, stop.height, Bitmap.Config.ARGB_8888)
+        stop.draw(Canvas(bitmap))
+        val ink = (0 until stop.width).filter { Color.alpha(bitmap.getPixel(it, stop.height / 2)) > 0 }
+        assertEquals((stopLeft until stopLeft + 15).toList(), ink.map { it + stop.x.toInt() })
+        val rows = (0 until stop.height).filter { Color.alpha(bitmap.getPixel(stop.width / 2, it)) > 0 }
+        assertEquals((362..376).toList(), rows.map { it + GeckoSnap.topIn(stop, panel) + stop.translationY.toInt() })
         assertEquals(playLeft.toFloat(), play.x + play.width / 3f, 0.01f)
     }
 
