@@ -15,6 +15,7 @@ import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
@@ -168,6 +169,65 @@ class RecorderChromeTest {
         val (x, y) = inkCenter(box)
         assertEquals(15.28f, x, 0.3f)
         assertEquals(16.59f, y, 0.3f)
+    }
+
+    private fun searchField(kind: RecorderFilterView.Kind, query: String): ViewGroup {
+        val state = RecorderFilterView.State(kind, emptySet(), query)
+        val filter = RecorderFilterView(testContext(activity), emptyList(), state, null, false,
+            java.util.concurrent.Executor { it.run() }, { error("Unexpected handoff") }, {})
+        filter.measure(View.MeasureSpec.makeMeasureSpec(509, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
+        filter.layout(0, 0, 509, 360)
+        return filter.getChildAt(0) as ViewGroup
+    }
+
+    // #2322, GeckoView at hdpi. The 40 CSS px field starts at y=258 in History, y=652 in Activity.
+    @Test fun searchHintAndQueryShareTheGeckoBaseline() {
+        for ((kind, query) in listOf(RecorderFilterView.Kind.TYPE to "", RecorderFilterView.Kind.INTEGRATIONS to "phil")) {
+            val field = searchField(kind, query)
+            val input = descendants(field).filterIsInstance<EditText>().single()
+            assertEquals(60, field.height)
+            assertEquals(37, input.top + input.baseline)
+            assertEquals(query.length, input.selectionStart)
+        }
+    }
+
+    @Test fun searchMagnifierRoundsItsHalfPixelInsetDownThePage() {
+        val field = searchField(RecorderFilterView.Kind.TYPE, "")
+        val magnifier = descendants(field).filterIsInstance<MdiIconView>().single { it.icon == "mdi:magnify" }
+        assertEquals(27, magnifier.height)
+        assertEquals(17, magnifier.top)
+    }
+
+    private fun clearInk(clear: MdiIconView): Rect {
+        val image = Bitmap.createBitmap(clear.width, clear.height, Bitmap.Config.ARGB_8888)
+        clear.draw(Canvas(image))
+        val bounds = Rect()
+        for (y in 0 until image.height) for (x in 0 until image.width) {
+            if (Color.alpha(image.getPixel(x, y)) > 96) bounds.union(x, y, x + 1, y + 1)
+        }
+        return bounds
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-200dpi")
+    fun clearIconKeepsItsFractionalSizeUntilTheInsetIsRounded() {
+        val field = searchField(RecorderFilterView.Kind.INTEGRATIONS, "phil")
+        val clear = descendants(field).filterIsInstance<MdiIconView>().single { it.icon == "mdi:close" }
+        // A 22.5px glyph in 30x50 has 3.75px and 13.75px insets. Snap to (4, 14).
+        val bounds = clearInk(clear)
+        assertEquals(15.25f, bounds.exactCenterX(), 0.25f)
+        assertEquals(25.25f, bounds.exactCenterY(), 0.25f)
+    }
+
+    @Test fun searchClearInkIsSnappedInsideTheFullHitTarget() {
+        val field = searchField(RecorderFilterView.Kind.INTEGRATIONS, "phil")
+        val clear = descendants(field).filterIsInstance<MdiIconView>().single { it.icon == "mdi:close" }
+        assertEquals(36, clear.width)
+        assertEquals(60, clear.height)
+        val bounds = clearInk(clear)
+        // Ink covers x=459..473, y=675..689 in the wide Activity capture.
+        assertEquals(466.5f, 12 + clear.left + bounds.exactCenterX(), 0f)
+        assertEquals(682.5f, 652 + clear.top + bounds.exactCenterY(), 0f)
     }
 
     @Test fun integrationRowsDrawTheSelectedDomainWithTheSnappedTick() {

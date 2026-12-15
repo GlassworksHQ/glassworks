@@ -2,7 +2,8 @@
  "case": "mushroom-light-vertical",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a81bee8c4629d851377875b2299fd3b5a41fe7e56139bad4d8e12ea81dcf7ba9",
+ "pngSha256": "d6342e6482ced88c5fa03b45281e762252017b5180fdab8a342854ed452596e8",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Reading Lamp Reading",
-   "x": 49.88,
+   "x": 48,
    "y": 67,
-   "w": 146.23,
+   "w": 150,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Off",
-   "x": 114.09,
+   "x": 114.39,
    "y": 86,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -177,5 +178,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

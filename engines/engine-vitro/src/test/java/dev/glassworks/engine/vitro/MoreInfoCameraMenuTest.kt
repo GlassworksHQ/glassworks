@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.KeyEvent
 import android.view.View
@@ -47,11 +48,11 @@ class MoreInfoCameraMenuTest {
         idleMainLooper()
     }
 
-    private fun open(admin: Boolean, initial: String): MoreInfoSheet {
+    private fun open(admin: Boolean, initial: String, dark: Boolean = false): MoreInfoSheet {
         state(initial)
         val ctx = VitroCardContext(
             context = activity, store = store, haBase = FakeHaServer.BASE,
-            theme = ThemeResolver.resolve(ThemeCatalog(), false), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
             haUser = { JSONObject().put("is_admin", admin) },
             accessToken = { requests++; null }, callService = { _, _, _, _ -> requests++ },
             callWs = { _, _ -> requests++ }, navigate = { requests++ }, openMoreInfo = {},
@@ -193,6 +194,32 @@ class MoreInfoCameraMenuTest {
         assertFalse(anchor.isSelected)
         assertEquals(previous, anchor.background)
         assertFalse(sheet.isDismissed)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun snapshotPopupMatchesTheTriggerTintAndFocusArcInBothThemes() {
+        for (dark in listOf(false, true)) {
+            val sheet = open(false, "streaming", dark)
+            val anchor = sheet.headerChromeView.control("Menu")
+            val popup = menu(sheet)
+            val item = popup.contentView.control("Download snapshot")
+            val rows = item.parent as View
+            val trigger = Bitmap.createBitmap(anchor.width, anchor.height, Bitmap.Config.ARGB_8888)
+            trigger.eraseColor(if (dark) 0xff1c1c1c.toInt() else Color.WHITE)
+            anchor.draw(Canvas(trigger))
+            assertEquals(if (dark) 0xff303030.toInt() else 0xffe7e7e7.toInt(),
+                trigger.getPixel(anchor.width / 4, anchor.height / 2))
+            trigger.recycle()
+            val pixels = Bitmap.createBitmap(rows.width, rows.height, Bitmap.Config.ARGB_8888)
+            rows.draw(Canvas(pixels))
+            // Sample just inside and outside the 9 device px outer focus arc at 1.5×.
+            assertTrue(Color.alpha(pixels.getPixel(item.left, item.top - 1)) >= 204)
+            assertEquals(0, Color.alpha(pixels.getPixel(item.left - 2, item.top - 2)))
+            pixels.recycle()
+            popup.dismiss()
+            sheet.dismiss()
+        }
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp")

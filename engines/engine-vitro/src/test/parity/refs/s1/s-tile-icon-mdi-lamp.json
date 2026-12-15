@@ -2,7 +2,8 @@
  "case": "s-tile-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "76dc3fb8252bc90b7472e70f35f9008243d23fb5be64f9f369ff74839b7c32ce",
+ "pngSha256": "a0d66c7fe87166e83a1bc8409a025f2a3955e7c5117d9ace1afd3d832210567b",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 56,
    "y": 12.61,
-   "w": 104.53,
+   "w": 107.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "65%",
    "x": 56,
    "y": 32,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

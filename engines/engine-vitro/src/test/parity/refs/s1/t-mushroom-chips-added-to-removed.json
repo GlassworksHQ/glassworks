@@ -2,7 +2,8 @@
  "case": "t-mushroom-chips-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0fa2613bb3c32c40d6cbd9144ac1f5c6811bdf1fe73f66f8e90e99426f04fa23",
+ "pngSha256": "8e5e75e69bae2ed300e8b4dc0a986d37ea31c83f497f39f3a86a72100799ede3",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "On",
    "x": 41.39,
    "y": 11.59,
-   "w": 13.52,
+   "w": 14,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -186,5 +187,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,7 +2,8 @@
  "case": "m-mushroom-light-light-long-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3a6ef0c02a5e6f39d2994e90968f2a7edc8e7459bad3a25ed6cdde4ae8ade06c",
+ "pngSha256": "9854721bcde9a91d73c605f471f7a306f0cd07cee0ff51092d8307e8b0faf56b",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Upstairs Guest Bedroom Reading Nook Ceiling Light Over The Desk",
    "x": 56,
    "y": 17,
-   "w": 425.94,
+   "w": 432.31,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "65%",
    "x": 56,
    "y": 36,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

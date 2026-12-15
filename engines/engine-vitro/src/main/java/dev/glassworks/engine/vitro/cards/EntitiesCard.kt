@@ -242,6 +242,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         val rowViews = ArrayList<View>()
         // One paint for every row this card draws as one view ([EntityRowView]).
         val rowPaint by lazy(LazyThreadSafetyMode.NONE) { EntityRowView.paint(ctx) }
+        val badgeInset by lazy(LazyThreadSafetyMode.NONE) { SpecialRows.badgeIconInsetAu(rowPaint, ctx.dp) }
         // The rows (entity or special) that take the 8 px gap after another row.
         val gapRows = HashSet<View>()
         // The divider lines among them, which take the gap after anything that shows, a section heading included.
@@ -359,7 +360,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val dynamicSwitch = mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
             val switchView = if (hasSwitch) HaSwitchView(ctx) else null
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
-            val row = EntityRowView(ctx, rowPaint, switchView, allowStateWithSwitch = dynamicSwitch, stateAlignStart = alignStart).apply {
+            val row = EntityRowView(
+                ctx, rowPaint, switchView, allowStateWithSwitch = dynamicSwitch, stateAlignStart = alignStart, badgeInsetAu = badgeInset,
+            ).apply {
                 isClickable = true
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
@@ -442,7 +445,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
-            val row = EntityRowLayout(ctx.context, ctx.px(8f), ctx.theme.fontScale).apply {
+            val row = EntityRowLayout(ctx.context, ctx.px(8f), ctx.theme.fontScale, badgeInset).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = ctx.px(40f)

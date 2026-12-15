@@ -61,6 +61,7 @@ internal class EntityRowView(
     /** Dynamic toggle rows may show text; flex-slotted `DOMAINS_INPUT_ROW` attribute rows left-align state. */
     allowStateWithSwitch: Boolean = false,
     private val stateAlignStart: Boolean = false,
+    private val badgeInsetAu: Int = SpecialRows.badgeIconInsetAu(paint, ctx.dp),
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
     private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true)
     private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
@@ -83,6 +84,7 @@ internal class EntityRowView(
     // Where each part sits, in this view's coordinates: set by [place].
     private var iconLeft = 0
     private var iconTop = 0
+    private var pictureTop = 0
     private var nameLeft = 0
     private var nameWidth = 0
     private var nameTop = 0
@@ -435,12 +437,14 @@ internal class EntityRowView(
     private fun placeVertically(): Boolean {
         val dir = textDir()
         val wasIcon = iconTop
+        val wasPicture = pictureTop
         val wasName = nameTop
         val wasEnd = endTop
         val wasNameHeight = nameHeight
         val wasEndHeight = endHeight
         val h = height.takeIf { it > 0 } ?: measuredHeight
         iconTop = (h - iconSize) / 2
+        pictureTop = iconTop - (minRowHeight - iconSize) / 2
         nameHeight = minOf(name.height(dir), textCap)
         nameTop = (h - nameHeight) / 2
         endHeight = if (showingSwitch) switch!!.measuredHeight else minOf(endHeight(), textCap)
@@ -450,16 +454,18 @@ internal class EntityRowView(
             // top ([placeAt]), as `EntityRowLayout` puts its TextViews.
             val box = GeckoSnap.au(fractionalHeight(), ctx.dp)
             fun baseline(t: RowText) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, ctx.dp), t.paint, dp = ctx.dp)
-            // The state badge's icon and the toggle, centered in the row, at the px nearest their unrounded tops: in
-            // a two-line row (67.2 px) whole-px centering put them a px high in rows whose top's fraction is .4 or more.
-            iconTop = GeckoSnap.centeredTop(e, box, iconSize, ctx.dp)
+            // A picture fills the badge. Snap the inline SVG only after adding its inset to the exact badge top.
+            val badge = e + (box - GeckoSnap.au(40f * ctx.dp, ctx.dp)) / 2
+            pictureTop = GeckoSnap.snap(badge, ctx.dp)
+            iconTop = GeckoSnap.snap(badge + badgeInsetAu, ctx.dp)
             if (showingSwitch) endTop = GeckoSnap.centeredTop(e, box, switch!!.measuredHeight, ctx.dp)
             if (name.laidOut()?.lineCount == 1) nameTop = baseline(name) - name.baseline(dir)
             // A state drawn as one line: one that fits, or a word too long for the row, cut (the TextView's one line).
             if (!showingSwitch && state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(stateDir())
         }
         if (showingSwitch) switch!!.layout(endLeft, endTop, endLeft + endWidth, endTop + switch.measuredHeight)
-        return wasIcon != iconTop || wasName != nameTop || wasEnd != endTop || wasNameHeight != nameHeight || wasEndHeight != endHeight
+        return wasIcon != iconTop || wasPicture != pictureTop || wasName != nameTop || wasEnd != endTop ||
+            wasNameHeight != nameHeight || wasEndHeight != endHeight
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -471,8 +477,7 @@ internal class EntityRowView(
 
     /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box, or the 40 px entity picture. */
     private fun drawIcon(canvas: Canvas) {
-        val badgeSize = ctx.px(40f)
-        if (badgePicture?.draw(canvas, iconLeft - iconMarginStart, iconTop - (badgeSize - iconSize) / 2, badgeSize) == true) return
+        if (badgePicture?.draw(canvas, iconLeft - iconMarginStart, pictureTop, minRowHeight) == true) return
         val src = iconPath ?: MdiIcons.pathFor(iconName).also { iconPath = it }
         val side = iconSize.coerceAtLeast(1).toFloat()
         iconPaint.color = iconTint

@@ -2,7 +2,8 @@
  "case": "m-mushroom-chip-weather-clear-night",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d418985aa644e8964ae769e4fbf0b7244e5ac20d8e3d68fe4ff72faf70f9c77b",
+ "pngSha256": "f68e285e1d62607b1f895557101927ff63df880f9ca4af56f9dbd94f67b9b03f",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Clear, night ⸱ 3.4 °C",
    "x": 33.39,
    "y": 11.59,
-   "w": 92.78,
+   "w": 96,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -150,5 +151,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

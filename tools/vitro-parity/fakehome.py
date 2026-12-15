@@ -42,6 +42,7 @@ import hashlib
 import json
 import math
 import os
+from pathlib import Path
 import re
 import sys
 import zoneinfo
@@ -51,6 +52,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "perf"))
 import dashboards as _clarity  # noqa: E402
 import cards as _cards  # noqa: E402
 import frontend_pin as _frontend  # noqa: E402  (the harness's frontend pin, not Clarity's)
+import oracle_patches  # noqa: E402
 
 DASHBOARD = "vitro-harness"
 # The HA core release whose frontend the harness serves (frontend_pin.py, GW_VITRO_PARITY_HA): what the fake reports
@@ -58,6 +60,7 @@ DASHBOARD = "vitro-harness"
 HA_VERSION = _frontend.HA_VERSION
 FRONTEND_VERSION = _frontend.served_version()
 frontend_root = _frontend.root
+ORACLES = oracle_patches.load(Path(HERE) / "oracle-patches")
 FIXTURE_PREFIX = "/local/vitro-harness-fixtures/"
 with open(os.path.join(HERE, f"hacore-{HA_VERSION}.json")) as _f:
     HACORE = json.load(_f)
@@ -182,7 +185,8 @@ def case_resources(items):
     return out
 
 
-def set_case(case_id, fx, hub):
+def set_case(case_id, fx, hub, *, chunks=None):
+    CASE["oracle_chunks"] = chunks or {}
     CASE["id"], CASE["fixture"] = case_id, fx or {}
     fresh = states()
     with hub.lock:
@@ -1300,6 +1304,12 @@ def camera_video(cam, profile):
 def http_get(path, query):
     """(status, body, content type) for a route this home serves, or None for fakeha's own."""
     import mimetypes
+    # fakeha normally caches these URLs for a year. Either build can follow the other at the same URL.
+    if any(p["version"] == FRONTEND_VERSION and path in p["chunks"] for p in ORACLES.values()):
+        body = CASE.get("oracle_chunks", {}).get(path)
+        if body is None:
+            body = (Path(frontend_root()) / path[1:]).read_bytes()
+        return 200, body, "application/javascript", "no-store"
     if path.startswith("/hacsfiles/"):
         parts = path[len("/hacsfiles/"):].split("/", 1)
         if len(parts) != 2 or ".." in parts[1].split("/"):
@@ -1358,11 +1368,15 @@ def http_post(path, body):
         return 200, json.dumps({"now": NOW}).encode(), "application/json"
     if path == "/vitro-parity/case":
         doc = json.loads(body)
+        try:
+            stamp, chunks = oracle_patches.prepare(ORACLES, doc.get("fixture") or {}, FRONTEND_VERSION, frontend_root)
+        except (OSError, ValueError) as e:
+            return 400, f"Cannot prepare parity oracle: {e}".encode(), "text/plain"
         HELD["now"] = None
         CASE["resources"] = case_resources(doc.get("resources"))
         CASE["dashboard"] = doc.get("dashboard")
-        set_case(doc["id"], doc.get("fixture"), _hub())
-        return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states)}).encode(), "application/json"
+        set_case(doc["id"], doc.get("fixture"), _hub(), chunks=chunks)
+        return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states), **stamp}).encode(), "application/json"
     if path == "/vitro-parity/transition":
         return 200, json.dumps(transition(json.loads(body)["states"], _hub())).encode(), "application/json"
     if path == "/vitro-parity/held":

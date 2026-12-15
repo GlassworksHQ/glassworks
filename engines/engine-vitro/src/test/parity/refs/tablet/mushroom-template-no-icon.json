@@ -2,8 +2,9 @@
  "case": "mushroom-template-no-icon",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "69f63dab2d12b721afb7ff95e3c14048f057d116c2541762d4a7af6c29369d62",
- "haVersion": "2026.11.0",
+ "pngSha256": "d5de9ce6d8315f0d18475aab7d8da72916c1b4175e29bb8737241cb1544ac0b6",
+ "captureEnv": 3,
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Good evening",
    "x": 10,
    "y": 12.61,
-   "w": 86.92,
+   "w": 89.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Everything is off",
    "x": 10,
    "y": 32,
-   "w": 92.42,
+   "w": 93.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -76,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
