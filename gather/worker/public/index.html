@@ -28,26 +28,53 @@
         <nav id="frames" aria-label="Frame catalog"></nav>
       </aside>
       <div class="detail">
-        <div class="line">
+        <div class="frameHead">
+          <img id="panelArt" alt="" hidden />
           <div>
-            <span id="stage"></span>
-            <h2 id="name"></h2>
+            <div class="line">
+              <div>
+                <span id="stage"></span>
+                <h2 id="name"></h2>
+              </div>
+              <button id="create">＋ New session</button>
+            </div>
+            <a id="source" class="quiet" rel="noreferrer" target="_blank">View on GitHub ↗</a>
+            <p id="description"></p>
+            <div id="specs"></div>
           </div>
-          <button id="create">＋ New session</button>
         </div>
-        <a id="source" class="quiet" rel="noreferrer" target="_blank">View on GitHub ↗</a>
-        <div class="heading">
-          <h3>Active sessions</h3>
-          <button class="quiet" id="refresh">Refresh</button>
-        </div>
-        <div id="directory"></div>
-        <p id="mode"></p>
-        <div class="heading"><h3>Read-only checks</h3></div>
-        <div id="checks"></div>
-        <div class="heading"><h3>Repository</h3></div>
-        <div class="links">
-          <a class="quiet" id="issues" target="_blank" rel="noreferrer">Issues ↗</a
-          ><a class="quiet" id="pulls" target="_blank" rel="noreferrer">Pull requests ↗</a>
+        <nav id="metrics" aria-label="Frame views"></nav>
+        <button type="button" id="overview" class="quiet" hidden>← Frame overview</button>
+        <div class="desk">
+          <div>
+            <div id="sessionsView">
+              <div class="heading">
+                <h3>Active sessions</h3>
+                <button class="quiet" id="refresh">Refresh</button>
+              </div>
+              <div id="directory"></div>
+              <p id="mode"></p>
+            </div>
+            <div id="checksView">
+              <div class="heading"><h3>Read-only checks</h3></div>
+              <div id="checks"></div>
+            </div>
+          </div>
+          <div>
+            <div id="githubView">
+              <div class="heading"><h3>Repository</h3></div>
+              <div id="frameWork"></div>
+              <div class="links">
+                <a class="quiet" id="issues" target="_blank" rel="noreferrer">Issues ↗</a
+                ><a class="quiet" id="pulls" target="_blank" rel="noreferrer">Pull requests ↗</a>
+              </div>
+              <div id="revisions"></div>
+            </div>
+            <div id="filesView">
+              <div class="heading"><h3>Artifacts</h3></div>
+              <div id="frameFiles"></div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -85,7 +112,9 @@
               <h4>Session</h4>
               <button data-tab="requests">Requests <span id="requestCount"></span></button>
               <button data-tab="files">Files <span id="fileCount"></span></button>
-              <button data-tab="activity">Activity</button>
+              <button data-tab="device">Device <span id="deviceCount"></span></button
+              ><button data-tab="terminal" id="terminalTab">Terminal</button><button data-tab="github">GitHub</button
+              ><button data-tab="activity">Activity</button>
             </nav>
             <div id="agentPanel" hidden></div>
             <div class="connection">
@@ -119,7 +148,95 @@
               <button class="secondary" id="screen">Ask about screen</button>
               <button class="secondary" id="startup">Check Android startup</button>
             </div>
+            <div id="devicePanel" hidden>
+              <div id="deviceState"></div>
+              <div id="hardware" hidden>
+                <p>
+                  Select a transport in desktop Chrome or Edge. This shares connection state, never USB identifiers.
+                  Commands can change the panel. Inspect them before approving. Results and binary reads go to the
+                  maintainer and any paired AI. Release your devices before opening Kiln.
+                </p>
+                <button id="attach">Enable device controls</button>
+                <button id="release" class="secondary" hidden>Disconnect devices</button>
+                <div id="deviceMount"></div>
+              </div>
+              <form id="propose" hidden>
+                <div class="line">
+                  <label
+                    >Transport<select id="transport">
+                      <option value="adb">ADB</option>
+                      <option value="serial">Serial</option>
+                      <option value="fastboot">Fastboot</option>
+                      <option value="fel">Allwinner FEL</option>
+                      <option value="rockusb">RockUSB</option>
+                    </select></label
+                  >
+                  <label
+                    >Impact<select id="impact">
+                      <option value="read-only">Read only</option>
+                      <option value="ram-only">Changes device state</option>
+                      <option value="write">Verified write</option>
+                    </select></label
+                  >
+                </div>
+                <label
+                  >Purpose<input id="taskTitle" required maxlength="96" placeholder="Check Android startup"
+                /></label>
+                <label
+                  >What should the owner expect?<textarea
+                    id="explain"
+                    rows="2"
+                    required
+                    minlength="8"
+                    maxlength="500"
+                  ></textarea>
+                </label>
+                <label
+                  >Commands · one per line<textarea
+                    id="commands"
+                    rows="3"
+                    autocomplete="off"
+                    required
+                    spellcheck="false"
+                    maxlength="4000"
+                  ></textarea>
+                </label>
+                <details>
+                  <summary>Timing and binary transfers</summary>
+                  <div class="line">
+                    <label>Prompt<input id="promptText" value="u-boot=>" maxlength="80" /></label>
+                    <label>Timeout (s)<input type="number" id="timeout" min="1" max="600" value="20" /></label>
+                    <label>Pace (ms)<input type="number" id="pace" min="0" max="50" value="4" /></label>
+                  </div>
+                  <p>
+                    Use Ctrl+C on its own line for a serial interrupt. Use one read-blob or pull-blob command per
+                    backup. Verified writes require a completed backup on the same connection and separate consent.
+                  </p>
+                  <label>Stage a file for this session · 64 MiB max<input type="file" id="stageFile" /></label>
+                  <button type="button" class="secondary" id="stageUpload">Upload to room</button>
+                  <div id="staged"></div>
+                </details>
+                <button id="proposeButton">Request approval</button>
+              </form>
+              <div id="commandStatus"></div>
+              <div id="lastOutput"></div>
+            </div>
+            <div id="terminal" hidden>
+              <div class="line">
+                <span id="terminalStatus"></span><button class="quiet" id="saveTerm">Save redacted log</button>
+              </div>
+              <pre id="consoleText" tabindex="0"></pre>
+            </div>
+            <div id="githubPanel" hidden>
+              <form id="linkForm">
+                <input id="ref" placeholder="#2410 or Glassworks URL" required maxlength="150" /><button>
+                  Link issue or PR
+                </button>
+              </form>
+              <div id="linked"></div>
+            </div>
             <ol id="feed" role="log" aria-label="Session history"></ol>
+            <div id="inlineDevice"></div>
             <div id="review" hidden></div>
             <div id="thinking" hidden role="status">Gather AI is thinking<span>…</span></div>
             <form id="chat">

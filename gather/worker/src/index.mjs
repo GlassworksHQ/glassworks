@@ -1,3 +1,6 @@
+import { deviceMessage, deviceView, transferScope, unplug } from './device.mjs';
+import { createTerminal } from '../../../tools/remote-bench/terminal.mjs';
+import { githubAction, revisions } from './github.mjs';
 import { artifact, types, limit } from './artifacts.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
@@ -26,6 +29,59 @@ export default {
       if (!(await env.ENTRY_LIMIT.limit({ key })).success) return json({ error: 'Please retry later' }, 429);
     }
     if (url.pathname.startsWith('/auth/')) return auth(req, env);
+    if (url.pathname === '/revisions' && req.method === 'GET') {
+      const user = await principal(req, env, true);
+      if (!user?.token) return deny();
+      const id = url.searchParams.get('frame');
+      if (!(await catalog(false, ctx)).frames.some((f) => f.id === id)) return deny();
+      return revisions(id, user.token);
+    }
+    if (url.pathname === '/github' && origin === url.origin && req.method === 'POST') {
+      const key = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('Authorization') || '')?.[1];
+      if (
+        !key ||
+        req.headers.get('Content-Type') !== 'application/json' ||
+        Number(req.headers.get('Content-Length')) > 2048
+      )
+        return deny();
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(key.slice(0, 24)));
+      return githubAction(stub, key, await principal(req, env, true), await req.json().catch(() => null), env);
+    }
+    const transfer = /^\/transfer\/(stage|[0-9a-f-]{36})$/.exec(url.pathname);
+    if (transfer && req.method === 'PUT' && env.FILES && origin === url.origin) {
+      const key = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('Authorization') || '')?.[1];
+      const sha = req.headers.get('X-SHA256');
+      const size = Number(req.headers.get('Content-Length'));
+      if (
+        !key ||
+        !req.body ||
+        !/^([0-9a-f]{64})$/.test(sha || '') ||
+        !Number.isSafeInteger(size) ||
+        size <= 0 ||
+        size > 67108864
+      )
+        return deny();
+      const creator = (await principal(req, env))?.id;
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(key.slice(0, 24)));
+      const scope = await stub.authorizeTransfer(key, creator, transfer[1]);
+      if (!scope) return deny();
+      const object = key.slice(0, 24) + '/' + crypto.randomUUID();
+      try {
+        const saved = await env.FILES.put(object, req.body, {
+          sha256: Uint8Array.from(sha.match(/../g), (part) => parseInt(part, 16)),
+        });
+        if (saved.size !== size) throw Error('Incomplete transfer');
+      } catch {
+        await env.FILES.delete(object);
+        return deny();
+      }
+      const entry = await stub.completeTransfer(key, creator, transfer[1], scope, { object, size, sha });
+      if (!entry) {
+        await env.FILES.delete(object);
+        return deny();
+      }
+      return json(entry);
+    }
     const file = /^\/artifacts\/([a-f0-9-]{36})$/.exec(url.pathname);
     if (file) {
       if (!env.FILES) return deny();
@@ -96,7 +152,8 @@ export default {
 const checks = { screen: 'Check the display', startup: 'Check Android startup' };
 function record(room, type, fields = {}) {
   room.events.push({ seq: ++room.seq, at: Date.now(), type, ...fields });
-  if (room.events.length > 40) room.events.shift();
+  while (room.events.length > 40 || (room.events.length > 1 && JSON.stringify(room.events).length > 26000))
+    room.events.shift();
 }
 function cancel(room) {
   if (!room.pending) return;
@@ -144,7 +201,7 @@ export class Room extends DurableObject {
       const pair = new WebSocketPair();
       const connection = crypto.randomUUID();
       if (role === 'kiln') {
-        if (room.connection) return deny();
+        if (room.connection || room.device) return deny();
         room.connection = connection;
         delete room.keys.kiln; // single use, also on disconnect
       }
@@ -156,7 +213,93 @@ export class Room extends DurableObject {
       pair[1].serializeAttachment({ role, connection, until, admitted: room.joined });
       if (role === 'kiln' || role === 'agent') await this.commit(room);
       else this.send(pair[1], room, role);
+      if (role === 'maintainer' && room.device?.live && this.terminal?.live())
+        pair[1].send(JSON.stringify({ terminal: this.terminal.snapshot() }));
       return new Response(null, { status: 101, webSocket: pair[0], headers: { 'Sec-WebSocket-Protocol': 'gather' } });
+    });
+  }
+
+  async authorizeTransfer(key, creator, id) {
+    const room = await this.ctx.storage.get('room');
+    if (!room || room.expires <= Date.now()) return null;
+    return transferScope(room, key, creator, id);
+  }
+  completeTransfer(key, creator, id, scope, file) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const fresh = await this.authorizeTransfer(key, creator, id);
+      if (!fresh || fresh.connection !== scope.connection) return false;
+      const room = await this.ctx.storage.get('room');
+      const entry = scope.stage
+        ? { ...file, id: crypto.randomUUID(), staged: true, name: 'staged.bin' }
+        : { ...file, id, backup: fresh, name: 'device-read.bin' };
+      entry.at = Date.now();
+      (room.files ??= []).push(entry);
+      await this.commit(room);
+      return { id: entry.id, size: entry.size, sha256: entry.sha };
+    });
+  }
+
+  terminalPacket(ws, room, connection, packet) {
+    if (room.device?.connection !== connection || !packet) return false;
+    this.currentAgent = room.agent;
+    if (!this.terminal)
+      this.terminal = createTerminal((data) => {
+        for (const peer of this.ctx.getWebSockets()) {
+          const info = peer.deserializeAttachment();
+          if (
+            (info.role === 'maintainer' && info.until > Date.now()) ||
+            (info.role === 'agent' &&
+              this.currentAgent?.stage === 'connected' &&
+              this.currentAgent.connection === info.connection)
+          ) {
+            if (peer.readyState === 1) peer.send(JSON.stringify({ terminal: data }));
+          }
+        }
+      });
+    return this.terminal.receive(connection, packet);
+  }
+  async manages(key, creator) {
+    const room = await this.ctx.storage.get('room');
+    return !!room && room.expires > Date.now() && room.creator === creator && room.keys.maintainer === key;
+  }
+  link(key, creator, ref, remove) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (!(await this.manages(key, creator))) return false;
+      const room = await this.ctx.storage.get('room');
+      const links = (room.links || []).filter((l) => l.number !== ref.number);
+      if (!remove && links.length >= 12) return false;
+      room.links = remove ? links : [...links, ref];
+      await this.commit(room);
+      return true;
+    });
+  }
+  claimArchive(key, creator, id, version, op) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (!(await this.manages(key, creator))) return null;
+      const room = await this.ctx.storage.get('room');
+      const file = room.files?.find((f) => f.id === id && f.name === 'boot.img' && f.archive);
+      if (!file || room.local || file.lock || file.release?.published || room.expires - Date.now() < 120000)
+        return null;
+      if (op === 'draft' ? file.release : !file.release || file.release.version !== version) return null;
+      file.lock = crypto.randomUUID();
+      await this.commit(room);
+      return { frame: room.frame.id, file, lock: file.lock };
+    });
+  }
+  finishArchive(lock, release) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const room = await this.ctx.storage.get('room');
+      const file = room?.files?.find((f) => f.lock === lock && lock);
+      if (!file) return;
+      delete file.lock;
+      if (release) {
+        file.release = release;
+        record(room, 'archived', {
+          title: 'boot.img',
+          status: release.published ? 'Published privately' : 'Private draft verified',
+        });
+      }
+      await this.commit(room);
     });
   }
 
@@ -191,7 +334,7 @@ export class Room extends DurableObject {
   removeFile(key, creator, id) {
     return this.ctx.blockConcurrencyWhile(async () => {
       const file = await this.access(key, creator, id, 'DELETE');
-      if (!file) return false;
+      if (!file || file.lock) return false;
       const room = await this.ctx.storage.get('room');
       await this.env.FILES.delete(file.object);
       room.files = room.files.filter((item) => item.id !== id);
@@ -209,9 +352,10 @@ export class Room extends DurableObject {
       if (Date.now() - (attachment.since ?? 0) >= 10000) {
         attachment.since = Date.now();
         attachment.count = 0;
+        attachment.controlCount = 0;
       }
       attachment.count = (attachment.count ?? 0) + 1;
-      if (role !== 'kiln' && attachment.count > 30) {
+      if (role !== 'kiln' && attachment.count > (role === 'owner' ? 240 : 30)) {
         ws.close(4008, 'Slow down');
         return;
       }
@@ -229,7 +373,7 @@ export class Room extends DurableObject {
         ws.close(4000, 'Invitation already used');
         return;
       }
-      if (typeof message !== 'string' || message.length > 4096) return this.reject(ws);
+      if (typeof message !== 'string' || message.length > (role === 'owner' ? 410000 : 16384)) return this.reject(ws);
       let b;
       try {
         b = JSON.parse(message);
@@ -237,6 +381,38 @@ export class Room extends DurableObject {
         return this.reject(ws);
       }
       if (!b || typeof b !== 'object') return this.reject(ws);
+      if (
+        role === 'owner' &&
+        !(
+          room.device?.connection === connection &&
+          b.op === 'device' &&
+          ['progress', 'terminal', 'telemetry', 'decision'].includes(b.action)
+        )
+      ) {
+        attachment.controlCount = (attachment.controlCount || 0) + 1;
+        ws.serializeAttachment(attachment);
+        if (attachment.controlCount > 30) return this.reject(ws);
+      }
+      if (b.op === 'device' && room.joined && role !== 'kiln') {
+        if (role === 'agent' && (room.agent?.connection !== connection || room.agent.stage !== 'connected'))
+          return this.reject(ws);
+        const ack = typeof b.ack === 'string' && /^[a-f0-9-]{36}$/.test(b.ack) ? b.ack : null;
+        if (!ack) return this.reject(ws);
+        let ok = false,
+          commit = true;
+        if (b.action === 'terminal' && role === 'owner') {
+          ok = this.terminalPacket(ws, room, connection, b.body);
+          commit = ok && b.body.action !== 'chunk';
+          if (commit) room.device.live = b.body.action === 'start';
+        } else {
+          ok = await deviceMessage(room, role, connection, b, this.env.FILES, record);
+          if (ok && role === 'agent' && b.action === 'propose') room.agent.thinking = false;
+          if (ok && b.action === 'release') this.terminal?.stop(connection);
+        }
+        if (ok && commit) await this.commit(room);
+        ws.send(JSON.stringify({ ack, ok }));
+        return;
+      }
       if (role === 'kiln') {
         if (room.connection !== connection) return this.reject(ws);
         const change = this.kiln(room, b);
@@ -286,7 +462,14 @@ export class Room extends DurableObject {
         record(room, 'chat', { role, channel, text: clean(b.text, 500) });
       } else if (b.op === 'archive' && role === 'maintainer') {
         const file = room.files?.find((f) => f.id === b.id && f.name === 'boot.img');
-        if (!file || file.archive || room.request || room.pending || room.progress?.support === false)
+        if (
+          !file ||
+          file.archive ||
+          room.device?.proposal ||
+          room.request ||
+          room.pending ||
+          room.progress?.support === false
+        )
           return this.reject(ws);
         room.request = {
           id: crypto.randomUUID(),
@@ -300,7 +483,13 @@ export class Room extends DurableObject {
         };
         record(room, 'request', { ...room.request });
       } else if (b.op === 'ask' && ['maintainer', 'agent'].includes(role)) {
-        if (room.request || room.pending || room.progress?.support === false || !clean(b.reason, 300))
+        if (
+          room.device?.proposal ||
+          room.request ||
+          room.pending ||
+          room.progress?.support === false ||
+          !clean(b.reason, 300)
+        )
           return this.reject(ws);
         if (typeof b.check !== 'string' || (b.channel !== undefined && b.channel !== 'all')) return this.reject(ws);
         const file = Object.hasOwn(types, b.check);
@@ -427,6 +616,8 @@ export class Room extends DurableObject {
       delete room.request;
     }
     if (room.pending?.requestedBy === 'agent') cancel(room);
+    if (room.device?.proposal?.requestedBy === 'agent' && room.device.proposal.status === 'pending')
+      delete room.device.proposal;
     delete room.agent;
     for (const ws of this.ctx.getWebSockets('agent')) if (ws.readyState === 1) ws.close(4000, 'Disconnected');
   }
@@ -456,6 +647,8 @@ export class Room extends DurableObject {
       ws.send(
         JSON.stringify({
           stage,
+          device: deviceView(room),
+          links: room.links || [],
           frame: room.frame,
           events,
           progress: room.progress,
@@ -472,16 +665,23 @@ export class Room extends DurableObject {
       role,
       frame: room.frame,
       login: room.login,
+      device: deviceView(room, ws.deserializeAttachment().connection),
       uploads: !!this.env.FILES,
       local: room.local,
       joined: room.joined,
       expires: room.expires,
       events: room.events.filter((e) => e.channel !== 'notes' || role === 'maintainer'),
       request: room.request ?? null,
-      files: (room.files || []).map(({ object, sha, ...publicFile }) => publicFile),
+      links: room.links || [],
+      files: (room.files || []).map(({ object, sha, lock, release, backup, ...publicFile }) => ({
+        ...publicFile,
+        target: backup?.target,
+        publishing: !!lock,
+        ...(role === 'maintainer' && release ? { release } : {}),
+      })),
       diagnostic: room.pending ?? null,
       progress: room.progress,
-      pending: !!(room.pending || room.request),
+      pending: !!(room.pending || room.request || room.device?.proposal),
     };
     if (role === 'maintainer') {
       if (room.pairUntil > Date.now()) data.pairId = room.id;
@@ -495,11 +695,26 @@ export class Room extends DurableObject {
       }
       data.resume = room.keys.owner;
     }
-    if (role === 'owner' && room.keys.kiln) data.kiln = demo + '/aqara-s1-plus?demo=app#gather=' + room.keys.kiln;
+    if (role === 'owner' && room.keys.kiln && !room.device)
+      data.kiln = demo + '/aqara-s1-plus?demo=app#gather=' + room.keys.kiln;
     ws.send(JSON.stringify(data));
   }
   async commit(room) {
+    const summary = {
+      joined: room.joined,
+      links: room.links || [],
+      files: room.files?.length || 0,
+      artifacts: (room.files || []).map((f) => ({ name: f.name, size: f.size, published: !!f.release?.published })),
+      agent: room.agent?.stage === 'connected',
+      step: room.progress?.step,
+      percent: room.progress?.percent,
+      pending: !!(room.pending || room.request || room.device?.proposal),
+      transports: room.device?.connected || [],
+    };
+    const changed = JSON.stringify(summary) !== room.summary;
+    room.summary = JSON.stringify(summary);
     await this.ctx.storage.put('room', room);
+    if (changed) this.ctx.waitUntil(directory(this.env, room.creator).summary(room.id, summary));
     for (const ws of this.ctx.getWebSockets()) {
       const { role, connection } = ws.deserializeAttachment();
       if (role === 'kiln' && room.connection !== connection) continue;
@@ -514,8 +729,16 @@ export class Room extends DurableObject {
     return this.ctx.blockConcurrencyWhile(async () => {
       const { role, connection } = ws.deserializeAttachment();
       ws.close(1000);
-      if (role !== 'kiln' && role !== 'agent') return;
+      if (!['owner', 'kiln', 'agent'].includes(role)) return;
       const room = await this.ctx.storage.get('room');
+      if (role === 'owner') {
+        if (room?.device?.connection === connection) {
+          this.terminal?.stop(connection);
+          unplug(room, record);
+          await this.commit(room);
+        }
+        return;
+      }
       if (role === 'agent') {
         if (room?.agent?.connection === connection) {
           this.detach(room);

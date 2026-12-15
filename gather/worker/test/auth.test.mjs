@@ -121,7 +121,51 @@ test('room creator identity, GitHub revocation and logout guard hosted sessions'
 
 test('hosted uploads stay private to the owner and the authorized room creator', { timeout: 10000 }, async (t) => {
   const original = mf;
-  mf = new Miniflare({ ...options, r2Buckets: ['FILES'] });
+  const archive = 'GlassworksHQ/glassworks-private-bins';
+  const assets = [];
+  let draft,
+    corrupt = false;
+  mf = new Miniflare({
+    ...options,
+    r2Buckets: ['FILES'],
+    outboundService: async (req) => {
+      const u = new URL(req.url);
+      if (u.pathname.endsWith('/commits'))
+        return Response.json([
+          { sha: 'a'.repeat(40), commit: { message: 'Test frame change\nHidden body' }, unrelated: 'omitted' },
+        ]);
+      if (u.pathname.endsWith('/issues/42'))
+        return Response.json({
+          title: 'Example change',
+          number: 42,
+          html_url: 'https://github.com/GlassworksHQ/glassworks/pull/42',
+          pull_request: {},
+          state: 'open',
+        });
+      if (!u.pathname.startsWith('/repos/' + archive)) return options.outboundService(req);
+      assert.ok(req.headers.has('Authorization'));
+      if (u.pathname.endsWith('/' + archive))
+        return Response.json({ full_name: archive, visibility: 'private', permissions: { push: true } });
+      if (u.pathname.endsWith('/releases')) {
+        draft = { ...(await req.json()), id: 125 };
+        assert.equal(draft.draft, true);
+        return Response.json(draft);
+      }
+      if (u.pathname.endsWith('/assets')) {
+        assert.equal(u.hostname, 'uploads.github.com');
+        const body = Buffer.from(await req.arrayBuffer());
+        assets.push({
+          name: u.searchParams.get('name'),
+          digest: 'sha256:' + createHash('sha256').update(body).digest('hex'),
+          size: body.length,
+        });
+        return Response.json({});
+      }
+      assert.ok(u.pathname.endsWith('/releases/125'));
+      if (req.method === 'PATCH') draft.draft = (await req.json()).draft;
+      return Response.json({ ...draft, assets: corrupt ? [] : assets });
+    },
+  });
   t.after(async () => {
     await mf.dispose();
     mf = original;
@@ -176,6 +220,43 @@ test('hosted uploads stay private to the owner and the authorized room creator',
   const received = await download(cookie);
   assert.equal(received.headers.get('X-SHA256'), digest);
   assert.deepEqual(new Uint8Array(await received.arrayBuffer()), sample);
+  await owner.next();
+  const action = async (data, k = key) =>
+    mf.dispatchFetch(origin + '/github', {
+      method: 'POST',
+      headers: { cookie, origin, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+  assert.equal((await get('/revisions?frame=aqara-s1-plus')).status, 404);
+  assert.deepEqual(await (await get('/revisions?frame=aqara-s1-plus', cookie)).json(), [
+    { sha: 'a'.repeat(40), title: 'Test frame change' },
+  ]);
+  const link = { op: 'link', ref: '#42' };
+  assert.equal((await action(link, resume)).status, 403);
+  assert.equal((await action({ ...link, ref: 'https://example.test/issues/42' })).status, 400);
+  assert.equal((await action(link)).status, 200);
+  assert.equal((await owner.next()).links[0].kind, 'pull');
+  assert.equal((await action({ ...link, op: 'unlink' })).status, 200);
+  assert.equal((await owner.next()).links.length, 0);
+  const request = { op: 'draft', id: file, version: '1.2.3', confirm: true };
+  assert.equal((await action(request)).status, 409);
+  maintainer.send({ op: 'archive', id: file });
+  owner.send({ op: 'resolve', action: 'archive', id: (await owner.next()).request.id });
+  assert.ok((await owner.next()).files[0].archive);
+  assert.equal((await action(request)).status, 200);
+  assert.deepEqual(
+    assets.map((a) => a.name),
+    ['boot.img', 'SHA256SUMS'],
+  );
+  assert.equal(assets[0].digest, 'sha256:' + digest);
+  assert.equal((await action(request)).status, 409);
+  corrupt = true;
+  assert.equal((await action({ ...request, op: 'publish' })).status, 502);
+  assert.equal(draft.draft, true);
+  corrupt = false;
+  assert.equal((await action({ ...request, op: 'publish' })).status, 200);
+  assert.equal(draft.draft, false);
+  for (let n = 0; n < 6; n++) assert.equal((await owner.next()).files[0].release, undefined);
   id = 11;
   const other = await login();
   assert.equal((await download(other)).status, 404);
@@ -183,7 +264,6 @@ test('hosted uploads stay private to the owner and the authorized room creator',
   role = 'write';
   assert.equal((await download(cookie)).status, 404);
   assert.equal((await download('', resume)).status, 200);
-  await owner.next();
   owner.send({ op: 'end' });
   assert.equal((await owner.next()).ended, true);
   assert.equal((await download('', resume)).status, 404);

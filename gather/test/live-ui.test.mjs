@@ -21,7 +21,14 @@ function tab(t, url = origin) {
   window.AbortController = AbortController;
   Object.defineProperty(window.crypto, 'subtle', { value: crypto.subtle });
   window.fetch = (path, opts) => fetch(origin + path, { ...opts, headers: { ...opts?.headers, origin } });
-  window.eval(read('app.js'));
+  Object.assign(window, { TextEncoder, TextDecoder, ReadableStream, WritableStream, TransformStream, AbortSignal });
+  window.loadBench = () => {
+    window.eval(
+      read('bench/device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'),
+    );
+    return { attachGather: window.attachGather };
+  };
+  window.eval(read('app.js').replace("import('/bench/device.js')", 'window.loadBench()'));
   const el = (id) => window.document.getElementById(id);
   return {
     el,
@@ -170,6 +177,32 @@ test(
     assert.ok((await call('say', { text: 'What does the panel show?' })).accepted);
     await wait(() => o.el('feed').textContent.includes('What does the panel show?'));
     assert.ok(o.el('thinking').hidden);
+    o.select('device');
+    o.el('attach').click();
+    await wait(() => o.el('deviceMount').shadowRoot?.querySelector('.device'));
+    o.select('all');
+    const probe = {
+      title: 'Inspect startup',
+      explanation: 'Check the startup flag.',
+      impact: 'read-only',
+      transport: 'adb',
+      commands: ['getprop sys.boot_completed'],
+    };
+    assert.equal(await call('command', { ...probe, impact: 'write' }), 'denied');
+    assert.ok((await call('command', probe)).accepted);
+    await wait(() => o.el('inlineDevice').firstElementChild?.shadowRoot?.querySelector('#queue .primary'));
+    const card = o.el('deviceMount').shadowRoot.querySelector('#queue');
+    assert.match(card.textContent, /Inspect startup/);
+    assert.equal(card.querySelector('.primary').textContent, 'Connect ADB');
+    Array.from(card.querySelectorAll('button'))
+      .find((b) => b.textContent === 'Decline')
+      .click();
+    await wait(() => m.el('feed').textContent.includes('Declined'));
+    assert.equal((await call('terminal')).text, '');
+    o.select('device');
+    o.el('release').click();
+    await wait(() => !o.el('attach').hidden);
+    o.select('all');
     assert.ok((await call('ask', { check: 'physical', reason: 'Confirm the screen' })).accepted);
     await wait(() => o.el('review').textContent.includes('Confirm the screen'));
     panel(o).querySelector('button').click();

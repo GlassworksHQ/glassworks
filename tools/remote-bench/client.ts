@@ -50,7 +50,15 @@ let abortCtrl: AbortController | null = null;
 const serial = (navigator as any).serial;
 const adminMode = location.pathname === '/admin';
 const tab = crypto.randomUUID?.() ?? '';
-const token = () => new URLSearchParams(location.search).get('token') || '';
+interface GatherTransport {
+  send(path: string, body: unknown): Promise<unknown>;
+  download(id: string): Promise<Response>;
+  upload(bytes: Uint8Array, sha: string, id: string, index: number): Promise<Response>;
+}
+let bridge: GatherTransport | undefined;
+const embedded = !!document.getElementById('deviceMount')?.shadowRoot;
+const evidence = new Map<string, USBDevice>();
+const token = () => (embedded ? (bridge ? 'attached' : '') : new URLSearchParams(location.search).get('token') || '');
 const endpoint = (path: string) => '/session/' + encodeURIComponent(token()) + '/' + path + '?tab=' + tab;
 const localEvents: Parameters<typeof activity>[0] = [];
 function logInfo(msg: string) {
@@ -194,7 +202,10 @@ function hexdump(bytes: Uint8Array, baseAddr = 0): string {
 }
 
 async function fetchVerifiedBlob(blobId: string, wantSha: string): Promise<Uint8Array> {
-  const resp = await fetch(`/session/${encodeURIComponent(token())}/blobs/${encodeURIComponent(blobId)}`, { cache: 'no-store' });
+  if (embedded && !bridge) throw Error('Gather disconnected.');
+  const resp = bridge
+    ? await bridge.download(blobId)
+    : await fetch(`/session/${encodeURIComponent(token())}/blobs/${encodeURIComponent(blobId)}`, { cache: 'no-store' });
   if (!resp.ok) throw new Error(`Failed to fetch blob ${blobId}: HTTP ${resp.status}`);
   const bytes = new Uint8Array(await resp.arrayBuffer());
   const digestBuf = await crypto.subtle.digest('SHA-256', bytes);
@@ -209,15 +220,29 @@ async function uploadVerifiedBlob(bytes: Uint8Array): Promise<{ id: string; size
   const digestBuf = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
   const localSha = [...new Uint8Array(digestBuf)].map(b => b.toString(16).padStart(2, '0')).join('');
   const url = endpoint('blobs') + (current ? '&proposal=' + current.id + '&index=' + index : '');
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream' },
-    body: bytes as BodyInit,
-  });
+  if (embedded && (!bridge || !current)) throw Error('Gather disconnected.');
+  const resp =
+    bridge && current
+      ? await bridge.upload(bytes, localSha, current.id, index)
+      : await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: bytes as BodyInit,
+        });
   if (!resp.ok) throw new Error(`Blob upload failed: HTTP ${resp.status}`);
   const meta = (await resp.json()) as { id: string; size: number; sha256: string };
   if (meta.sha256 !== localSha || meta.size !== bytes.byteLength) {
     throw new Error(`Uploaded blob integrity mismatch! Expected ${localSha} (${bytes.byteLength}), got ${meta.sha256} (${meta.size})`);
+  }
+  if (embedded && current) {
+    const device = opened.get(current.transport);
+    if (!device || device !== approvedHandle || !bridge) throw Error('The device disconnected during backup.');
+    evidence.set(meta.id, device);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([bytes as BlobPart]));
+    link.download = 'gather-backup-' + meta.id + '.bin';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
   if (result) result.blob = meta;
   return meta;
@@ -264,6 +289,10 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
       appendTerm(`[adb] pushing ${bytes.length} bytes to ${remotePath}...\n`);
       sig.throwIfAborted();
       await adbPanel.push(remotePath, bytes, 0o644, transfer('Sending'));
+      if (embedded) {
+        const back = await adbPanel.pull(remotePath, { signal: AbortSignal.timeout(120000), maxBytes: bytes.length });
+        if (back.length !== bytes.length || !back.every((v, i) => v === bytes[i])) throw Error('ADB read-back failed.');
+      }
       const line = `$ push-blob ${remotePath} (${bytes.length} bytes, sha256 verified) -> OK\n`;
       appendTerm(line);
       parts.push(line);
@@ -567,6 +596,7 @@ $('btnClear').addEventListener('click', () => {
 
 let scope: TransportId[] = [];
 let queue: Proposal[] = [];
+let approvedHandle: USBDevice | undefined;
 let current: Proposal | undefined;
 let autoUntil = 0;
 let available: Partial<Record<TransportId, boolean>> = {};
@@ -578,6 +608,14 @@ let relayReady = false;
 
 class RelayRefusal extends Error {}
 async function post(path: string, body: unknown) {
+  if (embedded) {
+    if (!bridge) throw new RelayRefusal('Gather disconnected.');
+    try {
+      return await bridge.send(path, body);
+    } catch {
+      throw new RelayRefusal('Gather could not confirm the request. Do not retry an uncertain operation.');
+    }
+  }
   const res = await fetch(endpoint(path), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -634,6 +672,7 @@ async function scan() {
 }
 async function release(id: TransportId, forget = true) {
   if (forget) chosen.delete(id);
+  for (const [key, device] of evidence) if (device === opened.get(id)) evidence.delete(key);
   opened.delete(id);
   if (id === 'serial') return disconnectSerial();
   const device = { adb: adbPanel, fastboot: fastbootDev, fel: felDev, rockusb: rockDev }[id];
@@ -694,7 +733,8 @@ async function connect(id: TransportId, known?: USBDevice) {
 }
 
 async function toggle(id: TransportId, known?: USBDevice) {
-  if (running || opening) return;
+  if (running || opening || (embedded && !bridge)) return;
+  const link = bridge;
   pause();
   opening = true;
   updateUi();
@@ -702,6 +742,7 @@ async function toggle(id: TransportId, known?: USBDevice) {
   try {
     if (connectedMap()[id]) await release(id);
     else await connect(id, known);
+    if (embedded && bridge !== link) await release(id);
   } catch (e) {
     await release(id);
     const hint =
@@ -786,6 +827,16 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
   if (!relayReady) return;
   if (automatic && (!canAutoApprove(p) || Date.now() >= autoUntil)) return;
   if (p.impact === 'write' && (!backupConfirmed || !p.backups?.length)) return;
+  if (
+    embedded &&
+    p.impact === 'write' &&
+    !p.backups?.every(b => b.id && evidence.has(b.id) && evidence.get(b.id) === opened.get(p.transport))
+  ) {
+    notice('Make a new backup from this connection before writing.');
+    return;
+  }
+  const approvedDevice = opened.get(p.transport);
+  approvedHandle = approvedDevice;
   current = p;
   running = true;
   abortCtrl = new AbortController();
@@ -803,6 +854,7 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
       logInfo((automatic ? 'Automatically approved ' : 'Approved ') + p.title);
       for (const [i, cmd] of p.commands.entries()) {
         signal.throwIfAborted();
+        if (embedded && opened.get(p.transport) !== approvedDevice) throw Error('Device changed.');
         if (automatic && Date.now() >= autoUntil) throw Error('Automatic approval ended.');
         index = i;
         started = Date.now();
@@ -845,6 +897,7 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
   } finally {
     result = undefined;
     abortCtrl = null;
+    approvedHandle = undefined;
     current = undefined;
     running = false;
     telemetry();
@@ -983,7 +1036,7 @@ function renderQueue() {
     } else {
       ack.type = 'checkbox';
       const label = el('label', '', 'row');
-      label.append(ack, 'I recognize this device and agree to write to the listed target.');
+      label.append(ack, 'I have a separate copy of the backup, recognize this device and agree to write to the listed target.');
       yes.disabled = true;
       ack.onchange = () => {
         yes.disabled = blocked || !ack.checked;
@@ -1116,6 +1169,7 @@ function ownerPage() {
     notice('Open the private link from your engineer or enter the session token.');
     return;
   }
+  if (embedded) return;
   watchDevices();
   const es = new EventSource(endpoint('events'));
   let revision = 0;
@@ -1178,5 +1232,49 @@ function ownerPage() {
     navigator.sendBeacon(endpoint('leave'));
   });
 }
-if (adminMode) admin();
-else ownerPage();
+if (!embedded) {
+  if (adminMode) admin();
+  else ownerPage();
+}
+
+// Gather owns the WebSocket. It never receives a reference to a USB handle.
+let initialized = false;
+export function attachGather(link: GatherTransport) {
+  if (!embedded) throw Error('Expected the Gather device panel.');
+  bridge = link;
+  scope = ids;
+  if (!initialized) {
+    initialized = true;
+    ownerPage();
+    watchDevices();
+    setInterval(grantLabel, 1000);
+  }
+  relayReady = true;
+  online(true);
+  telemetry();
+  updateUi();
+  void scan();
+  return {
+    receive(proposal?: Proposal) {
+      if (bridge !== link) return;
+      queue = proposal?.status === 'pending' ? [proposal] : [];
+      updateUi();
+    },
+    async close() {
+      if (bridge !== link) return;
+      feed.stop();
+      pause();
+      bridge = undefined;
+      // Let a verified write complete its local read-back even if the relay vanishes.
+      if (current?.impact === 'write') {
+        while (running) await sleep(100);
+      } else abortCtrl?.abort();
+      relayReady = false;
+      queue = [];
+      chosen.clear();
+      await Promise.all(ids.map(id => release(id)));
+      online(false, 'Disconnected');
+      updateUi();
+    },
+  };
+}

@@ -1,6 +1,7 @@
 const denied = location.search === '?access=denied';
 const el = (id) => document.getElementById(id);
 // Only the current tab may resume a participant. Never include credentials in the request URL.
+const fileView = location.search === '?files';
 let key = location.hash.slice(1);
 try {
   if (!key && location.search === '?session' && !window.opener) key = sessionStorage.getItem('gather.room') || '';
@@ -19,6 +20,8 @@ const show = (id) => {
 };
 let renew;
 function end(message) {
+  closeDevice();
+  el('consoleText').textContent = '';
   releasePreview();
   el('review').replaceChildren();
   clearTimeout(renew);
@@ -85,12 +88,14 @@ function render() {
   const step = room.progress;
   el('step').textContent = step
     ? ['Kiln', step.step, step.state, step.percent != null ? step.percent + '%' : ''].filter(Boolean).join(' · ')
-    : room.local && room.frame.id === 'aqara-s1-plus'
-      ? 'Kiln disconnected'
-      : 'Live chat · No device access';
+    : room.device
+      ? room.device.connected.join(' · ') || 'Waiting for device'
+      : room.local && room.frame.id === 'aqara-s1-plus'
+        ? 'Kiln disconnected'
+        : 'Live chat · No device access';
   renderThread();
 }
-let tab = 'all',
+let tab = fileView ? 'files' : 'all',
   drafts = {},
   reviewId,
   transfer;
@@ -101,6 +106,9 @@ const rooms = {
   requests: 'Requests',
   files: 'Shared files',
   activity: 'Activity',
+  device: 'Device controls',
+  terminal: 'Live terminal',
+  github: 'Linked work',
 };
 const labels = {
   agentJoined: 'Gather AI joined',
@@ -167,7 +175,7 @@ function renderAgent() {
       piece('strong', 'Allow Gather AI to join?'),
       piece(
         'p',
-        'The linked AI thread will see prior and future Everyone messages, requests, results and shared files. It can reply and ask for checks. Private text stays out. Disconnecting cannot recall what has already been shared.',
+        'The linked AI thread will see prior and future Everyone messages, requests, results, linked work, shared terminal output and files. It can reply and propose commands. Private text stays out. Disconnecting cannot recall what has already been shared.',
       ),
       button('Allow AI', () => send({ op: 'acceptAgent', code: a.code })),
       button('Decline', detach, 'quiet'),
@@ -180,6 +188,8 @@ function renderThread(scroll = false) {
   const chat = ['all', 'direct', 'notes'].includes(tab);
   const shared = tab === 'all' || tab === 'requests';
   renderAgent();
+  renderDevice();
+  renderLinks();
   el('thinking').hidden = tab !== 'all' || !room.agent?.thinking;
   for (const option of el('kind').options) option.disabled = option.value !== 'physical' && !room.uploads;
   if (el('kind').selectedOptions[0].disabled) el('kind').value = 'physical';
@@ -200,6 +210,9 @@ function renderThread(scroll = false) {
     notes: 'Only you can read these notes. Hidden from the owner and AI.',
     requests: 'Review requests here or in Everyone. Kiln diagnostics require approval in Kiln.',
     files: 'Shared with the maintainer and any approved AI participant. Files expire with this session.',
+    device: 'Selecting a device does not approve a command.',
+    terminal: 'Live redacted output is opt-in and separate from the room transcript.',
+    github: 'GlassworksHQ / glassworks · Shared with the room',
     activity: 'Connection changes and decisions. Private messages are excluded.',
   }[tab];
   el('ask').hidden = owner || !shared || room.progress?.support === false;
@@ -218,7 +231,13 @@ function renderThread(scroll = false) {
     if (e.type === 'chat' ? (e.channel || 'all') !== tab : !shared && tab !== 'activity') continue;
     if (tab === 'requests' && !['request', 'result', 'shared', 'approved'].includes(e.type)) continue;
     if (shared && e.type === 'request' && decisions.has(e.id)) continue;
-    if (shared && e.type === 'request' && e.id && (e.id === room.request?.id || e.id === room.diagnostic?.id)) continue;
+    if (
+      shared &&
+      e.type === 'request' &&
+      e.id &&
+      (e.id === room.request?.id || e.id === room.diagnostic?.id || e.id === room.device?.proposal?.id)
+    )
+      continue;
     if (tab === 'all' && e.type === 'progress') continue;
     const li = piece('li', '', e.type);
     const speaker =
@@ -242,6 +261,16 @@ function renderThread(scroll = false) {
     );
     if (tab === 'all' && e.type === 'shared' && room.files.some((f) => f.id === e.requestId))
       li.append(button('View files', () => selectTab('files'), 'quiet'));
+    rows.push(li);
+  }
+  if (shared && room.device?.proposal && !(owner && hardware && room.device.attached)) {
+    const p = room.device.proposal;
+    const li = piece('li', '', 'request');
+    li.append(
+      piece('b', p.title + ' · ' + p.transport),
+      piece('p', p.explanation),
+      button(owner ? 'Review command' : 'View command', () => selectTab('device')),
+    );
     rows.push(li);
   }
   if (tab === 'files') for (const file of room.files) rows.push(fileCard(file));
@@ -497,6 +526,7 @@ function fileCard(file) {
       'quiet',
     ),
   );
+  archiveCard(li, file);
   return li;
 }
 for (const item of document.querySelectorAll('[data-tab]')) item.onclick = () => selectTab(item.dataset.tab);
@@ -515,10 +545,314 @@ el('composeRequest').onsubmit = (e) => {
     selectTab('all');
   }
 };
+const receipts = new Map();
+let hardware, deviceModule, closingDevice;
+function deviceRPC(action, body = {}) {
+  return new Promise((resolve, reject) => {
+    const ack = crypto.randomUUID();
+    const timer = setTimeout(() => {
+      receipts.delete(ack);
+      reject(Error('No confirmation'));
+    }, 15000);
+    const finish = (ok) => {
+      clearTimeout(timer);
+      receipts.delete(ack);
+      if (ok) resolve();
+      else reject(Error('Request refused'));
+    };
+    receipts.set(ack, finish);
+    if (!send({ op: 'device', action, body, ack })) finish(false);
+  });
+}
+function closeDevice() {
+  for (const finish of receipts.values()) finish(false);
+  if (hardware) {
+    closingDevice = hardware.close();
+    hardware = undefined;
+  }
+  el('deviceMount').hidden = true;
+}
+async function uploadBinary(path, bytes, sha) {
+  return fetch('/transfer/' + path, {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer ' + key, 'X-SHA256': sha },
+    body: bytes,
+  });
+}
+async function attachDevice() {
+  const root = el('deviceMount');
+  el('attach').disabled = true;
+  try {
+    await closingDevice;
+    if (!root.shadowRoot) {
+      const response = await fetch('/bench/owner.txt');
+      if (!response.ok) throw Error();
+      const fragment = await response.text();
+      const shadow = root.attachShadow({ mode: 'open' });
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = '/device.css';
+      const template = document.createElement('template');
+      template.innerHTML = fragment;
+      shadow.append(css, template.content.cloneNode(true));
+    }
+    deviceModule ??= await import('/bench/device.js');
+    await deviceRPC('attach');
+    hardware = deviceModule.attachGather({
+      send: deviceRPC,
+      download: (id) => fetch('/artifacts/' + id, { headers: { Authorization: 'Bearer ' + key } }),
+      upload: (bytes, sha, id) => uploadBinary(id, bytes, sha),
+    });
+    renderThread();
+  } catch {
+    el('feedback').textContent = 'Device controls unavailable. Close other connections and try again.';
+    if (room.device?.attached) void deviceRPC('release').catch(() => {});
+  } finally {
+    el('attach').disabled = false;
+  }
+}
+function terminalPacket(packet) {
+  const output = el('consoleText');
+  const follow = output.scrollHeight - output.scrollTop - output.clientHeight < 40;
+  output.textContent = ((packet.reset ? '' : output.textContent) + packet.text).slice(-1048576);
+  el('terminalStatus').textContent = packet.live ? 'Sharing filtered output' : 'Terminal stopped';
+  if (follow) output.scrollTop = output.scrollHeight;
+}
+function renderDevice() {
+  const owner = room.role === 'owner',
+    d = room.device,
+    p = d?.proposal;
+  el('devicePanel').hidden = tab !== 'device';
+  el('terminalTab').hidden = owner;
+  el('terminal').hidden = tab !== 'terminal' || owner;
+  el('githubPanel').hidden = tab !== 'github';
+  el('feed').hidden = ['github', 'device', 'terminal'].includes(tab);
+  el('hardware').hidden = !owner;
+  el('attach').hidden = !!d || !!room.progress;
+  el('release').hidden = !d?.attached;
+  el('release').disabled = p?.status === 'running';
+  const mount = el('deviceMount');
+  const inline = owner && d?.attached && p && ['all', 'requests'].includes(tab);
+  const destination = el(inline ? 'inlineDevice' : 'hardware');
+  if (mount.parentNode !== destination) destination.append(mount);
+  mount.toggleAttribute('inline', !!inline);
+  mount.hidden = !hardware;
+  el('deviceCount').textContent = p ? '1' : '';
+  el('deviceState').textContent = room.progress
+    ? 'Stop sharing in Kiln before using standalone controls.'
+    : !d
+      ? 'Device controls are off. The owner can enable them here.'
+      : owner && !d.attached
+        ? 'Connected in another tab.'
+        : d.connected.length
+          ? 'Connected · ' + d.connected.join(' / ')
+          : 'Waiting for a transport';
+  if (hardware && d?.attached) hardware.receive(p || undefined);
+  else if (hardware) closeDevice();
+  el('propose').hidden = owner || !d || !!p;
+  el('proposeButton').disabled = room.pending;
+  el('stageUpload').disabled = !room.uploads;
+  const staged = room.files.filter((f) => f.staged);
+  el('staged').replaceChildren(
+    ...staged.map((f) => {
+      const block = piece('div', '', 'staged');
+      block.append(
+        piece('small', 'Staged · ' + size(f.size)),
+        button('Use in command', () => {
+          const adb = el('transport').value === 'adb';
+          el('commands').value = adb
+            ? 'push-blob ' + f.id + ' /path/to/file'
+            : (el('impact').value === 'write' ? 'flash-blob PARTITION ' : 'stage-blob ') + f.id;
+          el('commands').focus();
+        }),
+      );
+      return block;
+    }),
+  );
+  const status = el('commandStatus');
+  status.replaceChildren();
+  if (p && !owner) {
+    status.append(
+      piece('h3', p.title),
+      piece('p', p.explanation),
+      piece('pre', p.commands.join('\n')),
+      piece('small', p.status === 'pending' ? 'Waiting for owner' : p.progress?.detail || 'Running'),
+    );
+    if (p.status === 'pending')
+      status.append(button('Cancel request', () => deviceRPC('cancel', { id: p.id }).catch(deviceFailure), 'quiet'));
+  }
+  const result = room.events.findLast((e) => e.type === 'result');
+  el('lastOutput').replaceChildren();
+  if (result) el('lastOutput').append(piece('h4', result.status), piece('pre', result.output || result.title));
+}
+function deviceFailure() {
+  el('feedback').textContent =
+    'Request refused or not confirmed. Review the device, command syntax, impact and backup before retrying.';
+}
+el('attach').onclick = attachDevice;
+el('release').onclick = async () => {
+  try {
+    await deviceRPC('release');
+    closeDevice();
+  } catch {
+    deviceFailure();
+  }
+};
+el('stageUpload').onclick = async () => {
+  const file = el('stageFile').files[0];
+  if (!file || file.size === 0 || file.size > 67108864) {
+    el('feedback').textContent = 'Choose a nonempty file up to 64 MiB.';
+    return;
+  }
+  try {
+    const res = await uploadBinary('stage', file, await digest(file));
+    if (!res.ok) throw Error();
+    el('stageFile').value = '';
+    el('feedback').textContent = 'Staged for this room. No device changes made.';
+  } catch {
+    deviceFailure();
+  }
+};
+el('saveTerm').onclick = () => {
+  const url = URL.createObjectURL(new Blob([el('consoleText').textContent], { type: 'text/plain' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'gather-terminal.log';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 15000);
+};
+el('propose').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await deviceRPC('propose', {
+      title: el('taskTitle').value,
+      explanation: el('explain').value,
+      impact: el('impact').value,
+      transport: el('transport').value,
+      commands: el('commands')
+        .value.split('\n')
+        .map((c) => c.trim())
+        .filter(Boolean)
+        .map((c) => (c === 'Ctrl+C' ? '\x03' : c)),
+      paceMs: Number(el('pace').value),
+      timeoutMs: 1000 * Number(el('timeout').value),
+      waitPrompt: el('promptText').value,
+    });
+    el('commands').value = '';
+    el('feedback').textContent = 'Sent for review.';
+  } catch {
+    deviceFailure();
+  }
+};
+async function githubAction(body) {
+  el('feedback').textContent = '';
+  try {
+    const res = await fetch('/github', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (res.ok) return true;
+    el('feedback').textContent = data.error;
+  } catch {
+    el('feedback').textContent = 'GitHub action not confirmed. Check GitHub before retrying.';
+  }
+  return false;
+}
+function referenceLink(ref) {
+  const a = piece('a', (ref.kind === 'pull' ? 'PR ' : 'Issue ') + '#' + ref.number + ' · ' + ref.title, 'ref');
+  a.href = github + '/' + ref.kind + '/' + ref.number;
+  a.target = '_blank';
+  a.rel = 'noreferrer';
+  return a;
+}
+el('linkForm').onsubmit = async (e) => {
+  e.preventDefault();
+  if (await githubAction({ op: 'link', ref: el('ref').value })) el('ref').value = '';
+};
+function renderLinks() {
+  const list = el('linked');
+  list.replaceChildren();
+  el('linkForm').hidden = room.role !== 'maintainer';
+  for (const ref of room.links || []) {
+    const row = piece('div', '', 'checkrow');
+    row.append(referenceLink(ref), piece('span', ref.state, 'badge ' + ref.state));
+    if (room.role === 'maintainer')
+      row.append(button('Unlink', () => githubAction({ op: 'unlink', ref: String(ref.number) }), 'quiet'));
+    list.append(row);
+  }
+  if (!list.childElementCount) list.append(piece('p', 'No issues or pull requests linked yet.'));
+}
+function archiveCard(li, file) {
+  if (room.role !== 'maintainer' || file.name !== 'boot.img' || !file.archive) return;
+  if (room.local) {
+    li.append(piece('p', 'Private releases require a hosted GitHub login.'));
+    return;
+  }
+  if (file.publishing) {
+    li.append(piece('p', 'Verifying GitHub release…'));
+    return;
+  }
+  const release = file.release;
+  if (release) {
+    const a = piece(
+      'a',
+      release.tag + (release.published ? ' · Published privately ↗' : ' · Verified draft ↗'),
+      'quiet',
+    );
+    a.target = '_blank';
+    a.rel = 'noreferrer';
+    a.href =
+      'https://github.com/GlassworksHQ/glassworks-private-bins/releases/' +
+      (release.published ? 'tag/' + release.tag : 'edit/' + release.id);
+    li.append(a);
+    if (release.published) return;
+  }
+  const form = piece('form', '', 'releaseForm');
+  const version = piece('input', '');
+  version.placeholder = 'Firmware version';
+  version.required = true;
+  version.pattern = '[0-9]+([.][0-9]+){1,3}';
+  version.value = release?.version || '';
+  version.readOnly = !!release;
+  const label = piece('label', '', 'choice'),
+    confirm = document.createElement('input');
+  confirm.type = 'checkbox';
+  confirm.required = true;
+  label.append(
+    confirm,
+    'I reviewed this image for secrets, stock provenance and redistribution rights. ' +
+      (release ? 'Publish this verified release privately.' : 'Create a private GitHub draft with SHA256SUMS.'),
+  );
+  const submit = piece('button', release ? 'Publish privately' : 'Create private draft');
+  form.append(piece('small', 'GlassworksHQ / glassworks-private-bins · ' + room.frame.name), version, label, submit);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    await githubAction({
+      op: release ? 'publish' : 'draft',
+      id: file.id,
+      version: version.value,
+      confirm: confirm.checked,
+    });
+    submit.disabled = false;
+  };
+  li.append(form);
+}
+
 function listen() {
   socket = new WebSocket(endpoint, ['gather', key]);
   socket.onmessage = (e) => {
     const update = JSON.parse(e.data);
+    if (update.terminal) {
+      terminalPacket(update.terminal);
+      return;
+    }
+    if (update.ack) {
+      receipts.get(update.ack)?.(update.ok);
+      return;
+    }
     if (update.ended) {
       end('Session ended.');
       return;
@@ -546,6 +880,7 @@ function listen() {
     render();
   };
   socket.onclose = (e) => {
+    closeDevice();
     clearTimeout(renew);
     if (stopped) return;
     if (e.code === 4001) {
@@ -614,10 +949,17 @@ function drawFrames() {
     for (const frame of rows) {
       const button = piece('button', frame.name, 'frame');
       button.setAttribute('aria-pressed', String(selected === frame.id));
+      if (frame.image) {
+        const art = document.createElement('img');
+        art.src = '/frames/' + frame.id + '.webp';
+        art.alt = '';
+        button.prepend(art);
+      }
       const count = workspace.rooms.filter((r) => r.frame === frame.id).length;
       if (count) button.append(piece('span', count, 'count'));
       button.onclick = () => {
         selected = frame.id;
+        view = 'overview';
         drawFrames();
         drawDetail();
       };
@@ -637,13 +979,14 @@ function checkLinks(frame) {
     link.target = '_blank';
     link.rel = 'noreferrer';
     const info = piece('div', '');
-    info.append(
-      link,
-      piece(
-        'small',
-        (check.frame ? 'Frame' : 'General') + ' · ' + check.usb + (check.issue ? ' · #' + check.issue : ''),
-      ),
-    );
+    info.append(link, piece('small', (check.frame ? 'Frame' : 'General') + ' · ' + check.usb));
+    if (check.issue) {
+      const issue = piece('a', 'Issue #' + check.issue + ' ↗', 'quiet');
+      issue.href = github + '/issues/' + check.issue;
+      issue.target = '_blank';
+      issue.rel = 'noreferrer';
+      info.append(issue);
+    }
     row.append(
       info,
       button('Copy link', async (event) => {
@@ -660,9 +1003,39 @@ function checkLinks(frame) {
   }
   if (!list.childElementCount) list.append(piece('small', 'No checks available.'));
 }
+let view = 'overview';
+el('overview').onclick = () => {
+  view = 'overview';
+  drawDetail();
+};
 function drawDetail() {
+  el('overview').hidden = view === 'overview';
+  for (const id of ['sessions', 'checks', 'github', 'files'])
+    el(id + 'View').hidden = view !== 'overview' && view !== id && !(id === 'sessions' && view === 'pending');
   const frame = workspace.frames.find((f) => f.id === selected);
   checkLinks(frame);
+  const sessions = workspace.rooms.filter((r) => r.frame === frame.id);
+  el('panelArt').hidden = !frame.image;
+  if (frame.image) el('panelArt').src = '/frames/' + frame.id + '.webp';
+  el('description').textContent = frame.summary || '';
+  const specs = [
+    frame.display ? frame.display.width + ' × ' + frame.display.height : '',
+    frame.api ? 'Android API ' + frame.api : '',
+  ].filter(Boolean);
+  el('specs').replaceChildren(...specs.map((t) => piece('span', t, 'badge')));
+  const files = el('frameFiles');
+  files.replaceChildren();
+  for (const item of sessions)
+    for (const file of item.artifacts || []) {
+      const a = piece('a', file.name, 'ref');
+      a.href = '/?files#' + item.key;
+      a.target = '_blank';
+      a.rel = 'noreferrer';
+      a.append(piece('small', size(file.size) + (file.published ? ' · Archived' : ' · Temporary')));
+      files.append(a);
+    }
+  if (!files.childElementCount)
+    files.append(piece('small', 'Shared images and logs appear here until the session expires.'));
   el('name').textContent = frame.name;
   el('stage').textContent = frame.status;
   el('stage').className = frame.status;
@@ -677,20 +1050,116 @@ function drawDetail() {
   el('mode').textContent =
     workspace.local && frame.id === 'aqara-s1-plus'
       ? 'Open the owner tab to try Kiln with a simulated panel. No real hardware is connected.'
-      : 'Chat and guided requests. No live device access for this frame yet.';
+      : 'Chat, guided checks and owner-controlled USB and serial connections.';
   const directory = el('directory');
   directory.replaceChildren();
-  for (const item of workspace.rooms.filter((r) => r.frame === frame.id)) {
+  for (const item of sessions.filter((s) => view !== 'pending' || s.pending)) {
     const row = piece('a', '', 'session');
     row.href = '/?session#' + item.key;
     row.target = '_blank';
     row.rel = 'noreferrer';
     const time = new Date(item.expires - 3600000).toLocaleTimeString();
-    row.append(piece('strong', 'Session · ' + time), piece('span', 'Open ↗'));
+    const header = piece('div', '', 'line');
+    header.append(
+      piece('strong', item.links?.[0]?.title || item.step || 'Support session · ' + time),
+      piece(
+        'span',
+        item.pending ? 'Review pending' : item.joined ? 'Joined' : 'Invited',
+        'badge ' + (item.joined ? 'open' : ''),
+      ),
+    );
+    row.append(
+      header,
+      piece(
+        'small',
+        [
+          item.step,
+          item.percent != null ? item.percent + '%' : '',
+          ...(item.transports || []),
+          item.agent ? 'AI connected' : '',
+          item.files ? item.files + ' files' : '',
+          ...(item.links || []).map((l) => '#' + l.number),
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'Expires ' + new Date(item.expires).toLocaleTimeString(),
+      ),
+    );
+    if (item.percent != null) {
+      const meter = document.createElement('progress');
+      meter.max = 100;
+      meter.value = item.percent;
+      row.append(meter);
+    }
+    row.append(piece('span', 'Open session →', 'enter'));
     directory.append(row);
   }
+  const work = el('frameWork');
+  work.replaceChildren();
+  const refs = new Map(
+    workspace.rooms
+      .filter((r) => r.frame === frame.id)
+      .flatMap((r) => r.links || [])
+      .map((r) => [r.number, r]),
+  );
+  for (const ref of refs.values()) work.append(referenceLink(ref));
+  const revisions = el('revisions');
+  revisions.replaceChildren();
+  const history = piece('a', 'Frame history ↗', 'quiet');
+  history.href = github + '/commits/main/frames/' + frame.id;
+  history.target = '_blank';
+  history.rel = 'noreferrer';
+  revisions.append(history);
+  if (!workspace.local && !workspace.fallback && !el('githubView').hidden) void recentCommits(frame.id, history);
+  if (!refs.size) work.append(piece('small', 'Link an issue or pull request from a session to track it here.'));
+  const metrics = el('metrics');
+  metrics.replaceChildren();
+  for (const [id, label, n] of [
+    ['sessions', 'Sessions', sessions.length],
+    ['pending', 'Pending', sessions.filter((s) => s.pending).length],
+    ['checks', 'Checks', el('checks').querySelectorAll('.checkrow').length],
+    ['github', 'GitHub links', refs.size],
+    ['files', 'Artifacts', files.querySelectorAll('a').length],
+  ]) {
+    const tile = button(
+      '',
+      () => {
+        view = view === id ? 'overview' : id;
+        drawDetail();
+        metrics.querySelector('[data-view="' + id + '"]').focus();
+      },
+      'metric',
+    );
+    tile.dataset.view = id;
+    tile.setAttribute('aria-pressed', String(view === id));
+    tile.append(piece('strong', n), piece('small', label));
+    metrics.append(tile);
+  }
   if (!directory.childElementCount)
-    directory.append(piece('div', 'No open sessions. Create one to invite an owner.', 'empty'));
+    directory.append(
+      piece(
+        'div',
+        view === 'pending' ? 'No requests are waiting for review.' : 'No open sessions. Create one to invite an owner.',
+        'empty',
+      ),
+    );
+}
+async function recentCommits(id, history) {
+  try {
+    const response = await fetch('/revisions?frame=' + encodeURIComponent(id));
+    if (!response.ok) return;
+    const entries = await response.json();
+    if (!history.isConnected) return;
+    for (const entry of entries) {
+      const link = piece('a', entry.title, 'ref');
+      link.href = github + '/commit/' + entry.sha;
+      link.rel = 'noreferrer';
+      link.target = '_blank';
+      link.prepend(piece('code', entry.sha.slice(0, 7) + ' '));
+      history.before(link);
+    }
+  } catch {
+    /* The frame history link is available even when GitHub is offline. */
+  }
 }
 async function load() {
   el('refresh').disabled = true;
@@ -713,7 +1182,7 @@ async function load() {
       recipes = [];
     }
     if (!workspace.frames.some((f) => f.id === selected)) selected = workspace.frames[0].id;
-    el('account').textContent = workspace.local ? 'Local demo · Chat and simulator' : '@' + workspace.login;
+    el('account').textContent = workspace.local ? 'Local workspace' : '@' + workspace.login;
     el('logout').hidden = workspace.local;
     el('total').textContent = workspace.frames.length;
     el('error').textContent = '';

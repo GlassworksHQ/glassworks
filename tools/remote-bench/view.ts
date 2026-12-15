@@ -7,6 +7,8 @@ export type Progress = { index: number; detail: string; fraction?: number; outpu
 export interface Proposal {
   id: string;
   kind: 'action' | 'command';
+  requestedBy?: 'maintainer' | 'agent';
+  binaryRead?: boolean;
   target?: 'kiln';
   path?: string;
   attachment?: import('./attachment').Attachment;
@@ -20,7 +22,7 @@ export interface Proposal {
   paceMs?: number;
   sizes?: number[];
   stale?: boolean;
-  backups?: { target: string; size: number }[];
+  backups?: { id?: string; target: string; size: number }[];
   progress?: Progress;
   status: string;
 }
@@ -76,7 +78,8 @@ type Snapshot = {
   proposals: Proposal[];
   entries: Entry[];
 };
-export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const root = document.getElementById('deviceMount')?.shadowRoot ?? document;
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.getElementById(id) as T;
 export const btn = (id: string) => $<HTMLButtonElement>(id);
 export const input = (id: string) => $<HTMLInputElement>(id);
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, value = '', cls = '') {
@@ -140,7 +143,7 @@ export function connections(
 export function step(p: Proposal | undefined, count: number) {
   const q = $('queue');
   q.replaceChildren();
-  document.title = (count ? '(' + count + ') ' : '') + 'Remote Bench · Glassworks';
+  if (root === document) document.title = (count ? '(' + count + ') ' : '') + 'Remote Bench · Glassworks';
   if (!p) {
     q.append($<HTMLTemplateElement>('idle').content.cloneNode(true));
     return;
@@ -156,9 +159,25 @@ export function step(p: Proposal | undefined, count: number) {
         ? ['Writes storage', 'err']
         : p.impact === 'ram-only'
           ? ['Changes device state', 'warn']
-          : ['Read only', 'ok'];
+          : [p.requestedBy ? 'Requested as read only' : 'Read only', 'ok'];
   head.append(el('span', impact, 'pill ' + style));
   card.append(head, el('h1', p.title), el('p', p.explanation));
+  if (p.requestedBy) {
+    card.append(
+      el(
+        'p',
+        (p.requestedBy === 'agent' ? 'Gather AI' : 'Maintainer') + ' request · Review the commands and stated impact before approving.',
+      ),
+    );
+    if (p.binaryRead)
+      card.append(
+        el(
+          'p',
+          'Approval uploads the unredacted bytes to this session for the maintainer and any paired AI. Keep your own backup.',
+          'warn',
+        ),
+      );
+  }
   if (p.commands.length) {
     const commands = el('div', '', 'cmd');
     p.commands.forEach((cmd, i) => {
@@ -187,7 +206,7 @@ export function showProgress(p: Progress) {
   const box = $('progress');
   if (!box) return;
   box.hidden = false;
-  const steps = document.querySelectorAll('.cmd span');
+  const steps = root.querySelectorAll('.cmd span');
   steps.forEach((node, i) => {
     node.className = i < p.index ? 'done' : i === p.index ? 'current' : '';
     node.textContent = i < p.index ? '✓' : i === p.index ? '›' : String(i + 1);

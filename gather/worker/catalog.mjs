@@ -1,11 +1,24 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 const root = new URL('../../frames/', import.meta.url);
+const assets = new URL('public/frames/', import.meta.url);
+mkdirSync(assets, { recursive: true });
 const frames = readdirSync(root, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map(({ name }) => {
-    const { id, name: title, status } = JSON.parse(readFileSync(new URL(name + '/design/frame.json', root)));
+    const {
+      id,
+      name: title,
+      status,
+      summary,
+      display,
+      boot,
+      render,
+    } = JSON.parse(readFileSync(new URL(name + '/design/frame.json', root)));
     if (id !== name) throw Error('Mismatched frame directory');
-    return { id, name: title, status };
+    const src = new URL(name + '/design/render.webp', root);
+    const image = render === 'render.webp' && existsSync(src);
+    if (image) copyFileSync(src, new URL(id + '.webp', assets));
+    return { id, name: title, status, summary, display, boot: { androidApi: boot?.androidApi }, image };
   });
 writeFileSync(
   new URL('src/local-catalog.mjs', import.meta.url),

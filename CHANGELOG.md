@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Added
+- **Gather now groups support sessions, checks, GitHub links and artifacts by frame, with optional owner-reviewed device requests in chat.**
+
 ## [1.1.5] - 2026-12-13
 
 **Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**

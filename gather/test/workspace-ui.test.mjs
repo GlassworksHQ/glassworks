@@ -38,3 +38,49 @@ test('a directory error can be retried without signing out or requiring a live c
   assert.match(el('source').textContent, /Saved catalog/);
   assert.equal(el('checks').textContent, 'No checks available.');
 });
+
+test('dashboard uses frame metadata and scopes linked work and files to the selected frame', async (t) => {
+  const { window: w } = new JSDOM(read('index.html'), { url: 'https://example.test/', runScripts: 'outside-only' });
+  t.after(() => w.close());
+  const data = {
+    frames: [
+      {
+        id: 'aqara-s1-plus',
+        name: 'Example panel',
+        image: true,
+        api: 29,
+        display: { width: 1440, height: 720 },
+        status: 'stable',
+      },
+      { id: 'other', name: 'Other panel', status: 'alpha' },
+    ],
+    rooms: [
+      {
+        frame: 'aqara-s1-plus',
+        expires: Date.now() + 3600000,
+        key: crypto.randomUUID(),
+        pending: true,
+        artifacts: [{ name: 'boot.img', size: 500 }],
+        links: [{ kind: 'pull', number: 42, title: 'Example change' }],
+      },
+    ],
+    local: true,
+  };
+  w.fetch = async (url) => Response.json(url === '/workspace' ? data : []);
+  w.eval(read('app.js'));
+  await delay(0);
+  const el = (id) => w.document.getElementById(id);
+  assert.match(el('specs').textContent, /Android API 29/);
+  assert.match(el('frameWork').textContent, /PR #42/);
+  assert.match(el('frameFiles').querySelector('a').href, /files#/);
+  assert.match(el('directory').textContent, /Review pending/);
+  el('metrics').querySelector('[data-view=files]').click();
+  assert.ok(el('sessionsView').hidden);
+  assert.equal(el('filesView').hidden, false);
+  el('overview').click();
+  assert.equal(el('sessionsView').hidden, false);
+  el('frames').querySelector('button').click();
+  assert.doesNotMatch(el('frameWork').textContent, /PR #42/);
+  assert.doesNotMatch(el('frameFiles').textContent, /boot.img/);
+  assert.ok(el('panelArt').hidden);
+});

@@ -13,13 +13,23 @@ export function frame(data, id) {
     !stages.has(data.status)
   )
     throw Error('Invalid frame');
-  return { id, name: data.name, status: data.status };
+  const { width, height } = data.display || {};
+  const api = data.boot?.androidApi;
+  return {
+    id,
+    name: data.name,
+    status: data.status,
+    summary: typeof data.summary === 'string' ? data.summary.slice(0, 240) : '',
+    display: Number.isSafeInteger(width) && Number.isSafeInteger(height) ? { width, height } : null,
+    api: Number.isSafeInteger(api) ? api : null,
+    image: localFrames.some((f) => f.id === id && f.image),
+  };
 }
 const bundled = { sha: null, frames: localFrames.map((f) => frame(f, f.id)) };
 
 export async function catalog(isLocal, ctx) {
   if (isLocal) return bundled;
-  const key = new Request('https://gather.glassworks.dev/cache/catalog-v2');
+  const key = new Request('https://gather.glassworks.dev/cache/catalog-v3');
   let prior;
   try {
     const cached = await caches.default.match(key);

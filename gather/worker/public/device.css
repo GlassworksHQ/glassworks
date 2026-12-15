@@ -1,0 +1,170 @@
+:host {
+  display: block;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  color: #e3edf9;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden],
+header,
+.admin-only,
+footer,
+#tokenInput,
+#btnReconnectRelay,
+#settings label:has(#tokenInput),
+.idle svg {
+  display: none !important;
+}
+.stack {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+aside {
+  order: -1;
+}
+.bar,
+.row,
+.device {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.device {
+  padding: 9px 0;
+  border-bottom: 1px solid #263746;
+}
+.device[data-connected='true'],
+.device[data-needed='true'] {
+  color: #8deecc;
+}
+.device svg {
+  width: 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.6;
+}
+.push {
+  margin-left: auto;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1,
+h2 {
+  font-size: 16px;
+}
+h3 {
+  font-size: 13px;
+}
+p,
+small {
+  font-size: 12px;
+  color: #adbed2;
+}
+button,
+select,
+input,
+textarea {
+  background: #132333;
+  border: 1px solid #354655;
+  border-radius: 7px;
+  color: #e3ecf4;
+  font: inherit;
+  font-size: 13px;
+  padding: 8px;
+  max-width: 100%;
+}
+button,
+select,
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.primary {
+  background: #83e4cf;
+  color: #09212b;
+  font-weight: 600;
+}
+.danger {
+  background: #a23546;
+  color: white;
+}
+#notice,
+.handoff,
+.warn {
+  color: #ffcc83;
+}
+#serialOptions {
+  margin-top: 8px;
+}
+.cmd,
+pre {
+  background: #070b14;
+  border-radius: 9px;
+  color: #9be4db;
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 300px;
+  overflow: auto;
+}
+.cmd {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+}
+.cmd span {
+  color: #92a1ba;
+}
+#task {
+  background: #162c32;
+  border: 1px solid #305454;
+  padding: 14px;
+  border-radius: 10px;
+  order: -2;
+}
+#task:has(.idle) {
+  display: none;
+}
+#sharing,
+#readOptions,
+details {
+  border: 1px solid #283945;
+  border-radius: 9px;
+  padding: 12px;
+}
+#term {
+  min-height: 100px;
+}
+:host([inline]) .grid > .stack > :not(#task, #notice),
+:host([inline]) aside > :not(:has(#connections)),
+:host([inline]) .device:not([data-needed='true']),
+:host([inline]):has(.device[data-needed='true'][data-connected='true']) aside,
+details:has(#note) {
+  display: none !important;
+}
+:host([inline]) .grid {
+  margin-bottom: 14px;
+}
+#queue > div {
+  display: grid;
+  gap: 10px;
+}

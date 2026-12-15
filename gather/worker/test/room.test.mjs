@@ -387,3 +387,100 @@ test('no role escalation or private data in the agent channel, including after d
   assert.equal((await agentUpgrade(agentKey)).status, 404);
   m.send({ op: 'end' });
 });
+
+async function device(peer, action, body = {}) {
+  const ack = crypto.randomUUID();
+  peer.send({ op: 'device', action, body, ack });
+  return (await peer.until((msg) => msg.ack === ack)).ok;
+}
+const probe = {
+  transport: 'fastboot',
+  impact: 'read-only',
+  title: 'Identify panel',
+  explanation: 'Check which model is connected.',
+  commands: ['getvar product'],
+};
+test('standalone control belongs to one owner tab and never replays a claim', timeout, async () => {
+  const { m, o, owner, credential } = await room(),
+    other = await open(owner);
+  assert.equal(await device(m, 'attach'), false);
+  assert.equal(await device(o, 'attach'), true);
+  assert.equal(await device(other, 'attach'), false);
+  assert.equal((await upgrade(credential, kiln)).status, 404);
+  assert.equal(await device(m, 'propose', probe), true);
+  const id = (await other.until((d) => d.device?.proposal)).device.proposal.id;
+  const claim = { id, decision: 'running' };
+  assert.equal(await device(o, 'decision', claim), false);
+  assert.equal(await device(o, 'telemetry', { transports: { fastboot: true } }), true);
+  assert.equal(await device(other, 'decision', claim), false);
+  assert.equal(await device(o, 'decision', { ...claim, automatic: true }), false);
+  assert.equal(await device(o, 'decision', claim), true);
+  assert.equal(await device(o, 'decision', claim), false);
+  assert.equal(await device(o, 'release'), false);
+  o.close();
+  const ended = await m.until((d) => d.events?.at(-1)?.status === 'Unknown outcome');
+  assert.equal(ended.device, null);
+  assert.equal(await device(other, 'attach'), true);
+  assert.equal(await device(other, 'decision', claim), false);
+  m.close();
+  other.close();
+});
+test('terminal chunks are ordered, redacted and never enter room history', timeout, async () => {
+  const { m, o } = await room();
+  await device(o, 'attach');
+  const packet = (action, seq) => device(o, 'terminal', { stream: 'console', action, seq, text: 'ip 192.0.2.1\n' });
+  assert.equal(await packet('start'), true);
+  assert.equal(await packet('chunk', 3), false);
+  for (let i = 1; i <= 44; i++) assert.equal(await packet('chunk', i), true);
+  assert.equal((await m.until((d) => d.terminal?.text)).terminal.text, 'ip [address]\n');
+  assert.equal(await packet('stop'), true);
+  assert.ok(
+    !(await m.until((d) => d.device?.live === false && d.device?.connected)).events.some((e) =>
+      JSON.stringify(e).includes('[address]'),
+    ),
+  );
+  m.close();
+  o.close();
+});
+test(
+  'staged writes require a verified backup for this connection and explicit owner confirmation',
+  timeout,
+  async () => {
+    const { m, o, key, owner } = await room();
+    const bytes = new TextEncoder().encode('test');
+    const sha = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+    const put = (k, id) =>
+      mf.dispatchFetch(origin + '/transfer/' + id, {
+        method: 'PUT',
+        headers: {
+          Origin: origin,
+          Authorization: 'Bearer ' + k,
+          'Content-Length': String(bytes.length),
+          'X-SHA256': sha,
+        },
+        body: bytes,
+      });
+    await device(o, 'attach');
+    await device(o, 'telemetry', { transports: { fastboot: true } });
+    assert.equal((await put(owner, 'stage')).status, 404);
+    const staged = await (await put(key, 'stage')).json();
+    const write = { ...probe, impact: 'write', commands: ['flash-blob boot ' + staged.id] };
+    assert.equal(await device(m, 'propose', write), false);
+    assert.equal(await device(m, 'propose', { ...probe, commands: ['read-blob boot'] }), true);
+    const id = (await o.until((d) => d.device?.proposal)).device.proposal.id;
+    assert.equal((await put(owner, id)).status, 404);
+    assert.equal(await device(o, 'decision', { id, decision: 'running' }), true);
+    const blob = await (await put(owner, id)).json();
+    assert.equal(await device(o, 'decision', { id, decision: 'completed', results: [{ blob }] }), true);
+    assert.equal(await device(m, 'propose', write), true);
+    const request = (await o.until((d) => d.device?.proposal?.impact === 'write')).device.proposal;
+    assert.equal(request.backups[0].id, id);
+    assert.equal(await device(o, 'decision', { id: request.id, decision: 'running' }), false);
+    assert.equal(await device(o, 'decision', { id: request.id, decision: 'rejected' }), true);
+    await device(o, 'release');
+    await device(o, 'attach');
+    assert.equal(await device(m, 'propose', write), false);
+    m.close();
+    o.close();
+  },
+);

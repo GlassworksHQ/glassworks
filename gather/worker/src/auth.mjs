@@ -81,7 +81,7 @@ export class Login extends DurableObject {
     await this.ctx.storage.put('session', { token, user, expires });
     return true;
   }
-  async identify() {
+  async identify(includeToken = false) {
     const current = await this.ctx.storage.get('session');
     if (!current || current.expires <= Date.now()) return null;
     const user = await permission(current.token);
@@ -89,7 +89,11 @@ export class Login extends DurableObject {
       await this.clear();
       return null;
     }
-    return { ...user, until: Math.min(current.expires, Date.now() + 300000) };
+    return {
+      ...user,
+      ...(includeToken ? { token: current.token } : {}),
+      until: Math.min(current.expires, Date.now() + 300000),
+    };
   }
   async clear() {
     await this.ctx.storage.deleteAll();
@@ -99,12 +103,12 @@ export class Login extends DurableObject {
   }
 }
 
-export async function principal(req, env) {
+export async function principal(req, env, includeToken = false) {
   if (local(new URL(req.url), env)) return { id: 'demo', login: 'Local maintainer', until: Date.now() + 3600000 };
   const key = value(req, session);
   if (!key) return null;
   try {
-    return await authObject(env, key).identify();
+    return await authObject(env, key).identify(includeToken);
   } catch {
     return null;
   }
@@ -175,6 +179,10 @@ export class Workspace extends DurableObject {
   async add(row) {
     await this.ctx.storage.put(row.key.slice(0, 24), row);
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(row.expires);
+  }
+  async summary(id, fields) {
+    const row = await this.ctx.storage.get(id);
+    if (row) await this.ctx.storage.put(id, { ...row, ...fields });
   }
   async remove(id) {
     await this.ctx.storage.delete(id);
