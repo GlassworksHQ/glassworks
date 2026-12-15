@@ -2,7 +2,8 @@
  "case": "t-feature-fan-speed-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "cfcbbb01ce0d15a3d11243169b1de2480d255e3df378d4fa88be737d5822921a",
+ "pngSha256": "cf091900fa15e29de481b9b3be70e82016c31d75b0ef6f76ef70a4bac4b0575a",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 56,
    "y": 17.61,
-   "w": 131.84,
+   "w": 134.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Unavailable",
    "x": 56,
    "y": 37,
-   "w": 65.86,
+   "w": 68.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -152,5 +153,24 @@
  "controls": {
   "total": 1,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
