@@ -131,11 +131,21 @@ internal class RecorderFilterView(
                 setStroke(ctx.px(1f).coerceAtLeast(1), borderNeutralQuiet(ctx))
             }
         }
-        field.addView(icon("mdi:magnify"), LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(4f) })
+        // ha-input-search centers 18px icons in the 40px field. Gecko rounds a half-pixel
+        // inset right/down. LinearLayout and MdiIconView both floor it, so lead with the odd pixel.
+        val fieldHeight = ctx.px(40f)
+        val iconSize = ctx.px(18f)
+        val clearWidth = ctx.px(24f)
+        val topRemainder = (fieldHeight - iconSize) % 2
+        field.addView(icon("mdi:magnify"), LayoutParams(iconSize, iconSize).apply {
+            topMargin = topRemainder
+            marginEnd = ctx.px(4f)
+        })
         // ha-input gives its clear button the semantic text token, distinct from secondary-text-color.
         val clear = icon("mdi:close", inputSecondaryColor()).apply {
             contentDescription = HaText.ui("ui.common.clear")
             glyphPx = 18f * ctx.dp
+            setPadding((clearWidth - iconSize) % 2, topRemainder, 0, 0)
             visibility = if (restored.search.isEmpty()) GONE else VISIBLE
             setOnClickListener {
                 search.text.clear()
@@ -146,6 +156,8 @@ internal class RecorderFilterView(
             background = null
             setPadding(0, 0, 0, 0)
             isSingleLine = true
+            // Center the input line and its placeholder without Android's outer font padding.
+            includeFontPadding = false
             textSize = 14f
             cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
@@ -177,8 +189,8 @@ internal class RecorderFilterView(
             })
         }
         field.addView(search, LayoutParams(0, MATCH_PARENT, 1f))
-        field.addView(clear, LayoutParams(ctx.px(24f), MATCH_PARENT))
-        addView(field, LayoutParams(MATCH_PARENT, ctx.px(40f)).apply {
+        field.addView(clear, LayoutParams(clearWidth, MATCH_PARENT))
+        addView(field, LayoutParams(MATCH_PARENT, fieldHeight).apply {
             setMargins(ctx.px(8f), ctx.px(4f), ctx.px(8f), 0)
         })
     }

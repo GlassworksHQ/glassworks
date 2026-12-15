@@ -11,6 +11,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Fixed
+
+- **Vitro aligns the search text, magnifier and clear button in the History and Activity filters with Home Assistant.**
+
 ## [1.1.8] - 2026-12-15
 
 **Vitro can talk through two-way cameras, cancel running scripts and filter Activity by what triggered it.**
