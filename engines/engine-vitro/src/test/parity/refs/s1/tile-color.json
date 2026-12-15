@@ -2,7 +2,8 @@
  "case": "tile-color",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b909fcf343106ff310bc88d0cbf8755f530183d6d8ce9ad1b6c29554b9999ae4",
+ "pngSha256": "50336d1e6a277c5874d8f49ab8e754af6bb410b8a2825794fbb854d279f8c20f",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Hallway Ceiling",
    "x": 56,
    "y": 12.61,
-   "w": 97.45,
+   "w": 100.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "5%",
    "x": 56,
    "y": 32,
-   "w": 16.33,
+   "w": 16.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -193,5 +194,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

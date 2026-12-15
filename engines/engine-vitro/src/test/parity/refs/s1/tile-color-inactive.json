@@ -2,8 +2,9 @@
  "case": "tile-color-inactive",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f6bcf589223b6fc491017f7d6bc77cf4a12089eb872d6c27b38af8768552986f",
- "haVersion": "2026.11.0",
+ "pngSha256": "1f656815303da4d4810be6acba4f2c1b2b24fbe85156ebf77df3ee5d377571c5",
+ "captureEnv": 3,
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Reading lamp",
    "x": 56,
    "y": 12.61,
-   "w": 86.94,
+   "w": 89.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Off",
    "x": 56,
    "y": 32,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -141,5 +142,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
