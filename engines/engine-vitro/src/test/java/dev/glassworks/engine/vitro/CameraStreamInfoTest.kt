@@ -96,7 +96,9 @@ class CameraStreamInfoTest {
         assertEquals(16, tag.left - row.getChildAt(1).right)
         assertEquals(22, panel.textView("WebRTC").height)
         val supporting = panel.textView("Real-time video")
-        assertEquals(Math.round(19.2f * supporting.lineCount), supporting.height)
+        // The first 22.4 px line leaves 0.4 px for the supporting block at mdpi.
+        assertEquals(Math.round(22.4f + 19.2f * supporting.lineCount), supporting.bottom)
+        assertEquals(22, supporting.top)
         val expansion = panel.textView("Not supported").parent as View
         assertEquals(50, (expansion.parent as View).height)
         assertEquals(480, panel.bottom)
