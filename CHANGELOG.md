@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Fixed
+- **Vitro lines up script status, queue counts and button icons with Home Assistant in More Info.**
+
 ## [1.1.8] - 2026-12-15
 
 **Vitro can talk through two-way cameras, cancel running scripts and filter Activity by what triggered it.**

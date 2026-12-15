@@ -97,7 +97,11 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
                 }
                 val at = (state?.attributes?.get("last_triggered") as? String)?.let { EntityStore.parseIsoEpochSeconds(it) }
                 header.bind(state, label, changedOverrideMs = at?.let { (it * 1000).toLong() } ?: 0L)
-                queue.text = if (queued) HaText.ui("ui.card.script.running_queued", "queued" to count - 1) else ""
+                val waiting = if (queued) HaText.ui("ui.card.script.running_queued", "queued" to count - 1) else ""
+                if (queue.text.toString() != waiting) {
+                    queue.text = waiting
+                    queue.requestLayout()
+                }
                 cancel.bind(if (queued || parallel) HaText.ui("ui.card.script.cancel_all") else HaText.ui("ui.card.script.cancel"), count > 0)
                 run.bind(HaText.ui("ui.card.script.run"), canRun(state))
             }
@@ -139,12 +143,8 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
         // ha-control-button centers the icon, gap and unrounded label advance as one flex group.
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         val slot = icon.width + (icon.layoutParams as LayoutParams).marginEnd
-        val line = label.layout
-        val advance = if (line != null && line.lineCount == 1 && line.getEllipsisCount(0) == 0) {
-            line.getLineWidth(0)
-        } else label.width.toFloat()
+        val advance = label.centerRunAt((width + if (rtl) -slot else slot) / 2f)
         val start = (width - slot - advance) / 2f
-        label.centerRunAt((width + if (rtl) -slot else slot) / 2f)
         val x = if (rtl) width - start - icon.width else start
         // Gecko snaps the SVG viewport, then the square stop path's edges (6..18 of 24).
         val inset = if (stop) icon.width / 4f else 0f

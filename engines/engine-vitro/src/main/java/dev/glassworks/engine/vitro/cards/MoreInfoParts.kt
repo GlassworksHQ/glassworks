@@ -51,16 +51,17 @@ internal fun cssLine(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: 
         gravity = Gravity.CENTER
     }
 
-/** Place a whole Android line at a fractional CSS center. Leave shaping and glyph advances to Minikin. */
-internal fun TextView.centerRunAt(center: Float) {
+/** Center a complete line and return its advance for adjacent icons. Minikin still shapes the text. */
+internal fun TextView.centerRunAt(center: Float): Float {
     val line = layout
     if (line == null || line.lineCount != 1 || line.getEllipsisCount(0) != 0) {
         translationX = 0f
-        return
+        return width.toFloat()
     }
     val first = line.getPrimaryHorizontal(0)
     val last = line.getPrimaryHorizontal(line.getLineEnd(0))
     translationX = center - left - totalPaddingLeft - (first + last) / 2f
+    return kotlin.math.abs(last - first)
 }
 
 /** [lineHeight] × [sizeCss] in pixels: a CSS line box. */
@@ -90,6 +91,7 @@ internal class MoreInfoStateHeader(
         addView(stateText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 36f, 1.2f)))
         // .last-changed: a 25.6 px line with 4 px above and below.
         timeRow.addView(timeText, FrameLayout.LayoutParams(WRAP_CONTENT, lineBoxPx(ctx, 16f, 1.6f) + ctx.px(8f), Gravity.CENTER))
+        if (centerRuns) timeText.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         timeText.isClickable = true
         timeText.setOnGuardedClick {
             absolute = !absolute

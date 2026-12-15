@@ -60,6 +60,8 @@ class MoreInfoScriptGeometryTest {
         // Both parents start at x=36. GeckoView keeps the line origins at 391.55 and 403.2.
         assertEquals(355.55f, panel.runStart("Idle"), 0.05f)
         assertEquals(367.20f, panel.runStart("Never"), 0.05f)
+        val time = panel.label("Never")
+        assertEquals(237, GeckoSnap.topIn(time, panel) + time.baseline)
     }
 
     @Test fun theActionsKeepTheTextOriginBetweenPixels() {
@@ -72,6 +74,7 @@ class MoreInfoScriptGeometryTest {
         val panel = panel()
         val queue = panel.label("1 queued")
         assertEquals(32, queue.height)
+        assertEquals(391.90f, panel.runStart("1 queued"), 0.05f)
         assertEquals(339, GeckoSnap.topIn(panel.label("Run").parent as View, panel))
         assertEquals(304, GeckoSnap.topIn(queue, panel) + queue.baseline)
     }
