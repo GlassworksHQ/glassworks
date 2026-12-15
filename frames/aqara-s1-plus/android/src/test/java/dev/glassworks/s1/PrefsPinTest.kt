@@ -148,6 +148,8 @@ class PrefsPinTest {
         panes.camera.use = dev.glassworks.camera.CameraUse.PRESENCE_AND_SNAPSHOTS
         panes.camera.signIn = "pin-user" to "pin-pass"
         panes.camera.signIn = null
+        // A listener reads no key and writes none.
+        panes.camera.onPrivacyChanged {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> }
         kiosk.registerListener(listener)
         kiosk.unregisterListener(listener)
@@ -269,7 +271,7 @@ class PrefsPinTest {
         val COMPOSITE = setOf(
             "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
-            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart",
+            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart",
             "KioskPrefs.checkCornerHint",
             "KioskPrefs.setCustomTheme",
             "KioskPrefs.setHaDark",

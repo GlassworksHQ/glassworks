@@ -230,6 +230,18 @@ app stops.
   Close it in `stop()` too. Core stops a shard that throws during a callback while holding the microphone.
   `ShardEvent.ClaimHeld` says when something else holds the speaker or the microphone, or lets it go: go quiet while
   another holds the speaker, and don't try for the microphone while another shard holds it.
+- **The camera** is a claim too (`context.camera`), on a panel that has one. Declare `camera` in `uses`. Take it off
+  the UI thread: `take()` opens the camera and waits for its first frame, up to ten seconds on a camera slow to start. Then
+  `camera.analyze(maxFps) { frame -> … }` gets YUV_420_888 frames at a size the panel chooses, with the turn that shows
+  them upright, on a thread of the panel's own. A frame is valid only during the call, so copy what you keep. A slow
+  analyzer gets the newest frame, never a queue.
+  The camera pane's own uses (presence, Home Assistant's stills and stream) share the same frames and never lose the
+  camera to you, so your rate may drop while the panel streams. One shard holds it at a time. `ClaimHeld(CAMERA, …)`
+  says when another shard does; while you hold it, it says when its frames stop and come back, which includes the
+  privacy switch going on (the indicator goes off; you keep the claim, and frames come back when it's off again). `isAvailable` is false without a camera, without Android's permission (the panel asks for it while a shard that
+  declares the camera is on), or while the camera pane's privacy switch is on. While you analyze, the panel's privacy
+  indicator shows, as for a stream. The panel records nothing; `release()` when you're done, and in `stop()`. Once
+  `release()` returns, your analyzer isn't running (it waits up to a second for a frame under way).
 - **Volume.** `ShardEvent.VolumeGain` comes after `start` and on every change of the panel's volume. Scale audio you
   play on Android's media stream by `gain` (1 unless the device's volume is fixed). Audio on another stream, such as a
   call's `VOICE_COMMUNICATION`, doesn't follow the panel's volume: scale it by `level` yourself, 0 is silence.
@@ -254,9 +266,10 @@ app stops.
   Each returns `false` when the panel says no: setup, the settings menu, a pane's card or another shard's urgent card
   is in front, or you asked too often (six wakes, six views and two voice turns a minute). The panel's log names your
   shard for each.
-- **Events** (`ShardEvent`) tell you when the language changes, a setting changes, something else holds the speaker
-  or the microphone (`ClaimHeld`), and what you `listen` for. Ignore the ones you don't know. `ShardEvent` and
-  `Setting` are open: later SDKs add subclasses, so keep an `else` branch in every `when` over them. From the template:
+- **Events** (`ShardEvent`) tell you when the language changes, a setting changes, something else holds the speaker,
+  the microphone or the camera (`ClaimHeld`), and what you `listen` for. Ignore the ones you don't know. `ShardEvent`
+  and `Setting` are open, and `Claim.Kind` may gain kinds: later SDKs add them, so keep an `else` branch in every
+  `when` over them. From the template:
 
   ```kotlin
   override fun onEvent(event: ShardEvent) {
@@ -330,7 +343,8 @@ dependencies {
 
 `runShard` starts your shard, runs the test, stops it, and fails if the shard kept the speaker, the microphone or an
 overlay. Helpers act as the panel and Home Assistant do: `settingChanged`, `pressSettingsButton`, `languageChanged`,
-`claimHeld`, `volumeChanged`, `homeAssistantConnected` and `press` (a button entity), and for the panel's own events
+`claimHeld`, `volumeChanged`, `homeAssistantConnected`, `press` (a button entity) and `cameraFrame` (a frame for the
+analyzer your shard set on `camera`), and for the panel's own events
 `screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged` and `nowPlaying`, which fail the test
 unless your shard listens for their kind. `panel` records the controls your shard used. `peers.values` are what other
 panels running your shard publish. From the template's

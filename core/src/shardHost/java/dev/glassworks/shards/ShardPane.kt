@@ -50,6 +50,8 @@ class ShardServices(
     val peers: (String) -> dev.glassworks.shard.PeerDirectory = { NoPeers("$it-peer/") },
     /** The panel's own UI ([ShardPanel]); none for a panel without a screen of its own (tests, previews). */
     val panel: ShardPanel? = null,
+    /** The panel's camera for shards ([ShardCameraClaim]); none by default (tests, frames without a camera). */
+    val camera: ShardCameraClaim = ShardCameraClaim { null },
 )
 
 /** Controls for a panel without a screen of its own (tests, previews): it hears nothing and says no to each. */
@@ -94,6 +96,9 @@ class ShardPane(
     /** The shard's id, from its manifest. */
     val shardId: String get() = loaded.id
 
+    /** Whether its manifest declares the camera: Android's permission is asked for while it's on. */
+    val usesCamera: Boolean get() = "camera" in loaded.uses
+
     /** The class loader its code runs in. */
     val classLoader: ClassLoader get() = loaded.loader
 
@@ -112,6 +117,10 @@ class ShardPane(
     /** The newest [ShardMicrophone.Holding.version] heard: an older change arriving late is ignored. */
     private var microphoneVersion = -1L
     private val microphoneListener: (ShardMicrophone.Holding) -> Unit = { holding -> microphoneChanged(holding) }
+    /** Whether another shard held the camera when this one last heard ([ShardEvent.ClaimHeld]). */
+    @Volatile private var cameraHeld = false
+    private var cameraVersion = -1L
+    private val cameraListener: (ShardCameraClaim.Holding) -> Unit = { holding -> cameraChanged(holding) }
 
     /** Why the shard was stopped for breaking an entity rule, or null. */
     val refusal: String? get() = refused
@@ -148,6 +157,8 @@ class ShardPane(
         if (running && refused == null) {
             Language.addListener(languageListener)
             services.microphone.addListener(microphoneListener)
+            // Only a shard that declares the camera hears of it: one built before Claim.Kind.CAMERA never does.
+            if (usesCamera) services.camera.addListener(cameraListener)
             services.started(loaded.id)
             EspHomeLog.i("Shard ${loaded.id} started")
             // It runs now: the current values of what it listened for during its start reach it.
@@ -155,6 +166,7 @@ class ShardPane(
             // What the panel already told the panes: someone else holding the speaker or the microphone, and the volume.
             if (synchronized(othersHolding) { othersHolding.isNotEmpty() }) deliver(ShardEvent.ClaimHeld(Claim.Kind.SPEAKER, true))
             microphoneChanged(services.microphone.holding)
+            if (usesCamera) cameraChanged(services.camera.holding)
             lastGain?.let { deliver(ShardEvent.VolumeGain(it.gain, it.level)) }
         }
     }
@@ -163,6 +175,7 @@ class ShardPane(
     private fun failedStart() {
         session.closePanel()
         session.microphone.stop()
+        session.camera.stop()
         session.overlays.stop()
         speaker.release()
         checked = emptyList()
@@ -175,6 +188,7 @@ class ShardPane(
         running = false
         Language.removeListener(languageListener)
         services.microphone.removeListener(microphoneListener)
+        services.camera.removeListener(cameraListener)
         try {
             onMain("stop") {
                 session.screensaver.hide()
@@ -183,6 +197,7 @@ class ShardPane(
         } finally {
             session.closePanel()
             session.microphone.stop()
+            session.camera.stop()
             session.overlays.stop()
             speaker.release()
             status.stop()
@@ -225,6 +240,20 @@ class ShardPane(
         }
     }
     private val microphoneLock = Any()
+
+    /** The camera's holder changed ([ShardCameraClaim]): as [microphoneChanged], for [Claim.Kind.CAMERA]. */
+    private fun cameraChanged(holding: ShardCameraClaim.Holding) {
+        synchronized(cameraLock) {
+            if (holding.version <= cameraVersion) return
+            cameraVersion = holding.version
+            val held = holding.holder != null && holding.holder !== session.camera
+            if (held == cameraHeld) return
+            cameraHeld = held
+            val event = ShardEvent.ClaimHeld(Claim.Kind.CAMERA, held)
+            main.post { deliver(event) }
+        }
+    }
+    private val cameraLock = Any()
 
     /** Hands [event] to the running shard, guarded. */
     private fun deliver(event: ShardEvent) {
@@ -270,7 +299,7 @@ class ShardPane(
     // The shard owns the recorder. Give it its stop callback before returning the claim to Assist.
     // Failed starts and failures inside stop already have their own cleanup paths.
     private fun stopRecordingShard() {
-        if (!running || !session.microphone.isHeld) return
+        if (!running || !(session.microphone.isHeld || session.camera.isHeld)) return
         stop()
         services.entitiesChanged()
     }
@@ -331,6 +360,12 @@ class ShardPane(
         override val volume: PanelVolume get() = services.volume
         override val peers: dev.glassworks.shard.PeerDirectory = services.peers(loaded.id)
         override val microphone = services.microphone.Handle("microphone" in loaded.uses)
+        // Its analyzer is the shard's code, guarded like the rest; its frames stopping or coming back is a ClaimHeld to it.
+        override val camera = services.camera.Handle(
+            loaded.id, "camera" in loaded.uses,
+            guard = { block -> guard("analyze") { block() } },
+            selfLost = { lost -> main.post { deliver(ShardEvent.ClaimHeld(Claim.Kind.CAMERA, lost)) } },
+        )
         override val settings: SettingsHost get() = settingsHost
         override val status: ShardStatus get() = this@ShardPane.status
         private val panelControls = services.panel?.Controls(loaded.id) { deliver(it) }

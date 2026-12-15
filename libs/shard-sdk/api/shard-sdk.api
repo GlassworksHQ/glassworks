@@ -8,6 +8,24 @@ public final class dev/glassworks/shard/ButtonKind : java/lang/Enum {
 	public static fun values ()[Ldev/glassworks/shard/ButtonKind;
 }
 
+public abstract interface class dev/glassworks/shard/CameraAnalyzer {
+	public abstract fun analyze (Ldev/glassworks/shard/CameraFrame;)V
+}
+
+public abstract interface class dev/glassworks/shard/CameraFrame {
+	public abstract fun getHeight ()I
+	public abstract fun getPlanes ()Ljava/util/List;
+	public abstract fun getRotationDegrees ()I
+	public abstract fun getTimestampNanos ()J
+	public abstract fun getWidth ()I
+}
+
+public abstract interface class dev/glassworks/shard/CameraPlane {
+	public abstract fun getBuffer ()Ljava/nio/ByteBuffer;
+	public abstract fun getPixelStride ()I
+	public abstract fun getRowStride ()I
+}
+
 public abstract interface class dev/glassworks/shard/Claim {
 	public abstract fun isHeld ()Z
 	public abstract fun release ()V
@@ -15,6 +33,7 @@ public abstract interface class dev/glassworks/shard/Claim {
 }
 
 public final class dev/glassworks/shard/Claim$Kind : java/lang/Enum {
+	public static final field CAMERA Ldev/glassworks/shard/Claim$Kind;
 	public static final field MICROPHONE Ldev/glassworks/shard/Claim$Kind;
 	public static final field SPEAKER Ldev/glassworks/shard/Claim$Kind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
@@ -228,11 +247,17 @@ public abstract interface class dev/glassworks/shard/ShardAssets {
 	public abstract fun open (Ljava/lang/String;)Ljava/io/InputStream;
 }
 
+public abstract interface class dev/glassworks/shard/ShardCamera : dev/glassworks/shard/Claim {
+	public abstract fun analyze (FLdev/glassworks/shard/CameraAnalyzer;)V
+	public abstract fun isAvailable ()Z
+}
+
 public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun entitiesChanged ()V
 	public abstract fun getApiVersion ()I
 	public abstract fun getAppContext ()Landroid/content/Context;
 	public abstract fun getAssets ()Ldev/glassworks/shard/ShardAssets;
+	public abstract fun getCamera ()Ldev/glassworks/shard/ShardCamera;
 	public abstract fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
 	public abstract fun getFiles ()Ljava/io/File;
 	public abstract fun getId ()Ljava/lang/String;

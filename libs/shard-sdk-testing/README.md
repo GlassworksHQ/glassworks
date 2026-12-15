@@ -57,13 +57,15 @@ What each fake records or lets a test set:
 | `FakeSettingsHost` (`settings`) | `sections` and `current` |
 | `FakePeerDirectory` (`peers`) | `values`, the peer values other panels publish; `reachable = false` makes `list` throw; `asks` |
 | `FakeShardTheme` (`theme`) | The panel's dark palette with system fonts |
+| `FakeShardCamera` (`camera`) | `available`, `takes`, `analyzer` and `maxFps`; `push(frame)` gives the analyzer a frame, and `FakeCameraFrame.gray(w, h)` makes one |
 | `FakePanelControls` (`panel`) | `listening`, `wakes`, `keepsScreenOn`, `views`, `voiceTurns`; `allowed = false` makes every control refuse |
 | `FakeShardContext` | `sentEvents`, `entitiesChangedCount`, `publishStatesCount`; `apiVersion` and `device` to set |
 
 Events: `send`, `languageChanged`, `settingChanged`, `pressSettingsButton`, `claimHeld`, `volumeChanged` and
 `homeAssistantConnected`; and `press` for a button entity, as Home Assistant presses it. The panel's own events
 (`screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged` and `nowPlaying`) fail the test unless
-the shard listens for their kind, as the panel would never send them.
+the shard listens for their kind, as the panel would never send them; `cameraFrame` fails unless the shard holds the
+camera with an analyzer.
 
 ## In step with the SDK
 

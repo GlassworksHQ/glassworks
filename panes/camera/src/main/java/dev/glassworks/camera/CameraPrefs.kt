@@ -63,6 +63,14 @@ class CameraPrefs(private val sp: SharedPreferences) {
 
     val policy: CameraPolicy get() = CameraPolicy(privacy, use, onvif)
 
+    /**
+     * Calls [changed] (on the main thread) each time [privacy] is written. Android holds the listener weakly: keep what
+     * this returns for as long as you want to hear.
+     */
+    fun onPrivacyChanged(changed: () -> Unit): SharedPreferences.OnSharedPreferenceChangeListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == KEY_PRIVACY) changed() }
+            .also(sp::registerOnSharedPreferenceChangeListener)
+
     companion object {
         const val KEY_ENABLED = "camera_enabled"
         const val KEY_USE = "camera_use"

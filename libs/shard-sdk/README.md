@@ -74,6 +74,7 @@ What a shard gets, from `ShardContext`:
 | `device` | The panel's ESPHome device, as Home Assistant knows it |
 | `entities()`, `entitiesChanged()`, `publishStates()`, `sendEvent()` | Entities on the panel's device, in the shard's namespace `shard_<id>_` (`objectId()`) |
 | `speaker`, `microphone` | Claims on the shared speaker and microphone, the way voice and video take them |
+| `camera` | A claim on the panel's camera, with its YUV frames for an analyzer, on a panel that has one |
 | `volume` | The panel's master volume: read it, set it, `stepUp()` and `stepDown()` |
 | `screensaver` | Register a `Screensaver`: an idle view, a cleanup callback, and `HomeAssistantMedia` to read Home Assistant's pictures while visible |
 | `theme` | Panel typefaces, colors, dimensions, and title, body and button views for custom content |
@@ -102,8 +103,8 @@ The SDK only ever adds:
   start. The shard plugin compiles your shard in the same mode.
 - **`Screensaver`** (which you implement) gains members only with a body, as `Shard` does.
 - **`ShardContext`, `Claim`, `OverlayHost`, `ScreensaverHost`, `SettingsHost`, `HomeAssistantMedia`, `PanelVolume`,
-  `PanelControls`, `ShardStatus`, `ShardAssets` and `Words`** (which the panel and shard-sdk-testing implement) may
-  gain any member, abstract ones included: a shard only calls them. Don't implement them yourself; test with
+  `PanelControls`, `ShardStatus`, `ShardAssets`, `ShardCamera`, `CameraFrame`, `CameraPlane` and `Words`** (which the
+  panel and shard-sdk-testing implement) may gain any member, abstract ones included: a shard only calls them. Don't implement them yourself; test with
   shard-sdk-testing's fakes.
 - **Classes** keep every constructor they ever had, with the same parameters in the same order. A new parameter goes
   at the end, in a new constructor, and the old constructor stays as an explicit secondary one that passes the new

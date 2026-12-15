@@ -3,8 +3,9 @@
 package dev.glassworks.shard
 
 /**
- * A claim on one of the panel's shared devices, the speaker or the microphone ([ShardContext.speaker],
- * [ShardContext.microphone]). The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
+ * A claim on one of the panel's shared devices: the speaker, the microphone or the camera ([ShardContext.speaker],
+ * [ShardContext.microphone], [ShardContext.camera]). The panel and shard-sdk-testing implement it; later SDKs may add
+ * members, abstract ones included.
  *
  * Holding the speaker quiets the panel's other audio, the way voice and video do. Holding the microphone makes voice's
  * wake word let go of it; open the microphone only while you hold it. Release a claim as soon as you're done, and
@@ -25,12 +26,18 @@ public interface Claim {
     /** Lets go of the claim. Releasing one you don't hold does nothing. */
     public fun release()
 
-    /** Which of the panel's shared devices a claim is on ([ShardEvent.ClaimHeld]). */
+    /**
+     * Which of the panel's shared devices a claim is on ([ShardEvent.ClaimHeld]). Later SDKs may add kinds: keep an
+     * `else` branch in a `when` over it.
+     */
     public enum class Kind {
         /** The panel's speaker ([ShardContext.speaker]). */
         SPEAKER,
 
         /** The panel's microphone ([ShardContext.microphone]). */
         MICROPHONE,
+
+        /** The panel's camera ([ShardContext.camera]). */
+        CAMERA,
     }
 }

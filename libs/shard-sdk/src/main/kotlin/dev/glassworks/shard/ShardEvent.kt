@@ -16,8 +16,11 @@ public abstract class ShardEvent internal constructor() {
      *   held, as the panel's own audio does.
      * - [Claim.Kind.MICROPHONE]: another shard holds the microphone, so your [ShardContext.microphone] claim would be
      *   refused until it's let go. Voice listening for its wake word doesn't count: it lets go when a shard asks.
+     * - [Claim.Kind.CAMERA]: another shard holds the camera, so yours would be refused until it's let go. For the
+     *   shard that holds it, [held] true means the camera stopped sending frames (another app took it, or it failed)
+     *   while it keeps its claim, and false that they came back.
      *
-     * Your own claims don't raise it.
+     * Your own claims don't raise it, but for the camera's frames stopping and coming back while you hold it.
      */
     public class ClaimHeld(
         /** Which device. */

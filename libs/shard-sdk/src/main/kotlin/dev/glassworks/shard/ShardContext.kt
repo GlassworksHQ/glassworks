@@ -52,6 +52,9 @@ public interface ShardContext {
     /** The microphone: claim it before you open it. Voice's wake word lets go while a shard holds it. */
     public val microphone: Claim
 
+    /** The camera: claim it, then analyze its frames ([ShardCamera]). Declare `camera` in your manifest's `uses`. */
+    public val camera: ShardCamera
+
     /**
      * Panel type, colours, dimensions and ready-made views. Use on the main thread.
      * The dark fallback is for test hosts. The panel always supplies the real theme.
