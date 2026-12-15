@@ -157,16 +157,51 @@ class MoreInfoFanTest {
             metrics.heightPixels = 720
             val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
             val select = shown(sheet, FanSpeedSelect::class.java).single()
-            // A side bar can reduce width independently of the page height.
-            for (width in listOf(1440, 1368)) {
-                val exact = View.MeasureSpec.EXACTLY
-                sheet.measure(View.MeasureSpec.makeMeasureSpec(width, exact), View.MeasureSpec.makeMeasureSpec(720, exact))
-                sheet.layout(0, 0, width, 720)
-                assertEquals(324, select.height)
-            }
+            sheet.measure(exact(1440), exact(720))
+            sheet.layout(0, 0, 1440, 720)
+            assertEquals(324, select.height)
         } finally {
             metrics.heightPixels = oldHeight
         }
+    }
+
+    private fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun sideInsetKeepsTheFullWindowHeightOnATallerDisplay() {
+        val metrics = activity.resources.displayMetrics
+        val oldHeight = metrics.heightPixels
+        try {
+            metrics.heightPixels = 900
+            val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
+            // A 1440 × 720 split window, with 72 px reserved on the side only. Set the content
+            // bounds before measuring the sheet so the old decor heuristic would choose 900.
+            val decor = activity.window.decorView
+            assertEquals(1440, decor.width)
+            assertEquals(720, decor.height)
+            val content = decor.findViewById<View>(android.R.id.content)
+            content.layout(0, 0, 1368, 720)
+            sheet.measure(exact(content.width), exact(content.height))
+            sheet.layout(0, 0, content.width, content.height)
+            assertEquals(1368, sheet.width)
+            assertEquals(720, sheet.height)
+            assertEquals(324, shown(sheet, FanSpeedSelect::class.java).single().height)
+        } finally {
+            metrics.heightPixels = oldHeight
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h720dp-land-mdpi")
+    fun theFirstMeasureAlreadyUsesTheShorterOffer() {
+        store.putLocal(EntityState(ID, "on", mapOf("supported_features" to 1, "percentage_step" to 20, "percentage" to 60)))
+        val sheet = MoreInfoSheet(ctx()) {}
+        sheet.show(ID)
+        val select = all(sheet).filterIsInstance<FanSpeedSelect>().single()
+        assertEquals(320, select.layoutParams.height)
+        sheet.measure(exact(600), exact(480))
+        assertEquals(216, select.measuredHeight)
     }
 
     @Test
