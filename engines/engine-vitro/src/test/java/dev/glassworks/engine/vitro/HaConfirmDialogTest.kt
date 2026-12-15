@@ -153,7 +153,7 @@ class HaConfirmDialogTest {
             bitmap.eraseColor(0xff1c1c1c.toInt())
             footer.draw(Canvas(bitmap))
             // The 2 CSS px outline and its 2 CSS px gap are each three device pixels.
-            val y = footer.height / 2 - 3
+            val y = (focused.top + focused.bottom) / 2
             for (dx in 0..5) {
                 val color = if (dx < 3) 0xff1c1c1c.toInt() else 0xff989898.toInt()
                 assertEquals(color, bitmap.getPixel(focused.right + dx, y))
@@ -161,7 +161,8 @@ class HaConfirmDialogTest {
             }
         }
         checkRing(alert.confirmButton, alert.dismissButton)
-        assertTrue(alert.dismissButton.requestFocus())
+        // Leave touch mode as a keyboard would. Only the initial autofocus target accepts touch-mode focus.
+        assertTrue(alert.dismissButton.requestFocusFromTouch())
         checkRing(alert.dismissButton, alert.confirmButton)
         assertTrue(calls.isEmpty())
         bitmap.recycle()
