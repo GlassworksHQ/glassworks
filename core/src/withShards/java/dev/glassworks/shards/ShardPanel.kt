@@ -102,7 +102,8 @@ class ShardPanel(
 
         override fun playersChanged() {
             // Track changes come in bursts (each source, the halo): one read of them all after the burst.
-            if (playersDue.compareAndSet(false, true)) main.post { playersDue.set(false); playersChanged() }
+            // readPlayers, not this listener's own playersChanged: that would post itself again, forever.
+            if (playersDue.compareAndSet(false, true)) main.post { playersDue.set(false); readPlayers() }
         }
     }
 
@@ -255,7 +256,7 @@ class ShardPanel(
         send(PanelEventKind.VOICE, ShardEvent.VoiceChanged(state))
     }
 
-    private fun playersChanged() {
+    private fun readPlayers() {
         if (PanelEventKind.NOW_PLAYING !in wanted) return
         val now = playingNow()
         if (now.same(lastPlaying)) return

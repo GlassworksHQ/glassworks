@@ -72,7 +72,15 @@ class ShardPanelTest {
         covered = { false }
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    /** Runs what's posted, a task at a time, and fails instead of spinning when the tasks never end. */
+    private fun idle() {
+        val looper = shadowOf(Looper.getMainLooper())
+        repeat(MAX_TASKS) {
+            if (looper.isIdle) return
+            looper.runOneTask()
+        }
+        throw AssertionError("still busy after $MAX_TASKS tasks: something posts itself again")
+    }
 
     private fun shard(id: String = "a"): Pair<ShardPanel.Controls, MutableList<ShardEvent>> {
         val heard = ArrayList<ShardEvent>()
@@ -255,5 +263,9 @@ class ShardPanelTest {
         assertEquals(KeyPress.TRIPLE, ShardPanel.pressOf("triple"))
         assertEquals(null, ShardPanel.pressOf("unknown"))
         assertEquals(PlaybackState.IDLE, ShardPanel.playingNow(emptyList()).state)
+    }
+
+    private companion object {
+        const val MAX_TASKS = 1_000
     }
 }
