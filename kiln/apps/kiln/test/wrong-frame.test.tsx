@@ -86,7 +86,7 @@ describe('detectFrameFromIdentity & detectWrongFrame', () => {
     });
   }
 
-  it('waits for the old connection to close before offering to switch', async () => {
+  it.each([false, true])('waits for USB release and only offers the switch on a live session (closed=%s)', async closed => {
     let release = () => {};
     const closing = new Promise<void>(resolve => { release = resolve; });
     let markStarted = () => {};
@@ -98,10 +98,16 @@ describe('detectFrameFromIdentity & detectWrongFrame', () => {
     const connected = session.connectPanel();
     await started;
     expect(session.store.state.wrongFrame).toBeUndefined();
+    if (closed) session.close();
     release();
     expect(await connected).toBe(false);
-    expect(session.store.state.wrongFrame?.id).toBe('sonoff-nspanel-pro-120');
+    expect(session.store.state.wrongFrame?.id).toBe(closed ? undefined : 'sonoff-nspanel-pro-120');
     session.close();
+  });
+
+  it('does not invent an installer for an unknown frame or a prototype property', () => {
+    expect(detectFrameFromIdentity({ frameId: 'unknown-model' })).toBeUndefined();
+    expect(detectFrameFromIdentity({ frameId: 'constructor' })).toBeUndefined();
   });
 
   it('withholds the switch and allows retry if the device cannot close', async () => {

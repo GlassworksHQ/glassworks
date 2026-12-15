@@ -240,13 +240,15 @@ export class StandardSession implements SetupSteps, WifiSteps {
     // the browser's list, cancelled when the session closes (the registry replaced it): nothing waits for a click then
     const asking = new AbortController();
     this.asking = asking;
+    // Each await can outlive this session or a newer connection request.
+    const current = () => !this.closed && this.asking === asking;
     try {
       const key = await this.keyReady;
-      if (this.closed) return false;
+      if (!current()) return false;
       const p = (await this.sd.devices.knownAdb(key).catch(() => undefined))
-        ?? (this.closed ? undefined : await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal));
+        ?? (current() ? await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal) : undefined);
       if (!p) return false;
-      if (this.closed) { await p.close?.(); return false; }
+      if (!current()) { await p.close?.(); return false; }
       let wrong;
       try {
         wrong = await detectWrongFrame(p, this.standard.id);
@@ -254,9 +256,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
         await p.close?.();
         throw error;
       }
-      if (wrong || this.closed) {
+      if (wrong || !current()) {
         await p.close?.();
-        if (wrong && !this.closed) {
+        if (wrong && current()) {
           this.ui.log(`Detected ${wrong.name}. Stopped before changing anything.`);
           this.dispatch({ type: 'wrong-frame', detected: wrong });
         }
@@ -265,7 +267,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       this.panel = p;
       return true;
     } catch (e) {
-      if (!this.closed) this.fail(3, e, true);
+      if (current()) this.fail(3, e, true);
       return false;
     } finally {
       if (this.asking === asking) this.asking = undefined;

@@ -12,8 +12,8 @@ export function WrongFrameDialog({
 }: {
   detected?: DetectedFrame;
   expectedName: string;
-  onSwitch(): void;
-  onDismiss(): void;
+  onSwitch: () => void;
+  onDismiss: () => void;
 }) {
   const target = detected ? (detected.hasGlassworks ? `${detected.route}/set-up` : detected.route) : '/';
   return (

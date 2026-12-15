@@ -247,8 +247,9 @@ export interface DeviceIdentity {
 
 const byId = (id: string, hasGlassworks: boolean): DetectedFrame | undefined => {
   const f = FRAMES.find((x) => x.id === id);
-  const route = INSTALLERS[id]?.route;
-  return f && route ? { id: f.id, name: f.name, route, hasGlassworks } : undefined;
+  const entry = Object.hasOwn(INSTALLERS, id) ? INSTALLERS[id] : undefined;
+  if (!f || !entry) return undefined;
+  return { id: f.id, name: f.name, route: entry.route, hasGlassworks };
 };
 
 // Both Mirror variants use generic APKs. Neither generic package can identify a device.
