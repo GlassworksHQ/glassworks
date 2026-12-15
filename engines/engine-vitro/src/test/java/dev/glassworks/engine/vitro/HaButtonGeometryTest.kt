@@ -74,8 +74,22 @@ class HaButtonGeometryTest {
         }
         assertEquals(if (rtl) 144.75f else 660.85f, origin(dialog.dismissButton), 0.05f)
         assertEquals(if (rtl) 49f else 793.25f, origin(dialog.confirmButton), 0.05f)
-        val expected = if (rtl) listOf(146..207, 50..75) else listOf(662..723, 794..820)
-        assertEquals(expected, listOf(ink(dialog.dismissButton), ink(dialog.confirmButton)))
+        val actual = listOf(ink(dialog.dismissButton), ink(dialog.confirmButton))
+        if (rtl) {
+            // Mirror the boxes, not the glyphs. Compare with the full English runs at those origins,
+            // without a TextView clip that could hide the last column of the K.
+            fun uncut(button: HaButton, x: Float): IntRange {
+                val label = button.getChildAt(0) as TextView
+                bitmap.eraseColor(if (button === dialog.confirmButton) Color.rgb(0, 154, 199) else Color.WHITE)
+                Canvas(bitmap).drawText(label.text.toString(), x, (button.top + label.top + label.baseline).toFloat(), label.paint)
+                return ink(button)
+            }
+            val ok = uncut(dialog.confirmButton, 49f)
+            assertEquals(50..76, ok)
+            assertEquals(listOf(uncut(dialog.dismissButton, 144.75f), ok), actual)
+        } else {
+            assertEquals(listOf(662..723, 794..820), actual)
+        }
     }
 
     @Test fun rtlFooter() = checkFooter(false, rtl = true)
