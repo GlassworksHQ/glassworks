@@ -2,7 +2,8 @@
  "case": "mushroom-cover",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "2b88b2bf37b5599447b244879e49d972f7ffc5541564a485d1daf5d5f6f3ade2",
+ "pngSha256": "2e262fd148ad0c13b6c906f16429fcc65f3be88076a68d3dcd8d7041dbc59682",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Office Blind",
    "x": 56,
    "y": 17,
-   "w": 74.38,
+   "w": 76.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Open ⸱ 100%",
    "x": 56,
    "y": 36,
-   "w": 70.59,
+   "w": 73.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -120,5 +121,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
