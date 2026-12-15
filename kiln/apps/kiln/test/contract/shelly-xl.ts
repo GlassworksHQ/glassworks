@@ -26,7 +26,7 @@ const enc = new TextEncoder();
 const BLOBS: Record<string, Uint8Array> = {
   magisk: enc.encode('magisk'),
   'xl-rc': enc.encode('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n'),
-  'xl-frame-sh': enc.encode('FRAME_ID=shelly-wall-display-xl\nBOOT_FRAME_VERSION=0.1.0\nPKG=dev.glassworks.shelly_xl\n'),
+  'xl-frame-sh': enc.encode('FRAME_ID=shelly-wall-display-xl\nPKG=dev.glassworks.shelly_xl\n'),
   'loader-sh': enc.encode('#!/system/bin/sh\n'),
   'agent-lib-sh': enc.encode('# shared agent lib\n'),
   'xl-agent-sh': enc.encode('#!/system/bin/sh\n'),

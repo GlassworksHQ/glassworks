@@ -83,6 +83,19 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
         addView(timeRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(20f) })
     }
 
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // Keep the fractional state height until snapping the time baseline. CENTER gravity floors half pixels.
+        val dp = ctx.dp
+        val line = GeckoSnap.lineAu(timeText.paint, dp)
+        val start = GeckoSnap.au(stateText.textSize * 1.2f, dp)
+        // Only taller after-time content grows the row beyond the line and its two 4 px insets.
+        val box = if (timeRow.height > timeText.height) GeckoSnap.au(timeRow.height.toFloat(), dp)
+        else line + GeckoSnap.au(8f * dp, dp)
+        val baseline = GeckoSnap.centeredBaseline(start, box, line, timeText.paint, dp)
+        timeText.baselineAt(baseline - timeRow.top)
+    }
+
     /** Puts [v] in the `after-time` slot: at the row's end, centred on it. */
     fun setAfterTime(v: View) {
         timeRow.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))

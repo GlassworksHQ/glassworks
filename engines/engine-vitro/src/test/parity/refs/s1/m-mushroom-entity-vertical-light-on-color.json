@@ -2,7 +2,8 @@
  "case": "m-mushroom-entity-vertical-light-on-color",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "816c7f213f92de4c8233927d993c3dea57eec8770cb474aa49bd8a4dc29ce768",
+ "pngSha256": "17c8be6f0268c838aaf5738dfa8e08d355c9cb2bbd96131b622ae261e3143cf8",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Kitchen Pendant",
-   "x": 70.73,
+   "x": 69.25,
    "y": 67,
-   "w": 104.53,
+   "w": 107.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 115.16,
+   "x": 115.09,
    "y": 86,
-   "w": 15.67,
+   "w": 15.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -173,5 +174,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
