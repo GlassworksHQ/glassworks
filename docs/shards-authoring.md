@@ -228,9 +228,15 @@ app stops.
   `context.volume` reads and sets the panel's master volume, and `stepUp()` and `stepDown()` move it a step, for
   buttons a person presses. A shard that changes
   the volume changes the panel's volume, for everyone.
+- **Status line.** `context.status.show(text, state)` puts one line under your shard's name on the Shards page, on the
+  panel and on Manage: `OK` when it works ("Connected to 2 panels"), `WORKING` while it connects or loads, `PROBLEM`
+  when the owner may need to fix something ("Couldn't reach Immich"). Use your own words (`context.words`). One line,
+  at most 80 characters; the panel shows at most one change a second, and clears the line when your shard stops.
+  `clear()` takes it away.
 - **Events** (`ShardEvent`) tell you when the language changes, a setting changes, or something else holds the speaker
   or the microphone (`ClaimHeld`).
-  Ignore the ones you don't know.
+  Ignore the ones you don't know. `ShardEvent` and `Setting` are open: later SDKs add subclasses, so keep an `else`
+  branch in every `when` over them.
 
 ### Show an overlay
 

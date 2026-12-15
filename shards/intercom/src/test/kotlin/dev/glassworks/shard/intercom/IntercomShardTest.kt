@@ -148,6 +148,9 @@ class IntercomShardTest {
         assertEquals("account null password=false", sipLog.last())
         // Calls with other panels still work: the status says that, not "not set up".
         assertTrue(sections.last().filterIsInstance<Setting.Note>().any { it.text.startsWith("intercom.status.panels_only") })
+        // And the same line on the Shards page (#2492), as fine, not as a problem.
+        assertEquals("OK: intercom.status.panels_only", context.status.current.toString())
+        assertTrue(context.status.history.toString(), context.status.history.any { it.toString().startsWith("WORKING: intercom.status.registering") || it.toString().startsWith("OK: intercom.status.registered") })
         shard.stop()
         assertTrue(network.stopped)
         assertEquals("stop", sipLog.last())

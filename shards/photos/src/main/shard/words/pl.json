@@ -25,5 +25,6 @@
   "photos.errKey": "Immich nie zaakceptował tego klucza API.",
   "photos.errPermission": "Kluczowi API brakuje uprawnienia. Nadaj mu {permissions}.",
   "photos.errOther": "Immich wysłał odpowiedź, której Photos nie może użyć.",
-  "photos.missingImmich": "Nie udało się wczytać zdjęć z Immich"
+  "photos.missingImmich": "Nie udało się wczytać zdjęć z Immich",
+  "photos.statusHa": "Zdjęcia z Home Assistant (My media)"
 }

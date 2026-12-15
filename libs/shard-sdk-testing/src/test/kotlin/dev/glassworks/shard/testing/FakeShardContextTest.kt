@@ -91,6 +91,15 @@ class FakeShardContextTest {
         }
     }
 
+    @Test fun `the status line keeps each change, as the panel would show it`() {
+        val status = FakeShardContext(app).status
+        status.show("Connected\nto 2 panels", dev.glassworks.shard.ShardStatus.State.OK)
+        status.show("x".repeat(100), dev.glassworks.shard.ShardStatus.State.PROBLEM)
+        status.clear()
+        assertEquals(listOf("OK: Connected to 2 panels", "PROBLEM: " + "x".repeat(79) + "…", null), status.history.map { it?.toString() })
+        assertNull(status.current)
+    }
+
     @Test fun `the screensaver shows with the given media and hides once`() {
         val context = FakeShardContext(app)
         val shard = Busy()

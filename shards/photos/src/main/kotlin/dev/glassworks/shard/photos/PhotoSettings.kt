@@ -6,6 +6,7 @@ import dev.glassworks.immich.ImmichClient
 import dev.glassworks.immich.ImmichException
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
+import dev.glassworks.shard.ShardStatus
 import dev.glassworks.shard.Words
 
 /** The settings' keys, as the prefs and secrets hold them. */
@@ -51,12 +52,24 @@ internal fun photoSettings(words: Words, source: String, immich: ImmichSource.St
     return rows
 }
 
-/** What the connection says, and the album choice once there's one. */
-private fun immichStatus(words: Words, status: ImmichSource.Status?): List<Setting> = when (status) {
-    null -> listOf(Setting.Note(words("photos.connecting")))
-    ImmichSource.Status.NotSet -> listOf(Setting.Note(words("photos.connectFirst")))
-    ImmichSource.Status.BadAddress -> listOf(Setting.Note(words("photos.errAddress")))
-    is ImmichSource.Status.Failed -> listOf(Setting.Note(when (status.reason) {
+/**
+ * The shard's status line on the Shards page (#2492): where its photos come from, and for Immich, what the connection
+ * says, in the same words as the settings.
+ */
+internal fun photoStatus(words: Words, source: String, immich: ImmichSource.Status?): Pair<String, ShardStatus.State> =
+    if (source != PhotoKeys.IMMICH) words("photos.statusHa") to ShardStatus.State.OK
+    else when (immich) {
+        null -> words("photos.connecting") to ShardStatus.State.WORKING
+        is ImmichSource.Status.Connected -> words("photos.connected", "version" to immich.version.toString()) to ShardStatus.State.OK
+        ImmichSource.Status.NotSet -> words("photos.connectFirst") to ShardStatus.State.PROBLEM
+        else -> immichProblem(words, immich) to ShardStatus.State.PROBLEM
+    }
+
+/** Why Immich can't be used, for a status that isn't connected or connecting. */
+private fun immichProblem(words: Words, status: ImmichSource.Status): String = when (status) {
+    ImmichSource.Status.NotSet -> words("photos.connectFirst")
+    ImmichSource.Status.BadAddress -> words("photos.errAddress")
+    is ImmichSource.Status.Failed -> when (status.reason) {
         ImmichException.Reason.UNREACHABLE -> words("photos.errUnreachable")
         ImmichException.Reason.NOT_IMMICH -> words("photos.errNotImmich")
         ImmichException.Reason.TOO_OLD -> words("photos.errTooOld", "version" to (status.version?.toString() ?: "?"),
@@ -65,7 +78,14 @@ private fun immichStatus(words: Words, status: ImmichSource.Status?): List<Setti
         ImmichException.Reason.MISSING_PERMISSION ->
             words("photos.errPermission", "permissions" to ImmichClient.PERMISSIONS.joinToString(", "))
         else -> words("photos.errOther")
-    }))
+    }
+    else -> words("photos.errOther")
+}
+
+/** What the connection says, and the album choice once there's one. */
+private fun immichStatus(words: Words, status: ImmichSource.Status?): List<Setting> = when (status) {
+    null -> listOf(Setting.Note(words("photos.connecting")))
+    ImmichSource.Status.NotSet, ImmichSource.Status.BadAddress, is ImmichSource.Status.Failed -> listOf(Setting.Note(immichProblem(words, status)))
     is ImmichSource.Status.Connected -> buildList {
         add(Setting.Note(words("photos.connected", "version" to status.version.toString())))
         if (status.plainHttp) add(Setting.Note(words("photos.plainHttp")))

@@ -59,6 +59,9 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         if (active === stopped) active = emptyList()
     }
 
+    /** Shard [id]'s status line now (#2492), for the Shards page: none unless it's running. */
+    protected fun statusOf(id: String) = active.firstOrNull { it.shardId == id }?.statusLine
+
     override fun screensavers() = active.mapNotNull { it.screensaver?.let { host -> host.id to host.name } }
     override fun settings() = active.mapNotNull { it.section() }
 

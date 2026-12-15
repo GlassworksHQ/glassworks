@@ -30,6 +30,8 @@ class ShardsPage(
     private val official: (ShardKey) -> Boolean = OfficialShards::isOfficial,
     /** "Add a shard": the official shards this panel can install (#2483); none in a test that leaves it out. */
     private val catalog: CatalogPage? = null,
+    /** A running shard's status line, by its id (#2492); none in a test that leaves it out. */
+    private val status: (String) -> ShardStatusLine.Line? = { null },
     /** Restarts the app once the answer has gone out (the Overview's Restart app). */
     private val restart: () -> Unit,
 ) {
@@ -52,7 +54,8 @@ class ShardsPage(
         val m = s.manifest
         val id = m.id
         val name = m.name
-        return SettingsItem.Group(settingsText("settings.shards.nameVersion", "name" to name, "version" to m.version), listOf(
+        return SettingsItem.Group(settingsText("settings.shards.nameVersion", "name" to name, "version" to m.version), listOfNotNull(
+            ShardLines.status { status(id) },
             SettingsItem.Info(
                 title = { settingsText("settings.shards.publisher") },
                 detail = { publisherLine(m.publisher, s.publisher, official) },

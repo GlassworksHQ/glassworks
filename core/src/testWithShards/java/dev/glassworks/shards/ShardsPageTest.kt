@@ -92,6 +92,25 @@ class ShardsPageTest {
             ShardsPage.publisherLine("Glassworks", KEY.publicKey) { false })
     }
 
+    @Test fun `a running shard's status line is first under its name, red for a problem, and absent without one`() {
+        install()
+        var line: ShardStatusLine.Line? = ShardStatusLine.Line("Couldn't reach Immich", dev.glassworks.shard.ShardStatus.State.PROBLEM)
+        fun page() = ShardsPage(host, status = { id -> line.takeIf { id == "hello" } }) {}.section()
+        val first = group(page()).items.first() as SettingsItem.Status
+        assertEquals("Couldn't reach Immich", first.text())
+        assertTrue(first.problem())
+        assertFalse(first.ok())
+        line = ShardStatusLine.Line("Connected", dev.glassworks.shard.ShardStatus.State.OK)
+        assertTrue("read again while the page is open", first.ok())
+        line = null
+        assertTrue(group(page()).items.none { it is SettingsItem.Status })
+    }
+
+    @Test fun `with the page open, a status line's row comes with its first line and goes when the shard stops`() {
+        install()
+        ShardStatusRows.followTheLine("hello") { status -> ShardsPage(host, status = status) {}.section() }
+    }
+
     @Test fun `a shard that uses nothing says so`() {
         install(uses = emptyList())
         assertEquals("No network, microphone, speaker or camera", group(section()).items.filterIsInstance<SettingsItem.Info>().last().detail())

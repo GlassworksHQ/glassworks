@@ -72,6 +72,9 @@ public class FakeShardContext(
     /** The settings sections the shard showed. */
     override val settings: FakeSettingsHost = FakeSettingsHost()
 
+    /** The status lines the shard showed on the Shards page. */
+    override val status: FakeShardStatus = FakeShardStatus()
+
     /** The peer values other panels publish, by default none ([FakePeerDirectory.values]). */
     override val peers: FakePeerDirectory = FakePeerDirectory("$id-peer/")
 

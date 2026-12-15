@@ -96,6 +96,18 @@ class ShardPaneTest {
         )
     }
 
+    @Test fun `a shard's status line shows while it runs and goes when it stops`() {
+        val s = TestShard()
+        val p = pane(s)
+        p.start()
+        s.ctx.status.show("Connected\nto 2 panels", dev.glassworks.shard.ShardStatus.State.OK)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Connected to 2 panels", p.statusLine?.text)
+        assertEquals(dev.glassworks.shard.ShardStatus.State.OK, p.statusLine?.state)
+        p.stop()
+        assertNull(p.statusLine)
+    }
+
     @Test fun `the full idle delay starts when an interruption ends even before the first view`() {
         val p = pane(object : TestShard() {
             override fun start(context: ShardContext) {

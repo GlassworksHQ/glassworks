@@ -32,6 +32,7 @@ public class OverlayOptions(
  * Call on the main thread. Supply your own view, or let the panel draw text. The panel owns placement,
  * the shard name, close control and timing. A new overlay replaces this shard's previous one. A refusal
  * (rate limit or no screen) returns a dismissed handle.
+ * The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  */
 public interface OverlayHost {
     /** Shows [view] above the dashboard and below voice, timers and setup. */

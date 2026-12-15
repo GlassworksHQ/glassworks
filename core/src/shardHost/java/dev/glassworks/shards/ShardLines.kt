@@ -4,7 +4,9 @@
 
 package dev.glassworks.shards
 
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.settings.settingsText
+import dev.glassworks.shard.ShardStatus
 
 /** The Shards pages' shared lines, in the panel's language: the GitHub builds' and the Google Play build's (#2483). */
 object ShardLines {
@@ -20,6 +22,22 @@ object ShardLines {
                 else -> u
             }
         }
+
+    /**
+     * A running shard's status line (#2492) as its row on the Shards page, first under its name: green when it's
+     * fine, rose when it's a problem, plain while it's working. Its words are read again while the page is open; none when
+     * the shard has no line now. Whether the row is there at all follows the line too: the panel's menu builds the page
+     * again every couple of seconds while it's open and draws it again when a row comes or goes (ShardStatusRows checks
+     * it), and Manage builds the page for each request.
+     */
+    fun status(line: () -> ShardStatusLine.Line?): SettingsItem? {
+        if (line() == null) return null
+        return SettingsItem.Status(
+            text = { line()?.text.orEmpty() },
+            ok = { line()?.state == ShardStatus.State.OK },
+            problem = { line()?.state == ShardStatus.State.PROBLEM },
+        )
+    }
 
     /** The design's one sentence, on the Shards page, the install screen and the question before turning one on. */
     val TRUST: String get() = settingsText("settings.shards.trust")

@@ -25,5 +25,6 @@
   "photos.errKey": "Immich heeft deze API-sleutel niet geaccepteerd.",
   "photos.errPermission": "De API-sleutel mist een recht. Geef hem {permissions}.",
   "photos.errOther": "Immich stuurde een antwoord waar Photos niets mee kan.",
-  "photos.missingImmich": "Kan de foto’s uit Immich niet laden"
+  "photos.missingImmich": "Kan de foto’s uit Immich niet laden",
+  "photos.statusHa": "Foto’s uit Home Assistant (My media)"
 }

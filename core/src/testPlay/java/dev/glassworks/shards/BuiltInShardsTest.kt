@@ -64,6 +64,13 @@ class BuiltInShardsTest {
         }
     }
 
+    @Test fun `with the page open, a status line's row comes with its first line and goes when the shard stops`() {
+        val state = BuiltInShardsPage.State(app.getSharedPreferences("test-builtin-status", Context.MODE_PRIVATE)).apply { set("intercom", true) }
+        val sentinel = ShardSentinel(app.getSharedPreferences("test-sentinel-status", Context.MODE_PRIVATE), { state.set(it, false) },
+            { 0L }, { 0L }, { null }, { 1 }, { null }, { null }, { 0L })
+        ShardStatusRows.followTheLine("intercom") { status -> BuiltInShardsPage(state, { sentinel }, status) {}.section() }
+    }
+
     @Test fun `the page lists each built-in shard, off until it's turned on, and turning one on asks and restarts`() {
         val prefs = app.getSharedPreferences("test-builtin", Context.MODE_PRIVATE)
         val state = BuiltInShardsPage.State(prefs)

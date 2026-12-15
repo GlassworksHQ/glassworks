@@ -66,7 +66,9 @@ class BuiltInShardsMockups {
         val state = BuiltInShardsPage.State(app.getSharedPreferences("mockup-builtin", Context.MODE_PRIVATE)).apply { set("intercom", true) }
         val sentinel = ShardSentinel(app.getSharedPreferences("mockup-sentinel", Context.MODE_PRIVATE), { state.set(it, false) },
             { 0L }, { 0L }, { null }, { 1 }, { null }, { null }, { 0L })
-        return BuiltInShardsPage(state, { sentinel }) {}.section()
+        // Intercom running and connected (#2492), in its own words.
+        val intercom = ShardStatusLine.Line("Connected. Ready for calls.", dev.glassworks.shard.ShardStatus.State.OK)
+        return BuiltInShardsPage(state, { sentinel }, { id -> intercom.takeIf { id == "intercom" } }) {}.section()
     }
 
     @Test fun panel() {

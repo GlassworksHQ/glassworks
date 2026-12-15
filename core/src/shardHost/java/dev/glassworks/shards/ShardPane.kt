@@ -24,6 +24,7 @@ import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
 import dev.glassworks.shard.ShardSdk
+import dev.glassworks.shard.ShardStatus
 import dev.glassworks.shard.Words
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -109,6 +110,10 @@ class ShardPane(
     // One ShardPane per start. A retained SDK context cannot acquire another claim after stop.
     private val session = PanelContext()
     internal val screensaver: IdleHost? get() = session.screensaver.takeIf { running && it.registered }
+
+    /** The shard's status line (#2492), for the Shards pages; none while it isn't running. */
+    private val status = ShardStatusLine(main)
+    val statusLine: ShardStatusLine.Line? get() = if (running) status.current else null
     private var starting = false
 
     override fun start() {
@@ -165,6 +170,7 @@ class ShardPane(
             session.microphone.stop()
             session.overlays.stop()
             speaker.release()
+            status.stop()
         }
     }
 
@@ -310,6 +316,7 @@ class ShardPane(
         override val peers: dev.glassworks.shard.PeerDirectory = services.peers(loaded.id)
         override val microphone = services.microphone.Handle("microphone" in loaded.uses)
         override val settings: SettingsHost get() = settingsHost
+        override val status: ShardStatus get() = this@ShardPane.status
 
         override fun entitiesChanged() {
             recheck()

@@ -4,7 +4,7 @@ package dev.glassworks.shard
 
 /**
  * This same shard's published peer value on the other Glassworks panels in this Home Assistant
- * ([ShardContext.peers]), and nothing else. The panel implements it.
+ * ([ShardContext.peers]), and nothing else. The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  *
  * Publish yours as an enabled text sensor entity whose state starts with [prefix] (`<your shard id>-peer/`), at most
  * 255 characters (Home Assistant's limit for a state). Each other panel running the same shard does the same, and

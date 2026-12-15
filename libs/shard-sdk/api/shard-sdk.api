@@ -198,6 +198,7 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun getSecrets ()Ldev/glassworks/shard/SecretStore;
 	public abstract fun getSettings ()Ldev/glassworks/shard/SettingsHost;
 	public abstract fun getSpeaker ()Ldev/glassworks/shard/Claim;
+	public abstract fun getStatus ()Ldev/glassworks/shard/ShardStatus;
 	public fun getTheme ()Ldev/glassworks/shard/ShardTheme;
 	public abstract fun getVolume ()Ldev/glassworks/shard/PanelVolume;
 	public abstract fun getWords ()Ldev/glassworks/shard/Words;
@@ -250,6 +251,26 @@ public final class dev/glassworks/shard/ShardEvent$VolumeGain : dev/glassworks/s
 public final class dev/glassworks/shard/ShardSdk {
 	public static final field INSTANCE Ldev/glassworks/shard/ShardSdk;
 	public final fun getAPI_VERSION ()I
+}
+
+public abstract interface class dev/glassworks/shard/ShardStatus {
+	public static final field Companion Ldev/glassworks/shard/ShardStatus$Companion;
+	public static final field MAX_LENGTH I
+	public abstract fun clear ()V
+	public abstract fun show (Ljava/lang/String;Ldev/glassworks/shard/ShardStatus$State;)V
+}
+
+public final class dev/glassworks/shard/ShardStatus$Companion {
+	public static final field MAX_LENGTH I
+}
+
+public final class dev/glassworks/shard/ShardStatus$State : java/lang/Enum {
+	public static final field OK Ldev/glassworks/shard/ShardStatus$State;
+	public static final field PROBLEM Ldev/glassworks/shard/ShardStatus$State;
+	public static final field WORKING Ldev/glassworks/shard/ShardStatus$State;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/ShardStatus$State;
+	public static fun values ()[Ldev/glassworks/shard/ShardStatus$State;
 }
 
 public abstract interface class dev/glassworks/shard/ShardTheme {

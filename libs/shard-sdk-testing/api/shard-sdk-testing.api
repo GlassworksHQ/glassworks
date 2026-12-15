@@ -126,6 +126,8 @@ public final class dev/glassworks/shard/testing/FakeShardContext : dev/glasswork
 	public fun getSettings ()Ldev/glassworks/shard/testing/FakeSettingsHost;
 	public synthetic fun getSpeaker ()Ldev/glassworks/shard/Claim;
 	public fun getSpeaker ()Ldev/glassworks/shard/testing/FakeClaim;
+	public synthetic fun getStatus ()Ldev/glassworks/shard/ShardStatus;
+	public fun getStatus ()Ldev/glassworks/shard/testing/FakeShardStatus;
 	public fun getTheme ()Ldev/glassworks/shard/ShardTheme;
 	public synthetic fun getVolume ()Ldev/glassworks/shard/PanelVolume;
 	public fun getVolume ()Ldev/glassworks/shard/testing/FakePanelVolume;
@@ -137,6 +139,21 @@ public final class dev/glassworks/shard/testing/FakeShardContext : dev/glasswork
 	public fun setApiVersion (I)V
 	public fun setDevice (Ldev/glassworks/esphome/DeviceIdentity;)V
 	public fun setTheme (Ldev/glassworks/shard/ShardTheme;)V
+}
+
+public final class dev/glassworks/shard/testing/FakeShardStatus : dev/glassworks/shard/ShardStatus {
+	public fun <init> ()V
+	public fun clear ()V
+	public final fun getCurrent ()Ldev/glassworks/shard/testing/FakeShardStatus$Line;
+	public final fun getHistory ()Ljava/util/List;
+	public fun show (Ljava/lang/String;Ldev/glassworks/shard/ShardStatus$State;)V
+}
+
+public final class dev/glassworks/shard/testing/FakeShardStatus$Line {
+	public fun <init> (Ljava/lang/String;Ldev/glassworks/shard/ShardStatus$State;)V
+	public final fun getState ()Ldev/glassworks/shard/ShardStatus$State;
+	public final fun getText ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/glassworks/shard/testing/FakeShardTheme : dev/glassworks/shard/ShardTheme {
