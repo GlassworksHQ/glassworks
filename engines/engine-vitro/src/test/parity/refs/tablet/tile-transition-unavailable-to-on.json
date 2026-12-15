@@ -2,8 +2,9 @@
  "case": "tile-transition-unavailable-to-on",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "e7dc3206d8289fb6b7784e520668a637d2701f6499de4d596462a5c35d141946",
- "haVersion": "2026.11.0",
+ "pngSha256": "6f2bef7e0c412f9c2852703faf4fcfcc28882e3ae19728e3afd88c496fbf407f",
+ "captureEnv": 3,
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Kitchen pendant",
    "x": 56,
    "y": 12.61,
-   "w": 103.55,
+   "w": 106.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "71%",
    "x": 56,
    "y": 32,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -141,5 +142,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
