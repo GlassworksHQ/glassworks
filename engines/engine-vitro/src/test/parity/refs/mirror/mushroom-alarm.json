@@ -2,7 +2,8 @@
  "case": "mushroom-alarm",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "1b28799c514bafe65a345fc30467af73495de11849afbe072d30abc686b4d5a2",
+ "pngSha256": "3a8372a5557f9de484b808d4a9093d6fc526ab474d4afba320f5865ee62e26f1",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Alarm",
    "x": 56,
    "y": 17,
-   "w": 38.08,
+   "w": 38.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "Disarmed",
    "x": 56,
    "y": 36,
-   "w": 54.41,
+   "w": 55.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -131,5 +132,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

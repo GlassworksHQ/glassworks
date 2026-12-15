@@ -2,7 +2,8 @@
  "case": "t-mushroom-alarm-control-panel-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2118eeb1a291d2048997092f698b119e66a4311ce8e9dba54ab81df5ab501d5a",
+ "pngSha256": "a6c7e8320ca99f169bfad0a50fe2fb8e438cffcfbd6990acb471a14cdc9eee9d",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "alarm_control_panel.alarm_control_panel_disarmed",
    "x": 56,
    "y": 12,
-   "w": 327.33,
+   "w": 334.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Entity not found",
    "x": 56,
    "y": 31,
-   "w": 90.63,
+   "w": 93.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -143,5 +144,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
