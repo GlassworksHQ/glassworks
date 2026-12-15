@@ -2,8 +2,8 @@
  "case": "more-info-cover-gate-closing",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "a72b450fb6da86e06ae8e47c07a3fcdd1233bea8083c44a88535a3cf986cc830",
- "captureEnv": 2,
+ "pngSha256": "7d491d3908c6e69d817900c5fd5bd4a0863b789b1d9b15cece3838f55924ca09",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -30,7 +30,8 @@
    "w": 580,
    "h": 660.78,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [

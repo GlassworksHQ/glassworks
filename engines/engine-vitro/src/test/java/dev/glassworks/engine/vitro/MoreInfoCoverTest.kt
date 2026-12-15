@@ -12,17 +12,21 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CoverActionButton
 import dev.glassworks.engine.vitro.cards.CoverControlView
+import dev.glassworks.engine.vitro.cards.CoverFavoritesView
 import dev.glassworks.engine.vitro.cards.CoverLogic
 import dev.glassworks.engine.vitro.cards.CoverMode
 import dev.glassworks.engine.vitro.cards.CoverShapes
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.PercentSpring
+import dev.glassworks.engine.vitro.cards.VerticalCoverSliderView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -45,6 +49,7 @@ import org.robolectric.annotation.Config
 class MoreInfoCoverTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val calls = ArrayList<Pair<String, JSONObject?>>()
+    private val replies = ArrayList<(Boolean) -> Unit>()
     private val ws = ArrayList<JSONObject>()
     private val frontend = ArrayList<String>()
     private val store = EntityStore()
@@ -55,6 +60,7 @@ class MoreInfoCoverTest {
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) },
             callService = { d, s, data, _ -> calls += "$d.$s" to data },
+            callServiceThen = { d, s, data, _, done -> calls += "$d.$s" to data; replies += done },
             callWs = { msg, done ->
                 ws += msg
                 if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found"))
@@ -217,10 +223,170 @@ class MoreInfoCoverTest {
     }
 
     @Test
-    fun beforeHa202612TheSheetDrawsTheOlderDialog() {
+    fun beforeHa202612TheSheetDrawsTheOlderDialogWithTheRegistryDefaults() {
         val s = sheet(cover("open", 15, "current_position" to 60), ctx(version = "2026.11.3"))
         assertNull(s.view())
+        assertEquals("config/entity_registry/get", ws.single().getString("type"))
+        assertEquals(listOf(0.0, 25.0, 75.0, 100.0), all(s).filterIsInstance<CoverFavoritesView>().single().values)
+    }
+
+    private fun dashboard(version: String): VitroView {
+        val owner = VitroView(activity, store, 0xFF000000.toInt())
+        owner.useTestSession(ctx(version).session)
+        owner.onMoreInfoInFrontend = { _, id, _, _ -> frontend += id }
+        owner.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[]}]}""")), null)
+        activity.setContentView(owner)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        return owner
+    }
+
+    @Test fun legacyTiltButtonsSlidersAndCombinedCoversOpenInHomeAssistant() {
+        val owner = dashboard("2026.11.9")
+        for (features in listOf(16, 32, 64, 128, 240, 255)) {
+            store.putLocal(cover("open", features, "current_tilt_position" to 20))
+            owner.openMoreInfo(ID)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals("features $features", listOf(ID), frontend)
+            assertNull(owner.openSheet)
+            frontend.clear()
+        }
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun legacyTiltLearnedWhileTheDialogIsOpenHandsOffToo() {
+        val owner = dashboard("2026.11.0")
+        store.putLocal(cover("open", 3))
+        owner.openMoreInfo(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(owner.openSheet != null)
         assertTrue(ws.isEmpty())
+        store.putLocal(cover("open", 131, "current_tilt_position" to 20))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(listOf(ID), frontend)
+    }
+
+    private fun returnFromHistoryAfterGainingTilt(version: String): VitroView {
+        val owner = dashboard(version)
+        store.putLocal(cover("open", 15, "current_position" to 60))
+        owner.openMoreInfo(ID)
+        val clock = shadowOf(android.os.Looper.getMainLooper())
+        clock.idle()
+        val sheet = requireNotNull(owner.openSheet)
+        sheet.historyTabButton.performClick()
+        clock.idle()
+        store.putLocal(cover("open", 143, "current_position" to 60, "current_tilt_position" to 20))
+        clock.idle()
+        assertTrue(sheet.isShowingHistory)
+        assertTrue(frontend.isEmpty())
+        all(sheet).single { it.contentDescription == "Back to info" }.performClick()
+        clock.idle()
+        return owner
+    }
+
+    @Test fun modernTiltLearnedInHistoryReturnsToNativeControls() {
+        val owner = returnFromHistoryAfterGainingTilt("2026.12.0")
+        assertTrue(frontend.isEmpty())
+        assertTrue(owner.openSheet?.view() != null)
+    }
+
+    @Test fun legacyTiltLearnedInHistoryHandsOffWhenReturningToControls() {
+        val owner = returnFromHistoryAfterGainingTilt("2026.11.3")
+        assertEquals(listOf(ID), frontend)
+        assertNull(owner.openSheet)
+    }
+
+    @Test fun legacyTiltInTheFirstUnknownStateOpensHaImmediately() {
+        val owner = dashboard("2026.11.3")
+        assertNull(store[ID])
+        owner.openMoreInfo(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(owner.openSheet != null)
+        store.putLocal(cover("unknown", 128))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(listOf(ID), frontend)
+        assertNull(owner.openSheet)
+    }
+
+    @Test fun legacyTiltLearnedWhileUnavailableStillOpensHa() {
+        val owner = dashboard("2026.11.3")
+        store.putLocal(cover("open", 15, "current_position" to 60))
+        owner.openMoreInfo(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val slider = all(requireNotNull(owner.openSheet)).filterIsInstance<VerticalCoverSliderView>().single()
+        store.putLocal(cover("unavailable", 15))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("keep controls mounted while unavailable", slider.isAttachedToWindow)
+        assertTrue(frontend.isEmpty())
+        store.putLocal(cover("unavailable", 31))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(listOf(ID), frontend)
+        assertNull(owner.openSheet)
+    }
+
+    @Test fun theRedesignedDialogStillHandlesBothModesNatively() {
+        val owner = dashboard("2026.12.0b2")
+        store.putLocal(cover("open", 255, "current_position" to 50, "current_tilt_position" to 10))
+        owner.openMoreInfo(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(frontend.isEmpty())
+        assertTrue(owner.openSheet?.view() != null)
+    }
+
+    private fun favorites(vararg values: Number) = JSONObject().put("entity_id", ID).put("options",
+        JSONObject().put("cover", JSONObject().put("favorite_positions", JSONArray(values.toList()))
+            .put("favorite_tilt_positions", JSONArray(listOf(90)))))
+
+    @Test fun aLegacyLiftAppliesItsSavedPositionsWithoutRoundingOrUsingTheTiltList() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", favorites(15, 62.5)))
+        val row = all(s).filterIsInstance<CoverFavoritesView>().single()
+        assertEquals(listOf(15.0, 62.5), row.values)
+        row.getChildAt(1).performClick()
+        val (service, data) = calls.single()
+        assertEquals("cover.set_cover_position", service)
+        assertEquals(ID, data!!.getString("entity_id"))
+        assertEquals(62.5, data.getDouble("position"), 0.0)
+    }
+
+    @Test fun legacyFavoriteRoundsOnlyTheDisplayedPosition() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", favorites(62.5, 0.5, 62.25, 99.5, 0.25)))
+        val row = all(s).filterIsInstance<CoverFavoritesView>().single()
+        val slider = all(s).filterIsInstance<VerticalCoverSliderView>().single()
+        // HA checks for the endpoints before rounding the displayed number (computeCoverPositionStateDisplay).
+        listOf(63, 1, 62, 100, 0).forEachIndexed { index, rounded ->
+            row.getChildAt(index).performClick()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(row.values[index], calls.last().second!!.getDouble("position"), 0.0)
+            assertTrue("header after ${row.values[index]}%: ${s.texts()}", "Open · $rounded%" in s.texts())
+            assertEquals(rounded.toFloat(), slider.createAccessibilityNodeInfo().rangeInfo.current, 0f)
+        }
+    }
+
+    @Test fun legacyMissingRegistryAndExplicitEmptyFavoritesShowNoPresets() {
+        for (entry in listOf(null, favorites())) {
+            val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", entry))
+            assertFalse("no preset for $entry", "25%" in s.texts())
+            assertFalse(all(s).filterIsInstance<CoverFavoritesView>().any { it.isShown })
+        }
+    }
+
+    @Test fun legacyFavoritesFollowAvailabilityAndLeaveAdminEditingToHa() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", favorites(60)))
+        val pill = all(s).filterIsInstance<CoverFavoritesView>().single().getChildAt(0)
+        assertTrue(pill.isEnabled)
+        pill.performLongClick()
+        assertTrue(frontend.single().contains("edit mode"))
+        assertTrue(calls.isEmpty())
+        store.putLocal(cover("unavailable", 15))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(pill.isEnabled)
+        pill.performClick()
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun legacyButtonsWithoutPositionNeverOfferOrFetchFavorites() {
+        val s = sheet(cover("open", 11), ctx("2026.11.3", favorites(50)))
+        assertTrue(ws.isEmpty())
+        assertTrue(all(s).none { it is CoverFavoritesView })
     }
 
     @Test
@@ -273,6 +439,28 @@ class MoreInfoCoverTest {
         touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(30.0), 30)
         assertEquals("cover.set_cover_position", calls.single().first)
         assertEquals(30, calls.single().second!!.getInt("position"))
+    }
+
+    @Test
+    fun aLateFailureOnlyClearsItsOwnCoverRequest() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        val c = s.view()!!.controlView
+        val main = shadowOf(android.os.Looper.getMainLooper())
+        fun tap(percent: Double) {
+            touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(percent))
+            touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(percent), 5)
+            main.idle()
+        }
+        tap(30.0)
+        tap(70.0)
+        assertEquals(listOf(30, 70), calls.map { it.second!!.getInt("position") })
+        replies.first()(false)
+        main.idle()
+        assertTrue("the older failure must leave the second request visible", "Requested 70%" in s.texts())
+        replies.last()(false)
+        main.idle()
+        assertFalse("the current failure clears the request", "Requested 70%" in s.texts())
+        assertTrue("Open · 60%" in s.texts())
     }
 
     @Test

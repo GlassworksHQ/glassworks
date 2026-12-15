@@ -2,7 +2,8 @@
  "case": "s-media-control-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "494540a0cf8ba51bad96fe2f679d443427666c91c5bb97bca15b19e67c9a36af",
+ "pngSha256": "aa547cd124e5665a15a710c786b84d65e5e52399e74895f03b0b1517a87a6b97",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Reading Lamp",
    "x": 49,
    "y": 20.95,
-   "w": 89.27,
+   "w": 90,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Evening Tide",
    "x": 17,
    "y": 56.94,
-   "w": 94.56,
+   "w": 96,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "The Placeholder Trio",
    "x": 17,
    "y": 84.45,
-   "w": 127.84,
+   "w": 125,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -200,9 +201,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

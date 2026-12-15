@@ -2,7 +2,8 @@
  "case": "m-glance-lock",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "22719618402efb842f65a6daaf22b8e5e123c06a2ed0c8d426eeaaca51257a7f",
+ "pngSha256": "acbc47d8040d35c4f50c3dbd9966239d2825d241062010ffe3fe6df91d333646",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Front Door Lock",
-   "x": 25.64,
+   "x": 25.25,
    "y": 20,
-   "w": 99.2,
+   "w": 100,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Locked",
-   "x": 52.69,
+   "x": 52.75,
    "y": 98.39,
-   "w": 45.13,
+   "w": 45,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Front Door Lock",
-   "x": 142.14,
+   "x": 141.75,
    "y": 20,
-   "w": 99.2,
+   "w": 100,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unlocked",
-   "x": 162.84,
+   "x": 163.25,
    "y": 98.39,
-   "w": 57.8,
+   "w": 57,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Front Door Lock",
-   "x": 258.64,
+   "x": 258.25,
    "y": 20,
-   "w": 99.2,
+   "w": 100,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Jammed",
-   "x": 280.64,
+   "x": 280.75,
    "y": 98.39,
-   "w": 55.2,
+   "w": 55,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Front Door Lock",
-   "x": 375.14,
+   "x": 374.75,
    "y": 20,
-   "w": 99.2,
+   "w": 100,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unavailable",
-   "x": 388.89,
+   "x": 388.75,
    "y": 98.39,
-   "w": 71.7,
+   "w": 72,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -252,5 +253,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

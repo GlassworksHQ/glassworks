@@ -1,5 +1,8 @@
 {
  "title": "Sections view: a sidebar that labels both tabs, HA's tab switcher on a single column (the mirror), beside the sections on more",
+ "device_viewports": [
+  "narrow"
+ ],
  "expect": {
   "lock.front_door": "locked",
   "binary_sensor.back_door": "off",

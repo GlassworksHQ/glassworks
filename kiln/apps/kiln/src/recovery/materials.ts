@@ -25,5 +25,8 @@ export const MATERIAL = {
   plugA: '#6b6f7a',
   plugB: '#3d414b',
   plugC: '#2a2d35',
+  pcb: '#164846',
+  brass: '#e6bb73',
+  lead: { TX: '#5cd3df', RX: '#ffad55', GND: '#d4d7de' },
   sweep: '#e4e4e7',
 } as const;

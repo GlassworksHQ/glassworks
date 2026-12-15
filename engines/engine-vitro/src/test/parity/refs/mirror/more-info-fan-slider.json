@@ -3,7 +3,7 @@
  "frame": "mirror",
  "source": "fakeha",
  "pngSha256": "36b6876a70ea6e4130ecb29c62dc70fdfff03be20b43746042697a7e53f20aa6",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [

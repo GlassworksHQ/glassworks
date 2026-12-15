@@ -16,28 +16,53 @@
 (() => {
   "use strict";
   const APP = "glassworks";
-  // Read on native request. The live page and the warm session both check the top-level origin.
-  function readRecorder(reader, m) {
-    if (window !== window.top || m?.type !== "readRecorder" || m.origin !== location.origin) return;
+  const maxRecorderValueBytes = 64 * 1024;
+  const recorderKeys = ["historySourceFilters", "logbookSourceFilters", "historyPickedValue", "logbookPickedValue"];
+
+  // Only native messages reach this handler. Validate the entire change before touching storage.
+  function recorderPatch(m) {
+    const patch = m.patch;
+    if (!Number.isInteger(m.seq) || !patch || typeof patch !== "object") return null;
+    const keys = Object.keys(patch);
+    if (!keys.length || !keys.every(k => recorderKeys.includes(k))) return null;
+    if (keys.some(k => k.startsWith("history") !== keys[0].startsWith("history"))) return null;
+    for (const k of keys) {
+      const raw = patch[k];
+      if (typeof raw !== "string" || raw.length > maxRecorderValueBytes) return null;
+      if (new TextEncoder().encode(raw).length > maxRecorderValueBytes) return null;
+      const value = JSON.parse(raw);
+      if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    }
+    return keys;
+  }
+
+  function handleRecorder(reader, m) {
+    if (window !== window.top || m?.origin !== location.origin) return;
+    const writing = m.type === "writeRecorder";
+    if (!writing && m.type !== "readRecorder") return;
     const reply = { type: "recorder" };
     if (Number.isInteger(m.seq)) reply.seq = m.seq;
     try {
+      const keys = writing ? recorderPatch(m) : [];
+      if (!keys) return;
+      for (const k of keys) localStorage.setItem(k, m.patch[k]);
       const values = {};
-      for (const k of ["historySourceFilters", "logbookSourceFilters", "historyPickedValue", "logbookPickedValue"]) {
+      for (const k of recorderKeys) {
         const value = localStorage.getItem(k);
         if (value !== null) values[k] = value;
       }
+      if (writing) reply.written = keys.every(k => values[k] === m.patch[k]);
       reply.json = JSON.stringify(values);
     } catch (_) { /* No json means storage was unavailable. */ }
     reader.postMessage(reply);
   }
 
-  // A warm read uses this exact document. Stop before the kiosk code touches sidebar preferences.
+  // A warm session uses this exact document. Stop before the kiosk code touches sidebar preferences.
   if (location.pathname === "/static/icons/favicon-16x16.png" && location.search === "?glassworks_recorder=1") {
     if (window !== window.top) return;
     try {
       const reader = browser.runtime.connectNative(APP);
-      reader.onMessage.addListener((m) => readRecorder(reader, m));
+      reader.onMessage.addListener((m) => handleRecorder(reader, m));
     } catch (_) { /* A missing port times out to the frontend. */ }
     return;
   }
@@ -111,10 +136,24 @@
     if (s) s.remove();
   }
 
+  function dockSidebar(main, dock) {
+    const clone = globalThis.cloneInto;
+    const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+    detail.dock = dock;
+    main.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail, bubbles: true, composed: true }));
+  }
+
+  let hideDockWhenReady = false;
   function apply() {
     const ha = document.querySelector("home-assistant");
     if (!ha) return;
     const main = sr(ha) && sr(ha).querySelector("home-assistant-main");
+    // HA can read its stored preference before the app replies. Its sidebar
+    // mixin listens on the running page, including on non-Lovelace panels.
+    if (hideDockWhenReady && main) {
+      hideDockWhenReady = false;
+      dockSidebar(main, "always_hidden");
+    }
     const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
     const hui = sr(panel) && sr(panel).querySelector("hui-root");
     const huiRoot = sr(hui);
@@ -125,7 +164,8 @@
   }
 
   function hideSidebar() {
-    if (!cfg.hideSidebar || disabledByUrl) return;
+    hideDockWhenReady = cfg.hideSidebar && !disabledByUrl && window === window.top;
+    if (!hideDockWhenReady) return;
     try {
       // HA stores UI prefs as JSON strings in localStorage; it reads this at startup.
       if (localStorage.getItem("dockedSidebar") !== '"always_hidden"') {
@@ -154,7 +194,9 @@
   const pending = new Map();
   const portListeners = [];
   portListeners.push((m) => {
-    if (port && Number.isInteger(m?.seq)) readRecorder(port, m);
+    // Live requests share a port and can overlap, so each needs a sequence number.
+    // Only a single read on the dedicated favicon port can omit the sequence number.
+    if (port && Number.isInteger(m?.seq)) handleRecorder(port, m);
   });
   try {
     port = browser.runtime.connectNative(APP);
@@ -173,6 +215,166 @@
       pending.clear();
     });
   } catch (e) { port = null; }
+
+  // HA restores the view URL before firing dialog-closed (ha-more-info-dialog.ts).
+  // Plain GeckoView never requests this listener, even on a More Info deep link.
+  if (port && window === window.top && params.has("more-info-entity-id")) {
+    let watching = false;
+    portListeners.push((m) => {
+      if (watching || m?.type !== "watchMoreInfo") return;
+      watching = true;
+      window.addEventListener("dialog-closed", (event) => {
+        if (!watching || event.wrappedJSObject?.detail?.dialog !== "ha-more-info-dialog") return;
+        // ha-more-info-dialog.ts fires from the dialog itself. A card can send the same detail.
+        if (event.composedPath()[0]?.localName !== "ha-more-info-dialog") return;
+        watching = false;
+        port?.postMessage({ type: "moreInfoClosed" });
+      }, true);
+    });
+  }
+
+  // Native hui-root toolbar. Only a command from the app's port can request an action, never a
+  // link. Use the rendered controls: HA decides which ones exist for this user and dashboard.
+  if (port && window === window.top) {
+    let requested = false;
+    const mainElement = () => sr(document.querySelector("home-assistant"))?.querySelector("home-assistant-main");
+    portListeners.push((m) => {
+      if (m?.type === "sidebarDock" && (m.dock === "auto" || m.dock === "docked")) {
+        // Before HA starts, its preference reader picks this up. On an already mounted
+        // document sidebar-mixin listens for hass-dock-sidebar and persists the change.
+        localStorage.setItem("dockedSidebar", JSON.stringify(m.dock));
+        const main = mainElement();
+        if (main) dockSidebar(main, m.dock);
+        return;
+      }
+      if (requested || m?.type !== "headerAction" || typeof m.key !== "string") return;
+      requested = true;
+      const dialogs = new Set();
+      let finished = false;
+      let editing = false;
+      let attempts = 0;
+      const root = () => {
+        const ha = document.querySelector("home-assistant");
+        const main = sr(ha)?.querySelector("home-assistant-main");
+        const panel = sr(main)?.querySelector("ha-panel-lovelace") || sr(main)?.querySelector("ha-panel-home");
+        return sr(panel)?.querySelector("hui-root");
+      };
+      const close = () => {
+        if (finished || dialogs.size || sr(root())?.querySelector(".edit-mode")) return;
+        finished = true;
+        port?.postMessage({ type: "headerClosed" });
+      };
+      // A nested dialog may replace the one that just closed (e.g. Add -> Create area).
+      const afterClose = () => requestAnimationFrame(() => requestAnimationFrame(close));
+      window.addEventListener("show-dialog", (e) => {
+        const tag = e.wrappedJSObject?.detail?.dialogTag;
+        if (tag) dialogs.add(tag);
+      }, true);
+      window.addEventListener("dialog-closed", (e) => {
+        if (dialogs.delete(e.wrappedJSObject?.detail?.dialog)) afterClose();
+      }, true);
+      if (m.key === "ui.sidebar.sidebar_toggle") window.addEventListener("hass-drawer-closed", afterClose, true);
+
+      function invoke() {
+        if (m.key === "ui.notification_drawer.title") {
+          const main = mainElement();
+          if (!main) return false;
+          main.dispatchEvent(new CustomEvent("hass-show-notifications"));
+          return true;
+        }
+        const hui = root();
+        const bar = sr(hui);
+        if (!bar) return false;
+        if (m.key === "ui.sidebar.sidebar_toggle") {
+          const menu = sr(bar.querySelector("ha-menu-button"))?.querySelector("ha-icon-button");
+          // On wide screens HA already shows the sidebar and renders no button. Keep that
+          // page available for a panel selection or Back instead of timing out the handoff.
+          if (!menu) {
+            const dashboard = hui.wrappedJSObject;
+            return dashboard?.narrow === false && ["auto", "docked"].includes(dashboard.hass?.dockedSidebar);
+          }
+          menu.click();
+          return true;
+        }
+        // hui-root.ts:393-464,1445-1475. A wide Add item carries action, an overflow
+        // item carries overflowAction. Narrow Add itself opens HA's list-items sheet.
+        for (const el of bar.querySelectorAll(".action-items ha-dropdown-item")) {
+          const item = el.wrappedJSObject;
+          if (item?.value !== m.key || !item.data) continue;
+          if (item.data.subItems) {
+            const dropdown = el.closest("ha-dropdown");
+            // HA reads the item from the page realm, even without Gecko's cloning helper.
+            const clone = globalThis.cloneInto;
+            const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+            detail.item = item;
+            dropdown.dispatchEvent(new CustomEvent("wa-select", { detail }));
+          } else if (item.data.action) item.data.action();
+          else if (item.data.overflowAction) item.data.overflowAction();
+          else return false;
+          return true;
+        }
+        const label = document.querySelector("home-assistant")?.wrappedJSObject?.hass?.localize(m.key);
+        if (!label) return false;
+        for (const button of bar.querySelectorAll(".action-items ha-icon-button")) {
+          const text = button.wrappedJSObject?.label?.trim();
+          if (text !== label && !text?.startsWith(label + " (")) continue;
+          button.click();
+          return true;
+        }
+        return false;
+      }
+
+      // The page's ready message can precede hui-root's first render.
+      function run() {
+        if (!invoke()) {
+          if (++attempts < 100) setTimeout(run, 50);
+          else close();
+          return;
+        }
+        if (m.key === "ui.panel.lovelace.menu.configure_ui") {
+          const bar = sr(root());
+          const observer = new MutationObserver(() => {
+            if (bar.querySelector(".edit-mode")) editing = true;
+            else if (editing) { observer.disconnect(); afterClose(); }
+          });
+          observer.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+        }
+      }
+      run();
+    });
+  }
+
+  // Only Vitro's temporary page waits for options. hui-root clears ?conversation before it fires
+  // show-dialog, so identify the document at document_start, before either side can win the race.
+  if (port && window === window.top && params.get("glassworks_assist") === "1" && params.get("conversation") === "1") {
+    const dialog = "ha-voice-command-dialog";
+    let options;
+    let resume;
+    let opened = false;
+    window.addEventListener("show-dialog", (event) => {
+      const detail = event.wrappedJSObject?.detail;
+      if (opened || detail?.dialogTag !== dialog) return;
+      if (!options) {
+        event.stopImmediatePropagation();
+        // Preserve HA's original target inside its shadow roots and its dialogImport function.
+        const target = event.composedPath()[0];
+        resume ??= () => target.dispatchEvent(event);
+        return;
+      }
+      opened = true;
+      detail.dialogParams.pipeline_id = options.pipeline_id;
+      detail.dialogParams.start_listening = options.start_listening === true;
+    }, true);
+    window.addEventListener("dialog-closed", (event) => {
+      if (opened && event.wrappedJSObject?.detail?.dialog === dialog) port?.postMessage({ type: "assistClosed" });
+    }, true);
+    portListeners.push((m) => {
+      if (m?.type !== "assist" || options) return;
+      options = m;
+      resume?.();
+      resume = undefined;
+    });
+  }
 
   /** Sends {type, ...extra} to the app; resolves with the reply object, or null on failure/timeout. */
   function request(type, extra, timeoutMs) {
@@ -259,22 +461,21 @@
     try { installExternalApp(); } catch (e) { console.warn("glassworks: external auth bridge failed", e); }
   }
 
-  hideSidebar();
-
-  // Ask the app for settings (falls back to defaults if the app hasn't wired up messaging yet).
-  request("config", null, 5000).then((r) => {
-    if (r && r.config && typeof r.config === "object") {
-      cfg = Object.assign(cfg, r.config);
-      hideSidebar();
-      apply();
-      watchStorageIfWanted();
-    }
-  });
+  // Wait for the app's settings before writing HA's sidebar preference. The startup
+  // default would overwrite a user's saved dock even when the kiosk is disabled.
+  function applyConfig(config) {
+    if (!config || typeof config !== "object") return;
+    cfg = Object.assign(cfg, config);
+    hideSidebar();
+    apply();
+    watchStorageIfWanted();
+  }
+  request("config", null, 5000).then((r) => applyConfig(r?.config));
 
   // Live pushes from the app (presence, lux, screen state; config changes) on the same port.
   portListeners.push((m) => {
     if (m && m.type === "state") publishState(m.state);
-    if (m && m.type === "config") { cfg = Object.assign(cfg, m.config); apply(); watchStorageIfWanted(); }
+    if (m && m.type === "config") applyConfig(m.config);
     if (m && m.type === "revealLaunch") dropLaunchStyle();
   });
 

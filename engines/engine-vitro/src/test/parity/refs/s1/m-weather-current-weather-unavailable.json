@@ -2,7 +2,8 @@
  "case": "m-weather-current-weather-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "87f8a0e4b303728f334510c3f642eb50771d976d7c96aff60659f97644d1c739",
+ "pngSha256": "728b505ea2249eb06e197a750ebaf5e5d8ba5a3e7daa174a4acde26bd7550f0e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Entity is currently unavailable: Home (weather.unavailable)",
-   "x": 43.64,
+   "x": 43.5,
    "y": 40.2,
-   "w": 412.7,
+   "w": 413,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -136,5 +137,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

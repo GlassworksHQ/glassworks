@@ -15,6 +15,9 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
  * under, no sides), whatever the domain.
  */
 internal enum class MoreInfoPadding {
+    /** A camera's picture and controls occupy the full width. */
+    CAMERA,
+
     /** A control view of the sheet's own: 24 px sides, 8 px over and 24 under (4 and 12 on a compact panel). */
     CONTROL,
 
@@ -101,6 +104,9 @@ internal interface MoreInfoHost {
     /** The scrolling body the dialog's views go in, a vertical [LinearLayout]. */
     val body: LinearLayout
 
+    /** Set the camera dialog's width and return the maximum picture height in device pixels. */
+    fun cameraBounds(aspect: Float, microphone: Boolean): Int
+
     /**
      * The body fills the sheet's height while its content is shorter, so weighted views share what is left
      * ([MoreInfoFlex], HA's `.controls { flex: 1 }`). Until the body is drawn again.
@@ -124,6 +130,9 @@ internal interface MoreInfoHost {
 
     /** Closes the sheet. */
     fun dismiss()
+
+    /** False for a standalone sheet or a Clarity measurement of the native player. */
+    val canOpenFrontend: Boolean get() = false
 
     /** HA's own More Info dialog for [entityId] on its view [view] (`info`, `history`), in HA's frontend ([reason]). */
     fun inFrontend(entityId: String, view: String, reason: String)

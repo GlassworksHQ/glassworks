@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ThemeBackground
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
@@ -81,6 +82,55 @@ class ThemeResolverTest {
         assertFalse("null values are dropped", "nullish" in paper.base)
         assertTrue(paper.dark.isEmpty())
         assertEquals("#f0f0f0", paper.light["card-background-color"])
+    }
+
+    @Test
+    fun profileColorsUseTheThemeColorParserAndProduceRgbVariables() {
+        val profile = ProfileTheme.parse(JSONObject("""{"primaryColor":"rgb(18, 52, 86)","accentColor":"white"}"""))
+        val style = ThemeResolver.resolve(ThemeCatalog(profile = profile), false)
+        assertEquals(argb(0xff123456), style.primaryColor)
+        assertEquals("18,52,86", style.vars["rgb-primary-color"])
+        assertEquals(argb(0xffffffff), style.accentColor)
+        assertEquals("#212121", style.vars["text-accent-color"])
+        assertNull(ProfileTheme.parse(JSONObject("""{"primaryColor":"unknown"}""")).primaryColor)
+    }
+
+    @Test
+    fun profileAlphaStaysOnTheColorsButNotTheDerivedRgbOrHeaderTint() {
+        // getUserColorRules keeps the CSS colors. hex2rgb and hexBlend use culori's opaque formatHex.
+        val profile = ProfileTheme.parse(JSONObject("""{"primaryColor":"#1238","accentColor":"#abcdef04"}"""))
+        val style = ThemeResolver.resolve(ThemeCatalog(profile = profile), true)
+        assertEquals(argb(0x88112233), style.primaryColor)
+        assertEquals(argb(0x04abcdef), style.accentColor)
+        assertEquals("17,34,51", style.vars["rgb-primary-color"])
+        assertEquals("171,205,239", style.vars["rgb-accent-color"])
+        assertEquals("#111314", style.vars["app-header-background-color"])
+        assertEquals(profile, ProfileTheme.parse(profile.json()))
+    }
+
+    @Test
+    fun aYamlThemeNamedDefaultDoesNotReplaceStockColors() {
+        val catalog = catalog("""{"themes":{"default":{"primary-color":"#112233","accent-color":"#335577"}}}""")
+        val stock = ThemeResolver.resolve(catalog.copy(profile = ProfileTheme(primaryColor = "#345678")), false)
+        assertEquals(argb(0xff345678), stock.primaryColor)
+        assertEquals(ThemeResolver.resolve(ThemeCatalog(), false).accentColor, stock.accentColor)
+    }
+
+    @Test
+    fun aThemeCanSupplyEitherColorOrItsOwnPrimaryPalette() {
+        val c = catalog("""{"themes":{"Paper":{
+            "modes":{"light":{"accent-color":"#abcabc"},"dark":{"ha-color-primary-50":"#defdef"}}
+        }}}""").copy(profile = ProfileTheme(primaryColor = "#123456", accentColor = "#ffee55"))
+        val light = ThemeResolver.resolve(c, dark = false, overrideTheme = "Paper")
+        assertEquals(argb(0xff123456), light.primaryColor)
+        assertEquals(argb(0xffabcabc), light.accentColor)
+        assertEquals("#022443", light.vars["ha-color-text-link"])
+        assertEquals("#123456", light.themeDeclared["primary-color"])
+        val dark = ThemeResolver.resolve(c, dark = true, overrideTheme = "Paper")
+        assertEquals("#defdef", dark.vars["ha-color-primary-50"])
+        assertFalse("the palette owns primary", "primary-color" in dark.themeDeclared)
+        assertEquals(argb(0xffffee55), dark.accentColor)
+        assertFalse("only stock dark tints the header", "app-header-background-color" in dark.themeDeclared)
     }
 
     // ---- Defaults and modes ----

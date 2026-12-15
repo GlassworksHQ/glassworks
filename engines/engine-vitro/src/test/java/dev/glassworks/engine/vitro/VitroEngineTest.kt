@@ -16,6 +16,8 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.data.EntityState
@@ -136,6 +138,76 @@ class VitroEngineTest {
         return page
     }
 
+    private enum class TalkStage { PERMISSION, GRANT, ON }
+
+    @Test fun blackoutStopsTheRecorderBeforeReleasingAssistAndWakeDoesNotResume() = checkSleep(TalkStage.ON)
+    @Test fun blackoutCancelsAPendingGrantEvenWhenTheAnswerComesAfterWake() = checkSleep(TalkStage.GRANT)
+    @Test fun blackoutCancelsAndroidPermissionEvenWhenTheAnswerComesAfterWake() = checkSleep(TalkStage.PERMISSION)
+
+    private fun checkSleep(stage: TalkStage) {
+        val log = mutableListOf<String>()
+        var prompts = 0
+        lateinit var permission: (Boolean) -> Unit
+        lateinit var grant: (Boolean) -> Unit
+        lateinit var acknowledgeStop: () -> Unit
+        val cameraHost = object : PageHost by host {
+            override fun trusts(url: String) = url == base
+            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) {
+                prompts++
+                permission = answer
+            }
+            override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+                grant = ready
+                log += "acquire"
+                return { log += "release" }
+            }
+        }
+        val page = vitro().open(activity, cameraHost, Color.BLACK).also { opened += it }
+        page.load("$base/wall-test/living")
+        awaitMain("first ready") { host.messages("ready").isNotEmpty() }
+        var shown = CameraMicrophone.State.OFF
+        val talk = requireNotNull(vitroView(page).session?.cameraTalk).open(base) { state, _ -> shown = state }
+        talk.attach(object : CameraMicrophone {
+            override fun start(state: (CameraMicrophone.State) -> Unit, level: (Float) -> Unit) {
+                log += "record"
+                state(CameraMicrophone.State.ON)
+            }
+            override fun stop(stopped: () -> Unit) {
+                log += "stop"
+                acknowledgeStop = stopped
+            }
+        })
+        fun screen(on: Boolean) {
+            // MainActivity.pushState after ScreenPolicy.startBlackout or ACTION_SCREEN_OFF.
+            page.post(JSONObject().put("type", "state").put("state", JSONObject().put("screenOn", on)))
+        }
+        talk.toggle()
+        if (stage != TalkStage.PERMISSION) permission(true)
+        if (stage == TalkStage.ON) grant(true)
+        screen(false)
+        assertEquals(CameraMicrophone.State.OFF, shown)
+        if (stage == TalkStage.ON) {
+            assertEquals(listOf("acquire", "record", "stop"), log)
+            acknowledgeStop()
+        }
+        val expected = when (stage) {
+            TalkStage.PERMISSION -> emptyList()
+            TalkStage.GRANT -> listOf("acquire", "release")
+            TalkStage.ON -> listOf("acquire", "record", "stop", "release")
+        }
+        assertEquals(expected, log)
+        // A second tap would cancel a pending request and mask a missed blackout.
+        if (stage == TalkStage.ON) {
+            talk.toggle()
+            assertEquals("blackout blocks a fresh request", 1, prompts)
+        }
+        screen(true)
+        if (stage == TalkStage.PERMISSION) permission(true)
+        if (stage == TalkStage.GRANT) grant(true)
+        idle()
+        assertEquals(expected, log)
+    }
+
     // ---- Off: the fallback engine, untouched ----
 
     @Test
@@ -224,10 +296,10 @@ class VitroEngineTest {
     }
 
     @Test
-    @Config(qualifiers = "night") // Vitro follows Android's night mode; the server's default dark theme applies in it
+    @Config(qualifiers = "night")
     fun enabledReportsReadyDashboardsAndTheHaThemeOverThePort() {
         val engine = vitro()
-        readyPage(engine)
+        val page = readyPage(engine)
         awaitMain("dashboards and theme") { host.messages("dashboards").isNotEmpty() && host.messages("haTheme").isNotEmpty() }
 
         val url = "$base/wall-test/living"
@@ -243,7 +315,9 @@ class VitroEngineTest {
         assertEquals(listOf("wall-test", "admin-only"), (0 until dashboards.length()).map { dashboards.getJSONObject(it).getString("url_path") })
         assertEquals("Wall Test", dashboards.getJSONObject(0).getString("title"))
 
-        // The theme of the view, from the server's default dark theme, for the Glassworks overlays.
+        // Android night selects glass_night. It has no modes, so HA sets darkMode=false
+        // (themes-mixin.ts:129-130) even though its background calls for dark overlays.
+        assertFalse(vitroView(page).darkMode)
         val theme = host.messages("haTheme").first()
         assertTrue(theme.getBoolean("dark"))
         assertEquals("#ff5722", theme.getString("primary"))
@@ -258,6 +332,26 @@ class VitroEngineTest {
         assertEquals(1, m.nativeHacsCards)
         assertEquals(0, m.webIslandCards)
         assertEquals(3, m.subscribedEntities)
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun overlayModeFollowsALightModelessBackgroundEvenAtNight() {
+        server.themes.getJSONObject("themes").getJSONObject("glass_night").put("primary-background-color", "#fafafa")
+        val page = readyPage()
+        awaitMain("light ground") { host.messages("haTheme").any { it.optString("background") == "#fafafa" } }
+        assertFalse(vitroView(page).darkMode)
+        assertFalse(host.messages("haTheme").last().getBoolean("dark"))
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun overlayModeRespectsAnExplicitLightModeEvenOnADarkBackground() {
+        server.themes.getJSONObject("themes").getJSONObject("glass_night").put("modes", JSONObject("""{"light":{}}"""))
+        val page = readyPage()
+        awaitMain("dark ground") { host.messages("haTheme").any { it.optString("background") == "#0a0a14" } }
+        assertFalse(vitroView(page).darkMode)
+        assertFalse(host.messages("haTheme").last().getBoolean("dark"))
     }
 
     /** The dashboard's entities (both views'), and nothing else HA has. */
@@ -412,6 +506,86 @@ class VitroEngineTest {
         assertEquals(1, fallback.opens.size)
         val islandLoad = fallback.pages.single().loads.single()
         assertTrue("expected loopback island URL, got $islandLoad", "/__vitro/island/" in islandLoad)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w498dp-h400dp-land-mdpi")
+    fun dashboardSwitchKeepsTheCurrentViewUntilTheNextIsReady() {
+        val page = readyPage()
+        val view = vitroView(page)
+        val current = view.viewCache[view.currentViewIndex]!!
+        val next = "$base/next-test/next"
+        server.dashboardConfigs = mapOf("next-test" to JSONObject(
+            """{"views":[{"path":"next","title":"Upstairs","cards":[{"type":"tile","entity":"sensor.kitchen_temp"}]}]}""",
+        ))
+        server.holdTypes += "lovelace/config"
+        val ready = host.messages("ready").size
+        val stops = host.pageStops.size
+        activity.setContentView(page.view)
+        page.load(next)
+        awaitMain("the new dashboard request") { server.commands("lovelace/config").size == 2 }
+        assertEquals(next, host.pageStarts.last())
+        assertEquals(stops, host.pageStops.size)
+        assertEquals(ready, host.messages("ready").size)
+        assertSame(current, view.viewCache[view.currentViewIndex])
+        assertTrue(current.isShown)
+        switchMockup(page.view)
+        assertFalse("the core's loading bar is the only progress indicator", view.statusShowing)
+        server.release("lovelace/config")
+        awaitMain("the new dashboard ready") { host.messages("ready").size > ready }
+        assertEquals("Upstairs", view.dashboard!!.views[view.currentViewIndex].title)
+        assertTrue(host.pageStops.last())
+        assertFalse(view.statusShowing)
+    }
+
+    @Test
+    fun dashboardSwitchHandsAnErrorToHomeAssistantAfterRetries() {
+        val page = readyPage(vitro().also { it.configRetryMs = longArrayOf(20) })
+        server.configError = "error"
+        val target = "$base/next-test/next"
+        page.load(target)
+        awaitMain("HA's dashboard error") { fallback.pages.any { target in it.loads } }
+        assertEquals(2, server.commands("lovelace/config").count { it.optString("url_path") == "next-test" })
+        assertEquals(View.VISIBLE, fallback.pages.single { target in it.loads }.view.visibility)
+    }
+
+    @Test
+    fun dashboardSwitchToAnotherServerShowsConnectingAndDropsTheOldView() {
+        val page = readyPage()
+        val view = vitroView(page)
+        val target = "http://192.0.2.20:8123/wall-test/living"
+        settings = settings.copy(dashboard = target)
+        server.holdTypes += "lovelace/config"
+        page.load(target)
+        awaitMain("the new origin's request") { server.commands("lovelace/config").size == 2 }
+        assertTrue(view.statusShowing)
+        assertNull(view.dashboard)
+        assertTrue(view.allViews().filterIsInstance<TextView>().any {
+            it.visibility == View.VISIBLE && it.text.toString() == "Connecting to Home Assistant…"
+        })
+    }
+
+    /** The page during the held request, with the core's loading bar held midway through its sweep. */
+    private fun switchMockup(root: View) {
+        val dir = System.getProperty("vitro.mockupDir") ?: return
+        val width = 498
+        val height = 400
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        root.measure(exact(width), exact(height))
+        root.layout(0, 0, width, height)
+        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(image)
+        root.draw(canvas)
+        val bar = dev.glassworks.setup.LoadingBar(activity)
+        val h = dev.glassworks.setup.LoadingBar.HEIGHT_DP.toInt()
+        bar.measure(exact(width), exact(h))
+        bar.layout(0, 0, width, h)
+        bar.previewAt(.5f)
+        bar.measure(exact(width), exact(h))
+        bar.layout(0, 0, width, h)
+        bar.draw(canvas)
+        java.io.File(dir, "dashboard-switch.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test
@@ -1215,6 +1389,21 @@ class VitroEngineTest {
     }
 
     @Test
+    fun aViewWithoutATitleFollowsThePanelsTitleWhenItChanges() {
+        server.dashboardConfig = JSONObject("""{"title":"Old title","views":[{"path":"living","cards":[]}]}""")
+        server.panelTitles = mapOf("wall-test" to "Family room")
+        val vv = vitroView(readyPage())
+        vv.hideHeader = false
+        fun shown(title: String) = vv.allViews().filterIsInstance<android.widget.TextView>().any { it.text == title }
+        awaitMain("the panel title from get_panels") { shown("Family room") }
+        val built = vv.viewCache[vv.currentViewIndex]
+        server.panelTitles = mapOf("wall-test" to "Upstairs")
+        server.pushPanelsUpdated()
+        awaitMain("the new panel title") { shown("Upstairs") }
+        assertSame(built, vv.viewCache[vv.currentViewIndex])
+    }
+
+    @Test
     fun viewTabsShowTheIconAloneUnlessTheViewAsksForItsTitleToo() {
         // HA's hui-root: a view with an icon has an icon-only tab (the title is its label), `show_icon_and_title` adds
         // the title, and a view with neither shows "Unnamed view".
@@ -1270,9 +1459,9 @@ class VitroEngineTest {
     fun backFollowsTabTapsAndLoadsInTheOrderTheyHappened() {
         val page = readyPage()
         val vv = vitroView(page)
+        vv.hideHeader = false
         // A tab tap after the load: back returns to the tab's previous view first, not the older load.
-        val wallTab = (0 until vv.childCount).asSequence().flatMap { vv.getChildAt(it).let { c -> if (c is android.view.ViewGroup) c.allViews() else sequenceOf(c) } }
-            .first { it.tag == 1 && it.isClickable }
+        val wallTab = vv.allViews().first { it.tag == 1 && it.isClickable }
         wallTab.performClick()
         idle()
         assertEquals(1, vv.currentViewIndex)

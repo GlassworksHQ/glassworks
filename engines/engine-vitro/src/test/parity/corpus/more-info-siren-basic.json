@@ -43,5 +43,9 @@
     "name": "Study"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

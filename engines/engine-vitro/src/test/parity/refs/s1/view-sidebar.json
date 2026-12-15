@@ -2,7 +2,8 @@
  "case": "view-sidebar",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "82ab2a7d164ed5e5e0203e8ac21b98b1333617095698cd32611b0fa417907d4c",
+ "pngSha256": "a9cf33ad68444423b368c0ba06b2fd19103b736ccd153e7dfe679fea716a7635",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -59,7 +60,7 @@
    "text": "Lights",
    "x": 17,
    "y": 21,
-   "w": 63.92,
+   "w": 63.28,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -72,7 +73,7 @@
    "text": "Hall Lamp",
    "x": 73,
    "y": 77.59,
-   "w": 63.14,
+   "w": 63,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -85,7 +86,7 @@
    "text": "Porch Lamp",
    "x": 73,
    "y": 125.59,
-   "w": 75.13,
+   "w": 76,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -98,7 +99,7 @@
    "text": "Stair Lamp",
    "x": 73,
    "y": 173.59,
-   "w": 67.38,
+   "w": 68,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -111,7 +112,7 @@
    "text": "Desk Lamp",
    "x": 56,
    "y": 12.61,
-   "w": 70.8,
+   "w": 70.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -124,7 +125,7 @@
    "text": "Off",
    "x": 56,
    "y": 32,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -137,7 +138,7 @@
    "text": "Good morning. The porch light is off and the stairs are lit.",
    "x": 17,
    "y": 20,
-   "w": 334.73,
+   "w": 333,
    "h": 38.39,
    "size": 14,
    "weight": 400,
@@ -150,7 +151,7 @@
    "text": "Reading Lamp",
    "x": 56,
    "y": 12.61,
-   "w": 90.92,
+   "w": 93.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -163,7 +164,7 @@
    "text": "71%",
    "x": 56,
    "y": 32,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -310,5 +311,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -1,0 +1,24 @@
+{
+  "name": "@glassworks/lululemon-mirror-1.1-installer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kiln's recipe for the lululemon Studio Mirror 1.1 (NXP i.MX8M Mini): A53_UART U-Boot + WebUSB RAM helper backup, Android boot header v1 Magisk patch into boot_b with 4 KiB U-Boot env at 0x400000, and provisioning over adb.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./kiln": "./src/kiln.ts",
+    "./sim": "./src/sim.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@glassworks/adb": "0.0.0",
+    "@glassworks/app-adb": "0.0.0",
+    "@glassworks/bootpatch": "0.0.0",
+    "@glassworks/fastboot": "0.1.1",
+    "@glassworks/kiln-core": "0.0.0"
+  }
+}

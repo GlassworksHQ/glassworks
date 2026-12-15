@@ -15,6 +15,7 @@ import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFram
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
+import { detectWrongFrame } from '../standard/detectFrame';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkAbi, apkMode, installable, releaseApk, type ApkFrom, type ListedRelease, type ReleaseApk, type ReleaseLine } from '../release/apk';
 import { within } from './imageSession';
@@ -270,14 +271,14 @@ export class UsbSession {
     }, {
       // each try waits for Allow as long as the window has left, as the first one does: a deadline would close the
       // device and redraw its dialog under the person's finger
-      authMs: Number.POSITIVE_INFINITY, sleep: this.d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))),
+      authMs: this.frame.prepared ? 15_000 : Number.POSITIVE_INFINITY, sleep: this.d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))),
       onWait: (why) => this.log('', `${cap(this.d.frame.the)} didn't let this browser in yet (${why}). Asking again in 5 s.`),
     });
     this.set({ screen: 'allow', connecting: true, connectError: undefined, error: undefined });
     const asked = await asking;
     if (!asked.panel) {
       const e = asked.last;
-      this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? t('usb.allow.nothingPicked', { the: this.d.frame.the }) : (e as Error).message });
+      this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? (this.frame.prepared ? t('usb.allow.nothingPickedPaired', { the: this.frame.the }) : t('usb.allow.nothingPicked', { the: this.frame.the })) : (e as Error).message });
       return;
     }
     this.device = asked.panel as Device;
@@ -287,11 +288,25 @@ export class UsbSession {
 
   private async install(): Promise<void> {
     await this.work(async () => {
-      if (this.d.release) await this.releaseFor(this.device!);
-      const plan = await this.d.frame.plan(this.device!, this.apk!);
+      const device = this.device;
+      if (!device) throw new Error(t('usb.error.noPanel'));
+      const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
+      if (device !== this.device) throw new Error(t('usb.error.disconnected'));
+      if (wrong) {
+        const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
+        throw new OwnFrameRefused(
+          { frame: wrong.id, name: wrong.name, route, hardware: '' },
+          /^[aeiou]/i.test(wrong.name) ? t('usb.error.ownFrameAn', { name: wrong.name, route }) : t('usb.error.ownFrame', { name: wrong.name, route }),
+        );
+      }
+      if (this.d.release) await this.releaseFor(device);
+      const apk = this.apk;
+      if (!apk || device !== this.device) throw new Error(t('usb.error.interrupted'));
+      const plan = await this.d.frame.plan(device, apk);
+      if (device !== this.device) throw new Error(t('usb.error.disconnected'));
       this.set({ plan, identified: plan.identified });
-      const installed = await this.d.frame.install(this.device!, {
-        apk: this.apk!, onStep: this.log, sleep: this.d.sleep, homeTimeoutMs: this.d.homeTimeoutMs, setupTries: this.d.setupTries,
+      const installed = await this.d.frame.install(device, {
+        apk, onStep: this.log, sleep: this.d.sleep, homeTimeoutMs: this.d.homeTimeoutMs, setupTries: this.d.setupTries,
         // the standard flow sets it up next, over this USB: no hand-over to its setup page
         ...(this.d.handOver ? { handoff: false } : {}),
         onPhase: (p) => this.set({ phases: [...this.state.phases, p], ...(p.step === 'granted' ? { granted: { grants: p.grants, silentUpdates: p.silentUpdates } } : {}) }),
@@ -309,7 +324,7 @@ export class UsbSession {
     const ships = FRAMES.find((x) => x.id === this.d.frame.id)?.abis ?? [];
     const abi = apkAbi(abis, ships);
     if (!abi) {
-      if (abis.length && ships.length) throw new Refused(`This ${this.d.frame.short} runs ${abis.join(', ')}, and ${this.d.frame.app} is built for ${ships.join(' and ')} only.`);
+      if (abis.length && ships.length) throw new Refused(t('usb.refused.abi', { short: this.d.frame.short, abis: abis.join(', '), app: this.d.frame.app, ships: ships.join(' and ') }));
       return; // the recipe reads the device itself, and says what it can't take
     }
     if (abi === this.releaseAbi && this.apk) return;
@@ -324,7 +339,7 @@ export class UsbSession {
     await this.pickApk(ready.name, bytes);
     const refused = this.state.apk?.error;
     this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }, ['reason']) } : ready });
-    if (refused || !this.apk) throw new Refused(`The release's ${abi} build can't go on ${this.d.frame.the}: ${refused ?? 'it couldn\'t be read'}.`);
+    if (refused || !this.apk) throw new Refused(refused ? t('usb.refused.release', { abi, the: this.d.frame.the, reason: refused }, ['reason']) : t('usb.refused.unreadable', { abi, the: this.d.frame.the }));
     this.releaseAbi = abi;
   }
 
@@ -350,7 +365,17 @@ export class UsbSession {
       this.release();
       this.set({ screen: 'done', changed: undefined, result });
     } catch (e) {
-      if (!(e instanceof Refused)) this.release();
+      if (e instanceof OwnFrameRefused) {
+        const device = this.device;
+        this.device = undefined;
+        try {
+          await device?.close?.();
+        } catch {
+          this.set({ screen: 'error', error: t('usb.error.release') });
+          return;
+        }
+        this.d.progress?.set(undefined);
+      } else if (!(e instanceof Refused)) this.release();
       this.log('Stopped');
       this.log('', (e as Error).message);
       this.set({ screen: 'error', error: (e as Error).message, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });

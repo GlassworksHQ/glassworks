@@ -77,6 +77,34 @@ class AndroidSensorsTest {
         assertEquals("stop unregisters", 0, shadowOf(sm).listeners.size)
     }
 
+    @Test fun binarySensorWithLargerMaxRangeUsesNearBelowCm() {
+        val s = add(Sensor.TYPE_PROXIMITY, 9f)
+        val p = ProximityPresence("test", nearBelowCm = 0.5f)
+        val seen = ArrayList<Pair<Boolean, Float>>()
+        p.start(app) { near, raw -> seen += near to raw }
+        send(s, 0f)
+        send(s, 1f)
+        assertEquals(listOf(true to 0f, false to 1f), seen)
+        p.stop(app)
+    }
+
+    @Test fun invertedBinarySensorTreatsZeroAsFarAndOneAsNear() {
+        // Inverted binary proximity driver: reports 0.0 (far / resting) and 1.0 (near / hand detected).
+        val s = add(Sensor.TYPE_PROXIMITY, 9f)
+        val p = ProximityPresence("test", nearBelowCm = 0.5f, inverted = true)
+        val seen = ArrayList<Pair<Boolean, Float>>()
+        p.start(app) { near, raw -> seen += near to raw }
+        send(s, 0f)
+        send(s, 1f)
+        send(s, -1f)
+        assertEquals(listOf(false to 0f, true to 1f, false to -1f), seen)
+        assertFalse("NaN is never near when inverted", ProximityPresence.near(Float.NaN, 9f, 0.5f, inverted = true))
+        assertFalse("Infinity is never near when inverted", ProximityPresence.near(Float.POSITIVE_INFINITY, 9f, 0.5f, inverted = true))
+        assertFalse("works when maxRange is 1.0", ProximityPresence.near(0f, 1f, 0.5f, inverted = true))
+        assertTrue("works when maxRange is 1.0", ProximityPresence.near(1f, 1f, 0.5f, inverted = true))
+        p.stop(app)
+    }
+
     @Test fun theRangeCantBeSet() {
         assertNull("nothing asked, nothing to say", ProximityPresence("test").setRange(app, 0f))
         assertEquals(ProximityPresence.FIXED_RANGE, ProximityPresence("test").setRange(app, 1.5f))

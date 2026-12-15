@@ -4,6 +4,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.TextPaint
 import dev.glassworks.platform.Platform
+import java.text.Bidi
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -150,6 +151,39 @@ internal object GeckoTextCut {
         // Cached: NativeCut asks again for the same narrow labels at every layout (its two edges).
         val adv = cachedAdvances(text, paint, au)
         return keep(text, adv, toAppUnits(box, au), markerWidth(paint, au))
+    }
+
+    /**
+     * Gecko clips the visual left edge in an RTL menu. For an embedded English run that
+     * keeps its suffix. Pick whole clusters from the right, then let Android shape those
+     * characters in their original logical order, with the marker in the RTL paragraph.
+     * If none has ink, Gecko clips the original line without a marker.
+     */
+    fun rtlPrefix(text: CharSequence, paint: Paint, box: Float, density: Float): String {
+        val au = appUnitsPerDevPx(density)
+        val widths = cachedAdvances(text, paint, au)
+        val bidi = Bidi(text.toString(), Bidi.DIRECTION_RIGHT_TO_LEFT)
+        val clusters = widths.indices.filter { it == 0 || widths[it] != 0 || text[it].isWhitespace() }
+        val order = Array(clusters.size) { it }
+        val levels = ByteArray(order.size) { bidi.getLevelAt(clusters[it]).toByte() }
+        Bidi.reorderVisually(levels, 0, order, 0, order.size)
+        var room = toAppUnits(box, au) - markerWidth(paint, au)
+        val kept = BooleanArray(order.size)
+        for (visual in order.indices.reversed()) {
+            val index = order[visual]
+            room -= widths[clusters[index]]
+            if (room < 0) break
+            kept[index] = true
+        }
+        if (clusters.indices.none { kept[it] && !text[clusters[it]].isWhitespace() }) return ""
+        return buildString {
+            for (i in clusters.indices) if (kept[i]) {
+                // Preserve the direction of the remaining suffix, even if the cut
+                // removed its last strong letter ("Turbo 2" becomes " 2").
+                if (i > 0 && !kept[i - 1] && levels[i].toInt() % 2 == 0) append('\u200e')
+                append(text, clusters[i], clusters.getOrNull(i + 1) ?: text.length)
+            }
+        }
     }
 
     /** [keep] on advances already in app units ([adv], one per char of [text]), the box and the marker too. */

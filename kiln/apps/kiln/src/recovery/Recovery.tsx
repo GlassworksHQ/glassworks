@@ -1,10 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { LABELS, mount, type Player, type RecoveryData } from './player';
+import { LABELS, mount, type Player, type PlayerWords, type RecoveryData } from './player';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 
 export function Recovery({ data }: { data: RecoveryData }) {
+  const t = useKilnT();
+  const tx = useText();
   const svg = useRef<SVGSVGElement>(null);
   const player = useRef<Player | null>(null);
   const [beat, setBeat] = useState(0);
@@ -12,7 +14,11 @@ export function Recovery({ data }: { data: RecoveryData }) {
   useEffect(() => {
     const element = svg.current;
     if (!element) return;
-    const p = mount(element, data, (i) => { if (i >= 0) setBeat(i); });
+    const words: PlayerWords = {
+      wiring: t('recovery.uart.wiring'), vcc: t('recovery.uart.vcc'),
+      uartTitle: (label, voltage) => t('recovery.uart.title', { label, voltage }),
+    };
+    const p = mount(element, data, (i) => { if (i >= 0) setBeat(i); }, words);
     player.current = p;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => {
@@ -29,12 +35,11 @@ export function Recovery({ data }: { data: RecoveryData }) {
       p.stop();
       player.current = null;
     };
-  }, [data]);
-  const t = useKilnT();
-  const tx = useText();
+  }, [data, t]);
   // a frame's own labels are its words; Kiln's are made texts (player.ts)
   const label = (st: RecoveryData['steps'][number]) => data.labels?.[st] ?? tx(LABELS[st]!);
   const labels = data.steps.map(label);
+  const wiring = data.uart ? ` ${t('recovery.uart.label', { label: data.uart.label, voltage: data.uart.voltage, what: data.uart.what })}` : '';
   function toggle() {
     if (playing) player.current?.stop();
     else player.current?.play();
@@ -42,7 +47,7 @@ export function Recovery({ data }: { data: RecoveryData }) {
   }
   return (
     <div className="recview">
-      <svg ref={svg} role="img" aria-label={t('recovery.label', { name: data.name, steps: labels.join(', '), button: data.button?.what ?? '' })} />
+      <svg ref={svg} role="img" aria-label={t('recovery.label', { name: data.name, steps: labels.join(', '), button: data.button?.what ?? '' }) + wiring} />
       <div className="guide-controls" role="group" aria-label={t('recovery.controls')}>
         <div className="guide-track">
           {labels.map((label, i) => (

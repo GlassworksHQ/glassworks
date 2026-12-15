@@ -6,12 +6,15 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.VacuumCleanAreasView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -134,6 +137,59 @@ class MoreInfoVacuumCleanAreasTest {
         assertTrue(s.texts().containsAll(listOf("Cleaning", "By area")))
         // Without CLEAN_AREA, no row.
         assertFalse("By area" in sheet(START or STATE or FAN_SPEED).texts())
+    }
+
+    private fun MoreInfoSheet.sizeTo(width: Int, height: Int) {
+        measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        layout(0, 0, width, height)
+    }
+
+    private fun MoreInfoSheet.bounds(v: View) = Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theMainSheetStillFillsTheSpaceBelowTheHandle() {
+        val sheet = sheet()
+        sheet.sizeTo(720, 1280)
+        assertEquals(48, sheet.surface.top)
+        assertEquals(sheet.height, sheet.bounds(all(sheet).filterIsInstance<ScrollView>().single()).bottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun startCleaningFollowsTheAreasUntilTheListHasToScroll() {
+        val sheet = sheet().openAreas()
+        val areas = all(sheet).filterIsInstance<VacuumCleanAreasView>().single()
+        sheet.sizeTo(720, 1280)
+        assertEquals("the divider follows the list", sheet.bounds(areas).bottom, sheet.bounds(areas.footer).top)
+        assertTrue("space stays below the action", sheet.bounds(areas.footer).bottom < sheet.height)
+        sheet.sizeTo(720, 360)
+        val footer = sheet.bounds(areas.footer)
+        assertEquals("divider, padding and button fit", 1 + 2 * 16 + 40, footer.height())
+        assertEquals("the action stays in reach", sheet.height, footer.bottom)
+        val scroll = all(sheet).filterIsInstance<ScrollView>().single()
+        assertTrue(scroll.canScrollVertically(1))
+        scroll.scrollTo(0, areas.height)
+        assertEquals("the end of the list is reachable", footer.top, sheet.bounds(areas).bottom)
+        assertEquals(footer, sheet.bounds(areas.footer))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theWideDialogWrapsTheListAndFooterTogether() {
+        val sheet = sheet().openAreas()
+        val areas = all(sheet).filterIsInstance<VacuumCleanAreasView>().single()
+        sheet.sizeTo(1280, 800)
+        assertEquals(40, sheet.surface.top)
+        assertEquals(sheet.bounds(areas).bottom, sheet.bounds(areas.footer).top)
+        assertEquals(sheet.bounds(areas.footer).bottom, sheet.surface.bottom)
+        val height = sheet.surface.height
+        sheet.sizeTo(1280, 1200)
+        assertEquals(height, sheet.surface.height)
     }
 
     @Test

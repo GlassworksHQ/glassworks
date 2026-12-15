@@ -13,14 +13,21 @@ import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.LogbookGlyphNode
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.LogbookFeed
 import dev.glassworks.engine.vitro.panels.LogbookPanelView
+import dev.glassworks.engine.vitro.panels.RecorderCauses
+import dev.glassworks.engine.vitro.panels.RecorderFilterView
+import dev.glassworks.engine.vitro.panels.RecorderPreferences
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,13 +51,25 @@ class LogbookPanelViewTest {
     }
     private val subs = mutableListOf<Sub>()
 
+    private var manifests: JSONArray? = null
+    private var typeStates: JSONArray? = null
+
     private fun panel(
         path: String = url, wide: Boolean = false, budget: Long = Long.MAX_VALUE, causes: List<String> = emptyList(),
         store: EntityStore = EntityStore(),
         reroute: (String) -> String? = { null }, worker: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
     ): LogbookPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val session = testSession(store = store, now = { now }, subscribeWsFresh = { message, event, error ->
+        val session = testSession(store = store, now = { now }, callWs = { msg, done ->
+            when (msg.optString("type")) {
+                "get_states" -> done(typeStates != null, typeStates, null)
+                "frontend/get_translations" -> done(true, JSONObject().put("resources", JSONObject()), null)
+                "manifest/list" -> done(manifests != null, manifests, null)
+                "entity/source" -> done(true, JSONObject().put("light.kitchen", JSONObject().put("domain", "group")), null)
+                "config/entity_registry/list_for_display" -> done(true, JSONObject().put("entities", JSONArray()), null)
+                else -> done(false, null, null)
+            }
+        }, subscribeWsFresh = { message, event, error ->
             val sub = Sub(message(), event, error)
             subs += sub
             ({ sub.closed = true })
@@ -250,18 +269,195 @@ class LogbookPanelViewTest {
     }
 
     @Test
-    fun theThreeSourceFiltersStayWithHa() {
+    fun typeSelectionPreservesTheActivityCauseAndTheOriginalTargets() {
+        typeStates = JSONArray("""[{"entity_id":"light.kitchen","attributes":{}},{"entity_id":"sensor.office","attributes":{}}]""")
+        val v = panel(wide = true, causes = listOf("automation"))
+        subs.single().event(events(1), true)
+        settle(v)
+        var write: JSONObject? = null
+        v.saveSources = { edit, done ->
+            write = edit.patch
+            done(dev.glassworks.engine.vitro.panels.RecorderPreferences.parse(edit.patch))
+        }
+        tap(v, "ui.components.filter-entity-types.caption")
+        settle(v)
+        assertTrue(handedOff.isEmpty())
+        all(v).single { it.tag == "sensor" }.performClick()
+        settle(v)
+        val saved = JSONObject(write!!.getString("logbookSourceFilters"))
+        assertEquals("sensor", saved.getJSONArray("types").getString(0))
+        assertEquals("automation", saved.getJSONArray("causes").getString(0))
+        assertEquals(listOf("light.kitchen"), v.shown.entityIds)
+        assertTrue(moved.isEmpty())
+        assertTrue(handedOff.isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun focusingTheVisibleIntegrationSearchKeepsTheSourcesScrollPosition() {
+        manifests = JSONArray("""[{"domain":"group","name":"Group"}]""")
+        val v = panel("/logbook?entity_id=light.kitchen%2Clight.desk", wide = true)
+        dev.glassworks.engine.vitro.parity.pinPanelViewport(v, 1440, 720)
+        subs.single().event(events(1), true)
+        fun layout() {
+            shadowOf(Looper.getMainLooper()).idle()
+            v.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, 1440, 720)
+        }
+        layout()
+        tap(v, "ui.panel.config.integrations.caption")
+        layout()
+        val pane = all(v).filterIsInstance<dev.glassworks.engine.vitro.panels.SourcesPaneView>().single()
+        val field = all(pane).filterIsInstance<android.widget.EditText>().single()
+        field.requestFocus()
+        field.setText("grou")
+        layout()
+        assertTrue(field.hasFocus())
+        assertEquals(0, pane.state.scrollY)
+        field.clearFocus()
+        layout()
+        assertFalse(field.hasFocus())
+        assertEquals(0, pane.state.scrollY)
+    }
+
+    @Test
+    fun choosingAnIntegrationRetainsActivityCausesAndRemovingItDropsTheKey() {
+        manifests = JSONArray("""[{"domain":"group","name":"Group"}]""")
+        val v = panel(wide = true, causes = listOf("script"))
+        subs.single().event(events(1), true)
+        settle(v)
+        val saved = mutableListOf<JSONObject>()
+        v.saveSources = { edit, done ->
+            saved += JSONObject(edit.patch.getString("logbookSourceFilters"))
+            done(dev.glassworks.engine.vitro.panels.RecorderPreferences.parse(edit.patch))
+        }
+        tap(v, "ui.panel.config.integrations.caption")
+        settle(v)
+        repeat(2) {
+            all(v).single { it.tag == "group" }.performClick()
+            settle(v)
+            subs.last().event(events(1), true)
+            settle(v)
+        }
+        assertEquals("group", saved.first().getJSONArray("integrations").getString(0))
+        assertEquals(2, saved.size)
+        assertTrue(!saved.last().has("integrations"))
+        assertTrue(saved.all { it.getJSONArray("causes").getString(0) == "script" })
+        assertTrue(handedOff.isEmpty())
+    }
+
+    private val causeCaption = "ui.components.logbook.cause_filter.caption"
+
+    private fun causeRows(v: View) = all(v).filterIsInstance<RecorderFilterView>()
+        .flatMap { all(it) }.filter { it.tag is String && it.createAccessibilityNodeInfo().isCheckable }.toList()
+
+    @Test
+    fun causeNamesUseTheFullEntityNameWhenTheRegistryLinksADisplayPart() {
+        try {
+            HaDisplay.applyDevices(JSONArray("""[{"id":"example","name":"Alex"}]"""))
+            HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"person.example","di":"example","en":"Sample","np":"device"}]}"""))
+            val person = EntityState("person.example", "home", mapOf("user_id" to "example", "friendly_name" to "Fallback"))
+            val rows = RecorderCauses(listOf(person), Locale.ENGLISH).rows("", emptySet())
+            assertEquals("Alex Sample", rows.first().label)
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun causesListLinkedPeopleThenGroupsWithoutSearchAndFollowsPersonChanges() {
+        val store = EntityStore()
+        fun person(id: String, name: String, user: String?) {
+            store.putLocal(EntityState("person.$id", "home", mapOf("friendly_name" to name, "user_id" to user)))
+        }
+        person("sam", "Sam Sample", "sample")
+        person("alex", "Alex Example", "example")
+        person("guest", "Guest", null)
+        val v = panel(wide = true, causes = listOf("user/example", "automation"), store = store)
+        subs.single().event(events(1), true)
+        settle(v)
+        v.saveSources = { _, _ -> error("Opening the list must not write") }
+        val listeners = store.anyListenerCount()
+        tap(v, causeCaption)
+        settle(v)
+        assertTrue(handedOff.isEmpty())
+        assertTrue(all(v).none { it is android.widget.EditText })
+        fun keys() = causeRows(v).map { it.tag }
+        assertEquals(listOf("user/example", "user/sample", "automation", "script", "integration", "other"), keys())
+        val rows = causeRows(v)
+        assertEquals(listOf("Alex Example", "Sam Sample"), rows.take(2).map { it.contentDescription })
+        assertTrue("AE" in texts(rows.first()))
+        assertEquals(listOf(true, false, true, false, false, false), rows.map { it.createAccessibilityNodeInfo().isChecked })
+        person("sam", "Sam Sample", null)
+        settle(v)
+        assertEquals(listOf("user/example", "automation", "script", "integration", "other"), keys())
+        tap(v, causeCaption)
+        settle(v)
+        assertEquals(listeners, store.anyListenerCount())
+    }
+
+    @Test
+    fun causeCommandsKeepTheOtherFiltersAndDropTheLastCauseKey() {
+        typeStates = JSONArray("""[{"entity_id":"light.kitchen","attributes":{}}]""")
+        manifests = JSONArray("""[{"domain":"group","name":"Group"}]""")
+        val v = panel(wide = true)
+        val saved = mutableListOf<JSONObject>()
+        v.saveSources = { edit, done ->
+            assertEquals(setOf("logbookSourceFilters"), edit.patch.keys().asSequence().toSet())
+            saved += JSONObject(edit.patch.getString("logbookSourceFilters"))
+            done(RecorderPreferences.parse(edit.patch))
+        }
+        fun ready() {
+            settle(v)
+            subs.last().event(events(1), true)
+            settle(v)
+        }
+        ready()
+        for ((caption, key) in listOf("ui.components.filter-entity-types.caption" to "light",
+            "ui.panel.config.integrations.caption" to "group")) {
+            tap(v, caption)
+            settle(v)
+            all(v).single { it.tag == key }.performClick()
+            ready()
+        }
+        tap(v, causeCaption)
+        settle(v)
+        assertTrue(handedOff.isEmpty())
+        assertEquals(2, saved.size)
+        for (key in listOf("script", "automation", "script", "automation")) {
+            causeRows(v).single { it.tag == key }.performClick()
+            ready()
+            assertEquals("group", saved.last().getJSONArray("integrations").getString(0))
+            assertEquals("light", saved.last().getJSONArray("types").getString(0))
+            assertEquals(listOf("light.kitchen"), v.shown.entityIds)
+        }
+        assertEquals(6, saved.size)
+        assertEquals("""["script","automation"]""", saved[3].getJSONArray("causes").toString())
+        assertEquals("""["automation"]""", saved[4].getJSONArray("causes").toString())
+        assertFalse(saved.last().has("causes"))
+        assertTrue(moved.isEmpty() && handedOff.isEmpty())
+    }
+
+    @Test
+    fun missingTypeStatesAndIntegrationManifestsGoToHa() {
         val v = panel(wide = true)
         tap(v, "ui.components.filter-entity-types.caption")
+        settle(v)
         tap(v, "ui.panel.config.integrations.caption")
-        tap(v, "ui.components.logbook.cause_filter.caption")
-        assertEquals(List(3) { v.shown.path() }, handedOff)
+        settle(v)
+        assertEquals(List(2) { v.shown.path() }, handedOff)
     }
 
     @Test
     fun clearingTheLastEntityRechecksTheWholeHomeRangeBeforeSubscribing() {
         val v = panel("/logbook?entity_id=light.kitchen&start_date=2025-12-01&end_date=2025-12-10", wide = true,
             reroute = { path -> if ("entity_id" !in path) "whole home over a day" else null })
+        v.saveSources = { change, done ->
+            assertEquals("{}", change.patch.getString("logbookSourceFilters"))
+            assertEquals("{}", change.patch.getString("logbookPickedValue"))
+            done(RecorderPreferences.parse(change.patch))
+        }
         tap(v, "ui.components.subpage-data-table.clear_filter")
         assertEquals(1, subs.size)
         assertTrue(handedOff.single().startsWith("/logbook?start_date="))

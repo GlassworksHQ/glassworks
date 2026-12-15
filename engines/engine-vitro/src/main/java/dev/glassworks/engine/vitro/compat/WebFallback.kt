@@ -247,10 +247,6 @@ object WebFallback {
         val raw = card.raw
         val tap = raw.optJSONObject("tap_action")
         val action = tap?.optString("action", "none") ?: "none"
-        // Vitro's actions don't open Assist: HA's page does.
-        if (listOf("tap_action", "hold_action", "double_tap_action").any { raw.optJSONObject(it)?.optString("action") == "assist" }) {
-            return "a `shortcut` card that opens Assist"
-        }
         val needsLabel = raw.optString("label", "").isEmpty()
         val needsIcon = raw.optString("icon", "").isEmpty()
         if (!needsLabel && !needsIcon) return null

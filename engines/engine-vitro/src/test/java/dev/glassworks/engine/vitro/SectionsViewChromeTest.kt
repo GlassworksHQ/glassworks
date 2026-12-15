@@ -153,6 +153,24 @@ class SectionsViewChromeTest {
         assertEquals("the viewport's height", vv.height, card.height)
     }
 
+    @Test @Config(qualifiers = "w1200dp-h720dp-land-mdpi")
+    fun sectionsUseTheWidthLeftByTheDockAndReflowOnCollapse() {
+        val vv = render(JSONObject().put("max_columns", 3)
+            .put("sections", JSONArray().put(section(tile("light.a"), span = 3))), w = 1200) {
+            it.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+        }
+        fun columns(): Int {
+            draw(vv, 1200, 720)
+            ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            draw(vv, 1200, 720)
+            return vv.grid().columns
+        }
+        // Three 320px columns plus four 32px gaps require 1088px.
+        assertEquals("944px after the expanded dock", 2, columns())
+        vv.sidebar.toggle()
+        assertEquals("1144px beside the rail", 3, columns())
+    }
+
     @Test fun aWidenedSectionsViewTakesHaColumnsSidebarAndViewColumnsAgain() {
         // #1646: HA's `_maxColumns` follows the view's width (a rotation, a split screen, a dock), and its grid, its
         // sidebar's place and its `view_columns` conditions with it. The frames handle those configuration changes
@@ -681,6 +699,44 @@ class SectionsViewChromeTest {
         val (heading, badges) = vv.headingAndBadges()
         assertEquals(0, heading.left)
         assertEquals("the badges over the card", badges.bottom + 16, heading.top)
+    }
+
+    @Test fun fractionalDockUsesTheSamePixelWidthForBuildAndResize() {
+        // Build without attaching. A mismatched resize listener would keep posting rebuilds forever.
+        val metrics = activity.resources.displayMetrics
+        val original = android.util.DisplayMetrics().apply { setTo(metrics) }
+        try {
+            metrics.widthPixels = 1140
+            metrics.density = 1.15f
+            val vv = VitroView(activity, store, 0)
+            vv.useTestSession()
+            vv.applyKiosk(JSONObject().put("hideSidebar", false))
+            vv.sidebar.prepare(1140)
+            assertEquals(294, vv.sidebar.inset)
+            val view = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"sections","max_columns":3,"sections":[{"type":"grid","cards":[]}]}]}""")).views.single()
+            val ctx = requireNotNull(vv.cardContext(vv.headerTheme(), 0))
+            vv.buildViewTree(view, ctx)
+            // The usable 846 px / 1.15 is below the 736 dp needed for two columns.
+            assertEquals(1, ctx.scope.viewColumns)
+        } finally {
+            metrics.setTo(original)
+        }
+    }
+
+    @Config(qualifiers = "w1000dp-h720dp-land-mdpi")
+    @Test fun responsiveHeaderUsesTheViewportWhileColumnsUseTheSpaceBesideTheDock() {
+        // hui-view-header.ts uses @media (min-width: 768px) even when a 256px dock leaves 744px.
+        val vv = render(headerView("responsive"), w = 1000) {
+            it.applyKiosk(JSONObject().put("hideSidebar", false))
+            it.sidebar.prepare(1000)
+        }
+        repeat(2) {
+            draw(vv, 1000, 720)
+            val (heading, badges) = vv.headingAndBadges()
+            assertEquals(2, vv.grid().columns)
+            assertEquals(heading.right + 8, badges.left)
+            vv.sidebar.toggle()
+        }
     }
 
     @Test fun aResponsiveHeaderPutsTheCardAndTheBadgesSideBySideFrom768Px() {

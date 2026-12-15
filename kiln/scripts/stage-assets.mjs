@@ -31,6 +31,8 @@ const MAGISK = env('MAGISK_APK', join(homedir(), 'src/magisk/Magisk-v31.1.apk'))
 const MAGISK_SHA256 = '89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7';
 const KIOSK = env('KIOSK_APK', join(REPO, 'frames/aqara-s1-plus/android/build/outputs/apk/debug/kiosk-debug.apk'));
 const XL_APK = env('XL_APK', join(REPO, 'frames/shelly-wall-display-xl/android/build/outputs/apk/debug/shelly-xl-debug.apk'));
+const NSPANEL_APK = env('NSPANEL_APK', join(REPO, 'frames/sonoff-nspanel-pro-120/android/build/outputs/apk/debug/nspanel-pro-120-debug.apk'));
+const MIRROR11_APK = env('MIRROR11_APK', join(REPO, 'frames/generic-android/android/build/outputs/apk/debug/generic-android-debug.apk'));
 const KEYBOARD = process.env.KEYBOARD_APK;
 
 const repo = (p) => join(REPO, p);
@@ -74,8 +76,28 @@ const assets = [
   { name: 'xl-rro-boot-strings', file: repo('frames/shelly-wall-display-xl/tools/root/overlays/out/boot-strings.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/tools/root/overlays/boot-strings` },
   { name: 'xl-bootanimation', file: repo('branding/shelly-wall-display-xl/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
   { name: 'xl-splash', file: repo('branding/shelly-wall-display-xl/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
+  // SONOFF NSPanel Pro 120: frame config, init services, agent, radio bridge, boot animation, and the uncompressed RSCE bootloader splash
+  { name: 'ns-rc', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
+  { name: 'ns-frame-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
+  { name: 'ns-agent-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  { name: 'ns-radio-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_radio.sh'), license: 'MIT', source: SRC },
+  { name: 'ns-serial-bridge', file: repo('frames/sonoff-nspanel-pro-120/tools/serial-bridge/out/glassworks_serial_bridge-aarch64'), license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/tools/serial-bridge (static musl aarch64, built with frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64)` },
+  { name: 'ns-rro-hotspot-name', file: repo('frames/sonoff-nspanel-pro-120/tools/root/overlays/out/hotspot-name.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/tools/root/overlays/hotspot-name` },
+  // the frame's own first boot (tools/root/test/run.sh), not the shared one: it only enables USB debugging for the key the loader already authorized
+  { name: 'ns-firstboot-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_firstboot.sh'), license: 'MIT', source: SRC },
+  { name: 'ns-bootanimation', file: repo('branding/sonoff-nspanel-pro-120/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
+  { name: 'ns-splash', file: repo('branding/sonoff-nspanel-pro-120/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
+  // lululemon Studio Mirror 1.1: frame config, init services, agent, hybrid verifier, and 1080x1920 boot animation
+  { name: 'mirror11-rc', file: repo('frames/lululemon-mirror-1.1/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
+  { name: 'mirror11-frame-sh', file: repo('frames/lululemon-mirror-1.1/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
+  { name: 'mirror11-agent-sh', file: repo('frames/lululemon-mirror-1.1/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  { name: 'mirror11-verify', file: repo('frame-agent/verify/out/glassworks_verify-pq-aarch64'), license: 'MIT AND BSD-2-Clause', source: `${SRC}/tree/main/frame-agent/verify (glassworks_verify.c --pq: Monocypher 4.0.3 + slhdsa-c + musl, frame-agent/verify/build.sh --pq --arch aarch64)` },
+  { name: 'mirror11-rro-hotspot-name', file: repo('frames/lululemon-mirror-1.1/tools/root/overlays/out/hotspot-name.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/lululemon-mirror-1.1/tools/root/overlays/hotspot-name` },
+  { name: 'mirror11-bootanimation', file: repo('branding/lululemon-mirror-1.1/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/lululemon-mirror-1.1` },
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },
   ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
+  ...(process.env.NSPANEL_APK || existsSync(NSPANEL_APK) ? [{ name: 'ns-apk', file: NSPANEL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/android` }] : []),
+  ...(process.env.MIRROR11_APK || existsSync(MIRROR11_APK) ? [{ name: 'mirror11-apk', file: MIRROR11_APK, license: 'MPL-2.0', source: `${SRC}/tree/main/frames/generic-android` }] : []),
   ...(KEYBOARD || process.argv.includes('--remote') ? [{ name: 'keyboard-apk', file: KEYBOARD ?? '', license: 'Apache-2.0', source: 'https://github.com/rkkr/simple-keyboard' }] : []),
 ];
 
@@ -115,7 +137,7 @@ for (const a of assets) {
     a.license = pinned.license; a.source = pinned.source; a.file = pinned.url;
   } else {
     if (!existsSync(a.file)) {
-      if (REMOTE && a.name === 'keyboard-apk') continue;
+      if (REMOTE && (a.name === 'keyboard-apk' || a.remoteOptional)) continue;
       console.error(`MISSING ${a.name}: ${a.file}`); missing++; continue;
     }
     data = readFileSync(a.file);

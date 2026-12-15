@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportE
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -120,13 +121,9 @@ internal class HaBootstrapMetadata(
     @Volatile var dashboards: List<DashboardSummary>? = null
         private set
 
-    /**
-     * The url paths of the panels HA's frontend may route to for this user, from `get_panels` on this connection, each
-     * with its `component_name` (`lovelace` for a dashboard, the only panels `lovelace/config` is for; `light`, `home`, …
-     * draw themselves). HA leaves out an admin-only one for anyone but an administrator, with `frontend/update_panel`'s
-     * `require_admin` override applied, which `lovelace/dashboards/list` doesn't see. Null until answered, or refused.
-     */
-    @Volatile private var panels: Map<String, String>? = null
+    /** This connection's `get_panels`, null until answered or if refused. */
+    @Volatile var panels: HaPanels? = null
+        private set
 
     /**
      * True once the latest `get_panels` has answered, with the panels or with an error. False again while HA's panels
@@ -192,7 +189,7 @@ internal class HaBootstrapMetadata(
         if (currentUser.optBoolean("is_admin", false)) return true
         val panel = urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL
         val known = panels ?: return panel == DEFAULT_DASHBOARD_PANEL
-        return panel in known
+        return panel in known.components
     }
 
     /**
@@ -200,7 +197,7 @@ internal class HaBootstrapMetadata(
      * connection (for an admin, any that exists): false until HA answered, when it refused, and for another panel (`light`).
      * What a kept config ([WarmDashboardCache]) needs besides [mayOpen], true for an admin anywhere.
      */
-    fun isPanel(urlPath: String?): Boolean = panels?.get(urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL) == "lovelace"
+    fun isPanel(urlPath: String?): Boolean = panels?.components?.get(urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL) == "lovelace"
 
     /**
      * Asks HA for this user's panels (`get_panels`, as HA's frontend does on connect and on every `panels_updated`).
@@ -214,8 +211,7 @@ internal class HaBootstrapMetadata(
         transport.request(JSONObject().put("type", "get_panels")) { res ->
             // A dropped connection asks again on the reconnect.
             if (isTransportError(res)) return@request
-            val result = res.optJSONObject("result")
-            val got = result?.takeIf { res.optBoolean("success", false) }?.let { r -> r.keys().asSequence().associateWith { r.optJSONObject(it)?.optString("component_name").orEmpty() } }
+            val got = HaPanels.parse(res)
             accessLock.locked {
                 if (generation != panelsGeneration.get()) return@request
                 panels = got
@@ -242,6 +238,23 @@ internal class HaBootstrapMetadata(
             path
         }
         listener.onDashboardRefused(refused)
+    }
+
+    private val resourceRevision = AtomicInteger()
+
+    fun fetchResources() {
+        val revision = resourceRevision.incrementAndGet()
+        transport.request(JSONObject().put("type", "lovelace/resources")) { res ->
+            if (revision != resourceRevision.get() || isTransportError(res)) return@request
+            // A refusal releases the waiting view with no resources. A disconnect retries on reconnect.
+            val items = res.optJSONArray("result")?.takeIf { res.optBoolean("success") } ?: JSONArray()
+            val resources = (0 until items.length()).mapNotNull { i ->
+                val item = items.optJSONObject(i) ?: return@mapNotNull null
+                val url = item.optString("url", "").ifEmpty { return@mapNotNull null }
+                LovelaceResource(url, item.optString("type", "module"))
+            }
+            deliverResources(resources, revision)
+        }
     }
 
     /** `lovelace/dashboards/list`, for the panel's Dashboard select: the user's dashboards, once their panels are known. */
@@ -319,7 +332,7 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels }, { panelsAnswered })
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels?.components }, { panelsAnswered })
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
@@ -777,22 +790,7 @@ internal class HaBootstrapMetadata(
         // 2. Dashboard list (for ESPHome Dashboard select)
         fetchDashboardList()
         // 3. Lovelace custom card resources (for Tier 3 Micro-Web Islands)
-        transport.request(JSONObject().put("type", "lovelace/resources")) { res ->
-            if (res.optBoolean("success", false)) {
-                val arr = res.optJSONArray("result") ?: JSONArray()
-                val out = ArrayList<LovelaceResource>(arr.length())
-                for (i in 0 until arr.length()) {
-                    val r = arr.optJSONObject(i) ?: continue
-                    val u = r.optString("url", "").ifEmpty { continue }
-                    out += LovelaceResource(u, r.optString("type", "module"))
-                }
-                deliverResources(out)
-            } else if (!isTransportError(res)) {
-                // Home Assistant refused them: its frontend loads none, and the page that waits for them builds now
-                // (VitroView.holdFirstBuildForResourcesMs). A dropped connection asks again when it's back.
-                deliverResources(emptyList())
-            }
-        }
+        fetchResources()
         // 4. Active dashboard config (and live lovelace_updated notifications)
         refetchDashboard()
         transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "lovelace_updated")) {
@@ -820,13 +818,18 @@ internal class HaBootstrapMetadata(
             userKnown = true
             releaseHeldForAccess()
         }
-        transport.request(JSONObject().put("type", "frontend/get_user_data").put("key", "core")) { res ->
-            if (res.optBoolean("success", false)) {
-                dispatchUserTheme(res.optJSONObject("result")?.optJSONObject("value"))
+        // data/theme.ts and themes-mixin.ts: a null value keeps the local choice. An empty object
+        // returns to the server defaults. A late initial read must not overwrite a newer live choice.
+        var liveTheme = false
+        transport.request(JSONObject().put("type", "frontend/get_user_data").put("key", "theme")) { res ->
+            if (!liveTheme && res.optBoolean("success")) {
+                res.optJSONObject("result")?.optJSONObject("value")?.let { listener.onUserTheme(ProfileTheme.parse(it)) }
             }
         }
-        transport.subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "core")) { ev ->
-            dispatchUserTheme(ev.optJSONObject("value"))
+        transport.subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "theme")) { ev ->
+            // Even a null event supersedes the initial read, while preserving the local choice.
+            liveTheme = true
+            ev.optJSONObject("value")?.let { listener.onUserTheme(ProfileTheme.parse(it)) }
         }
         // The user's panels, which decide what HA's frontend opens for them ([mayOpen]), again whenever HA changes its
         // panels (a dashboard added, removed, or made admin only), as HA's frontend's panel collection does.
@@ -873,36 +876,21 @@ internal class HaBootstrapMetadata(
         registryLock.locked { startRegistries() }
     }
 
-    /** Reads `selectedTheme` (a theme name, or `{theme, dark}`) out of the `core` user data and tells the listener. */
-    private fun dispatchUserTheme(value: JSONObject?) {
-        var name: String? = null
-        var dark: Boolean? = null
-        when (val sel = value?.opt("selectedTheme")) {
-            is String -> name = sel
-            is JSONObject -> {
-                name = sel.optString("theme", "")
-                if (sel.has("dark") && !sel.isNull("dark")) dark = sel.optBoolean("dark")
-            }
-        }
-        listener.onUserTheme(name?.trim()?.takeIf { it.isNotEmpty() }, dark)
-    }
-
     /**
      * Hands [resources] to the listener, with whether Bubble Card modules may restyle Bubble cards here
      * ([BubbleModules]), which only matters, and is only asked, when a resource loads Bubble Card. The three sources are
      * asked in turn, and the first that may hold modules answers.
      */
-    private fun deliverResources(resources: List<LovelaceResource>) {
+    private fun deliverResources(resources: List<LovelaceResource>, revision: Int) {
         if (!BubbleModules.loaded(resources)) {
             listener.onResources(LovelaceResourceList(resources, bubbleModules = false))
             return
         }
         val answered = AtomicBoolean(false)
-        // An answer that lands after its connection was replaced (a reconnect asked again) is stale: the newer
-        // connection's own delivery stands.
+        // A later reload or reconnect supersedes an outstanding Bubble Card probe.
         val gen = transport.generation
         fun answer(modules: Boolean) {
-            if (!closed.get() && gen == transport.generation && answered.compareAndSet(false, true)) {
+            if (!closed.get() && gen == transport.generation && revision == resourceRevision.get() && answered.compareAndSet(false, true)) {
                 listener.onResources(LovelaceResourceList(resources, modules))
             }
         }

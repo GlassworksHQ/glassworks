@@ -246,7 +246,7 @@ data class SectionConfig(
 )
 
 data class ActionConfig(
-    val action: String, // "toggle", "more-info", "navigate", "call-service", "perform-action", "url", "none"
+    val action: String, // "assist", "toggle", "more-info", "navigate", "call-service", "perform-action", "url", "none"
     val navigationPath: String? = null,
     val service: String? = null,
     val serviceData: JSONObject? = null,
@@ -260,6 +260,9 @@ data class ActionConfig(
     val replace: Boolean = false,
     /** A `fire-dom-event`'s `home_panel.type`, the Home panel's own event ([HomeDashboardStrategy.eventPath]), or null. */
     val homePanelEvent: String? = null,
+    /** `handle-action.ts` opens Assist silently on the last used pipeline unless the action says otherwise. */
+    val startListening: Boolean = false,
+    val pipelineId: String = "last_used",
 ) {
     companion object {
         /**
@@ -330,6 +333,8 @@ data class ActionConfig(
                 entity = (raw.opt("entity") as? String)?.trim()?.ifEmpty { null },
                 replace = raw.optBoolean("navigation_replace", false),
                 homePanelEvent = raw.optJSONObject("home_panel")?.text("type"),
+                startListening = raw.optBoolean("start_listening", false),
+                pipelineId = raw.text("pipeline_id") ?: "last_used",
             )
         }
     }
@@ -1293,6 +1298,8 @@ object LovelaceParser {
         if (path.isEmpty()) return true
         val first = path.substringBefore('/')
         if (first in NON_DASHBOARD_PREFIXES) return false
+        // hui-root renders this special YAML route outside the dashboard's configured views.
+        if (path.substringAfter('/', "").substringBefore('/') == "hass-unused-entities") return false
         return !WEB_FILE.containsMatchIn(path.substringAfterLast('/'))
     }
 

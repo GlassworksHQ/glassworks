@@ -2,7 +2,8 @@
  "case": "more-info-number-slider",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "96af81c51bfa65186791c5b50fb99430c093ea49f74af0b12387478eeb9c8f62",
+ "pngSha256": "835002197d18f9a731320871100fec312b2305d1c65ac0cd474df8c3dc664e82",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -39,7 +41,7 @@
    "text": "Kitchen Speaker",
    "x": 56,
    "y": 18,
-   "w": 100.7,
+   "w": 100,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -52,7 +54,7 @@
    "text": "Volume",
    "x": 56,
    "y": 34,
-   "w": 68.23,
+   "w": 68,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -65,7 +67,7 @@
    "text": "Volume",
    "x": 72,
    "y": 92.41,
-   "w": 47.39,
+   "w": 47,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -78,7 +80,7 @@
    "text": "2 hours ago",
    "x": 72,
    "y": 112.2,
-   "w": 73.63,
+   "w": 74,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -89,9 +91,9 @@
    "slot": 0,
    "clipped": false,
    "text": "60%",
-   "x": 910.02,
+   "x": 910,
    "y": 103.8,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -104,7 +106,7 @@
    "text": "History",
    "x": 24,
    "y": 152,
-   "w": 64.33,
+   "w": 64,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -115,9 +117,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 865.72,
+   "x": 866,
    "y": 155.8,
-   "w": 70.28,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -187,6 +189,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "number.kitchen_speaker_volume"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-kitchen-speaker",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "number.kitchen_speaker_volume",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-number-kitchen_speaker_volume",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Volume",
+    "platform": "esphome",
+    "translation_key": null,
+    "unique_id": "number.kitchen_speaker_volume",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

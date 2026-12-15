@@ -1,6 +1,6 @@
 'use client';
 // "Report a problem", from any step: what happened, in the person's words, with where Kiln was and the browser filled
-// in and an optional GitHub username to follow up with. As the device report (ReportDialog.tsx): the sheet shows the
+// in and an optional way to reach the person. As the device report (ReportDialog.tsx): the sheet shows the
 // issue exactly as GitHub will have it and says it's public, Send opens it through /api/report, and GitHub's own form,
 // filled in the same, is one click away and the way on when Kiln can't send. Nothing is sent or kept unless the person
 // presses Send.
@@ -9,7 +9,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
 import { ENGLISH } from '../i18n/made';
 import { useText } from '../i18n/I18n';
-import { Field, GithubField, routeTransport, SendError, type ReportTransport, type Sent } from './ReportDialog';
+import { ContactField, Field, routeTransport, SendError, SentSheet, type ReportTransport, type Sent } from './ReportDialog';
+import { cleanContact } from './report';
 import { PROBLEM_LIMITS, cleanProblem, problemGithubForm, problemIssueOf, problemPrefilled, problemProblems, type ProblemFields, type ProblemPrefill, type ProblemProblems } from './problem';
 import { problemDemo } from './demo';
 import type { Diagnostic } from './diagnostics';
@@ -41,8 +42,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
     if (!value) return undefined;
     if (value === `Keep this under ${PROBLEM_LIMITS[k]} characters.`) return t('report.problem.tooLong', { n: PROBLEM_LIMITS[k] });
     if (value === 'Use only letters, numbers, and simple punctuation.') return t('report.problem.characters');
-    if (value === ENGLISH.kiln?.['problem.missing']) return t('problem.missing');
-    return value === ENGLISH.kiln?.['report.problem.github'] ? t('report.problem.github') : value;
+    return value === ENGLISH.kiln?.['problem.missing'] ? t('problem.missing') : value;
   }
   const off = access === 'off';
   const form = problemGithubForm(f);
@@ -73,16 +73,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
   }
 
   if (stage === 'sent' && sent) {
-    return (
-      <>
-        <Dialog.Title asChild><h3>{t('report.sent.title')}</h3></Dialog.Title>
-        <Dialog.Description>{t('report.sent.body', { number: String(sent.number) })}</Dialog.Description>
-        <div className="report-foot">
-          <a className="btn ember" href={sent.url} target="_blank" rel="noreferrer">{t('report.sent.see')}</a>
-          <Dialog.Close className="link">{t('shell.close')}</Dialog.Close>
-        </div>
-      </>
-    );
+    return <SentSheet sent={sent} contact={cleanContact(f.contact)} />;
   }
   if (stage === 'error') {
     return (
@@ -141,7 +132,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
             <span>{t('problem.include')}<span className="small">{t(`problem.diagnostic.${prefill.available}`)}</span></span>
           </label>
         )}
-        <GithubField value={f.github} onChange={set('github')} error={problem('github')} />
+        <ContactField value={f.contact} onChange={set('contact')} error={problem('contact')} />
         {/* for bots only: hidden from people and screen readers, and never autofilled */}
         <div className="report-trap" aria-hidden="true">
           <label>{t('report.trap')}<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => { setHoneypot(e.target.value); }} /></label>

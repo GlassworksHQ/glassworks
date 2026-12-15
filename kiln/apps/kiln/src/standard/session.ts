@@ -5,7 +5,7 @@
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
-import { fmtSize, type AppPhase, type AppResult, type AppSettings, type Devices } from '@glassworks/kiln-core';
+import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices } from '@glassworks/kiln-core';
 import { openSignInWindow } from '@glassworks/setup-channel';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
@@ -15,8 +15,9 @@ import { explain } from '../wizard/explain';
 import { AskBridge, flowUi } from '../wizard/flowUi';
 import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
+import { detectWrongFrame } from './detectFrame';
 
-function describeBackup(b: SavedBackup) {
+export function describeBackup(b: SavedBackup) {
   const total = b.files.reduce((n, f) => n + f.size, 0);
   return {
     name: `${b.id}.zip`,
@@ -133,6 +134,14 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.panel = undefined;
   }
 
+  /** A support check can borrow the current shell without claiming USB again or closing Kiln's connection. */
+  get diagnosticShell(): Pick<PanelShell, 'run' | 'pull'> | undefined {
+    return process.env.NEXT_PUBLIC_KILN_BENCH === '1' && !this.closed ? this.panel : undefined;
+  }
+
+  /** Only install sessions can offer a partition saved in this run. */
+  get diagnosticImages(): { part: string; size: number; read: () => Promise<Uint8Array> }[] { return []; }
+
   get isClosed(): boolean { return this.closed; }
 
   /** A flow has begun on this session (FEL picked, or a device connected): a new one gets a new session. */
@@ -144,6 +153,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   // Unlike the tab record used by Done, this is set only after this install saves its files.
   protected savedThisRun?: SavedBackup;
+  // In-memory raw partition reads kept when `isPatched` throws before `backups.save` (never stored for Undo).
+  protected rawDump?: { id: string; files: BackupFile[] };
+
+  retryConnection() {
+    this.rawDump = undefined;
+    this.dispatch({ type: 'go', screen: 'connect' });
+  }
 
   protected fail(at: number, e: unknown, installed = false) {
     console.error(e);
@@ -153,6 +169,14 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const failure = explain(e, at, written, installed, this.s.changed, this.pickAt());
     if (this.s.flow === 'install' && this.savedThisRun && this.savedThisRun === this.s.backup) {
       failure.backup = describeBackup(this.savedThisRun);
+    } else if (this.s.flow === 'install' && this.rawDump) {
+      const total = this.rawDump.files.reduce((n, f) => n + f.data.length, 0);
+      failure.backup = {
+        name: `${this.rawDump.id}.zip`,
+        info: t('done.backup.dumpInfo', { count: this.rawDump.files.length, size: fmtSize(total) }),
+        hint: t('done.backup.dumpHint'),
+        diagnostic: true,
+      };
     }
     this.dispatch({ type: 'fail', failure });
   }
@@ -231,20 +255,50 @@ export class StandardSession implements SetupSteps, WifiSteps {
     // the browser's list, cancelled when the session closes (the registry replaced it): nothing waits for a click then
     const asking = new AbortController();
     this.asking = asking;
+    // Each await can outlive this session or a newer connection request.
+    const current = () => !this.closed && this.asking === asking;
     try {
       const key = await this.keyReady;
-      if (this.closed) return false;
+      if (!current()) return false;
       const p = (await this.sd.devices.knownAdb(key).catch(() => undefined))
-        ?? (this.closed ? undefined : await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal));
-      // closed meanwhile: a connection that came late is let go, not kept by a session nobody looks at
-      if (this.closed) { void (p as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {}); return false; }
+        ?? (current() ? await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal) : undefined);
+      if (!p) return false;
+      if (!current()) { await p.close?.(); return false; }
+      let wrong;
+      try {
+        wrong = await detectWrongFrame(p, this.standard.id);
+      } catch (error) {
+        await p.close?.();
+        throw error;
+      }
+      if (wrong || !current()) {
+        await p.close?.();
+        if (wrong && current()) {
+          this.ui.log(`Detected ${wrong.name}. Stopped before changing anything.`);
+          this.dispatch({ type: 'wrong-frame', detected: wrong });
+        }
+        return false;
+      }
       this.panel = p;
       return true;
     } catch (e) {
-      if (!this.closed) this.fail(3, e, true);
+      if (current()) this.fail(3, e, true);
       return false;
     } finally {
       if (this.asking === asking) this.asking = undefined;
+    }
+  }
+
+  /** Dismisses the wrong-frame popup without switching frames. */
+  dismissWrongFrame(): void {
+    if (!this.s.wrongFrame) return;
+    this.dispatch({ type: 'wrong-frame', detected: undefined });
+    if (this.s.screen === 'setup' && this.s.setup.phase === 'waiting') {
+      const fix = t('standard.paused.fix', { the: this.standard.the });
+      this.dispatch({ type: 'fail', failure: {
+        at: 3, wrote: false, title: t('standard.paused.title'), body: fix, happened: t('usb.undo.nothing'),
+        fix, raw: '', tips: [],
+      } });
     }
   }
 
@@ -313,11 +367,17 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const apply = this.applyMark();
     let update = this.s.setup.phase === 'settings' && this.s.setup.update;
     const at = (p?: AppPhase) => {
-      if (p) seen.push(p);
+      // a copy's percentage replaces the copy's last line instead of adding one per step
+      const last = seen.at(-1);
+      if (p && last && p.step === 'apk' && last.step === 'apk' && p.apk === last.apk && p.stage === last.stage) seen[seen.length - 1] = p;
+      else if (p) seen.push(p);
       this.setupPhase({ phase: 'settings', update, ...apply, chosen: opts, installing: [...seen] });
     };
     at(); // an APK downloads before the first phase
     try {
+      // adbd can restart between connectAdb() and clicking Install (e.g. closing stock TCP ADB at boot_completed):
+      // reconnect transparently before touching the panel so a stale WebUSB handle never hangs the install.
+      await this.ensurePanel();
       // an update replaces a running app, which Android restarts; a first install has none running
       update = await this.appInstalled();
       at();
@@ -364,8 +424,34 @@ export class StandardSession implements SetupSteps, WifiSteps {
     return this.panel!.run('true', this.lid(5000)).then(() => true, () => false);
   }
 
-  /** Lets go of a device that went away: set-up's channels and the adb connection, so the next connect opens it fresh. */
-  private dropPanel(): void {
+  /** Reconnects over knownAdb if the held adb handle stopped answering (e.g. adbd restarted while on Settings). */
+  protected async ensurePanel(): Promise<void> {
+    if (this.panel && await this.alive()) return;
+    if (this.panel) {
+      this.setUp.close();
+      await (this.panel as { close?: () => Promise<void> }).close?.().catch(() => {});
+      this.panel = undefined;
+    }
+    const key = await this.keyReady;
+    for (let i = 0; i < 5 && !this.closed; i++) {
+      const p = await this.sd.devices.knownAdb(key).catch(() => undefined);
+      if (p) {
+        if (this.closed) { await p.close?.().catch(() => {}); return; }
+        this.panel = p;
+        this.ui.note('adb reconnected');
+        return;
+      }
+      if (i < 4) await this.sleep(1000);
+    }
+    throw new Error('the panel\'s USB connection stopped answering; check the cable and try again');
+  }
+
+  /**
+   * Lets go of the device: set-up's channels and the adb connection, so the next connect opens it fresh. Also before a
+   * new connect from this page: WebUSB lets a page connect again to an interface it still holds, and the held connection
+   * then reads the new one's replies off the same endpoint, so the new handshake never ends.
+   */
+  protected dropPanel(): void {
     this.setUp.close();
     void (this.panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
     this.panel = undefined;

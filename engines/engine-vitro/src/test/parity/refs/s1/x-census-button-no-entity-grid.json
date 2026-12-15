@@ -2,7 +2,8 @@
  "case": "x-census-button-no-entity-grid",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7209b77dc85afd93a9f9ba96cc82031b3a242c74c3e220f4bd243cf6637eb02d",
+ "pngSha256": "23f20c575ef77f8180cb2a94583fe14c0e8936c7a66eeff945b6da8b10fc27dd",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Energy",
-   "x": 98.89,
+   "x": 99,
    "y": 93.75,
-   "w": 48.22,
+   "w": 48,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

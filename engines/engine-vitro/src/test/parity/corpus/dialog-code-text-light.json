@@ -1,0 +1,31 @@
+{
+ "title": "Text code entry dialog (HaCodeDialog / dialog-enter-code, light, dialog & narrow, #2212)",
+ "frames": [],
+ "dark": false,
+ "dialog": "code-text",
+ "device_viewports": [
+  "narrow"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "lock.front_door",
+  "features": [
+   {
+    "type": "lock-commands"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "lock.front_door": {
+    "state": "locked",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Front Door",
+     "code_format": "^\\d{4}$",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

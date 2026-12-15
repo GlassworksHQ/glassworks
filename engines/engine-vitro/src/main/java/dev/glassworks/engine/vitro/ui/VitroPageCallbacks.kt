@@ -13,13 +13,13 @@ import android.os.Bundle
  * [VitroImageCache] memory-trim callbacks) and returns a single unregistration handle for `dispose()`.
  */
 internal object VitroPageCallbacks {
-    fun register(activity: Activity, onShown: (Boolean) -> Unit, onDestroyed: () -> Unit): () -> Unit {
+    fun register(activity: Activity, onShown: (Boolean) -> Unit, onResumed: (Boolean) -> Unit, onDestroyed: () -> Unit): () -> Unit {
         val lifecycle = object : Application.ActivityLifecycleCallbacks {
             override fun onActivityDestroyed(a: Activity) { if (a === activity) onDestroyed() }
             override fun onActivityCreated(a: Activity, savedInstanceState: Bundle?) {}
             override fun onActivityStarted(a: Activity) { if (a === activity) onShown(true) }
-            override fun onActivityResumed(a: Activity) {}
-            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityResumed(a: Activity) { if (a === activity) onResumed(true) }
+            override fun onActivityPaused(a: Activity) { if (a === activity) onResumed(false) }
             override fun onActivityStopped(a: Activity) { if (a === activity) onShown(false) }
             override fun onActivitySaveInstanceState(a: Activity, outState: Bundle) {}
         }

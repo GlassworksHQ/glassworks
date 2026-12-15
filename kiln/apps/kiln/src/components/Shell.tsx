@@ -10,10 +10,12 @@ import Link from 'next/link';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Mark } from './Mark';
 import { Stack } from './Stack';
+import { AdbKeyControl } from './AdbKeyDialog';
 import { FlowAction, GoControl, LinkContext, LockGlyph, NavContext, type Go, type NavValue } from './Nav';
 import { LanguagePicker } from './LanguagePicker';
 import { useText } from '../i18n/I18n';
-import { useKilnT } from '../i18n/kiln';
+import { kilnText, useKilnT } from '../i18n/kiln';
+import { useBench, type BenchDetails } from '../report/Bench';
 import type { Diagnostic } from '../report/diagnostics';
 import { ReportProblem } from '../report/ProblemDialog';
 import { browserLine, whereLine } from '../report/problem';
@@ -120,7 +122,14 @@ function RailFoot({ steps, lock, actions, run = (a) => a.run() }: { steps: RailS
   );
 }
 
-export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, children }: {
+/** The state Remote Bench shows: English, whatever Kiln's language (made texts, so `t` is English here). */
+function benchState(stopped: boolean, complete: boolean, turn: boolean): string {
+  const t = kilnText;
+  return stopped ? t('shell.stopped') : complete ? t('shell.complete') : turn ? t('wizard.yourTurn') : t('shell.inProgress');
+}
+
+export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, bench, children }: {
+  bench?: BenchDetails;
   diagnostic?: Diagnostic;
   steps: RailStep[];
   /** where a set-up step on the rail goes back to; undefined while it can't (something runs) */
@@ -148,7 +157,10 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
     : cur?.mark === 'turn' ? { kind: 'work', text: t('wizard.yourTurn') }
     : chip?.kind === 'ok' ? undefined : chip;
   const tx = useText();
-  const curName = allDone ? t('shell.done') : tx(cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '');
+  const name = allDone ? kilnText('shell.done') : cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '';
+  const curName = tx(name);
+  // Remote Bench reads the step and state in English (tools/remote-bench/view.ts compares `Stopped`)
+  useBench(name, benchState(!!error || cur?.mark === 'bad' || chip?.kind === 'bad', allDone, cur?.mark === 'turn'), diagnostic, bench, at, steps.length);
   const [sheet, setSheet] = useState(false);
   // an action from the Steps sheet runs once the sheet has gone: its own dialog (Start over) must not open under a closing one
   const after = useRef<FlowActionSpec | undefined>(undefined);
@@ -217,7 +229,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
           </div>
           <Rail steps={steps} />
           <RailFoot steps={steps} lock={lock} actions={actions} />
-          <div className="rail-report">{report}</div>
+          <div className="rail-report">{report}<AdbKeyControl /></div>
           <div className="rail-stack"><Stack level={level} error={error} /></div>
         </nav>
         {/* a phone: the step, its place, and the whole rail one tap away */}
@@ -251,7 +263,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
               {actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => a.run()}>{tx(a.label)}</FlowAction>)}
             </div>
           )}
-          <div className="report-under phone-only">{reportUnder}</div>
+          <div className="report-under phone-only">{reportUnder}<AdbKeyControl /></div>
         </main>
       </div>
     </div>

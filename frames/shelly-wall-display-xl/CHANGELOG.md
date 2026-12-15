@@ -12,10 +12,65 @@ Home Assistant shows on the update card.
 ### Changed
 - **The relay page follows the panel's language (draft German so far).** Home Assistant's entity names and the
   *Button N mode* options stay English, so automations keep working.
+- **Kiln's Undo now uses a single restore flow on the Shelly Wall Display XL** instead of showing a second *recovery only* radio option that doesn't wipe `/data`; if Android won't start, *Panel won't start? Restore boot only* is available directly on the *Remove Glassworks* step.
 
 ### Fixed
 - **The settings menu closes when a timer rings or Assist appears.** If you reopen the menu, it stays open as the timer or Assist updates.
 - **Home Assistant's volume up and down move the panel's volume by a noticeable step,** about 7%, instead of 1% per press (#2462).
+- **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
+- **Kiln's Undo (*Keep your settings*) on the Shelly Wall Display XL no longer leaves Shelly's apps disabled or stuck
+  in a reboot loop on Shelly 2.8.5 and 2.8.6.** Kiln no longer starts Shelly's launcher while Glassworks' boot image is
+  still flashed (which could trigger a reboot back into Glassworks' first-boot provisioning and re-disable Shelly's
+  apps), and now restores Stargate's Device Owner over ADB before restoring the stock boot image (#2346).
+- **Kiln no longer stops after the loader stage (or loses Device Owner on reboot) on newer Wall Display XL units
+  running Shelly 2.8.6 (`vBlake.7d50f31`).** Newer Blake firmware copies Stargate's device-owner templates from
+  `/system/etc/stargate/` into `/data/system/` on every boot after Glassworks' `post-fs-data` hook, and leaves
+  `user_setup_complete=0` so Stargate can also re-claim ownership via `dpm`. The Glassworks boot image (frame 0.2.1)
+  now masks Stargate's templates in `/system/etc/stargate` for the boot (preserving Glassworks' Device Owner across
+  reboots too), clears every owner and policy file Android reads, pins empty placeholders read-only on pre-install
+  boots, sweeps again before `zygote` starts, and refuses `dpm` calls naming Stargate. On first installs (no active
+  frame bundle) and with an updated frame bundle, first-boot provisioning also stops and restarts Android's
+  framework once if Stargate is still protected, logging diagnostics to `dmesg`. Run Kiln again to get the new
+  boot image.
+
+## [1.1.5] - 2026-12-13
+
+**Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**
+
+### Added
+- **Network ADB, off unless you turn it on.** On a rooted panel, Manage → Security can open ADB over the network
+  on port 5556 for 30 minutes, an hour, 8 hours, a day or until you turn it off. Only a Home Assistant admin can
+  turn it on, it needs an approved computer key, and it shows the time left and a Disable button. It also lets you
+  approve computers that connect over the network. It comes with frame update 1.1.5, released alongside; until
+  the panel has it, the card says *Update needed*.
+- **Vitro follows your Home Assistant profile's theme:** light or dark mode, and the primary and accent colors you
+  picked.
+- **Vitro draws Home Assistant's sidebar** in your panel order: as icons on medium screens, and as a drawer on narrow
+  ones.
+- **Vitro shows the dashboard's title, scrolling view tabs, actions and overflow menu** when Full screen is off, and
+  opens Assist from the toolbar.
+- **Light tiles in Vitro can change hue and saturation,** and a group's color dialog lets you adjust each light in
+  it. Picking a color keeps a dim light dim, and on RGB lights black or dim values you type stay as typed.
+- **History and Activity in Vitro use the sources and filters you saved in Home Assistant** and save your changes back
+  to it. On wide screens you can filter them by entity type and device class.
+
+### Changed
+- **Vitro's More Info matches Home Assistant's for more devices:** separate On and Off buttons for lights and fans in
+  an unknown state, the climate dialog's supported temperature controls and long menu labels, fan speeds and timers on
+  short and tall panels, and Start cleaning next to the vacuum's area list.
+- **Switching dashboards in Vitro keeps the current one in view** under the loading bar.
+- **Assist shortcuts and buttons keep Vitro dashboards native** and use the panel's voice assistant when there is one.
+
+### Fixed
+- **Kiln's Undo on the Shelly Wall Display XL no longer sticks on *Removing Glassworks*.** Shelly's launcher turns
+  USB debugging off as soon as it starts, so Kiln now removes Glassworks first and turns Shelly's apps back on last.
+- **Vitro's area cards include sensors and alerts from child devices** that take their parent's area.
+- **In Vitro's cover dialog, a late error from an earlier command no longer clears the position you just asked for.**
+- **Vitro keeps Activity on the current connection after Home Assistant reconnects.**
+- **Vitro's sidebar menu button keeps keyboard focus** when the sidebar's rows refresh.
+- **Vitro matches Home Assistant in smaller details:** the Add target picker (integration icons, names for unnamed
+  devices, tree branches, right-to-left indents, sheet spacing), the Sources pane in History and Activity (checkboxes,
+  entity groups, search field and filters), their titles on wide screens, and control sizes in compact More Info.
 
 ## [1.1.4] - 2026-12-12
 

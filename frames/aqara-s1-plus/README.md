@@ -10,8 +10,8 @@
 <h1 align="center">Aqara S1 Plus</h1>
 
 <p align="center">
-  <b>Rooted Allwinner A133 wall panel and Glassworks' reference frame</b><br>
-  Supports every pane matched to its hardware—including the built-in Zigbee/Thread radio and wall base relays (no camera hardware).
+  <b>A 6.9-inch in-wall smart panel with mains relays and a Zigbee/Thread radio</b><br>
+  Installs from your browser with Kiln over USB and supports every pane matched to its hardware, including the built-in radio and wall base relays.
 </p>
 
 <p align="center">
@@ -43,6 +43,12 @@
       <img alt="Clarity" src="https://www.glassworks.dev/frames/aqara-s1-plus/clarity-on-light.svg" height="30">
     </picture>
   </a>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/aqara-s1-plus">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/aqara-s1-plus">Install with Kiln</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
 This folder defines the Glassworks **frame** for the Aqara Panel Hub S1 Plus. Its hardware metadata lives in [`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)) and is published at [glassworks.dev/frames/aqara-s1-plus](https://www.glassworks.dev/frames/aqara-s1-plus).

@@ -2,7 +2,8 @@
  "case": "route-button-assist",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8c191d1ce491fbb13e1b408c32fa037daf9ce835e9ea8e41b6b5fd3fcbd5f251",
+ "pngSha256": "fb4e002f4008c16ca6dd564b2adc5cb4ebc6ffadbcf1f300d4a9a8c061e13e7b",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Ask",
-   "x": 109.59,
+   "x": 110,
    "y": 93.75,
-   "w": 26.8,
+   "w": 26,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

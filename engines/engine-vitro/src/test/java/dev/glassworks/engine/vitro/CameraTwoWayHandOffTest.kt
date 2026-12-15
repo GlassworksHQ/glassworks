@@ -8,6 +8,22 @@ import android.app.Activity
 import android.app.Application
 import android.os.Looper
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
+import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.camera.CameraStream
+import dev.glassworks.engine.vitro.camera.CameraStreamFactory
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
+import dev.glassworks.engine.vitro.camera.CameraTalkPage
+import dev.glassworks.engine.vitro.camera.CameraMicrophone
+import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.AnimatorScale
+import dev.glassworks.engine.vitro.cards.CameraStreamBadge
+import dev.glassworks.engine.vitro.cards.CameraStatus
+import dev.glassworks.engine.vitro.cards.CameraTalkRow
+import dev.glassworks.engine.vitro.cards.HaSpinner
+import dev.glassworks.engine.vitro.cards.LiveCameraFeed
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import android.view.View
+import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -32,10 +48,9 @@ import org.robolectric.annotation.Config
 /**
  * HA 2026.12's camera More Info shows a microphone button for a camera whose `camera/capabilities` say `two_way_audio`
  * (frontend 20261125.1, `more-info-camera.ts` `_capabilitiesChanged`; the button is drawn whatever the stream, and only
- * disabled off WebRTC). The sheet has no button yet (#1895), so such a camera's dialog is HA's: from the start when the
+ * disabled off WebRTC). Without a talk-capable player the dialog is HA's: from the start when the
  * connection already knows, and as soon as the answer comes while the sheet shows (HA's dialog has no button until
- * then either). A camera without the STREAM feature is never asked (`ha-camera-stream` `_getCapabilities`), so it
- * stays the sheet's.
+ * then either). One-way cameras and stills use HA's player for playback, audio, zoom and fullscreen.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -55,14 +70,504 @@ class CameraTwoWayHandOffTest {
     private fun answer(result: JSONObject, ok: Boolean = true, entityId: String = id) =
         CameraKnowledge.of(store).ask(entityId, { reply -> reply(ok, result) }) { _, _ -> }
 
-    private fun ctx() = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+    private fun ctx(
+        players: CameraPlayers? = null,
+        dark: Boolean = true,
+        cloud: Boolean = false,
+        entities: EntityStore = store,
+        base: String = FakeHaServer.BASE,
+        pageStorage: () -> JSONObject? = { null },
+        callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
+    ) = VitroCardContext(
+        haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }) },
+        callWs = callWs,
+        cameraPlayers = players, pageStorage = pageStorage,
+        context = activity, haBase = base, store = entities,
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun badge(sheet: MoreInfoSheet, aria: String): View? {
+        val views = ArrayList<View>()
+        sheet.findViewsWithText(views, aria, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        return views.singleOrNull { it.isShown && it.contentDescription == aria }
+    }
+
+    private fun showsLive(sheet: MoreInfoSheet) =
+        badge(sheet, "Streaming with WebRTC. Show connection details") != null
+
+    @Test @Config(qualifiers = "mdpi")
+    fun streamBadgeFollowsTheVisiblePlayerAndOpensConnectionDetails() {
+        val rows = JSONArray(java.io.File("src/test/resources/dev/glassworks/engine/vitro/camera-badge.json").readText())
+        assertEquals(10, rows.length())
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val kinds = JSONArray()
+            if (!row.isNull("type") && row.getString("type") != "mjpeg") kinds.put(row.getString("type"))
+            if (row.has("upgrading")) kinds.put(row.getString("upgrading"))
+            store.putLocal(camera())
+            CameraKnowledge.of(store).forget()
+            if (!row.isNull("type")) answer(capabilities(false).put("frontend_stream_types", kinds))
+            val factory = object : CameraStreamFactory {
+                override fun create(entityId: String, kind: CameraStreamKind) = object : CameraStream {
+                    override val view = View(activity)
+                    override var listener: CameraStream.Listener? = null
+                    override fun start() {
+                        if (!row.has("upgrading") || kind == CameraStreamKind.HLS) listener?.onFirstFrame(1)
+                    }
+                    override fun setActive(active: Boolean) {}
+                    override fun close() {}
+                }
+            }
+            val context = ctx(CameraPlayers(CameraStreamKind.entries.associateWith { factory }), row.getBoolean("dark")) { _, _ -> }
+            val sheet = MoreInfoSheet(context) {}
+            activity.setContentView(sheet)
+            showWindow(activity.window.decorView)
+            sheet.show(id)
+            idle()
+            val clock = shadowOf(Looper.getMainLooper())
+            if (row.has("upgrading")) clock.idleFor(java.time.Duration.ofMillis(LiveCameraFeed.EXTRA_DELAY_MS))
+            val aria = row.getString("aria")
+            val button = requireNotNull(badge(sheet, aria)) { "missing $aria" }
+            assertTrue(button.isClickable && button.isFocusable)
+            assertEquals(android.widget.Button::class.java.name, button.accessibilityClassName)
+            button.measure(0, 0)
+            assertEquals(row.getInt("height"), button.measuredHeight)
+            val children = button as android.widget.LinearLayout
+            val label = children.getChildAt(1) as android.widget.TextView
+            assertEquals(row.getString("label"), label.text.toString())
+            assertEquals(row.getInt("size"), label.textSize.toInt())
+            val dot = children.getChildAt(0)
+            assertEquals(row.getInt("dot"), dot.measuredWidth)
+            val fill = dot.background as android.graphics.drawable.GradientDrawable
+            assertEquals(requireNotNull(ThemeResolver.parseColor(row.getString("color"))), fill.color?.defaultColor)
+            assertEquals(row.getBoolean("spinner"), children.getChildAt(2).isShown)
+            val lp = button.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            assertEquals(row.getInt("x"), lp.marginStart)
+            assertEquals(row.getInt("y"), lp.topMargin)
+            button.performClick()
+            idle()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            assertTrue(dialog.isShowing)
+            fun hasText(label: String): Boolean {
+                val matches = ArrayList<View>()
+                dialog.window!!.decorView.findViewsWithText(matches, label, View.FIND_VIEWS_WITH_TEXT)
+                return matches.any { it.isShown }
+            }
+            assertTrue(hasText("Stream connection"))
+            assertEquals(!row.isNull("type"), hasText("In use"))
+            assertEquals(row.has("upgrading"), hasText("Connecting"))
+            if (row.has("upgrading")) {
+                fun protocolWithTag(tag: String): String {
+                    val matches = ArrayList<View>()
+                    dialog.window!!.decorView.findViewsWithText(matches, tag, View.FIND_VIEWS_WITH_TEXT)
+                    val chip = matches.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.toString() == tag }
+                    val column = (chip.parent as android.view.ViewGroup).getChildAt(1) as android.view.ViewGroup
+                    return listOf("HLS", "WebRTC").single { name ->
+                        val titles = ArrayList<View>()
+                        column.findViewsWithText(titles, name, View.FIND_VIEWS_WITH_TEXT)
+                        titles.filterIsInstance<android.widget.TextView>().any { it.text.toString() == name }
+                    }
+                }
+                assertEquals("HLS", protocolWithTag("In use"))
+                assertEquals("WebRTC", protocolWithTag("Connecting"))
+            }
+            assertEquals(row.optString("type") == "mjpeg", hasText("series of still images"))
+            dialog.dismiss()
+            idle()
+            clock.idleFor(java.time.Duration.ofSeconds(4))
+            assertTrue(button.isShown)
+            assertEquals(if (row.isNull("type") || row.has("upgrading")) 1f else 0f, button.alpha, 0f)
+            sheet.dismiss()
+            idle()
+        }
+    }
+
+    private fun fadedBadge(): CameraStreamBadge {
+        val button = CameraStreamBadge(ctx()) { listOf(CameraStreamKind.WEB_RTC) }
+        val root = android.widget.FrameLayout(activity)
+        val owner = View(activity).apply { isFocusableInTouchMode = true }
+        root.addView(owner)
+        root.addView(button)
+        activity.setContentView(root)
+        showWindow(activity.window.decorView)
+        owner.requestFocus()
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4))
+        assertTrue(button.isShown && button.isFocusable)
+        assertEquals(0f, button.alpha, 0f)
+        val down = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0)
+        try {
+            assertFalse("a tap should reach the picture while the badge is transparent", button.dispatchTouchEvent(down))
+        } finally {
+            down.recycle()
+        }
+        return button
+    }
+
+    @Test fun fadedBadgeReappearsWhenAccessibilityStartsAndOpensDetails() {
+        val button = fadedBadge()
+        val manager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        shadowOf(manager).setEnabled(true)
+        idle()
+        assertEquals(1f, button.alpha, 0f)
+        button.toggle()
+        assertEquals(0f, button.alpha, 0f)
+        button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        assertEquals(1f, button.alpha, 0f)
+        assertTrue(button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(dialog.isShowing)
+        dialog.dismiss()
+    }
+
+    @Test fun fadedBadgeReappearsOnKeyboardFocus() {
+        val button = fadedBadge()
+        assertTrue(button.requestFocusFromTouch())
+        assertEquals(1f, button.alpha, 0f)
+    }
+
+    @Test fun cloudTagRequiresAnActiveSubscriptionAndEnabledIceServers() {
+        for ((subscribed, enabled) in listOf(false to true, true to false)) {
+            val context = ctx(cloud = true) { _, done ->
+                done(true, JSONObject().put("logged_in", true).put("active_subscription", subscribed)
+                    .put("prefs", JSONObject().put("cloud_ice_servers_enabled", enabled)), null)
+            }
+            val button = CameraStreamBadge(context) { listOf(CameraStreamKind.WEB_RTC) }
+            activity.setContentView(button)
+            button.performClick()
+            idle()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            val views = ArrayList<View>()
+            dialog.window!!.decorView.findViewsWithText(views, "Enhanced by Home Assistant Link", View.FIND_VIEWS_WITH_TEXT)
+            assertFalse(views.any { it.isShown })
+            dialog.dismiss()
+        }
+    }
+
+    @Test fun connectingPulsesUnlessMotionIsReducedAndStopsAtTheFirstFrame() {
+        val original = AnimatorScale.reader
+        // Robolectric caps an infinite animator at two iterations. Seek to the low point before idling.
+        fun pulse(button: View) = org.robolectric.util.ReflectionHelpers.getField<android.animation.ObjectAnimator?>(button, "pulse")
+        try {
+            for (scale in listOf(0f, 1f)) {
+                AnimatorScale.reader = { scale }
+                val button = CameraStreamBadge(ctx()) { null }
+                activity.setContentView(button)
+                showWindow(activity.window.decorView)
+                val dot = button.getChildAt(0)
+                if (scale == 0f) {
+                    assertNull(pulse(button))
+                    assertEquals(1f, dot.alpha, 0f)
+                } else {
+                    requireNotNull(pulse(button)).currentPlayTime = 600L
+                    assertEquals(.3f, dot.alpha, .01f)
+                }
+                button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+                assertNull(pulse(button))
+                assertEquals(1f, dot.alpha, 0f)
+            }
+        } finally {
+            AnimatorScale.reader = original
+        }
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-mdpi")
+    fun streamDetailsSheetWrapsItsContentAndGrowsWhenExpanded() {
+        val button = CameraStreamBadge(ctx()) { listOf(CameraStreamKind.WEB_RTC) }
+        activity.setContentView(button)
+        button.performClick()
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        val root = dialog.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup
+        fun sheetHeight(): Int {
+            root.measure(MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1280, MeasureSpec.EXACTLY))
+            root.layout(0, 0, 720, 1280)
+            val sheet = root.getChildAt(0)
+            assertEquals("bottom sheet", 1280, sheet.bottom)
+            return sheet.height
+        }
+        val collapsed = sheetHeight()
+        val rows = ArrayList<View>()
+        root.findViewsWithText(rows, "Not supported by this camera", View.FIND_VIEWS_WITH_TEXT)
+        (rows.single().parent as View).performClick()
+        assertTrue("the sheet must grow with HLS details, collapsed height was $collapsed", sheetHeight() > collapsed)
+        dialog.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun cloudTagSharesTheHeadlineUntilTheRowNeedsToWrap() {
+        val context = ctx(cloud = true) { _, done ->
+            done(true, JSONObject().put("logged_in", true).put("active_subscription", true)
+                .put("prefs", JSONObject().put("cloud_ice_servers_enabled", true)), null)
+        }
+        val button = CameraStreamBadge(context) { listOf(CameraStreamKind.WEB_RTC) }
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, false))
+        button.performClick()
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        val root = dialog.window!!.decorView
+        fun locate(label: String): View {
+            val found = ArrayList<View>()
+            root.findViewsWithText(found, label, View.FIND_VIEWS_WITH_TEXT)
+            return found.filterIsInstance<android.widget.TextView>().single { it.text.toString() == label }
+        }
+        val title = locate("WebRTC")
+        val cloud = locate("Enhanced by Home Assistant Link")
+        val row = locate("In use").parent as android.view.ViewGroup
+        fun layout(width: Int) {
+            row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            row.layout(0, 0, width, row.measuredHeight)
+        }
+        layout(912)
+        assertEquals(title.right + 8, cloud.left)
+        assertEquals(title.top + title.height / 2, cloud.top + cloud.height / 2)
+        // Robolectric's default font has different advances. Leave one pixel less than the two runs and their gap.
+        val other = row.width - (title.parent as View).width
+        val fits = other + title.width + 8 + cloud.width
+        layout(fits)
+        assertEquals(title.right + 8, cloud.left)
+        layout(fits - 1)
+        assertEquals(title.bottom + 8, cloud.top)
+        dialog.dismiss()
+    }
+
+    @Test fun expandingOtherConnectionsKeepsTheSheetMountedAndDismissClosesTheDetails() {
+        val requests = mutableListOf<String>()
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val context = ctx(cloud = true) { msg, done ->
+            requests += msg.getString("type")
+            done(true, JSONObject().put("logged_in", true).put("active_subscription", true)
+                .put("prefs", JSONObject().put("cloud_ice_servers_enabled", true)), null)
+        }
+        val sheet = MoreInfoSheet(context) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        idle()
+        requireNotNull(badge(sheet, "Connecting to the camera. Show connection details")).performClick()
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        fun visible(label: String): View? {
+            val views = ArrayList<View>()
+            dialog.window!!.decorView.findViewsWithText(views, label, View.FIND_VIEWS_WITH_TEXT)
+            return views.firstOrNull { it.isShown }
+        }
+        assertEquals(1, requests.count { it == "cloud/status" })
+        assertTrue(visible("Enhanced by Home Assistant Link") != null)
+        assertNull(visible("HLS"))
+        (requireNotNull(visible("Not supported by this camera (1)")).parent as View).performClick()
+        idle()
+        assertTrue(visible("HLS") != null)
+        assertFalse(sheet.isDismissed)
+        sheet.dismiss()
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun microphoneRowMatchesThePinnedPlayerEventsInBothThemes() {
+        val cases = JSONArray(java.io.File("src/test/resources/dev/glassworks/engine/vitro/camera-talk.json").readText())
+        assertEquals(48, cases.length())
+        for (i in 0 until cases.length()) {
+            val spec = cases.getJSONObject(i)
+            val mode = spec.getString("state")
+            val state = if (mode in listOf("unavailable", "hls")) CameraMicrophone.State.OFF
+                else CameraMicrophone.State.valueOf(mode.uppercase())
+            val row = CameraTalkRow(ctx(dark = spec.getBoolean("dark"))) {}
+            row.update(state, .5f, mode != "hls", mode == "unavailable")
+            val width = minOf(560, spec.getInt("width"))
+            row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            row.layout(0, 0, width, row.measuredHeight)
+            val b = row.button
+            assertEquals(mode, spec.getString("label"), b.contentDescription)
+            assertEquals(mode, spec.getBoolean("disabled"), !b.isEnabled)
+            assertEquals(mode, spec.getBoolean("waves"), row.waves.visibility == View.VISIBLE)
+            assertEquals(mode, spec.getInt("row"), row.height)
+            assertEquals(mode, spec.getInt("h"), b.height)
+            assertEquals(mode, spec.getInt("end"), width - b.right)
+            assertEquals(mode, spec.getInt("top"), b.top)
+            val icon = (0 until b.childCount).map { b.getChildAt(it) }.single {
+                it.visibility == View.VISIBLE && (it is HaSpinner || it is MdiIconView)
+            }
+            assertEquals(mode, spec.getInt("icon"), icon.width)
+            assertEquals(mode, spec.getBoolean("spinner"), icon is HaSpinner)
+            if (icon is HaSpinner) assertEquals(mode, spec.getInt("stroke"), icon.strokeDp.toInt())
+        }
+    }
+
+    @Test fun stopStaysAvailableIfTheCameraBecomesUnavailableDuringATalk() {
+        var clicks = 0
+        val row = CameraTalkRow(ctx()) { clicks++ }
+        for (state in listOf(CameraMicrophone.State.CONNECTING, CameraMicrophone.State.ON)) {
+            row.update(state, 0f, webRtc = false, unavailable = true)
+            assertTrue(row.button.isEnabled)
+            assertEquals("Stop talking", row.button.contentDescription)
+            row.button.performClick()
+        }
+        assertEquals(2, clicks)
+    }
+
+    @Test fun aTalkPlayerThatCannotOpenLeavesTheDialogToHa() {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String): CameraStream? = null
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+        context.session.cameraTalk = CameraTalkPage(RecordingHost())
+        val reasons = mutableListOf<String>()
+        val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, reason -> reasons += reason } }
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        idle()
+        assertEquals(listOf("More Info: camera's two-way audio"), reasons)
+        sheet.dismiss()
+    }
+
+    @Test fun anAudioCapableSheetUsesTheDialogPlayerAndStopsBeforeReturningVoice() {
+        checkTalk(reconnect = false)
+    }
+
+    @Test fun failedRefreshKeepsTheTalkingPeerUntilTheRetryConfirmsOneWay() {
+        checkTalk(reconnect = true)
+    }
+
+    @Test fun discardedOneWayReplyCannotEndTalkWhenTheNextRefreshFails() {
+        checkTalk(reconnect = true, discardOneWay = true)
+    }
+
+    private fun checkTalk(reconnect: Boolean, discardOneWay: Boolean = false) {
+        store.putLocal(camera())
+        val actions = mutableListOf<String>()
+        val page = CameraTalkPage(object : dev.glassworks.engine.PageHost by RecordingHost() {
+            override fun trusts(url: String) = true
+            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) {
+                assertEquals(listOf(android.Manifest.permission.RECORD_AUDIO), permissions)
+                answer(true)
+            }
+            override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+                actions += "pause"
+                ready(true)
+                return { actions += "resume" }
+            }
+        })
+        val stream = object : CameraStream {
+            override val view = android.view.View(activity)
+            override var listener: CameraStream.Listener? = null
+            override fun start() { listener?.onFirstFrame(1) }
+            override fun close() { actions += "close" }
+            override fun setActive(active: Boolean) {}
+            override val microphone = object : CameraMicrophone {
+                override fun start(state: (CameraMicrophone.State) -> Unit, level: (Float) -> Unit) {
+                    actions += "talk"
+                    state(CameraMicrophone.State.ON)
+                    level(0.5f)
+                }
+                override fun stop(stopped: () -> Unit) { actions += "stop"; stopped() }
+            }
+        }
+        var created = 0
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String) = stream.also { created++ }
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = error("unexpected $kind")
+        }
+        var reply: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory))) { msg, done ->
+            if (msg.optString("type") == "camera/capabilities") reply = done else done(false, null, null)
+        }
+        context.session.cameraTalk = page
+        val sheet = MoreInfoSheet(context) {}.apply {
+            inFrontend = { _, _, reason ->
+                actions += reason
+                dismiss()
+            }
+        }
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        idle()
+        assertEquals(0, created)
+        assertTrue(actions.isEmpty())
+        assertFalse(showsLive(sheet))
+        requireNotNull(reply)(true, capabilities(true), null)
+        idle()
+        assertNull(MoreInfoRoute.handOff(id, camera(), store, cameraTalk = true))
+        assertEquals(1, created)
+        assertTrue(showsLive(sheet))
+        fun button(): HaButton {
+            fun find(v: android.view.View): HaButton? {
+                if (v.visibility != View.VISIBLE) return null
+                if (v is HaButton) return v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+                return null
+            }
+            return requireNotNull(find(sheet))
+        }
+        assertEquals(emptyList<String>(), actions)
+        assertTrue(button().isEnabled)
+        button().performClick()
+        assertEquals(listOf("pause", "talk"), actions)
+        if (!reconnect) {
+            requireNotNull(badge(sheet, "Streaming with WebRTC. Show connection details")).performClick()
+            idle()
+            val details = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            assertTrue(details.isShowing)
+            details.dismiss()
+            idle()
+            assertTrue(showsLive(sheet))
+            assertEquals(1, created)
+            assertEquals(listOf("pause", "talk"), actions)
+        }
+        if (reconnect) {
+            store.putLocal(camera(features = CameraStreamChoice.FEATURE_STREAM or 1))
+            idle()
+            assertEquals("unrelated features keep Talk", listOf("pause", "talk"), actions)
+            reply = null
+            LiveCameraFeed.connectionRestored(store)
+            if (discardOneWay) {
+                requireNotNull(reply)(true, capabilities(false), null)
+                reply = null
+                // Reconnect between processing the one-way answer and acting on its posted route.
+                context.main.post {
+                    assertEquals(false, CameraKnowledge.of(store).twoWayAudio(id))
+                    LiveCameraFeed.connectionRestored(store)
+                }
+                idle()
+                assertNull(CameraKnowledge.of(store).twoWayAudio(id))
+                assertEquals(listOf("pause", "talk"), actions)
+            }
+            requireNotNull(reply)(false, null, null)
+            reply = null
+            idle()
+            assertEquals(listOf("pause", "talk"), actions)
+            assertTrue(showsLive(sheet))
+            assertFalse(sheet.isDismissed)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LiveCameraFeed.CAPABILITIES_RETRY_MS))
+            assertEquals(1, created)
+            requireNotNull(reply)(true, capabilities(false), null)
+            idle()
+            assertEquals(listOf("pause", "talk", "stop", "resume", "More Info: $PLAYER", "close"), actions)
+            assertTrue(sheet.isDismissed)
+            return
+        }
+        page.setActive(false)
+        assertEquals(listOf("pause", "talk", "stop", "resume"), actions)
+        page.setActive(true)
+        assertEquals(4, actions.size)
+        button().performClick()
+        page.setResumed(false)
+        assertEquals(listOf("pause", "talk", "stop", "resume"), actions.takeLast(4))
+        sheet.dismiss()
+    }
 
     @Test
     fun twoWayAudioIsReadAsHaReadsIt() {
@@ -101,19 +606,303 @@ class CameraTwoWayHandOffTest {
         assertNull("unknown: HA's dialog has no button yet", MoreInfoRoute.handOff(id, camera(), store))
         answer(capabilities(true))
         assertEquals(dev.glassworks.engine.vitro.cards.MoreInfoCameraPresenter.TWO_WAY, MoreInfoRoute.handOff(id, camera(), store))
-        // HA never asks a camera without the STREAM feature: no button.
-        assertNull(MoreInfoRoute.handOff(id, camera(features = 0), store))
+        // A still must not inherit the old stream's Talk route.
+        assertEquals(PLAYER, MoreInfoRoute.handOff(id, camera(features = 0), store, cameraTalk = true))
         // Nothing to ask without the connection's knowledge.
         assertNull(MoreInfoRoute.handOff(id, camera(), null))
         assertNull(MoreInfoRoute.handOff(id, camera()))
     }
 
     @Test
-    fun aCameraWithoutTwoWayAudioStaysTheSheets() {
+    fun oneWayStreamsAndStillsOpenThePlayerEvenOnATalkBuild() {
+        for (twoWay in listOf(false, null)) {
+            CameraKnowledge.of(store).forget()
+            answer(capabilities(twoWay))
+            for (talk in listOf(true, false)) {
+                for (state in listOf("streaming", "idle", "unavailable")) {
+                    assertEquals(PLAYER, MoreInfoRoute.handOff(id, camera().copy(state = state), store, talk))
+                    assertEquals(PLAYER, MoreInfoRoute.handOff(id, camera(0).copy(state = state), store, talk))
+                }
+            }
+        }
+    }
+
+    // ha-more-info-dialog.ts reserves 80px of margins, a 68px header and the 72px microphone row.
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun theCompactPlayerLeavesTalkOnScreenBeforeAndAfterTheFirstFrame() {
+        checkViewport(960, 480, 960 to 260, 960 to 260, 960 to 240)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun theNarrowPlayerUsesThePosterThenTheVisibleStreamSize() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun theDialogGrowsWithTheActualCameraAspectRatio() {
+        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun theFirstNativeOpenRespectsTheRatioStoredByHomeAssistant() {
+        checkViewport(720, 1280, 720 to 360, 720 to 540, 720 to 180, JSONObject().put(id, 2).toString())
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun shrinkingTheWindowKeepsTalkVisibleBelowPortraitVideo() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180, shrink = true)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun rotationChangesTheDialogToASheetAndBackWithoutReplacingThePeer() {
+        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304, rotate = true)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun aFreshConnectionRemembersTheLastVideoOnlyForItsOwnOrigin() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180, restart = true)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun anUnderscoreInTheConfiguredHostStillKeepsItsOwnCameraRatios() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180, restart = true, base = "http://home_assistant:8123")
+    }
+
+    private fun checkViewport(
+        width: Int, height: Int, start: Pair<Int, Int>, first: Pair<Int, Int>, next: Pair<Int, Int>,
+        stored: String? = null, shrink: Boolean = false, rotate: Boolean = false, restart: Boolean = false,
+        base: String = FakeHaServer.BASE,
+    ) {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        var stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String) = stream
+            override fun create(entityId: String, kind: CameraStreamKind) = error("expected the Talk player")
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), base = base, pageStorage = {
+            JSONObject().put("cameraAspectRatios", stored)
+        })
+        context.session.cameraTalk = CameraTalkPage(RecordingHost())
+        var sheet = MoreInfoSheet(context) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        fun checkFrame(size: Pair<Int, Int>, w: Int = width, h: Int = height) {
+            idle()
+            sheet.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, w, h)
+            val panel = sheet.surface as android.view.ViewGroup
+            val frame = stream.view.parent.parent.parent as View
+            val body = frame.parent as android.view.ViewGroup
+            val talk = body.getChildAt(body.indexOfChild(frame) + 1) as CameraTalkRow
+            assertTrue(talk.isShown)
+            assertEquals(size.first, panel.width)
+            assertEquals(if (w > 870 && h > 500) 40 else 48, panel.top)
+            assertEquals((w - panel.width) / 2, panel.left)
+            assertEquals(size.first, frame.width)
+            assertEquals(size.second, frame.height)
+            assertEquals(0, frame.top)
+            assertEquals(frame.bottom, talk.top)
+            assertEquals(72, talk.height)
+            assertTrue("Talk must fit without scrolling", talk.bottom <= panel.height - 68)
+            assertEquals("no extra status row", 2, (0 until body.childCount).count { body.getChildAt(it).visibility == View.VISIBLE })
+        }
+        checkFrame(start)
+        stream.frame(800, 600)
+        checkFrame(first)
+        if (shrink) {
+            stream.resize(900, 1600)
+            checkFrame(720 to 1060)
+            checkFrame(720 to 680, 720, 900)
+        }
+        if (rotate) {
+            stream.resize(1600, 900)
+            checkFrame(start)
+            checkFrame(800 to 450, 800, 1280)
+            val down = android.os.SystemClock.uptimeMillis()
+            fun touch(action: Int, ms: Long, y: Float) {
+                val event = android.view.MotionEvent.obtain(down, down + ms, action, 300f, y, 0)
+                sheet.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            touch(android.view.MotionEvent.ACTION_DOWN, 0, 62f)
+            touch(android.view.MotionEvent.ACTION_MOVE, 40, 212f)
+            assertTrue(sheet.swipeDragging)
+            assertTrue(sheet.surface.translationY > 0f)
+            checkFrame(start)
+            touch(android.view.MotionEvent.ACTION_UP, 60, 252f)
+            assertFalse("a drag from the sheet cannot dismiss the dialog", sheet.isDismissed)
+            assertFalse(sheet.swipeDragging)
+            assertEquals(0f, sheet.surface.translationY, 0f)
+        }
+        if (restart) {
+            // Losing the surface can report 0 × 0. Only an actual picture should replace the stored ratio.
+            stream.resize(0, 0)
+            idle()
+            sheet.dismiss()
+            fun reopen(base: String, expected: Pair<Int, Int>) {
+                val fresh = EntityStore().apply { putLocal(camera()) }
+                CameraKnowledge.of(fresh).ask(id, { reply -> reply(true, capabilities(true)) }) { _, _ -> }
+                stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+                val newContext = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), entities = fresh, base = base)
+                newContext.session.cameraTalk = CameraTalkPage(RecordingHost())
+                sheet = MoreInfoSheet(newContext) {}
+                activity.setContentView(sheet)
+                showWindow(activity.window.decorView)
+                sheet.show(id)
+                checkFrame(expected)
+                sheet.dismiss()
+            }
+            reopen("https://homeassistant.local:8124", start)
+            reopen(base, first)
+            return
+        }
+        stream.resize(1200, 300)
+        checkFrame(next)
+        assertFalse(stream.closed)
+        sheet.dismiss()
+
+        // Reopening starts at the last stream's ratio, even before a new peer has a picture.
+        stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+        sheet = MoreInfoSheet(context) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        checkFrame(next)
+        sheet.dismiss()
+    }
+
+    @Test fun aStillDoesNotWaitForCapabilities() {
+        assertEquals(PLAYER, MoreInfoRoute.handOff(id, camera(0), store))
+        assertNull(MoreInfoRoute.handOff(id, null, store, cameraTalk = true))
+    }
+
+    @Test fun firstStreamStateBetweenFeedStartAndRoutingAsksBeforeChoosingAPlayer() {
+        for (kind in listOf("web_rtc", "hls", "mjpeg")) {
+            CameraKnowledge.of(store).forget()
+            val entity = "camera.$kind"
+            val created = mutableListOf<CameraStreamKind>()
+            val factory = object : CameraStreamFactory {
+                override val supportsTalk = true
+                override fun createForTalk(entityId: String) = create(entityId, CameraStreamKind.WEB_RTC)
+                override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
+                    created += kind
+                    return null
+                }
+            }
+            val replies = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+            val context = ctx(CameraPlayers(CameraStreamKind.entries.associateWith { factory })) { msg, done ->
+                if (msg.optString("type") == "camera/capabilities") replies += done else done(false, null, null)
+            }
+            context.session.cameraTalk = CameraTalkPage(RecordingHost())
+            val routes = mutableListOf<String>()
+            val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, reason -> routes += reason } }
+            activity.setContentView(sheet)
+            showWindow(activity.window.decorView)
+            sheet.show(entity)
+            // The store is current before the sheet gets its posted onState notification.
+            context.main.post { store.putLocal(camera().copy(entityId = entity)) }
+            idle()
+            assertEquals(kind, emptyList<String>(), routes)
+            val types = JSONArray().apply { if (kind != "mjpeg") put(kind) }
+            replies.single()(true, capabilities(false).put("frontend_stream_types", types), null)
+            idle()
+            assertEquals(kind, listOf("More Info: $PLAYER"), routes)
+            assertTrue("one-way $kind opened $created behind HA", created.isEmpty())
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun losingStreamWhileWaitingForCapabilitiesOpensTheStillPlayer() {
+        store.putLocal(camera())
+        val context = ctx { _, _ -> }
+        val routes = mutableListOf<String>()
+        val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, reason -> routes += reason } }
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        idle()
+        assertTrue(routes.isEmpty())
+        store.putLocal(camera(features = 0))
+        idle()
+        assertEquals(listOf("More Info: $PLAYER"), routes)
+        sheet.dismiss()
+    }
+
+    @Test fun aOneWayOrFailedReplyNeverStartsAPlayerBehindHa() {
+        checkPlayerHandoff(reconnect = false)
+    }
+
+    @Test fun reconnectBeforeTheQueuedHandoffWaitsForTheNewConnection() {
+        checkPlayerHandoff(reconnect = true)
+    }
+
+    private fun checkPlayerHandoff(reconnect: Boolean) {
+        for (ok in listOf(true, false)) {
+            CameraKnowledge.of(store).forget()
+            val created = mutableListOf<CameraStreamKind>()
+            val factory = object : CameraStreamFactory {
+                override val supportsTalk = true
+                override fun createForTalk(entityId: String) = create(entityId, CameraStreamKind.WEB_RTC)
+                override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
+                    created += kind
+                    return null
+                }
+            }
+            val players = CameraPlayers(CameraStreamKind.entries.associateWith { factory })
+            var reply: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+            val context = ctx(players) { msg, done ->
+                if (msg.optString("type") == "camera/capabilities") reply = done else done(false, null, null)
+            }
+            context.session.cameraTalk = CameraTalkPage(RecordingHost())
+            store.putLocal(camera())
+            val routes = mutableListOf<String>()
+            val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { entity, view, reason -> routes += "$entity $view $reason" } }
+            activity.setContentView(sheet)
+            showWindow(activity.window.decorView)
+            sheet.show(id)
+            idle()
+            if (reconnect) {
+                requireNotNull(reply)(ok, if (ok) capabilities(false) else null, null)
+                reply = null
+                // The feed posts the WS answer. Reconnect after that answer but before its posted route.
+                context.main.post { LiveCameraFeed.connectionRestored(store) }
+            }
+            // No reply leaves the still in place, even beyond the feed's retry interval.
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(2))
+            assertFalse(sheet.isDismissed)
+            assertTrue(routes.isEmpty())
+            assertTrue(created.isEmpty())
+            assertFalse(showsLive(sheet))
+            requireNotNull(reply)(ok, if (ok) capabilities(false) else null, null)
+            idle()
+            assertEquals(listOf("$id info More Info: $PLAYER"), routes)
+            assertTrue("unneeded decoder: $created", created.isEmpty())
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun aReconnectCanReplaceTheTalkCameraWithAOneWayStream() {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+        context.session.cameraTalk = CameraTalkPage(RecordingHost())
+        val routes = mutableListOf<String>()
+        val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, reason -> routes += reason } }
+        sheet.show(id)
+        idle()
+        assertTrue(routes.isEmpty())
+        CameraKnowledge.of(store).forget()
         answer(capabilities(false))
-        assertNull(MoreInfoRoute.handOff(id, camera(), store))
-        answer(capabilities(null), entityId = "camera.yard")
-        assertNull(MoreInfoRoute.handOff("camera.yard", EntityState("camera.yard", "idle", mapOf("supported_features" to 2)), store))
+        idle()
+        assertEquals(listOf("More Info: $PLAYER"), routes)
+        sheet.dismiss()
     }
 
     @Test
@@ -130,7 +919,7 @@ class CameraTwoWayHandOffTest {
     }
 
     @Test
-    fun theSheetStaysWhenTheAnswerSaysNoTwoWay() {
+    fun theSheetHandsOffOnceOnALateOneWayAnswerAndStopsListeningOnDismiss() {
         store.putLocal(camera())
         val handedOff = ArrayList<String>()
         val sheet = MoreInfoSheet(ctx()) {}.apply { inFrontend = { _, _, reason -> handedOff += reason } }
@@ -138,7 +927,7 @@ class CameraTwoWayHandOffTest {
         idle()
         answer(capabilities(false))
         idle()
-        assertEquals(emptyList<String>(), handedOff)
+        assertEquals(listOf("More Info: $PLAYER"), handedOff)
         assertEquals("the open sheet listens", 1, CameraKnowledge.of(store).listeners(id))
         // Closed, the sheet hears no later answer (a reconnect's), and the connection holds nothing of it.
         sheet.dismiss()
@@ -147,7 +936,11 @@ class CameraTwoWayHandOffTest {
         CameraKnowledge.of(store).forget()
         answer(capabilities(true))
         idle()
-        assertEquals(emptyList<String>(), handedOff)
+        assertEquals(listOf("More Info: $PLAYER"), handedOff)
+    }
+
+    private companion object {
+        const val PLAYER = "camera player controls"
     }
 
     @Test

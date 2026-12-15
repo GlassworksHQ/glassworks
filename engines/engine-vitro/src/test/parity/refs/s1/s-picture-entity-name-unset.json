@@ -2,7 +2,8 @@
  "case": "s-picture-entity-name-unset",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1e432dc2dd2165f9477d9edafd3c74b23082ac39cf1569c8f416024cbb9b9d31",
+ "pngSha256": "ada619d158d8a1fd57bd740c3d21032d0d940b6db1edbe0a6a2137b3ae104dfd",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Bedroom Strip Accent",
    "x": 17,
    "y": 465,
-   "w": 155.63,
+   "w": 153,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Off",
-   "x": 460.89,
+   "x": 460,
    "y": 465,
-   "w": 22.11,
+   "w": 23,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -181,5 +182,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

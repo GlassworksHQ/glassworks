@@ -2,7 +2,8 @@
  "case": "s-entity-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "cd22385d277fadc04de4f7348328b579acb6b283a4f21ad52a701d8c0ecb4aaa",
+ "pngSha256": "691e0752c2e2ea9a5b913cd04a5ec22873060e510a9c4c1bede3c4d19b8f6b87",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Reading Lamp",
    "x": 17,
    "y": 19,
-   "w": 102.55,
+   "w": 104,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "21.4",
    "x": 17,
    "y": 57.2,
-   "w": 54.55,
+   "w": 55,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 75.55,
+   "x": 76,
    "y": 68.2,
-   "w": 16.39,
+   "w": 16,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -132,9 +133,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

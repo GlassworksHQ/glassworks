@@ -18,6 +18,8 @@ export interface OverlayFile {
 
 export interface PatchImageInput {
   boot: Uint8Array;
+  /** Expected boot header. Defaults to v1 or v2; pass 0 for legacy v0. */
+  headerVersion?: 0 | 1 | 2;
   magisk: MagiskBinaries;
   overlay: OverlayFile[];
   /** PREINITDEVICE for a stock image. Default 'cache'. */
@@ -57,12 +59,31 @@ interface OpenedBoot {
   ramdisk: Ramdisk;
 }
 
-export function openBoot(img: Uint8Array, comp: Compressor): OpenedBoot {
-  const boot = readBootImage(img);
+export function openBoot(img: Uint8Array, comp: Compressor, headerVersion?: 0 | 1 | 2): OpenedBoot {
+  const boot = readBootImage(img, headerVersion);
   const compression = ramdiskCompression(boot.ramdisk);
   let cpio: Uint8Array;
-  if (compression === 'gzip') cpio = comp.gunzip(boot.ramdisk);
-  else if (compression === 'xz') {
+  if (compression === 'gzip') {
+    try {
+      cpio = comp.gunzip(boot.ramdisk);
+    } catch (error) {
+      // Some v0 images (e.g. Rockchip's 4-byte ramdisk alignment) count 1 to 3
+      // trailing zero pad bytes in ramdisk_size. Retry each pad length while
+      // keeping the decoder's CRC and length checks.
+      const data = boot.ramdisk;
+      if (headerVersion !== 0 || data.length % 4) throw error;
+      let decoded: Uint8Array | undefined;
+      for (const pad of [1, 2, 3]) {
+        if (data.length <= pad || data[data.length - pad] !== 0) break;
+        try {
+          decoded = comp.gunzip(data.subarray(0, -pad));
+          break;
+        } catch { /* try next pad length */ }
+      }
+      if (!decoded) throw error;
+      cpio = decoded;
+    }
+  } else if (compression === 'xz') {
     const d = comp.unxz(boot.ramdisk);
     if (!d) throw new Error('Damaged ramdisk: the xz data does not decode.');
     cpio = d;
@@ -159,7 +180,7 @@ export async function sha1Hex(d: Uint8Array): Promise<string> {
 
 export async function patchWith(input: PatchImageInput, comp: Compressor): Promise<PatchResult> {
   const log: string[] = [];
-  const { boot, compression, ramdisk } = openBoot(input.boot, comp);
+  const { boot, compression, ramdisk } = openBoot(input.boot, comp, input.headerVersion);
   log.push(`boot image: page ${boot.pageSize}, ${compression} ramdisk, ${boot.avb ? 'AVB footer' : 'no AVB footer'}`);
 
   const state = ramdiskState(ramdisk);

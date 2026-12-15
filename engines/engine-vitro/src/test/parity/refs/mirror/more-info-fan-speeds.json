@@ -2,8 +2,8 @@
  "case": "more-info-fan-speeds",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "85d5f233c719e9ed5cc2a413c6ebda5742f5b0a66c000388d70d4f95a8133cd8",
- "captureEnv": 2,
+ "pngSha256": "6ddca1d57e5997ac6f4806ed4bc47fd1b33af9eda89be0b8945ff94f9755da96",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [

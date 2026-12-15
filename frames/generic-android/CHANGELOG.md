@@ -22,6 +22,58 @@ line of each version is what Home Assistant shows on the update card. A change o
 ### Fixed
 - **The settings menu closes when a timer rings or Assist appears.** If you reopen the menu, it stays open as the timer or Assist updates.
 - **Home Assistant's volume up and down move the same share of the range on every device,** about a fifteenth, instead of one step of Android's media volume (1% on some tablets) or a tenth where the volume is fixed (#2462).
+- **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
+- **Vitro's More Info History tab header matches Home Assistant's:** shows the back arrow (`‹`) instead of Close (`×`), hides the History icon while you're already on the History tab, and returns to Controls when you tap Back or press Back.
+- **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.
+- **Statistics chart bands in Vitro match Home Assistant's shading opacity.**
+
+## [1.1.6] - 2026-12-13
+
+**Lets lululemon Studio Mirror 1.1 panels on frame 0.1.0 install signed frame updates from Home Assistant.**
+
+### Fixed
+- **Mirror 1.1 frame updates on boot image 0.1.0:** falls back to the loader's root-verified properties when `/data/glassworks-pub/frame-bundle` is owned by root but blocked from opening by SELinux Enforcing, so existing Mirror 1.1 panels can install frame update 1.1.6 over Wi-Fi without reflashing.
+
+## [1.1.5] - 2026-12-13
+
+**Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**
+
+### Added
+- **Network ADB, off unless you turn it on.** On the lululemon Studio Mirror 1.1 (direct builds, not Google Play), Manage → Security can open ADB over the network
+  on port 5556 for 30 minutes, an hour, 8 hours, a day or until you turn it off. Only a Home Assistant admin can
+  turn it on, it needs an approved computer key, and it shows the time left and a Disable button. It also lets you
+  approve computers that connect over the network. It comes with frame update 1.1.5, released alongside; until
+  the panel has it, the card says *Update needed*.
+- **Vitro follows your Home Assistant profile's theme:** light or dark mode, and the primary and accent colors you
+  picked.
+- **Vitro draws Home Assistant's sidebar** in your panel order: as icons on medium screens, and as a drawer on narrow
+  ones.
+- **Vitro shows the dashboard's title, scrolling view tabs, actions and overflow menu** when Full screen is off, and
+  opens Assist from the toolbar.
+- **Light tiles in Vitro can change hue and saturation,** and a group's color dialog lets you adjust each light in
+  it. Picking a color keeps a dim light dim, and on RGB lights black or dim values you type stay as typed.
+- **History and Activity in Vitro use the sources and filters you saved in Home Assistant** and save your changes back
+  to it. On wide screens you can filter them by entity type and device class.
+- **Glassworks recognizes the lululemon Studio Mirror 1.1** as its own portrait, wall-mounted frame (alpha). On a
+  rooted Mirror 1.1, direct builds (not Google Play) get the root frame agent: silent app and frame-bundle updates from
+  Home Assistant, time zone sync, and approving or revoking USB debugging computers from the Manage page.
+
+### Changed
+- **Vitro's More Info matches Home Assistant's for more devices:** separate On and Off buttons for lights and fans in
+  an unknown state, the climate dialog's supported temperature controls and long menu labels, fan speeds and timers on
+  short and tall panels, and Start cleaning next to the vacuum's area list.
+- **Switching dashboards in Vitro keeps the current one in view** under the loading bar.
+- **Assist shortcuts and buttons keep Vitro dashboards native** and use the panel's voice assistant when there is one.
+
+### Fixed
+- **The Bluetooth proxy page fits narrow screens:** on phones its tiles go two to a row instead of being cut off.
+- **Vitro's area cards include sensors and alerts from child devices** that take their parent's area.
+- **In Vitro's cover dialog, a late error from an earlier command no longer clears the position you just asked for.**
+- **Vitro keeps Activity on the current connection after Home Assistant reconnects.**
+- **Vitro's sidebar menu button keeps keyboard focus** when the sidebar's rows refresh.
+- **Vitro matches Home Assistant in smaller details:** the Add target picker (integration icons, names for unnamed
+  devices, tree branches, right-to-left indents, sheet spacing), the Sources pane in History and Activity (checkboxes,
+  entity groups, search field and filters), their titles on wide screens, and control sizes in compact More Info.
 
 ## [1.1.4] - 2026-12-12
 

@@ -14,11 +14,9 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
-import android.view.Window
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
+import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.engine.Page
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
@@ -1255,9 +1253,7 @@ open class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun hideSystemUi() {
-        if (Platform.hasWindowInsetsController) {
-            Api30.hideSystemBars(window)
-        } else {
+        if (!Platform.hideSystemBarsWithInsets(window)) {
             window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -1539,6 +1535,52 @@ open class MainActivity : Activity() {
     // ---- what the page reports (dev.glassworks.engine)
 
     private val pageHost = object : PageHost {
+        private val assist get() = glassworks.runningPane("assist") as? AssistLauncher
+        override val hasAssistPane: Boolean get() = assist != null
+        override fun isAssistDevice(device: JSONObject): Boolean {
+            val links = device.optJSONArray("connections") ?: return false
+            val own = prefs.deviceMac.replace(":", "")
+            if (own.length != 12) return false
+            return (0 until links.length()).any {
+                val link = links.optJSONArray(it)
+                link?.optString(0) == "mac" && link.optString(1).replace(":", "").equals(own, ignoreCase = true)
+            }
+        }
+
+        override val assistMicMuted: Boolean
+            get() = glassworks.paneFile(this@MainActivity, "assist").getBoolean(AssistLauncher.KEY_MIC_MUTED, false)
+
+        override fun watchAssistMute(onMute: () -> Unit): () -> Unit {
+            val prefs = glassworks.paneFile(this@MainActivity, "assist")
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == AssistLauncher.KEY_MIC_MUTED && assistMicMuted) onMute()
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            // SharedPreferences keeps a weak reference. The open page owns this subscription.
+            return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+
+        override fun closeAssistPrompt() { assist?.closeAssistPrompt() }
+
+        override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+            if (!resumed || !glassworks.screen.screenOn || assistMicMuted) return super.acquireCameraMicrophone(ready)
+            val pane = assist
+            if (pane == null) {
+                ready(AssistLauncher.canTalkWithoutPane(glassworks.paneDefinitions(this@MainActivity)))
+                return {}
+            }
+            return AssistLauncher.acquireForCamera(
+                acquire = { grant -> pane.acquireCameraMicrophone(revoked = { grant(false) }, ready = grant) },
+                valid = { pane === assist && resumed && glassworks.screen.screenOn && !assistMicMuted },
+                ready = ready,
+            )
+        }
+
+        override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
+            if (!resumed) return false
+            return assist?.openAssist(this@MainActivity, startListening, typeInstead) == true
+        }
+
         // Home Assistant and the secure-context hosts, and a test's own dashboard's origin while it has one (#847).
         override fun trusts(url: String): Boolean =
             TrustedPages.trusts(url, HaAuth.signedInBase, prefs.secureHosts(), glassworks.screen.testDashboard)
@@ -1933,20 +1975,5 @@ open class MainActivity : Activity() {
         private const val STATE_SETUP_UP = "dev.glassworks.setup_up"
         private const val STATE_RESTARTED_IN_SETUP = "dev.glassworks.restarted_in_setup"
         private const val STATE_PID = "dev.glassworks.pid"
-    }
-
-    /**
-     * The Android 11 calls, in a class of their own: Android 10's verifier can't find them, and a call it can't find
-     * in MainActivity itself would have it verify the whole activity again at every start
-     * (docs/research/art-start-path.md, StartPathVerifyTest).
-     */
-    private object Api30 {
-        fun hideSystemBars(window: Window) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        }
     }
 }

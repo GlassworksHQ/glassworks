@@ -73,6 +73,48 @@ class DeviceFrameTest {
         assertEquals(SleepMode.LOCK, frame.sleepMode)
     }
 
+    /** The props of the NXP i.MX8M Mini Mirror 1.1, as hardware.md read them live on the unit (2026-12-12). */
+    private val mirror11 = mapOf(
+        "ro.board.platform" to "imx",
+        "ro.product.device" to "mirror_v1_1",
+        "ro.build.fingerprint" to "Mirror/mirror_v1_1/mirror_v1_1:10/QQ3A.200805.001/eng.larrys.20210602.221044:user/release-keys",
+        "ro.bootimage.build.fingerprint" to "Mirror/mirror_v1_1/mirror_v1_1:10/QQ3A.200805.001/larrys06022209:user/release-keys",
+    )
+
+    @Test fun theMirror11GoesByItsFrame() {
+        val frame = device("freescale", "mirror_v1_1", mirror11)
+        assertEquals("lululemon-mirror-1-1-a1b2c3", frame.nodeName(mac))
+        assertEquals("lululemon Studio Mirror 1.1", frame.friendlyName())
+        assertEquals("lululemon", frame.hardware.manufacturer)
+        assertEquals("Studio Mirror 1.1", frame.hardware.model)
+        assertEquals("lululemon-mirror-1.1", frame.board)
+        assertEquals(Orientation.PORTRAIT_FIXED, frame.orientation)
+        assertEquals(false, frame.mayHaveBattery)
+        assertEquals(false, frame.mayAutoRotate)
+        assertEquals(false, frame.wakeNeedsNotifications)
+        val unstamped = frame.frameRelease!!
+        assertEquals("lululemon-mirror-1.1", unstamped.id)
+        assertNull(unstamped.stamp)
+        assertEquals(DeviceFrame.MIRROR_INSTALL, unstamped.install)
+
+        val stamped = device("freescale", "mirror_v1_1", mirror11 + mapOf(
+            FrameRelease.ID_PROP to "lululemon-mirror-1.1",
+            FrameRelease.VERSION_PROP to "0.1.0",
+        )).frameRelease!!
+        assertEquals("lululemon-mirror-1.1", stamped.id)
+        assertEquals("0.1.0", stamped.stamp)
+        assertNull("stamped Mirror 1.1 installs signed frame bundles from Home Assistant", stamped.install)
+    }
+
+    @Test fun anotherImxDeviceIsNotAMirror11() {
+        val otherEvk = mirror11 + ("ro.product.device" to "evk_8mm")
+        assertNull(DeviceFrame.of { otherEvk[it].orEmpty() })
+        val otherFp = mirror11 + ("ro.bootimage.build.fingerprint" to "Freescale/evk_8mm/evk_8mm:10/QQ3A/1:user/release-keys")
+        assertNull(DeviceFrame.of { otherFp[it].orEmpty() })
+        val otherPlatform = mirror11 + ("ro.board.platform" to "msm8916")
+        assertNull(DeviceFrame.of { otherPlatform[it].orEmpty() })
+    }
+
     @Test fun aMirrorBootImageOnAnotherBoardIsNotAMirror() {
         val props = mirror + ("ro.board.platform" to "msm8953")
         assertNull(DeviceFrame.of { props[it].orEmpty() })
@@ -140,7 +182,7 @@ class DeviceFrameTest {
     @Test fun eachIsNamedAsItsFrameJson() {
         for (frame in DeviceFrame.ALL) {
             val json = JSONObject(RepoFiles.file("frames/${frame.id}/design/frame.json").readText())
-            assertEquals(frame.id, "device", json.getString("kind"))
+            assertTrue("${frame.id}: kind should be device or full", json.getString("kind") in setOf("device", "full"))
             assertEquals(frame.id, json.getString("name"), frame.name)
             assertEquals(frame.id, json.getString("brand"), frame.brand)
             val camera = json.optJSONObject("camera")
@@ -164,7 +206,12 @@ class DeviceFrameTest {
         val framesDir = RepoFiles.file("frames")
         for (dir in framesDir.listFiles { f -> java.io.File(f, "design/frame.json").isFile }.orEmpty()) {
             val json = JSONObject(java.io.File(dir, "design/frame.json").readText())
-            if (json.optString("kind") != "device") continue
+            val kind = json.optString("kind")
+            val apps = json.optJSONObject("release")?.optJSONArray("app")
+                ?.let { a -> (0 until a.length()).map(a::getString).toSet() }
+                .orEmpty()
+            val usesGenericApp = kind == "device" || (kind == "full" && "generic-android" in apps && !java.io.File(dir, "android").isDirectory)
+            if (!usesGenericApp) continue
             if (json.optJSONObject("release")?.optJSONObject("frame") == null) continue
             val id = dir.name
             assertTrue("$id declares release.frame in frame.json, so it must be registered in DeviceFrame.ALL", id in registered)

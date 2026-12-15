@@ -2,7 +2,8 @@
  "case": "gauge-needle",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "06e063d9d90c4cd026ed5668d7053a9601da77f6d1d4301e5260a3a5b48435cb",
+ "pngSha256": "858f973a126dba4c0c7a30749a24ce652a14ebe35cf2504b29304fb43ae4147f",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -34,11 +35,11 @@
  "texts": [
   {
    "slot": 0,
-   "clipped": false,
+   "clipped": true,
    "text": "74%",
-   "x": 204.66,
+   "x": 204,
    "y": 85.4,
-   "w": 90.69,
+   "w": 92,
    "h": 57,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Black ink",
-   "x": 222.08,
+   "x": 222.5,
    "y": 162.89,
-   "w": 55.84,
+   "w": 55,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -121,5 +122,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,7 +2,8 @@
  "case": "x-census-vertical-stack-markdown-mushroom-cardmod",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "edaa702c67c4d9b92753349745811d523e9a88032558d332b224898a51b4b833",
+ "pngSha256": "8511dccf548d68bbebbd522011f1dec6a5ad5b2711f7409ce914ee0a6d412a8e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Pond pump",
    "x": 28,
    "y": 24,
-   "w": 71.8,
+   "w": 72,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -51,7 +52,7 @@
    "text": "Auto",
    "x": 59,
    "y": 84.39,
-   "w": 29.84,
+   "w": 30.41,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -64,7 +65,7 @@
    "text": "On",
    "x": 59,
    "y": 103.39,
-   "w": 15.67,
+   "w": 15.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Run now",
    "x": 59,
    "y": 149,
-   "w": 54.66,
+   "w": 54.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -90,7 +91,7 @@
    "text": "20 min",
    "x": 59,
    "y": 168.39,
-   "w": 38.91,
+   "w": 40.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -103,7 +104,7 @@
    "text": "Water level",
    "x": 59,
    "y": 213,
-   "w": 70.28,
+   "w": 73.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -116,7 +117,7 @@
    "text": "72 %",
    "x": 59,
    "y": 232.39,
-   "w": 26.84,
+   "w": 27.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -254,9 +255,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

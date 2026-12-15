@@ -1,0 +1,39 @@
+{
+ "title": "Light theme, More Info for a unavailable script with 0 current runs",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "script.goodnight"
+ },
+ "more_info": "script.goodnight",
+ "expect": {
+  "script.goodnight": "unavailable"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "script.goodnight": {
+    "state": "unavailable",
+    "last_changed": -1200,
+    "attributes": {
+     "friendly_name": "Goodnight",
+     "mode": "single",
+     "current": 0,
+     "last_triggered": "@-2h"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "script.goodnight",
+    "pl": "script",
+    "en": "Goodnight"
+   }
+  ]
+ }
+}

@@ -183,7 +183,7 @@ async function probeWizardRecipe(
             return /aarch64|arm64/i.test(lock.url) ? STUB_HYBRID_VERIFY_ARM64 : STUB_HYBRID_VERIFY_ARM;
           }
           if (lock && /\.apk$/i.test(lock.url)) return STUB_RRO_APK;
-          return elfStub(EM_ARM, `stub:${name}`);
+          return elfStub(lock && /aarch64|arm64/i.test(lock.url) ? EM_AARCH64 : EM_ARM, `stub:${name}`);
         },
         hasAsset: async (name: string) => stagedNames.has(name),
         adbPublicKey: 'QAAAAtestkey test@kiln',

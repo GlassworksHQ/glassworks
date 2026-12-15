@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.CompatChecker
@@ -29,6 +30,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -100,6 +102,7 @@ class WebFallbackTest {
         ).also { engines += it }
         return engine.open(activity, host, Color.BLACK).also {
             opened += it
+            vitroView(it).hideHeader = false
             activity.setContentView(it.view)
             idle()
         }
@@ -115,6 +118,300 @@ class WebFallbackTest {
     private fun views(vararg views: String) = JSONObject("""{"views": [${views.joinToString(",")}]}""")
 
     private val living = """{"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
+
+    private fun openSidebarDashboard(): Page {
+        server.dashboardConfig = views(living)
+        val page = page()
+        val vv = vitroView(page)
+        vv.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+        page.load("$base/wall-test/living")
+        awaitMain("native dashboard") { host.messages("ready").isNotEmpty() }
+        return page
+    }
+
+    @Test fun sidebarEntitySubscriptionsOutliveTheDashboardConfig() {
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"person.sam"},{"ei":"update.bridge"}]}""")
+        val page = openSidebarDashboard()
+        fun followed(): Set<String> {
+            val stopped = server.commands("unsubscribe_events").map { it.getInt("subscription") }
+            return server.commands("subscribe_entities").filter { it.getInt("id") !in stopped }.flatMap { msg ->
+                val ids = msg.optJSONArray("entity_ids") ?: return@flatMap emptyList<String>()
+                (0 until ids.length()).map { ids.getString(it) }
+            }.toSet()
+        }
+        val sidebar = setOf("person.sam", "update.bridge")
+        awaitMain("sidebar follows the profile and updates") {
+            shadowOf(Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+            followed().containsAll(sidebar)
+        }
+        server.dashboardConfigs = mapOf("admin-only" to views(living.replace("light.lounge_lamp", "light.desk")))
+        page.load("$base/admin-only/living")
+        awaitMain("another dashboard") { "light.desk" in followed() }
+        assertTrue("active subscriptions after the switch: ${followed()}", followed().containsAll(sidebar))
+    }
+
+    @Test fun sidebarTracksAPanelRenameWithoutReopening() {
+        server.panelTitles = mapOf("wall-test" to "Family")
+        val vv = vitroView(openSidebarDashboard())
+        vv.header.invokeAction(HeaderAction.SIDEBAR)
+        fun row(name: String) = treeOf(vv.sidebar).any { it.isShown && it.contentDescription == name }
+        awaitMain("original panel") { row("Family") && server.eventSubscriptionId("panels_updated") != null }
+        server.panelTitles = mapOf("wall-test" to "Upstairs")
+        server.pushPanelsUpdated()
+        awaitMain("panel renamed while open") { row("Upstairs") }
+        assertFalse(row("Family"))
+    }
+
+    @Test fun sidebarSendsACustomPanelStraightToHa() {
+        server.otherPanels = mapOf("office-tools" to "iframe")
+        server.panelTitles = mapOf("office-tools" to "Office tools")
+        val vv = vitroView(openSidebarDashboard())
+        vv.header.invokeAction(HeaderAction.SIDEBAR)
+        awaitMain("iframe panel") { treeOf(vv.sidebar).any { it.contentDescription == "Office tools" } }
+        val requests = server.commands("lovelace/config").size
+        treeOf(vv.sidebar).single { it.contentDescription == "Office tools" }.performClick()
+        awaitMain("HA draws the panel") { pageFallback()?.loads?.lastOrNull() == "$base/office-tools" }
+        assertEquals(requests, server.commands("lovelace/config").size)
+    }
+
+    @Test fun sidebarAcceptsTheFinalDockReportAfterBack() {
+        val page = openSidebarDashboard()
+        val vv = vitroView(page)
+        page.load("$base/config")
+        awaitMain("web settings") { pageFallback()?.loads?.lastOrNull() == "$base/config" }
+        val frontend = pageFallbackHost()
+        val port = object : PagePort {
+            override val url = "$base/config"
+            override val topLevel = true
+            override fun post(message: JSONObject) = Unit
+        }
+        frontend.onConnect(port)
+        page.goBack()
+        awaitMain("native dashboard again") { vv.isShown && vv.currentViewBuilt }
+        val storage = JSONObject().put("dockedSidebar", JSONObject.quote("auto"))
+        frontend.onPortMessage(port, JSONObject().put("type", "pageStorage").put("json", storage.toString()))
+        vv.sidebar.prepare(vv.px(960f))
+        assertEquals(vv.px(56f), vv.sidebar.inset)
+    }
+
+    @Test fun sidebarOpensHistoryNativelyThenOpensNotificationsInHaOnThatPanel() {
+        fallback.started = settings // a warm frontend can supply History's recorder preferences
+        val vv = vitroView(openSidebarDashboard())
+        vv.sidebar.panels = { listOf(requireNotNull(dev.glassworks.engine.vitro.data.SidebarPanel.of(
+            "history", JSONObject("""{"title":"history"}""")))) }
+        fun click(label: String) {
+            awaitMain(label) { treeOf(vv).any { it.isShown && it.contentDescription == label } }
+            treeOf(vv).last { it.isShown && it.contentDescription == label }.performClick()
+            idle()
+        }
+        click("Sidebar toggle")
+        click("History")
+        awaitMain("native History") { dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv) }
+        assertNull(pageFallback())
+        click("Sidebar toggle")
+        click("Notifications")
+        val history = "$base/history"
+        awaitMain("notifications over History") { pageFallback()?.loads?.lastOrNull() == history }
+        val commands = mutableListOf<String>()
+        val port = object : PagePort {
+            override val url = history
+            override val topLevel = true
+            override fun post(message: JSONObject) { if (message.optString("type") == "headerAction") commands += message.getString("key") }
+        }
+        pageFallbackHost().onConnect(port)
+        pageFallbackHost().onPortMessage(port, JSONObject().put("type", "ready"))
+        assertEquals(listOf(HeaderAction.NOTIFICATIONS.key), commands)
+    }
+
+    @Test fun sidebarOpensNativelyClosesOnBackAndRoutesSettingsToHa() {
+        server.panelTitles = mapOf("wall-test" to "Wall")
+        val page = openSidebarDashboard()
+        val vv = vitroView(page)
+        fun click(label: String) = treeOf(vv).first { it.isShown && it.contentDescription == label }.performClick()
+        click("Sidebar toggle")
+        idle()
+        assertNull("no frontend needed for the drawer", pageFallback())
+        assertTrue(page.canGoBack)
+        assertTrue(treeOf(vv).any { it.isShown && it.contentDescription == "Wall Panel" })
+        page.goBack()
+        idle()
+        assertFalse(treeOf(vv).any { it.isShown && it.contentDescription == "Wall Panel" })
+        click("Sidebar toggle")
+        idle()
+        click("Settings")
+        awaitMain("web settings") { pageFallback()?.loads?.lastOrNull() == "$base/config" }
+        page.goBack()
+        awaitMain("native dashboard again") { vv.isShown && vv.currentViewBuilt }
+    }
+
+    @Test fun headerCanEditAnEmptyDashboardAtItsRoot() {
+        server.dashboardConfig = views()
+        val page = page()
+        val root = "$base/wall-test"
+        page.load(root)
+        awaitMain("native empty dashboard") { host.messages("ready").isNotEmpty() }
+        val vv = vitroView(page)
+        assertTrue(vv.dashboard!!.views.isEmpty())
+        vv.header.invokeAction(HeaderAction.EDIT)
+        assertEquals(root, pageFallback()?.loads?.single()?.trimEnd('/'))
+    }
+
+    @Test fun headerUnusedEntitiesStaysInTheFrontendUntilReturningToARealView() {
+        val url = "$base/wall-test/hass-unused-entities"
+        assertFalse(FallbackReturn.handsBack(url, base) { false })
+        assertTrue(FallbackReturn.handsBack("$base/wall-test/living", base) { false })
+        server.dashboardConfig = views(living)
+        server.yamlPanels = setOf("wall-test")
+        val page = page()
+        page.load(url)
+        awaitMain("the special HA view") { pageFallback()?.loads?.contains(url) == true }
+    }
+
+    @Test fun headerReturningFromReloadResourcesReadsTheChangedUrls() = reloadResources(confirm = false)
+
+    @Test fun headerConfirmingReloadReturnsOnTheNextDocumentWithoutRepeatingTheAction() = reloadResources(confirm = true)
+
+    @Test fun headerReloadHoldsTheIslandUntilTheNewResourcesArrive() =
+        reloadResources(confirm = true, slow = true)
+
+    @Test fun headerReloadTimeoutBuildsWithoutTheOldScriptsAndAcceptsALateAnswer() =
+        reloadResources(confirm = false, slow = true, timeout = true)
+
+    private fun reloadResources(confirm: Boolean, slow: Boolean = false, timeout: Boolean = false) {
+        server.dashboardConfig = if (slow) views("""{"path":"living","cards":[{"type":"custom:acme-a-card"}]}""") else views(living)
+        server.resources = org.json.JSONArray("""[{"url":"/local/old.js","type":"module"}]""")
+        server.yamlResources = true
+        val page = page()
+        val url = "$base/wall-test/living"
+        page.load(url)
+        val vv = vitroView(page)
+        awaitMain("native dashboard") { host.messages("ready").isNotEmpty() && vv.header.yamlResources }
+        val reads = server.commands("lovelace/resources").size
+        val builds = mutableListOf<List<String>>()
+        if (slow) {
+            assertEquals(1, islandOpens())
+            assertEquals("/local/old.js", vv.resourcesList.single().url)
+            val record = vv.onMetrics
+            vv.onMetrics = { builds.add(vv.resourcesList.map { it.url }); record?.invoke(it) }
+            server.holdTypes += "lovelace/resources"
+        }
+        vv.header.invokeAction(HeaderAction.RELOAD)
+        val ha = pageFallbackHost()
+        var taps = 0
+        fun connect() = object : PagePort {
+            override val url = "$base/wall-test/living"
+            override val topLevel = true
+            override fun post(message: JSONObject) { if (message.optString("type") == "headerAction") taps++ }
+        }.also {
+            ha.onConnect(it)
+            ha.onPortMessage(it, JSONObject().put("type", "ready"))
+        }
+        val document = connect()
+        server.resources = org.json.JSONArray("""[{"url":"/local/new.js","type":"module"}]""")
+        if (confirm) connect() else ha.onPortMessage(document, JSONObject().put("type", "headerClosed"))
+        // The frontend's own ready messages have been forwarded. The native return is queued.
+        val ready = host.messages("ready").size
+        assertEquals(1, taps)
+        awaitMain("back on the native dashboard") { !page.canGoBack }
+        if (slow) {
+            awaitMain("reload requested") { server.commands("lovelace/resources").size > reads }
+            assertFalse("the cached island must not be shown on return", vv.currentViewBuilt)
+            assertTrue(treeOf(vv).none { it is WebIslandCardView })
+            assertEquals(ready, host.messages("ready").size)
+            assertTrue(builds.isEmpty())
+            if (timeout) {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(vv.holdFirstBuildForResourcesMs + 1))
+                assertEquals("timeout uses no scripts", listOf(emptyList<String>()), builds)
+                assertTrue(vv.currentViewBuilt)
+            }
+            server.release("lovelace/resources")
+            awaitMain("new island built") { vv.currentViewBuilt && builds.lastOrNull() == listOf("/local/new.js") }
+            assertEquals(if (timeout) 2 else 1, builds.size)
+            assertTrue(treeOf(vv).any { it is WebIslandCardView })
+            assertTrue(host.messages("ready").size > ready)
+        }
+        awaitMain("refetched resources on the existing client") { vv.resourcesList.map { it.url } == listOf("/local/new.js") }
+        assertEquals(reads + 1, server.commands("lovelace/resources").size)
+    }
+
+    @Test fun yamlHeaderFollowsThePanelAndResourceModesAndTheUsersRights() {
+        server.dashboardConfig = views(living)
+        server.yamlPanels = setOf("wall-test")
+        server.yamlResources = true
+        server.currentUser = JSONObject("""{"id":"member","is_admin":false}""")
+        val page = page()
+        page.load("$base/wall-test/living")
+        awaitMain("native") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(page)
+        awaitMain("YAML resource mode") { view.header.yamlResources }
+        fun menu(): List<String> {
+            val exact = View.MeasureSpec.EXACTLY
+            view.measure(View.MeasureSpec.makeMeasureSpec(324, exact), View.MeasureSpec.makeMeasureSpec(480, exact))
+            view.layout(0, 0, 324, 480)
+            treeOf(view).single { it.contentDescription == "Open dashboard menu" }.performClick()
+            val rows = treeOf(view).filterIsInstance<TextView>().filter { (it.parent as? View)?.isClickable == true }
+                .map { it.text.toString() }.toList()
+            assertTrue(view.goBack())
+            return rows
+        }
+        assertEquals(listOf("Search Home Assistant", "Refresh", "Unused entities", "Reload resources"), menu())
+        server.yamlPanels = emptySet()
+        server.panelTitles = mapOf("wall-test" to "Updated")
+        server.pushPanelsUpdated()
+        awaitMain("updated panel") { view.panelTitle() == "Updated" }
+        assertEquals(listOf("Search Home Assistant", "Reload resources"), menu())
+    }
+
+    @Test fun aHeaderActionGoesOnlyToItsOwnFrontendDocumentAndBackReturnsToTheSameView() {
+        server.dashboardConfig = views(living)
+        val page = page()
+        val url = "$base/wall-test/living"
+        page.load(url)
+        awaitMain("native") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(page)
+        fun measure() {
+            val exact = View.MeasureSpec.EXACTLY
+            view.measure(View.MeasureSpec.makeMeasureSpec(324, exact), View.MeasureSpec.makeMeasureSpec(480, exact))
+            view.layout(0, 0, 324, 480)
+        }
+        measure()
+        assertTrue(treeOf(view).single { it.contentDescription == "Open dashboard menu" }.performClick())
+        assertTrue(page.canGoBack)
+        page.goBack()
+        assertTrue(treeOf(view).none { it is TextView && it.text == "Search Home Assistant" })
+        assertTrue(treeOf(view).single { it.contentDescription == "Open dashboard menu" }.performClick())
+        measure()
+        val text = treeOf(view).filterIsInstance<TextView>().single { it.text == "Search Home Assistant" }
+        assertTrue((text.parent as View).performClick())
+        val web = requireNotNull(pageFallback())
+        assertEquals(url, web.loads.single())
+        val ha = pageFallbackHost()
+        ha.onLocationChange(url)
+        idle()
+        val commands = mutableListOf<String>()
+        fun connect(address: String, top: Boolean) = object : PagePort {
+            override val url = address
+            override val topLevel = top
+            override fun post(message: JSONObject) {
+                if (message.optString("type") == "headerAction") commands += message.getString("key")
+            }
+        }.also {
+            ha.onConnect(it)
+            repeat(2) { _ -> ha.onPortMessage(it, JSONObject().put("type", "ready")) }
+        }
+        val other = connect("https://example.com/wall-test/living", true)
+        connect(url, false)
+        assertTrue(commands.isEmpty())
+        val right = connect(url, true)
+        assertEquals(listOf("ui.panel.lovelace.menu.search_home_assistant"), commands)
+        val close = JSONObject().put("type", "headerClosed")
+        ha.onPortMessage(other, close)
+        idle()
+        assertTrue(page.canGoBack)
+        ha.onPortMessage(right, close)
+        awaitMain("dialog closed") { !page.canGoBack }
+        assertEquals(url, host.locations.last())
+    }
 
     // ---- HA's Home panel ----
 
@@ -1118,14 +1415,13 @@ class WebFallbackTest {
         )) {
             assertNull(row, reason(row))
         }
-        // A button row, or a buttons row's chip, with a double-tap action stays native (timed as HA's action handler
-        // times it); one that opens Assist doesn't (Vitro's actions don't).
+        // An action can open Assist without moving the view to HA's frontend.
         assertNull(reason("""{"type": "button", "name": "Go", "double_tap_action": {"action": "toggle"}}"""))
         assertNull(reason("""{"type": "buttons", "entities": [{"entity": "light.a", "double_tap_action": {"action": "more-info"}}]}"""))
-        assertEquals("`entities` `entities[1].tap_action.action: assist` isn't drawn natively",
-            reason("""{"type": "button", "name": "Ask", "tap_action": {"action": "assist"}}"""))
-        assertEquals("`entities` `entities[1].entities[0].hold_action.action: assist` isn't drawn natively",
-            reason("""{"type": "buttons", "entities": [{"entity": "light.a", "hold_action": {"action": "assist"}}]}"""))
+        for (gesture in listOf("tap_action", "hold_action", "double_tap_action")) {
+            assertNull(reason("""{"type":"button","name":"Ask","$gesture":{"action":"assist"}}"""))
+            assertNull(reason("""{"type":"buttons","entities":[{"entity":"light.a","$gesture":{"action":"assist"}}]}"""))
+        }
         // In the cards an entity-filter builds too.
         assertNotNull(WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject(
             """{"cards": [{"type": "entity-filter", "entities": ["light.a"], "card": {"type": "map"}}]}""",
@@ -1361,15 +1657,16 @@ class WebFallbackTest {
         )) {
             assertNull(card, reason(card))
         }
-        // Vitro's actions don't open Assist, on a tap, a hold or a double tap. Any other double tap is drawn natively.
-        assertEquals("a `shortcut` card that opens Assist", reason("""{"type": "shortcut", "label": "Ask", "icon": "mdi:microphone", "tap_action": {"action": "assist"}}"""))
-        assertEquals("a `shortcut` card that opens Assist", reason("""{"type": "shortcut", "label": "Ask", "icon": "mdi:microphone", "double_tap_action": {"action": "assist"}}"""))
+        for (gesture in listOf("tap_action", "hold_action", "double_tap_action")) {
+            assertNull(reason("""{"type":"shortcut","$gesture":{"action":"assist"}}"""))
+            assertNull(reason("""{"type":"shortcut","label":"Ask","icon":"mdi:microphone","$gesture":{"action":"assist","start_listening":true,"pipeline_id":"preferred"}}"""))
+        }
         assertNull(reason("""{"type": "shortcut", "label": "Go", "icon": "mdi:home", "double_tap_action": {"action": "navigate", "navigation_path": "/x"}}"""))
         // HA's own pages can't be framed from a loopback page (HA sends X-Frame-Options: SAMEORIGIN).
         assertEquals("an `iframe` card of a Home Assistant page", reason("""{"type": "iframe", "url": "/local/plan.html"}"""))
         assertEquals("an `iframe` card of a Home Assistant page", reason("""{"type": "iframe", "url": "plan.html"}"""))
         assertNull(reason("""{"type": "iframe", "url": "https://example.com/"}"""))
-        assertEquals("`alert` `tap_action.action: assist` isn't drawn natively", reason("""{"type": "alert", "entity": "binary_sensor.d", "tap_action": {"action": "assist"}}"""))
+        assertNull(reason("""{"type": "alert", "entity": "binary_sensor.d", "tap_action": {"action": "assist"}}"""))
         assertEquals("`statistic` `footer` isn't drawn natively", reason(
             """{"type": "statistic", "entity": "sensor.e", "stat_type": "change", "period": {}, "footer": {"type": "graph", "entity": "sensor.e"}}""",
         ))

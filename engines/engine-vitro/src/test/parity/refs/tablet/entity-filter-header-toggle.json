@@ -2,7 +2,8 @@
  "case": "entity-filter-header-toggle",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "7790f25c7e59e3f6330f1c3b816e9b008fba59a013011ec6600b26a0ca14a910",
+ "pngSha256": "2687276f72e0b0c3a3376ca48dcc09d5339a72b0b16ff266c1949cf206520f67",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Lights on",
    "x": 17,
    "y": 21,
-   "w": 95.92,
+   "w": 95.42,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Porch",
    "x": 73,
    "y": 77.59,
-   "w": 36.38,
+   "w": 37,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -167,5 +168,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

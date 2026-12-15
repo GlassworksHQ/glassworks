@@ -2,7 +2,8 @@
  "case": "m-entity-sensor-no-unit",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6925bfce8f1665bbc34579528a1d8f5d7c3601b4e74710fd175df26411714720",
+ "pngSha256": "bc259fd2ed62a9c0cf445af20d9a3d8b68613e74622da45f437b209b9ea698c9",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room Temperature",
    "x": 17,
    "y": 19,
-   "w": 183.78,
+   "w": 187,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Washing",
    "x": 17,
    "y": 57.2,
-   "w": 107.44,
+   "w": 107,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -116,5 +117,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

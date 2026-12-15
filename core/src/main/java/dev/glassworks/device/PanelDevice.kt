@@ -707,7 +707,15 @@ class PanelDevice(
         ),
         SelectEntity(
             "screen_mode", "Screen mode", "mdi:monitor-eye", options = listOf("presence", "always"),
-            get = { prefs.screenMode }, set = { prefs.screenMode = it },
+            get = { prefs.screenMode },
+            set = { mode ->
+                val changed = prefs.screenMode != mode
+                prefs.screenMode = mode
+                // Only a transition wakes the panel. Replaying "always" must respect a later screen-off.
+                if (changed && mode == "always") ui {
+                    if (prefs.screenMode == "always") screen.wake("screen mode")
+                }
+            },
         ),
         // On by default, with Max auto brightness: Home Assistant's night mode (the Panel night mode blueprint, #473) sets both.
         // A timeout above 0 puts the screen mode back to presence, as the panel's own "Turn off when idle" row does:

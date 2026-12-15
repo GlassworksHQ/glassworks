@@ -2,7 +2,8 @@
  "case": "s-alert-name-empty",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e4d6dedf71167c682c2127414e4c419f98771cb8904c4fbbbd44cf4bc1e6eb9a",
+ "pngSha256": "68255e0ae788236f6b63be6b3200a2d7652a061b2a5d47dba7091aa360d49683",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Open",
    "x": 56,
    "y": 20.8,
-   "w": 29.56,
+   "w": 29.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 88.92,
+   "x": 89,
    "y": 20.8,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "5 min. ago",
-   "x": 95.84,
+   "x": 95.81,
    "y": 20.8,
-   "w": 60,
+   "w": 62,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 159.22,
+   "x": 161.22,
    "y": 20.8,
-   "w": 3.53,
+   "w": 3.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Hallway",
-   "x": 166.13,
+   "x": 168.03,
    "y": 20.8,
-   "w": 44.84,
+   "w": 46.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -154,10 +155,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -35,7 +35,7 @@ class ScreenPolicyTest {
     private class Settings(
         autoBrightness: Boolean = true,
         manualBrightness: Float = -1f,
-        override val screenMode: String = "presence",
+        override var screenMode: String = "presence",
         override val wakeOnApproach: Boolean = true,
     ) : ScreenSettings {
         /** The saved settings the policy wrote. */
@@ -214,6 +214,68 @@ class ScreenPolicyTest {
     /** #601: the Mirror's camera turned on a screen Home Assistant had turned off, in "always". */
     @Test fun alwaysDoesNotWakeOnApproachAndStillReportsPresence() {
         assertFalse(approachToAScreenThatIsOff(Settings(screenMode = "always")))
+    }
+
+    @Config(sdk = [27, 34])
+    @Test fun alwaysHoldsAnAlreadyLitScreenPastAndroidTimeoutAndReleasesForIdle() {
+        val settings = Settings(screenMode = "always")
+        val screen = policy(settings = settings)
+        screen.start(context)
+        advance(1_000)
+        val lock = ShadowPowerManager.getLatestWakeLock()
+        assertTrue("start without a wake still acquires a lock", lock?.isHeld == true)
+        val held = shadowOf(lock).timesHeld
+        advance(ScreenPolicy.AWAKE_MAX_MS + 1_000)
+        assertTrue(lock.isHeld)
+        assertTrue("renewed beyond the lock timeout", shadowOf(lock).timesHeld > held)
+        screen.userActivity()
+        settings.screenMode = "presence"
+        advance(121_000)
+        assertFalse(lock.isHeld)
+        screen.stop()
+    }
+
+    @Config(sdk = [27, 34])
+    @Test fun alwaysRespectsExplicitSleepUntilAndroidReportsTheNextWake() {
+        activeAdmin()
+        val screen = policy(settings = Settings(screenMode = "always"))
+        screen.start(context)
+        screen.wake("test")
+        val lock = ShadowPowerManager.getLatestWakeLock()
+        screen.sleep("home assistant")
+        advance(2_000)
+        assertFalse("do not race lockNow before SCREEN_OFF", lock.isHeld)
+        val power = shadowOf(context.getSystemService(PowerManager::class.java))
+        power.setIsInteractive(false)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        advance(2_000)
+        assertFalse(lock.isHeld)
+        power.setIsInteractive(true)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+        advance(2_000)
+        assertTrue("a system wake without a Glassworks wake request also needs a hold", lock.isHeld)
+        screen.stop()
+        assertFalse(lock.isHeld)
+    }
+
+    @Config(sdk = [27, 34])
+    @Test fun alwaysDoesNotWakeAnOffScreenAtStartupOrDuringAPowerKeyRace() {
+        val power = shadowOf(context.getSystemService(PowerManager::class.java))
+        power.setIsInteractive(false)
+        val screen = policy(settings = Settings(screenMode = "always"))
+        screen.start(context)
+        advance(2_000)
+        assertEquals(null, ShadowPowerManager.getLatestWakeLock())
+        power.setIsInteractive(true)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+        advance(2_000)
+        val lock = ShadowPowerManager.getLatestWakeLock()
+        assertTrue(lock?.isHeld == true)
+        power.setIsInteractive(false)
+        lock.release()
+        advance(2_000)
+        assertFalse("do not wake a device whose off broadcast is still queued", lock.isHeld)
+        screen.stop()
     }
 
     @Test fun presenceWakesOnApproach() {

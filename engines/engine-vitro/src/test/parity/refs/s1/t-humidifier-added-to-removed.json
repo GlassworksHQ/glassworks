@@ -2,7 +2,8 @@
  "case": "t-humidifier-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6dd5d851b2bd030077b9a8927d2a53a9bcc3112d30c1784c0b88fed400434020",
+ "pngSha256": "71989943a7a4e7ae14f73fd8ed94bc25d7d7a42c8cdbdc6585192f1ba74be425",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Entity not found",
    "x": 48,
    "y": 19.95,
-   "w": 99.88,
+   "w": 101,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -161,5 +162,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

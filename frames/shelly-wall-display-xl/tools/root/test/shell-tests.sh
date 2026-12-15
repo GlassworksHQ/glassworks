@@ -29,6 +29,8 @@ fresh() {
   mock chown ':'
   mock chcon ':'
   mock restorecon ':'
+  mock mount ':'
+  mock umount ':'
   mock am ':'
   mock timeout 'shift; exec "$@"'
   mock pidof 'case "$1" in system_server) echo 100 ;; *) exit 1 ;; esac'
@@ -218,6 +220,128 @@ agent
 eq "adb auth off: reports off after a restart while live is 1" "$(prop sys.glassworks.adb.auth)" "off after a restart"
 rm -rf "$T"
 
+# Network ADB: port 5556 opt-in, port 5555 blocked, ro.adb.secure=1 & auth=on enforced, monotonic + reboot lease semantics
+fresh
+mkdir -p "$T/boot" "$T/adb" "$T/data/files/adb"
+setp ro.adb.secure 1
+setp service.adb.tcp.port 5555
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000000 agent
+eq "net adb: off by default and closes port 5555" "$(prop service.adb.tcp.port)" -1
+eq "net adb: publishes off state" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+eq "net adb: sets network status prop off" "$(prop sys.glassworks.adb.network)" off
+
+# invalid duration refused
+printf 'n1 net-on 999\n' > "$T/data/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000000 agent
+eq "net adb: invalid duration refused" "$(cat "$T/pub/adb-result")" "n1 error invalid duration"
+eq "net adb: port stays closed after invalid duration" "$(prop service.adb.tcp.port)" -1
+
+# refuse enabling when ro.adb.secure=0 (resetprop unavailable)
+setp ro.adb.secure 0
+rm -f "$T/bin/resetprop"
+printf 'n2 net-on 1800\n' > "$T/data/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000000 agent
+has "net adb: refused when ro.adb.secure=0" "$(cat "$T/pub/adb-result")" "n2 error insecure:"
+eq "net adb: port stays closed when insecure" "$(prop service.adb.tcp.port)" -1
+has "net adb: publishes blocked state when insecure" "$(cat "$T/pub/adb-net")" "blocked 0 none 0 0 "
+
+# refuse enabling when persist.glassworks.adb_auth=off even if ro.adb.secure=1
+setp ro.adb.secure 1
+setp persist.glassworks.adb_auth off
+printf 'n3 net-on 1800\n' > "$T/data/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000000 agent
+has "net adb: refused when adb_auth=off" "$(cat "$T/pub/adb-result")" "n3 error insecure:"
+eq "net adb: port stays closed when adb_auth=off" "$(prop service.adb.tcp.port)" -1
+
+# enable timed lease (30 mins = 1800s)
+setp persist.glassworks.adb_auth ""
+setp ctl.restart ""
+printf 'n4 net-on 1800\n' > "$T/data/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000000 agent
+eq "net adb: enables 30m lease on port 5556" "$(cat "$T/pub/adb-result")" "n4 ok enabled 5556 1800"
+eq "net adb: opens service.adb.tcp.port=5556" "$(prop service.adb.tcp.port)" 5556
+eq "net adb: restarts adbd on open" "$(prop ctl.restart)" adbd
+eq "net adb: publishes timed deadline" "$(cat "$T/pub/adb-net")" "on 5556 timed 1900 1800001800"
+eq "net adb: sets network status prop until epoch" "$(prop sys.glassworks.adb.network)" "on 5556 until 1800001800"
+
+# port 5555 override is never left open even while Network ADB is enabled
+setp service.adb.tcp.port 5555
+GWA_UPTIME=200 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000100 agent
+eq "net adb: restores port 5556 if something set 5555" "$(prop service.adb.tcp.port)" 5556
+
+# monotonic lease expiry on same boot (even if wall clock stood still!)
+setp ctl.restart ""
+GWA_UPTIME=1900 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000100 agent
+eq "net adb: timed lease expires monotonically" "$(prop service.adb.tcp.port)" -1
+eq "net adb: restarts adbd on expiry" "$(prop ctl.restart)" adbd
+eq "net adb: publishes off after expiry" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+
+# reboot semantics for timed lease: valid RTC preserves remaining time; expired or reset RTC closes
+printf 'n5 net-on 3600\n' > "$T/data/files/adb/request"
+GWA_UPTIME=500 GWA_BOOT_ID_VAL=boot-A GWA_NET_NOW=1800000000 agent
+eq "net adb: 1h lease enabled" "$(cat "$T/pub/adb-result")" "n5 ok enabled 5556 3600"
+setp service.adb.tcp.port -1
+GWA_UPTIME=20 GWA_BOOT_ID_VAL=boot-B GWA_NET_NOW=1800000600 agent
+eq "net adb: timed lease survives reboot with remaining time" "$(prop service.adb.tcp.port)" 5556
+eq "net adb: re-anchors monotonic deadline after reboot (20 + 3000 = 3020)" "$(cat "$T/pub/adb-net")" "on 5556 timed 3020 1800003600"
+# reboot with expired wall clock closes it
+setp service.adb.tcp.port 5556
+GWA_UPTIME=15 GWA_BOOT_ID_VAL=boot-C GWA_NET_NOW=1800004000 agent
+eq "net adb: timed lease expired across reboot closes port" "$(prop service.adb.tcp.port)" -1
+eq "net adb: publishes off after reboot expiry" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+# reboot with broken/reset RTC (1970) fails closed
+printf 'n6 net-on 28800\n' > "$T/data/files/adb/request"
+GWA_UPTIME=50 GWA_BOOT_ID_VAL=boot-D GWA_NET_NOW=1800000000 agent
+eq "net adb: 8h lease enabled" "$(cat "$T/pub/adb-result")" "n6 ok enabled 5556 28800"
+setp service.adb.tcp.port 5556
+GWA_UPTIME=10 GWA_BOOT_ID_VAL=boot-E GWA_NET_NOW=100 agent
+eq "net adb: timed lease fails closed on reset RTC across reboot" "$(prop service.adb.tcp.port)" -1
+
+# all remaining durations: 1 day (86400) and Until disabled (0)
+printf 'n7 net-on 86400\n' > "$T/data/files/adb/request"
+GWA_UPTIME=10 GWA_BOOT_ID_VAL=boot-E GWA_NET_NOW=1800000000 agent
+eq "net adb: 1d lease enabled" "$(cat "$T/pub/adb-result")" "n7 ok enabled 5556 86400"
+printf 'n8 net-on 0\n' > "$T/data/files/adb/request"
+GWA_UPTIME=20 GWA_BOOT_ID_VAL=boot-E GWA_NET_NOW=1800000010 agent
+eq "net adb: until-disabled enabled" "$(cat "$T/pub/adb-result")" "n8 ok enabled 5556 0"
+eq "net adb: publishes forever state" "$(cat "$T/pub/adb-net")" "on 5556 forever 0 0"
+eq "net adb: sets network status prop forever" "$(prop sys.glassworks.adb.network)" "on 5556 forever"
+# persists across reboot even with reset RTC
+setp service.adb.tcp.port -1
+GWA_UPTIME=5 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=100 agent
+eq "net adb: until-disabled persists across reboot" "$(prop service.adb.tcp.port)" 5556
+# explicit disable closes immediately
+setp ctl.restart ""
+printf 'n9 net-off\n' > "$T/data/files/adb/request"
+GWA_UPTIME=10 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=105 agent
+eq "net adb: explicit disable answered ok disabled" "$(cat "$T/pub/adb-result")" "n9 ok disabled"
+eq "net adb: explicit disable closes port" "$(prop service.adb.tcp.port)" -1
+eq "net adb: explicit disable restarts adbd" "$(prop ctl.restart)" adbd
+eq "net adb: publishes off after disable" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+# malformed or tampered lease state fails closed and is deleted
+printf 'forever 5555 - 0 1800000000 0 0\n' > "$T/agent/adb-net"
+GWA_UPTIME=20 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=1800000000 agent
+eq "net adb: tampered port 5555 lease fails closed" "$(prop service.adb.tcp.port)" -1
+eq "net adb: tampered lease file deleted" "$(test -e "$T/agent/adb-net" && echo exists || echo gone)" gone
+eq "net adb: publishes off after tampered lease" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+printf 'timed 5556 boot-F notanumber 1800000000 1800001800 1800\n' > "$T/agent/adb-net"
+GWA_UPTIME=20 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=1800000000 agent
+eq "net adb: malformed timed lease fails closed" "$(prop service.adb.tcp.port)" -1
+eq "net adb: malformed lease file deleted" "$(test -e "$T/agent/adb-net" && echo exists || echo gone)" gone
+# losing auth while a lease is stored clears the lease so it never reopens when auth returns
+printf 'n10 net-on 0\n' > "$T/data/files/adb/request"
+GWA_UPTIME=30 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=1800000010 agent
+eq "net adb: forever enabled before auth loss" "$(prop service.adb.tcp.port)" 5556
+setp persist.glassworks.adb_auth off
+GWA_UPTIME=35 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=1800000015 agent
+eq "net adb: closes port when auth turns off" "$(prop service.adb.tcp.port)" -1
+eq "net adb: clears stored lease when blocked" "$(test -e "$T/agent/adb-net" && echo exists || echo gone)" gone
+setp persist.glassworks.adb_auth ""
+GWA_UPTIME=40 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=1800000020 agent
+eq "net adb: stays off when auth returns after block" "$(prop service.adb.tcp.port)" -1
+eq "net adb: publishes off after auth returns" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+rm -rf "$T"
+
 # --- the update service ------------------------------------------------------------------------------------------
 PKG=dev.glassworks.shelly_xl
 update() {
@@ -286,72 +410,316 @@ rm -rf "$T"
 # The service installs one package only: fixed in glassworks_frame.sh, no input names another.
 eq "update: the package is fixed in the frame config" "$(grep -c '^PKG=dev.glassworks.shelly_xl$' "$ROOT_DIR/glassworks_frame.sh")" 1
 
-# --- Shelly 2.8.5+ device owner clearing (frame_boot + frame_firstboot_pre_adb) ---------------------------------
+# frame_boot clears Shelly 2.8.5+ device owner (frame_boot + frame_firstboot_pre_adb) ---------------------------------
 fresh
-mkdir -p "$T/sys/users/0"
+mkdir -p "$T/sys/users/0" "$T/run" "$T/app"
 printf '<root><device-owner package="cloud.shelly.stargate" component="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></root>\n' > "$T/sys/device_owner_2.xml"
 printf '<admins><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></admins>\n' > "$T/sys/device_admins.xml"
 printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
-"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_boot"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
 has "frame_boot: replaces Shelly device_owner_2.xml with empty root" "$(cat "$T/sys/device_owner_2.xml")" "<root />"
 eq "frame_boot: removes cloud.shelly.stargate from device_owner_2.xml" "$(grep -c 'cloud.shelly.stargate' "$T/sys/device_owner_2.xml" || true)" 0
 has "frame_boot: replaces Shelly device_admins.xml with empty admins" "$(cat "$T/sys/device_admins.xml")" "<admins />"
 eq "frame_boot: removes Shelly device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
 has "frame_boot: logs clearing Shelly device owner" "$(cat "$T/say")" "cleared Shelly Stargate device owner"
 
-# frame_firstboot_pre_adb disables both Stargate and placeholder, and cleans up empty placeholders
-mock pm 'printf "%s\n" "$*" >> "$T/pm-calls"'
+# frame_firstboot_pre_adb disables both Stargate and placeholder, unmounts pins, and cleans up empty placeholders
+mock pm 'printf "%s\n" "$*" >> "$T/pm-calls"; echo "Package $4 new state: disabled-user"'
 mock am 'printf "%s\n" "$*" >> "$T/am-calls"'
+mock umount 'printf "%s\n" "$*" >> "$T/umount-calls"'
 "$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
 has "firstboot pre_adb: disables cloud.shelly.stargate" "$(cat "$T/pm-calls")" "disable-user --user 0 cloud.shelly.stargate"
 has "firstboot pre_adb: disables cloud.shelly.placeholder" "$(cat "$T/pm-calls")" "disable-user --user 0 cloud.shelly.placeholder"
 has "firstboot pre_adb: force-stops cloud.shelly.stargate" "$(cat "$T/am-calls")" "force-stop cloud.shelly.stargate"
+has "firstboot pre_adb: unmounts device_owner_2.xml pin before cleanup" "$(cat "$T/umount-calls")" "$T/sys/device_owner_2.xml"
 eq "firstboot pre_adb: cleans up empty device_owner_2.xml placeholder" "$([ -e "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" no
 eq "firstboot pre_adb: cleans up empty device_admins.xml placeholder" "$([ -e "$T/sys/device_admins.xml" ] && echo yes || echo no)" no
 rm -rf "$T"
 
-# frame_firstboot_pre_adb keeps placeholders if disabling Stargate fails (avoids reboot loop)
+# frame_firstboot_pre_adb keeps placeholders if disabling Stargate fails even after stop timeout / failed restart (avoids reboot loop)
 fresh
-mkdir -p "$T/sys"
+mkdir -p "$T/sys" "$T/run"
 printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$T/sys/device_owner_2.xml"
 printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$T/sys/device_admins.xml"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/device_policies.xml"
 mock pm 'echo "SecurityException: Cannot disable a protected package: $4" >&2; exit 255'
 mock am 'printf "%s\n" "$*" >> "$T/am-calls"'
-"$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
-has "firstboot pre_adb (disable fails): logs failure" "$(cat "$T/fb-log")" "disable cloud.shelly.stargate failed:"
-eq "firstboot pre_adb (disable fails): keeps device_owner_2.xml placeholder" "$([ -f "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" yes
-eq "firstboot pre_adb (disable fails): keeps device_admins.xml placeholder" "$([ -f "$T/sys/device_admins.xml" ] && echo yes || echo no)" yes
+"$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_RUN='$T/run' GW_STOP_WAIT=0 GW_RESTART_WAIT=1 GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
+has "firstboot pre_adb (stop timeout): logs failure" "$(cat "$T/fb-log")" "disable cloud.shelly.stargate failed:"
+has "firstboot pre_adb (stop timeout): logs owner file diagnostics" "$(cat "$T/fb-log")" "diag owner files:"
+has "firstboot pre_adb (stop timeout): reports stop timeout instead of claiming stopped clear" "$(cat "$T/fb-log")" "framework did not stop within 0 s"
+eq "firstboot pre_adb (stop timeout): ensures zygote is started again" "$(prop ctl.start)" zygote
+eq "firstboot pre_adb (stop timeout): leaves live policy files untouched" "$([ -f "$T/sys/device_policies.xml" ] && echo yes || echo no)" yes
+eq "firstboot pre_adb (stop timeout): keeps device_owner_2.xml placeholder" "$([ -f "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" yes
+eq "firstboot pre_adb (stop timeout): keeps device_admins.xml placeholder" "$([ -f "$T/sys/device_admins.xml" ] && echo yes || echo no)" yes
 rm -rf "$T"
 
-# frame_boot never touches Glassworks' own Device Owner
+# frame_boot never touches Glassworks' own Device Owner or policies, and preserves unrelated admins in device_policies.xml
 fresh
-mkdir -p "$T/sys/users/0"
+mkdir -p "$T/sys/users/0" "$T/app" "$T/run"
 GW_OWNER='<root><device-owner package="dev.glassworks.shelly_xl" component="dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver" /></root>'
 printf '%s\n' "$GW_OWNER" > "$T/sys/device_owner_2.xml"
-printf '<policies><admin name="dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
-"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_boot"
+printf '<policies>\n  <admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" />\n  <admin name="com.other.mdm/.AdminReceiver" />\n</policies>\n' > "$T/sys/device_policies.xml"
+printf '<policies>\n  <admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" />\n  <admin name="dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver" />\n</policies>\n' > "$T/sys/users/0/device_policies.xml"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
 eq "frame_boot: preserves Glassworks device_owner_2.xml" "$(cat "$T/sys/device_owner_2.xml")" "$GW_OWNER"
-eq "frame_boot: preserves Glassworks device_policies.xml" "$([ -f "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" yes
+eq "frame_boot: preserves users/0/device_policies.xml naming Glassworks + Stargate" "$([ -f "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" yes
+eq "frame_boot: preserves /data/system/device_policies.xml when another admin is present" "$([ -f "$T/sys/device_policies.xml" ] && echo yes || echo no)" yes
 rm -rf "$T"
 
-# frame_boot clears stray Stargate device_admins.xml / device_policies.xml even if device_owner_2.xml is already gone
+# frame_boot clears stray Stargate device_admins.xml / device_policies.xml (+ JournaledFile .tmp) even if device_owner_2.xml is gone
 fresh
-mkdir -p "$T/sys/users/0" "$T/agent"
+mkdir -p "$T/sys/users/0" "$T/agent" "$T/app" "$T/run"
 printf '<admins><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></admins>\n' > "$T/sys/device_admins.xml"
 printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
-"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/device_policies.xml"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/device_policies.xml.tmp"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/device_policies.xml.bak"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_RUN='$T/run' GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
 has "frame_boot (stray admins): replaces device_admins.xml" "$(cat "$T/sys/device_admins.xml")" "<admins />"
-eq "frame_boot (stray admins): removes device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
+has "frame_boot (stray admins): seeds missing device_owner_2.xml placeholder" "$(cat "$T/sys/device_owner_2.xml")" "<root />"
+eq "frame_boot (stray admins): removes users/0/device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
+eq "frame_boot (stray admins): removes /data/system/device_policies.xml" "$([ -e "$T/sys/device_policies.xml" ] && echo yes || echo no)" no
+eq "frame_boot (stray admins): removes /data/system/device_policies.xml.tmp" "$([ -e "$T/sys/device_policies.xml.tmp" ] && echo yes || echo no)" no
+eq "frame_boot (stray admins): removes /data/system/device_policies.xml.bak" "$([ -e "$T/sys/device_policies.xml.bak" ] && echo yes || echo no)" no
 eq "frame_boot (stray admins): writes pending recovery marker" "$([ -f "$T/agent/stargate_owner_pending" ] && echo yes || echo no)" yes
 rm -rf "$T"
 
 # frame_boot policy-only: even when only users/0/device_policies.xml remains, leaves recovery marker for agent
 fresh
-mkdir -p "$T/sys/users/0" "$T/agent"
+mkdir -p "$T/sys/users/0" "$T/agent" "$T/app" "$T/run"
 printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
-"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_RUN='$T/run' GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
 eq "frame_boot (policy-only): removes device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
 eq "frame_boot (policy-only): writes pending recovery marker" "$([ -f "$T/agent/stargate_owner_pending" ] && echo yes || echo no)" yes
+rm -rf "$T"
+
+# frame_boot clears every file Owners.load() reads that names Stargate (#2291): the legacy device_owner.xml, AtomicFile's
+# leftover .bak and the profile owner, but leaves one that names Glassworks
+fresh
+mkdir -p "$T/sys/users/0" "$T/app" "$T/run"
+SG='<root><device-owner package="cloud.shelly.stargate" /></root>'
+printf '%s\n' "$SG" > "$T/sys/device_owner.xml"
+printf '%s\n' "$SG" > "$T/sys/device_owner_2.xml.bak"
+printf '%s\n' "$SG" > "$T/sys/device_owner.xml.bak"
+printf '<root><profile-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/users/0/profile_owner.xml"
+printf '<root><profile-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/users/0/profile_owner.xml.bak"
+printf '<root><device-owner package="dev.glassworks.shelly_xl" /></root>\n' > "$T/sys/device_owner_2.xml"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_RUN='$T/run' GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "frame_boot: removes Stargate's legacy device_owner.xml" "$([ -e "$T/sys/device_owner.xml" ] && echo yes || echo no)" no
+eq "frame_boot: removes Stargate's device_owner.xml.bak" "$([ -e "$T/sys/device_owner.xml.bak" ] && echo yes || echo no)" no
+eq "frame_boot: removes Stargate's device_owner_2.xml.bak" "$([ -e "$T/sys/device_owner_2.xml.bak" ] && echo yes || echo no)" no
+eq "frame_boot: removes Stargate's profile_owner.xml" "$([ -e "$T/sys/users/0/profile_owner.xml" ] && echo yes || echo no)" no
+eq "frame_boot: removes Stargate's profile_owner.xml.bak" "$([ -e "$T/sys/users/0/profile_owner.xml.bak" ] && echo yes || echo no)" no
+has "frame_boot: keeps Glassworks' device_owner_2.xml" "$(cat "$T/sys/device_owner_2.xml")" "dev.glassworks.shelly_xl"
+has "frame_boot: says which files it cleared" "$(cat "$T/say")" "(device_owner_2.xml.bak device_owner.xml device_owner.xml.bak users/0/profile_owner.xml users/0/profile_owner.xml.bak)"
+rm -rf "$T"
+
+# frame_boot: symlink to read-only target is unlinked & replaced; backup-only clear seeds placeholders; failed clear logs loudly (even as root)
+fresh
+mkdir -p "$T/sys/users/0" "$T/ro" "$T/app" "$T/run"
+printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/ro/template.xml"
+chmod 0444 "$T/ro/template.xml"
+ln -s "$T/ro/template.xml" "$T/sys/device_owner_2.xml"
+mock chattr 'printf "%s\n" "$*" >> "$T/chattr-calls"'
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_RUN='$T/run' GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "frame_boot (symlink): replaces symlink with regular file" "$([ ! -L "$T/sys/device_owner_2.xml" ] && [ -f "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" yes
+has "frame_boot (symlink): writes empty root placeholder" "$(cat "$T/sys/device_owner_2.xml")" "<root />"
+has "frame_boot (symlink): leaves read-only target untouched" "$(cat "$T/ro/template.xml")" "cloud.shelly.stargate"
+has "frame_boot (symlink): tried chattr -i before replacing" "$(cat "$T/chattr-calls")" "-i $T/sys/device_owner_2.xml"
+has "frame_boot (symlink): seeds missing device_admins.xml placeholder" "$(cat "$T/sys/device_admins.xml")" "<admins />"
+# Backup-only clear without existing primary file seeds both placeholders
+rm -f "$T/sys/device_owner_2.xml" "$T/sys/device_admins.xml"
+printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/device_owner_2.xml.bak"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say2'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_RUN='$T/run' GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "frame_boot (backup-only): removes device_owner_2.xml.bak" "$([ -e "$T/sys/device_owner_2.xml.bak" ] && echo yes || echo no)" no
+has "frame_boot (backup-only): seeds device_owner_2.xml placeholder" "$(cat "$T/sys/device_owner_2.xml")" "<root />"
+has "frame_boot (backup-only): seeds device_admins.xml placeholder" "$(cat "$T/sys/device_admins.xml")" "<admins />"
+# Deterministic unlink failure (independent of CAP_DAC_OVERRIDE): logs explicit failure instead of claiming cleared
+mkdir -p "$T/faildir"
+printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/faildir/device_owner_2.xml.bak"
+mock rm 'exit 1'
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say-fail'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_RUN='$T/run' GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/faildir' frame_boot"
+/bin/rm -f "$T/bin/rm"
+has "frame_boot (unremovable): logs explicit failure" "$(cat "$T/say-fail")" "FAILED to clear Shelly Stargate device owner (device_owner_2.xml.bak)"
+eq "frame_boot (unremovable): does not claim cleared" "$(grep -c 'boot: cleared' "$T/say-fail" || true)" 0
+rm -rf "$T"
+
+# frame_boot: pre-install boot seeds missing/empty placeholders independently, pins RO only when remount succeeds,
+# skips pinning over recoverable non-Stargate owner backups, and skips pinning with older active bundles
+fresh
+mkdir -p "$T/sys" "$T/run"
+: > "$T/sys/device_owner_2.xml"   # 0-byte empty file must still be seeded
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"'
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/mounts' GW_APP_DATA='$T/no-app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+has "frame_boot (pre-install empty): seeds device_owner_2.xml placeholder" "$(cat "$T/sys/device_owner_2.xml")" "<root />"
+has "frame_boot (pre-install empty): seeds device_admins.xml placeholder" "$(cat "$T/sys/device_admins.xml")" "<admins />"
+has "frame_boot (pre-install): bind-mounts device_owner_2.xml" "$(cat "$T/mount-calls")" "-o bind $T/run/device_owner_2.xml $T/sys/device_owner_2.xml"
+has "frame_boot (pre-install): remounts device_owner_2.xml read-only" "$(cat "$T/mount-calls")" "-o remount,ro,bind $T/sys/device_owner_2.xml"
+has "frame_boot (pre-install): logs pinning" "$(cat "$T/say")" "boot: pinned empty owner placeholders read-only (device_owner_2.xml device_admins.xml)"
+# Independent seeding: <root /> present, device_admins.xml missing -> seeds device_admins.xml
+rm -f "$T/sys/device_admins.xml"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say-ind'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/mounts' GW_APP_DATA='$T/no-app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+has "frame_boot (independent seed): seeds missing device_admins.xml" "$(cat "$T/sys/device_admins.xml")" "<admins />"
+# Failed ro remount unmounts the bind and never reports read-only pin
+: > "$T/mount-calls"; : > "$T/umount-calls"; : > "$T/say-rofail"
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"; case "$*" in *remount,ro,bind*) exit 1 ;; esac; exit 0'
+mock umount 'printf "%s\n" "$*" >> "$T/umount-calls"; exit 1'
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say-rofail'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/mounts' GW_APP_DATA='$T/no-app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+has "frame_boot (ro remount fails): unmounts writable bind" "$(cat "$T/umount-calls")" "$T/sys/device_owner_2.xml"
+eq "frame_boot (ro remount fails): does not claim pinned read-only" "$(grep -c 'pinned empty owner placeholders read-only' "$T/say-rofail" || true)" 0
+# Non-Stargate device_owner_2.xml.bak prevents pinning device_owner_2.xml so AtomicFile can recover it
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"'
+mock umount ':'
+: > "$T/mount-calls"
+printf '<root><device-owner package="com.other.mdm" /></root>\n' > "$T/sys/device_owner_2.xml.bak"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say-bak'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/mounts' GW_APP_DATA='$T/no-app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "frame_boot (non-Stargate .bak): skips pinning device_owner_2.xml" "$(grep -c 'device_owner_2.xml' "$T/mount-calls" || true)" 0
+rm -f "$T/sys/device_owner_2.xml.bak"
+# With an older active bundle lacking stargate_unpin, pinning is skipped so the old firstboot never hits EBUSY
+mkdir -p "$T/oldbundle/services"
+printf 'frame_firstboot_pre_adb() { :; }\n' > "$T/oldbundle/services/frame.sh"
+printf '%s 1.1.0\n' "$T/oldbundle" > "$T/run/active"
+: > "$T/mount-calls"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say-old'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/mounts' GW_APP_DATA='$T/no-app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "frame_boot (old bundle): skips RO pin when active bundle lacks stargate_unpin" "$(cat "$T/mount-calls")" ""
+rm -rf "$T"
+
+# frame_boot_late (`glassworks_frame.sh boot-late` at `on load_persist_props_action`): clears restored files without stacking mounts
+fresh
+mkdir -p "$T/sys/users/0" "$T/run" "$T/app"
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"'
+GW_MOUNTS="$T/mounts" GW_KMSG="$T/kmsg" GW_APP_DATA="$T/app" GW_RUN="$T/run" GW_SYSTEM_DIR="$T/sys" "$SH" "$ROOT_DIR/glassworks_frame.sh" boot-late
+eq "boot-late (clean): says nothing when no Stargate file reappeared" "$(cat "$T/kmsg" 2>/dev/null)" ""
+printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$T/sys/device_owner_2.xml"
+printf 'tmpfs %s/device_owner_2.xml tmpfs ro 0 0\n' "$T/sys" > "$T/mounts"
+printf '<root><profile-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/users/0/profile_owner.xml"
+GW_MOUNTS="$T/mounts" GW_KMSG="$T/kmsg" GW_APP_DATA="$T/no-app" GW_RUN="$T/run" GWA_DIR="$T/agent" GW_SYSTEM_DIR="$T/sys" \
+  "$SH" "$ROOT_DIR/glassworks_frame.sh" boot-late
+eq "boot-late: removes restored profile_owner.xml" "$([ -e "$T/sys/users/0/profile_owner.xml" ] && echo yes || echo no)" no
+has "boot-late: logs late clear to kmsg" "$(cat "$T/kmsg")" "boot-late: cleared Shelly Stargate device owner (users/0/profile_owner.xml)"
+eq "boot-late: does not stack a second bind mount over already-mounted device_owner_2.xml" "$(grep -c 'device_owner_2.xml' "$T/mount-calls" || true)" 0
+# stargate_unpin loops to remove stacked mounts
+printf '2\n' > "$T/stack-count"
+mock umount 'c=$(cat "$T/stack-count"); if [ "$c" -gt 0 ]; then echo $((c - 1)) > "$T/stack-count"; printf "%s\n" "$*" >> "$T/unpin-calls"; exit 0; fi; exit 1'
+"$SH" -c ". '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/none' GW_SYSTEM_DIR='$T/sys' stargate_unpin"
+eq "stargate_unpin: unmounts stacked mounts in a loop" "$(grep -c "$T/sys/device_owner_2.xml" "$T/unpin-calls" || true)" 2
+rm -rf "$T"
+
+# stargate_mask_templates: masks /system/etc/stargate owner templates (vBlake.7d50f31 stargate.rc copy) while keeping
+# unrelated files and dotfiles, and skips when no Stargate templates exist or already mounted (#2291)
+fresh
+mkdir -p "$T/sys" "$T/run" "$T/app" "$T/etc-sg"
+printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/etc-sg/device_owner_2.xml"
+printf '<admins><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></admins>\n' > "$T/etc-sg/device_admins.xml"
+printf 'keep-me\n' > "$T/etc-sg/other.conf"
+printf 'keep-dot\n' > "$T/etc-sg/.hidden"
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"'
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/mounts' GW_STARGATE_ETC='$T/etc-sg' GW_APP_DATA='$T/app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+has "template mask: bind-mounts staged dir over /system/etc/stargate" "$(cat "$T/mount-calls")" "-o bind $T/run/stargate-etc $T/etc-sg"
+has "template mask: logs masked template names" "$(cat "$T/say")" "boot: masked Shelly Stargate templates (device_owner_2.xml device_admins.xml)"
+eq "template mask: omits device_owner_2.xml from staged dir" "$([ -e "$T/run/stargate-etc/device_owner_2.xml" ] && echo yes || echo no)" no
+eq "template mask: omits device_admins.xml from staged dir" "$([ -e "$T/run/stargate-etc/device_admins.xml" ] && echo yes || echo no)" no
+eq "template mask: preserves unrelated files" "$(cat "$T/run/stargate-etc/other.conf" 2>/dev/null)" "keep-me"
+eq "template mask: preserves dotfiles" "$(cat "$T/run/stargate-etc/.hidden" 2>/dev/null)" "keep-dot"
+# Already mounted -> skipped (no stacking)
+printf 'tmpfs %s tmpfs ro 0 0\n' "$T/etc-sg" > "$T/mounts"
+: > "$T/mount-calls"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say2'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/mounts' GW_STARGATE_ETC='$T/etc-sg' GW_APP_DATA='$T/app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "template mask (already mounted): does not mount twice" "$(cat "$T/mount-calls")" ""
+# Missing dir -> silent no-op (older Blake builds like vBlake.7a04f24)
+: > "$T/say3"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say3'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/none' GW_STARGATE_ETC='$T/missing' GW_APP_DATA='$T/app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "template mask (absent dir): says nothing" "$(cat "$T/say3")" ""
+rm -rf "$T"
+
+# frame_boot guards dpm: a copy of the stock script that refuses cloud.shelly.stargate is bind-mounted over it (#2291)
+fresh
+mkdir -p "$T/sys" "$T/run" "$T/app"
+STOCK_DPM='#!/system/bin/sh
+# Script to start "dpm" on the device
+#
+base=/system
+export CLASSPATH=$base/framework/dpm.jar
+exec app_process $base/bin com.android.commands.dpm.Dpm "$@"'
+printf '%s\n' "$STOCK_DPM" > "$T/dpm"
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"; [ "$1 $2" = "-o bind" ] && cp "$3" "$4"'
+mock app_process 'echo "app_process $CLASSPATH $*"'
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_DPM='$T/dpm' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "dpm guard: bind-mounts the wrapper over dpm" "$(cat "$T/mount-calls")" "-o bind $T/run/dpm $T/dpm"
+has "dpm guard: logs it" "$(cat "$T/say")" "boot: dpm refuses cloud.shelly.stargate"
+eq "dpm guard: keeps the stock shebang" "$(head -n 1 "$T/dpm")" "#!/system/bin/sh"
+has "dpm guard: keeps the stock script" "$(cat "$T/dpm")" 'exec app_process $base/bin com.android.commands.dpm.Dpm "$@"'
+out=$("$SH" "$T/dpm" set-device-owner cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver); rc=$?
+eq "dpm guard: refuses set-device-owner for Stargate" "$rc" 1
+has "dpm guard: Stargate sees no success" "$out" "Error: Glassworks keeps cloud.shelly.stargate"
+eq "dpm guard: never starts dpm for Stargate" "$(case "$out" in *app_process*) echo ran ;; *) echo no ;; esac)" no
+"$SH" "$T/dpm" set-active-admin cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver >/dev/null; rc=$?
+eq "dpm guard: refuses set-active-admin for Stargate" "$rc" 1
+eq "dpm guard: passes Glassworks' set-device-owner to the stock dpm" \
+  "$(PATH="$T/bin:$PATH" "$SH" "$T/dpm" set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver)" \
+  "app_process /system/framework/dpm.jar /system/bin com.android.commands.dpm.Dpm set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
+: > "$T/mount-calls"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say2'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_DPM='$T/dpm' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "dpm guard: a guarded dpm isn't wrapped twice" "$(cat "$T/mount-calls")" ""
+rm -rf "$T"
+
+# dpm guard: no dpm script, nothing said; a dpm that isn't a script isn't touched
+fresh
+mkdir -p "$T/sys" "$T/run" "$T/app"
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"'
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "dpm guard (no dpm): says nothing" "$(cat "$T/say" 2>/dev/null)" ""
+printf '\177ELF binary' > "$T/dpm"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/app' GW_DPM='$T/dpm' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "dpm guard (not a script): mounts nothing" "$(cat "$T/mount-calls" 2>/dev/null)" ""
+has "dpm guard (not a script): says Stargate can still take over" "$(cat "$T/say")" "cannot guard dpm"
+rm -rf "$T"
+
+# frame_firstboot_pre_adb: Stargate is protected after all, so it stops zygote before clearing files, starts the
+# framework once, and disables Stargate on the new system_server (#2291)
+fresh
+mkdir -p "$T/sys" "$T/run"
+printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/device_owner_2.xml"
+mock setprop 'printf "%s" "$2" > "$T/props/$1"; printf "%s=%s\n" "$1" "$2" >> "$T/prop-seq"
+  [ "$1" = ctl.stop ] && [ "$2" = zygote ] && [ -f "$T/sys/device_owner_2.xml" ] && grep -q cloud.shelly.stargate "$T/sys/device_owner_2.xml" && echo before-clear > "$T/stop-order"
+  [ "$1" = ctl.start ] && [ "$2" = zygote ] && [ -f "$T/sys/device_owner_2.xml" ] && grep -qx "<root />" "$T/sys/device_owner_2.xml" && echo after-clear > "$T/start-order"
+  exit 0'
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"'
+mock pm 'case "$1" in
+  disable-user) printf "%s\n" "$*" >> "$T/pm-calls"
+    if [ "$4" = cloud.shelly.stargate ] && [ ! -e "$T/props/ctl.start" ]; then
+      echo "java.lang.SecurityException: Cannot disable a protected package: $4"; exit 255; fi
+    echo "Package $4 new state: disabled-user" ;;
+  path) echo "package:/system/framework/framework-res.apk" ;;
+esac'
+mock dumpsys '[ -e "$T/props/ctl.start" ] || printf "  Profile Owner (User 0):\n    package=cloud.shelly.stargate\n"'
+mock pidof 'if [ -e "$T/props/ctl.start" ]; then echo 200; elif [ -e "$T/props/ctl.stop" ]; then exit 1; else echo 100; fi'
+mock service '[ "$1 $2" = "check device_policy" ] && echo "Service device_policy: found"'
+mock settings 'echo 0'
+mock am ':'
+"$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_APP_DATA='$T/no-app' GW_RUN='$T/run' GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
+eq "firstboot restart: stops zygote before clearing owner files" "$(cat "$T/stop-order" 2>/dev/null)" before-clear
+eq "firstboot restart: starts zygote after clearing owner files" "$(cat "$T/start-order" 2>/dev/null)" after-clear
+has "firstboot restart: says why, with Android's setup state" "$(cat "$T/fb-log")" "Stargate is protected after boot (Android setup complete: 0); stopping framework to clear owner and restart once"
+has "firstboot restart: logs cleared files while stopped" "$(cat "$T/fb-log")" "cleared device_owner_2.xml while framework was stopped"
+has "firstboot restart: logs device_policy diagnostics" "$(cat "$T/fb-log")" "diag device_policy:"
+has "firstboot restart: re-pins placeholder before framework start" "$(cat "$T/mount-calls")" "-o bind $T/run/device_owner_2.xml $T/sys/device_owner_2.xml"
+eq "firstboot restart: disables Stargate again after the restart" "$(grep -c 'disable-user --user 0 cloud.shelly.stargate' "$T/pm-calls")" 2
+eq "firstboot restart: leaves a once-per-boot marker" "$([ -e "$T/run/stargate-restarted" ] && echo yes || echo no)" yes
+eq "firstboot restart: then removes the placeholder" "$([ -e "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" no
+rm -rf "$T"
+
+# frame_firstboot_pre_adb: only one framework restart per boot
+fresh
+mkdir -p "$T/sys" "$T/run"
+: > "$T/run/stargate-restarted"
+mock pm 'echo "java.lang.SecurityException: Cannot disable a protected package: $4"; exit 255'
+mock dumpsys 'printf "    admin=ComponentInfo{cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver}\n"'
+mock settings 'echo 0'
+"$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
+eq "firstboot restart (again): doesn't stop/restart twice" "$(prop ctl.stop)$(prop ctl.restart)" ""
+has "firstboot restart (again): says it gives up" "$(cat "$T/fb-log")" "still protected after a framework restart"
 rm -rf "$T"
 
 # --- agent self-healing Stargate Device Owner recovery (boot-patch-only re-flash & OTA bundle) ------------------
@@ -438,6 +806,39 @@ mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"; exit 0'
 run_agent_sys
 has "agent retry: grants Device Owner on next boot" "$(cat "$T/dpm-calls")" "set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
 eq "agent retry: clears pending marker after grant succeeds" "$([ -e "$T/agent/stargate_owner_pending" ] && echo yes || echo no)" no
+rm -rf "$T"
+
+# Agent self-heal covers legacy/backup/profile owner files, JournaledFile .tmp, chattr/umount, unrelated admin preservation, and failed-delete handling
+fresh
+mkdir -p "$T/sys/users/0" "$T/agent" "$T/pub" "$T/app" "$T/props" "$T/mods" "$T/adb" "$T/boot"
+printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/device_owner.xml"
+printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/device_owner_2.xml.bak"
+printf '<root><profile-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/users/0/profile_owner.xml"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/device_policies.xml"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/device_policies.xml.tmp"
+printf '<policies>\n  <admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" />\n  <admin name="com.other.mdm/.AdminReceiver" />\n</policies>\n' > "$T/sys/users/0/device_policies.xml"
+mock pm 'case "$1" in list) echo "package:dev.glassworks.shelly_xl" ;; esac'
+mock chattr 'printf "%s\n" "$*" >> "$T/chattr-calls"'
+mock umount 'printf "%s\n" "$*" >> "$T/umount-calls"; exit 1'
+run_agent_sys
+eq "agent expanded OTA: removes device_owner.xml" "$([ -e "$T/sys/device_owner.xml" ] && echo yes || echo no)" no
+eq "agent expanded OTA: removes device_owner_2.xml.bak" "$([ -e "$T/sys/device_owner_2.xml.bak" ] && echo yes || echo no)" no
+eq "agent expanded OTA: removes profile_owner.xml" "$([ -e "$T/sys/users/0/profile_owner.xml" ] && echo yes || echo no)" no
+eq "agent expanded OTA: removes Stargate /data/system/device_policies.xml" "$([ -e "$T/sys/device_policies.xml" ] && echo yes || echo no)" no
+eq "agent expanded OTA: removes Stargate /data/system/device_policies.xml.tmp" "$([ -e "$T/sys/device_policies.xml.tmp" ] && echo yes || echo no)" no
+eq "agent expanded OTA: preserves users/0/device_policies.xml with unrelated admin" "$([ -f "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" yes
+has "agent expanded OTA: calls chattr -i before removing" "$(cat "$T/chattr-calls")" "-i $T/sys/device_owner.xml"
+has "agent expanded OTA: calls umount before removing" "$(cat "$T/umount-calls")" "$T/sys/device_owner.xml"
+has "agent expanded OTA: seeds device_owner_2.xml placeholder" "$(cat "$T/sys/device_owner_2.xml")" "<root />"
+# When removal fails, agent does NOT log cleared or write the pending marker
+rm -f "$T/agent/stargate_owner_pending" "$T/sys/device_owner_2.xml" "$T/sys/device_admins.xml"
+printf '<root><profile-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/users/0/profile_owner.xml"
+mock rm 'exit 1'
+mock log 'printf "%s\n" "$*" >> "$T/agent-log"'
+run_agent_sys
+/bin/rm -f "$T/bin/rm"
+has "agent failed clear: logs failure" "$(cat "$T/agent-log")" "failed to clear one or more Shelly Stargate owner files"
+eq "agent failed clear: does not write pending marker" "$([ -e "$T/agent/stargate_owner_pending" ] && echo yes || echo no)" no
 rm -rf "$T"
 
 echo "# $PASS passed, $FAIL failed"

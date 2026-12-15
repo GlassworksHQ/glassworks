@@ -2,7 +2,8 @@
  "case": "more-info-select",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "40e93749b68fc887cc702ca8b0d5ef90ca3fc1fc25f8cf6dcf6d3159b0601114",
+ "pngSha256": "15854ab6b1cb02a217b0f1c14cd12fcb59d72d749a3391beb448a0574f0785a0",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -39,7 +41,7 @@
    "text": "Dryer",
    "x": 56,
    "y": 18,
-   "w": 32.73,
+   "w": 33,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -52,7 +54,7 @@
    "text": "Program",
    "x": 56,
    "y": 34,
-   "w": 77.16,
+   "w": 77,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -65,7 +67,7 @@
    "text": "Cotton",
    "x": 89.98,
    "y": 108,
-   "w": 43.33,
+   "w": 44.5,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -78,7 +80,7 @@
    "text": "History",
    "x": 24,
    "y": 160,
-   "w": 64.33,
+   "w": 64,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -89,9 +91,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 865.72,
+   "x": 866,
    "y": 163.8,
-   "w": 70.28,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -104,7 +106,7 @@
    "text": "Activity",
    "x": 24,
    "y": 276,
-   "w": 66.94,
+   "w": 67,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -115,9 +117,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 865.72,
+   "x": 866,
    "y": 279.8,
-   "w": 70.28,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -130,7 +132,7 @@
    "text": "Today · November 12, 2026",
    "x": 24,
    "y": 331,
-   "w": 170.61,
+   "w": 172,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -143,7 +145,7 @@
    "text": "Cotton",
    "x": 60,
    "y": 362.19,
-   "w": 41.83,
+   "w": 43,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -154,9 +156,9 @@
    "slot": 0,
    "clipped": false,
    "text": "8:38:00 AM",
-   "x": 843.2,
+   "x": 842,
    "y": 363.38,
-   "w": 60.8,
+   "w": 62,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -169,7 +171,7 @@
    "text": "Yesterday · November 11, 2026",
    "x": 24,
    "y": 409.39,
-   "w": 195.34,
+   "w": 198,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -234,6 +236,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "select.dryer_program"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-dryer",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "select.dryer_program",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-select-dryer_program",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Program",
+    "platform": "mqtt",
+    "translation_key": null,
+    "unique_id": "select.dryer_program",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

@@ -62,7 +62,7 @@ describe('Report a problem', () => {
     expect(input('Where in Kiln').value).toBe(`${document.title.replace(/ · Kiln$/, '')} · Device`);
     // jsdom's user agent is no browser Kiln names: the field is there to fill in, never the raw user agent
     expect(input('Browser').value).not.toMatch(/Mozilla|jsdom/);
-    expect(input('Your GitHub username (optional)').value).toBe('');
+    expect(input('How can we reach you? (optional)').value).toBe('');
   });
 
   it('asks only for what happened; the preview is the issue as sent, and Send files it as a problem', async () => {
@@ -73,7 +73,7 @@ describe('Report a problem', () => {
     fireEvent.click(screen.getByText('Preview'));
     expect(screen.getByText('Tell us what happened.')).toBeTruthy();
     type('What happened', 'Connect never finished. HA is at 192.168.1.20.');
-    type('Your GitHub username (optional)', '@octocat');
+    type('How can we reach you? (optional)', 'name@example.com');
     fireEvent.click(screen.getByText('Preview'));
     await screen.findByText('This goes on GitHub, in public');
     expect(document.querySelector('.report-title')!.textContent).toBe('Kiln: Android device · Connect');
@@ -81,30 +81,49 @@ describe('Report a problem', () => {
     expect(body).toContain('### Area\n\nWeb installer');
     expect(body).toContain('(removed)');
     expect(body).not.toContain('192.168.1.20');
-    expect(body).toContain('`octocat`');
+    expect(body).toContain('```\nname@example.com\n```');
     fireEvent.click(screen.getByText('Send report'));
     await screen.findByText('Thanks, it\'s on GitHub');
     expect(sent).toHaveLength(1);
     expect(sent[0]!.kind).toBe('problem');
-    expect(sent[0]!.fields).toMatchObject({ where: 'Android device · Connect', browser: 'Chrome 142 on macOS', github: 'octocat' });
+    expect(sent[0]!.fields).toMatchObject({ where: 'Android device · Connect', browser: 'Chrome 142 on macOS', contact: 'name@example.com' });
   });
 
-  it('a bad username is caught before the preview', async () => {
-    render(<ReportProblem where={() => 'x'} browser={() => ''} transport={fake().t} />);
+  it.each([['', true], ['   ', true], ['name@example.com', false]])('once sent with the contact "%s", says how to follow the issue: %s', async (contact, alone) => {
+    const { t } = fake();
+    render(<ReportProblem where={() => 'Android device · Connect'} browser={() => ''} transport={t} />);
     fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
     await screen.findByRole('heading', { name: 'Report a problem' });
     type('What happened', 'It stopped.');
-    type('Your GitHub username (optional)', 'not a name');
+    type('How can we reach you? (optional)', contact);
     fireEvent.click(screen.getByText('Preview'));
-    expect(screen.getByText(/doesn't look like a GitHub username/)).toBeTruthy();
-    expect(screen.queryByText('This goes on GitHub, in public')).toBeNull();
+    await screen.findByText('This goes on GitHub, in public');
+    fireEvent.click(screen.getByText('Send report'));
+    await screen.findByText('Thanks, it\'s on GitHub');
+    expect(!!screen.queryByText(/You didn't leave a way to reach you/)).toBe(alone);
+    expect(!!document.querySelector('.report-next')).toBe(alone);
+    if (alone) {
+      expect(screen.getByText(/When we mark it done/)).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'github.com/GlassworksHQ/glassworks/issues/91' }).getAttribute('href')).toBe('https://github.com/GlassworksHQ/glassworks/issues/91');
+      expect(screen.getByRole('link', { name: 'hi@glassworks.dev' }).getAttribute('href')).toMatch(/^mailto:hi@glassworks\.dev\?subject=Issue%20%23\d+$/);
+    } else {
+      expect(screen.getByText(/we may ask a question under it\. With a GitHub account, press Subscribe/)).toBeTruthy();
+    }
+  });
+
+  it('the contact field says it\'s public, and gives the private way', async () => {
+    render(<ReportProblem where={() => 'x'} browser={() => ''} transport={fake().t} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+    await screen.findByRole('heading', { name: 'Report a problem' });
+    expect(screen.getByText(/It appears with the report, in public/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'hi@glassworks.dev' }).getAttribute('href')).toBe('mailto:hi@glassworks.dev');
   });
 
   it('the route transport says the kind for a problem, and nothing new for a device report', async () => {
     const bodies: unknown[] = [];
     globalThis.fetch = (async (_u: unknown, init?: RequestInit) => { bodies.push(JSON.parse(String(init!.body))); return new Response('{"url":"https://github.com/GlassworksHQ/glassworks/issues/1","number":1}', { status: 201 }); }) as typeof fetch;
     const t = routeTransportFor(1000);
-    await t.send({ what: 'x', steps: '', where: '', browser: '', github: '' }, 'tok', '', 'problem');
+    await t.send({ what: 'x', steps: '', where: '', browser: '', contact: '' }, 'tok', '', 'problem');
     await t.send({ model: 'm' } as never, 'tok', '');
     expect(bodies[0]).toMatchObject({ kind: 'problem', token: 'tok' });
     expect(bodies[1]).not.toHaveProperty('kind');
@@ -122,7 +141,7 @@ describe('a demo', () => {
       await until(() => !!document.querySelector('h2'));
       await screen.findByRole('heading', { name: 'Report a problem' });
       expect(document.querySelectorAll('.sheet.report')).toHaveLength(1);
-      expect(input('Your GitHub username (optional)').maxLength).toBe('https://www.github.com/'.length + 40);
+      expect(input('How can we reach you? (optional)').maxLength).toBe(120);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -153,7 +172,7 @@ describe('across the phone breakpoint', () => {
 });
 
 describe('the device report', () => {
-  it('has the optional GitHub username too, and sends it', async () => {
+  it('has the optional contact too, and sends it', async () => {
     const { t, sent } = fake();
     render(<ReportButton prefill={{ model: 'Teclast P20HD', android: '10 (API 29)', flow: 'usb', step: 'done' }} transport={t} />);
     fireEvent.click(screen.getByText('Tell us how it goes'));
@@ -161,14 +180,14 @@ describe('the device report', () => {
     type('Stock or custom Android?', 'stock');
     type('What worked', 'All of it.');
     type('What didn\'t work', 'Nothing so far.');
-    type('Your GitHub username (optional)', 'https://github.com/octocat');
+    type('How can we reach you? (optional)', 'octocat on GitHub');
     fireEvent.click(screen.getByText('Preview'));
     await screen.findByText('This goes on GitHub, in public');
-    expect(document.querySelector('.report-preview pre')!.textContent).toContain('the GitHub username `octocat`');
+    expect(document.querySelector('.report-preview pre')!.textContent).toContain('They left the following contact info on Kiln:\n\n```\noctocat on GitHub\n```');
     fireEvent.click(screen.getByText('Send report'));
     await screen.findByText('Thanks, it\'s on GitHub');
     expect(sent[0]!.kind).toBeUndefined();
-    expect(sent[0]!.fields).toMatchObject({ github: 'octocat' });
+    expect(sent[0]!.fields).toMatchObject({ contact: 'octocat on GitHub' });
   });
 });
 

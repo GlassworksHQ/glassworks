@@ -3,7 +3,7 @@
  "frame": "s1",
  "source": "fakeha",
  "pngSha256": "e450ad71e8e94b8fcf2eb53deb3bb8d21d11995af6dbbf78f3d79aaae02e8cfa",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -2463,6 +2463,32 @@
      "component.zha.entity.switch.window_open.name": "Window open",
      "component.zha.entity.update.release_notes_messages.battery_powered": "Battery powered devices can sometimes take multiple hours to update and you may need to wake the device for the update to begin.",
      "component.zha.entity.update.release_notes_messages.network_reliability": "If you are having issues updating a specific device, make sure that you've eliminated [common environmental issues]({docs_url}) that could be affecting network reliability. OTA updates require a reliable network."
+    }
+   }
+  },
+  {
+   "request": {
+    "type": "entity/source"
+   },
+   "events": [],
+   "result": {
+    "light.kitchen_ceiling": {
+     "domain": "hue"
+    },
+    "light.kitchen_island": {
+     "domain": "hue"
+    },
+    "sensor.living_room_temperature": {
+     "domain": "zha"
+    },
+    "binary_sensor.front_door": {
+     "domain": "zha"
+    },
+    "switch.coffee_maker": {
+     "domain": "shelly"
+    },
+    "sensor.phone_battery": {
+     "domain": "mobile_app"
     }
    }
   },

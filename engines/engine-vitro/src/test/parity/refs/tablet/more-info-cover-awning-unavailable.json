@@ -2,8 +2,8 @@
  "case": "more-info-cover-awning-unavailable",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "e45ff01a509fd85b2a153f4bb9cda24a1e0fa85e4711f9e37d7f54461a58f145",
- "captureEnv": 2,
+ "pngSha256": "5b27f3a5c6956250b2ea0c4436d05ce151f345c2b396676f6d774af11eacc1ef",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -30,7 +30,8 @@
    "w": 580,
    "h": 660.78,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [

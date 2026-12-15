@@ -75,6 +75,7 @@ object RadioHelper {
      * (`files/radio/thread-dataset`); the helper moves it to its root-only dir and deletes this copy.
      */
     const val DATASET_FILE = "radio/thread-dataset"
+    const val ZIGBEE_BACKUP_FILE = "radio/zigbee-backup.json"
     /**
      * App -> helper (v3): who may reach tcp:[ZIGBEE_TCP_PORT] and tcp:[OTBR_REST_PORT] (iptables, every
      * mode but off). "" = nobody but loopback (no Home Assistant address known yet), "any" = no firewall,
@@ -117,6 +118,7 @@ object RadioHelper {
             RadioFile.THREAD_LEAVE to THREAD_LEAVE_FILE,
             RadioFile.FIRMWARE_REQUEST to FW_REQUEST_FILE,
             RadioFile.ZIGBEED to ZIGBEED_FILE,
+            RadioFile.ZIGBEE_BACKUP to ZIGBEE_BACKUP_FILE,
         ),
         vendorStopOrder = AqaraRadio.STOP_ORDER,
         vendorWanted = { id -> AqaraRadio.servicesFor(RadioMode.fromId(id) ?: RadioMode.OFF) },

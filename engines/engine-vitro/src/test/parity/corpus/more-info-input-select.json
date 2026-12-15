@@ -91,5 +91,9 @@
     "context_source": "time"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

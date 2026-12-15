@@ -1,0 +1,40 @@
+{
+  "frame": "sonoff-nspanel-pro-120",
+  "name": "SONOFF NSPanel Pro 120",
+  "body": { "w": 74.5, "h": 122.5, "thickness": 10, "radius": 3 },
+  "cover": {
+    "screws": [[14, 18], [63, 18], [54, 84], [22, 98]],
+    "features": [
+      { "kind": "clip", "at": [18, 10], "size": [6, 2] },
+      { "kind": "clip", "at": [50, 10], "size": [6, 2] },
+      { "kind": "clip", "at": [18, 109], "size": [6, 2] },
+      { "kind": "clip", "at": [50, 109], "size": [6, 2] }
+    ]
+  },
+  "board": [
+    { "kind": "shield", "at": [19, 37], "size": [43, 32] },
+    { "kind": "speaker", "at": [45, 89], "size": [24, 29] },
+    { "kind": "pad", "at": [66, 56] },
+    { "kind": "pad", "at": [66, 60] },
+    { "kind": "pad", "at": [66, 64] },
+    { "kind": "pad", "at": [10, 86] },
+    { "kind": "pad", "at": [14, 86] },
+    { "kind": "pad", "at": [18, 86] },
+    { "kind": "pad", "at": [14, 90] },
+    { "kind": "socket", "at": [33, 92], "size": [8.5, 6.5] }
+  ],
+  "button": {
+    "at": [10, 90],
+    "bridge": { "to": [18, 90], "labels": ["UBOOT", "GND"] },
+    "what": "the six pads at lower left with the micro-USB socket at the bottom. Use a small piece of bare metal, such as a bent paper clip, to bridge UBOOT and GND. Leave the middle pad (RST) untouched"
+  },
+  "port": { "edge": "bottom", "at": 37.25, "inset": 24, "kind": "micro-usb" },
+  "steps": ["screws", "cover", "hold", "plug"],
+  "labels": {
+    "screws": "Remove the four back cover screws",
+    "cover": "Unclip the back cover",
+    "hold": "Bridge UBOOT and GND",
+    "plug": "Plug the micro-USB cable into the board"
+  },
+  "ready": { "seconds": 4, "says": "Let go. The screen stays black." }
+}

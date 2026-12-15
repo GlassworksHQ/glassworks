@@ -201,6 +201,8 @@ data class ParityCase(
      * areas listed (area ids) are picked in that order; an empty list opens it with none picked.
      */
     val moreInfoCleanAreas: List<String>? = null,
+    /** Switch the light group to color mode and wait for its member scrubbers (#1899). */
+    val moreInfoLightColor: Boolean = false,
     /**
      * `route`: where the strict compat rule sends the case's card ([ParityRoute]): `native` (the default), `island`
      * (a custom card the island draws when its script is a Lovelace resource; without one, the native card is what's
@@ -243,7 +245,8 @@ data class ParityCase(
     val panel: String? = null,
     /**
      * `panel_action` (#1736): a step after the panel's page settles, as a user takes it. `add_target`: the History
-     * panel's sources pane opens its add-target picker. [panelSearch] (`panel_search`) is then typed into its search.
+     * panel's sources pane opens its add-target picker. Type, Integrations and Activity Causes open lists.
+     * filter_types_scrolled also scrolls Type to the bottom. [panelSearch] (`panel_search`) is then typed into its search.
      */
     val panelAction: String? = null,
     val panelSearch: String? = null,
@@ -298,6 +301,9 @@ data class ParityCase(
                 dashboard = o.optString("dashboard").ifBlank { null },
                 viewConfig = o.optJSONObject("view_config"),
                 moreInfo = o.optString("more_info").ifBlank { null }?.also { require(o.has("card")) { "$id: `more_info` opens over a card's view: the case needs a `card`" } },
+                moreInfoLightColor = o.optBoolean("more_info_light_color").also {
+                    require(!it || o.optString("more_info").startsWith("light.")) { "$id: color mode needs a light dialog" }
+                },
                 moreInfoCleanAreas = o.optJSONArray("more_info_clean_areas")?.let { a ->
                     require(o.has("more_info")) { "$id: `more_info_clean_areas` opens a More Info dialog's view: the case needs `more_info`" }
                     (0 until a.length()).map { a.getString(it) }
@@ -329,11 +335,14 @@ data class ParityCase(
                 },
                 panelAction = o.optString("panel_action").ifBlank { null }?.also { a ->
                     require(o.has("panel")) { "$id: `panel_action` is a step on a panel's page: the case needs `panel`" }
-                    require(a == "add_target") { "$id: `panel_action` is `add_target`, not $a" }
+                    require(a in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations", "filter_causes")) { "$id: unknown panel action $a" }
+                    if (a == "filter_causes") require(o.getString("panel").substringBefore('?') == "/logbook") {
+                        "$id: only Activity has a Causes list"
+                    }
                 },
                 recorder = o.optJSONObject("recorder"),
                 panelSearch = o.optString("panel_search").ifBlank { null }?.also {
-                    require(o.optString("panel_action") == "add_target") { "$id: `panel_search` is typed into the add-target picker: the case needs `panel_action: add_target`" }
+                    require(o.optString("panel_action") in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations")) { "$id: panel search needs a picker or filter" }
                 },
                 buttonCardTemplates = o.optJSONObject("button_card_templates")?.also {
                     require(o.optString("dashboard").isBlank()) { "$id: `button_card_templates` is for a card or a view_config; a dashboard has its own" }

@@ -2,7 +2,8 @@
  "case": "font-markdown",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "088c081a2809c37b6ea6de548069fa4e7420e5eeda96f7fe2041aa13b7636396",
+ "pngSha256": "6c5b44c14dcaa165003e9e5f4d1aade4e6849a1063c0ff0c0a89cd1df5443a82",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Evening",
    "x": 17,
    "y": 17,
-   "w": 55.16,
+   "w": 55,
    "h": 19,
    "size": 16.38,
    "weight": 700,
@@ -51,7 +52,7 @@
    "text": "The lights dim at",
    "x": 17,
    "y": 54.38,
-   "w": 100.27,
+   "w": 101,
    "h": 17,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "sunset",
-   "x": 121.94,
+   "x": 123,
    "y": 54.38,
-   "w": 38.23,
+   "w": 39,
    "h": 17,
    "size": 14,
    "weight": 700,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "and the blinds close at ten.",
-   "x": 164.84,
+   "x": 167,
    "y": 54.38,
-   "w": 160.66,
+   "w": 162,
    "h": 17,
    "size": 14,
    "weight": 400,
@@ -102,5 +103,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

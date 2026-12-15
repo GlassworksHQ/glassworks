@@ -90,7 +90,7 @@ class S1AdbComputersTest {
         assertTrue("nothing sent for another computer", requests.isEmpty())
         assertEquals(Allowed.FROM_NOW_ON, computers.allowAsking(laptop.fingerprint, true, "Alex"))
         assertEquals(listOf("allow ${laptop.fingerprint}"), requests.toList())
-        assertTrue(events.last().contains("allowed adb key ${laptop.fingerprint} (me@laptop) over USB"))
+        assertTrue(events.last().contains("allowed adb key ${laptop.fingerprint} (me@laptop) over ADB"))
         assertFalse("never the key in the Log", events.any { it.contains(laptop.base64.take(40)) })
     }
 
@@ -159,9 +159,10 @@ class S1AdbComputersTest {
         assertTrue("allow once or each time, as on the Mirror", page.contains("Let it in each time it connects"))
         assertTrue(page.contains(ManageUsbDebugging.ALLOWED_ELSEWHERE))
         assertTrue("Kiln's key, named and removable", page.contains("<b>Kiln</b><span>${ManageUsbDebugging.INSTALLED}</span>"))
-        assertTrue(page.contains("""name="fingerprint" value="${installer.fingerprint}"><button class="pill sm" type="submit">Remove</button>"""))
+        assertTrue(page.contains("""name="fingerprint" value="${installer.fingerprint}"><button class="pill sm" type="submit" data-working="Removing…">Remove</button>"""))
         lists()
         val empty = f.Browser().apply { signInWithHa() }.get("/security").text()
         assertTrue("nothing listed: no promise that the installer always gets in", empty.contains(ManageUsbDebugging.NONE_ALLOWED))
+        assertTrue("S1 exposes Network ADB on the Security page", empty.contains("Network ADB"))
     }
 }

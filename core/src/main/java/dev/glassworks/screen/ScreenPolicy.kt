@@ -233,7 +233,7 @@ class ScreenPolicy(
     }
 
     private var keepOn = true
-    /** A [sleep] without device admin is waiting for the system timeout: "always" mustn't take it back (#522). */
+    /** Keep an explicit off in effect while waiting for lockNow or Android's timeout (#522). */
     private var sleepAsked = false
     /** Keeps the screen on after a [wake], until [sleep] (#257). Main thread. */
     private var awake: PowerManager.WakeLock? = null
@@ -567,6 +567,7 @@ class ScreenPolicy(
         if (isAdmin) {
             try {
                 dpm.lockNow()
+                sleepAsked = asked
                 return
             } catch (e: SecurityException) {
                 Log.w(logTag, "lockNow failed", e)
@@ -593,18 +594,17 @@ class ScreenPolicy(
                 stayOn(VOICE_RUN, false)
                 stayOn(VOICE_SHOWN, false)
             }
-            // A blackout keeps Android's display on: renew the wake lock a wake took, as while awake, and
-            // not once the device isn't interactive (the same power-key race as below).
-            if (blackout) {
-                if (awake?.isHeld == true && pm.isInteractive && SystemClock.elapsedRealtime() - awakeSince >= AWAKE_REFRESH_MS) keepAwake()
-                return
-            }
-            if (!screenOn) return
-            // Still wanted on: take the wake lock again before its own timeout runs out. Not while the
-            // device isn't interactive: the power key may have just turned it off, its broadcast not yet
-            // here, and the lock's ACQUIRE_CAUSES_WAKEUP would turn the screen back on.
-            if (awake?.isHeld == true && pm.isInteractive && SystemClock.elapsedRealtime() - awakeSince >= AWAKE_REFRESH_MS) keepAwake()
+            if (!screenOn && !blackout) return
             val always = prefs.screenMode == "always"
+            // Android can light the display without going through wake(). In Always mode the window flag
+            // alone may still let Android time out. Never race a power-off whose broadcast is pending.
+            val needsLock = if (awake?.isHeld == true) {
+                SystemClock.elapsedRealtime() - awakeSince >= AWAKE_REFRESH_MS
+            } else {
+                always && !blackout
+            }
+            if (needsLock && !sleepAsked && pm.isInteractive) keepAwake()
+            if (blackout) return
             if (always) {
                 if (!sleepAsked) setKeepOn(true)
                 if (onIdle == null) return

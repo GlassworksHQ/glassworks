@@ -70,8 +70,17 @@ export async function pageProbe(opts, topLevelViewCards) {
   // `hui-view`'s child) has rendered. No slots on a drawn view is a view with no card shown; on a page that hasn't
   // drawn one yet it's a page still loading, which the run keeps waiting for (ScreenReadiness).
   const LAYOUTS = ['hui-masonry-view', 'hui-sections-view', 'hui-panel-view', 'hui-sidebar-view'];
-  const loaded = all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
-    && !!e.shadowRoot && e.hasUpdated !== false);
+  const panelMode = !!(opts && opts.panel);
+  const chromeMode = !!(opts && opts.chrome);
+  const toastMode = !!(opts && opts.toast);
+  const loaded = panelMode
+    ? !!(opts.panelInfo && opts.panelInfo.el)
+    : chromeMode
+      ? !!(opts.chromeInfo && opts.chromeInfo.loaded)
+      : all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
+        && !!e.shadowRoot && e.hasUpdated !== false);
+  const panelPending = panelMode ? (opts.panelInfo ? opts.panelInfo.pending : 1) : 0;
+  const chromePending = chromeMode ? (opts.chromeInfo ? opts.chromeInfo.pending : 1) : 0;
   // Whether the page has settled: HA's icons load from lazy chunks after their card renders (an `ha-icon` with an
   // `icon` and no path drawn yet), and a Lit element can still have an update queued. A page waiting on a chunk can
   // hold still between two screenshots, so the run waits for both to reach 0 (DeviceParityRun).
@@ -122,11 +131,22 @@ export async function pageProbe(opts, topLevelViewCards) {
   // move the card's paint and nothing else's layout (HA's grid `.card` is relative already). Each call takes the cell
   // from where it is now, so a layout that changed is aligned again (the run probes before and after every
   // screenshot, and keeps one only when they agree).
+  const findViewHeaderHeading = () => {
+    const vh = all.find((e) => e.localName === 'hui-view-header');
+    const heading = vh && vh.shadowRoot && vh.shadowRoot.querySelector('.heading');
+    if (!heading) return null;
+    const card = heading.querySelector('hui-card') || heading.firstElementChild;
+    if (!card || card.hidden) return null;
+    const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
+    return { heading, inner };
+  };
   let alignedCards = 0;
   if (opts && opts.align) {
     const dpr = window.devicePixelRatio || 1;
     const moved = window.__gwAligned || (window.__gwAligned = new WeakMap());
     const cells = [];
+    const vh = findViewHeaderHeading();
+    if (vh) cells.push(vh.heading);
     for (const sec of all) if (sec.localName === 'hui-grid-section' && sec.shadowRoot) cells.push(...sec.shadowRoot.querySelectorAll('.container > .card'));
     if (!cells.length && topLevelViewCards) cells.push(...topLevelViewCards(document));
     for (const el of cells) {
@@ -154,34 +174,126 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Each slot's cell (a section's grid cell, or a view's top-level card), for the texts it holds ([ownerSlot]).
   const owners = new Map();
   const sections = all.filter((e) => e.localName === 'hui-grid-section');
-  const dialogMode = !!(opts && opts.moreInfo);
-  // A More Info dialog still loading what it shows: HA draws a spinner over or in place of it meanwhile (an update's
+  const dialogMode = !!(opts && (opts.moreInfo || opts.dialogKind));
+  // A More Info or action dialog still loading what it shows: HA draws a spinner over or in place of it meanwhile (an update's
   // release notes, fetched after the dialog opens), and a dialog can hold still between two screenshots while it waits
   // (CI caught `more-info-update-notes` captured with its notes missing). The run waits for none
   // (DeviceParityRun: `dialogPending`). Only the dialog's own spinners count: ones in its composed subtree (the
-  // `ha-more-info-dialog` holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
+  // dialog host holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
   // box. A card's spinner on the page under the dialog can't hold the dialog's readiness.
   let dialogPending = 0;
+  let dialogSwitchExhausted = false;
+  const nowMono = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  const askedDialog = dialogMode && typeof window !== 'undefined' && window.__gwMoreInfo && window.__gwMoreInfo.id === opts.moreInfo ? window.__gwMoreInfo : null;
+  const dialogOpenElapsedMs = askedDialog && typeof askedDialog.firstAt === 'number' ? Math.max(0, Math.round(nowMono - askedDialog.firstAt)) : 0;
+  const upComposed = (n) => (n && (n instanceof ShadowRoot || n.nodeType === 11) ? n.host : n && n.parentNode);
+  const dialogHost = dialogMode ? all.find((e) => e.localName === 'ha-more-info-dialog') || null : null;
+  const dialogPresent = !!(dialogMode && (opts.dialog || dialogHost));
+  const inHost = (e, host) => { for (let n = e; n; n = upComposed(n)) if (n === host) return true; return false; };
   if (dialogMode && opts.dialog) {
     const r = opts.dialog.el.getBoundingClientRect();
+    const hostTag = opts.dialog.host || 'ha-more-info-dialog';
     owners.set(opts.dialog.el, 0);
-    slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: opts.dialog.mode, section: -1 });
-    // The composed parent: a shadow root's host, else the parent (slotted content's is its light-DOM parent).
-    const up = (n) => (n instanceof ShadowRoot ? n.host : n.parentNode);
+    slots.push({
+      x: r.x, y: r.y, w: r.width, h: r.height, type: hostTag, mode: opts.dialog.mode,
+      ...(opts.dialog.tab ? { tab: opts.dialog.tab } : {}),
+      ...(opts.dialog.historyEmpty ? { historyEmpty: true } : {}),
+      section: -1,
+    });
     let owner = opts.dialog.el;
-    for (let n = opts.dialog.el; n; n = up(n)) if (n.localName === 'ha-more-info-dialog') { owner = n; break; }
-    const inDialog = (e) => { for (let n = e; n; n = up(n)) if (n === owner) return true; return false; };
+    for (let n = opts.dialog.el; n; n = upComposed(n)) if (n.localName === hostTag) { owner = n; break; }
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
-      if (!inDialog(e)) return false;
+      if (!inHost(e, owner)) return false;
       const b = e.getBoundingClientRect();
       if (!(b.width > 0 && b.height > 0)) return false;
       const st = getComputedStyle(e);
       if (st.visibility === 'hidden' || st.display === 'none' || st.opacity === '0') return false;
       return b.x < r.x + r.width && b.x + b.width > r.x && b.y < r.y + r.height && b.y + b.height > r.y;
     }).length;
+    if (opts.moreInfoTab && opts.dialog.tab !== opts.moreInfoTab) dialogPending = Math.max(dialogPending, 1);
+  } else if (dialogMode && opts.moreInfoTab === 'history' && dialogHost) {
+    if (all.some((e) => e.localName === 'ha-more-info-history-and-logbook' && inHost(e, dialogHost))) {
+      // Dialog is on the History tab and still loading (spinner, "Loading state history…", or no canvas/empty state).
+      dialogPending = 1;
+    } else {
+      // Dialog is open on Controls (or unsized) while switching to History: hold pending while retries (or the 10 s
+      // host/no-button grace window, or 5 s post-click window if the button disappeared) are still in progress; once
+      // exhausted, drop dialogPending to 0 and set dialogSwitchExhausted so DeviceParityRun aborts with the specific
+      // switch error instead of waiting out the 60 s screen budget (#2226).
+      const MAX_SWITCH_ATTEMPTS = 3;
+      const RETRY_MS = 5000;
+      const NO_BUTTON_GRACE_MS = 10000;
+      const askedTab = typeof window !== 'undefined' && window.__gwMoreInfoTab && window.__gwMoreInfoTab.id === opts.moreInfo && window.__gwMoreInfoTab.tab === 'history'
+        ? window.__gwMoreInfoTab : null;
+      if (!askedTab) {
+        if (typeof window !== 'undefined') {
+          if (!window.__gwMoreInfoHostSeen || window.__gwMoreInfoHostSeen.id !== opts.moreInfo) {
+            window.__gwMoreInfoHostSeen = { id: opts.moreInfo, at: nowMono };
+          }
+          if (nowMono - window.__gwMoreInfoHostSeen.at < NO_BUTTON_GRACE_MS) dialogPending = 1;
+          else dialogSwitchExhausted = true;
+        } else {
+          dialogPending = 1;
+        }
+      } else if (askedTab.attempts > 0) {
+        if (askedTab.buttonSeen === false) {
+          if (nowMono - askedTab.at <= RETRY_MS) dialogPending = 1;
+          else dialogSwitchExhausted = true;
+        } else if (askedTab.attempts < MAX_SWITCH_ATTEMPTS || nowMono - askedTab.at <= RETRY_MS) {
+          dialogPending = 1;
+        } else {
+          dialogSwitchExhausted = true;
+        }
+      } else if (nowMono - askedTab.firstAt < NO_BUTTON_GRACE_MS) {
+        dialogPending = 1;
+      } else {
+        dialogSwitchExhausted = true;
+      }
+    }
   }
-  if (!dialogMode) sections.forEach((sec, si) => {
+  if (panelMode && opts.panelInfo && opts.panelInfo.el) {
+    const pe = opts.panelInfo.el;
+    if (opts.panelAction && opts.panelInfo.pickerOpen) {
+      owners.set(document.body, 0);
+      slots.push({ x: 0, y: 0, w: innerWidth, h: innerHeight, type: pe.localName, section: -1 });
+    } else {
+      const r = pe.getBoundingClientRect();
+      if (r.width >= 1 && r.height >= 1) {
+        owners.set(pe, 0);
+        slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: pe.localName, section: -1 });
+      }
+    }
+  }
+  if (chromeMode && opts.chromeInfo && opts.chromeInfo.loaded) {
+    owners.set(document.body || document.documentElement, 0);
+    slots.push({ x: 0, y: 0, w: innerWidth, h: innerHeight, type: 'chrome', section: -1 });
+  }
+  if (toastMode && opts.toastInfo && opts.toastInfo.el) {
+    const r = opts.toastInfo.el.getBoundingClientRect();
+    if (r.width >= 1 && r.height >= 1) {
+      owners.set(opts.toastInfo.el, 0);
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: opts.toastInfo.host || 'ha-toast', section: -1 });
+    }
+  }
+  let viewHeaderRect = null;
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode) {
+    const vh = findViewHeaderHeading();
+    if (vh) {
+      let r = vh.heading.getBoundingClientRect();
+      if ((r.width < 1 || r.height < 1) && vh.inner) {
+        const ir = vh.inner.getBoundingClientRect();
+        const ha = vh.inner.shadowRoot && vh.inner.shadowRoot.querySelector('ha-card');
+        r = ir.width >= 1 && ir.height >= 1 ? ir : (ha ? ha.getBoundingClientRect() : ir);
+      }
+      if (r.width >= 1 && r.height >= 1) {
+        viewHeaderRect = r;
+        owners.set(vh.heading, slots.length);
+        slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: vh.inner ? vh.inner.localName : null, section: -1 });
+      }
+    }
+  }
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode) sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
     for (const cell of sec.shadowRoot.querySelectorAll('.container > .card')) {
       if (cell.classList.contains('hidden')) continue;
@@ -201,7 +313,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
     }
   });
-  if (!dialogMode && !sections.length && topLevelViewCards) {
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !sections.length && topLevelViewCards) {
     for (const card of topLevelViewCards(document)) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
       const r = card.getBoundingClientRect();
@@ -417,8 +529,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     // past its card, so the middle of its whole range can lie outside it.
     const first = [...whole.getClientRects()].find((r) => r.width > 0 && r.height > 0) || wr;
     const owned = ownerSlot(box);
-    // A dialog's texts are the ones inside it: a card's text under its scrim isn't the dialog's wherever it lies.
-    const slot = owned >= 0 || dialogMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
+    // A dialog's or toast's texts are the ones inside it: a card's text under its scrim or toast bar isn't theirs wherever it lies.
+    const slot = owned >= 0 || dialogMode || toastMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
     if (slot < 0 || !visible(box)) return;
     const st = getComputedStyle(box);
     // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
@@ -428,16 +540,20 @@ export async function pageProbe(opts, topLevelViewCards) {
     // or grid container has no lines of its own (its text is an anonymous flex item), so HA's `.footer` that is a
     // flex box with text-overflow shows no "…" in Gecko or Blink, and a text in a block inside the cutting box isn't
     // on that box's lines either: it is only clipped.
-    // No screen in the clips: a text is read up to its card and no further, as Vitro's dump reads it (SlotClip: the
+    // On the dashboard a text is read up to its card and no further, as Vitro's dump reads it (SlotClip: the
     // window's edge isn't a clip there). A layout-card in the canvas's last column keeps a tile's name past the 1080 CSS
     // px the page is wide, where both screenshots cut it at the screen but both dumps read it whole (`w150/
     // t-layout-removed-to-added`, `layout-card`, `x-layout-card-tile-plain-glass`). The probe once stopped at the
     // viewport on the belief that Vitro's dump did, and the two lanes met in batch 6 (docs/research/vitro-device-parity.md).
-    let clip = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    // More Info owns the whole sheet. A group member's nested ha-card is inside its scroller,
+    // so follow the slots up to the dialog and intersect those clips with the visible screen (#2231).
+    const sheet = opts?.moreInfo && opts.dialog?.el;
+    const clip = sheet ? { l: 0, t: 0, r: innerWidth, b: innerHeight } : { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
     let clamp = 0;
     let clampEll = null;
     let block = null;
+    const topLayer = (el) => { try { return el.matches(':popover-open') || el.matches(':modal'); } catch { return false; } };
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
@@ -467,7 +583,7 @@ export async function pageProbe(opts, topLevelViewCards) {
           ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es), slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0 };
         }
       }
-      if (e.localName === 'ha-card') break;
+      if ((sheet ? e === sheet : e.localName === 'ha-card') || topLayer(e) || es.position === 'fixed') break;
     }
     // What the reader sees of [nodes], the text nodes of one line, as one run: every character's place and what Gecko's
     // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
@@ -721,7 +837,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (h === holders[i]) return;
     }
   }));
-  for (let i = texts.length - 1; i >= 0; i--) if (covered.has(i)) texts.splice(i, 1);
+  for (let i = texts.length - 1; i >= 0; i--) if (covered.has(i)) { texts.splice(i, 1); holders.splice(i, 1); }
   // Whether HA draws the page dark (its hass's theme state): the run waits for the batch's mode, since HA can read
   // the theme the page's storage held for the screen before (DeviceParityRun).
   const hass = document.querySelector('home-assistant')?.hass;
@@ -819,8 +935,204 @@ export async function pageProbe(opts, topLevelViewCards) {
       held: e.__gwHeld === true,
     };
   });
+  // Named chrome regions for panel, picker and bottom-sheet surfaces (#2122): live DOM boxes in CSS px so the device
+  // comparator can judge chrome position/size and direct interior colour without hardcoded coordinates.
+  const regions = [];
+  const addReg = (name, r, color = false) => {
+    if (!r || !(r.width > 0 && r.height > 0)) return;
+    regions.push({ name, box: { x: r.x ?? r.left, y: r.y ?? r.top, w: r.width, h: r.height }, color: !!color });
+  };
+  const findIn = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = findIn(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const findAllIn = (root, name, out = []) => {
+    if (!root) return out;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) out.push(e);
+      if (e.shadowRoot) findAllIn(e.shadowRoot, name, out);
+    }
+    return out;
+  };
+  const findVisibleSelIn = (root, sel) => {
+    if (!root) return null;
+    for (const d of root.querySelectorAll(sel)) {
+      const r = d.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && visible(d)) return d;
+    }
+    for (const e of root.querySelectorAll('*')) {
+      if (e.shadowRoot) { const f = findVisibleSelIn(e.shadowRoot, sel); if (f) return f; }
+    }
+    return null;
+  };
+  const handleRectOf = (bs) => {
+    const h = bs && bs.shadowRoot && bs.shadowRoot.querySelector('.handle');
+    if (!h) return null;
+    const hr = h.getBoundingClientRect();
+    if (!(hr.width > 0 && hr.height > 0)) return null;
+    const ps = getComputedStyle(h, '::after');
+    const w = parseFloat(ps.width) || 0;
+    const ht = parseFloat(ps.height) || 0;
+    if (!(w > 0 && ht > 0)) return null;
+    return { x: hr.left + (hr.width - w) / 2, y: hr.top + (hr.height - ht) / 2, width: w, height: ht };
+  };
+  if (panelMode && opts.panelInfo && opts.panelInfo.el) {
+    const pe = opts.panelInfo.el;
+    if (opts.panelInfo.pickerOpen && opts.panelInfo.pickerEl) {
+      const gp = opts.panelInfo.pickerEl;
+      const bs = findIn(gp.shadowRoot, 'ha-bottom-sheet');
+      const pop = !bs && findIn(gp.shadowRoot, 'wa-popover');
+      const combo = findIn(gp.shadowRoot, 'ha-picker-combo-box');
+      let overlayRect = null;
+      if (bs && bs.shadowRoot) {
+        const drawer = bs.shadowRoot.querySelector('wa-drawer');
+        const body = drawer && drawer.shadowRoot && drawer.shadowRoot.querySelector('[part="body"]');
+        if (body) { overlayRect = body.getBoundingClientRect(); addReg('sheet', overlayRect, false); }
+        addReg('handle', handleRectOf(bs), true);
+      } else if (pop && pop.shadowRoot) {
+        const body = pop.shadowRoot.querySelector('[part="body"]');
+        if (body) { overlayRect = body.getBoundingClientRect(); addReg('popover', overlayRect, false); }
+      }
+      if (overlayRect) {
+        const insidePicker = (el) => {
+          for (let cur = el; cur; cur = up(cur)) if (cur === gp) return true;
+          return false;
+        };
+        for (let i = texts.length - 1; i >= 0; i--) {
+          const b = texts[i].box;
+          if (!b || insidePicker(holders[i])) continue;
+          const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
+          if (cx >= overlayRect.left && cx <= overlayRect.right && cy >= overlayRect.top && cy <= overlayRect.bottom) {
+            texts.splice(i, 1); holders.splice(i, 1);
+          }
+        }
+      }
+      if (combo && combo.shadowRoot) {
+        const search = combo.shadowRoot.querySelector('ha-input-search');
+        if (search) {
+          const sr = search.getBoundingClientRect();
+          const scs = getComputedStyle(search);
+          const pl = parseFloat(scs.paddingLeft) || 0;
+          const pr = parseFloat(scs.paddingRight) || 0;
+          const pt = parseFloat(scs.paddingTop) || 0;
+          const pb = parseFloat(scs.paddingBottom) || 0;
+          addReg('search', { x: sr.x + pl, y: sr.y + pt, width: Math.max(0, sr.width - pl - pr), height: Math.max(0, sr.height - pt - pb) }, false);
+        }
+        const chips = combo.shadowRoot.querySelector('.sections');
+        if (chips) {
+          const cr = chips.getBoundingClientRect();
+          const pb = parseFloat(getComputedStyle(chips).paddingBottom) || 0;
+          addReg('chips', { x: cr.x, y: cr.y, width: cr.width, height: Math.max(0, cr.height - pb) }, false);
+        }
+        const rows = findAllIn(combo.shadowRoot, 'ha-combo-box-item')
+          .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && visible(el); })
+          .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+        const emitRow = (prefix, item) => {
+          if (!item) return;
+          addReg(prefix, item.getBoundingClientRect(), false);
+          const icon = item.querySelector('[slot="start"]:not(ha-tree-indicator)');
+          if (icon) addReg(`${prefix}-icon`, icon.getBoundingClientRect(), false);
+          const label = item.querySelector('[slot="headline"]');
+          if (label) addReg(`${prefix}-label`, label.getBoundingClientRect(), false);
+        };
+        if (rows.length) emitRow('first-row', rows[0]);
+        for (const spec of (opts.regions || [])) {
+          if (!spec || !spec.name || !spec.row) continue;
+          const hit = rows.find((el) => {
+            const hl = el.querySelector('[slot="headline"]');
+            return hl && hl.textContent.replace(/\s+/g, ' ').trim() === spec.row;
+          });
+          if (hit) emitRow(spec.name, hit);
+        }
+      }
+    } else if (pe.shadowRoot) {
+      const tb = pe.shadowRoot.querySelector('.toolbar');
+      if (tb) addReg('toolbar', tb.getBoundingClientRect(), false);
+      const pane = findIn(pe.shadowRoot, 'ha-filter-pane');
+      if (pane && visible(pane)) addReg('sources-pane', pane.getBoundingClientRect(), false);
+    }
+  } else if (chromeMode && opts.chromeInfo && opts.chromeInfo.loaded) {
+    const info = opts.chromeInfo;
+    const isShownRect = (el) => {
+      if (!el || !visible(el)) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? r : null;
+    };
+    addReg('header', isShownRect(info.headerEl), true);
+    addReg('header-toggle', isShownRect(info.toggleEl), false);
+    addReg('header-actions', isShownRect(info.actionsEl), false);
+    const menuRect = info.menuOpen ? isShownRect(info.menuEl) : null;
+    addReg('overflow-menu', menuRect, true);
+    const sbRect = info.sidebarVisible ? isShownRect(info.sidebarEl) : null;
+    if (sbRect && sbRect.right > 0 && sbRect.left < innerWidth) addReg('sidebar', sbRect, true);
+    // Strip background dashboard texts hidden beneath an open overflow menu or narrow overlay sidebar drawer.
+    const stripUnder = (overlayRect, overlayHost) => {
+      if (!overlayRect || !overlayHost) return;
+      const insideOverlay = (el) => {
+        for (let cur = el; cur; cur = up(cur)) if (cur === overlayHost) return true;
+        return false;
+      };
+      for (let i = texts.length - 1; i >= 0; i--) {
+        const b = texts[i].box;
+        if (!b || insideOverlay(holders[i])) continue;
+        const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
+        if (cx >= overlayRect.left && cx <= overlayRect.right && cy >= overlayRect.top && cy <= overlayRect.bottom) {
+          texts.splice(i, 1); holders.splice(i, 1);
+        }
+      }
+    };
+    if (menuRect) stripUnder(menuRect, info.dropdownEl || info.menuEl);
+    if (opts.chrome.action === 'drawer' && sbRect) stripUnder(sbRect, info.sidebarEl);
+    // Closed offscreen ha-sidebar still exists in DOM at negative x; drop any text belonging to a hidden sidebar.
+    if (info.sidebarEl && !info.sidebarVisible) {
+      const inSidebar = (el) => {
+        for (let cur = el; cur; cur = up(cur)) if (cur === info.sidebarEl) return true;
+        return false;
+      };
+      for (let i = texts.length - 1; i >= 0; i--) {
+        if (inSidebar(holders[i])) { texts.splice(i, 1); holders.splice(i, 1); }
+      }
+    }
+  } else if (toastMode && opts.toastInfo && opts.toastInfo.el) {
+    addReg('toast', opts.toastInfo.el.getBoundingClientRect(), true);
+  } else if (dialogMode && opts.dialog) {
+    const hostTag = opts.dialog.host || 'ha-more-info-dialog';
+    const mi = findIn(document, hostTag);
+    if (mi && mi.shadowRoot) {
+      if (opts.dialog.mode === 'bottom-sheet') {
+        const bs = findIn(mi.shadowRoot, 'ha-bottom-sheet');
+        if (bs) addReg('handle', handleRectOf(bs), true);
+      }
+      const hdr = findVisibleSelIn(mi.shadowRoot, 'ha-dialog-header');
+      if (hdr) addReg('header', hdr.getBoundingClientRect(), false);
+      const footer = findVisibleSelIn(mi.shadowRoot, '[slot="footer"]') || findVisibleSelIn(mi.shadowRoot, 'ha-dialog-footer') || findVisibleSelIn(mi.shadowRoot, '.footer');
+      if (footer) {
+        const fr = footer.getBoundingClientRect();
+        addReg('footer', fr, false);
+        // A sticky opaque footer covers scrollable body text underneath it; Vitro clips the ScrollView above its footerSlot.
+        const insideFooter = (el) => {
+          for (let cur = el; cur; cur = up(cur)) if (cur === footer) return true;
+          return false;
+        };
+        for (let i = texts.length - 1; i >= 0; i--) {
+          const b = texts[i].box;
+          if (!b || insideFooter(holders[i])) continue;
+          const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
+          if (cx >= fr.left && cx <= fr.right && cy >= fr.top && cy <= fr.bottom) {
+            texts.splice(i, 1); holders.splice(i, 1);
+          }
+        }
+      }
+    }
+  } else if (viewHeaderRect) {
+    addReg('view-header', viewHeaderRect, true);
+  }
   return {
-    loaded, slots, texts, textMasks, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }
@@ -840,11 +1152,14 @@ export function moreInfoDialog(opts) {
     }
     return null;
   };
-  // The vacuum's clean-areas view (#1907), a child view of the dialog: its content then isn't `ha-more-info-info`.
+  // The vacuum's clean-areas view (#1907) and the switched History/Activity tab (#2226) replace `ha-more-info-info`.
   const areasView = (mi) => find(mi.shadowRoot, 'ha-more-info-view-vacuum-clean-areas');
+  const historyView = (mi) => find(mi.shadowRoot, 'ha-more-info-history-and-logbook');
   const surface = () => {
     const mi = find(document, 'ha-more-info-dialog');
-    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi))) return null;
+    // ha-more-info-dialog.ts sets _entityId on show and clears it on close. The URL can be bare during import.
+    if (opts?.passive && mi?._entityId !== opts.moreInfo) return null;
+    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi) || historyView(mi))) return null;
     for (const host of ['wa-dialog', 'wa-drawer']) {
       const w = find(mi.shadowRoot, host);
       const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
@@ -854,7 +1169,109 @@ export function moreInfoDialog(opts) {
     }
     return null;
   };
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
   const open = surface();
+  // A fresh Gecko tab must show the requested dialog on its own. Even a child-view tap could conceal a broken route.
+  if (opts?.passive) return open;
+  if (open && opts?.moreInfoTab === 'history') {
+    const mi = find(document, 'ha-more-info-dialog');
+    const hv = mi && mi.shadowRoot ? historyView(mi) : null;
+    if (!hv) {
+      const MAX_SWITCH_ATTEMPTS = 3;
+      const RETRY_MS = 5000;
+      const now = nowMs();
+      const asked = window.__gwMoreInfoTab && window.__gwMoreInfoTab.id === opts.moreInfo && window.__gwMoreInfoTab.tab === 'history'
+        ? window.__gwMoreInfoTab : null;
+      const label = (mi && mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize('ui.dialogs.more_info_control.history')) || 'History';
+      const btns = mi && mi.shadowRoot ? [...mi.shadowRoot.querySelectorAll('ha-icon-button[slot="headerActionItems"]')] : [];
+      const btn = btns.find((b) => b.label === label || (typeof b.getAttribute === 'function' && b.getAttribute('aria-label') === label));
+      if (!asked) {
+        if (btn) {
+          btn.click();
+          window.__gwMoreInfoTab = { id: opts.moreInfo, tab: 'history', firstAt: now, at: now, attempts: 1, buttonSeen: true };
+        } else {
+          window.__gwMoreInfoTab = { id: opts.moreInfo, tab: 'history', firstAt: now, at: now, attempts: 0, buttonSeen: false };
+        }
+      } else if (btn && asked.attempts < MAX_SWITCH_ATTEMPTS && (asked.attempts === 0 || now - asked.at > RETRY_MS)) {
+        btn.click();
+        window.__gwMoreInfoTab = {
+          id: opts.moreInfo,
+          tab: 'history',
+          firstAt: asked.attempts === 0 ? now : asked.firstAt,
+          at: now,
+          attempts: asked.attempts + 1,
+          buttonSeen: true,
+        };
+      } else {
+        // Track whether the History button is still present between retries so a disappeared button times out cleanly.
+        window.__gwMoreInfoTab = { ...asked, buttonSeen: !!btn };
+      }
+      return null;
+    }
+    // Wait for a drawn chart/timeline canvas or a settled empty-history state inside ha-more-info-history-and-logbook
+    // with no visible spinner or loading indicator (#2226).
+    const isShown = (e) => {
+      const r = e.getBoundingClientRect();
+      if (!(r.width >= 1 && r.height >= 1)) return false;
+      const st = typeof getComputedStyle === 'function' ? getComputedStyle(e) : null;
+      return !st || (st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0');
+    };
+    const norm = (s) => String(s || '').replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase().replace(/[.…]+$/, '');
+    const loc = (k, fallback) => norm((mi && mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize(k)) || fallback);
+    const loadingText = loc('ui.components.history_charts.loading_history', 'Loading state history…');
+    const emptyTexts = new Set([
+      loc('ui.components.history_charts.no_history_found', 'No state history found.'),
+      loc('ui.components.statistics_charts.no_statistics_found', 'No statistics found.'),
+    ]);
+    let hasCanvas = false;
+    let hasEmpty = false;
+    let hasLoading = false;
+    let hasSpinner = false;
+    const scan = (root) => {
+      if (!root) return;
+      for (const e of root.querySelectorAll('*')) {
+        if ((e.localName === 'ha-spinner' || e.localName === 'ha-circular-progress') && isShown(e)) {
+          hasSpinner = true;
+        } else if (e.localName === 'state-history-charts' && e.isLoadingData === true) {
+          hasLoading = true;
+        } else if (e.localName === 'canvas' && e.width > 0 && e.height > 0 && isShown(e)) {
+          hasCanvas = true;
+        } else if (isShown(e) && !(e.children && e.children.length) && !e.shadowRoot) {
+          const t = norm(e.textContent);
+          if (t && t === loadingText) hasLoading = true;
+          else if (t && emptyTexts.has(t)) hasEmpty = true;
+        }
+        if (e.shadowRoot) scan(e.shadowRoot);
+      }
+    };
+    scan(hv.shadowRoot || hv);
+    if (hasSpinner || hasLoading || (!hasCanvas && !hasEmpty)) return null;
+    return { ...open, tab: 'history', ...(hasEmpty && !hasCanvas ? { historyEmpty: true } : {}) };
+  }
+  if (open && opts?.moreInfoLightColor) {
+    const mi = find(document, 'ha-more-info-dialog');
+    const light = find(mi.shadowRoot, 'more-info-light');
+    const color = [...(light?.shadowRoot?.querySelectorAll('ha-icon-button-toggle') ?? [])]
+      .find((button) => button.control === 'color');
+    if (!color) return null;
+    if (!color.selected) {
+      if (window.__gwColorButton !== color) {
+        window.__gwColorButton = color;
+        color.click();
+      }
+      return null;
+    }
+    // The mode event reaches more-info-content after the toggle. Wait for a member to rebuild.
+    const scrubber = find(mi.shadowRoot, 'ha-control-scrubber');
+    if (!scrubber) return null;
+    if (window.__gwColorMember !== scrubber) {
+      scrubber.scrollIntoView({ block: 'center', behavior: 'instant' });
+      window.__gwColorMember = scrubber;
+      return null;
+    }
+    return open;
+  }
   const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;
   if (open && picks) {
     // `more_info_clean_areas`: "Cleaning · By area", once (again after 5 s if it didn't open), then, once its areas are
@@ -886,15 +1303,659 @@ export function moreInfoDialog(opts) {
     return open;
   }
   if (open || !opts || !opts.moreInfo) return open;
+  const now = nowMs();
   const asked = window.__gwMoreInfo;
-  if (!asked || asked.id !== opts.moreInfo || Date.now() - asked.at > 5000) {
+  if (!asked || asked.id !== opts.moreInfo || now - asked.at > 5000) {
     const ha = document.querySelector('home-assistant');
     if (ha) {
+      if (!asked || asked.id !== opts.moreInfo) {
+        delete window.__gwMoreInfoTab;
+        delete window.__gwMoreInfoHostSeen;
+      }
       ha.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: opts.moreInfo }, bubbles: true, composed: true }));
-      window.__gwMoreInfo = { id: opts.moreInfo, at: Date.now() };
+      window.__gwMoreInfo = {
+        id: opts.moreInfo,
+        firstAt: asked && asked.id === opts.moreInfo && typeof asked.firstAt === 'number' ? asked.firstAt : now,
+        at: now,
+      };
     }
   }
   return null;
+}
+
+/**
+ * HA's confirmation (`dialog-box`) or code-entry (`dialog-enter-code`) dialog for `opts.dialogKind` (#2212):
+ * returns `{el, mode, host}` once the dialog surface is drawn, else clicks the card's real trigger (tile tap for
+ * `confirm`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
+ * every 5 s until open. When `opts.freeze` is set and the dialog has a focused text input, hides its blinking caret
+ * (`caretColor = 'transparent'`) without blurring focus so the focused label/border state stays intact across captures.
+ * Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function actionDialog(opts) {
+  const kind = opts && opts.dialogKind;
+  if (!kind) return null;
+  const find = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const findAll = (root, name, out = []) => {
+    if (!root) return out;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) out.push(e);
+      if (e.shadowRoot) findAll(e.shadowRoot, name, out);
+    }
+    return out;
+  };
+  const hostTag = kind === 'confirm' ? 'dialog-box' : 'dialog-enter-code';
+  const hostEl = find(document, hostTag);
+  if (hostEl && hostEl.shadowRoot) {
+    for (const wrapper of ['wa-dialog', 'wa-drawer']) {
+      const w = find(hostEl.shadowRoot, wrapper);
+      const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
+      if (!d) continue;
+      const r = d.getBoundingClientRect();
+      if (r.width >= 1 && r.height >= 1) {
+        if (opts && opts.freeze) {
+          for (const inp of findAll(hostEl.shadowRoot, 'input')) {
+            if (inp.style) inp.style.caretColor = 'transparent';
+          }
+        }
+        return { el: d, mode: wrapper === 'wa-drawer' ? 'bottom-sheet' : 'dialog', host: hostTag };
+      }
+    }
+  }
+  const asked = window.__gwActionDialog;
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  if (!asked || asked.kind !== kind || now - asked.at > 5000) {
+    let target = null;
+    if (kind === 'confirm') {
+      const tile = find(document, 'hui-tile-card');
+      const tc = tile && tile.shadowRoot && find(tile.shadowRoot, 'ha-tile-container');
+      target = (tc && tc.shadowRoot && (tc.shadowRoot.querySelector('[role="button"]') || tc.shadowRoot.querySelector('.background')))
+        || (tile && tile.shadowRoot && (tile.shadowRoot.querySelector('.background') || tile.shadowRoot.querySelector('ha-card')))
+        || find(document, 'hui-button-card');
+    } else if (kind === 'code-number') {
+      const feat = find(document, 'hui-alarm-modes-card-feature');
+      const sel = feat && feat.shadowRoot && find(feat.shadowRoot, 'ha-control-select');
+      const optsEls = sel && sel.shadowRoot ? [...sel.shadowRoot.querySelectorAll('.option, button')] : [];
+      target = optsEls.find((o) => !o.selected && !(o.classList && o.classList.contains('selected')) && o.getAttribute('aria-checked') !== 'true') || optsEls[0] || null;
+    } else if (kind === 'code-text') {
+      const feat = find(document, 'hui-lock-commands-card-feature');
+      const btns = feat && feat.shadowRoot ? findAll(feat.shadowRoot, 'ha-control-button') : [];
+      target = btns.find((b) => !b.disabled && !b.hasAttribute('disabled')) || null;
+      if (target && target.shadowRoot) target = target.shadowRoot.querySelector('button') || target;
+    }
+    if (target && typeof target.click === 'function') {
+      target.click();
+      window.__gwActionDialog = { kind, at: now };
+    }
+  }
+  return null;
+}
+
+/**
+ * HA's toast notification (`notification-manager` -> `ha-toast`, #2213): dispatches `hass-notification` with
+ * `duration: -1` (held until closed) once every 5 s until `.toast.active.visible` is drawn at full opacity, then
+ * returns `{el, host: 'ha-toast'}`. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function toastState(opts) {
+  const cfg = opts && opts.toast;
+  if (!cfg || !cfg.message) return null;
+  const find = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const findAll = (root, name, out = []) => {
+    if (!root) return out;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) out.push(e);
+      if (e.shadowRoot) findAll(e.shadowRoot, name, out);
+    }
+    return out;
+  };
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const textOf = (el) => {
+    if (!el) return '';
+    if (typeof el.textContent === 'string' && el.textContent) return el.textContent;
+    return (el.childNodes || []).map((c) => (c.nodeType === 3 ? (c.data || c.nodeValue || '') : textOf(c))).join('');
+  };
+  const key = JSON.stringify(cfg);
+  const asked = window.__gwToastSent;
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  const wantMsg = norm(cfg.message);
+  if (asked && asked.key === key) {
+    const mgr = find(document, 'notification-manager');
+    const toastEls = mgr && mgr.shadowRoot ? findAll(mgr.shadowRoot, 'ha-toast') : [];
+    for (let i = toastEls.length - 1; i >= 0; i--) {
+      const toastEl = toastEls[i];
+      const surface = toastEl && toastEl.shadowRoot && toastEl.shadowRoot.querySelector('.toast.active.visible');
+      if (!surface) continue;
+      const msgEl = surface.querySelector && surface.querySelector('.message');
+      const shownMsg = norm((typeof toastEl.labelText === 'string' && toastEl.labelText) || textOf(msgEl));
+      if (shownMsg !== wantMsg) continue;
+      const r = surface.getBoundingClientRect();
+      const op = parseFloat(getComputedStyle(surface).opacity);
+      if (r.width >= 1 && r.height >= 1 && (Number.isNaN(op) || op >= 0.99)) {
+        return { el: surface, host: 'ha-toast' };
+      }
+      return null;
+    }
+  }
+  if (!asked || asked.key !== key || now - asked.at > 5000) {
+    const ha = document.querySelector('home-assistant');
+    if (ha) {
+      const detail = {
+        message: cfg.message,
+        duration: -1,
+        dismissable: Boolean(cfg.dismissable),
+        ...(cfg.action ? { action: { text: cfg.action, action: () => {} } } : {}),
+      };
+      ha.dispatchEvent(new CustomEvent('hass-notification', { detail, bubbles: true, composed: true }));
+      window.__gwToastSent = { key, at: now };
+    }
+  }
+  return null;
+}
+
+/**
+ * HA's native panel (`opts.panel`, e.g. `/history?...` or `/logbook?...`) on the page (#2122): finds `ha-panel-<name>`,
+ * counts visible loading spinners inside it, and when `opts.panelAction === 'add_target'`, opens the sources pane's
+ * Add target picker (`ha-generic-picker` -> `ha-picker-combo-box`) and optionally types `opts.panelSearch`.
+ * Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function panelState(opts) {
+  if (!opts || !opts.panel) return null;
+  const find = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const tag = `ha-panel-${String(opts.panel).replace(/^\//, '').split(/[/?#]/)[0]}`;
+  const el = find(document, tag);
+  if (!el || !el.shadowRoot || el.hasUpdated === false) return { el: null, pending: 1, pickerOpen: false, pickerEl: null };
+  const inside = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { inside.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(el.shadowRoot);
+  let pending = inside.filter((e) => {
+    if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress' && e.localName !== 'mwc-linear-progress') return false;
+    const b = e.getBoundingClientRect();
+    if (!(b.width > 0 && b.height > 0)) return false;
+    const st = getComputedStyle(e);
+    return st.visibility !== 'hidden' && st.display !== 'none' && st.opacity !== '0';
+  }).length;
+  // Wait for HA's async panel translations (config fragment, backend title and state formatters) before declaring the
+  // panel ready or opening the Add target picker (ha-generic-picker caches its rows on open and does not rebuild them
+  // when _configEntryLookup or translations arrive later). HA stores loaded strings on ha.__resources[lang] and
+  // exposes them via hass.localize(key) (never hass.resources).
+  const ha = document.querySelector('home-assistant');
+  const hass = ha && ha.hass;
+  const lang = hass && hass.language;
+  const res = (ha && ha.__resources && lang && ha.__resources[lang])
+    || (hass && hass.resources && lang && hass.resources[lang]);
+  const hasKey = (key) => {
+    if (res && res[key]) return true;
+    if (hass && typeof hass.localize === 'function') {
+      try { const v = hass.localize(key); return Boolean(v && v !== key); } catch (e) { return false; }
+    }
+    return false;
+  };
+  if (ha && ha.__coreProgress) pending++;
+  if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
+  if (tag === 'ha-panel-history' || tag === 'ha-panel-logbook') {
+    if (!hasKey('ui.panel.config.devices.unnamed_device')) pending++;
+  }
+  const needTitle = tag === 'ha-panel-logbook' || inside.some((e) => e.localName === 'ha-filter-integrations');
+  if (needTitle && !hasKey('component.light.title')) pending++;
+  if (tag === 'ha-panel-logbook') {
+    const hasStateRes = hasKey('component.light.entity_component._.state.on');
+    let fmtReady = hasStateRes;
+    if (fmtReady && hass && typeof hass.formatEntityState === 'function') {
+      try {
+        const s = String(hass.formatEntityState({ entity_id: 'light.gw_state_probe', state: 'on', attributes: {}, last_changed: '', last_updated: '', context: { id: '' } }));
+        if (s === 'on') fmtReady = false;
+        const door = Object.values(hass.states || {}).find((st) => st && typeof st.entity_id === 'string' && st.entity_id.startsWith('binary_sensor.') && st.attributes && st.attributes.device_class === 'door');
+        if (fmtReady && door && String(hass.formatEntityState({ ...door, state: 'off' })) === 'off') fmtReady = false;
+      } catch (e) { fmtReady = false; }
+    }
+    if (!fmtReady) pending++;
+    else {
+      // ha-logbook-renderer memoizes _getRenderRow on (userIdToName, systemUserIds), not formatEntityState; if
+      // entries arrived before entity_component translations finished, lit-virtualizer keeps raw states until its
+      // items reference changes. Refresh once after formatEntityState is ready.
+      const renderer = find(el.shadowRoot, 'ha-logbook-renderer');
+      const virt = renderer && renderer.shadowRoot && find(renderer.shadowRoot, 'lit-virtualizer');
+      const entries = inside.filter((e) => e.localName === 'ha-logbook-entry');
+      if (virt?.items?.length) {
+        const { x, y, width, height } = virt.getBoundingClientRect();
+        const visible = width > 0 && height > 0 && x + width > 0 && y + height > 0
+          && x < window.innerWidth && y < window.innerHeight;
+        if (visible && !entries.length) pending++;
+        if ((visible || entries.length) && !virt.__gwFormatted) {
+          virt.__gwFormatted = true;
+          virt.items = [...virt.items];
+          pending++;
+        }
+      }
+      // Recycled entries can still have an earlier hass snapshot (#2381). Let ha-logbook-entry
+      // compute its own labels, including events and triggers without a state. Each assignment
+      // gets its own tracker so an older Lit update cannot settle a newer one.
+      for (const row of entries) {
+        if (row.hass !== hass) {
+          if (typeof row.requestUpdate !== 'function') { pending++; continue; }
+          row.hass = hass;
+          row.requestUpdate();
+          const render = { pending: true };
+          row.__gwLogbookRender = render;
+          row.updateComplete.then(
+            () => { render.pending = false; },
+            () => { /* A failed render stays pending until the panel wait budget expires. */ },
+          );
+        }
+        if (row.__gwLogbookRender?.pending || row.isUpdatePending) pending++;
+      }
+    }
+  }
+  if (tag === 'ha-panel-history' && hass && typeof hass.formatEntityState === 'function') {
+    const states = Object.values(hass.states || {});
+    const door = states.find((st) => st && typeof st.entity_id === 'string' && st.entity_id.startsWith('binary_sensor.') && st.attributes && st.attributes.device_class === 'door');
+    let fmtReady = true;
+    if (door) {
+      try {
+        const s = String(hass.formatEntityState({ ...door, state: 'off' }));
+        if (s === 'off') fmtReady = false;
+      } catch (e) { fmtReady = false; }
+    }
+    if (!fmtReady) pending++;
+    else {
+      // ha-panel-history computes timeline state_localize inside _getHistory() when history/stream answers and never
+      // re-computes it when entity_component translations arrive later (run 49124257783: narrow/history-panel-stored-dark
+      // kept raw "off" while Vitro drew "Closed"). Track the expected formatted signature across all timeline points so
+      // staggered entity translations trigger another refresh. Because _getHistory() starts a subscription and resolves
+      // before its callback applies _stateHistory, wait for the localized data to land before starting the redraw wait,
+      // and restore the prior populated history (relocalized) if the replacement subscription fails (#2251).
+      const inspectTimeline = () => {
+        const hasTimeline = Boolean(el._stateHistory && Array.isArray(el._stateHistory.timeline) && el._stateHistory.timeline.length > 0);
+        if (!hasTimeline) return { hasTimeline: false, stale: false, fmtSig: '' };
+        const sigParts = [];
+        let stale = false;
+        for (const tl of el._stateHistory.timeline) {
+          const st = tl && hass.states && hass.states[tl.entity_id];
+          if (!st || !Array.isArray(tl.data)) continue;
+          for (const pt of tl.data) {
+            if (!pt || pt.state == null) continue;
+            let expected = pt.state_localize;
+            try { expected = String(hass.formatEntityState({ ...st, state: pt.state })); } catch (e) { /* keep current */ }
+            sigParts.push(`${tl.entity_id}:${pt.state}=${expected}`);
+            if (pt.state_localize !== expected) stale = true;
+          }
+        }
+        return { hasTimeline: true, stale, fmtSig: sigParts.join('|') };
+      };
+      const snapshotHistory = (history) => ({
+        ...history,
+        timeline: history.timeline.map((tl) => (tl && Array.isArray(tl.data)
+          ? { ...tl, data: tl.data.map((pt) => (pt ? { ...pt } : pt)) }
+          : tl)),
+      });
+      const relocalizeHistory = (history) => ({
+        ...history,
+        timeline: history.timeline.map((tl) => {
+          const st = tl && hass.states && hass.states[tl.entity_id];
+          if (!st || !Array.isArray(tl.data)) return tl;
+          return {
+            ...tl,
+            data: tl.data.map((pt) => {
+              if (!pt || pt.state == null) return pt;
+              try { return { ...pt, state_localize: String(hass.formatEntityState({ ...st, state: pt.state })) }; } catch (e) { return pt; }
+            }),
+          };
+        }),
+      });
+      const startRedrawWait = (tracker) => {
+        tracker.phase = 'redrawing';
+        const hasAsync = Boolean(
+          (el.updateComplete && typeof el.updateComplete.then === 'function')
+          || typeof requestAnimationFrame === 'function',
+        );
+        if (!hasAsync) {
+          tracker.phase = 'done';
+          return;
+        }
+        Promise.resolve(el.updateComplete)
+          .then(() => {
+            const charts = el.shadowRoot && find(el.shadowRoot, 'state-history-charts');
+            return charts && charts.updateComplete;
+          })
+          .then(() => (typeof requestAnimationFrame === 'function'
+            ? new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            : undefined))
+          .catch(() => {})
+          .finally(() => {
+            if (el.__gwHistoryRefresh === tracker) tracker.phase = 'done';
+          });
+      };
+      const restoreBackup = (tracker) => {
+        if (tracker.backup) {
+          el._stateHistory = relocalizeHistory(tracker.backup);
+          if ('_error' in el) el._error = undefined;
+          if ('_isLoading' in el) el._isLoading = false;
+          if (typeof el.requestUpdate === 'function') el.requestUpdate();
+        }
+        startRedrawWait(tracker);
+      };
+      const advanceAwaiting = (tracker) => {
+        if (el.__gwHistoryRefresh !== tracker || tracker.phase !== 'awaiting-data') return;
+        const cur = inspectTimeline();
+        if (tracker.fetchFailed || Boolean(el._error) || (!cur.hasTimeline && !el._isLoading && tracker.fetchSettled)) {
+          restoreBackup(tracker);
+        } else if (cur.hasTimeline && !cur.stale && !el._isLoading && tracker.fetchSettled) {
+          startRedrawWait(tracker);
+        }
+      };
+
+      const cur = inspectTimeline();
+      const state = el.__gwHistoryRefresh;
+      if (state && state.phase === 'redrawing') {
+        pending++;
+      } else if (state && state.phase === 'awaiting-data') {
+        advanceAwaiting(state);
+        pending++;
+      } else if (cur.hasTimeline && cur.stale) {
+        if (!state || state.sig !== cur.fmtSig) {
+          const tracker = {
+            sig: cur.fmtSig,
+            phase: 'awaiting-data',
+            backup: snapshotHistory(el._stateHistory),
+            fetchSettled: false,
+            fetchFailed: false,
+          };
+          el.__gwHistoryRefresh = tracker;
+          if (typeof el._getHistory === 'function') {
+            let ret;
+            try {
+              ret = el._getHistory();
+            } catch (e) {
+              tracker.fetchFailed = true;
+              tracker.fetchSettled = true;
+            }
+            if (ret && typeof ret.then === 'function') {
+              ret.then(
+                () => {
+                  if (el.__gwHistoryRefresh !== tracker) return;
+                  tracker.fetchSettled = true;
+                  advanceAwaiting(tracker);
+                },
+                () => {
+                  if (el.__gwHistoryRefresh !== tracker) return;
+                  tracker.fetchFailed = true;
+                  tracker.fetchSettled = true;
+                  advanceAwaiting(tracker);
+                },
+              );
+            } else {
+              tracker.fetchSettled = true;
+              advanceAwaiting(tracker);
+            }
+          } else {
+            restoreBackup(tracker);
+          }
+        }
+        pending++;
+      }
+    }
+  }
+  let pickerOpen = false;
+  let pickerEl = null;
+  const action = opts.panelAction;
+  const filterTag = {
+    filter_integrations: 'ha-filter-integrations',
+    filter_types: 'ha-filter-entity-types',
+    filter_types_scrolled: 'ha-filter-entity-types',
+    filter_causes: 'ha-filter-logbook-causes',
+  }[action];
+  if (filterTag) {
+    const filter = find(el.shadowRoot, filterTag);
+    const root = filter?.shadowRoot;
+    if (!filter?.expanded) {
+      const summary = find(root, 'ha-expansion-panel')?.shadowRoot?.querySelector('#summary');
+      if (!pending && summary && !summary.disabled && window.__gwOpeningFilter !== filter) {
+        window.__gwOpeningFilter = filter;
+        summary.click();
+      }
+      pending++;
+    } else if (!find(root, 'ha-list-selectable')) {
+      // HA renders the list once its data arrives, even when no options match.
+      pending++;
+    } else if (opts.panelSearch && filter._filter !== opts.panelSearch.toLowerCase()) {
+      const input = find(root, 'input');
+      if (input && input.value !== opts.panelSearch) {
+        input.focus?.();
+        input.value = opts.panelSearch;
+        input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        // Finish editing before comparing results. The device carets blink independently.
+        input.blur();
+      }
+      pending++;
+    } else if (action === 'filter_types_scrolled') {
+      const scroller = find(el.shadowRoot, 'ha-filter-pane')?.shadowRoot?.querySelector('.content.ha-scrollbar');
+      if (!scroller) pending++;
+      else if (scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1) {
+        scroller.scrollTop = scroller.scrollHeight;
+        pending++;
+      }
+    }
+  }
+  if (opts.panelAction === 'add_target') {
+    const findAll = (root, name, out = []) => {
+      if (!root) return out;
+      for (const e of root.querySelectorAll('*')) {
+        if (e.localName === name) out.push(e);
+        if (e.shadowRoot) findAll(e.shadowRoot, name, out);
+      }
+      return out;
+    };
+    const tp = find(el.shadowRoot, 'ha-target-picker');
+    const gp = tp && tp.shadowRoot && tp.shadowRoot.querySelector('ha-generic-picker');
+    pickerEl = gp || null;
+    const combo = gp && gp.shadowRoot && find(gp.shadowRoot, 'ha-picker-combo-box');
+    const overlayEl = gp && gp.shadowRoot && (
+      find(gp.shadowRoot, 'wa-drawer') ||
+      find(gp.shadowRoot, 'wa-popover') ||
+      find(gp.shadowRoot, 'ha-bottom-sheet') ||
+      combo
+    );
+    const isVisible = (node) => {
+      if (!node) return false;
+      if ('open' in node && node.open === false) return false;
+      const r = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+      if (!r || r.width <= 0 || r.height <= 0) return false;
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(node) : null;
+      return !cs || (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0');
+    };
+    const comboVisible = isVisible(combo);
+    const overlayVisible = comboVisible || isVisible(overlayEl);
+    if (overlayVisible) window.__gwPanelPickerOpened = true;
+    const rowCount = combo && combo.shadowRoot ? findAll(combo.shadowRoot, 'ha-combo-box-item').length : 0;
+    const hasEmpty = Boolean(
+      combo && combo.shadowRoot && (
+        combo.shadowRoot.querySelector('.empty-search') ||
+        (!combo._loading && Array.isArray(combo._items) && combo._items.length === 0)
+      )
+    );
+    const overlayReady = comboVisible && (rowCount > 0 || hasEmpty);
+    if (overlayReady) {
+      if (opts.panelSearch && window.__gwPanelSearched !== opts.panelSearch) {
+        const sf = combo.shadowRoot.querySelector('ha-input-search');
+        const input = sf && sf.shadowRoot && find(sf.shadowRoot, 'input');
+        if (sf) {
+          if (typeof sf.focus === 'function') sf.focus();
+          sf.value = opts.panelSearch;
+          if (input) {
+            if (typeof input.focus === 'function') input.focus();
+            input.value = opts.panelSearch;
+            input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+          } else {
+            // Dispatch only `input` (never `value-changed`, which bubbles to ha-generic-picker and closes it).
+            sf.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+          }
+          window.__gwPanelSearched = opts.panelSearch;
+          window.__gwPanelSearchedAt = performance.now();
+        }
+        pending++;
+      } else if (opts.panelSearch && window.__gwPanelSearchedAt && performance.now() - window.__gwPanelSearchedAt < 600) {
+        pending++;
+      } else {
+        // Wait for brand images inside the picker list (including inside virtualized shadow roots) to finish loading.
+        const imgsLoading = findAll(combo.shadowRoot, 'img').filter((img) => !img.complete).length;
+        pending += imgsLoading;
+        pickerOpen = true;
+      }
+    } else {
+      const needEntries = Object.values((hass && hass.devices) || {})
+        .map((d) => d && d.primary_config_entry)
+        .filter(Boolean);
+      const firstAt = window.__gwPanelFirstAt || (window.__gwPanelFirstAt = performance.now());
+      const entriesReady = !needEntries.length || performance.now() - firstAt > 4000 || Boolean(
+        tp && tp._configEntryLookup &&
+        needEntries.every((id) => Boolean(tp._configEntryLookup[id])) &&
+        tp._brandsAccessToken
+      );
+      const readyToOpen = pending === 0 && entriesReady;
+      pending++;
+      const asked = window.__gwPanelAction;
+      // Re-click Add target only when the overlay has never opened and is not currently visible; a slow open (> 5 s)
+      // or zero-result search must never toggle an open picker closed.
+      if (!overlayVisible && !window.__gwPanelPickerOpened && readyToOpen && gp && (!asked || performance.now() - asked > 5000)) {
+        const btn = gp.shadowRoot && gp.shadowRoot.querySelector('ha-button');
+        if (btn && !btn.disabled) {
+          btn.click();
+          window.__gwPanelAction = performance.now();
+        }
+      }
+    }
+  }
+  return { el, pending, pickerOpen, pickerEl };
+}
+
+/**
+ * Dashboard header, overflow menu, and docked/overlay sidebar state on HA's page (#2211): waits for `hui-root` +
+ * `.header` + translations, applies the requested `dockedSidebar` mode (`always_hidden`, `docked`, `auto`), and once
+ * ready triggers `opts.chrome.action` (`overflow` or `drawer`) at most once without double-toggling.
+ * Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function chromeState(opts) {
+  if (!opts || !opts.chrome) return null;
+  const find = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const shown = (el) => {
+    if (!el) return false;
+    const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+    if (!r || !(r.width > 0 && r.height > 0)) return false;
+    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+    return !cs || (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0');
+  };
+  const ha = document.querySelector('home-assistant');
+  const hass = ha && ha.hass;
+  const main = find(document, 'home-assistant-main');
+  const hui = find(document, 'hui-root');
+  const headerEl = hui && hui.shadowRoot && hui.shadowRoot.querySelector('.header');
+  if (!main || !hui || !hui.shadowRoot || !shown(headerEl)) {
+    return { loaded: false, pending: 1, headerEl: null, toggleEl: null, actionsEl: null, dropdownEl: null, menuEl: null, menuOpen: false, sidebarEl: null, sidebarVisible: false };
+  }
+  let pending = 0;
+  const lang = hass && hass.language;
+  const res = (ha && ha.__resources && lang && ha.__resources[lang]) || (hass && hass.resources && lang && hass.resources[lang]);
+  const hasKey = (key) => {
+    if (res && res[key]) return true;
+    if (hass && typeof hass.localize === 'function') {
+      try { const v = hass.localize(key); return Boolean(v && v !== key); } catch (e) { return false; }
+    }
+    return false;
+  };
+  if (ha && ha.__coreProgress) pending++;
+  if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
+  if (!hasKey('ui.sidebar.sidebar_toggle')) pending++;
+  // Wait for the underlying dashboard cards to lay out so chrome captures never race the view underneath (#2211).
+  const firstCard = find(hui.shadowRoot, 'hui-card');
+  if (!shown(firstCard)) pending++;
+
+  const wantDock = opts.chrome.sidebar || 'always_hidden';
+  if (hass && hass.dockedSidebar && hass.dockedSidebar !== wantDock) {
+    if (window.__gwChromeDock !== wantDock) {
+      main.dispatchEvent(new CustomEvent('hass-dock-sidebar', { detail: { dock: wantDock }, bubbles: true, composed: true }));
+      window.__gwChromeDock = wantDock;
+    }
+    pending++;
+  }
+
+  const menuBtn = hui.shadowRoot.querySelector('ha-menu-button');
+  const toggleBtn = (menuBtn && menuBtn.shadowRoot && menuBtn.shadowRoot.querySelector('ha-icon-button')) || menuBtn;
+  const toggleEl = shown(menuBtn) && shown(toggleBtn) ? toggleBtn : null;
+  const actionsEl = hui.shadowRoot.querySelector('.action-items');
+
+  const drawerEl = main.shadowRoot && main.shadowRoot.querySelector('ha-drawer');
+  const sidebarEl = find(main.shadowRoot || document, 'ha-sidebar');
+  const sbRect = sidebarEl && typeof sidebarEl.getBoundingClientRect === 'function' ? sidebarEl.getBoundingClientRect() : null;
+  const sbOnscreen = Boolean(sbRect && sbRect.width > 0 && sbRect.height > 0 && sbRect.right > 0 && sbRect.left < innerWidth && shown(sidebarEl));
+  const isNarrow = innerWidth <= 870;
+
+  // Report observed onscreen sidebar geometry unconditionally so ChromeRegion judges width/position mismatches
+  // instead of discarding them; keep readiness (pending) separate for the requested dock/drawer state (#2211).
+  const sidebarVisible = sbOnscreen;
+  if (opts.chrome.action === 'drawer') {
+    if (!(sbOnscreen && (!drawerEl || drawerEl.open !== false) && sbRect.left >= -1)) {
+      pending++;
+      if (!window.__gwChromeDrawerOpened && pending === 1) {
+        main.dispatchEvent(new CustomEvent('hass-toggle-menu', { detail: { open: true }, bubbles: true, composed: true }));
+        window.__gwChromeDrawerOpened = true;
+      }
+    }
+  } else if (!isNarrow && (wantDock === 'docked' || wantDock === 'auto')) {
+    const dockedReady = wantDock === 'docked' ? sbRect && sbRect.width >= 160 : sbRect && sbRect.width >= 20 && sbRect.width <= 120;
+    if (!sbOnscreen || !dockedReady) {
+      pending++;
+    }
+  }
+
+  let dropdownEl = null;
+  let menuEl = null;
+  let menuOpen = false;
+  if (opts.chrome.action === 'overflow') {
+    const trigger = hui.shadowRoot.querySelector('#dashboardmenu');
+    dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
+    menuEl = dropdownEl && dropdownEl.shadowRoot && (dropdownEl.shadowRoot.querySelector('#menu') || dropdownEl.shadowRoot.querySelector('[part="menu"]'));
+    if (dropdownEl && dropdownEl.open && shown(menuEl)) {
+      menuOpen = true;
+    } else {
+      pending++;
+      if (!window.__gwChromeOverflowOpened && dropdownEl && pending === 1) {
+        if (typeof dropdownEl.showMenu === 'function') dropdownEl.showMenu();
+        else if (trigger && typeof trigger.click === 'function') trigger.click();
+        window.__gwChromeOverflowOpened = true;
+      }
+    }
+  }
+
+  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, sidebarEl, sidebarVisible };
 }
 
 /**
@@ -1259,7 +2320,14 @@ export function probeSource(topLevelViewCards) {
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);
     const h = (${hasSettle})();
-    const r = await (${pageProbe})(opts && opts.moreInfo ? { ...opts, dialog: (${moreInfoDialog})(opts) } : opts, ${topLevelViewCards});
+    const extra = {
+      ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
+      ...(opts && opts.dialogKind ? { dialog: (${actionDialog})(opts) } : {}),
+      ...(opts && opts.panel ? { panelInfo: (${panelState})(opts) } : {}),
+      ...(opts && opts.chrome ? { chromeInfo: (${chromeState})(opts) } : {}),
+      ...(opts && opts.toast ? { toastInfo: (${toastState})(opts) } : {}),
+    };
+    const r = await (${pageProbe})({ ...(opts || {}), ...extra }, ${topLevelViewCards});
     if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
       // in the same frame.
@@ -1278,4 +2346,28 @@ export function probeSource(topLevelViewCards) {
     r.hasRestyled = h.restyled;
     return r;
   }`;
+}
+
+/**
+ * Whether a `/probe/next` poll belongs to the current reference or its explicitly requested hand-off tab.
+ * Panel URLs share `/history` or `/logbook` across many variants, so panel batches match by batch id (`batch` query
+ * param from `content.js`, or `gw_batch` on the page URL) rather than path alone (#2122).
+ */
+export function probeMatchesBatch({ current, stage, pageUrl, probeBatch, origin }) {
+  if (stage === 'vitro') {
+    if (!current?.more_info_handoff || !current.more_info || probeBatch !== `handoff-${current.id}`) return false;
+    try {
+      const page = new URL(pageUrl, origin);
+      return page.origin === origin && page.pathname === `/vitro-harness/${current.id}`;
+    } catch {
+      return false;
+    }
+  }
+  if (!current || stage !== 'web') return false;
+  if (probeBatch) return probeBatch === current.id;
+  const parsed = new URL(pageUrl || '', 'http://x');
+  const qBatch = parsed.searchParams.get('gw_batch');
+  if (qBatch) return qBatch === current.id;
+  if (current.panel) return false;
+  return parsed.pathname === `/vitro-harness/${current.id}`;
 }

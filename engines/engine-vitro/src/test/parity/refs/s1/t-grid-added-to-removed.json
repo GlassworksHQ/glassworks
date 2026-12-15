@@ -2,7 +2,8 @@
  "case": "t-grid-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4b494606f91f0ba3e44cfbd6725667999a325eb68b1d04b2878b903a29a876ac",
+ "pngSha256": "d394e3fb8591912f599dd103cceb009c2fa5922b5f1f24d19638de0ad5898323",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Entity not found",
    "x": 48,
    "y": 19.95,
-   "w": 99.88,
+   "w": 101,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -51,7 +52,7 @@
    "text": "Patio Heater",
    "x": 225.33,
    "y": 65.27,
-   "w": 79.47,
+   "w": 82.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -64,7 +65,7 @@
    "text": "On",
    "x": 225.33,
    "y": 84.66,
-   "w": 15.67,
+   "w": 15.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -212,5 +213,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

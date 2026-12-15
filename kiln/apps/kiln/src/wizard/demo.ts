@@ -14,7 +14,7 @@ import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, p
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
-import { firstStart, undoDepth, type Changed } from './state';
+import { firstStart, undoCanFactoryReset, undoDepth, type Changed } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import { Session, type SessionDeps } from './session';
 
@@ -233,6 +233,9 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     ? { url: 'http://homeassistant.local:8123', signedIn: true, dashboards: ['Default', 'Tablet', 'Energy'], dashboard: 'Default' }
     : undefined;
   const panel = simulatedPanel(d, which === 'wifi-fail', which !== 'wifi-fail' && which !== 'wifi-new', app, true, panes, ha);
+  const connectedPanel = async () => which === 'run' && sim.android
+    ? withAppStreams(await sim.android(), { online: true, radio: false })
+    : panel;
   let adbAllowed = which !== 'run'; // the static states start on an installed panel
   const deps: SessionDeps = {
     recipe: sim.recipe,
@@ -248,20 +251,20 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     hasAsset: async () => false,
     backups: {
       save: async (meta, files) => { saved.push({ meta, files }); },
-      original: async () => saved[0]?.meta ?? (which.startsWith('undo')
+      original: async () => saved.find(s => !s.meta.checkpoint)?.meta ?? (which.startsWith('undo')
         ? { id: `${frame.recipe.backup.idPrefix}-20261112-090000`, created: '', bootWasPatched: false, files: parts.map((part) => ({ part, size: 4096, sha256: '' })) }
         : undefined),
-      files: async () => {
+      files: async (meta) => {
         if (which === 'undo-unreadable') throw new DOMException('The operation failed for reasons unrelated to the database itself.', 'UnknownError');
-        return saved[0]?.files ?? parts.map((part) => ({ part, data: new Uint8Array(4096), sha256: '', crc: 0 }));
+        return saved.find(s => s.meta.id === meta.id)?.files ?? parts.map((part) => ({ part, data: part === 'boot' || part === 'boot_b' ? demoBootImage(64 << 10) : new Uint8Array(4096), sha256: '', crc: 0 }));
       },
     },
     loadKey: async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as never,
     devices: {
       knownFastboot: async () => undefined,
-      requestFastboot: async () => fakeFastboot(parts),
-      knownAdb: async () => (adbAllowed ? panel : undefined),
-      requestAdb: async () => { adbAllowed = true; return panel; },
+      requestFastboot: sim.requestInstaller ?? (async () => fakeFastboot(parts)),
+      knownAdb: async () => (adbAllowed ? connectedPanel() : undefined),
+      requestAdb: async () => { adbAllowed = true; return connectedPanel(); },
     },
     openTab: () => null,
     confirm: () => true,
@@ -393,11 +396,13 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
       dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
       return;
-    case 'undo-still-on': // step 2: the maker's apps are back on, but Android would not remove or disable Glassworks
+    case 'undo-still-on': { // step 2: the maker's apps are back on, but Android would not remove or disable Glassworks
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: 'Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again, or switch to a factory reset.' } } });
+      const or = undoCanFactoryReset(frame) ? ', or switch to a factory reset' : '';
+      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again${or}.` } } });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
+    }
     case 'undo-reset-no-usb': // step 2 in factory mode when no panel was picked: try again or continue to recovery mode
       await session.openUndo();
       dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: { kind: 'ok', title: t('undo.unreachable.title'), sub: t('undo.unreachable.wipes', { reason: t('undo.noPanelPicked'), app: frame.app }, ['reason']) } } });

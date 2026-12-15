@@ -12,7 +12,8 @@
 #   BoringLayout's isBoring and make with fallback line spacing behind Platform.hasBoringFallbackLineSpacing (the
 #   entities row that draws its own text lays it out as a TextView does on each Android).
 # WebFonts.kt: Typeface.Builder (a variable web font at a weight) behind Platform.hasTypefaceBuilder (Vitro, #811).
-# MoreInfoSheet.kt: View.setAccessibilityPaneTitle behind Platform.hasAccessibilityPaneTitle (Vitro a11y, #814).
+# MoreInfoSheet.kt: View.setAccessibilityPaneTitle behind Platform.hasAccessibilityPaneTitle (Vitro a11y, #814), and
+#   WindowManager.getCurrentWindowMetrics / WindowMetrics.getBounds behind Platform.hasWindowMetrics in Api30 (#2122).
 # VitroAccess.kt: View.getFocusable behind Platform.hasFocusableAuto (Vitro a11y, #814).
 # VitroAccess.kt: AccessibilityNodeInfo.setStateDescription behind Platform.hasStateDescription, and
 #   ACTION_SET_PROGRESS behind Platform.hasSetProgressAction (Vitro sliders, AdjustableAccess).
@@ -44,6 +45,8 @@ dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIter
 dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIterator#setText
 dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.widget.TextView#setFallbackLineSpacing
 dev/glassworks/engine/vitro/cards/MoreInfoSheet.kt|android.view.View#setAccessibilityPaneTitle
+dev/glassworks/engine/vitro/cards/MoreInfoSheet.kt|android.view.WindowManager#getCurrentWindowMetrics
+dev/glassworks/engine/vitro/cards/MoreInfoSheet.kt|android.view.WindowMetrics#getBounds
 dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#first
 dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#getLineInstance
 dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#next

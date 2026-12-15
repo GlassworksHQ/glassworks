@@ -2,7 +2,8 @@
  "case": "x-census-glance-icons-named",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "83e399d4f8e6032613934b4c3bdb49c22d0328c14139f92d26a561c11eb4ba49",
+ "pngSha256": "a98a4a76029558bb2890442ff8d26997a85b80b08ef2d0394a20e5bd21d8c4f0",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Front",
-   "x": 78.44,
+   "x": 77.66,
    "y": 20,
-   "w": 32.45,
+   "w": 34,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Locked",
-   "x": 72.09,
+   "x": 72.16,
    "y": 98.39,
-   "w": 45.13,
+   "w": 45,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Side gate",
-   "x": 221.02,
+   "x": 221.48,
    "y": 20,
-   "w": 57.95,
+   "w": 57,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unlocked",
-   "x": 221.09,
+   "x": 221.48,
    "y": 98.39,
-   "w": 57.8,
+   "w": 57,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Back",
-   "x": 389.94,
+   "x": 389.81,
    "y": 20,
-   "w": 30.77,
+   "w": 31,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Closed",
-   "x": 383.8,
+   "x": 384.31,
    "y": 98.39,
-   "w": 43.03,
+   "w": 42,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -218,6 +219,7 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open",
     "component.lock.entity_component._.state.jammed": "Jammed",
@@ -232,5 +234,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

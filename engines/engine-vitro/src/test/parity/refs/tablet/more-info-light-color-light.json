@@ -2,8 +2,8 @@
  "case": "more-info-light-color-light",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "fa73e9f35c239f447527321490702f898586d158fb657c1752b5e2675fe0e254",
- "captureEnv": 2,
+ "pngSha256": "b104fa7ec62efb93103c81d3db08da5ce6dbeeb171c1524990739b39ea6003bf",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -30,7 +30,8 @@
    "w": 580,
    "h": 748.78,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [

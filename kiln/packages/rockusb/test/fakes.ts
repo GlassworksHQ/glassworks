@@ -50,6 +50,11 @@ export interface FakeRockUsbOptions {
   ubootStockA?: Uint8Array;
   /** The read-unlocked FIT that, written to Copy A and reset, lifts the 32 MiB wall. */
   ubootPatchedA?: Uint8Array;
+  /**
+   * What a reset makes of Copy A, for a loader format other than a FIT (a frame's own legacy "LOADER  "
+   * image, say): which copy boots and whether the wall lifts. Default: the FIT check the tests build.
+   */
+  bootCopyA?: (copy: Uint8Array) => Promise<{ copy: 'copyA' | 'copyB'; unlocked: boolean }>;
   flashId?: Uint8Array;
   flashInfo?: Uint8Array;
   chipInfo?: Uint8Array;
@@ -63,6 +68,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
   private readonly sectors = new Map<number, Uint8Array>();
   private readonly stockA?: Uint8Array;
   private readonly patchedA?: Uint8Array;
+  private readonly bootCopyA?: (copy: Uint8Array) => Promise<{ copy: 'copyA' | 'copyB'; unlocked: boolean }>;
   readonly flashId: Uint8Array;
   readonly flashInfo: Uint8Array;
   readonly chipInfo: Uint8Array;
@@ -83,6 +89,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
     this.totalSectors = opts.totalSectors ?? 70000;
     this.stockA = opts.ubootStockA;
     this.patchedA = opts.ubootPatchedA;
+    this.bootCopyA = opts.bootCopyA;
     this.flashId = opts.flashId ?? Uint8Array.of(0x15, 0x00, 0x00, 0x00, 0x04);
     this.flashInfo = opts.flashInfo ?? defaultFlashInfo(this.totalSectors);
     this.chipInfo = opts.chipInfo ?? Uint8Array.of(0x38, 0x36, 0x35, 0x33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -176,6 +183,12 @@ export class FakeRockUsbDevice implements RockUsbTransport {
     this.resetLog.push(subcode);
     if (subcode !== 0) return;
     const cur = this.readRaw(UBOOT_COPY_A_LBA, COPY_SECTORS);
+    if (this.bootCopyA) {
+      const boot = await this.bootCopyA(cur);
+      this.bootedCopy = boot.copy;
+      this.unlocked = boot.unlocked;
+      return;
+    }
     // Model SPL's FIT check: invalid magic or a stale payload digest falls through to stock Copy B.
     try {
       await inspectUbootFit(cur);
@@ -493,3 +506,53 @@ export async function buildUbootFit(spec: UbootFitSpec = {}): Promise<BuiltUboot
 
 /** A tiny re-export so tests can sanity-check a CSW they build by hand if they need to. */
 export { parseCsw };
+
+export interface LoaderImageSpec {
+  /** Header version (bytes 8-11) and the word after it (12-15): a nonzero version is part of the seal. */
+  version?: number;
+  versionExtra?: number;
+  /** Payload bytes (default 120,000). */
+  size?: number;
+  /** How many 32 MiB read guards the payload carries (default 1). */
+  guards?: number;
+  /** A nonzero signTag, for the refusal test. */
+  signTag?: number;
+  /** Include the auto-Loader (BOOT_LOADER 0x5242c301) compare + b.ne the patcher can nop out. */
+  autoLoader?: boolean;
+}
+
+/**
+ * A synthetic Rockchip legacy loader copy (2 MiB, "LOADER  " header): made-up payload bytes with the
+ * read guard's instruction words placed in them, sealed the way the real header is (SHA-256 over the
+ * payload + load address + size + hash length, Rockchip CRC-32). No vendor bytes.
+ */
+export async function buildLoaderImage(spec: LoaderImageSpec = {}): Promise<{ copy: Uint8Array; guardOffset: number; autoLoaderOffset?: number }> {
+  const size = spec.size ?? 120_000;
+  const copy = new Uint8Array(0x200000);
+  copy.set(new TextEncoder().encode('LOADER  '), 0);
+  const v = new DataView(copy.buffer);
+  v.setUint32(16, 0x200000, true); // load address
+  v.setUint32(20, size, true);
+  v.setUint32(28, 32, true);
+  v.setUint32(1024, spec.signTag ?? 0, true);
+  v.setUint32(8, spec.version ?? 0, true);
+  v.setUint32(12, spec.versionExtra ?? 0, true);
+  for (let i = 0; i < size; i++) copy[2048 + i] = (i * 197 + 11) & 0xff;
+  const guard0 = 0xe9b4;
+  for (let g = 0; g < (spec.guards ?? 1); g++) {
+    const at = 2048 + guard0 + g * 0x400 - 4;
+    [0xf140409f /* cmp x4, #16, lsl #12 */, 0x54000149 /* b.ls #40 */, 0xaa0203f3 /* mov x19, x2 */, 0x52801981 /* mov w1, #0xcc */]
+      .forEach((w, k) => v.setUint32(at + k * 4, w, true));
+  }
+  // the boot-mode read's BOOT_LOADER compare, as the NSPanel's U-Boot has it: `cmp w20, w0` then `b.ne`
+  const al = 0x2988;
+  if (spec.autoLoader) {
+    [0x52986020 /* movz w0, #0xc301 */, 0x72aa4840 /* movk w0, #0x5242, lsl #16 */, 0x6b00029f /* cmp w20, w0 */, 0x540001a1 /* b.ne #52 */]
+      .forEach((w, k) => v.setUint32(2048 + al - 12 + k * 4, w, true));
+  }
+  const { loaderSeal } = await import('../src/loader.ts');
+  const seal = await loaderSeal(copy);
+  v.setUint32(24, seal.crc32, true);
+  for (let i = 0; i < 32; i++) copy[32 + i] = parseInt(seal.hash.slice(i * 2, i * 2 + 2), 16);
+  return { copy, guardOffset: 2048 + guard0, autoLoaderOffset: spec.autoLoader ? 2048 + al : undefined };
+}

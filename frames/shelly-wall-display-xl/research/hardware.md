@@ -604,10 +604,12 @@ also fails (`read`, `verified`).
 - **Writes at `sys.boot_completed=1` (`frame_firstboot_pre_adb`):** disables and force-stops
   `cloud.shelly.stargate` and `cloud.shelly.placeholder`, and removes the empty `<root />` /
   `<admins />` placeholders only after `pm disable-user --user 0 cloud.shelly.stargate` succeeds.
-- **Undo:** standard Kiln Undo (`pm enable` for both Shelly packages, `remove_admin` + `pm uninstall
-  dev.glassworks.shelly_xl`, read-back-verified restore of stock `boot.img` and `uboot` Copy A
-  without wiping `/data`). On stock boot without Glassworks' `boot.img`, Stargate `2.8.5` boots
-  straight to its homescreen with provisioning intact and re-initializes its own Device Owner XML.
+- **Undo:** standard Kiln Undo (`remove_admin` + `pm uninstall dev.glassworks.shelly_xl` first, then `pm enable`
+  for both Shelly packages and `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm
+  set-device-owner cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver` in the same last adb
+  command — intentionally *without* `am start ... HOME` while Glassworks' `boot.img` is still flashed; see #2346 below),
+  followed by read-back-verified restore of stock `boot.img` and `uboot` Copy A without wiping `/data`. On stock boot
+  without Glassworks' `boot.img`, Stargate boots straight to its homescreen with provisioning and Device Owner intact.
 
 Verified end-to-end on real `2.8.5` hardware: Shelly Device Owner cleared at `post-fs-data`, both
 Shelly packages disabled, ADB stayed up (`sys.usb.config=adb`), `dpm set-device-owner
@@ -622,3 +624,177 @@ central directory, `META-INF/com/android/metadata`, `manifest.json`, `dynamic_pa
 and `META-INF/com/google/android/updater-script`: it only patches the `odm` dynamic partition
 (`odm.new.dat.br`, resized to `16,785,408` bytes) and does not touch `uboot`, `boot`, `recovery`,
 `vbmeta`, `system`, or `vendor`.
+
+### Stargate `2.8.6` on a newer Blake build: the owner is back after `frame_boot` (#2291, 2026-12-13)
+
+**Status (2026-12-13): fix verified to install cleanly on the dev XL; the #2291 failure itself did not reproduce there.** A reporter's Wall Display XL
+(OS build `vBlake.7d50f31`, Stargate `2.8.6`) stops after Kiln's loader stage: the Glassworks boot runs,
+`frame_boot` logs `cleared Shelly Stargate device owner`, but four seconds later `dumpsys device_policy` names
+`cloud.shelly.stargate` as Device Owner, `pm disable-user` is refused, and Stargate turns adb off. A factory reset
+from Shelly's settings doesn't change it. Three units from an earlier batch installed fine the same day.
+
+**What we read (`read` unless marked).**
+- **Stargate `2.8.6-a461cb29b`** (pulled from our dev XL after it took the update, OS `vBlake.7a04f24`;
+  `jadx 1.5.6`): `DeviceAdminBridge.lockLauncher()` writes the two owner files only when they are missing or
+  empty, and reboots only if it wrote one *and* the panel is cloud-provisioned. Otherwise, including when it finds
+  `frame_boot`'s non-empty placeholders, it runs `dpm set-device-owner cloud.shelly.stargate/...ShellyDeviceAdminReceiver`
+  through `ProcessBuilder` as uid 1000. The callback only looks for `success:`.
+- **`DevicePolicyManagerService.checkDeviceOwnerProvisioningPreConditionLocked`** (`services.jar` from the dev XL):
+  `isAdb()` is uid 2000 or 0 only, so a uid-1000 caller takes the non-adb branch, which refuses with
+  `CODE_USER_SETUP_COMPLETED` once `user_setup_complete` is set and allows it otherwise.
+- **Our dev XL** (`verified`): `settings get secure user_setup_complete` = `1`, set by AOSP's
+  `com.android.provision` (`/system_ext/priv-app/Provision`). So on our build Stargate's own `dpm` call is
+  refused, which is why the 2.8.5 fix held here.
+- **`Owners.load()`** (`services.jar`): a legacy `/data/system/device_owner.xml` is read first and wins over
+  `device_owner_2.xml`; the files are read with `android.util.AtomicFile`, whose `openRead()` (`framework.jar`)
+  renames a leftover `<file>.bak` over the file. A profile owner (`users/<n>/profile_owner.xml`) protects a
+  package the same way (`ProtectedPackages.isPackageStateProtected`).
+- **User 0's `device_policies.xml`** is `/data/system/device_policies.xml` on Android 11
+  (`getPolicyFileDirectory(0)`), not `users/0/`, so `frame_boot`'s removal of `users/0/device_policies.xml`
+  never matches on this panel. It's left as is: removing the real file while Glassworks is owner would leave an
+  owner with no active admin.
+- **Shelly's init on our build** (`verified`): `/system/etc/init/stargate.rc`, `/odm/etc/init/stargate_odm.rc` and
+  `/odm/bin/check_stargate_update.sh` (the 2026-11-07 `Blake-Security` odm) don't touch device-owner files.
+  `/smatekback` (`/dev/block/by-name/stback`) is in `fstab.rk30board` on our build too.
+
+**Confirmed root cause on `vBlake.7d50f31` (`read` from reporter's panel, 2026-12-13).** Both mechanisms are
+present on the May 2026 build:
+1. `/system/etc/init/stargate.rc` (lines 64–75, `on post-fs-data`) unconditionally copies
+   `/system/etc/stargate/device_owner_2.xml` and `/system/etc/stargate/device_admins.xml` into `/data/system/`
+   on **every boot** (and sets `chown system system`, `chmod 0600`, `restorecon`). Because Magisk's injected
+   `glassworks.rc` runs earlier in `on post-fs-data` (`6.07 s` vs `stargate.rc:64` at `8.47 s` on our dev XL),
+   `stargate.rc` overwrote `frame_boot`'s placeholder before `zygote` started—and would also clobber Glassworks'
+   own `/data/system/device_owner_2.xml` on every subsequent reboot! (Neither `/system/etc/stargate/` nor those
+   `copy` lines exist on our older `vBlake.7a04f24` dev XL.)
+2. `settings get secure user_setup_complete` is `0` and `device_provisioned` is `0` (even though
+   `com.android.provision` is installed), so Stargate 2.8.6's fallback `dpm set-device-owner` would also succeed
+   if Stargate ran before `firstboot` disabled it.
+
+**Fix (boot frame `0.2.1`), addressing both confirmed mechanisms and hardening against fallbacks:**
+0. **Mask `/system/etc/stargate` owner templates (`stargate_mask_templates` in `frame_boot`):** when
+   `/system/etc/stargate` contains Stargate owner templates (`device_owner_2.xml`, `device_owner.xml`,
+   `device_admins.xml`, `profile_owner.xml`), copies any unrelated files/dotfiles from `/system/etc/stargate`
+   into tmpfs (`/dev/glassworks/stargate-etc`), omits the Stargate owner templates, and bind-mounts that tmpfs
+   dir over `/system/etc/stargate` for the current boot. When `/system/etc/init/stargate.rc` runs seconds later,
+   `init`'s `copy` builtin gets `ENOENT` on the source and leaves `/data/system` untouched—so **both** first
+   installs and Glassworks' own Device Owner across every subsequent reboot are protected. Stock `boot.img` leaves
+   `/system/etc/stargate` completely untouched for Undo.
+1. **`frame_boot` owner clear (verified writes + full path set):** clears every file `Owners.load()` and `DPMS` read
+   that names Stargate: `device_owner_2.xml` (placeholder `<root />`), `device_admins.xml` (`<admins />`),
+   `device_owner_2.xml.bak`, legacy `device_owner.xml` and `.bak`, `users/*/profile_owner.xml` and `.bak`,
+   `users/0/device_policies.xml(.tmp)`, and Android 11's `/data/system/device_policies.xml` + `.tmp` (`JournaledFile`)
+   + `.bak` (only when Stargate is its sole `<admin` entry—preserving Glassworks and any unrelated admin; `DPMS`
+   re-reads `USER_SETUP_COMPLETE` on boot via `updateUserSetupCompleteAndPaired`).
+   Unmounts (in a loop), clears `chattr -i`, and unlinks symlinks before writing/removing, and verifies each path
+   afterward so a symlink, immutable bit, or bind-mount cannot fail silently. Also seeds each missing or empty
+   `<root />`/`<admins />` placeholder independently on legacy/backup-only clears and fresh pre-install/factory-reset
+   boots without overwriting another owner or blocking recovery of a non-Stargate owner backup.
+2. **Read-only placeholder pin + pre-`zygote` sweep (`glassworks.rc`):** on pre-install boots (no Glassworks app dir,
+   no recoverable non-Stargate owner backup, and no older active bundle lacking `stargate_unpin`), `frame_boot`
+   bind-mounts tmpfs `<root />` and `<admins />` placeholders read-only over `/data/system/device_owner_2.xml` and
+   `device_admins.xml` (skipping if already mounted and unmounting immediately if `remount,ro,bind` fails, so no
+   writable bind or stacked mount is ever left behind). `glassworks.rc` also runs `glassworks_frame.sh boot-late` at
+   `on load_persist_props_action` (verified on the dev XL to run after all `/system`/`/vendor`/`/odm` `post-fs-data`
+   actions including `stargate.rc`, and before `trigger zygote-start` launches `zygote` and `system_server`).
+   `frame_firstboot_pre_adb` unmounts all layers in a loop once Stargate is disabled so Kiln's `dpm set-device-owner`
+   writes cleanly.
+3. **`dpm` guard:** `frame_boot` bind-mounts a copy of the stock `/system/bin/dpm` script with one guard added over
+   the original, for that boot only: any `dpm` call naming `cloud.shelly.stargate` prints an error and exits 1.
+   Everything else (Kiln's and the agent's `dpm set-device-owner dev.glassworks.shelly_xl/...`) runs the stock script
+   unchanged. The stock boot image brings the plain `dpm` back.
+4. **Stop-before-clear framework restart + `dmesg` diagnostics:** if `frame_firstboot_pre_adb` still hits a protected
+   package (`pm disable-user` reports `protected package` or `dumpsys device_policy` mentions `cloud.shelly.stargate`),
+   it logs redacted-safe diagnostics (`dumpsys device_policy` owner lines, `ls -la` of owner files, relevant `mount`
+   entries, and `user_setup_complete`), stops `zygote` (`ctl.stop zygote`, service name `zygote` verified on the dev
+   XL) with an `EXIT` trap that guarantees `zygote` is started again, waits for `system_server` to exit before clearing
+   and re-pinning owner files (aborting cleanly without mutating live policy files on a stop timeout), starts `zygote`
+   once (`ctl.start zygote`, re-checking `init.svc.zygote`), waits for a new `system_server` with `device_policy` and
+   `pm` up, and retries. A tmpfs marker limits it to one restart per boot. `glassworks_agent.sh`'s
+   `stargate_owner_cleanup` is synced with the same file list, `chattr -i`, `stargate_only_admin` check, and post-clear
+   verification.
+
+**Dev XL run (2026-12-13, `verified`).**
+1. **Stand-in for the reporter's panel.** Root came from the Magisk app (see the root notes above) and was revoked
+   afterwards. Glassworks dropped device owner (`am start -n dev.glassworks.shelly_xl/dev.glassworks.MainActivity --ez remove_admin true`;
+   the `.shellyxl.Launcher` alias ignores extras) and was uninstalled. `setup-complete="true"` came out of
+   `/data/system/device_policies.xml`, `user_setup_complete` went to `0`, and Stargate and the placeholder were
+   enabled again. DPM keeps its own copy of the setup flag in that file and only ever turns it on
+   (`updateUserSetupCompleteAndPaired`), so the `settings` value alone changes nothing.
+2. **Old boot image (0.2.0), no repro.** With Stargate enabled it wrote its owner files and rebooted the panel
+   (cloud-provisioned, so the reboot branch). The next boot logged `boot: cleared Shelly Stargate device owner`, and
+   firstboot disabled Stargate before it ever ran, so Stargate never reached its own `dpm` call. adb stayed up.
+   On this hardware firstboot wins the race. The reporter's Stargate was protected before it started, so their newer
+   OS must bring the owner back some other way. That's the case layer 3 is for, and only their unit can test it.
+3. **New boot image (0.2.1) from this branch's Kiln** (local, `localhost:5174`; Refract refuses a `127.0.0.1` origin):
+   backup (double read-back check), patch, boot flashed and verified by read-back, app setup, Done in ~2 minutes.
+   Verified on the final hardened build (with `on load_persist_props_action` `boot-late` sweep, RO bind-mount
+   support, verified clears, stop-before-clear zygote restart, and `dmesg` diagnostics):
+   ```
+   [    7.862598] glassworks_loader: boot: dpm refuses cloud.shelly.stargate
+   [    8.471680] init: processing action (post-fs-data) from (/system/etc/init/stargate.rc:64)
+   [    8.785487] init: starting service 'exec 17 (/system/bin/sh /debug_ramdisk/glassworks_frame.sh boot-late)'...
+   [    8.849067] init: Service 'exec 17 (/system/bin/sh /debug_ramdisk/glassworks_frame.sh boot-late)' (pid 456) exited with status 0 waiting took 0.061000 seconds
+   [    8.923234] init: starting service 'zygote'...
+   $ mount | grep dpm
+   tmpfs on /system/bin/dpm type tmpfs (rw,seclabel,nosuid,relatime,...)
+   $ dpm set-device-owner cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver; echo $?
+   Error: Glassworks keeps cloud.shelly.stargate from becoming device owner
+   1
+   Device Owner:
+     admin=ComponentInfo{dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver}
+     package=dev.glassworks.shelly_xl
+   ```
+   Kiln's own `dpm set-device-owner` for Glassworks went through the guarded script, and `boot-late` ran after
+   `/system/etc/init/stargate.rc` and finished 74 ms *before* `zygote` started (61 ms, exit 0). (Because this dev XL
+   keeps Glassworks installed and runs active bundle `1.1.0`, the pre-install RO placeholder pin and
+   `frame_firstboot_pre_adb` stop-before-clear restart were verified in the off-device shell suite and `mksh -n`
+   on-device rather than triggered on this panel.)
+4. **Put back:** `user_setup_complete` set to `1` again, root revoked, the Magisk app removed, `/data/local/tmp` cleaned.
+   Glassworks 1.1.4 is device owner and Stargate and the placeholder are disabled, as before the run.
+
+**A frame bundle carries its own `services/frame.sh`**, and firstboot runs that copy. So on a panel with an older
+bundle (the dev XL runs bundle 1.1.0), layer 3 only arrives with the next frame release. Layers 1 and 2 come from
+the boot image and work either way. A first install has no bundle, and the reporter's panel showed
+`sys.glassworks.bundle.state=none`, so it runs the boot image's copy with all three layers.
+
+**Still to do.**
+- From the reporter, in the five-second adb window: `settings get secure user_setup_complete`,
+  `pm list packages com.android.provision`, `ls -la /data/system | grep -i owner`, and `dmesg | grep glassworks`
+  after a run with the fixed boot image.
+
+### Undo (*Keep your settings*) on Shelly `2.8.5`/`2.8.6`: Stargate left disabled or in a reboot loop (#2346, 2026-12-13)
+
+**Observation.** On a Wall Display XL running Shelly `2.8.6`, running Kiln Undo (*Keep your settings*) left
+`cloud.shelly.stargate` and `cloud.shelly.placeholder` disabled on stock `boot.img` (booting to `FallbackHome`), and
+manually running `pm enable` on stock `boot.img` caused Stargate to reboot every 1–2 minutes with USB debugging
+disabled.
+
+**Cause (`read` from Stargate `2.8.6` `DeviceAdminBridge.java:19–77` and `frame-agent/glassworks_firstboot.sh`).**
+1. **Why Undo left Stargate disabled:** Kiln's `unprovision()` ran `pm enable` followed immediately by
+   `am start -a android.intent.action.MAIN -c android.intent.category.HOME` while Glassworks' `boot.img` was still
+   flashed (Step 1 of Undo, before Step 2 restores stock `boot.img`). Because `dropAdmin()` had removed
+   `/data/system/device_owner_2.xml`, a cloud-provisioned Stargate saw `!isDeviceOwnerApp()` and `!file2.exists()`
+   and called `mainActivity.reboot()` (`DeviceAdminBridge.java:41–43`). That reboot booted back into Glassworks'
+   `boot.img`, where `frame_boot` cleared Stargate's owner XMLs and `glassworks_firstboot` (`app_missing=1` after
+   `pm uninstall`) ran `frame_firstboot_pre_adb` and re-disabled both `cloud.shelly.stargate` and
+   `cloud.shelly.placeholder` before Step 2 flashed stock `boot.img`.
+2. **Why `pm enable` alone looped on stock `boot.img`:** `DeviceAdminBridge.lockLauncher()` calls
+   `FileHelper.writeToFile()` for `/data/system/device_admins.xml` and `/data/system/device_owner_2.xml`, ignores
+   the `boolean` return value, sets its reboot flag unconditionally (`DeviceAdminBridge.java:25–43`), and turns USB
+   debugging off (`adb_enabled=0`). When stock Android rejects direct writes into `/data/system/`, Stargate never
+   becomes Device Owner and repeats the reboot on every boot.
+
+**Fix (`frames/shelly-wall-display-xl/installer/src/provision.ts`, `verified` end-to-end on real Wall Display XL `2.8.6` hardware, 2026-12-14).**
+- Drop `am start -a android.intent.action.MAIN -c android.intent.category.HOME` from `unprovision()` so Stargate is
+  not launched while Glassworks' `boot.img` is still active.
+- Immediately after `pm enable` (in the same adb shell command), run
+  `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner
+  cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver` (best-effort, so pre-2.8.5 firmware
+  without `ShellyDeviceAdminReceiver` still succeeds). Calling `dpm.jar` directly over adb (`uid 2000`, verified on
+  the dev XL) bypasses boot frame `0.2.1`'s `/system/bin/dpm` guard and lets `DevicePolicyManagerService` write valid
+  `/data/system/device_owner_2.xml` and `/data/system/device_policies.xml` before Step 2 restores stock `boot.img`.
+  When stock Android boots, `isDeviceOwnerApp()` and `isAdminActive()` are already `true`, so `lockLauncher()` skips
+  both file writes and the reboot.
+- **Real-panel verification (2026-12-14, `verified`):** Reproduced #2346 on a Wall Display XL running Shelly `2.8.6`,
+  then ran local Kiln Install → Undo (*Keep your settings*) with this fix; the panel booted straight back into stock
+  Shelly `2.8.6` with no reboot loop.

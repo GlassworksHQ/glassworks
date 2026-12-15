@@ -1,0 +1,325 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+class TileLightColorTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val calls = mutableListOf<String>()
+    private val id = "light.desk"
+
+    @After fun forget() = HaDisplay.reset()
+
+    private fun tile(
+        controls: Any? = null, state: String = "on", mode: String = "hs",
+        hs: List<Number>? = listOf(330, 63.5), supported: String = "rgbw", gridColumns: Int? = null,
+        inline: Boolean = false,
+    ): ViewGroup {
+        store.putLocal(EntityState(id, state, mapOf(
+            "supported_color_modes" to listOf(supported), "color_mode" to mode, "hs_color" to hs,
+        )))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN },
+            callService = { d, s, data, _ -> calls += "$d.$s " + data!!.getString("entity_id") + " " + data.getJSONArray("hs_color") },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val config = JSONObject("""{"type":"tile","entity":"$id","features":[{"type":"light-color"}]}""")
+        config.getJSONArray("features").getJSONObject(0).put("controls", controls)
+        if (inline) config.put("features_position", "inline")
+        if (gridColumns != null) {
+            ctx.cardLayout = "grid"
+            config.put("grid_options", JSONObject().put("columns", gridColumns))
+        }
+        val tile = TileCardView(ctx, CardConfig("tile", config))
+        return requireNotNull(tile.findViewWithTag<ViewGroup>("tile-feature:light-color")).apply { size() }
+    }
+
+    private fun ViewGroup.size(w: Int = 360) {
+        measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(42, View.MeasureSpec.EXACTLY))
+        layout(0, 0, w, 42)
+    }
+
+    private fun View.send(action: Int, x: Int) {
+        val now = SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(now, now, action, x.toFloat(), 20f, 0)
+        dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    private fun View.tap(x: Int) {
+        send(MotionEvent.ACTION_DOWN, x)
+        send(MotionEvent.ACTION_UP, x)
+    }
+
+    private fun View.value(): Int = AccessibilityNodeInfo.obtain().also { onInitializeAccessibilityNodeInfo(it) }.rangeInfo.current.toInt()
+
+    @Test fun onlyMissingOrJsonNullControlsUseTheHueDefault() {
+        assertEquals(1, tile(JSONObject.NULL).childCount)
+        assertEquals("Hue", tile(JSONObject.NULL).getChildAt(0).contentDescription)
+        // HA compares the non-null value with "hue" and "saturation" separately.
+        assertEquals(2, tile("").childCount)
+    }
+
+    @Test fun defaultHueTapOffsetsTheCentreAndAPanMovesTheTrackInTheOppositeDirection() {
+        val row = tile()
+        assertEquals(1, row.childCount)
+        val hue = row.getChildAt(0)
+        assertEquals("Hue", hue.contentDescription)
+        assertEquals(330, hue.value())
+        hue.tap(240)
+        assertEquals(listOf("light.turn_on light.desk [30,63.5]"), calls)
+        hue.send(MotionEvent.ACTION_DOWN, 100)
+        hue.send(MotionEvent.ACTION_MOVE, 180)
+        assertEquals(310, hue.value())
+        assertEquals(1, calls.size)
+        hue.send(MotionEvent.ACTION_UP, 190)
+        assertEquals("light.turn_on light.desk [300,63.5]", calls.last())
+    }
+
+    @Test fun hueOnlyKeepsNonzeroSaturationInAColorMode() {
+        tile("hue", "off", "color_temp").getChildAt(0).tap(180)
+        tile("hue", hs = listOf(5, 0)).getChildAt(0).tap(180)
+        tile("hue", hs = null).getChildAt(0).tap(120)
+        tile("hue", mode = "xy", hs = listOf(5.6, 50)).getChildAt(0).tap(180)
+        assertEquals(listOf("[330,100]", "[5,100]", "[300,100]", "[6,50]").map { "light.turn_on light.desk $it" }, calls)
+    }
+
+    @Test fun saturationIsAbsoluteAndMirrorsInRtlEvenWhenOff() {
+        tile("saturation", hs = listOf(25.5, 10)).getChildAt(0).tap(90)
+        val flags = activity.applicationInfo.flags
+        try {
+            activity.applicationInfo.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            val row = tile("saturation", "off", hs = null)
+            row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            row.size()
+            val sat = row.getChildAt(0)
+            assertEquals("Saturation", sat.contentDescription)
+            assertEquals(View.LAYOUT_DIRECTION_RTL, sat.layoutDirection)
+            sat.tap(90)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+        assertEquals(listOf("light.turn_on light.desk [25.5,25]", "light.turn_on light.desk [0,75]"), calls)
+    }
+
+    @Test fun switchingTheSquarePreviewExpandsOnlyThatControlAndSendsNothing() {
+        val row = tile("hue_saturation")
+        row.size(414)
+        assertEquals(2, row.childCount)
+        assertEquals(360, row.getChildAt(0).width)
+        assertEquals(372, row.getChildAt(1).left)
+        assertTrue(row.getChildAt(1).performClick())
+        row.size(414)
+        assertEquals(42, row.getChildAt(0).width)
+        assertEquals(54, row.getChildAt(1).left)
+        assertTrue(calls.isEmpty())
+        row.getChildAt(1).tap(180)
+        assertEquals("light.turn_on light.desk [330,50]", calls.single())
+        assertTrue(row.getChildAt(0).performClick())
+        row.size(144)
+        // A 90 px axis still has the three-height minimum track (126 px).
+        row.getChildAt(0).tap(45 + 42)
+        assertEquals("light.turn_on light.desk [90,50]", calls.last())
+    }
+
+    @Test fun unsupportedUnavailableAndCancelledEditsSendNothing() {
+        assertEquals(View.GONE, tile(supported = "color_temp").visibility)
+        val disabled = tile("hue_saturation", "unavailable")
+        for (i in 0..1) {
+            assertTrue(!disabled.getChildAt(i).isEnabled)
+            disabled.getChildAt(i).tap(20)
+        }
+        val hue = tile().getChildAt(0)
+        hue.send(MotionEvent.ACTION_DOWN, 60)
+        hue.send(MotionEvent.ACTION_MOVE, 150)
+        hue.send(MotionEvent.ACTION_CANCEL, 150)
+        assertEquals(330, hue.value())
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun hueTrackUsesTheEffectiveGridSpanIncludingTheHorizontalTilesSixColumnMinimum() {
+        tile(gridColumns = 3).getChildAt(0).tap(270)
+        tile(gridColumns = 12).getChildAt(0).tap(270)
+        assertEquals(listOf("light.turn_on light.desk [15,63.5]", "light.turn_on light.desk [60,63.5]"), calls)
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun memberHueStartsAtTheGridTrackAndItsWindowIsCenteredBetweenTheSnappedEnds() {
+        val feature = tile(gridColumns = 12, inline = true, hs = listOf(210, 100))
+        val card = generateSequence<View>(feature) { it.parent as? View }.filterIsInstance<TileCardView>().single()
+        // The 532 CSS px member spans x=411..1209 in the 1.5x dialog. The fractional border gives
+        // its container another half pixel on each side. HA draws the hue track from 834 to 1192.
+        card.measure(View.MeasureSpec.makeMeasureSpec(798, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(84, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, 798, 84)
+        val hue = feature.getChildAt(0)
+        val bounds = android.graphics.Rect(0, 0, hue.width, hue.height)
+        card.offsetDescendantRectToMyCoords(hue, bounds)
+        assertEquals(1192 - 411, bounds.right)
+        assertEquals(834 - 411, bounds.left)
+        assertEquals(358, hue.width)
+        assertEquals(54, hue.height)
+        // Two 2 CSS px white borders straddle the center of a 36 / 2.5 CSS px window.
+        val pixels = Bitmap.createBitmap(hue.width, hue.height, Bitmap.Config.ARGB_8888)
+        hue.draw(Canvas(pixels))
+        val white = (hue.width / 2 - 14..hue.width / 2 + 14).filter {
+            Color.red(pixels.getPixel(it, hue.height / 2)) > 228
+        }
+        assertEquals(listOf(168, 169, 170, 187, 188, 189), white)
+    }
+
+    @Test fun inlineMemberUsesTwoFeatureColumnsOnAFullWidthTile() {
+        val hue = tile(gridColumns = 12, inline = true).getChildAt(0)
+        hue.tap(270)
+        // ha-tile-container.ts sets --feature-columns: 2 on the inline slot, so 90 px is 45 degrees.
+        assertEquals("light.turn_on light.desk [15,63.5]", calls.single())
+    }
+
+    private fun View.trackColor(x: Int): Int {
+        val pixels = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        draw(Canvas(pixels))
+        return pixels.getPixel(x, height / 2).also { pixels.recycle() }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun missingHueEndsAtHalfLightnessAndDrawsNoCursor() {
+        val sat = tile("saturation", hs = null).getChildAt(0)
+        // HA's hsl(0 0% 50%), just inside the inset shadow.
+        val c = sat.trackColor(sat.width - 8)
+        assertTrue("expected the neutral gradient, got " + Color.red(c), Color.red(c) in 129..132)
+        assertEquals(Color.red(c), Color.blue(c))
+        assertEquals(Color.red(c), Color.green(c))
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun panningHueUpdatesTheSaturationPreviewUntilCancelled() {
+        val row = tile("hue_saturation", hs = listOf(0, 100))
+        row.size(414)
+        val hue = row.getChildAt(0)
+        val sat = row.getChildAt(1)
+        val red = sat.trackColor(32)
+        assertTrue(Color.red(red) > 240 && Color.green(red) < 80)
+        hue.send(MotionEvent.ACTION_DOWN, 180)
+        hue.send(MotionEvent.ACTION_MOVE, 60)
+        val green = sat.trackColor(32)
+        assertTrue(Color.green(green) > 240 && Color.red(green) < 80)
+        hue.send(MotionEvent.ACTION_CANCEL, 60)
+        assertEquals(red, sat.trackColor(32))
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun saturationAcceptsVerticalKeysAndCommitsOnRelease() {
+        val sat = tile("saturation", hs = listOf(30, 50)).getChildAt(0)
+        for (key in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
+            val before = calls.size
+            assertTrue(sat.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key)))
+            assertEquals(before, calls.size)
+            assertTrue(sat.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key)))
+        }
+        assertEquals(listOf("light.turn_on light.desk [30,51]", "light.turn_on light.desk [30,50]"), calls)
+    }
+
+    @Test fun hueLeavesVerticalDpadKeysForFocusNavigation() {
+        val hue = tile(hs = listOf(0, 100)).getChildAt(0)
+        for (key in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
+            assertFalse(hue.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key)))
+            assertFalse(hue.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key)))
+        }
+        assertEquals(0, hue.value())
+        assertTrue(calls.isEmpty())
+        val left = KeyEvent.KEYCODE_DPAD_LEFT
+        assertTrue(hue.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, left)))
+        assertTrue(hue.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, left)))
+        assertEquals("light.turn_on light.desk [359,100]", calls.single())
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun saturationTrackEndsMatchTheTouchDirectionAfterAnRtlChange() {
+        val flags = activity.applicationInfo.flags
+        try {
+            activity.applicationInfo.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            val row = tile("saturation", hs = listOf(0, 50))
+            val sat = row.getChildAt(0)
+            val white = sat.trackColor(8)
+            val red = sat.trackColor(sat.width - 9)
+            assertTrue(Color.green(white) > 240 && Color.green(red) < 15)
+            row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            row.size()
+            assertEquals(red, sat.trackColor(8))
+            assertEquals(white, sat.trackColor(sat.width - 9))
+            sat.tap(0)
+            sat.tap(sat.width)
+            assertEquals(listOf("light.turn_on light.desk [0,100]", "light.turn_on light.desk [0,0]"), calls)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    @Test fun alternatingAxesUseThePendingColorUntilTheLightReports() {
+        val row = tile("hue_saturation")
+        row.size(414)
+        val hue = row.getChildAt(0)
+        val sat = row.getChildAt(1)
+        hue.tap(240)
+        sat.performClick()
+        row.size(414)
+        sat.tap(90)
+        hue.performClick()
+        row.size(414)
+        hue.tap(180)
+        assertEquals(listOf("[30,63.5]", "[30,25]", "[30,25]").map { "light.turn_on light.desk $it" }, calls)
+        store.putLocal(store[id]!!.copy(attributes = store[id]!!.attributes + ("hs_color" to listOf(75, 40))))
+        sat.performClick()
+        row.size(414)
+        sat.tap(180)
+        assertEquals("light.turn_on light.desk [75,50]", calls.last())
+    }
+
+    @Test fun hueKeysWrapAndCommitOnRelease() {
+        val hue = tile(hs = listOf(359, 100)).getChildAt(0)
+        val right = KeyEvent.KEYCODE_DPAD_RIGHT
+        assertTrue(hue.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, right)))
+        assertTrue(calls.isEmpty())
+        assertEquals(0, hue.value())
+        assertTrue(hue.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, right)))
+        assertEquals("light.turn_on light.desk [0,100]", calls.single())
+    }
+}

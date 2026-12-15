@@ -27,6 +27,7 @@ import { Browser } from '../wizard/screens';
 import type { Entry } from '../wizard/registry';
 import { appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import { Foot } from '../components/Nav';
 import { Hands, Note, Problem, Progress, type ProgressRow } from '../components/Kit';
 import { SilentUpdates } from '../components/SilentUpdates';
@@ -69,9 +70,13 @@ function realSession(dev: UsbFrame, base: string, on: boolean, from: ApkFrom = '
     // no filter: before USB debugging is on, the device shows only as itself (charging or file transfer)
     findUsb: async () => {
       const d = await navigator.usb.requestDevice({ filters: [] });
+      if (dev.prepared && !d.configurations.some((c) => c.interfaces.some((i) => i.alternates.some((a) =>
+        a.interfaceClass === 255 && a.interfaceSubclass === 66 && a.interfaceProtocol === 1)))) {
+        throw new Error(dev.prepared.missing);
+      }
       return { vendorId: d.vendorId, ...(d.productName ? { productName: d.productName } : {}) };
     },
-    connect: () => adb.request(),
+    connect: () => adb.request(dev.prepared ? { authMs: 15_000 } : undefined),
     reopen: adb.reopen,
     picked: adb.picked,
     ...(from === 'release' ? { release: releaseRoute } : {}),
@@ -185,13 +190,14 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.find.undoTitle', { the: dev.the }) : t('usb.find.title', { the: dev.the })}</h2>
-      <p className="lede">{s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
+      <p className="lede">{dev.prepared ? dev.prepared.intro : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
       <UsbGuide />
       <ApkField s={s} session={session} />
-      {s.flow === 'install' && <p className="small">{t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
+      {s.flow === 'install' && dev.prepared && <p className="small">{t('usb.find.prepared')}</p>}
+      {s.flow === 'install' && !dev.prepared && <p className="small">{t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
       <div className="usb-options">
         {s.flow === 'install' && apk && <Link className="link" href={apk}>{t('usb.downloadApk')}</Link>}
-        <button type="button" className="link" onClick={() => { session.brands(); }}>{t('usb.find.brand')}</button>
+        {!dev.prepared && <button type="button" className="link" onClick={() => { session.brands(); }}>{t('usb.find.brand')}</button>}
         {s.flow === 'install'
           ? <button type="button" className="link" onClick={() => { session.setFlow('undo'); }}>{t('usb.find.undo')}</button>
           : <button type="button" className="link" onClick={() => { session.setFlow('install'); }}>{t('usb.find.install')}</button>}
@@ -217,8 +223,8 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
   const blocked = session.blocked();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('usb.named.title', { who })}</h2>
-      <p className="lede">{lede} {s.flow === 'undo' ? t('usb.named.nextRemove') : t('usb.named.nextInstall')}</p>
+      <h2 id="h">{dev.prepared ? t('usb.named.checkSelected') : t('usb.named.title', { who })}</h2>
+      {dev.prepared ? <p className="lede">{dev.prepared.confirm}</p> : <p className="lede">{lede} {s.flow === 'undo' ? t('usb.named.nextRemove') : t('usb.named.nextInstall')}</p>}
       <div className={f ? 'split' : undefined}>
         {f && (
           <div className="fc">
@@ -232,7 +238,7 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
       <ApkField s={s} session={session} />
       {blocked && s.apk && <p className="status err" role="alert">{tx(blocked)}</p>}
       <Foot back={{ run: () => session.restart() }}>
-        <button type="button" className="btn ghost" onClick={() => session.brands()}>{t('usb.named.notRight')}</button>
+        {!dev.prepared && <button type="button" className="btn ghost" onClick={() => session.brands()}>{t('usb.named.notRight')}</button>}
         <button type="button" className="btn ember" disabled={!!blocked} onClick={() => session.toSteps()}>{t('common.continue')}</button>
       </Foot>
     </section>
@@ -282,6 +288,18 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
+  if (dev.prepared) return (
+    <section className="card" aria-labelledby="h">
+      <h2 id="h">{s.flow === 'undo' ? t('usb.prepared.undoTitle') : t('usb.prepared.title')}</h2>
+      <p className="lede">{dev.prepared.confirm}</p>
+      {s.flow === 'undo' && <p className="small">{t('usb.prepared.undoNote')}</p>}
+      {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
+      <Foot back={{ run: () => session.backFromSteps() }}>
+        <span />
+        <button type="button" className="btn ember" onClick={() => void session.connect()}>{s.flow === 'undo' ? t('usb.prepared.connectUndo') : t('usb.prepared.connectInstall')}</button>
+      </Foot>
+    </section>
+  );
   const st = s.identified!.steps;
   const one = st.debugging.length === 1;
   const first = st.debugging[0];
@@ -321,26 +339,31 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
   const [help, setHelp] = useState(false);
   return (
     <section className="card" aria-labelledby="h">
-      <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
-      <h2 id="h">{t('usb.allow.title', { the: dev.the })}</h2>
-      <p className="lede">{cap(t('usb.allow.lede', { the: dev.the }))}</p>
-      <div className="tab" aria-hidden="true">
-        <div className="scr">
-          <div className="dlg">
-            <b>{t('usb.allow.mock.title')}</b>
-            <span>{t('usb.allow.mock.fingerprint')}</span>
-            <span className="cb"><i />{t('usb.allow.mock.always')}</span>
-            <div className="acts"><span>{t('usb.allow.mock.cancel')}</span><span className="ring">{t('usb.allow.mock.allow')}</span></div>
+      {dev.prepared ? <>
+        <h2 id="h">{t('usb.allow.paired')}</h2>
+        <p className="lede">{dev.prepared.confirm}</p>
+      </> : <>
+        <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
+        <h2 id="h">{t('usb.allow.title', { the: dev.the })}</h2>
+        <p className="lede">{cap(t('usb.allow.lede', { the: dev.the }))}</p>
+        <div className="tab" aria-hidden="true">
+          <div className="scr">
+            <div className="dlg">
+              <b>{t('usb.allow.mock.title')}</b>
+              <span>{t('usb.allow.mock.fingerprint')}</span>
+              <span className="cb"><i />{t('usb.allow.mock.always')}</span>
+              <div className="acts"><span>{t('usb.allow.mock.cancel')}</span><span className="ring">{t('usb.allow.mock.allow')}</span></div>
+            </div>
           </div>
         </div>
-      </div>
+      </>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Collapsible.Root open={help} onOpenChange={setHelp} className="tech">
         <Collapsible.Content>
           <ul className="tips">
             <li>{t('usb.allow.tip.pick', { the: dev.the })}</li>
             <li>{rich(t, 'usb.allow.tip.replug', { tryAgain: <b>{t('common.tryAgain')}</b> })}</li>
-            <li>{t('usb.allow.tip.toggle')}</li>
+            {!dev.prepared && <li>{t('usb.allow.tip.toggle')}</li>}
             <li>{rich(t, 'usb.allow.tip.otherTool', { cmd: <code>adb kill-server</code> }, { the: dev.the })}</li>
           </ul>
         </Collapsible.Content>
@@ -520,7 +543,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   );
 }
 
-function Failed({ s, session }: { s: UsbState; session: UsbSession }) {
+function Failed({ s, session, popupOpen }: { s: UsbState; session: UsbSession; popupOpen?: boolean }) {
   const t = useKilnT();
   if (s.own) {
     // English's article, by the name's first letter: a language that needs none ignores it
@@ -530,7 +553,7 @@ function Failed({ s, session }: { s: UsbState; session: UsbSession }) {
         <h2 id="h">{t('usb.own.title', { article, name: s.own.name })}</h2>
         <p className="lede">{t('usb.own.lede')}</p>
         <Foot back={null}>
-          <Link className="btn ember" href={s.own.route}>{t('usb.own.go', { name: s.own.name })}</Link>
+          <Link className={popupOpen ? 'btn ghost' : 'btn ember'} href={s.own.route}>{t('usb.own.go', { name: s.own.name })}</Link>
         </Foot>
         <Log s={s} />
       </section>
@@ -577,12 +600,17 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   }, [base, route]);
   const chip = useBrowserChip();
   const t = useKilnT();
+  const [dismissedOwn, setDismissedOwn] = useState(false);
+  useEffect(() => { if (!s.own) setDismissedOwn(false); }, [s.own]);
+  const ownDetected = s.own && !dismissedOwn
+    ? { id: s.own.frame, name: s.own.name, route: s.own.route.replace(/\/set-up$/, ''), hasGlassworks: s.own.route.endsWith('/set-up') }
+    : undefined;
   const turn = rail(s).some((x) => x.mark === 'turn');
   useEffect(() => { document.title = turn ? t('wizard.title.ask', { name: dev.name }) : t('wizard.title', { name: dev.name }); }, [turn, dev, t]);
   const p = { s, session };
   return (
     <UsbFrameContext.Provider value={dev}>
-      <Shell diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip}>
+      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip}>
         {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>{t('usb.downloadApk')}</Link>}</Browser>
           : s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} />
@@ -592,7 +620,13 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
           : s.screen === 'allow' ? <Allow {...p} />
           : s.screen === 'working' ? <Working s={s} />
           : s.screen === 'done' ? <Done {...p} />
-          : <Failed {...p} />}
+          : <Failed {...p} popupOpen={!!ownDetected} />}
+        <WrongFrameDialog
+          detected={ownDetected}
+          expectedName={dev.name}
+          onSwitch={() => { setDismissedOwn(true); session.close(); }}
+          onDismiss={() => { setDismissedOwn(true); }}
+        />
       </Shell>
     </UsbFrameContext.Provider>
   );

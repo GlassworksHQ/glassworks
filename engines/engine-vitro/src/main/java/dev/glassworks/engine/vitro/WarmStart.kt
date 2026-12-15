@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -93,9 +94,9 @@ internal class WarmStart(
         keep { putThemes(it, catalog) }
     }
 
-    fun userTheme(name: String?, dark: Boolean?) {
+    fun userTheme(theme: ProfileTheme) {
         liveUserTheme = true
-        keep { putUserTheme(it, name, dark) }
+        keep { putUserTheme(it, theme) }
     }
 
     fun resources(resources: List<LovelaceResource>) {
@@ -142,7 +143,7 @@ internal class WarmStart(
     /** Main thread: the kept themes, theme choice and resources, unless the live ones came first. */
     private fun applyLook(bundle: WarmDashboardCache.Bundle) {
         if (!liveThemes) bundle.themes?.let { view.setThemes(it) }
-        if (!liveUserTheme) bundle.userTheme?.let { view.setUserTheme(it.name, it.dark) }
+        if (!liveUserTheme) bundle.userTheme?.let(view::setUserTheme)
         if (!liveResources && !view.resourcesKnown) bundle.resources?.let { view.resourcesList = it }
         view.showThemeBackdrop()
     }

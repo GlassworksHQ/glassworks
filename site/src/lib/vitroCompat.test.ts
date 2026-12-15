@@ -194,7 +194,10 @@ describe("auditDashboard and custom:button-card", () => {
     expect(frontend({ type: "shortcut", tap_action: { action: "navigate", navigation_path: "/lovelace/kitchen" } })).toBe(true);
     expect(frontend({ type: "shortcut", label: "Kitchen", tap_action: { action: "navigate", navigation_path: "/lovelace/kitchen" } })).toBe(true);
     expect(frontend({ type: "shortcut", tap_action: { action: "perform-action", perform_action: "light.turn_on" } })).toBe(true);
-    expect(frontend({ type: "shortcut", label: "Ask", icon: "mdi:microphone", tap_action: { action: "assist" } })).toBe(true);
+    for (const key of ["tap_action", "hold_action", "double_tap_action"]) {
+      expect(frontend({ type: "shortcut", [key]: { action: "assist" } })).toBe(false);
+      expect(frontend({ type: "entities", entities: [{ type: "button", name: "Ask", [key]: { action: "assist" } }] })).toBe(false);
+    }
     // Both given, or a default Vitro knows (an area, a settings page, a URL, none): native.
     expect(audit([{ type: "shortcut", label: "Kitchen", icon: "mdi:fridge", tap_action: { action: "navigate", navigation_path: "/lovelace/kitchen" } }]).totals.tier3).toBe(0);
     expect(audit([{ type: "shortcut", tap_action: { action: "navigate", navigation_path: "/config/areas/area/kitchen" } }]).totals.tier3).toBe(0);

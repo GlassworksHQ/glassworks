@@ -51,7 +51,7 @@ internal object MoreInfoTimerPresenter : MoreInfoPresenter {
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = MoreInfoTimerView(host.ctx, entityId) { host.inFrontend(entityId, "info", "a timer's presets (edit mode)") }
-        host.body.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        MoreInfoFlex.mount(host, view)
         return object : MoreInfoBinding {
             override fun bind(state: EntityState?) = view.update(state)
             override fun release() = view.release()
@@ -90,6 +90,8 @@ internal class MoreInfoTimerView(
     init {
         orientation = VERTICAL
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // HA centers the duration, actions and presets together in the space the state header leaves.
+        MoreInfoFlex.addGap(this)
         // ha-duration-input, centred as a 190.3 px box: the 188 px field and the 2.3 px GeckoView's number inputs leave
         // past it (the device run: the field 8 device px further right than a 201 px box, which Chromium's 13 px make).
         val fieldRow = LinearLayout(ctx.context).apply {
@@ -102,6 +104,7 @@ internal class MoreInfoTimerView(
         addView(fieldRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(24f) })
         addView(actions, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(presets, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        MoreInfoFlex.addGap(this)
         field.onChange = { d -> duration = d }
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
             ctx.main.post {

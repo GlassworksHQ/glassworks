@@ -2,7 +2,8 @@
  "case": "m-glance-switch",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4ac2fe37652710381fd2e2a2a9dac786b2753f12937cfbcc6726f4ab2a0593b9",
+ "pngSha256": "573b604171faa5a8802a5bcbc4de430e7526b3c9824dd8738b92ab8aca73601c",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Patio Heater",
-   "x": 36.47,
+   "x": 36.25,
    "y": 20,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 66.56,
+   "x": 66.25,
    "y": 98.39,
-   "w": 17.36,
+   "w": 18,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Patio Heater",
-   "x": 152.97,
+   "x": 152.75,
    "y": 20,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Off",
-   "x": 182.06,
+   "x": 181.75,
    "y": 98.39,
-   "w": 19.36,
+   "w": 20,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Patio Heater",
-   "x": 269.47,
+   "x": 269.25,
    "y": 20,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 299.56,
+   "x": 299.25,
    "y": 98.39,
-   "w": 17.36,
+   "w": 18,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Patio Heater",
-   "x": 385.97,
+   "x": 385.75,
    "y": 20,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unavailable",
-   "x": 388.89,
+   "x": 388.75,
    "y": 98.39,
-   "w": 71.7,
+   "w": 72,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -240,10 +241,30 @@
    "entity_component": {
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
+    "component.switch.entity_component.outlet.name": "Outlet",
     "component.switch.entity_component.outlet.state.off": "Off",
     "component.switch.entity_component.outlet.state.on": "On"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

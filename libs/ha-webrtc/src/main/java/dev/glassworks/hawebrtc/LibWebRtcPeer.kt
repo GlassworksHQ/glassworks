@@ -8,6 +8,7 @@ import livekit.org.webrtc.MediaStreamTrack
 import livekit.org.webrtc.PeerConnection
 import livekit.org.webrtc.PeerConnectionFactory
 import livekit.org.webrtc.RtpReceiver
+import livekit.org.webrtc.RtpSender
 import livekit.org.webrtc.RtpTransceiver
 import livekit.org.webrtc.SdpObserver
 import livekit.org.webrtc.SessionDescription
@@ -17,22 +18,26 @@ import livekit.org.webrtc.VideoTrack
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * A [WebRtcPeer] on libwebrtc: one `PeerConnection` with recvonly transceivers, as HA's frontend makes it (audio
+ * A [WebRtcPeer] on libwebrtc: one `PeerConnection` with recvonly video and optional audio (audio
  * first when asked, then video), its frames drawn by [view]. A frame counts ([WebRtcPeer.Events.onFrame]) when [view]
  * shows it, not when it is decoded: the renderer drops frames while it has no surface to draw on.
  */
 internal class LibWebRtcPeer(
-    factory: PeerConnectionFactory,
+    private val factory: PeerConnectionFactory,
     config: WebRtcClientConfig,
     audio: Boolean,
     private val view: VideoOutput,
     private val events: WebRtcPeer.Events,
-) : WebRtcPeer {
+    sendAudio: Boolean = false,
+) : MicrophonePeer {
     private val closed = AtomicBoolean(false)
     @Volatile private var receiving = true
     private val pc: PeerConnection
+    private val recording: PeerRecording
     private val dataChannel: DataChannel?
     private val video: VideoTrack?
+    private var audioChannel: RtpTransceiver? = null
+    private var recorder: WebRtcRuntime.Recorder? = null
 
     private val frames = object : VideoSink {
         override fun onFrame(frame: VideoFrame) {
@@ -57,19 +62,24 @@ internal class LibWebRtcPeer(
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
         }
         pc = factory.createPeerConnection(rtc, Observer()) ?: throw IllegalStateException("libwebrtc could not create a peer connection")
+        recording = PeerRecording(pc::setAudioRecording)
         // Owned here until the peer is made: on a failure part-way, both native references go before the throw.
         var channel: DataChannel? = null
         try {
             channel = config.dataChannel?.let { pc.createDataChannel(it, DataChannel.Init()) }
             val recvonly = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)
-            if (audio) pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvonly)
+            if (sendAudio) {
+                val both = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
+                audioChannel = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, both)
+                check(replaceMicrophone(true)) { "Cannot attach microphone" }
+            } else if (audio) pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvonly)
             val transceiver = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvonly)
             video = transceiver.receiver.track() as? VideoTrack
             video?.addSink(frames)
         } catch (e: Throwable) {
             closed.set(true)
             channel?.let { runCatching { it.dispose() } }
-            pc.dispose()
+            disposeConnection()
             throw e
         }
         dataChannel = channel
@@ -93,7 +103,13 @@ internal class LibWebRtcPeer(
     override fun setRemoteAnswer(sdp: String, onDone: () -> Unit, onError: (reason: String) -> Unit) {
         if (closed.get()) return
         pc.setRemoteDescription(object : Sdp() {
-            override fun onSetSuccess() = onDone()
+            override fun onSetSuccess() {
+                if (closed.get()) return
+                val audio = audioChannel
+                if (audio != null && audio.currentDirection != RtpTransceiver.RtpTransceiverDirection.SEND_RECV &&
+                    audio.currentDirection != RtpTransceiver.RtpTransceiverDirection.SEND_ONLY
+                ) onError("Camera did not accept return audio") else onDone()
+            }
             override fun onSetFailure(error: String?) = onError(error.orEmpty())
         }, SessionDescription(SessionDescription.Type.ANSWER, sdp))
     }
@@ -112,13 +128,56 @@ internal class LibWebRtcPeer(
         video?.setEnabled(receiving)
     }
 
+    override fun replaceMicrophone(enabled: Boolean): Boolean {
+        val out = audioChannel?.sender ?: return false
+        if (!enabled) {
+            pc.setAudioRecording(false)
+            if (!out.setTrack(null, false)) return false
+            recorder?.release()
+            recorder = null
+            return true
+        }
+        val input = WebRtcRuntime.Recorder(events as MicrophoneEvents)
+        if (!input.claim()) return false
+        recorder = input
+        return attach(out)
+    }
+
+    private fun attach(out: RtpSender): Boolean {
+        // The sender takes ownership on success. Swapping to null or disposing the peer releases the track.
+        // The native track keeps its own reference to the source.
+        val source = factory.createAudioSource(MediaConstraints())
+        try {
+            val track = factory.createAudioTrack("camera-microphone", source)
+            var attached = false
+            try {
+                attached = out.setTrack(track, true)
+                if (attached) recording.attached()
+                return attached
+            } finally {
+                if (!attached) track.dispose()
+            }
+        } finally {
+            source.dispose()
+        }
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         if (view.onDrawn === drawn) view.onDrawn = null
         runCatching { video?.removeSink(frames) }
         dataChannel?.let { runCatching { it.unregisterObserver() }; runCatching { it.dispose() } }
         // Closes the connection and frees its transceivers and tracks.
-        pc.dispose()
+        disposeConnection()
+    }
+
+    private fun disposeConnection() {
+        try {
+            recording.dispose(recorder != null, pc::dispose)
+        } finally {
+            recorder?.release()
+            recorder = null
+        }
     }
 
     private inner class Observer : PeerConnection.Observer {
@@ -163,5 +222,15 @@ internal class LibWebRtcPeer(
         override fun onSetSuccess() {}
         override fun onCreateFailure(error: String?) {}
         override fun onSetFailure(error: String?) {}
+    }
+}
+
+/** A sender that owns the shared input must silence it before libwebrtc disposes the peer. */
+internal class PeerRecording(private val setAudioRecording: (Boolean) -> Unit) {
+    fun attached() = setAudioRecording(true)
+
+    fun dispose(ownsInput: Boolean, disposePeer: () -> Unit) {
+        if (ownsInput) runCatching { setAudioRecording(false) }
+        disposePeer()
     }
 }

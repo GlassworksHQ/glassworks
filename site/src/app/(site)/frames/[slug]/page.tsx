@@ -12,6 +12,7 @@ import { CompletenessPanel } from "@/components/completeness/Completeness";
 import { StarOnGitHub } from "@/components/StarOnGitHub";
 import { RecipeList } from "@/components/Recipes";
 import { clarityFor, lostDecides, ms, vitroFor, type Clarity } from "@/lib/clarity";
+import { NATIVE_CORE_CARDS, NATIVE_HACS_CARDS } from "@/lib/vitroPage";
 import { downloadLink, frameById, frames, installLink } from "@/lib/frames";
 import { obtainiumLink } from "@/lib/obtainium";
 import { recipesForFrame } from "@/lib/recipes";
@@ -145,8 +146,8 @@ async function Device({ params }: { params: Params }) {
         <dl className={s.highlights}>
           {relay ? (
             <>
-              <div><dt><BaseGlyph />Relay</dt><dd><Link href={`/panes/${relay.p.id}`}>Control the relay and read the wall switch in Home Assistant ↗</Link></dd></div>
-              <div><dt><DeviceGlyph />Bezel buttons</dt><dd>Trigger different automations with a press or a long press.</dd></div>
+              <div><dt><BaseGlyph />Relay &amp; wall switch</dt><dd><Link href={`/panes/${relay.p.id}`}>Control the built-in mains relay and read the wired wall switch in Home Assistant ↗</Link></dd></div>
+              <div><dt><DeviceGlyph />4 bezel buttons &amp; LEDs</dt><dd>All 4 physical buttons and their LEDs are supported: configure each as HA press/long-press events, switches, or local relay toggles.</dd></div>
               <div><dt><SensorGlyph />Radar</dt><dd>Wake the screen as you approach and adjust brightness with ambient light.</dd></div>
             </>
           ) : android ? (
@@ -179,9 +180,17 @@ async function Device({ params }: { params: Params }) {
               {webTime && vitroTime ? (
                 <p>Time until the dashboard was ready to use on this device, with 120 cards and four live camera feeds.</p>
               ) : <p>Clarity grades how quickly dashboards load and respond on this device.</p>}
-              {c.state === "graded" && v?.state === "graded" && c.grade.grade && v.grade.grade ? (
-                <ClarityChipLink>Clarity grades · Browser {c.grade.grade} → Vitro {v.grade.grade}</ClarityChipLink>
-              ) : v && <Link href="/vitro">Explore Vitro in Labs →</Link>}
+              {v && (
+                <p className={s.vitroNote}>
+                  Using custom cards? Vitro draws {NATIVE_CORE_CARDS.length} built-in cards and {NATIVE_HACS_CARDS.length} popular HACS cards natively, with automatic fallback for other custom cards.
+                </p>
+              )}
+              <div className={s.perfLinks}>
+                {c.state === "graded" && v?.state === "graded" && c.grade.grade && v.grade.grade ? (
+                  <ClarityChipLink>Clarity grades · Browser {c.grade.grade} → Vitro {v.grade.grade}</ClarityChipLink>
+                ) : v && <Link href="/vitro">Explore Vitro in Labs →</Link>}
+                {v && <Link href="/vitro#vitro-check">Check your dashboard YAML locally →</Link>}
+              </div>
             </div>
             {webTime && vitroTime ? (
               <div className={s.timings}>
@@ -194,7 +203,7 @@ async function Device({ params }: { params: Params }) {
               </div>
             ) : null}
           </div>
-          <ClarityPanel frame={d} vitroHref="/vitro#try" />
+          <ClarityPanel frame={d} vitroHref="/vitro#try" checkHref="/vitro#vitro-check" />
         </section>
       )}
 

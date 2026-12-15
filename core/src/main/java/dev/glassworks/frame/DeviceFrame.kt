@@ -5,7 +5,7 @@
 package dev.glassworks.frame
 
 /**
- * A device frame (frames/README.md, kind `device`) that runs the generic app and is one product, which the app
+ * A device or full frame (frames/README.md, kind `device` or `full`) that runs the generic app and is one product, which the app
  * recognises by a [mark] the device carries. On one, [GenericAndroid] goes by the frame instead of its ROM's
  * `Build` values: frame.json's `id` ([id]) and `name` ([name]) for Home Assistant, its `brand` ([brand]) as the maker.
  * A mark must never match another device: a wrong name is worse than the ROM's. `DeviceFrameTest` checks each against
@@ -30,6 +30,8 @@ class DeviceFrame(
     val mayHaveBattery: Boolean = true,
     /** Whether the device may auto-rotate with an orientation sensor ([Frame.mayAutoRotate]). */
     val mayAutoRotate: Boolean = true,
+    /** Whether this device frame ships a root frame agent (`frame-agent/`, docs/frame-agent.md) in its Kiln boot image. */
+    val hasAgent: Boolean = false,
 ) {
     /**
      * frame.json's `name`: [brand], a space, then [modelName], the product's model as Home Assistant's device info gives
@@ -84,7 +86,34 @@ class DeviceFrame(
 
         const val MIRROR_INSTALL = "To install it: flash the device again with Kiln, at ${FrameRelease.KILN}"
 
-        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR)
+        /**
+         * The NXP i.MX8M Mini lululemon Studio Mirror 1.1 (`mirror_v1_1`, Android 10 / Mirror OS 5.1.0).
+         * Keeps its stock Android 10 OS (`system`/`vendor`/`product` verified over `dm-verity`) with a
+         * Magisk (`arm64-v8a`) boot patch and `ro.board.platform=imx` (verified live on silicon, 2026-12-12,
+         * frames/lululemon-mirror-1.1/research/hardware.md).
+         */
+        val LULULEMON_MIRROR_1_1 = DeviceFrame(
+            "lululemon-mirror-1.1", "lululemon", "Studio Mirror 1.1",
+            mark = { prop ->
+                prop("ro.board.platform") == "imx" &&
+                    prop("ro.product.device") == "mirror_v1_1" &&
+                    prop("ro.bootimage.build.fingerprint").startsWith("Mirror/mirror_v1_1/")
+            },
+            // Signed frame bundles install over OTA from Home Assistant once stamped by Kiln.
+            release = { prop ->
+                val stamp = FrameRelease.stamp("lululemon-mirror-1.1", prop)
+                FrameRelease("lululemon-mirror-1.1", stamp, install = if (stamp != null) null else MIRROR_INSTALL)
+            },
+            // Native 1080x1920 portrait wall mirror; fixed portrait with no orientation sensor.
+            orientation = Orientation.PORTRAIT_FIXED,
+            // Mains-powered wall mirror (healthd reports a static fake battery stub).
+            mayHaveBattery = false,
+            mayAutoRotate = false,
+            // Ships the shared root frame agent (frames/lululemon-mirror-1.1/tools/root).
+            hasAgent = true,
+        )
+
+        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1)
 
         /** The device frame whose mark this device carries, by its system properties ([prop]); null for any other device. */
         fun of(prop: (String) -> String): DeviceFrame? = ALL.firstOrNull { it.mark(prop) }

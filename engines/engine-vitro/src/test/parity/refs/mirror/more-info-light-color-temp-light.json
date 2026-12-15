@@ -2,8 +2,8 @@
  "case": "more-info-light-color-temp-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "0eb6b104c0f4afd3de36898fe1aef76bcf29697660e1508003f4c523d4886eb3",
- "captureEnv": 2,
+ "pngSha256": "2598f53a2ebe089cbd5f7cf6e2cf35a4852d2ce40d2c4f6addcfb12e3f89fcc4",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [

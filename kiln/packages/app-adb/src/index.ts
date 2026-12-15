@@ -39,14 +39,17 @@ export class Steps {
   async try(cmd: string): Promise<string> {
     return (await this.p.run(cmd)).out;
   }
-  async install(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void) {
-    const out = await this.tryInstall(name, apk, grant, pushed);
+  async install(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void, copying?: (done: number, total: number) => void) {
+    const out = await this.tryInstall(name, apk, grant, pushed, copying);
     if (!/Success/.test(out)) throw new Error(`installing ${name} failed: ${out.trim()}`);
   }
-  /** pm install -r; returns pm's output either way (the caller decides what a failure means). `pushed`: the APK is on the device. */
-  async tryInstall(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void): Promise<string> {
+  /**
+   * pm install -r; returns pm's output either way (the caller decides what a failure means). `pushed`: the APK is on the
+   * device. `copying`: bytes copied so far, while it goes over.
+   */
+  async tryInstall(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void, copying?: (done: number, total: number) => void): Promise<string> {
     const tmp = `/data/local/tmp/${name}.apk`;
-    await this.p.push(tmp, apk, 0o644);
+    await this.p.push(tmp, apk, 0o644, copying);
     pushed?.();
     try {
       return (await this.p.run(`pm install -r ${grant ? '-g ' : ''}${tmp}`)).out;
@@ -127,7 +130,7 @@ export async function wifiSsid(p: PanelShell, signal?: AbortSignal): Promise<{ s
  * frame whose install put the app on, issue 621). The same commands a frame's provisioning runs after an install, each a `try`: a vendor build
  * that refuses one still gets the rest. Then the app starts again with the language, which it applies itself.
  */
-export async function applySettings(r: Steps, s: { locale?: string; timezone?: string; clock24?: boolean; now?: number }, app: AppId): Promise<void> {
+export async function applySettings(r: Steps, s: { locale?: string; timezone?: string; useTimeZoneAgent?: boolean; clock24?: boolean; now?: number }, app: AppId): Promise<void> {
   if (s.timezone && !/^[A-Za-z0-9_+\-/]+$/.test(s.timezone)) throw new Error(`bad time zone ${s.timezone}`);
   if (s.locale && !/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(s.locale)) throw new Error(`bad locale ${s.locale}`);
   if (s.now !== undefined && !(Number.isSafeInteger(s.now) && s.now > 0)) throw new Error(`bad time ${s.now}`);
@@ -145,6 +148,14 @@ export async function applySettings(r: Steps, s: { locale?: string; timezone?: s
     r.step(`Time zone ${s.timezone}`);
     await r.try('settings put global auto_time_zone 0');
     await r.try(`service call alarm 3 s16 ${q(s.timezone)}`);
+    if (s.useTimeZoneAgent) {
+      // A rejected request must be visible without interrupting the other independent preferences.
+      try {
+        await r.run(`setprop persist.glassworks.timezone ${q(s.timezone)}`);
+      } catch {
+        r.detail('Could not save the time zone with the frame agent. Check the time zone on the panel.');
+      }
+    }
     r.detail(`now ${(await r.try('getprop persist.sys.timezone')).trim() || 'unknown'}`);
   }
   if (s.locale) {

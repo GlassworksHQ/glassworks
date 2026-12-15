@@ -2,7 +2,8 @@
  "case": "s-horizontal-stack-title-living-room",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "07d205c7924e2cce16c6aac75790cc73191460e70d31b05af455a4bc2517f2a4",
+ "pngSha256": "d0480433d7353d4428126fc1ea93b1aef452895afd990af32979f13da357c746",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room",
    "x": 16,
    "y": 24,
-   "w": 128.86,
+   "w": 129.84,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Kitchen Pendant",
    "x": 56,
    "y": 81.41,
-   "w": 104.53,
+   "w": 107.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -64,7 +65,7 @@
    "text": "65%",
    "x": 56,
    "y": 100.8,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Patio Heater",
    "x": 310,
    "y": 81.41,
-   "w": 79.47,
+   "w": 82.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -90,7 +91,7 @@
    "text": "On",
    "x": 310,
    "y": 100.8,
-   "w": 15.67,
+   "w": 15.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -224,5 +225,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

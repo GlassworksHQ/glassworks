@@ -2,7 +2,8 @@
  "case": "t-glance-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a53bc9ee58dd5ae1f323497302e3b55a2b52be80e25ef867cdbe6127f45494a0",
+ "pngSha256": "aa149a104af8554573718cc16207e57af42beb65c0f723a49aa0c532683a8ed4",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Entity not found",
-   "x": 84.38,
+   "x": 83.5,
    "y": 41.84,
-   "w": 98.25,
+   "w": 100,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "light.light_on_dimmed",
-   "x": 64.97,
+   "x": 65.5,
    "y": 88.53,
-   "w": 137.05,
+   "w": 136,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Patio Heater",
-   "x": 327.72,
+   "x": 327.5,
    "y": 20,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 357.81,
+   "x": 357.5,
    "y": 98.39,
-   "w": 17.36,
+   "w": 18,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -225,5 +226,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

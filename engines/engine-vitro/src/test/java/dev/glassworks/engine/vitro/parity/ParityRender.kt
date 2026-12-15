@@ -21,6 +21,7 @@ import android.text.Layout
 import android.text.TextPaint
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.HaStateControlToggle
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
 import com.sun.net.httpserver.HttpServer
@@ -164,9 +165,6 @@ class VitroRender(
             var child: View = vt.view
             while (child !== clipTo) {
                 val p = child.parent as? android.view.ViewGroup ?: break
-                // offsetIn leaves a ScrollView's scroll in its content (the page is drawn whole), but its viewport
-                // stays put: what's inside moves up by its scrollY for the views around it.
-                if (p is android.widget.ScrollView) { t -= p.scrollY / d; b -= p.scrollY / d }
                 if (p.clipChildren) {
                     val (px, py) = ParityViews.offsetIn(root, p)
                     l = maxOf(l, px / d); r = minOf(r, (px + p.width) / d)
@@ -255,7 +253,7 @@ object ParityViews {
      */
     fun contentOrigin(root: View, v: View): Pair<Float, Float> = offsetIn(root, v).let { (x, y) -> x - v.scrollX to y - v.scrollY }
 
-    /** [v]'s top-left in [root]'s content, px (scrolling undone). */
+    /** [v]'s top-left in [root]'s content. Nested viewports move text and clip boxes together. */
     fun offsetIn(root: View, v: View): Pair<Float, Float> {
         var x = 0f
         var y = 0f
@@ -264,7 +262,7 @@ object ParityViews {
             x += cur.left + cur.translationX
             y += cur.top + cur.translationY
             val parent = cur.parent as? View
-            if (parent != null && parent !is ScrollView) {
+            if (parent != null && parent !== root) {
                 x -= parent.scrollX
                 y -= parent.scrollY
             }
@@ -281,6 +279,29 @@ object ParityViews {
             cur = cur.parent as? View
         }
         return true
+    }
+
+    /** The HA toggle's explicit commands are icon-only. Require named buttons in the same order. */
+    private fun toggleButtons(surface: View): List<String> = all(surface).filterIsInstance<HaStateControlToggle>()
+        .flatMap { all(it) }
+        .filter { it.width > 0 && it.height > 0 && it.isClickable && shown(it, surface) }
+        .map { it.createAccessibilityNodeInfo() }
+        .filter { it.className == "android.widget.Button" }
+        .map { it.contentDescription?.toString().orEmpty() }
+        .toList()
+
+    fun checkToggleButtons(entityId: String, slot: JSONObject?, surface: View) {
+        // The five more-info controls that mount ha-state-control-toggle at 20261125.1,
+        // plus group, whose commands the shared control routes through homeassistant.
+        val domain = entityId.substringBefore('.')
+        val required = domain in setOf("light", "fan", "switch", "input_boolean", "siren", "group")
+        if (slot?.has("toggleButtons") != true && !required) return
+        val names = checkNotNull(slot?.optJSONArray("toggleButtons")) {
+            "$domain More Info needs a measured toggleButtons list. Refresh the HA reference."
+        }
+        val expected = List(names.length()) { names.getString(it) }
+        val actual = toggleButtons(surface)
+        check(actual == expected) { "$entityId: expected toggle buttons $expected, got $actual" }
     }
 
     fun textViews(slot: View): List<TextView> = all(slot).filterIsInstance<TextView>()
@@ -409,7 +430,11 @@ class FixtureHttp(
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             // As the capture saved it: `%20` stays in the file name (and in imagesHaMissing).
-            val path = ex.requestURI.rawPath
+            val path = when (ex.requestURI.toString()) {
+                "/api/brands/integration/daylight/icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand.png"
+                "/api/brands/integration/daylight/dark_icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand-dark.png"
+                else -> ex.requestURI.rawPath
+            }
             if (restHistory != null && path.startsWith("/api/history/period")) {
                 val (code, body) = restHistory.invoke(path, ex.requestURI.rawQuery)
                 val bytes = body.toByteArray(Charsets.UTF_8)
@@ -720,6 +745,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             // A panel's window shows: what waits for it (a live camera's still) starts, as on the panel.
             dev.glassworks.engine.vitro.showWindow(activity.window.decorView)
             val w = frame.pxWidth
+            if (case.panel != null) pinPanelViewport(view, w, frame.pxHeight)
             var h = frame.pxHeight
             layout(view, w, h)
             settle(view, ref, w, h)
@@ -749,12 +775,26 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     settle(view, ref, w, h)
                     // With a reference only: without one (collecting templates) the vacuum has no state, and its view
                     // asks for none.
+                    if (ref != null && case.moreInfoLightColor) {
+                        val sheet = view.openSheet ?: error("$id: the light dialog didn't open")
+                        val label = HaText.ui("ui.dialogs.more_info_control.light.color")
+                        ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.LightModeButton>()
+                            .single { it.isShown && it.contentDescription == label }.performClick()
+                        settle(view, ref, w, h)
+                        check(ParityViews.all(sheet).any { it.isShown && it.tag == "tile-feature:light-color" })
+                        ParityViews.all(sheet).filterIsInstance<ScrollView>().single { it.isShown }.apply { scrollTo(0, getChildAt(0).height) }
+                        settle(view, ref, w, h)
+                    }
                     if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
                 } finally {
                     android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, scale)
                 }
                 val sheet = view.openSheet ?: error("${case.id}: the More Info sheet didn't open")
                 val surface = sheet.surface
+                // Template collection reads the previous ref before HA can replace its measurements.
+                if (ref != null && !ParityFiles.collect) {
+                    ParityViews.checkToggleButtons(id, ref.json.optJSONArray("slots")?.optJSONObject(0), surface)
+                }
                 val bmp = if (drawBitmap) {
                     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
                         Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) }
@@ -788,8 +828,31 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     val picker = panel.shownPicker ?: error("${case.id}: the add-target picker didn't open")
                     case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
                 }
+                // Template collection has no HA snapshot yet. Filters have no templates and need HA metadata.
+                val filterKey = when (case.panelAction) {
+                    "filter_types", "filter_types_scrolled" -> "ui.components.filter-entity-types.caption"
+                    "filter_integrations" -> "ui.panel.config.integrations.caption"
+                    "filter_causes" -> "ui.components.logbook.cause_filter.caption"
+                    else -> null
+                }
+                if (filterKey != null && ref != null) {
+                    val label = dev.glassworks.engine.vitro.data.HaText.ui(filterKey)
+                    ParityViews.all(panel).first { it.contentDescription == label }.performClick()
+                    settle(view, ref, w, h)
+                    case.panelSearch?.let {
+                        val input = ParityViews.all(panel).filterIsInstance<android.widget.EditText>().single()
+                        input.requestFocus()
+                        input.setText(it)
+                        settle(view, ref, w, h)
+                    }
+                    if (case.panelAction == "filter_types_scrolled") {
+                        val pane = ParityViews.all(panel).filterIsInstance<dev.glassworks.engine.vitro.panels.SourcesPaneView>().single()
+                        ParityViews.all(pane).filterIsInstance<ScrollView>().single().scrollTo(0, h)
+                        settle(view, ref, w, h)
+                    }
+                }
                 // With the picker over it, the whole view is the slot: the picker isn't inside the panel.
-                val slotView: View = if (case.panelAction != null) view else panel
+                val slotView: View = if (case.panelAction == "add_target") view else panel
                 val bmp = if (drawBitmap) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) } }
                     else Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
                 val (x, y) = ParityViews.offsetIn(view, slotView)
@@ -941,6 +1004,29 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
+     * Drains every async image, font, graph, color-extraction and sliced-build job started on [view] through the main
+     * looper so none outlives the activity or leaks into the next case's [settle] (#2199).
+     */
+    internal fun drainPending(view: View, timeoutMs: Long = IMAGE_TIMEOUT_MS) {
+        // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a
+        // late image can't leave a card drawn without its picture or spill into the next case's settle.
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        // Web fonts too: the view draws again in a font once it has arrived, as HA's page swaps it in. And graph
+        // data, which statistics charts build and down-sample off the main thread. And a masonry view's cards, which
+        // a slow build adds a slice per frame (SlicedBuild): the shot is of the finished view.
+        while (hasPendingWork(view)) {
+            if (System.nanoTime() > deadline) {
+                throw IllegalStateException(
+                    "${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $timeoutMs ms" +
+                        (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
+                        (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else ""),
+                )
+            }
+            step(view, 10L)
+        }
+    }
+
+    /**
      * Runs the case until it has settled, then lays [view] out at [w] x [h] again: the window's own pass, which runs
      * with the looper, sizes it to the activity's content area (the panel less Robolectric's system bars), and drawn
      * at that height the page's bottom would stay black. The kiosk has no system bars.
@@ -949,22 +1035,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // Advance virtual looper time without burning wall-clock sleep when no background task is in flight;
         // real async work (images, web fonts, graphs, sliced builds) is polled below.
         repeat(8) { step(view, if (hasPendingWork(view)) 10L else 0L) }
-        // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a
-        // late image can't leave a card drawn without its picture.
-        val deadline = System.nanoTime() + IMAGE_TIMEOUT_MS * 1_000_000L
-        // Web fonts too: the view draws again in a font once it has arrived, as HA's page swaps it in. And graph
-        // data, which statistics charts build and down-sample off the main thread. And a masonry view's cards, which
-        // a slow build adds a slice per frame (SlicedBuild): the shot is of the finished view.
-        while (hasPendingWork(view)) {
-            if (System.nanoTime() > deadline) {
-                throw IllegalStateException(
-                    "${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $IMAGE_TIMEOUT_MS ms" +
-                        (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
-                        (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else ""),
-                )
-            }
-            step(view, 10L)
-        }
+        drainPending(view)
         // The clock shows the instant HA's page was frozen at (refs/*.json "now").
         ref?.let { r -> ParityViews.all(view).filterIsInstance<ClockCardView>().forEach { it.renderAt(Date(r.now)) } }
         shadowOf(Looper.getMainLooper()).idle()
@@ -984,4 +1055,16 @@ internal fun statesAnswer(states: JSONObject?): org.json.JSONArray {
         out.put(JSONObject().put("entity_id", id).put("state", s.optString("s")).put("attributes", s.optJSONObject("a") ?: JSONObject()))
     }
     return out
+}
+
+/**
+ * A whole-page capture uses the panel viewport even while Robolectric drains the main looper.
+ * MATCH_PARENT briefly gives it the activity window minus system bars. On the S1 this makes Android
+ * scroll a focused search into view and keep the offset after the full-size layout is restored.
+ */
+internal fun pinPanelViewport(view: View, width: Int, height: Int) {
+    view.layoutParams = view.layoutParams.apply {
+        this.width = width
+        this.height = height
+    }
 }

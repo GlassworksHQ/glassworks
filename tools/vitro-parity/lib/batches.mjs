@@ -30,6 +30,7 @@
 //     ([batch.more_info]). A case with its own stylesheets (`resources`) shares a screen only with cases of the same
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
+import { within } from './localestrings.mjs';
 
 /**
  * The screen every batch is drawn on, in CSS px at [density] (`wm size`, `wm density`). The width holds [GRID]'s six
@@ -37,6 +38,58 @@
  * tall as the emulator's GPU emulation draws a window (a 12000 px one came out black, a 6000 px one drew).
  */
 export const CANVAS = { width: 1080, height: 5400, density: 1.5 };
+
+/**
+ * Panel-agnostic viewport profiles for native panels, pickers and bottom sheets (#2122). All three share [CANVAS]'s
+ * density (1.5, 240 dpi) and fit inside the emulator's 1620x8100 skin so switching viewports needs only `wm size`:
+ *   - narrow (720x1280): <= 870 wide, narrow panel layout and tall bottom sheets;
+ *   - compact (960x480): > 870 wide and <= 500 tall, wide panel with bottom-sheet pickers and compact bottom sheets;
+ *   - wide (1080x720): > 870 wide and > 500 tall, wide panel with popover pickers and centered dialogs.
+ */
+export const VIEWPORTS = {
+  narrow: { id: 'narrow', width: 720, height: 1280, density: CANVAS.density },
+  compact: { id: 'compact', width: 960, height: 480, density: CANVAS.density },
+  wide: { id: 'wide', width: 1080, height: 720, density: CANVAS.density },
+};
+
+const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow'];
+
+/**
+ * Which viewport profiles [c] runs at on the device (#2122):
+ *   - a panel case (`panel`): uses explicit profiles for the Sources filters, otherwise mapped from its frames and whether it opens a picker (`panel_action`: bottom sheet at
+ *     `compact` and popover at `wide`; narrow panels at `narrow`);
+ *   - a More Info case with `device_viewports`: those bottom-sheet viewports in addition to its centered `dialog` on [CANVAS];
+ *   - any other case: [] (runs on [CANVAS]).
+ */
+export function caseViewports(c) {
+  if (Array.isArray(c.device_viewports) && c.device_viewports.length) {
+    for (const v of c.device_viewports) {
+      if (!(v in VIEWPORTS)) throw new Error(`${c.id}: unknown device_viewport ${v}`);
+    }
+    return [...new Set(c.device_viewports)];
+  }
+  if (c.panel) {
+    const frames = Array.isArray(c.frames) && c.frames.length ? c.frames : ['s1', 'tablet', 'mirror'];
+    const out = [];
+    if (frames.includes('mirror')) out.push('narrow');
+    if (c.panel_action && frames.includes('s1')) out.push('compact');
+    if (frames.includes('tablet') || (!c.panel_action && frames.includes('s1'))) out.push('wide');
+    return out.length ? out : ['wide'];
+  }
+  return [];
+}
+
+/**
+ * Groups a shard's batches by viewport ([VIEWPORT_ORDER]), preserving order within each group, so the emulator
+ * performs at most three `wm size` switches per shard.
+ */
+export function sortByViewport(batches) {
+  const rank = (b) => {
+    const i = VIEWPORT_ORDER.indexOf(b.viewport ?? null);
+    return i >= 0 ? i : VIEWPORT_ORDER.length;
+  };
+  return batches.map((b, idx) => ({ b, idx })).sort((a, b) => rank(a.b) - rank(b.b) || a.idx - b.idx).map((x) => x.b);
+}
 
 /** The Sections grid every card screen uses: six 150 px columns 24 px apart, so a section of span n is 174n − 24 px wide. */
 export const GRID = { column: 150, gap: 24, columns: 6 };
@@ -194,9 +247,12 @@ export function caseResources(c) {
 
 /** What must be equal for two cases to share a screen. */
 export function batchKey(c) {
+  if (c.panel) return `panel:${c.id}`;
   if (c.view_config) return `view:${c.id}`;
-  // A More Info case's dialog opens over its whole screen: a screen of its own.
+  // A More Info case's dialog or an action dialog (confirm / code entry) opens over its whole screen: a screen of its own.
   if (c.more_info) return `more-info:${c.id}`;
+  if (c.dialog) return `dialog:${c.id}`;
+  if (c.toast) return `toast:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: c.theme || null,
@@ -364,8 +420,31 @@ export function planBatches(cases, {
     const key = batchKey(c);
     const h = heightOf(c) + gap;
     const area = islandAreaOf(c);
-    if (c.view_config || c.more_info) {
-      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null });
+    if (c.panel) {
+      for (const vp of caseViewports(c)) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: 0, area: 0, transition: null, viewport: vp });
+      }
+      continue;
+    }
+    if (c.chrome) {
+      const vps = caseViewports(c);
+      for (const vp of (vps.length ? vps : ['wide'])) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: null, viewport: vp });
+      }
+      continue;
+    }
+    if (c.toast) {
+      const vps = caseViewports(c);
+      for (const vp of (vps.length ? vps : ['wide'])) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: null, viewport: vp });
+      }
+      continue;
+    }
+    if (c.view_config || c.more_info || c.dialog) {
+      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
+      for (const vp of caseViewports(c)) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
+      }
       continue;
     }
     let placed = false;
@@ -408,23 +487,86 @@ export function planBatches(cases, {
     if (first.fixture && 'user_data' in first.fixture) fx.user_data = first.fixture.user_data;
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
+    const vp = b.viewport || null;
+    const chromeDashboard = first.chrome ? {
+      title: first.chrome.title || 'Home Assistant',
+      ...(first.button_card_templates ? { button_card_templates: first.button_card_templates } : {}),
+      views: (Array.isArray(first.chrome.views) && first.chrome.views.length ? first.chrome.views : [first.view_config])
+        .map((v, idx) => ({ ...v, path: idx === 0 ? id : (v.path || `${id}-${idx}`) })),
+    } : null;
     return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height, ...(b.transition ? { transition: b.transition } : {}),
-      ...(!holdsClock(first) ? { live_clock: true } : {}), ...screenExtras(first) };
+      ...(!holdsClock(first) ? { live_clock: true } : {}), ...(vp ? { viewport: vp, canvas: VIEWPORTS[vp] } : {}),
+      ...(chromeDashboard ? { chrome_dashboard: chromeDashboard } : {}), ...screenExtras(first) };
   });
 }
 
 /**
  * What a screen takes from its first case beyond its fixture (the batch key makes it every case's): its stylesheets
  * (`resources`, which the fake lists as Lovelace resources while it draws) and a More Info case's entity (`more_info`,
- * whose dialog the run opens once the cards have drawn), with the areas its vacuum's clean-areas view picks
+ * whose dialog the run opens once the cards have drawn), with the light group's color mode or the vacuum's area picks
  * (`more_info_clean_areas`, #1907).
  */
 export function screenExtras(c) {
+  if (c.more_info && c.more_info_handoff === true) {
+    const subview = c.more_info_tab ? 'more_info_tab'
+      : Array.isArray(c.more_info_clean_areas) ? 'more_info_clean_areas'
+      : c.more_info_light_color ? 'more_info_light_color' : null;
+    if (subview) throw new Error(`more_info_handoff cannot be combined with ${subview} on ${c.more_info}`);
+  }
   return {
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
     ...(c.more_info ? { more_info: c.more_info } : {}),
+    ...(c.more_info && c.more_info_handoff === true ? { more_info_handoff: true } : {}),
+    ...(c.more_info && c.more_info_tab ? { more_info_tab: c.more_info_tab } : {}),
+    ...(c.dialog ? { dialog: c.dialog } : {}),
+    ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
+    ...(c.panel ? { panel: c.panel } : {}),
+    ...(c.panel && c.panel_action ? { panel_action: c.panel_action } : {}),
+    ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),
+    ...(c.panel && c.recorder ? { recorder: c.recorder } : {}),
+    ...(c.chrome ? { chrome: c.chrome } : {}),
+    ...(c.toast ? { toast: c.toast } : {}),
+    ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
+}
+
+/**
+ * The per-screen `batch.json` manifest written by `device.mjs` and read by `DeviceParityReportTest` (#2122, #2211).
+ * Persists the same screen markers (`viewport`, `more_info`, `panel`, `chrome`, `resources`, `redrawn`, `load`, `adb`)
+ * the driver sent to the renderers so the report never loses them.
+ */
+export function batchManifest(batch, cases, { adb = null } = {}) {
+  return {
+    id: batch.id,
+    cases: batch.cases,
+    sections: batchSections(cases),
+    view: batch.view,
+    canvas: batch.canvas || CANVAS,
+    ...(batch.viewport ? { viewport: batch.viewport } : {}),
+    ...(batch.more_info ? { more_info: batch.more_info } : {}),
+    ...(batch.more_info_tab ? { more_info_tab: batch.more_info_tab } : {}),
+    ...(batch.dialog ? { dialog: batch.dialog } : {}),
+    ...(batch.panel ? { panel: batch.panel } : {}),
+    ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
+    ...(batch.chrome ? { chrome: batch.chrome } : {}),
+    ...(batch.toast ? { toast: batch.toast } : {}),
+    ...(batch.resources ? { resources: batch.resources } : {}),
+    ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
+    ...(batch.loads !== undefined ? { load: batch.loads } : {}),
+    ...(adb ? { adb } : {}),
+  };
+}
+
+/**
+ * Resolves a batch's `batch.json` manifest path under [out], refusing any batch id that escapes [out]
+ * (delegating the lexical boundary check to [within] from `lib/localestrings.mjs`).
+ */
+export function batchManifestPath(out, batchId) {
+  if (typeof batchId !== 'string' || !batchId || /[\\/]/.test(batchId) || batchId === '.' || batchId === '..') {
+    throw new Error(`invalid batch id: ${batchId}`);
+  }
+  return within(out, `${batchId}/batch.json`);
 }
 
 function mergeIn(into, fx) {
@@ -559,6 +701,7 @@ export function culprits(reason, cases) {
  * cases' own theme) with a row per case, a section per width, its card filling the section ([sizedCard]).
  */
 export function batchView(id, cases) {
+  if (cases.length === 1 && cases[0].panel) return { title: id, path: id, cards: [] };
   if (cases.length === 1 && cases[0].view_config) return { ...cases[0].view_config, title: id, path: id };
   const c0 = cases[0];
   return {
@@ -576,7 +719,7 @@ export function batchView(id, cases) {
  * DeviceParityReportTest pairs each side's slots by it.
  */
 export function batchSections(cases) {
-  if (cases.length === 1 && cases[0].view_config) return null;
+  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].dialog || cases[0].toast)) return null;
   return sectionOrder(cases).map(({ case: id, width }) => ({ case: id, width }));
 }
 
@@ -586,7 +729,44 @@ export function halves(cases) {
   return [cases.slice(0, m), cases.slice(m)].filter((h) => h.length);
 }
 
-/** Shard [i] of [n] (0-based): every n-th batch, so each shard gets a mix of light and heavy screens. */
+// Per planned screen, in seconds, rounded from #2328's web + Vitro times. Count split retries against
+// their original batch: a packed card screen is more expensive than a single card. Each viewport pays
+// its own cost, so a dialog with two bottom sheets costs 32 + 2 * 25. See README, "On a pull request".
+export function screenCost(batch) {
+  if (batch.more_info) return batch.viewport ? 25 : 32;
+  if (batch.dialog) return 32;
+  if (batch.panel || batch.chrome || batch.toast) return 20;
+  if (batch.transition) return 53;
+  if (batch.key?.startsWith('view:')) return 48;
+  return batch.cases.length > 1 ? 70 : 32;
+}
+
+export const SCREENS_PER_SHARD = 36;
+const TYPICAL_SECONDS = 40; // 37–41 observed across four full runs. Allow extra shards for costly selections.
+
+/** Deal the heaviest screens first, reversing each round so a shard that took a heavy screen gets a
+ * lighter one next. Counts differ by at most one. Keep the original order within each shard. */
+export function shardPlan(batches, count) {
+  const costs = batches.map(screenCost);
+  const total = costs.reduce((sum, seconds) => sum + seconds, 0);
+  const target = Math.ceil(Math.max(batches.length, total / TYPICAL_SECONDS) / SCREENS_PER_SHARD);
+  const n = count ?? Math.max(1, target);
+  const sizes = Array(n).fill(0);
+  const seconds = Array(n).fill(0);
+  const assignment = [];
+  const order = batches.map((_, i) => i).sort((a, b) => costs[b] - costs[a]);
+  for (const [rank, index] of order.entries()) {
+    const slot = rank % n;
+    const i = Math.floor(rank / n) % 2 ? n - 1 - slot : slot;
+    assignment[index] = i;
+    sizes[i]++;
+    seconds[i] += costs[index];
+  }
+  return { assignment, sizes, seconds };
+}
+
+/** Shard [i] of [n] (0-based), also used for an explicit local --shard i/n. */
 export function shard(batches, i, n) {
-  return batches.filter((_, k) => k % n === i);
+  const { assignment } = shardPlan(batches, n);
+  return batches.filter((_, k) => assignment[k] === i);
 }

@@ -27,7 +27,8 @@ device-known.json (a device case) with an `issue`, when an open issue carries th
 hand names one of its cases; it then gets a comment only when the run shows a case that issue doesn't know yet, or a
 case worse than what was recorded for it. A device case device-known.json links to a hand-filed issue labeled
 parity-keep-open (one that holds cases on purpose, such as the cases where the reference draws wrong) goes to that
-issue ahead of its family's marker, and no longer holds its old family's issue open. Otherwise it's left alone. Only regressions and open bugs are looked at:
+issue ahead of its family's marker, and no longer holds its old family's issue open. Otherwise it's left alone. Only
+regressions (including unlisted borderline differences) and open bugs are looked at:
 known drift (baseline.json), errors and cases without a reference aren't filed. Cases from a local corpus are never
 filed. A device case an issue recorded before the device run dropped its panel frames (`s1/<case>`) counts as known
 at every width.
@@ -72,11 +73,14 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 # against the Kotlin.
 HOST_THRESHOLD = {"bounds": 2.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
-DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0}
+DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
+                "chrome-pos": 2.0, "chrome-color": 0.05}
+CLEAR_MARGIN = 1.3  # matches DeviceParityReportTest.CLEAR_MARGIN: borderline ceiling for "level": "borderline" entries
+DEVICE_KNOWN_META = ("level",)
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
 SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
-         "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "text-missing": 0.5, "text-extra": 0.5,
-         "text-cut": 0.5, "text-chars": 0.5, "text": 0.5}
+         "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "chrome-pos": 1.0, "chrome-color": 0.02,
+         "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text": 0.5}
 UNBOUNDED = 1e9  # an infinite bounds Δ (a card one side lacks), as JSON can hold it
 
 # The panel frames the device run drew at before it drew every card at a spread of widths: an issue's record of
@@ -102,7 +106,8 @@ CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text
 CHECK_WORDS = {
     "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "texts": "texts found",
     "cards": "card count", "ink": "ink", "shape": "shape (SSIM)", "weight": "text weight", "width": "text width",
-    "size": "text size", "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
+    "size": "text size", "chrome-pos": "chrome position", "chrome-color": "chrome color",
+    "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
     "text-chars": "text characters", "text": "text",
 }
 
@@ -123,6 +128,7 @@ class Finding:
         self.primary = primary(source, checks)
         self.card = None              # the case's own subject (its card type), set when grouped
         self.slot_delta = 0           # Vitro's card slots minus HA's, signed (the harness's slotDelta)
+        self.weight_tol = DEVICE_GATES["weight"]  # short-run weight tolerance from card["device"]["weightTol"]
 
     @property
     def key(self):
@@ -232,6 +238,14 @@ def device_checks(card, reasons):
         if g.get("size") is not None and g["size"] > DEVICE_GATES["size"]:
             checks["size"] = g["size"]
             shown["size"] = f"Δ{g['size']:.1f} px > {DEVICE_GATES['size']:.0f}"
+        chrome_missing = g.get("chromeMissing") or []
+        if chrome_missing or (g.get("chromePos") is not None and g["chromePos"] > DEVICE_GATES["chrome-pos"]):
+            checks["chrome-pos"] = UNBOUNDED if chrome_missing else g["chromePos"]
+            shown["chrome-pos"] = "; ".join(chrome_missing[:2]) if chrome_missing else (
+                f"Δ{g['chromePos']:.1f} px ({g.get('chromePosName') or 'chrome'}) > {DEVICE_GATES['chrome-pos']:.1f}")
+        if g.get("chromeColor") is not None and g["chromeColor"] > DEVICE_GATES["chrome-color"]:
+            checks["chrome-color"] = g["chromeColor"]
+            shown["chrome-color"] = f"Δ{g['chromeColor']:.2f} ({g.get('chromeColorName') or 'chrome'}) > {DEVICE_GATES['chrome-color']:.2f}"
         problems = g.get("textProblems") or []
     else:
         # No numbers (an older report): the gates' names from the reasons, at the threshold.
@@ -273,22 +287,29 @@ def load(paths, corpus_dir=PARITY):
         cards = {(c.get("width") or rep.get("frame"), c["case"]): c for c in rep.get("cards", [])}
         for r in rep.get("results", []):
             seen[source] += 1
-            if r.get("status") not in ("regression", "open"):
+            status = r.get("status")
+            if status == "borderline":
+                status = "regression"
+            if status not in ("regression", "open"):
                 continue
             if r.get("corpus", "committed") != "committed":
                 continue  # a local corpus is a real home: never filed
             reasons = r.get("reasons") or []
             if source == "host":
                 checks, shown = host_checks(r, case_json(corpus_dir, r["case"]).get("threshold") or {})
+                card = None
             else:
-                checks, shown = device_checks(cards.get((r.get("width") or r.get("frame"), r["case"])), reasons)
+                card = cards.get((r.get("width") or r.get("frame"), r["case"]))
+                checks, shown = device_checks(card, reasons)
             slots = checks.pop("_slots", 0)
             if not checks:
                 continue
             img = os.path.join(d, r["image"]) if r.get("image") else None
-            f = Finding(source, r.get("width") or r["frame"], r["case"], r["status"], checks, shown,
+            f = Finding(source, r.get("width") or r["frame"], r["case"], status, checks, shown,
                         img if img and os.path.isfile(img) else None, reasons, d)
             f.slot_delta = slots
+            if source == "device":
+                f.weight_tol = ((card or {}).get("device") or {}).get("weightTol") or DEVICE_GATES["weight"]
             findings.append(f)
     return findings, seen
 
@@ -334,6 +355,9 @@ def subject(corpus_dir, case):
     view = c.get("view_config")
     if isinstance(view, dict):
         return "view:" + str(view.get("type") or "masonry")
+    panel = c.get("panel")
+    if isinstance(panel, str) and panel.startswith("/"):
+        return "panel:" + panel.lstrip("/").split("?", 1)[0].split("/", 1)[0]
     if case.startswith(("d-", "r-")):
         return "dashboard"
     return "case:" + case
@@ -471,21 +495,49 @@ def read_open_json(path, failed=None):
         return {} if failed is None else failed
 
 
+def is_clear_check(check, badness, weight_tol=None):
+    """Whether a device check is past its gate by CLEAR_MARGIN (mirrors Gates.checks(clear = true) in Kotlin)."""
+    if check == "cards" or check.startswith("text"):
+        return True
+    if check == "shape":
+        return badness > (1 - DEVICE_GATES["shape"]) * CLEAR_MARGIN
+    if check == "weight":
+        return badness > (weight_tol or DEVICE_GATES["weight"]) * CLEAR_MARGIN
+    if check == "chrome-pos":
+        return badness >= UNBOUNDED or badness > DEVICE_GATES["chrome-pos"] * CLEAR_MARGIN
+    return badness > DEVICE_GATES[check] * CLEAR_MARGIN
+
+
 def device_entries(known, findings):
-    """device-known.json's links in open.json's shape, for the device findings: each case's issue for the family's own
-    check (its primary), else for any check the card fails. The device run's file is its own source's, as open.json is
-    the host's, so a device family links through it like a host family through open.json."""
+    """device-known.json's links in open.json's shape, for the device findings: links by card key (preferring the
+    primary or a tripped check, then any listed check's issue on that card, since a card-type issue covers all checks).
+    A borderline-ceiling entry (`"level": "borderline"`) marks the link `escalated` when any failing check is unlisted
+    or past CLEAR_MARGIN, and a scoped entry (`"level": "scoped"`) marks it `escalated` when any failing check is
+    unlisted (#2340), so plan() reports it on the issue."""
     out = {}
     for f in findings:
         if f.source != "device":
             continue
-        e = known.get(f.key) or {}
+        raw = known.get(f.key) or {}
+        e = {c: v for c, v in raw.items() if c not in DEVICE_KNOWN_META}
         # A check that names no issue yet ("pending", "") links nothing: an entry with it would read as an issue that
         # tracks the case, with no number to compare the case's measures against, and a case that got worse (or is
         # new) would never be news.
-        n = e.get(f.primary) if issue_number(e.get(f.primary)) else             next((v for c, v in sorted(e.items()) if c in f.checks and issue_number(v)), None)
+        n = (e.get(f.primary) if issue_number(e.get(f.primary)) else
+             next((v for c, v in sorted(e.items()) if c in f.checks and issue_number(v)), None) or
+             next((v for _, v in sorted(e.items()) if issue_number(v)), None))
         if n:
-            out[f.key] = {"issue": n}
+            entry = {"issue": n}
+            level = raw.get("level")
+            if level == "borderline":
+                excused = {c for c, v in e.items() if issue_number(v)}
+                if any(c not in excused or is_clear_check(c, v, f.weight_tol) for c, v in f.checks.items()):
+                    entry["escalated"] = True
+            elif level == "scoped":
+                excused = {c for c, v in e.items() if issue_number(v)}
+                if any(c not in excused for c in f.checks):
+                    entry["escalated"] = True
+            out[f.key] = entry
     return out
 
 
@@ -619,36 +671,52 @@ def link(fam, open_entries, issues, split):
     links by its marker or recorded cases alone, after every open one."""
     if fam.part is not None and fam.part not in split and holds(issues, fam.part):
         return fam.part, "open.json"
-    for i in sorted(issues.values(), key=lambda i: (not i.is_open, i.number)):
-        if fam.key in i.keys and i.number not in split:
+    # Open issues first (marker, recorded cases, open.json / device-known.json, mention); closed reporter issues come
+    # only after every open one so open entries in device-known.json never spuriously reopen a closed family issue.
+    for i in sorted(issues.values(), key=lambda i: i.number):
+        if i.is_open and fam.key in i.keys and i.number not in split:
             return i.number, "marker"
     # A case the reporter filed before whose measure moved to another band of the same check: still that issue's.
-    votes = {}
+    open_votes, closed_votes = {}, {}
     for i in issues.values():
-        if i.number in split:
+        if i.number in split or (not i.is_open and not i.filed_by_reporter):
             continue
         hits = sum(1 for f in fam.findings if any(f.key in cases or any(k2 in cases for k2 in legacy_keys(f))
                                                   for k, cases in i.state.items() if same_check(k, fam)))
         if hits:
-            votes[i.number] = [hits, 0]
-    if votes:
-        return max(votes, key=lambda n: (issues[n].is_open, votes[n][0], -n)), "marker"
-    votes = {}
+            (open_votes if i.is_open else closed_votes)[i.number] = hits
+    if open_votes:
+        return max(open_votes, key=lambda n: (open_votes[n], -n)), "marker"
+    votes, closed_open_votes = {}, {}
     # open.json links host cases, device-known.json device cases (device_entries): each family votes with its own.
+    # A closed hand-filed issue never owns the family (it isn't reopenable and must not swallow untracked cases);
+    # only closed reporter-filed issues fall back to closed_open_votes so plan() can reopen them when needed.
     for f in fam.findings:
         n = issue_number((open_entries.get(f.key) or {}).get("issue"))
         if n and n not in split:
-            votes.setdefault(n, [0, 0])[0] += 1
+            if n in issues and not issues[n].is_open:
+                if issues[n].filed_by_reporter:
+                    closed_open_votes[n] = closed_open_votes.get(n, 0) + 1
+            else:
+                votes[n] = votes.get(n, 0) + 1
     if votes:
-        return max(votes, key=lambda n: (votes[n][0], -n)), "open.json"
+        return max(votes, key=lambda n: (votes[n], -n)), "open.json"
+    mention_votes = {}
     for i in sorted(issues.values(), key=lambda i: i.number):
         if i.number in split or i.source != fam.source or not i.is_open:
             continue
         hits = sum(1 for f in fam.findings if mentioned(f, i))
         if hits * 2 >= len(fam.findings):  # a hand-filed issue that names at least half of the family
-            votes[i.number] = [hits, 0]
-    if votes:
-        return max(votes, key=lambda n: (votes[n][0], -n)), "mention"
+            mention_votes[i.number] = hits
+    if mention_votes:
+        return max(mention_votes, key=lambda n: (mention_votes[n], -n)), "mention"
+    for i in sorted(issues.values(), key=lambda i: i.number):
+        if not i.is_open and i.filed_by_reporter and fam.key in i.keys and i.number not in split:
+            return i.number, "marker"
+    if closed_votes:
+        return max(closed_votes, key=lambda n: (closed_votes[n], -n)), "marker"
+    if closed_open_votes:
+        return max(closed_open_votes, key=lambda n: (closed_open_votes[n], -n)), "open.json"
     return None, None
 
 
@@ -718,7 +786,7 @@ def worse_than(f, rec):
     if not rec:
         return False
     for c, v in f.checks.items():
-        if c != "cards" and c in rec and v > rec[c] + SLACK.get(c, 0):
+        if (c != "cards" or f.source == "device") and c in rec and v > rec[c] + SLACK.get(c, 0):
             return True
     return "slotDelta" in rec and f.slot_delta != 0 and f.slot_delta != rec["slotDelta"]
 
@@ -767,7 +835,10 @@ def plan(fams, open_entries, issues, split=(), max_new=10, this_run=None):
                 # record (a host case) and whatever the reporter recorded for it on that issue before.
                 rec = merge_records(open_record(entry) if f.source == "host" else None,
                                     issues[own].record(f.key) if own in issues else None)
-                if worse_than(f, rec):
+                new_check = bool(entry.get("escalated")) and (
+                    rec is None or any(c not in rec for c in f.checks if c != "cards" or f.source == "device")
+                )
+                if new_check or worse_than(f, rec):
                     worse.append((f, own))
             elif f.key not in k:
                 new.append(f)
@@ -799,11 +870,12 @@ NO_DEVICE_RUN = "no device report for this frame in the run"
 # The device run draws no panel's frame since it draws every card at a spread of widths: its reports (`source:
 # device`) and manifests (with `widths`) are one run, this, and its cases are keyed by width (`w324/<case>`, `view/…`).
 DEVICE_RUN = "device"
-WIDTH_KEY_RE = re.compile(r"^(w\d+|view)$")
+WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|narrow|compact|wide)$")
 
 
 def run_of(prefix):
-    """The run a case key's first part belongs to: the device run for a width (`w324`, `view`), else that frame."""
+    """The run a case key's first part belongs to: the device run for a width or viewport (`w324`, `view`, `dialog`,
+    `narrow`, `compact`, `wide`), else that frame."""
     return DEVICE_RUN if WIDTH_KEY_RE.match(prefix) else prefix
 
 
@@ -1140,7 +1212,10 @@ def spread(fam, fs=None):
             widths[f.frame] = widths.get(f.frame, 0) + 1
             for c in f.checks:
                 checks[c] = checks.get(c, 0) + 1
-        w = ", ".join(f"{k} in {n}" for k, n in sorted(widths.items(), key=lambda x: (x[0] == "view", int(x[0][1:]) if x[0][1:].isdigit() else 0)))
+        w = ", ".join(f"{k} in {n}" for k, n in sorted(
+            widths.items(),
+            key=lambda x: (not (x[0].startswith("w") and x[0][1:].isdigit()), int(x[0][1:]) if x[0].startswith("w") and x[0][1:].isdigit() else 0, x[0]),
+        ))
         return ("Failing in " + ", ".join(f"{CHECK_WORDS.get(c, c)} {n}" for c, n in sorted(checks.items(), key=lambda x: (-x[1], x[0])))
                 + f" of {len(fs)} card(s); by width: {w}.")
     vals = [f.badness for f in fs]
@@ -1167,7 +1242,7 @@ def strips(findings, count):
 
 def record_of(f):
     """What a state block records for a case: every failing check, and the signed card-slot delta when it has one."""
-    rec = {c: round(v, 4) for c, v in f.checks.items() if c != "cards"}
+    rec = {c: round(v, 4) for c, v in f.checks.items() if c != "cards" or f.source == "device"}
     if f.slot_delta:
         rec["slotDelta"] = f.slot_delta
     return rec
@@ -1471,16 +1546,17 @@ TRANSIENT = re.compile(r"something went wrong|secondary rate limit|submitted too
 RETRY_WAITS = (15, 45, 90)
 
 
-def parse_issues(rows):
+def parse_issues(rows, include_closed=False):
     """The issues the reporter matches against, from `gh issue list --json number,title,body,comments,state,stateReason,
-    author,labels` rows: every open one, and every closed one the reporter filed. {number: Issue}."""
+    author,labels` rows: every open one, and every closed one the reporter filed (or any closed one when
+    [include_closed] is set for a direct lookup). {number: Issue}."""
     issues = {}
     for i in rows:
         issue = Issue(i["number"], i.get("title", ""), i.get("body") or "", i.get("comments") or [],
                       is_open=(i.get("state") or "OPEN").upper() == "OPEN", bot=(i.get("author") or {}).get("is_bot", False),
                       state_reason=i.get("stateReason") or "",
                       labels=[l.get("name", "") for l in i.get("labels") or [] if isinstance(l, dict)])
-        if issue.is_open or issue.filed_by_reporter:
+        if include_closed or issue.is_open or issue.filed_by_reporter:
             issues[issue.number] = issue
     return issues
 
@@ -1515,6 +1591,13 @@ class Gh:
         out += [i for i in json.loads(self.run("issue", "list", "--search", '"Vitro parity" in:title', "--state", "all", *fields))
                 if i.get("title", "").lower().startswith("vitro parity")]
         return parse_issues(out)
+
+    def issue(self, number):
+        """Loads one issue by number regardless of state or title, to resolve open.json/device-known.json links
+        absent from [issues] (for example a closed hand-filed issue)."""
+        fields = "number,title,body,comments,state,stateReason,author,labels"
+        raw = json.loads(self.run("issue", "view", str(number), "--repo", self.repo, "--json", fields))
+        return parse_issues([raw], include_closed=True).get(number)
 
     def _with_body(self, args, body, before_retry=None):
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
@@ -1657,8 +1740,12 @@ def read_device_known(path):
 
 
 def write_device_known(path, known):
-    """Writes device-known.json as DeviceParityReportTest does: one line per card, keys as they come."""
-    body = ",\n".join(" " + json.dumps(k) + ": {" + ", ".join(f"{json.dumps(c)}: {json.dumps(v)}" for c, v in e.items()) + "}"
+    """Writes device-known.json as DeviceParityReportTest does: one line per card, keys as they come, metadata last."""
+    def ordered(e):
+        return [(c, v) for c, v in e.items() if c not in DEVICE_KNOWN_META] + [
+            (c, e[c]) for c in DEVICE_KNOWN_META if c in e
+        ]
+    body = ",\n".join(" " + json.dumps(k) + ": {" + ", ".join(f"{json.dumps(c)}: {json.dumps(v)}" for c, v in ordered(e)) + "}"
                       for k, e in known.items() if not k.startswith("_"))
     head = ' "_comment": ' + json.dumps(known.get("_comment", ""), ensure_ascii=False)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
@@ -1681,6 +1768,11 @@ def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
     known = read_device_known(path)
     if known is None:
         return 0
+    was_unlinked = {
+        k: all(unlinked(v) for c, v in e.items() if c not in DEVICE_KNOWN_META)
+        for k, e in known.items()
+        if not k.startswith("_") and isinstance(e, dict)
+    }
     linked = 0
     for a in actions:
         n = a.filed if a.kind == "file" else a.issue
@@ -1691,12 +1783,21 @@ def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
             if not isinstance(e, dict):
                 continue
             for c in e:
+                if c in DEVICE_KNOWN_META:
+                    continue
                 if unlinked(e[c]) and (c in TYPESETTING) == (a.fam.subject == ALL_CARDS):
                     e[c] = f"#{n}"
                     linked += 1
     if issues:
         failing = {f.key: f.checks for a in actions if a.fam.source == "device" for f in a.fam.findings}
         linked += len(backfill_device_known(known, issues, corpus_dir, failing)[0])
+    # Newly linked entries default to `"level": "scoped"` so they excuse only their listed checks (#2340);
+    # existing already-linked clear entries and explicit `"level": "borderline"` entries stay as they are.
+    for k, e in known.items():
+        if not was_unlinked.get(k) or "level" in e:
+            continue
+        if any(not unlinked(v) for c, v in e.items() if c not in DEVICE_KNOWN_META):
+            e["level"] = "scoped"
     write_device_known(path, known)
     return linked
 
@@ -1731,7 +1832,7 @@ def backfill_device_known(known, issues, corpus_dir=PARITY, failing=None):
         subj, rt = subject(corpus_dir, case), route(corpus_dir, case)
         card_key = " · ".join(("device", rt, subj))
         for c in e:
-            if not unlinked(e[c]):
+            if c in DEVICE_KNOWN_META or not unlinked(e[c]):
                 continue
             if c in TYPESETTING:
                 found = None
@@ -1822,6 +1923,21 @@ def main(argv=None):
                 log(f"report_issues.py: can't read the open issues, so nothing is filed: {e}")
                 return 1
             note = f"\n> The open issues couldn't be read ({str(e)[:160]}), so markers and mentions weren't checked.\n"
+        else:
+            # Resolve any issue referenced by open.json / device-known.json for a current finding that wasn't in the
+            # open + "Vitro parity" list (e.g. a closed hand-filed issue), so link() never treats a closed issue as open.
+            missing_nums = sorted({
+                n for f in findings
+                for n in (issue_number((open_entries.get(f.key) or {}).get("issue")),)
+                if n and n not in issues and n not in split
+            })
+            for n in missing_nums:
+                try:
+                    resolved = gh.issue(n)
+                except (RuntimeError, OSError, ValueError):
+                    resolved = None
+                if resolved is not None:
+                    issues[n] = resolved
     # A catch-all being split keeps its cases apart, and so does a holding issue (held_part): read the issues first.
     fams = families(findings, a.corpus, lambda f: (lambda n: n if n in split else held_part(f, open_entries, issues))(
         issue_number((open_entries.get(f.key) or {}).get("issue"))))

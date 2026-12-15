@@ -2,7 +2,8 @@
  "case": "more-info-update-installing",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "1eb44c2b8f834e13c1e4485b42e4959752840e795064605e0a9414035f86ba21",
+ "pngSha256": "049b828172633ce4f0605bd446862663562ce53bf332a593f075662dd42fd5d4",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -16,7 +17,7 @@
   "x": 342,
   "y": 32,
   "width": 596,
-  "height": 349
+  "height": 355
  },
  "docSize": {
   "width": 1280,
@@ -27,7 +28,7 @@
    "x": 350,
    "y": 40,
    "w": 580,
-   "h": 332.75,
+   "h": 338.75,
    "type": "ha-more-info-dialog",
    "mode": "dialog"
   }
@@ -39,7 +40,7 @@
    "text": "Hallway Display",
    "x": 60,
    "y": 18,
-   "w": 98.55,
+   "w": 101,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -52,7 +53,7 @@
    "text": "Firmware",
    "x": 60,
    "y": 34,
-   "w": 83.8,
+   "w": 84,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -65,7 +66,7 @@
    "text": "Firmware",
    "x": 72,
    "y": 92.41,
-   "w": 58.31,
+   "w": 59,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -78,7 +79,7 @@
    "text": "2 hours ago",
    "x": 72,
    "y": 112.2,
-   "w": 73.63,
+   "w": 74,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -89,9 +90,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Installing (40%)",
-   "x": 460.19,
+   "x": 460,
    "y": 103.8,
-   "w": 95.81,
+   "w": 96,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -103,8 +104,8 @@
    "clipped": false,
    "text": "Hallway Display",
    "x": 24,
-   "y": 176.38,
-   "w": 115.84,
+   "y": 177.38,
+   "w": 113,
    "h": 19,
    "size": 16.38,
    "weight": 700,
@@ -116,8 +117,8 @@
    "clipped": false,
    "text": "Installed version",
    "x": 24,
-   "y": 211.75,
-   "w": 101.69,
+   "y": 214.75,
+   "w": 101,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -128,9 +129,9 @@
    "slot": 0,
    "clipped": false,
    "text": "2026.10.1",
-   "x": 493.59,
-   "y": 211.75,
-   "w": 62.41,
+   "x": 492,
+   "y": 214.75,
+   "w": 64,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -142,8 +143,8 @@
    "clipped": false,
    "text": "Latest version",
    "x": 24,
-   "y": 227.75,
-   "w": 87.58,
+   "y": 232.75,
+   "w": 88,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -154,9 +155,9 @@
    "slot": 0,
    "clipped": false,
    "text": "2026.11.0",
-   "x": 493.59,
-   "y": 227.75,
-   "w": 62.41,
+   "x": 492,
+   "y": 232.75,
+   "w": 64,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -167,9 +168,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Skip",
-   "x": 433.13,
-   "y": 288.75,
-   "w": 27.22,
+   "x": 432,
+   "y": 294.75,
+   "w": 27,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -257,5 +258,59 @@
  },
  "user": {
   "is_admin": false
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "update.hallway_display_firmware"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-hallway-display",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "update.hallway_display_firmware",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-update-hallway_display_firmware",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Firmware",
+    "platform": "esphome",
+    "translation_key": null,
+    "unique_id": "update.hallway_display_firmware",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
 }

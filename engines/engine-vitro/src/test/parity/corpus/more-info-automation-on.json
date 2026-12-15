@@ -35,5 +35,9 @@
     "en": "Porch lights at sunset"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

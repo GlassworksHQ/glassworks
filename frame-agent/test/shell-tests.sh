@@ -549,6 +549,40 @@ printf 'HN-BOOT' > "$T/boot/hotspot-name.apk"
 eq "overlays: OV_ALLOW_BOOT=0 ignores boot APK and removes module" "$(test -e "$M" && echo exists || echo gone)" gone
 rm -rf "$T"
 
+# 4c'. OV_FLAT=1 (Android 8.x: idmap --scan reads only the top level of /vendor/overlay) + HN_LIVE_LIST status
+fresh
+: > "$T/busybox"
+printf 'HN-V1' > "$T/bundle/hotspot-name.apk"
+mkdir -p "$T/live"
+flat() {
+  "$SH" -c '
+    DIR="$T/agent"; RBUNDLE="$T/bundle"; BOOT="$T/boot"
+    GWA_MODULES="$T/mods"; GWA_MAGISK_BB="$T/busybox"; GWA_OV_LIVE="$T/live"
+    OV_MOD_ID=test_overlays; OV_PART_DIR=system/vendor/overlay; OV_FLAT=1
+    OV_ENTRIES="hotspot-name.apk:TestHotspot"
+    HN_PKG=com.example.overlay.hotspot; HN_OVERLAY_NAME=TestHotspot; HN_LIVE_LIST="$T/overlays.list"
+    . "'"$FA_DIR"'/glassworks_agent_lib.sh"
+    ov_apply
+  '
+}
+flat
+M="$T/mods/test_overlays"
+eq "overlays flat: APK sits directly in OV_PART_DIR" "$(ls -A "$M/system/vendor/overlay")" TestHotspot.apk
+eq "overlays flat: module APK content" "$(cat "$M/system/vendor/overlay/TestHotspot.apk")" HN-V1
+eq "overlays flat: not in overlays.list -> after a restart" "$(prop sys.glassworks.hotspot_name.status)" "glassworks after a restart"
+cp "$T/bundle/hotspot-name.apk" "$T/live/TestHotspot.apk"
+printf '%s\n' "$T/live/TestHotspot.apk /data/resource-cache/x@idmap" > "$T/overlays.list"
+ino1=$(python3 -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$M")
+printf 'HN-V2' > "$T/bundle/hotspot-name.apk"
+flat
+eq "overlays flat: listed in overlays.list -> glassworks" "$(prop sys.glassworks.hotspot_name.status)" glassworks
+eq "overlays flat: in-place update writes new APK" "$(cat "$M/system/vendor/overlay/TestHotspot.apk")" HN-V2
+eq "overlays flat: in-place update keeps module dir inode" "$(python3 -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$M")" "$ino1"
+printf '%s\n' "$T/live/TestHotspot.apk.old /data/resource-cache/x@idmap" > "$T/overlays.list"
+flat
+eq "overlays flat: a near-miss line in overlays.list doesn't count" "$(prop sys.glassworks.hotspot_name.status)" "glassworks after a restart"
+rm -rf "$T"
+
 # 4d. take_app_file: pure-shell fallback vs APP_FILE_REQUIRE_VERIFY=1
 fresh
 mkdir -p "$T/data/files/sub"
@@ -575,6 +609,39 @@ ln -s /etc/hosts "$T/data/files/sub/req"
   take_app_file sub/req max:32 "$T/agent/out"; echo "$?|$WHY" > "$T/take.out"
 '
 eq "take_app_file: fallback refuses symlink" "$(cat "$T/take.out")" "2|req refused: symlink"
+rm -rf "$T"
+
+# 4e. adb_sleep: wakes immediately when an app ADB request is waiting, and handles 0
+fresh
+mkdir -p "$T/data/files/adb"
+: > "$T/data/files/adb/request"
+t0=$(date +%s)
+"$SH" -c '
+  DIR="$T/agent"; APP_DATA="$T/data"
+  . "'"$FA_DIR"'/glassworks_agent_lib.sh"
+  adb_sleep 0
+  adb_sleep 10
+'
+t1=$(date +%s)
+ok "adb_sleep: wakes immediately when request exists" test $((t1 - t0)) -le 1
+rm -rf "$T"
+
+# 4f. SELinux labeling of $PUB_DIR (Android 10+ Enforcing: untrusted_app can open system_file, not system_data_file)
+fresh
+mock chcon 'printf "%s\n" "$*" >> "$T/chcon.log"'
+printf 'none - 0 -\n' > "$T/pub/frame-bundle"
+ln -s /etc/hosts "$T/pub/sneaky"
+"$SH" -c '
+  DIR="$T/agent"; PUB_DIR="$T/pub"
+  . "'"$FA_DIR"'/glassworks_agent_lib.sh"
+  gw_prepare_dir
+  printf "hello\n" | adb_put adb-asking
+'
+chcon_out=$(cat "$T/chcon.log" 2>/dev/null || true)
+has "pub label: gw_prepare_dir labels PUB_DIR as system_file" "$chcon_out" "u:object_r:system_file:s0 $T/pub"
+has "pub label: gw_prepare_dir relabels existing frame-bundle" "$chcon_out" "u:object_r:system_file:s0 $T/pub/frame-bundle"
+eq "pub label: gw_prepare_dir skips symlinks in PUB_DIR" "$(grep -c sneaky "$T/chcon.log" 2>/dev/null || true)" "0"
+has "pub label: adb_put labels staged file before rename" "$chcon_out" "u:object_r:system_file:s0 $T/pub/.adb-asking.tmp"
 rm -rf "$T"
 
 echo "# $PASS passed, $FAIL failed"

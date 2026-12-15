@@ -63,6 +63,35 @@ class Home(unittest.TestCase):
     def case(self, fx):
         H.CASE.update(id="t", fixture=fx)
 
+    def test_a_plain_script_exposes_its_action_only_in_its_own_fixture(self):
+        self.case({"states": {"script.goodnight": {"state": "on"}}, "entities": [{"ei": "script.goodnight"}]})
+        self.assertEqual(H.registry_full()[0]["unique_id"], "goodnight")
+        self.assertEqual(H.services()["script"]["goodnight"]["fields"], {})
+        self.assertIn("turn_off", H.services()["script"])
+        self.case({})
+        self.assertNotIn("goodnight", H.services()["script"])
+
+    def test_recorded_manifests_only_include_filter_fields(self):
+        self.case({"entities": [{"pl": "daylight"}]})
+        self.assertEqual(call({"type": "manifest/list"})[0]["result"],
+                         [{"domain": "daylight", "name": "Daylight", "integration_type": "hub"}])
+
+    def test_picker_brands_use_the_fake_home_and_distinct_theme_images(self):
+        entries = [{"entry_id": "porch", "domain": "daylight"}]
+        self.case({"config_entries": entries})
+        self.assertEqual(call({"type": "config_entries/get"})[0]["result"], entries)
+        self.assertEqual(call({"type": "brands/access_token"})[0]["result"], {"token": H.FAKE_BRANDS_TOKEN})
+        H.HOME["fixtures_dir"] = os.path.join(CORPUS, "fixtures")
+        images = []
+        for name in ["icon.png", "dark_icon.png"]:
+            path = "/api/brands/integration/daylight/" + name
+            self.assertEqual(H.http_get(path, {})[0], 404)
+            status, body, mime = H.http_get(path, {"token": [H.FAKE_BRANDS_TOKEN]})
+            self.assertEqual((status, mime), (200, "image/png"))
+            images.append(body)
+        light, dark = images
+        self.assertNotEqual(light, dark)
+
     def test_now_is_local_time_in_the_homes_zone(self):
         self.assertEqual(H.NOW, datetime.datetime(2026, 11, 12, 16, 8, tzinfo=datetime.timezone.utc).timestamp())
 
@@ -1088,6 +1117,29 @@ class OversizedFixtureTest(unittest.TestCase):
             finally:
                 H.HOME.clear()
                 H.HOME.update(saved)
+
+
+class CaseDashboardOverrideTest(unittest.TestCase):
+    """#2211: chrome cases pass a per-case dashboard so header title/tabs never depend on other batches in the shard."""
+
+    def test_post_case_dashboard_overrides_lovelace_until_next_case(self):
+        import fakeha
+        saved_home = dict(H.HOME)
+        saved_case = dict(H.CASE)
+        hub, fakeha.Handler.hub = fakeha.Handler.hub, fakeha.Hub()
+        try:
+            H.HOME["dashboard"] = {"title": "Shard", "views": [{"path": "b000"}, {"path": "b001"}]}
+            custom = {"title": "Chrome", "views": [{"path": "b000", "title": "Living room", "cards": []}]}
+            H.http_post("/vitro-parity/case", json.dumps({"id": "b000", "fixture": {}, "dashboard": custom}).encode())
+            self.assertEqual(H.lovelace(H.DASHBOARD), custom)
+            H.http_post("/vitro-parity/case", json.dumps({"id": "b001", "fixture": {}}).encode())
+            self.assertEqual(H.lovelace(H.DASHBOARD), H.HOME["dashboard"])
+        finally:
+            fakeha.Handler.hub = hub
+            H.HOME.clear()
+            H.HOME.update(saved_home)
+            H.CASE.clear()
+            H.CASE.update(saved_case)
 
 if __name__ == "__main__":
     unittest.main()

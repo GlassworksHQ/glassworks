@@ -2,7 +2,8 @@
  "case": "m-button-state-light-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a15dffaef8f80d907c84a328879cddea57bf407aa5f81c30e8d880716ed3cdc9",
+ "pngSha256": "e10e381a5e59d056e089bbe15a0de16afa9e6eb6f347d0483a73cf17fd7d84df",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Kitchen Pendant",
-   "x": 64.66,
+   "x": 65,
    "y": 86.19,
-   "w": 116.67,
+   "w": 116,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unavailable",
-   "x": 90.73,
+   "x": 90.5,
    "y": 105.38,
-   "w": 64.53,
+   "w": 65,
    "h": 15,
    "size": 12.6,
    "weight": 400,
@@ -154,5 +155,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

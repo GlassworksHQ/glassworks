@@ -1373,14 +1373,12 @@ def known_navigation(path: str) -> bool:
 
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
-    an action's name, Assist), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
+    an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
     if ctype == "iframe":
         url = _opt_string(card, "url").strip()
         return [] if re.match(r"[A-Za-z][A-Za-z0-9+.\-]*://", url) else ["an `iframe` card of a Home Assistant page"]
     if ctype != "shortcut":
         return []
-    if any(isinstance(card.get(k), dict) and card[k].get("action") == "assist" for k in ("tap_action", "hold_action")):
-        return ["a `shortcut` card that opens Assist"]
     if _opt_string(card, "label") and _opt_string(card, "icon"):
         return []
     tap = card.get("tap_action") if isinstance(card.get("tap_action"), dict) else None

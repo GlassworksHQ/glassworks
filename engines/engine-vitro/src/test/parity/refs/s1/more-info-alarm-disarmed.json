@@ -2,7 +2,8 @@
  "case": "more-info-alarm-disarmed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "47f76cfe9408b569f15db017a74ce2927bfa0929116d7d7f0e97f7eaefce78e6",
+ "pngSha256": "08cb83b1bc78ca5873670d73944079b310ebee171bcf4dafbc8824a2726146ac",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -39,7 +41,7 @@
    "text": "House alarm",
    "x": 56,
    "y": 22,
-   "w": 113.94,
+   "w": 113,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -50,9 +52,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Disarmed",
-   "x": 403.19,
+   "x": 402.5,
    "y": 92,
-   "w": 153.61,
+   "w": 155,
    "h": 42,
    "size": 36,
    "weight": 400,
@@ -63,9 +65,9 @@
    "slot": 0,
    "clipped": false,
    "text": "45 minutes ago",
-   "x": 423.81,
+   "x": 423.8,
    "y": 142.19,
-   "w": 112.36,
+   "w": 112.41,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -76,9 +78,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Home",
-   "x": 461.19,
+   "x": 461,
    "y": 234.11,
-   "w": 37.63,
+   "w": 38,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -89,9 +91,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Away",
-   "x": 463.09,
+   "x": 463,
    "y": 312.78,
-   "w": 33.8,
+   "w": 34,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -102,9 +104,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Disarmed",
-   "x": 449.97,
+   "x": 449.5,
    "y": 391.45,
-   "w": 60.05,
+   "w": 61,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -181,5 +183,35 @@
  },
  "user": {
   "is_admin": false
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "alarm_control_panel.house"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Entity not found"
+   }
+  }
+ ]
 }

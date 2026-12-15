@@ -45,11 +45,19 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-xl">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/shelly-wall-display-xl">Install with Kiln</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
+</p>
+
 **Status: beta.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a **full frame** for
 Glassworks on a Rockchip RK3566 panel. Its catalog profile lives in [`design/frame.json`](design/frame.json) (see
-[frames/README.md](../README.md)). Browser installation via [Kiln](https://kiln.glassworks.dev/shelly-wall-display-xl),
-one-click Undo back to stock Shelly software, the Glassworks app, root side, hardened USB ADB, and boot branding have
-all been verified end to end on a real panel.
+[frames/README.md](../README.md)) and is published at
+[glassworks.dev/frames/shelly-wall-display-xl](https://www.glassworks.dev/frames/shelly-wall-display-xl). Browser
+installation via [Kiln](https://kiln.glassworks.dev/shelly-wall-display-xl), one-click Undo back to stock Shelly
+software, the Glassworks app, background frame agent, hardened USB ADB, and boot branding have all been verified end to
+end on a real panel.
 
 ## Status
 
@@ -62,11 +70,10 @@ What works today:
   checks the partition layout and both copies of U-Boot, writes a temporary read-unlocked loader to Copy A only, backs
   up stock `boot` and `recovery` with double-read verification, patches `boot` with ARM64 Magisk and Glassworks' root
   side, flashes and verifies every byte, restores stock Copy A, and finishes provisioning over USB ADB. Undo puts the
-  backed-up stock software back the same way. **Keep your settings** removes Glassworks and brings Shelly's launcher
-  back with your Wi-Fi and settings (from there, use Factory reset in Shelly's own settings to start fresh while
-  keeping Shelly Cloud provisioning intact), while **Restore original software (recovery only)** restores stock boot
-  and U-Boot directly in Loader mode without erasing `/data` if Android won't start. Details in
-  [hardware.md](research/hardware.md).
+  backed-up stock software back the same way: Undo removes Glassworks and brings Shelly's launcher back with your Wi-Fi
+  and settings (from there, use Factory reset in Shelly's own settings to start fresh while keeping Shelly Cloud
+  provisioning intact), and offers a **Restore boot only** escape hatch on the Remove Glassworks step if Android won't
+  start. Details in [hardware.md](research/hardware.md).
 - **Hardened USB ADB.** Stock firmware exposes unauthenticated network ADB on TCP port 5555 (`ro.adb.secure=0`).
   Glassworks closes port 5555, enforces `ro.adb.secure=1`, bakes Kiln's installer key into the boot image, and lets
   you approve or revoke USB computers in Manage → Security.

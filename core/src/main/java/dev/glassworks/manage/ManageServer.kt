@@ -664,7 +664,7 @@ class ManageServer(
                 html(200, pages.log(status, viewer, log.read(level, q), level, q))
             }
             path == "/log/diagnostics.txt" -> diagnostics()
-            path == "/security" -> html(200, securityPage(status, viewer, s.id, notice(req.query["done"]), req.query["usb"]))
+            path == "/security" -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"])
             path == "/about" -> html(200, pages.about(status, viewer))
             path == ManagePages.PANELS -> panels(status, viewer, s.id)
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
@@ -678,9 +678,13 @@ class ManageServer(
     }
 
     /** The Security page: the signed-in browsers ([mine] is this one's), the core's Security section, and this frame's cards. */
-    private fun securityPage(status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: String?, usbQuery: String? = null,
-                             dialog: ManagePages.Dialog? = null, problem: String? = null): String =
-        pages.security(status, viewer, sessions.list(haBase()), mine, notice, more = usb?.cards(viewer, usbQuery).orEmpty(), dialog = dialog, problem = problem)
+    private fun securityResponse(code: Int, status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: String?,
+                                 usbQuery: String? = null, netQuery: String? = null, dialog: ManagePages.Dialog? = null,
+                                 problem: String? = null): HttpResponse {
+        val body = pages.security(status, viewer, sessions.list(haBase()), mine, notice, more = usb?.cards(viewer, usbQuery, netQuery).orEmpty(), dialog = dialog, problem = problem)
+        if (usb == null) return html(code, body)
+        return HttpResponse.html(code, body.inPanelLanguage(), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to SECURITY_CSP))
+    }
 
     /**
      * A pane's or a core section's page by [id], or null when the panel has no such page. The core's Security section
@@ -697,7 +701,7 @@ class ManageServer(
             val item = section?.let { ManageApi.find(it, d.key) }
             d is ManagePages.Dialog.Confirm || (item != null && item !is SettingsItem.Switch && item !is SettingsItem.Slider && item !is SettingsItem.Action)
         }
-        if (pane == null && id == ManagePages.SECURITY) return html(code, securityPage(status, viewer, mine, sectionNotice(done), dialog = shown, problem = problem))
+        if (pane == null && id == ManagePages.SECURITY) return securityResponse(code, status, viewer, mine, sectionNotice(done), dialog = shown, problem = problem)
         // The Shards page: its install screen or Install a shard after the list, which the panel shows too.
         val shardsPage = id == SHARDS_PAGE && section != null
         val content = if (shardsPage) shards?.content(mine, viewer) else null
@@ -888,7 +892,7 @@ class ManageServer(
                 Ended.NOT_CONFIRMED -> json(502, JSONObject().put("problem", manageText("manage.auth.logout")))
             }
             in shards?.actions.orEmpty() -> shardsPost(req, s, viewer)
-            ManageUsbDebugging.ALLOW, ManageUsbDebugging.REMOVE ->
+            ManageUsbDebugging.ALLOW, ManageUsbDebugging.REMOVE, ManageUsbDebugging.NET_ENABLE, ManageUsbDebugging.NET_DISABLE ->
                 usb?.post(req.path, req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT) ?: HttpResponse.text(404, manageText("manage.error.notFound"))
             "/security/signout" -> {
                 val id = req.form["id"].orEmpty()
@@ -1059,7 +1063,10 @@ class ManageServer(
 
         /** All panels' scripts, served from the panel's assets (`manage/`). */
         const val SCRIPTS = "/manage/js/"
-        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-boot.js")
+        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-boot.js", "security.js")
+
+        /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
+        const val SECURITY_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
         /** All panels' fresh access token from this session's kept Home Assistant sign-in, and its end (#466). */
         const val HA_ACCESS = "/manage/ha/access"

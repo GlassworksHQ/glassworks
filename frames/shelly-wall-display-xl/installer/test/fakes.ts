@@ -7,7 +7,7 @@ import { S_IFDIR, S_IFREG, bootImage, cpioNewc, elf, gzipStored, pattern } from 
 import type { RockUsbLayout } from '@glassworks/kiln-core';
 import { RockUsbDevice } from '@glassworks/rockusb';
 import { FakeRockUsbDevice, buildGpt, buildUbootFit, type FakeFaults } from '@glassworks/rockusb/fakes';
-import { PKG, VENDOR_APPS } from '../src/app';
+import { PKG, VENDOR_ADMIN, VENDOR_APPS } from '../src/app';
 import { SIM_LAYOUT } from '../src/layout';
 import { temporaryLoader } from '../src/recipe';
 import { UPDATE_SERVICE_PROP } from '../src/updates';
@@ -136,12 +136,23 @@ export class FakeXlAndroid implements PanelShell {
   home: string | undefined;
   admin = false;
   deviceOwner = false;
-  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string } = {}) {}
+  vendorDeviceOwner = false;
+  /** Stargate ran with `stargateKillsAdb`: it turned USB debugging off, so adb never answers again. */
+  adbOff = false;
+  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string; vendorOwnerFails?: string; stargateKillsAdb?: boolean } = {}) {}
 
   async push(): Promise<void> {}
 
   async run(cmd: string): Promise<{ out: string; code: number }> {
+    if (this.adbOff) return new Promise(() => {});
+    if (cmd.includes('; ')) {
+      // one shell line: each part runs in turn, the answer is all of their output (or none, once adb is off)
+      let out = '';
+      for (const part of cmd.split('; ')) out += (await this.run(part)).out;
+      return { out, code: 0 };
+    }
     this.cmds.push(cmd);
+    if (cmd === 'pm enable cloud.shelly.stargate' && this.o.stargateKillsAdb) { this.disabled.delete('cloud.shelly.stargate'); this.adbOff = true; }
     const ok = (out = '') => ({ out, code: 0 });
     let m: RegExpExecArray | null;
     if (/^pm install /.test(cmd)) { this.installed.add(PKG); return ok('Success\n'); }
@@ -153,6 +164,15 @@ export class FakeXlAndroid implements PanelShell {
     if (cmd.startsWith('cmd package resolve-activity --brief')) {
       const stargate = this.disabled.has('cloud.shelly.stargate') ? 'com.android.settings/.FallbackHome' : 'cloud.shelly.stargate/.MainActivity';
       return ok(`priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${this.home ?? stargate}\n`);
+    }
+    if (cmd.startsWith('CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner ')) {
+      const target = cmd.slice('CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner '.length);
+      if (this.o.vendorOwnerFails) return { out: this.o.vendorOwnerFails, code: 1 };
+      if (target === VENDOR_ADMIN && !this.deviceOwner && !this.disabled.has('cloud.shelly.stargate')) {
+        this.vendorDeviceOwner = true;
+        return ok(`Success: Device owner set to package ComponentInfo{${VENDOR_ADMIN}}\nActive admin set to component {${VENDOR_ADMIN}}\n`);
+      }
+      return { out: 'Error: Unknown admin\n', code: 1 };
     }
     if (cmd.startsWith('dpm set-device-owner')) {
       if (this.o.deviceOwnerFails) return { out: this.o.deviceOwnerFails, code: 1 };

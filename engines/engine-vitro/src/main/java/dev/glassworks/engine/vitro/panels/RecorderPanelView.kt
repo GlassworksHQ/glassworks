@@ -21,6 +21,9 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.headerSurface
+import dev.glassworks.engine.vitro.ui.headerText
+import dev.glassworks.engine.vitro.ui.toolbarBottomPadding
 import dev.glassworks.ui.Inter
 
 /** Shared navigation, date toolbar, source picker and empty state of ha-panel-history and ha-panel-logbook. */
@@ -42,6 +45,9 @@ internal abstract class RecorderPanelView(
     private val reroute: (path: String) -> String? = { null },
     protected val worker: java.util.concurrent.Executor,
 ) : LinearLayout(ctx.context) {
+    internal var saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) }
+    private var saving = false
+    private var deferredHandoff = false
     private var sourcesGeneration = 0
     private var selection = RecorderSources(query.entityIds, query.filters.types.size)
     protected val sourceIds get() = selection.ids
@@ -49,9 +55,15 @@ internal abstract class RecorderPanelView(
     protected val results = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     private val rangeLabel: TextView
     private val toolbar = LinearLayout(ctx.context)
+    private val toolbarBarView: View
+
+    /** Chrome views and loading state exposed internally for device parity (#2122). */
+    internal val isLoading: Boolean get() = loading
+    internal val toolbarChromeView: View get() = toolbarBarView
+    internal val sourcesPaneView: View? get() = (main.getChildAt(0) as? SourcesPaneView)?.takeIf { it.isShown }
 
     /** The date range pill, built once: [sources] lays the toolbar out again around it. */
-    private val pill: View by lazy { rangePill() }
+    private val pill: LinearLayout by lazy { rangePill() }
     private val main = LinearLayout(ctx.context)
 
     private var toolbarChip: View? = null
@@ -76,6 +88,18 @@ internal abstract class RecorderPanelView(
      * URL drops `back` (HA removes it at once); the arrow stays an arrow whatever the range does after.
      */
     private val showBack = query.back
+    private var menuButton: View? = null
+    private var toggle: (() -> Unit)? = null
+    internal val sidebarPath get() = if (query.isLogbook) "logbook" else "history"
+
+    internal fun sidebar(owner: dev.glassworks.engine.vitro.ui.VitroView, docked: Boolean) {
+        if (!showBack) menuButton?.visibility = if (docked) GONE else VISIBLE
+        if (toggle == null) toggle = owner.sidebar::toggle
+        val lp = layoutParams as FrameLayout.LayoutParams
+        if (lp.marginStart == owner.sidebar.inset) return
+        lp.marginStart = owner.sidebar.inset
+        lp.resolveLayoutDirection(owner.layoutDirection)
+    }
 
     /** A control went to HA's frontend: once its page covers the panel ([onVisibilityChanged]), the panel goes. */
     private var handedOff = false
@@ -92,15 +116,28 @@ internal abstract class RecorderPanelView(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+            clipChildren = false
+            clipToPadding = false
         }
         rangeLabel = cssText(ctx, CHIP_TEXT, theme.primaryTextColor)
         // HA's toolbar scrolls horizontally when the two controls cannot fit side by side.
-        column.addView(HorizontalScrollView(ctx.context).apply {
+        val bar = HorizontalScrollView(ctx.context).apply {
             isHorizontalScrollBarEnabled = false
             isFillViewport = true
+            clipChildren = false
+            clipToPadding = false
             addView(toolbar, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-        }, LayoutParams(MATCH_PARENT, ctx.px(55f)))
-        column.addView(divider(), LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)))
+        }
+        // `.toolbar` is 56 px tall with `border-bottom: 1px solid var(--divider-color)` inside its box, matching
+        // [topBar]. Keep clipping off so the Sources chip's `-4 px` filter-count badge isn't sliced.
+        val barFrame = FrameLayout(ctx.context).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(divider(), FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
+        }
+        toolbarBarView = barFrame
+        column.addView(barFrame, LayoutParams(MATCH_PARENT, ctx.px(56f)))
         // Logbook's virtualized list owns its scrolling. History scrolls the entire column of charts.
         val content = if (query.isLogbook) results else ScrollView(ctx.context).apply {
             isFillViewport = true
@@ -123,9 +160,11 @@ internal abstract class RecorderPanelView(
         val kept = (main.getChildAt(0) as? SourcesPaneView)?.state ?: SourcesPaneView.State()
         while (main.childCount > 1) main.removeViewAt(0)
         if (wide && sourcesShown) {
-            val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { if (query.filters.active) toFrontend() else setTargets(emptyMap()) },
+            val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { save(RecorderEdit.clear(query)) },
                 onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() }, onAddTarget = ::openPicker,
-                restored = kept, disabled = loading, typeCount = selection.typeCount)
+                restored = kept, disabled = loading || saving, typeCount = selection.typeCount,
+                typeClasses = selection.typeClasses,
+                worker = worker, onFilters = { filters -> save(RecorderEdit.filters(query, filters)) })
             main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
             main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         }
@@ -134,7 +173,8 @@ internal abstract class RecorderPanelView(
             toolbar.addView(it, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
         }
         applyLoading()
-        toolbar.addView(pill, LayoutParams(WRAP_CONTENT, ctx.px(34f)))
+        // 32 px step buttons plus the two separately snapped borders of ha-date-range-nav.
+        toolbar.addView(pill, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
 
     /** The chip opens or closes the pane on a wide screen (`_toggleSources`); on a narrow one, HA's sheet. */
@@ -148,20 +188,25 @@ internal abstract class RecorderPanelView(
     private fun removed(id: String): Map<String, List<String>> =
         query.targets.mapValues { (k, v) -> if (k == "entity_id") v - id else v }.filterValues { it.isNotEmpty() }
 
-    /**
-     * `_targetsChanged` / `_clearSources`: the panel's targets are [targets] now, its URL replaced with theirs
-     * (`_updatePath`), and the history asked for again. HA's storage keeps its own (stored on its page only).
-     */
-    private fun setTargets(targets: Map<String, List<String>>) {
-        val next = query.copy(targets = targets, back = false)
-        if (reroute(next.path()) != null) {
-            handedOff = true
-            onFrontend(next.path())
-            return
+    private fun setTargets(targets: Map<String, List<String>>) = save(RecorderEdit.targets(query, targets))
+
+    /** A single edit owns the controls until the helper confirms the stored values or HA takes over. */
+    private fun save(edit: RecorderEdit) {
+        if (saving || handedOff) return
+        saving = true
+        applyLoading()
+        val gen = sourcesGeneration
+        saveSources(edit) { stored ->
+            if (gen != sourcesGeneration || handedOff) return@saveSources
+            // A lost reply can hide a successful write. URL targets would override HA's stored selection.
+            if (stored == null) return@saveSources handOff(query.copy(targets = emptyMap()))
+            val next = stored.applyTo(edit.next)
+            if (deferredHandoff || reroute(next.path()) != null) return@saveSources handOff(next)
+            val replace = query.targets != next.targets
+            query = next
+            if (replace) onNavigate(next.path())
+            reload(refreshSources = true)
         }
-        query = next
-        onNavigate(query.path())
-        reload()
     }
 
     private fun sourcesLabel(): String =
@@ -186,11 +231,15 @@ internal abstract class RecorderPanelView(
     /** Stops the history subscription, drops answers still on their way, and stops following the targets. */
     fun stop() {
         sourcesGeneration++
+        saving = false
+        deferredHandoff = false
+        applyLoading()
         cancelLoad()
         // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
         pickerLoad++
         pickerLoading = false
         closePicker()
+        (main.getChildAt(0) as? SourcesPaneView)?.stopFilterLoad()
     }
 
     /** HA's add-target picker over the panel, while it shows. */
@@ -258,8 +307,14 @@ internal abstract class RecorderPanelView(
 
     /** HA's frontend at the panel's URL, for a control the panel leaves to it. */
     protected fun toFrontend() {
+        if (saving) deferredHandoff = true else handOff(query)
+    }
+
+    private fun handOff(next: HistoryQuery) {
+        saving = false
+        applyLoading()
         handedOff = true
-        onFrontend(query.path())
+        onFrontend(next.path())
     }
 
     /**
@@ -273,14 +328,19 @@ internal abstract class RecorderPanelView(
         ctx.main.post { (parent as? android.view.ViewGroup)?.removeView(this) }
     }
 
-    private fun reload() {
+    private fun reload(refreshSources: Boolean = false) {
         val gen = ++sourcesGeneration
         cancelLoad()
         val start = query
         RecorderSources.load(ctx, start, wide, worker) { resolved ->
             if (gen != sourcesGeneration || handedOff) return@load
+            // The old pane still holds the previous selection. Release it only as we replace it.
+            if (refreshSources) {
+                saving = false
+                if (deferredHandoff) return@load handOff(query)
+            }
             if (resolved == null) return@load toFrontend()
-            val changed = selection != resolved || start.filters.active
+            val changed = refreshSources || selection != resolved || start.filters.active
             selection = resolved
             if (changed) sources()
             load()
@@ -293,38 +353,40 @@ internal abstract class RecorderPanelView(
     // --- The top bar ------------------------------------------------------------------------------------------------
 
     private fun topBar(): View {
-        val vars = theme.vars
-        fun varColor(name: String, fallback: Int): Int =
-            vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) } ?: fallback
-        val fg = varColor("app-header-text-color", theme.primaryTextColor)
-        val bar = FrameLayout(ctx.context).apply { setBackgroundColor(varColor("app-header-background-color", theme.backgroundColor)) }
+        val fg = theme.headerText(panel = true)
+        val bar = FrameLayout(ctx.context).apply { setBackgroundColor(theme.headerSurface()) }
+        val border = ctx.px(1f).coerceAtLeast(1)
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
+            // The divider is inside the row. Gecko snaps a half-pixel top up.
+            setPadding(ctx.px(12f), 0, ctx.px(12f), toolbarBottomPadding(border))
         }
         // `ha-menu-button` (the sidebar, HA's frontend's) or, for `back=1`, `ha-icon-button-arrow-prev`.
         val lead = iconButton(if (showBack) "mdi:arrow-left" else "mdi:menu", fg,
             HaText.ui(if (showBack) "ui.common.back" else "ui.sidebar.sidebar_toggle")) {
-            if (showBack) onBack() else toFrontend()
+            if (showBack) onBack() else toggle?.invoke() ?: toFrontend()
         }
+        menuButton = lead
         row.addView(lead, LayoutParams(ctx.px(48f), ctx.px(48f)))
         val title = cssText(ctx, 20f, fg).apply {
             text = HaText.ui(if (query.isLogbook) "panel.logbook" else "panel.history")
             maxLines = 1
         }
-        lineBox(ctx, title, 20f, 1.2f)
-        row.addView(title, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(8f) })
+        // ha-top-app-bar-fixed .title uses the fixed header height as its line height.
+        lineBox(ctx, title, 20f, HEADER / (20f * theme.fontScale), gecko = true)
+        // ha-top-app-bar-fixed: .title has 24 px of inline-start padding, 8 px on a narrow panel.
+        row.addView(title, LayoutParams(0, ctx.px(HEADER), 1f).apply { marginStart = ctx.px(if (wide) 24f else 8f) })
         row.addView(iconButton("mdi:dots-vertical", fg, HaText.ui("ui.common.menu")) { toFrontend() },
             LayoutParams(ctx.px(48f), ctx.px(48f)))
         bar.addView(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // `--app-header-border-bottom`: the divider along its bottom edge.
-        bar.addView(divider(), FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
+        bar.addView(divider(), FrameLayout.LayoutParams(MATCH_PARENT, border, Gravity.BOTTOM))
         return bar
     }
 
-    private fun iconButton(icon: String, tint: Int, name: String, onClick: () -> Unit): View = FrameLayout(ctx.context).apply {
-        addView(MdiIconView(ctx.context).apply { setIcon(icon, tint) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+    private fun iconButton(icon: String, tint: Int, name: String, size: Float = 24f, onClick: () -> Unit): View = FrameLayout(ctx.context).apply {
+        addView(MdiIconView(ctx.context).apply { setIcon(icon, tint) }, FrameLayout.LayoutParams(ctx.px(size), ctx.px(size), Gravity.CENTER))
         contentDescription = name
         isClickable = true
         isFocusable = true
@@ -352,15 +414,19 @@ internal abstract class RecorderPanelView(
     }
 
     private fun applyLoading() {
-        (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(loading)
+        // Keep date changes available while fetching results, but never navigate mid-edit.
+        pill.alpha = if (saving) SourcesPaneView.DISABLED_ALPHA else 1f
+        for (i in 0 until pill.childCount) pill.getChildAt(i).isEnabled = !saving
+        val disabled = loading || saving
+        (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(disabled, saving)
         toolbarChip?.let {
-            it.isEnabled = !loading
-            it.alpha = if (loading) SourcesPaneView.DISABLED_ALPHA else 1f
+            it.isEnabled = !disabled
+            it.alpha = if (disabled) SourcesPaneView.DISABLED_ALPHA else 1f
         }
     }
 
     /** `ha-date-range-nav`: one pill of previous, the range (its calendar icon) and next, the range's borders between. */
-    private fun rangePill(): View {
+    private fun rangePill(): LinearLayout {
         val pill = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -368,7 +434,7 @@ internal abstract class RecorderPanelView(
             val pad = ctx.px(1f).coerceAtLeast(1)
             setPadding(pad, pad, pad, pad)
         }
-        pill.addView(iconButton("mdi:chevron-left", theme.primaryTextColor, HaText.ui("ui.common.previous")) { step(false) },
+        pill.addView(iconButton("mdi:chevron-left", theme.primaryTextColor, HaText.ui("ui.common.previous"), 20f) { step(false) },
             LayoutParams(ctx.px(32f), ctx.px(32f)))
         pill.addView(divider(), LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         val range = LinearLayout(ctx.context).apply {
@@ -380,10 +446,10 @@ internal abstract class RecorderPanelView(
         }
         range.addView(MdiIconView(ctx.context).apply { setIcon("mdi:calendar", theme.primaryTextColor) }, LayoutParams(ctx.px(18f), ctx.px(18f)))
         lineBox(ctx, rangeLabel, CHIP_TEXT, 20f / CHIP_TEXT)
-        range.addView(rangeLabel, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+        range.addView(rangeLabel)
         pill.addView(range, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         pill.addView(divider(), LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
-        pill.addView(iconButton("mdi:chevron-right", theme.primaryTextColor, HaText.ui("ui.common.next")) { step(true) },
+        pill.addView(iconButton("mdi:chevron-right", theme.primaryTextColor, HaText.ui("ui.common.next"), 20f) { step(true) },
             LayoutParams(ctx.px(32f), ctx.px(32f)))
         return pill
     }
@@ -393,17 +459,16 @@ internal abstract class RecorderPanelView(
         val now = ctx.now()
         rangeLabel.text = HaFormat.formatShortDateTimeWithConditionalYear(query.startMs, now) + " – " +
             HaFormat.formatShortDateTimeWithConditionalYear(query.endMs, now)
+        // As on the Sources chip, snap the following edge without shrinking the text's drawing box.
+        rangeLabel.layoutParams = sourceLabelParams(rangeLabel).apply { marginStart = ctx.px(8f) }
     }
 
     /** Previous or next: `shiftDateRange`, the URL replaced, the history asked for again. */
     private fun step(forward: Boolean) {
+        if (saving) return
         val (s, e) = HistoryQuery.shift(query.startMs, query.endMs, forward)
         val next = query.copy(startMs = s, endMs = e, back = false)
-        if (query.isLogbook && reroute(next.path()) != null) {
-            handedOff = true
-            onFrontend(next.path())
-            return
-        }
+        if (query.isLogbook && reroute(next.path()) != null) return handOff(next)
         query = next
         showRange()
         onNavigate(query.path())
@@ -488,14 +553,18 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     val theme = ctx.theme
     val outline = theme.vars["outline-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
     val fill = if (!active) 0 else theme.vars["ha-assist-chip-active-container-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
-        ?: ((theme.primaryColor and 0x00FFFFFF) or (0x33 shl 24))
+        ?: ((theme.primaryColor and 0x00FFFFFF) or (0x26 shl 24))
     val chip = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
+        // HA paints the outline over the active background (15% primary), including at the edge.
         background = GradientDrawable().apply {
             cornerRadius = 10f * ctx.dp
             setColor(fill)
+        }
+        foreground = GradientDrawable().apply {
+            cornerRadius = 10f * ctx.dp
             setStroke(ctx.px(1f).coerceAtLeast(1), outline)
         }
         isClickable = true
@@ -504,7 +573,7 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
     val text = cssText(ctx, RecorderPanelView.CHIP_TEXT, theme.primaryTextColor).apply { this.text = label }
     lineBox(ctx, text, RecorderPanelView.CHIP_TEXT, 20f / RecorderPanelView.CHIP_TEXT)
-    chip.addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+    chip.addView(text, sourceLabelParams(text).apply { marginStart = ctx.px(8f) })
     if (count == 0) return chip
     return FrameLayout(ctx.context).apply {
         clipChildren = false
@@ -516,13 +585,31 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     }
 }
 
+/** Gecko snaps the end of an inline label to the nearest pixel. TextView rounds its
+ * wrap-content width up. Keep that space for drawing and snap the following edge. */
+internal fun sourceLabelParams(label: TextView): LinearLayout.LayoutParams {
+    val advance = android.text.Layout.getDesiredWidth(label.text, label.paint)
+    return LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+        marginEnd = Math.round(advance) - kotlin.math.ceil(advance).toInt()
+    }
+}
+
 internal fun filterBadge(ctx: VitroCardContext, count: Int) =
     cssText(ctx, 10f, ThemeResolver.parseColor(ctx.theme.vars["text-primary-color"] ?: "#ffffff") ?: android.graphics.Color.WHITE).apply {
         text = count.toString()
+        // This is an unsigned decimal run in either layout direction. An RTL paragraph
+        // gives it a different fractional origin even with centered gravity.
+        textDirection = View.TEXT_DIRECTION_LTR
         gravity = Gravity.CENTER
+        // Center the run before rounding its advance. Give Android the remaining whole pixels
+        // on the right so the text plus padding still fits in the 16 CSS px minimum width.
         minWidth = ctx.px(16f)
-        setPadding(ctx.px(2f), 0, ctx.px(2f), 0)
-        lineBox(ctx, this, 10f, 1.6f)
+        val digits = android.text.Layout.getDesiredWidth(text, paint)
+        val padding = ctx.px(2f)
+        val left = maxOf(padding, Math.round((minWidth - digits) / 2f))
+        val right = maxOf(padding, minWidth - kotlin.math.ceil(digits).toInt() - left)
+        setPadding(left, 0, right, 0)
+        lineBox(ctx, this, 10f, 1.6f, gecko = true)
         background = GradientDrawable().apply {
             cornerRadius = 16f * ctx.dp
             setColor(ctx.theme.primaryColor)

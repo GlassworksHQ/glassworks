@@ -6,6 +6,7 @@ import { LeaveGuard } from '../components/LeaveGuard';
 import { MarkDefs } from '../components/Mark';
 import { earlyScript } from '../i18n/early';
 import { KilnI18n } from '../i18n/KilnI18n';
+import { Bench } from '../report/Bench';
 import './globals.css';
 
 // The same faces and variable names as glassworks.dev, which the brand tokens (--f-sans, --f-mono) read.
@@ -40,7 +41,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <MarkDefs />
         <LeaveGuard />
-        <KilnI18n>{children}</KilnI18n>
+        <KilnI18n>
+          {process.env.NEXT_PUBLIC_KILN_BENCH === '1' && <Bench />}
+          {children}
+        </KilnI18n>
       </body>
     </html>
   );

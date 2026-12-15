@@ -6,6 +6,7 @@ import dev.glassworks.frame.RadioAgent
 import dev.glassworks.frame.RadioFile
 import dev.glassworks.frame.RadioSetting
 import dev.glassworks.frame.RadioStatus
+import dev.glassworks.radio.ezsp.EzspCoordinatorBackup
 import android.util.Log
 import java.io.File
 import java.net.InetAddress
@@ -114,8 +115,15 @@ class RadioController(
     /** Downloads Silicon Labs' zigbeed into the given file (tests: a fake). */
     private val zigbeedFetcher: ((dest: File, progress: (String) -> Unit) -> Unit)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Modes offered on this frame (default: every mode, as on the S1). */
+    val supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+    /** Takes a read-only EZSP coordinator network backup over loopback when the agent waits for one. */
+    private val coordinatorBackup: (() -> String)? = { EzspCoordinatorBackup.capture(log = log) },
 ) {
     companion object {
+        /** The agent's status while it holds the bridge on loopback for a coordinator network backup. */
+        private const val WAITING_FOR_BACKUP = "waiting for a backup"
+
         /** The radio helper's own `ok <version>` (`sys.s1kiosk.radio.bundle`), shown when there is no record. */
         private val LEGACY_OK = Regex("ok [0-9]+")
 
@@ -147,8 +155,13 @@ class RadioController(
     @Volatile private var refusedStack: String? = null
     @Volatile private var fetching = false
     @Volatile private var fetchFailedAt = 0L
+    @Volatile private var backingUp = false
+    @Volatile private var backupFailedAt = 0L
+    @Volatile private var backupNote: String? = null
+    /** [backupNote] in the panel's words. */
+    @Volatile private var backupPanelNote: (() -> String)? = null
 
-    @Volatile var mode: RadioMode = RadioMode.parse(load())
+    @Volatile var mode: RadioMode = RadioMode.parse(load()).takeIf { it in supportedModes } ?: RadioMode.OFF
         private set
     private val routerHost: RouterHost? by lazy { routerHostFactory?.invoke { refreshSoon() } }
     /** Local (no-helper) status. */
@@ -184,7 +197,7 @@ class RadioController(
     fun helperVersion(): Int = radio.version()
 
     /** Modes the select can take right now. */
-    fun available(m: RadioMode) = !m.needsHelper || (helperInstalled() && helperVersion() >= m.minHelperVersion)
+    fun available(m: RadioMode) = m in supportedModes && (!m.needsHelper || (helperInstalled() && helperVersion() >= m.minHelperVersion))
 
     /** Re-apply the stored mode (after app start). Does not bounce a helper already in that mode. */
     fun start() {
@@ -293,6 +306,7 @@ class RadioController(
         // Status first, then the allow-list: the helper writes them in the opposite order, so the list
         // is never older than the status. Read once, so the status text and allowedNow() agree.
         val raw = if (helper) radio.status(RadioStatus.MODE) else ""
+        if (helper) zigbeeBackupHandOff(raw)
         val allowed = if (helper) RadioReports.parseAllowed(radio.status(RadioStatus.ALLOWED)) else null
         allowedShown = allowed?.takeIf { RadioReports.parseStatus(raw)?.mode != RadioMode.OFF }
             ?.let { if (it.any) RadioAllow.ANY else it.addresses.joinToString(" ") }
@@ -441,6 +455,10 @@ class RadioController(
     private fun helperBase(): String {
         if (!helperInstalled()) return "not installed: the panel's boot image has no root helper, so only Off works (see frames/aqara-s1-plus/docs/radio.md)"
         val v = helperVersion()
+        if (AgentCapability.RADIO_FIRMWARE !in agent.declared) {
+            val src = radio.status(RadioStatus.SOURCE).ifEmpty { "?" }
+            return "v$v, running the $src agent"
+        }
         if (v < RadioReports.BUNDLE_VERSION) {
             return "v$v from the boot image. Update the boot image once with the web installer: after that, helper fixes, " +
                 "new radio stacks and radio firmware come with app updates"
@@ -585,6 +603,12 @@ class RadioController(
             refresh(); onChange(); done?.invoke(false)
             return
         }
+        if (m !in supportedModes) {
+            status = "${m.label} is not offered on this panel. Still in ${mode.label}."
+            log("refused '${m.label}': not offered on this frame")
+            refresh(); onChange(); done?.invoke(false)
+            return
+        }
         if (!available(m)) {
             status = if (!helperInstalled()) {
                 "${m.label} needs the root helper (init service ${radio.name} is not installed; " +
@@ -680,22 +704,78 @@ class RadioController(
         }
     }
 
+    /**
+     * Coordinator network backup hand-off: while the agent holds the bridge on loopback waiting for a backup of the
+     * vendor's Zigbee network, capture it over loopback and hand it over owner-only as [RadioFile.ZIGBEE_BACKUP].
+     * Retries at most every 30 s after a failure; never logs the backup's contents.
+     */
+    private fun zigbeeBackupHandOff(rawStatus: String) {
+        val st = RadioReports.parseStatus(rawStatus)
+        if (st?.mode == RadioMode.ZIGBEE_TCP && st.state == "ok") {
+            if (!backingUp) { backupNote = null; backupPanelNote = null; backupFailedAt = 0L }
+            return
+        }
+        if (mode != RadioMode.ZIGBEE_TCP || st?.mode != RadioMode.ZIGBEE_TCP ||
+            st.state != "applying" || WAITING_FOR_BACKUP !in st.detail
+        ) return
+        val dir = filesDir ?: return
+        val f = File(dir, radio.file(RadioFile.ZIGBEE_BACKUP))
+        if (f.exists() || backingUp) return
+        if (backupFailedAt != 0L && clock() - backupFailedAt < 30_000) return
+        val capture = coordinatorBackup ?: return
+        backingUp = true
+        backupNote = "backing up the radio's network over loopback"
+        backupPanelNote = { radioText("radio.backingUp") }
+        slowly {
+            try {
+                val json = capture()
+                f.parentFile?.let { d ->
+                    d.mkdirs()
+                    d.setReadable(false, false); d.setReadable(true, true)
+                    d.setWritable(false, false); d.setWritable(true, true)
+                    d.setExecutable(false, false); d.setExecutable(true, true)
+                }
+                val tmp = File(f.parentFile, ".zigbee-backup.tmp")
+                tmp.writeText(json)
+                tmp.setReadable(false, false); tmp.setReadable(true, true)
+                tmp.setWritable(false, false); tmp.setWritable(true, true)
+                if (!tmp.renameTo(f)) throw java.io.IOException("rename failed")
+                backupFailedAt = 0L
+                backupNote = "backup handed to the agent"
+                backupPanelNote = { radioText("radio.backupHanded") }
+                log("radio backup handed to the agent (${json.length} bytes)")
+                exec?.schedule({ post { refresh() } }, 4, TimeUnit.SECONDS)
+            } catch (e: Exception) {
+                backupFailedAt = clock()
+                val reason = e.message ?: e.javaClass.simpleName
+                backupNote = "backup failed ($reason); retrying"
+                backupPanelNote = { radioText("radio.backupFailed", "reason" to reason) }
+                log("radio backup failed: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                backingUp = false
+                refreshSoon()
+            }
+        }
+    }
+
     /** "Who may connect" for the status text, or null when the helper has no firewall to report. */
     private fun whoText(allowed: RadioReports.Allowed?): String {
-        val v = helperVersion()
-        if (v < RadioReports.FIREWALL_VERSION) return "any client (root helper v$v has no firewall; update it)"
+        if (!agent.offers(AgentCapability.RADIO_FIREWALL)) {
+            return "any client (root helper v${helperVersion()} has no firewall; update it)"
+        }
         val a = allowed ?: return "? (firewall not reported yet)"
         return RadioAllow.describe(a, allow.explicit.isNotEmpty(), allow.haV4, allow.haV6)
     }
 
     private fun panelClient(allowed: RadioReports.Allowed?): () -> String {
         val version = helperFactsShown.version
+        val firewall = agent.offers(AgentCapability.RADIO_FIREWALL)
         val explicit = allow.explicit.isNotEmpty()
         val v4 = allow.haV4
         val v6 = allow.haV6
         return {
             when {
-                version < RadioReports.FIREWALL_VERSION -> radioText("radio.noFirewallVersion", "version" to version)
+                !firewall -> radioText("radio.noFirewallVersion", "version" to version)
                 allowed == null -> radioText("radio.firewallPending")
                 else -> RadioAllow.describe(allowed, explicit, v4, v6, panel = true)
             }
@@ -738,6 +818,7 @@ class RadioController(
         if (forceRestart || current != m.id || helperState != "running" || helperMode != m) {
             radio.restart()
             log("helper restarted for ${m.label} ($why)")
+            if (m != RadioMode.OFF) exec?.schedule({ post { refresh() } }, 4, TimeUnit.SECONDS)
         }
         status = "helper: ${m.label}"
     }
@@ -780,6 +861,12 @@ class RadioController(
                 val note = stackNote?.let { "; $it" }.orEmpty()
                 display = { radioText("radio.waitZigbeed", "version" to SISDK_V) + note }
                 ": ${st.detail}$note"
+            }
+            // waiting for a backup of the vendor's Zigbee network over loopback
+            st.state == "applying" && WAITING_FOR_BACKUP in st.detail -> {
+                val panelNote = backupPanelNote
+                display = { radioText("radio.waitBackup") + (panelNote?.let { "; " + it() } ?: "") }
+                ": ${st.detail}${backupNote?.let { "; $it" } ?: ""}"
             }
             st.state == "error" && stackNote != null && st.mode == RadioMode.ZIGBEE_TCP -> ": ${st.detail}; $stackNote"
             // Thread router: the role and the network's name, said plainly (never keys or ids).

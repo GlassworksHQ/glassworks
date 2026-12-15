@@ -2,7 +2,8 @@
  "case": "gauge-non-numeric",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "81a6b884554c13e84027917e35777ce7b2857d8b6f8879bff253f917516c2186",
+ "pngSha256": "0e5404e18cec7bb64fa650ddfefd228459f031ca3cf1b74ebd815eb0a8f233a6",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Entity is non-numeric: sensor.printer_black_ink",
    "x": 48,
    "y": 19.95,
-   "w": 294.81,
+   "w": 296,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -104,5 +105,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

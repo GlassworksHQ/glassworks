@@ -201,9 +201,13 @@ class VoiceReadinessTest {
         val e = engine { Quiet }.also { it.onMicLevel = { level -> if (level == 0f) closed.release() } }
         eventually("ready") { e.readiness == VoiceReadiness.Ready }
         e.setMuted(false)
+        assertFalse("A loaded model cannot supply audio", e.microphoneReady)
+        e.onMicFrame(ShortArray(1280))
+        assertTrue(e.microphoneReady)
         e.micReadFailed(-3)
         e.micReadFailed(-3)
         e.setMuted(true)
+        assertFalse(e.microphoneReady)
         assertTrue("muted", closed.tryAcquire(5, TimeUnit.SECONDS))
         e.setMuted(false)
         e.micReadFailed(-3)

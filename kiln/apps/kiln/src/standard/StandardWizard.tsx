@@ -9,7 +9,8 @@ import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
-import { announce } from '../wizard/Wizard';
+import { announce, benchOf } from '../wizard/Wizard';
+import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import type { Entry } from '../wizard/registry';
 import { ROUTES, status } from '../wizard/routes';
 import { Browser, Done, Failure, SetUp, Waiting, YourTurn } from '../wizard/screens';
@@ -24,6 +25,7 @@ import type { StandardSession } from './session';
 export function StandardWizard({ session, base, before, outcome }: { session: StandardSession; base: string; before: readonly string[]; outcome?: ReactNode }) {
   const s = useSyncExternalStore(session.store.subscribe, session.store.get, session.store.get);
   const chip = useBrowserChip();
+  const bench = benchOf(s);
   const f = useDisplayFrame(session.standard);
   const t = useKilnT();
   const tx = useText();
@@ -32,7 +34,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
   }, [s.ask, f, t]);
   const sp = { s, session, frame: f };
   return (
-    <Shell diagnostic={wizardDiagnostic(s)} steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
+    <Shell bench={bench} diagnostic={wizardDiagnostic(s)} steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
       {chip?.kind === 'bad' ? <Browser />
         : s.screen === 'setup' ? <SetUp {...sp} />
@@ -40,6 +42,12 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
         : s.screen === 'error' ? <Failure s={s} session={session} />
         : <Waiting setup={{ phase: 'waiting', note: '' }} />}
       <YourTurn s={s} session={session} asks={{ connect: f.connect }} the={f.the} />
+      <WrongFrameDialog
+        detected={s.wrongFrame}
+        expectedName={f.name}
+        onSwitch={() => { session.close(); }}
+        onDismiss={() => { session.dismissWrongFrame(); }}
+      />
       <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, f.connect, undefined, f.silent)}</p>
     </Shell>
   );

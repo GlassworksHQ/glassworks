@@ -5,7 +5,9 @@
 import { useDisplayFrame } from '../i18n/frameNames';
 import { useEffect, useSyncExternalStore } from 'react';
 import { wizardDiagnostic } from '../report/sessionDiagnostic';
+import type { BenchDetails } from '../report/Bench';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
@@ -17,6 +19,13 @@ import type { SilentWords } from '../components/SilentUpdates';
 
 type T = ReturnType<typeof useKilnT>;
 type Tx = ReturnType<typeof useText>;
+
+/** What Remote Bench is told of the wizard's state (Shell's `bench`): English, as its log is. Shared with the standard flow's page. */
+export function benchOf(s: WizardState): BenchDetails {
+  const phase = s.ask ? 'Connect ' + s.ask.kind : s.screen === 'setup' ? s.setup.phase
+    : s.screen === 'firing' ? s.progress.phase : s.screen;
+  return { log: s.log, phase, fraction: s.screen === 'firing' ? s.progress.overall : undefined };
+}
 
 /** What a screen reader hears as the wizard moves on. Shared with the standard flow's page (`askTitle`/`pick`: its ask). */
 /** The live line. [silent]: the same display frame's words Done shows (`sp.frame.silent`), so both say one word. */
@@ -61,6 +70,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const chip = useBrowserChip();
   const t = useKilnT();
   const tx = useText();
+  const bench = benchOf(s);
 
   useEffect(() => {
     document.title = s.ask ? t('wizard.title.ask', { name: frame.name }) : t('wizard.title', { name: frame.name });
@@ -68,9 +78,11 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
 
   const p = { s, session, frame };
   const sp = { s, session, frame: useDisplayFrame(session.standard) };
+  const the = frame.the ?? `the ${frame.short}`;
+  const lock = s.screen === 'firing' || s.screen === 'error' ? t('wizard.lock.writing', { the }) : t('wizard.lock', { the });
   const unsupported = chip?.kind === 'bad';
   return (
-    <Shell diagnostic={wizardDiagnostic(s)} steps={wizardNav(s, session)} lock={t('wizard.lock', { the: frame.the ?? `the ${frame.short}` })} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
+    <Shell bench={bench} diagnostic={wizardDiagnostic(s)} steps={wizardNav(s, session)} lock={lock} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
       {unsupported ? <Browser />
         : s.screen === 'connect' ? <Connect {...p} />
@@ -81,7 +93,13 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} />}
       <YourTurn s={s} session={session} asks={frame.asks} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short).at(-1), sp.frame.silent)}</p>
+      <WrongFrameDialog
+        detected={s.wrongFrame}
+        expectedName={frame.name}
+        onSwitch={() => { session.close(); }}
+        onDismiss={() => { session.dismissWrongFrame(); }}
+      />
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes).at(-1), sp.frame.silent)}</p>
     </Shell>
   );
 }

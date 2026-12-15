@@ -2,7 +2,8 @@
  "case": "history-graph-two",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "2da2fd8279e40b0c2c17bf7c9d840581f0dff16a98f151bf9d7ebac8313df875",
+ "pngSha256": "4336faeaa06cd9ea07729fe28c9c56300479f44da38289bafaa096e66c86d161",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Pressure",
    "x": 17,
    "y": 21,
-   "w": 92.05,
+   "w": 91.7,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living room",
-   "x": 131.41,
+   "x": 128.5,
    "y": 307.59,
-   "w": 62.58,
+   "w": 64,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,017 hPa",
-   "x": 197.98,
+   "x": 196.5,
    "y": 307.8,
-   "w": 52.92,
+   "w": 55,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Bedroom",
-   "x": 284.91,
+   "x": 285.5,
    "y": 307.59,
-   "w": 48.75,
+   "w": 49,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -87,9 +88,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,017 hPa",
-   "x": 337.66,
+   "x": 338.5,
    "y": 307.8,
-   "w": 52.92,
+   "w": 55,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -180,12 +181,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.atmospheric_pressure.name": "Atmospheric pressure"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

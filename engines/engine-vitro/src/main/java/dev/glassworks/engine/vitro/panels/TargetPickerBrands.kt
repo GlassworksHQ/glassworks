@@ -1,0 +1,105 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.panels
+
+import android.graphics.Bitmap
+import android.net.Uri
+import android.widget.ImageView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import java.lang.ref.WeakReference
+
+/**
+ * HA's brands-url.ts (frontend 20261125.1). One request shared by the open picker's device rows.
+ * The token stays with the picker. The session's image loader coalesces requests and caches the
+ * decoded icons by full URL, including the home, integration, theme and token.
+ */
+internal class TargetPickerBrands(private val ctx: VitroCardContext, private val changed: () -> Unit) {
+    // ListView binds new rows during a resize. Paint a known image in that very frame, without
+    // retaining it after the shared image cache releases it.
+    private val icons = mutableMapOf<String, WeakReference<Bitmap>>()
+    private var token: String? = null
+    private var closed = false
+    private var attempts = 0
+    private var refreshing = false
+    private var generation = 0
+    private var unwatch: (() -> Unit)? = null
+    private val fetch = Runnable {
+        val current = generation
+        ctx.callWs(JSONObject().put("type", "brands/access_token")) { ok, result, _ ->
+            val next = if (ok) (result as? JSONObject)?.opt("token") as? String else null
+            ctx.main.post {
+                if (current == generation) received(ok, next?.takeIf { it.isNotBlank() })
+            }
+        }
+    }
+
+    fun start() {
+        // connection-mixin.ts stops refresh on disconnect and fetches again on ready.
+        unwatch = ctx.watchConnection { connected ->
+            ctx.main.post {
+                if (closed) return@post
+                stopFetching()
+                if (connected) fetch.run()
+            }
+        }
+        fetch.run()
+    }
+
+    private fun stopFetching() {
+        generation++
+        attempts = 0
+        refreshing = false
+        ctx.main.removeCallbacks(fetch)
+    }
+
+    fun close() {
+        closed = true
+        unwatch?.invoke()
+        unwatch = null
+        token = null
+        stopFetching()
+    }
+
+    private fun received(ok: Boolean, next: String?) {
+        if (ok || refreshing) {
+            // A successful call starts the interval even with an empty token. Refresh failures keep it running.
+            refreshing = true
+            ctx.main.postDelayed(fetch, REFRESH_MS)
+            if (ok && next != token) {
+                icons.clear()
+                token = next
+                changed()
+            }
+        } else if (attempts < RETRIES_MS.size) {
+            // After an HA restart the command may not be registered yet.
+            ctx.main.postDelayed(fetch, RETRIES_MS[attempts++])
+        }
+    }
+
+    fun icon(domain: String): ImageView? {
+        val current = token ?: return null
+        val image = ImageView(ctx.context)
+        icons[domain]?.get()?.takeUnless { it.isRecycled }?.let {
+            image.setImageBitmap(it)
+            return image
+        }
+        val name = if (ctx.theme.dark) "dark_icon.png" else "icon.png"
+        val path = "/api/brands/integration/$domain/$name?token=${Uri.encode(current)}"
+        // The proxy uses only its own query parameter. Never send the panel's Authorization header.
+        ctx.loadImage(path, public = true, fullColor = true) { bitmap ->
+            if (bitmap != null && current == token) {
+                icons[domain] = WeakReference(bitmap)
+                image.setImageBitmap(bitmap)
+            }
+        }
+        return image
+    }
+
+    companion object {
+        private const val REFRESH_MS = 30 * 60 * 1000L
+        private val RETRIES_MS = longArrayOf(500, 1000, 2000, 5000, 10000, 15000)
+    }
+}
