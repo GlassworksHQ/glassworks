@@ -1,6 +1,7 @@
-import { deviceMessage, deviceView, transferScope, unplug } from './device.mjs';
+import { benchMode, deviceMessage, deviceView, transferScope, unplug } from './device.mjs';
 import { createTerminal } from '../../../tools/remote-bench/terminal.mjs';
 import { githubAction, integrationCheck, revisions } from './github.mjs';
+import { transfer as uploadTransfer } from './transfer.mjs';
 import { artifact, types, limit } from './artifacts.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
@@ -9,6 +10,12 @@ import { auth, hosted, local, principal } from './auth.mjs';
 import { catalog } from './catalog.mjs';
 export { Login, Workspace } from './auth.mjs';
 
+const idleMs = 24 * 60 * 60_000;
+const refreshMs = 60_000;
+// The bucket's one-day orphan rule applies to every object, even a backup in
+// a busy room. Rotate live files ahead of it without extending room activity.
+const renewMs = 18 * 60 * 60_000;
+const renewAt = (file) => (file.renewed ?? file.at) + renewMs;
 const demo = 'http://127.0.0.1:5174';
 
 const random = (bytes) =>
@@ -53,38 +60,7 @@ export default {
     }
     const transfer = /^\/transfer\/(stage|[0-9a-f-]{36})$/.exec(url.pathname);
     if (transfer && req.method === 'PUT' && env.FILES && origin === url.origin) {
-      const key = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('Authorization') || '')?.[1];
-      const sha = req.headers.get('X-SHA256');
-      const size = Number(req.headers.get('Content-Length'));
-      if (
-        !key ||
-        !req.body ||
-        !/^([0-9a-f]{64})$/.test(sha || '') ||
-        !Number.isSafeInteger(size) ||
-        size <= 0 ||
-        size > 67108864
-      )
-        return deny();
-      const creator = (await principal(req, env))?.id;
-      const stub = env.ROOMS.get(env.ROOMS.idFromName(key.slice(0, 24)));
-      const scope = await stub.authorizeTransfer(key, creator, transfer[1]);
-      if (!scope) return deny();
-      const object = key.slice(0, 24) + '/' + crypto.randomUUID();
-      try {
-        const saved = await env.FILES.put(object, req.body, {
-          sha256: Uint8Array.from(sha.match(/../g), (part) => parseInt(part, 16)),
-        });
-        if (saved.size !== size) throw Error('Incomplete transfer');
-      } catch {
-        await env.FILES.delete(object);
-        return deny();
-      }
-      const entry = await stub.completeTransfer(key, creator, transfer[1], scope, { object, size, sha });
-      if (!entry) {
-        await env.FILES.delete(object);
-        return deny();
-      }
-      return json(entry);
+      return uploadTransfer(req, env, (await principal(req, env))?.id, transfer[1]);
     }
     const file = /^\/artifacts\/([a-f0-9-]{36})$/.exec(url.pathname);
     if (file) {
@@ -178,10 +154,23 @@ export class Room extends DurableObject {
         if (room) return deny();
         const { id, frame, creator, login, local } = await req.json();
         const keys = { maintainer: id + random(20), owner: id + random(20) };
-        const expires = Date.now() + 3600000;
+        const created = Date.now(),
+          expires = created + idleMs;
         await store.setAlarm(expires);
-        await store.put('room', { keys, expires, events: [], seq: 0, joined: false, id, frame, creator, login, local });
-        await directory(this.env, creator).add({ key: keys.maintainer, frame: frame.id, expires });
+        await store.put('room', {
+          keys,
+          created,
+          expires,
+          events: [],
+          seq: 0,
+          joined: false,
+          id,
+          frame,
+          creator,
+          login,
+          local,
+        });
+        await directory(this.env, creator).add({ key: keys.maintainer, frame: frame.id, created, expires });
         return Response.json({ key: keys.maintainer }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
       }
       if (!room || room.expires <= Date.now()) return deny();
@@ -226,7 +215,48 @@ export class Room extends DurableObject {
   async authorizeTransfer(key, creator, id) {
     const room = await this.ctx.storage.get('room');
     if (!room || room.expires <= Date.now()) return null;
-    return transferScope(room, key, creator, id);
+    return transferScope(room, key, creator, id, benchMode(this.env));
+  }
+  addPart(key, creator, id, scope, part) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const fresh = await this.authorizeTransfer(key, creator, id);
+      if (!fresh || fresh.connection !== scope.connection) return null;
+      const room = await this.ctx.storage.get('room');
+      const slot = fresh.stage ? 'stage' : 'backup';
+      const uploads = (room.uploads ??= {});
+      if (!part.offset) {
+        if (uploads[slot]) await this.env.FILES.delete(uploads[slot].parts);
+        uploads[slot] = {
+          id,
+          key,
+          connection: fresh.connection,
+          upload: crypto.randomUUID(),
+          offset: 0,
+          sha: part.sha,
+          size: part.size,
+          parts: [],
+        };
+      }
+      const u = uploads[slot];
+      if (
+        !u ||
+        u.id !== id ||
+        u.key !== key ||
+        u.connection !== fresh.connection ||
+        u.sha !== part.sha ||
+        u.size !== part.size ||
+        u.offset !== part.offset ||
+        (part.offset && u.upload !== part.upload)
+      )
+        return null;
+      u.parts.push(part.object);
+      u.offset += part.length;
+      const done = u.offset === u.size;
+      if (done) delete uploads[slot];
+      await this.activity(room, true);
+      await this.ctx.storage.put('room', room);
+      return done ? { parts: u.parts } : { upload: u.upload, offset: u.offset };
+    });
   }
   completeTransfer(key, creator, id, scope, file) {
     return this.ctx.blockConcurrencyWhile(async () => {
@@ -235,7 +265,7 @@ export class Room extends DurableObject {
       const room = await this.ctx.storage.get('room');
       const entry = scope.stage
         ? { ...file, id: crypto.randomUUID(), staged: true, name: 'staged.bin' }
-        : { ...file, id, backup: fresh, name: 'device-read.bin' };
+        : { ...file, id, backup: fresh, name: fresh.screenshot ? 'screenshot.png' : 'device-read.bin' };
       entry.at = Date.now();
       (room.files ??= []).push(entry);
       await this.commit(room);
@@ -294,7 +324,7 @@ export class Room extends DurableObject {
     return this.ctx.blockConcurrencyWhile(async () => {
       const room = await this.ctx.storage.get('room');
       const file = room?.files?.find((f) => f.lock === lock && lock);
-      if (!file) return;
+      if (!file || room.expires <= Date.now()) return;
       delete file.lock;
       if (release) {
         file.release = release;
@@ -307,7 +337,10 @@ export class Room extends DurableObject {
     });
   }
 
-  async access(key, creator, id, method) {
+  access(key, creator, id, method) {
+    return this.ctx.blockConcurrencyWhile(() => this.fileAccess(key, creator, id, method));
+  }
+  async fileAccess(key, creator, id, method) {
     const room = await this.ctx.storage.get('room');
     if (!room?.joined || room.expires <= Date.now()) return null;
     const owner = room.keys.owner === key;
@@ -319,12 +352,14 @@ export class Room extends DurableObject {
       if (!owner || p?.id !== id || !Object.hasOwn(types, p.check) || (room.files?.length ?? 0) >= limit) return null;
       return { check: p.check };
     }
-    return room.files?.find((f) => f.id === id) ?? null;
+    const file = room.files?.find((f) => f.id === id);
+    if (file && method === 'GET') await this.activity(room);
+    return file ?? null;
   }
 
   completeFile(key, file) {
     return this.ctx.blockConcurrencyWhile(async () => {
-      const allowed = await this.access(key, null, file.id, 'PUT');
+      const allowed = await this.fileAccess(key, null, file.id, 'PUT');
       if (!allowed) return false;
       const room = await this.ctx.storage.get('room');
       const { name } = types[allowed.check];
@@ -337,7 +372,7 @@ export class Room extends DurableObject {
   }
   removeFile(key, creator, id) {
     return this.ctx.blockConcurrencyWhile(async () => {
-      const file = await this.access(key, creator, id, 'DELETE');
+      const file = await this.fileAccess(key, creator, id, 'DELETE');
       if (!file || file.lock) return false;
       const room = await this.ctx.storage.get('room');
       await this.env.FILES.delete(file.object);
@@ -400,6 +435,15 @@ export class Room extends DurableObject {
       if (b.op === 'device' && room.joined && role !== 'kiln') {
         if (role === 'agent' && (room.agent?.connection !== connection || room.agent.stage !== 'connected'))
           return this.reject(ws);
+        if (
+          role === 'owner' &&
+          this.env.BUILD?.id &&
+          b.build !== this.env.BUILD.id &&
+          (b.action === 'attach' || (b.action === 'decision' && b.body?.decision === 'running'))
+        ) {
+          ws.send(JSON.stringify({ reload: true }));
+          return;
+        }
         const ack = typeof b.ack === 'string' && /^[a-f0-9-]{36}$/.test(b.ack) ? b.ack : null;
         if (!ack) return this.reject(ws);
         let ok = false,
@@ -409,18 +453,19 @@ export class Room extends DurableObject {
           commit = ok && b.body.action !== 'chunk';
           if (commit) room.device.live = b.body.action === 'start';
         } else {
-          ok = await deviceMessage(room, role, connection, b, this.env.FILES, record);
+          ok = await deviceMessage(room, role, connection, b, this.env.FILES, record, benchMode(this.env));
           if (ok && role === 'agent' && b.action === 'propose') room.agent.thinking = false;
           if (ok && b.action === 'release') this.terminal?.stop(connection);
         }
         if (ok && commit) await this.commit(room);
+        else if (ok) await this.activity(room);
         ws.send(JSON.stringify({ ack, ok }));
         return;
       }
       if (role === 'kiln') {
         if (room.connection !== connection) return this.reject(ws);
         const change = this.kiln(room, b);
-        if (change === 'ignore') return;
+        if (change === 'ignore') return this.activity(room);
         if (!change) return this.reject(ws);
         await this.commit(room);
         // A single-use go-ahead, never part of a reconnect snapshot.
@@ -655,6 +700,8 @@ export class Room extends DurableObject {
         JSON.stringify({
           stage,
           device: deviceView(room),
+          benchMode: benchMode(this.env),
+          uploads: !!this.env.FILES,
           links: room.links || [],
           frame: room.frame,
           events,
@@ -674,13 +721,16 @@ export class Room extends DurableObject {
       login: room.login,
       device: deviceView(room, ws.deserializeAttachment().connection),
       uploads: !!this.env.FILES,
+      benchMode: benchMode(this.env),
+      build: this.env.BUILD?.id,
       local: room.local,
       joined: room.joined,
+      created: room.created,
       expires: room.expires,
       events: room.events.filter((e) => e.channel !== 'notes' || role === 'maintainer'),
       request: room.request ?? null,
       links: room.links || [],
-      files: (room.files || []).map(({ object, sha, lock, release, backup, ...publicFile }) => ({
+      files: (room.files || []).map(({ object, sha, lock, release, backup, renewed, ...publicFile }) => ({
         ...publicFile,
         target: backup?.target,
         publishing: !!lock,
@@ -706,7 +756,38 @@ export class Room extends DurableObject {
       data.kiln = demo + '/aqara-s1-plus?demo=app#gather=' + room.keys.kiln;
     ws.send(JSON.stringify(data));
   }
+  // Deduplicate heartbeats and terminal bursts. Flush the last packet too, so
+  // a quiet room gets a full day from its last activity. Never retain a stale
+  // room object across the timer (it might have been ended in the meantime).
+  async activity(room, saving = false, now = Date.now()) {
+    const last = room.expires - idleMs;
+    if (last !== room.created && now < last + refreshMs) {
+      this.lastActivity = now;
+      this.flush ??= setTimeout(
+        () => {
+          this.flush = undefined;
+          return this.ctx.blockConcurrencyWhile(async () => {
+            const fresh = await this.ctx.storage.get('room');
+            if (fresh && this.lastActivity > fresh.expires - idleMs) await this.extend(fresh, this.lastActivity, false);
+          });
+        },
+        last + refreshMs - now,
+      );
+      return;
+    }
+    await this.extend(room, now, saving);
+  }
+  schedule(room) {
+    return this.ctx.storage.setAlarm(Math.min(room.expires, ...(room.files ?? []).map(renewAt)));
+  }
+  async extend(room, now, saving) {
+    room.expires = now + idleMs;
+    await this.schedule(room);
+    if (!saving) await this.ctx.storage.put('room', room);
+    this.ctx.waitUntil(directory(this.env, room.creator).summary(room.id, { expires: room.expires }));
+  }
   async commit(room) {
+    await this.activity(room, true);
     const summary = {
       joined: room.joined,
       links: room.links || [],
@@ -738,6 +819,7 @@ export class Room extends DurableObject {
       ws.close(1000);
       if (!['owner', 'kiln', 'agent'].includes(role)) return;
       const room = await this.ctx.storage.get('room');
+      if (!room || room.expires <= Date.now()) return;
       if (role === 'owner') {
         if (room?.device?.connection === connection) {
           this.terminal?.stop(connection);
@@ -766,8 +848,17 @@ export class Room extends DurableObject {
     return this.webSocketClose(ws);
   }
   async erase() {
+    clearTimeout(this.flush);
+    this.flush = undefined;
+    this.terminal = this.currentAgent = undefined;
     const room = await this.ctx.storage.get('room');
-    if (room?.files?.length) await this.env.FILES.delete(room.files.map((f) => f.object));
+    if (room && this.env.FILES) {
+      const keys = [
+        ...(room.files ?? []).map((f) => f.object),
+        ...Object.values(room.uploads ?? {}).flatMap((u) => u.parts),
+      ];
+      if (keys.length) await this.env.FILES.delete(keys);
+    }
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.deleteAlarm();
     if (room) this.ctx.waitUntil(directory(this.env, room.creator).remove(room.id));
@@ -778,7 +869,43 @@ export class Room extends DurableObject {
       }
     }
   }
-  alarm() {
-    return this.erase();
+  async alarm() {
+    const due = await this.ctx.blockConcurrencyWhile(async () => {
+      const room = await this.ctx.storage.get('room');
+      if (!room || room.expires <= Date.now()) {
+        await this.erase();
+        return;
+      }
+      const file = room.files?.find((f) => renewAt(f) <= Date.now());
+      if (!file) {
+        await this.schedule(room);
+        return;
+      }
+      await this.ctx.storage.setAlarm(Math.min(room.expires, Date.now() + 5 * 60_000));
+      return { file, id: room.id };
+    });
+    if (!due) return;
+    // Never block chat or End session on a large R2 copy. Only swap in the
+    // verified object if the original is still part of this live room.
+    const { file, id } = due;
+    const object = id + '/' + crypto.randomUUID();
+    const bucket = this.env.FILES;
+    const source = await bucket.get(file.object);
+    if (!source || source.size !== file.size || source.checksums.toJSON().sha256 !== file.sha)
+      throw Error('Cannot refresh missing room file');
+    await bucket.put(object, source.body, { sha256: source.checksums.sha256 });
+    const used = await this.ctx.blockConcurrencyWhile(async () => {
+      const room = await this.ctx.storage.get('room');
+      if (!room) return false;
+      const live = room.files?.find((f) => f.object === file.object);
+      if (live) {
+        live.object = object;
+        live.renewed = Date.now();
+        await this.ctx.storage.put('room', room);
+      }
+      await this.schedule(room);
+      return !!live;
+    });
+    await bucket.delete(used ? file.object : object);
   }
 }

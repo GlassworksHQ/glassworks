@@ -5,21 +5,28 @@ export const types = {
   screenshot: { title: 'Panel screenshot', name: 'screenshot.png', max: 10 * 1024 * 1024 },
   boot: { title: 'Original boot image', name: 'boot.img', max: 64 * 1024 * 1024 },
 };
-export const limit = 6;
+export { fileLimit as limit } from '../public/transfers.mjs';
 const deny = () => new Response(null, { status: 404 });
 export async function artifact(req, env, user, key, id) {
   const stub = env.ROOMS.get(env.ROOMS.idFromName(key.slice(0, 24)));
   const access = await stub.access(key, user?.id, id, req.method);
   if (!access) return deny();
   if (req.method === 'GET') {
-    const object = await env.FILES.get(access.object);
+    const range = req.headers.get('Range');
+    const match = /^bytes=(\d+)-(\d+)$/.exec(range ?? '');
+    const offset = Number(match?.[1]),
+      end = Number(match?.[2]);
+    if (range && (!match || end < offset || end >= access.size)) return deny();
+    const object = await env.FILES.get(access.object, match ? { range: { offset, length: end - offset + 1 } } : {});
     if (!object) return deny();
     return new Response(object.body, {
+      status: match ? 206 : 200,
       headers: {
         'Cache-Control': 'private, no-store',
         'Content-Type': 'application/octet-stream',
         'Content-Disposition': 'attachment; filename="' + access.name + '"',
-        'Content-Length': String(object.size),
+        'Content-Length': String(match ? end - offset + 1 : object.size),
+        ...(match ? { 'Content-Range': 'bytes ' + offset + '-' + end + '/' + object.size } : {}),
         'X-Content-Type-Options': 'nosniff',
         'X-SHA256': access.sha,
       },

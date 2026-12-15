@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Hosted Gather lets maintainers and paired AI propose owner-reviewed device commands, RAM boots and verified writes. Flashing still needs real-panel verification. Rooms expire after 24 hours of inactivity.**
 - **Gather now groups support sessions, checks, GitHub links and artifacts by frame, with optional owner-reviewed device requests in chat.**
 - **Gather has a redesigned session room: one scrolling conversation with a pinned composer, inline request cards, an "Enable device controls" request, and a live output panel that follows UART and serial logs beside the chat.**
 

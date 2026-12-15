@@ -338,6 +338,25 @@ details[open] > summary {
   display: grid;
   gap: 10px;
 }
+#queue label.row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  padding: 10px;
+  background: #ff8f8f10;
+  border: 1px solid #ff8f8f40;
+  border-radius: 9px;
+  color: var(--text);
+}
+#queue label.row input {
+  flex: none;
+  margin-top: 2px;
+  accent-color: var(--danger);
+}
+#queue h1,
+#queue p,
+.handoff {
+  overflow-wrap: anywhere;
+}
 #queue h1 {
   font-size: 16px;
 }
@@ -422,7 +441,8 @@ pre {
   overflow: auto;
 }
 #manualCmd {
-  flex: 1;
+  min-width: 0;
+  flex: 1 1 160px;
   font-family: var(--mono);
 }
 

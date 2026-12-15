@@ -186,8 +186,8 @@
           <svg class="i"><use href="#i-lock" /></svg>Gather AI can join only if you allow it.
         </li>
         <li>
-          <svg class="i"><use href="#i-clock" /></svg>The session ends within an hour. Ending it deletes the shared
-          history. Use sample data only.
+          <svg class="i"><use href="#i-clock" /></svg>The session ends after 24 hours of inactivity. Ending it deletes
+          the shared history. Use sample data only.
         </li>
       </ul>
       <div class="row">
@@ -229,7 +229,7 @@
               <svg class="i"><use href="#i-lock" /></svg>Gather AI joins only after both of you approve.
             </li>
             <li>
-              <svg class="i"><use href="#i-clock" /></svg>The session and its files expire after one hour.
+              <svg class="i"><use href="#i-clock" /></svg>The session and its files expire after 24 hours of inactivity.
             </li>
           </ul>
         </div>
@@ -289,15 +289,15 @@
             </div>
             <div class="scroll" id="scroller">
               <div id="devicePanel" hidden>
-                <p id="pilotNotice" class="notice" hidden>
-                  Hosted sessions support diagnostic reads only. Storage writes and free-form shell commands are off.
+                <p id="diagnosticsNotice" class="notice" hidden>
+                  Diagnostics only. Manual commands, staging, reboots and writes are disabled.
                 </p>
                 <div id="deviceState"></div>
                 <div id="hardware" hidden>
                   <p class="hint">
-                    Use desktop Chrome or Edge. Gather shares connection state, never USB identifiers. Every command
-                    still needs your approval. Results and file reads go to the maintainer and any paired AI. Disconnect
-                    here before opening Kiln.
+                    Use desktop Chrome or Edge. Gather shares connection state, never USB identifiers. You approve each
+                    step unless you grant automatic basic reads. Results and file reads go to the maintainer and any
+                    paired AI. Disconnect here before opening Kiln.
                   </p>
                   <div class="row">
                     <button id="attach">Enable device controls</button>
@@ -352,18 +352,26 @@
                     ></textarea>
                   </label>
                   <details>
-                    <summary>Command settings</summary>
+                    <summary>Prompt, timing and file staging</summary>
                     <div class="grid3">
                       <label>Prompt<input id="promptText" value="u-boot=>" maxlength="80" /></label>
                       <label>Timeout (s)<input type="number" id="timeout" min="1" max="600" value="20" /></label>
                       <label>Pace (ms)<input type="number" id="pace" min="0" max="50" value="4" /></label>
                     </div>
-                    <div id="staging">
+                    <p class="hint">
+                      For serial, put Ctrl+C on its own line to interrupt. Clear the prompt to wait for the timeout.
+                    </p>
+                    <div id="staging" hidden>
                       <p class="hint">
-                        Use Ctrl+C on its own line for a serial interrupt. Use one read-blob or pull-blob command per
-                        backup. Verified writes require a completed backup on the same connection and separate consent.
+                        Stage files here, then choose Use in command. For Fastboot, change stage-blob to boot-blob to
+                        boot from RAM. For FEL, select SPL then U-Boot. For Rockchip MaskROM, select DDR init then USB
+                        loader. Only use trusted images for this panel.
                       </p>
-                      <label>Stage a file for this session · 64 MiB max<input type="file" id="stageFile" /></label>
+                      <p class="hint">
+                        Before a verified write, run read-blob (Fastboot) or pull-blob (ADB) for the same target on this
+                        connection. The owner must keep a separate backup and confirm the write.
+                      </p>
+                      <label>Stage a file for this session · 512 MiB max<input type="file" id="stageFile" /></label>
                       <button type="button" class="secondary" id="stageUpload">Upload to room</button>
                       <div id="staged"></div>
                     </div>

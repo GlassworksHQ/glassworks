@@ -1559,6 +1559,27 @@ summary {
   font-size: 13px;
   font-weight: 500;
 }
+#propose,
+#propose details,
+#staging,
+#staging label,
+#stageFile {
+  min-width: 0;
+  max-width: 100%;
+}
+.staged {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.staged small {
+  font: 12px var(--mono);
+}
 #staging {
   display: grid;
   gap: 10px;

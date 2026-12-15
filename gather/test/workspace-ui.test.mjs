@@ -57,7 +57,8 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
     rooms: [
       {
         frame: 'aqara-s1-plus',
-        expires: Date.now() + 3600000,
+        created: Date.now(),
+        expires: Date.now() + 24 * 60 * 60_000,
         key: crypto.randomUUID(),
         pending: true,
         artifacts: [{ name: 'boot.img', size: 500 }],
@@ -74,6 +75,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
   assert.match(el('frameWork').textContent, /PR #42/);
   assert.match(el('frameFiles').querySelector('a').href, /files#/);
   assert.match(el('directory').textContent, /Review pending/);
+  assert.match(el('directory').textContent, /Ends after 24 h idle/);
   el('metrics').querySelector('[data-view=files]').click();
   assert.ok(el('sessionsView').hidden);
   assert.equal(el('filesView').hidden, false);

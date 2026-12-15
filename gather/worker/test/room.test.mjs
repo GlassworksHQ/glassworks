@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const origin = 'http://127.0.0.1:8792';
 const kiln = 'http://127.0.0.1:5174';
 const config = JSON.parse(readFileSync('wrangler.json'));
-const mf = new Miniflare({
+const options = {
   modules: true,
   r2Buckets: ['FILES'],
   scriptPath: config.main,
@@ -17,7 +17,8 @@ const mf = new Miniflare({
   ),
   modulesRules: [{ type: 'ESModule', include: ['**/*.mjs'] }],
   modulesRoot: '../../',
-});
+};
+let mf = new Miniflare(options);
 after(() => mf.dispose());
 
 const create = () =>
@@ -400,18 +401,22 @@ const probe = {
   explanation: 'Check which model is connected.',
   commands: ['getvar product'],
 };
-test('a device-controls request resolves when the owner opens controls and is refused once they are open', timeout, async () => {
-  const { m, o } = await room();
-  m.send({ op: 'ask', check: 'device', reason: 'Turn on device controls for a read-only check.' });
-  const { request } = await o.until((d) => d.request);
-  assert.equal(request.title, 'Enable device controls');
-  assert.equal(await device(o, 'attach'), true);
-  const done = await m.until((d) => !d.request && d.events.at(-1)?.requestId === request.id);
-  assert.equal(done.events.at(-1).status, 'Device controls enabled');
-  m.send({ op: 'ask', check: 'device', reason: 'Turn on device controls again.' });
-  await m.until((d) => d.error);
-  m.send({ op: 'end' });
-});
+test(
+  'a device-controls request resolves when the owner opens controls and is refused once they are open',
+  timeout,
+  async () => {
+    const { m, o } = await room();
+    m.send({ op: 'ask', check: 'device', reason: 'Turn on device controls for a read-only check.' });
+    const { request } = await o.until((d) => d.request);
+    assert.equal(request.title, 'Enable device controls');
+    assert.equal(await device(o, 'attach'), true);
+    const done = await m.until((d) => !d.request && d.events.at(-1)?.requestId === request.id);
+    assert.equal(done.events.at(-1).status, 'Device controls enabled');
+    m.send({ op: 'ask', check: 'device', reason: 'Turn on device controls again.' });
+    await m.until((d) => d.error);
+    m.send({ op: 'end' });
+  },
+);
 test('standalone control belongs to one owner tab and never replays a claim', timeout, async () => {
   const { m, o, owner, credential } = await room(),
     other = await open(owner);
@@ -494,5 +499,103 @@ test(
     assert.equal(await device(m, 'propose', write), false);
     m.close();
     o.close();
+  },
+);
+
+test(
+  'paired agent stages a chunked file, verified on upload and range download, and loses access on detach',
+  { timeout: 120000 },
+  async (t) => {
+    const { m, o, key, owner } = await room();
+    await device(o, 'attach');
+    const agentKey = key.slice(0, 24) + crypto.randomUUID().replaceAll('-', '') + '12345678';
+    const { upload, download, chunkSize } = await import('../public/transfers.mjs');
+    t.mock.method(globalThis, 'fetch', (url, init) => {
+      if (init.body) init.headers['Content-Length'] = String(init.body.length);
+      return mf.dispatchFetch(url, init);
+    });
+    const bytes = new Uint8Array(process.env.GATHER_LARGE_TEST === '1' ? 400 * 1024 * 1024 : chunkSize + 123);
+    bytes[chunkSize - 1] = 7;
+    bytes[chunkSize] = 9;
+    const sha = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+    const stage = (digest) => upload(origin, agentKey, 'stage', bytes, digest);
+    m.send({ op: 'pair' });
+    await m.until((d) => d.pairId);
+    const agent = await open(agentKey, 'agent');
+    const { code } = await agent.next();
+    m.send({ op: 'acceptAgent', code });
+    await agent.until((d) => d.stage === 'consent');
+    await assert.rejects(upload(origin, agentKey, 'stage', bytes.subarray(0, 10), sha));
+    o.send({ op: 'acceptAgent', code });
+    assert.equal((await agent.until((d) => d.stage === 'connected')).benchMode, 'full');
+    await assert.rejects(stage('0'.repeat(64)));
+    const staged = await (await stage(sha)).json();
+    assert.equal(staged.size, bytes.length);
+    const res = await download(origin, owner, staged);
+    assert.equal(res.headers.get('X-SHA256'), sha);
+    assert.deepEqual(new Uint8Array(await res.arrayBuffer()), bytes);
+    const bucket = await mf.getR2Bucket('FILES');
+    const objects = async () => (await bucket.list({ prefix: key.slice(0, 24) + '/' })).objects;
+    assert.equal((await objects()).length, 1);
+    assert.equal(
+      await device(agent, 'propose', { ...probe, impact: 'ram-only', commands: ['stage-blob ' + staged.id] }),
+      true,
+    );
+    const p = (await o.until((d) => d.device?.proposal)).device.proposal;
+    assert.equal(await device(agent, 'decision', { id: p.id, decision: 'running' }), false);
+    o.send({ op: 'detach' });
+    await o.until((d) => !d.agent && !d.device?.proposal);
+    await assert.rejects(upload(origin, agentKey, 'stage', bytes.subarray(0, 10), sha));
+    m.send({ op: 'end' });
+    await o.until((d) => d.ended);
+    assert.equal((await objects()).length, 0);
+  },
+);
+
+test(
+  'room activity extends the 24 h idle window, synchronizes the workspace and the alarm removes files',
+  { timeout: 10000 },
+  async (t) => {
+    const original = mf;
+    const source = readFileSync(config.main, 'utf8');
+    // Accelerate the real Durable Object timers without adding test controls to the Worker.
+    mf = new Miniflare({
+      ...options,
+      script: source
+        .replace('24 * 60 * 60_000', '1800')
+        .replace('const refreshMs = 60_000', 'const refreshMs = 100')
+        .replace('18 * 60 * 60_000', '1100'),
+    });
+    t.after(async () => {
+      await mf.dispose();
+      mf = original;
+    });
+    const { m, o, key, owner } = await room();
+    const directory = async () => (await (await mf.dispatchFetch(origin + '/workspace')).json()).rooms;
+    const before = (await directory())[0];
+    assert.ok(before.expires - before.created >= 1800 && before.expires - before.created < 3000);
+    m.send({ op: 'ask', check: 'boot', reason: 'Verify the sample' });
+    const id = (await o.until((d) => d.request)).request.id;
+    const bytes = new TextEncoder().encode('ANDROID!sample');
+    assert.equal((await transfer(owner, id, 'PUT', bytes)).status, 204);
+    const bucket = await mf.getR2Bucket('FILES');
+    const initial = (await bucket.list()).objects[0];
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    await delay(700);
+    o.send({ op: 'chat', text: 'Still here' });
+    const later = await m.until((d) => d.events?.at(-1)?.text === 'Still here');
+    assert.ok(later.expires > before.expires);
+    assert.equal(later.created, before.created);
+    await delay(100);
+    assert.equal((await directory())[0].expires, later.expires);
+    await delay(Math.max(1, before.expires - Date.now() + 50));
+    assert.notEqual((await bucket.list()).objects[0].key, initial.key);
+    const downloaded = await transfer(owner, id);
+    assert.equal(downloaded.status, 200);
+    assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()), bytes);
+    await m.until((d) => d.ended);
+    assert.equal((await upgrade(key)).status, 404);
+    assert.deepEqual(await directory(), []);
+    assert.equal((await (await mf.getR2Bucket('FILES')).list()).objects.length, 0);
   },
 );

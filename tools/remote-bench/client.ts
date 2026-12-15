@@ -1,7 +1,8 @@
 /// <reference types="w3c-web-usb" preserve="true" />
 import { MemoryKeyStorage, Panel, loadOrCreateAdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
-import { FEL_FILTER, FelDevice, hex as felHex } from '@glassworks/fel';
+import { loadMaskrom } from './maskrom';
+import { bootUboot, FEL_FILTER, FelDevice, hex as felHex } from '@glassworks/fel';
 import { RockUsbDevice, openWebUsbRockUsb, parseGpt, rockUsbFilters } from '@glassworks/rockusb';
 
 import { capture, selectedFile, shareFile, warning, type Prepared } from './attachment';
@@ -40,6 +41,7 @@ let adbPanel: Panel | null = null;
 let fastbootDev: Fastboot | null = null;
 let felDev: FelDevice | null = null;
 let rockDev: RockUsbDevice | null = null;
+let maskrom: USBDevice | undefined;
 
 // UI & relay state
 let fullTranscript = '';
@@ -108,7 +110,7 @@ function connectedMap(): Record<TransportId, boolean> {
     adb: Boolean(adbPanel),
     fastboot: Boolean(fastbootDev),
     fel: Boolean(felDev),
-    rockusb: Boolean(rockDev),
+    rockusb: Boolean(rockDev || maskrom),
   };
 }
 
@@ -165,7 +167,12 @@ async function writeSerialPaced(str: string, paceMs: number, signal?: AbortSigna
   }
 }
 
-async function waitForPrompt(promptStr: string, timeoutMs: number, signal?: AbortSignal, interrupt = false): Promise<string> {
+async function waitForPrompt(
+  promptStr: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+  interrupt = false,
+): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   let lastPoke = 0;
   while (Date.now() < deadline) {
@@ -182,9 +189,12 @@ async function waitForPrompt(promptStr: string, timeoutMs: number, signal?: Abor
     }
     await sleep(25, signal);
   }
-  const partial = rxBuffer;
-  rxBuffer = '';
-  if (!promptStr) return partial;
+  // Preserve the partial transcript for execute() on timeout.
+  if (!promptStr) {
+    const partial = rxBuffer;
+    rxBuffer = '';
+    return partial;
+  }
   throw new Error(`Timed out after ${timeoutMs} ms waiting for "${promptStr}".`);
 }
 
@@ -214,6 +224,9 @@ async function fetchVerifiedBlob(blobId: string, wantSha: string): Promise<Uint8
   if (gotSha !== wantSha.toLowerCase()) {
     throw new Error(`Blob SHA-256 mismatch! Expected ${wantSha}, got ${gotSha}`);
   }
+  if (embedded && (!bridge || !current || approvedHandle !== opened.get(current.transport)))
+    throw Error('Device changed during download.');
+  abortCtrl?.signal.throwIfAborted();
   return bytes;
 }
 
@@ -233,11 +246,14 @@ async function uploadVerifiedBlob(bytes: Uint8Array): Promise<{ id: string; size
   if (!resp.ok) throw new Error(`Blob upload failed: HTTP ${resp.status}`);
   const meta = (await resp.json()) as { id: string; size: number; sha256: string };
   if (meta.sha256 !== localSha || meta.size !== bytes.byteLength) {
-    throw new Error(`Uploaded blob integrity mismatch! Expected ${localSha} (${bytes.byteLength}), got ${meta.sha256} (${meta.size})`);
+    throw new Error(
+      `Uploaded blob integrity mismatch! Expected ${localSha} (${bytes.byteLength}), got ${meta.sha256} (${meta.size})`,
+    );
   }
   if (embedded && current) {
     const device = opened.get(current.transport);
-    if (!device || device !== approvedHandle || !bridge) throw Error('The device disconnected during backup.');
+    if (meta.id !== current.id || !device || device !== approvedHandle || !bridge)
+      throw Error('The device disconnected during backup.');
     evidence.set(meta.id, device);
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([bytes as BlobPart]));
@@ -280,6 +296,11 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
       parts.push('$ reboot:bootloader -> OK\n');
       continue;
     }
+    if (embedded && cmd === 'screencap-blob') {
+      const shot = await capture(adbPanel, undefined, sig);
+      await uploadVerifiedBlob(new Uint8Array(await shot.blob.arrayBuffer()));
+      return 'Screenshot shared.\n';
+    }
     if (cmd.startsWith('push-blob ')) {
       const [, blobId, wantSha, remotePath] = cmd.trim().split(/\s+/);
       if (!blobId || !wantSha || !remotePath) {
@@ -289,6 +310,12 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
       const bytes = await fetchVerifiedBlob(blobId, wantSha);
       appendTerm(`[adb] pushing ${bytes.length} bytes to ${remotePath}...\n`);
       sig.throwIfAborted();
+      if (embedded && p.impact !== 'write') {
+        if (!/^\/data\/local\/tmp\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(remotePath))
+          throw Error('Invalid temporary file path.');
+        const check = await adbPanel.run('test ! -e ' + remotePath + ' && test ! -L ' + remotePath, sig);
+        if (check.code !== 0) throw Error('Choose a new temporary filename.');
+      }
       await adbPanel.push(remotePath, bytes, 0o644, transfer('Sending'));
       if (embedded) {
         const back = await adbPanel.pull(remotePath, { signal: AbortSignal.timeout(120000), maxBytes: bytes.length });
@@ -303,7 +330,8 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
       const [, remotePath, maxStr] = cmd.trim().split(/\s+/);
       if (!remotePath) throw new Error('pull-blob requires: pull-blob <remotePath> [maxBytes]');
       const maxBytes = maxStr ? Number(maxStr) : undefined;
-      if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes <= 0)) throw Error('Invalid byte limit');
+      if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes <= 0))
+        throw Error('Invalid byte limit');
       appendTerm(`[adb] pulling ${remotePath}...\n`);
       const bytes = await adbPanel.pull(remotePath, {
         onProgress: done => transfer('Reading')(done, 0),
@@ -314,7 +342,7 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
       progress('Uploading to relay');
       appendTerm(`[adb] uploading ${bytes.byteLength} bytes to relay...\n`);
       const meta = await uploadVerifiedBlob(bytes);
-      const line = `$ pull-blob ${remotePath} -> blob:${meta.id} ${meta.size} ${meta.sha256}\n`;
+      const line = `$ pull-blob ${remotePath} -> blob:${meta.id} ${meta.size} sha256:${meta.sha256}\n`;
       appendTerm(line);
       parts.push(line);
       continue;
@@ -357,6 +385,12 @@ async function runFastbootProposal(p: Proposal): Promise<string> {
         const line = `stage-test: downloaded ${sample.length} bytes to fastboot RAM buffer (OKAY)\n`;
         lines.push(line);
         appendTerm(`[fastboot] ${line}`);
+      } else if (embedded && cmd.startsWith('boot-blob ') && p.impact === 'ram-only') {
+        const [, id, sha] = cmd.split(' ');
+        const bytes = await fetchVerifiedBlob(id!, sha!);
+        await fastbootDev.bootBlob(new Blob([bytes as BlobPart]), fraction => progress('Booting from RAM', fraction));
+        await release('fastboot');
+        lines.push('RAM boot requested.\n');
       } else if (cmd.startsWith('stage-blob ')) {
         const [, blobId, wantSha] = cmd.split(/\s+/);
         if (!blobId || !wantSha) throw new Error('stage-blob requires: stage-blob <id> <sha256>');
@@ -379,7 +413,7 @@ async function runFastbootProposal(p: Proposal): Promise<string> {
         appendTerm(`[fastboot] reading partition ${part}...\n`);
         const bytes = await fastbootDev.readPartition(part, transfer('Reading'));
         const meta = await uploadVerifiedBlob(bytes);
-        const line = `read-blob ${part} -> blob:${meta.id} ${meta.size} ${meta.sha256}\n`;
+        const line = `read-blob ${part} -> blob:${meta.id} ${meta.size} sha256:${meta.sha256}\n`;
         lines.push(line);
         appendTerm(`[fastboot] ${line}`);
       } else if (cmd.startsWith('flash-blob ')) {
@@ -406,6 +440,22 @@ async function runFastbootProposal(p: Proposal): Promise<string> {
     if (fastbootDev) fastbootDev.log = prevLog;
   }
   return lines.join('');
+}
+
+async function runRamBoot(p: Proposal, signal: AbortSignal) {
+  const [, first, firstSha, second, secondSha] = p.commands[0]!.split(' ');
+  const init = await fetchVerifiedBlob(first!, firstSha!);
+  const loader = await fetchVerifiedBlob(second!, secondSha!);
+  try {
+    if (p.transport === 'fel' && felDev) {
+      await bootUboot(felDev, init, loader, fraction => progress('Loading U-Boot', fraction));
+    } else if (p.transport === 'rockusb' && maskrom) {
+      await loadMaskrom(maskrom, init, loader, signal);
+    } else throw Error('Connect a device in the requested boot ROM mode first.');
+    return 'RAM boot requested.\n';
+  } finally {
+    await release(p.transport);
+  }
 }
 
 async function runFelProposal(p: Proposal): Promise<string> {
@@ -474,12 +524,12 @@ async function runRockUsbProposal(p: Proposal): Promise<string> {
     } else if (parts[0] === 'read-blob' && parts.length === 3) {
       const lba = Number.parseInt(parts[1]!, 0);
       const count = Number.parseInt(parts[2]!, 0);
-      if (!Number.isFinite(lba) || !Number.isFinite(count) || count <= 0 || count > 131072) {
-        throw new Error('RockUSB read-blob requires: read-blob <startLba> <sectors <= 131072>');
+      if (!Number.isFinite(lba) || !Number.isFinite(count) || count <= 0 || count > (embedded ? 1048576 : 131072)) {
+        throw new Error('RockUSB read-blob requires: read-blob <startLba> <sectors>');
       }
       const data = await rockDev.readLba(lba, count, (n, total) => transfer('Reading')(n * 512, total * 512));
       const meta = await uploadVerifiedBlob(data);
-      const s = `read-blob ${lba} ${count} -> blob:${meta.id} ${meta.size} ${meta.sha256}\n`;
+      const s = `read-blob ${lba} ${count} -> blob:${meta.id} ${meta.size} sha256:${meta.sha256}\n`;
       out.push(s);
       appendTerm(`[rockusb] ${s}`);
     } else if (parts[0] === 'reset') {
@@ -580,7 +630,10 @@ function downloadText(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 $('btnSaveSan').addEventListener('click', () => {
-  downloadText(`remote-bench-sanitized-${new Date().toISOString().replace(/[:.]/g, '-')}.log`, sanitizeText(fullTranscript));
+  downloadText(
+    `remote-bench-sanitized-${new Date().toISOString().replace(/[:.]/g, '-')}.log`,
+    sanitizeText(fullTranscript),
+  );
 });
 $('btnSaveRaw').addEventListener('click', () => {
   downloadText(`remote-bench-RAW-PRIVATE-${new Date().toISOString().replace(/[:.]/g, '-')}.log`, fullTranscript);
@@ -630,7 +683,9 @@ async function post(path: string, body: unknown) {
 }
 function telemetry() {
   if (!token()) return;
-  void post('telemetry', { transports: connectedMap(), available, baudRate: Number(input('baudSel').value) }).catch(() => online(false));
+  void post('telemetry', { transports: connectedMap(), available, baudRate: Number(input('baudSel').value) }).catch(
+    () => online(false),
+  );
 }
 
 function matches(d: USBDevice, id: TransportId) {
@@ -638,12 +693,25 @@ function matches(d: USBDevice, id: TransportId) {
   if (id === 'rockusb') return d.vendorId === rockUsbFilters()[0]!.vendorId;
   return d.configurations.some(c =>
     c.interfaces.some(i =>
-      i.alternates.some(a => a.interfaceClass === 255 && a.interfaceSubclass === 66 && a.interfaceProtocol === (id === 'adb' ? 1 : 3)),
+      i.alternates.some(
+        a => a.interfaceClass === 255 && a.interfaceSubclass === 66 && a.interfaceProtocol === (id === 'adb' ? 1 : 3),
+      ),
     ),
   );
 }
 async function scan() {
-  const [usb, ports] = await Promise.all([navigator.usb?.getDevices().catch(() => []), serial?.getPorts().catch(() => [])]);
+  const [usb, ports] = await Promise.all([
+    navigator.usb?.getDevices().catch(() => undefined),
+    serial?.getPorts().catch(() => undefined),
+  ]);
+  // Disconnect events can be missed while the tab is suspended.
+  for (const [id, d] of opened) {
+    const devices = id === 'serial' ? ports : usb;
+    if (embedded && devices && !devices.includes(d) && !opening && !running) {
+      await detached(id, d);
+      return;
+    }
+  }
   // A reboot may replace the WebUSB wrapper. Never send device identity to the relay.
   if (input('reconnect').checked && !running && !opening) {
     for (const [id, previous] of chosen) {
@@ -665,7 +733,9 @@ async function scan() {
       }
     }
   }
-  const next = Object.fromEntries(scope.map(id => [id, id === 'serial' ? !!ports?.length : !!usb?.some(d => matches(d, id))]));
+  const next = Object.fromEntries(
+    scope.map(id => [id, id === 'serial' ? !!ports?.length : !!usb?.some(d => matches(d, id))]),
+  );
   if (JSON.stringify(next) !== JSON.stringify(available)) {
     available = next;
     updateUi();
@@ -677,6 +747,12 @@ async function release(id: TransportId, forget = true) {
   for (const [key, device] of evidence) if (device === opened.get(id)) evidence.delete(key);
   opened.delete(id);
   if (id === 'serial') return disconnectSerial();
+  if (id === 'rockusb' && maskrom) {
+    const device = maskrom;
+    maskrom = undefined;
+    await device.close().catch(() => {});
+    return;
+  }
   const device = { adb: adbPanel, fastboot: fastbootDev, fel: felDev, rockusb: rockDev }[id];
   if (id === 'adb') adbPanel = null;
   if (id === 'fastboot') fastbootDev = null;
@@ -720,8 +796,16 @@ async function connect(id: TransportId, known?: USBDevice) {
         await felDev.version();
       }
       if (id === 'rockusb') {
-        rockDev = new RockUsbDevice(await openWebUsbRockUsb(d));
-        await rockDev.readChipInfo();
+        if (embedded && queue[0]?.transport === id && queue[0].commands[0]?.startsWith('boot-blob ')) {
+          // Rockchip uses the low bcdUSB bit to distinguish Loader from MaskROM.
+          if (d.usbVersionSubminor % 2 !== 0 || !matches(d, id)) throw Error('Select a Rockchip MaskROM device.');
+          await d.open();
+          if (!d.configuration) await d.selectConfiguration(1);
+          maskrom = d;
+        } else {
+          rockDev = new RockUsbDevice(await openWebUsbRockUsb(d));
+          await rockDev.readChipInfo();
+        }
       }
       chosen.set(id, d);
       opened.set(id, d);
@@ -813,7 +897,10 @@ function transfer(phase: string) {
     const mib = n / 1048576;
     const rate = (mib * 1000) / Math.max(1, Date.now() - started);
     const pct = total ? ' · ' + Math.round((n * 100) / total) + '%' : '';
-    progress(phase + ' · ' + mib.toFixed(1) + ' MiB · ' + rate.toFixed(1) + ' MiB/s' + pct, total ? n / total : undefined);
+    progress(
+      phase + ' · ' + mib.toFixed(1) + ' MiB · ' + rate.toFixed(1) + ' MiB/s' + pct,
+      total ? n / total : undefined,
+    );
   };
 }
 
@@ -864,13 +951,17 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
         lastProgress = 0;
         progress('Running');
         result = {};
-        const raw = await runners[p.transport]({ ...p, commands: [cmd] }, signal);
+        const raw =
+          embedded && p.impact === 'ram-only' && cmd.startsWith('boot-blob ') && p.transport !== 'fastboot'
+            ? await runRamBoot(p, signal)
+            : await runners[p.transport]({ ...p, commands: [cmd] }, signal);
         result.stdout ??= result.blob ? '' : sanitizeText(raw);
         results.push(result);
         output += sanitizeText(raw);
         lastProgress = 0;
         progress('Finished', 1, output);
-        if (result.exitCode !== undefined && result.exitCode !== 0) throw Error('Command ' + (i + 1) + ' exited with ' + result.exitCode);
+        if (result.exitCode !== undefined && result.exitCode !== 0)
+          throw Error('Command ' + (i + 1) + ' exited with ' + result.exitCode);
       }
       if (p.transport === 'fastboot' && p.commands.at(-1)?.startsWith('stage-blob ')) await release('fastboot');
     } catch (e) {
@@ -879,7 +970,14 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
       pause();
     }
     clearInterval(heartbeat);
-    const final = { id: p.id, decision: error ? 'error' : 'completed', results, output, error, durationMs: Date.now() - start };
+    const final = {
+      id: p.id,
+      decision: error ? 'error' : 'completed',
+      results: embedded ? results.map(({ blob, exitCode }) => ({ blob, exitCode })) : results,
+      output: embedded ? output.slice(-16000) : output,
+      error,
+      durationMs: Date.now() - start,
+    };
     // Retry only delivery of the outcome. Never replay a command after losing a reply.
     for (;;) {
       try {
@@ -960,7 +1058,10 @@ function renderQueue() {
       const size = el('small');
       if (p.path) card.append(el('pre', p.path));
       card.append(size);
-      const preview = el('button', adbPanel ? (p.path ? 'Read file from device' : 'Preview screenshot') : 'Connect ADB');
+      const preview = el(
+        'button',
+        adbPanel ? (p.path ? 'Read file from device' : 'Preview screenshot') : 'Connect ADB',
+      );
       preview.disabled = blocked;
       photo.hidden = true;
       photo.alt = 'Panel screenshot preview';
@@ -1039,7 +1140,10 @@ function renderQueue() {
     } else {
       ack.type = 'checkbox';
       const label = el('label', '', 'row');
-      label.append(ack, 'I have a separate copy of the backup, recognize this device and agree to write to the listed target.');
+      label.append(
+        ack,
+        'I have a separate copy of the backup, recognize this device and agree to write to the listed target.',
+      );
       yes.disabled = true;
       ack.onchange = () => {
         yes.disabled = blocked || !ack.checked;
@@ -1095,7 +1199,8 @@ let lastView = '';
 function updateUi() {
   const c = connectedMap();
   const busy = running || opening;
-  const wanted = current?.transport ?? (queue[0]?.attachment && queue[0].attachment !== 'artifact' ? 'adb' : queue[0]?.transport);
+  const wanted =
+    current?.transport ?? (queue[0]?.attachment && queue[0].attachment !== 'artifact' ? 'adb' : queue[0]?.transport);
   connections(scope, c, available, wanted, toggle, busy);
   $('sharing').hidden = !scope.length;
   btn('shareTerm').disabled = !relayReady && !feed.enabled();
@@ -1107,7 +1212,16 @@ function updateUi() {
   btn('btnClear').disabled = busy;
   btn('auto').disabled = !autoUntil && (!relayReady || !Object.values(c).some(Boolean));
   $('readOptions').hidden = !autoUntil && !ids.some(id => id !== 'serial' && c[id]);
-  const key = JSON.stringify([current?.id, queue[0]?.id, queue.length, wanted && c[wanted], busy, relayReady, !!autoUntil]);
+  if (embedded) input('manualCmd').parentElement!.hidden = bridge?.diagnosticsOnly !== false;
+  const key = JSON.stringify([
+    current?.id,
+    queue[0]?.id,
+    queue.length,
+    wanted && c[wanted],
+    busy,
+    relayReady,
+    !!autoUntil,
+  ]);
   if (key !== lastView) {
     const prior = $('queue').querySelector<HTMLInputElement>('input[type="text"]');
     const same = prior && prior.dataset.id === queue[0]?.id;
@@ -1245,12 +1359,14 @@ let initialized = false;
 export function attachGather(link: GatherTransport) {
   if (!embedded) throw Error('Expected the Gather device panel.');
   bridge = link;
-  input('manualCmd').parentElement!.hidden = link.diagnosticsOnly !== false;
   scope = ids;
   if (!initialized) {
     initialized = true;
     ownerPage();
     watchDevices();
+    setInterval(() => {
+      if (bridge && chosen.size) void scan();
+    }, 4000);
     setInterval(grantLabel, 1000);
   }
   relayReady = true;

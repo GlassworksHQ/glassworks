@@ -75,7 +75,7 @@ function render() {
   show('room');
   el('status').replaceChildren(
     piece('span', '', 'dot' + (room.joined ? '' : ' pending')),
-    (room.joined ? 'Live' : 'Waiting for the owner') + ' · Ends ' + clock(room.expires),
+    (room.joined ? 'Live' : 'Waiting for the owner') + ' · Ends after 24 h idle',
   );
   el('invite').hidden = owner || room.joined;
   if (!owner && room.invite) el('openOwner').href = '/#' + room.invite;
@@ -126,7 +126,7 @@ const labels = {
   agentLeft: 'Gather AI disconnected',
   joined: 'Owner joined',
   paused: 'Kiln progress stopped',
-  approved: 'Owner approved the diagnostic',
+  approved: 'Owner approved the step',
 };
 const transports = { adb: 'ADB', serial: 'Serial', fastboot: 'Fastboot', fel: 'FEL', rockusb: 'RockUSB' };
 const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -236,7 +236,7 @@ function renderAgent() {
       piece('strong', 'Allow Gather AI to join?'),
       piece(
         'p',
-        'The linked AI thread will see prior and future Everyone messages, requests, results, linked work, shared terminal output and files. It can reply and propose commands. Private text stays out. Disconnecting cannot recall what has already been shared.',
+        'The linked AI thread will see prior and future Everyone messages, requests, results, linked work, shared terminal output and files. It can reply, stage files and propose commands, including writes. You control approval. Private text stays out. Disconnecting cannot recall what has already been shared.',
       ),
       button('Allow AI', () => send({ op: 'acceptAgent', code: a.code })),
       button('Decline', detach, 'quiet'),
@@ -664,7 +664,7 @@ function fileCard(file) {
   actions.append(
     button('Download', async () => {
       try {
-        const response = await fetch('/artifacts/' + file.id, { headers: { Authorization: 'Bearer ' + key } });
+        const response = await downloadBinary(file.id);
         if (!response.ok) throw Error();
         const blob = await response.blob();
         if (blob.size !== file.size || (await digest(blob)) !== response.headers.get('X-SHA256')) throw Error();
@@ -719,6 +719,7 @@ el('composeRequest').onsubmit = (e) => {
   }
 };
 const receipts = new Map();
+let initialBuild;
 let hardware, deviceModule, closingDevice;
 function deviceRPC(action, body = {}) {
   return new Promise((resolve, reject) => {
@@ -734,7 +735,7 @@ function deviceRPC(action, body = {}) {
       else reject(Error('Request refused'));
     };
     receipts.set(ack, finish);
-    if (!send({ op: 'device', action, body, ack })) finish(false);
+    if (!send({ op: 'device', action, body, ack, build: initialBuild })) finish(false);
   });
 }
 function closeDevice() {
@@ -746,11 +747,16 @@ function closeDevice() {
   el('deviceMount').hidden = true;
 }
 async function uploadBinary(path, bytes, sha) {
-  return fetch('/transfer/' + path, {
-    method: 'PUT',
-    headers: { Authorization: 'Bearer ' + key, 'X-SHA256': sha },
-    body: bytes,
-  });
+  const { upload } = await import('/transfers.mjs');
+  return upload(location.origin, key, path, bytes, sha);
+}
+async function downloadBinary(id) {
+  const { download } = await import('/transfers.mjs');
+  return download(
+    location.origin,
+    key,
+    room.files.find((f) => f.id === id),
+  );
 }
 async function attachDevice() {
   const root = el('deviceMount');
@@ -772,9 +778,11 @@ async function attachDevice() {
     deviceModule ??= await import('/bench/device.js');
     await deviceRPC('attach');
     hardware = deviceModule.attachGather({
-      diagnosticsOnly: room.local !== true,
+      get diagnosticsOnly() {
+        return room?.benchMode !== 'full';
+      },
       send: deviceRPC,
-      download: (id) => fetch('/artifacts/' + id, { headers: { Authorization: 'Bearer ' + key } }),
+      download: downloadBinary,
       upload: (bytes, sha, id) => uploadBinary(id, bytes, sha),
     });
     renderThread();
@@ -899,23 +907,36 @@ function renderDevice() {
   else if (hardware) closeDevice();
   el('propose').hidden = owner || !d || !!p;
   el('proposeButton').disabled = room.pending;
-  el('pilotNotice').hidden = room.local === true;
-  el('staging').hidden = room.local !== true;
-  el('impact').disabled = room.local !== true;
-  if (room.local !== true) el('impact').value = 'read-only';
-  el('stageUpload').disabled = room.local !== true || !room.uploads;
+  const full = room.benchMode === 'full';
+  el('diagnosticsNotice').hidden = full;
+  el('staging').hidden = !full || !room.uploads;
+  el('impact').disabled = !full;
+  if (!full) el('impact').value = 'read-only';
+  el('stageUpload').disabled = !full || !room.uploads || uploading || room.files.length >= 16;
   const staged = room.files.filter((f) => f.staged);
   el('staged').replaceChildren(
     ...staged.map((f) => {
       const block = piece('div', '', 'staged');
       block.append(
-        piece('small', 'Staged · ' + size(f.size)),
+        piece('small', size(f.size) + ' · ' + f.id),
         button('Use in command', () => {
-          const adb = el('transport').value === 'adb';
-          el('commands').value = adb
-            ? 'push-blob ' + f.id + ' /path/to/file'
-            : (el('impact').value === 'write' ? 'flash-blob PARTITION ' : 'stage-blob ') + f.id;
-          el('commands').focus();
+          const transport = el('transport').value;
+          const input = el('commands');
+          if (transport === 'adb') {
+            const write = el('impact').value === 'write';
+            el('impact').value = write ? 'write' : 'ram-only';
+            input.value =
+              'push-blob ' + f.id + (write ? ' /path/to/file' : ' /data/local/tmp/gather-' + f.id.slice(0, 8) + '.apk');
+          } else if (transport === 'fel' || transport === 'rockusb') {
+            el('impact').value = 'ram-only';
+            input.value = /^boot-blob [a-f0-9-]+$/.test(input.value) ? input.value + ' ' + f.id : 'boot-blob ' + f.id;
+          } else {
+            el('transport').value = 'fastboot';
+            const write = el('impact').value === 'write';
+            el('impact').value = write ? 'write' : 'ram-only';
+            input.value = (write ? 'flash-blob PARTITION ' : 'stage-blob ') + f.id;
+          }
+          input.focus();
         }),
       );
       return block;
@@ -932,7 +953,7 @@ function renderDevice() {
       ),
       piece('h3', p.title),
       piece('p', p.explanation),
-      piece('pre', p.commands.join('\n')),
+      piece('pre', p.commands.join('\n').replaceAll('\x03', 'Ctrl+C')),
       piece(
         'small',
         p.status === 'pending' ? 'Waiting for the owner to approve' : p.progress?.detail || 'Running on the panel…',
@@ -959,7 +980,7 @@ el('askDevice').onclick = () => {
     send({
       op: 'ask',
       check: 'device',
-      reason: 'Please turn on device controls so I can propose a few read-only checks. You approve each one.',
+      reason: 'Please turn on device controls to review proposed commands. You choose which steps to approve.',
     })
   )
     selectTab('all');
@@ -972,19 +993,25 @@ el('release').onclick = async () => {
     deviceFailure();
   }
 };
+let uploading = false;
 el('stageUpload').onclick = async () => {
   const file = el('stageFile').files[0];
-  if (!file || file.size === 0 || file.size > 67108864) {
-    el('feedback').textContent = 'Choose a nonempty file up to 64 MiB.';
+  if (!file || file.size === 0 || file.size > 512 * 1024 * 1024) {
+    el('feedback').textContent = 'Choose a nonempty file up to 512 MiB.';
     return;
   }
   try {
+    uploading = el('stageUpload').disabled = true;
+    el('feedback').textContent = 'Verifying and uploading…';
     const res = await uploadBinary('stage', file, await digest(file));
     if (!res.ok) throw Error();
     el('stageFile').value = '';
     el('feedback').textContent = 'Staged for this room. No device changes made.';
   } catch {
     deviceFailure();
+  } finally {
+    uploading = false;
+    if (room) renderDevice();
   }
 };
 el('consoleText').onscroll = () => {
@@ -1057,7 +1084,7 @@ el('propose').onsubmit = async (e) => {
         .value.split('\n')
         .map((c) => c.trim())
         .filter(Boolean)
-        .map((c) => (c === 'Ctrl+C' ? '\x03' : c)),
+        .map((c) => (el('transport').value === 'serial' && c === 'Ctrl+C' ? '\x03' : c)),
       paceMs: Number(el('pace').value),
       timeoutMs: 1000 * Number(el('timeout').value),
       waitPrompt: el('promptText').value,
@@ -1174,6 +1201,13 @@ function listen() {
   socket = new WebSocket(endpoint, ['gather', key]);
   socket.onmessage = (e) => {
     const update = JSON.parse(e.data);
+    if (update.reload || (update.role === 'owner' && initialBuild && update.build !== initialBuild)) {
+      closeDevice();
+      el('error').textContent = 'Gather was updated. Reload this tab before using device controls again.';
+      el('attach').disabled = true;
+      return;
+    }
+    if (update.role === 'owner') initialBuild ??= update.build;
     if (update.terminal) {
       terminalPacket(update.terminal);
       return;
@@ -1216,7 +1250,7 @@ function listen() {
       listen();
       return;
     }
-    if (e.code === 4000 || !room || Date.now() >= room.expires || ++failures > 3) {
+    if (e.code === 4000 || !room || ++failures > 3) {
       end('Session unavailable or expired. Open a new invitation.');
       return;
     }
@@ -1387,12 +1421,12 @@ function drawDetail() {
     row.href = '/?session#' + item.key;
     row.target = '_blank';
     row.rel = 'noreferrer';
-    const started = clock(item.expires - 3600000);
+    const started = item.created ? ' · ' + clock(item.created) : '';
     const header = piece('div', '', 'line');
     const state = item.pending ? 'Review pending' : item.joined ? 'Live' : 'Invited';
     const badge = piece('span', '', 'badge ' + (item.pending ? 'pending' : item.joined ? 'live' : ''));
     badge.append(piece('span', '', 'dot' + (item.pending ? ' pending' : item.joined ? '' : ' off')), state);
-    header.append(piece('strong', item.links?.[0]?.title || item.step || 'Support session · ' + started), badge);
+    header.append(piece('strong', item.links?.[0]?.title || item.step || 'Support session' + started), badge);
     row.append(
       header,
       piece(
@@ -1404,7 +1438,8 @@ function drawDetail() {
           item.files ? item.files + (item.files === 1 ? ' file' : ' files') : '',
         ]
           .filter(Boolean)
-          .join(' · ') || 'Started ' + started + ' · Ends ' + clock(item.expires),
+          .concat('Ends after 24 h idle')
+          .join(' · '),
       ),
     );
     if (item.percent != null) {

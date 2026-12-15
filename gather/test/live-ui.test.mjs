@@ -110,6 +110,7 @@ test(
   },
 );
 
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -182,6 +183,20 @@ test(
     o.el('attach').click();
     await wait(() => o.el('deviceMount').shadowRoot?.querySelector('.device'));
     o.select('all');
+    const path = fileURLToPath(new URL('../REMOTE-BENCH.md', import.meta.url));
+    const sha256 = createHash('sha256').update(readFileSync(path)).digest('hex');
+    assert.equal(await call('stage', { path, sha256: '0'.repeat(64) }), 'denied');
+    const staged = await call('stage', { path, sha256 });
+    assert.equal(staged.sha256, sha256);
+    m.select('device');
+    await wait(() => m.el('staged').querySelector('button'));
+    assert.equal(m.el('staging').hidden, false);
+    assert.equal(m.el('impact').disabled, false);
+    m.el('transport').value = 'fastboot';
+    m.el('staged').querySelector('button').click();
+    assert.equal(m.el('commands').value, 'stage-blob ' + staged.id);
+    assert.equal(m.el('impact').value, 'ram-only');
+    m.select('all');
     const probe = {
       title: 'Inspect startup',
       explanation: 'Check the startup flag.',
@@ -190,6 +205,35 @@ test(
       commands: ['getprop sys.boot_completed'],
     };
     assert.equal(await call('command', { ...probe, impact: 'write' }), 'denied');
+    assert.equal(
+      await call('command', {
+        ...probe,
+        impact: 'write',
+        transport: 'fastboot',
+        commands: ['flash-blob boot ' + staged.id],
+      }),
+      'denied',
+    );
+    assert.ok(
+      (
+        await call('command', {
+          ...probe,
+          impact: 'ram-only',
+          transport: 'serial',
+          commands: ['Ctrl+C', 'printenv'],
+          paceMs: 8,
+          waitPrompt: '=>',
+          timeoutMs: 12000,
+        })
+      ).accepted,
+    );
+    const queue = o.el('deviceMount').shadowRoot.querySelector('#queue');
+    await wait(() => queue.textContent.includes('Ctrl+C'));
+    assert.match(queue.textContent, /8 ms per byte/);
+    Array.from(queue.querySelectorAll('button'))
+      .find((b) => b.textContent === 'Decline')
+      .click();
+    await wait(() => !queue.textContent.includes('Ctrl+C'));
     assert.ok((await call('command', probe)).accepted);
     await wait(() => o.el('inlineDevice').firstElementChild?.shadowRoot?.querySelector('#queue .primary'));
     const card = o.el('deviceMount').shadowRoot.querySelector('#queue');
@@ -198,7 +242,7 @@ test(
     Array.from(card.querySelectorAll('button'))
       .find((b) => b.textContent === 'Decline')
       .click();
-    await wait(() => m.el('feed').textContent.includes('Declined'));
+    await wait(() => !card.textContent.includes('Inspect startup') && m.el('feed').textContent.includes('Declined'));
     assert.equal((await call('terminal')).text, '');
     o.select('device');
     o.el('release').click();

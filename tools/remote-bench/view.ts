@@ -126,7 +126,10 @@ export function connections(
     const label = el('div');
     label.append(
       el('h3', names[id]),
-      el('p', connected[id] ? 'Connected' : available[id] ? 'Detected' : wanted === id ? 'Needed next' : 'Disconnected'),
+      el(
+        'p',
+        connected[id] ? 'Connected' : available[id] ? 'Detected' : wanted === id ? 'Needed next' : 'Disconnected',
+      ),
     );
     row.append(label);
     if (toggle) {
@@ -150,7 +153,9 @@ export function step(p: Proposal | undefined, count: number) {
   }
   const card = el('div', '', 'stack');
   const head = el('div', '', 'bar');
-  const what = (p.target === 'kiln' ? 'Kiln · ' : '') + (p.attachment ?? (p.kind === 'action' ? 'Physical step' : names[p.transport]));
+  const what =
+    (p.target === 'kiln' ? 'Kiln · ' : '') +
+    (p.attachment ?? (p.kind === 'action' ? 'Physical step' : names[p.transport]));
   head.append(el('span', what + (count > 1 ? ' · 1 of ' + count : ''), 'label'));
   const [impact, style] =
     p.kind === 'action'
@@ -166,10 +171,38 @@ export function step(p: Proposal | undefined, count: number) {
     card.append(
       el(
         'p',
-        (p.requestedBy === 'agent' ? 'Gather AI' : 'Maintainer') + ' request · Review the commands and stated impact before approving.',
+        (p.requestedBy === 'agent' ? 'Gather AI' : 'Maintainer') +
+          ' request · Review the commands and stated impact before approving.',
       ),
     );
-    if (p.binaryRead)
+    if (p.impact === 'ram-only')
+      card.append(
+        el(
+          'p',
+          p.commands[0]?.startsWith('boot-blob ')
+            ? 'This runs code from RAM. Only approve trusted images for this exact panel. The device may restart or disconnect.'
+            : p.transport === 'adb' && p.commands[0]?.startsWith('pm install ')
+              ? 'This installs an app on the device. Only approve a package you trust.'
+              : 'This can change the device or interrupt its current work. Only approve commands you understand.',
+          'warn',
+        ),
+      );
+    if (p.transport === 'serial')
+      card.append(
+        el(
+          'small',
+          'Wait for ' + (p.waitPrompt || 'timeout') + ' · ' + p.timeoutMs! / 1000 + ' s · ' + p.paceMs + ' ms per byte',
+        ),
+      );
+    if (p.commands[0] === 'screencap-blob')
+      card.append(
+        el(
+          'p',
+          'Approval captures the current Android screen and shares it without redaction. Check for private details first.',
+          'warn',
+        ),
+      );
+    else if (p.binaryRead)
       card.append(
         el(
           'p',
@@ -183,14 +216,21 @@ export function step(p: Proposal | undefined, count: number) {
     p.commands.forEach((cmd, i) => {
       commands.append(
         el('span', String(i + 1)),
-        el('code', cmd.replaceAll('\x03', 'Ctrl+C') + (p.sizes?.[i] ? ' · ' + p.sizes[i].toLocaleString() + ' bytes' : '')),
+        el(
+          'code',
+          cmd.replaceAll('\x03', 'Ctrl+C') + (p.sizes?.[i] ? ' · ' + p.sizes[i].toLocaleString() + ' bytes' : ''),
+        ),
       );
     });
     card.append(commands);
   }
   for (const backup of p.backups ?? []) {
     card.append(
-      el('div', 'Backup verified · ' + backup.target + ' · ' + backup.size.toLocaleString() + ' bytes · SHA-256 matched', 'handoff'),
+      el(
+        'div',
+        'Backup verified · ' + backup.target + ' · ' + backup.size.toLocaleString() + ' bytes · SHA-256 matched',
+        'handoff',
+      ),
     );
   }
   const progress = el('div', '', 'stack');
@@ -213,7 +253,11 @@ export function showProgress(p: Progress) {
   });
   const bar = el('progress');
   if (p.fraction !== undefined) bar.value = p.fraction;
-  box.replaceChildren(el('h3', 'Command ' + (p.index + 1) + ' of ' + steps.length + ' · ' + p.detail), bar, el('pre', p.output));
+  box.replaceChildren(
+    el('h3', 'Command ' + (p.index + 1) + ' of ' + steps.length + ' · ' + p.detail),
+    bar,
+    el('pre', p.output),
+  );
 }
 
 export function activity(entries: Entry[]) {
@@ -225,13 +269,22 @@ export function activity(entries: Entry[]) {
       .map(e => {
         const row = el('div', '', 'event');
         const content = el('div');
-        const suffix = e.kind === 'kiln' ? (e.percent == null ? e.state : e.percent + '%') : (e.automatic ? 'automatic · ' : '') + e.kind;
+        const suffix =
+          e.kind === 'kiln'
+            ? e.percent == null
+              ? e.state
+              : e.percent + '%'
+            : (e.automatic ? 'automatic · ' : '') + e.kind;
         content.append(el('b', e.title));
         if (suffix) content.append(el('small', ' · ' + suffix, 'muted'));
         const detail = [e.reason, e.error, e.output].filter(Boolean).join('\n');
         if (detail)
           content.append(
-            el('pre', e.kind === 'kiln' ? detail.replace(/^\d\d:\d\d:\d\d /gm, '') : detail, e.kind === 'kiln' ? 'logline' : ''),
+            el(
+              'pre',
+              e.kind === 'kiln' ? detail.replace(/^\d\d:\d\d:\d\d /gm, '') : detail,
+              e.kind === 'kiln' ? 'logline' : '',
+            ),
           );
         if (e.photo && /^[a-f0-9]{32}$/.test(e.photo)) {
           const img = el('img');
@@ -251,7 +304,11 @@ function showKiln(k: Kiln) {
   const title = el('div', '', 'bar');
   title.append(
     el('span', 'Kiln · ' + k.frame + (k.demo ? ' · Simulation' : ''), 'label'),
-    el('span', k.connected ? k.state : 'Disconnected', 'pill signal ' + (!k.connected ? '' : k.state === 'Stopped' ? 'err' : 'ok')),
+    el(
+      'span',
+      k.connected ? k.state : 'Disconnected',
+      'pill signal ' + (!k.connected ? '' : k.state === 'Stopped' ? 'err' : 'ok'),
+    ),
   );
   box.replaceChildren(title);
   if (k.total && k.at) {
@@ -275,14 +332,18 @@ function showKiln(k: Kiln) {
     settings: 'App settings',
   };
   const phase = phases[k.phase] ?? (k.phase.toLowerCase() !== k.step.toLowerCase() ? k.phase : '');
-  if (phase || k.percent != null) box.append(el('p', [phase, k.percent != null ? k.percent + '%' : ''].filter(Boolean).join(' · ')));
+  if (phase || k.percent != null)
+    box.append(el('p', [phase, k.percent != null ? k.percent + '%' : ''].filter(Boolean).join(' · ')));
   if (k.percent != null) box.append(bar);
 }
 
 function fileSize(bytes: number) {
   if (bytes < 1024) return bytes.toLocaleString() + ' bytes';
   const mib = bytes >= 1024 * 1024;
-  return (bytes / (mib ? 1024 * 1024 : 1024)).toLocaleString(undefined, { maximumFractionDigits: 1 }) + (mib ? ' MiB' : ' KiB');
+  return (
+    (bytes / (mib ? 1024 * 1024 : 1024)).toLocaleString(undefined, { maximumFractionDigits: 1 }) +
+    (mib ? ' MiB' : ' KiB')
+  );
 }
 
 function renderArtifacts(files: Artifact[]) {
@@ -295,13 +356,19 @@ function renderArtifacts(files: Artifact[]) {
         const row = el('div', '', 'stack');
         row.append(
           el('b', file.title),
-          el('small', [file.type, file.name, file.at && new Date(file.at).toLocaleString()].filter(Boolean).join(' · ')),
+          el(
+            'small',
+            [file.type, file.name, file.at && new Date(file.at).toLocaleString()].filter(Boolean).join(' · '),
+          ),
         );
         if (file.state === 'local') {
           const request = el('button', 'Request ' + file.name + '.img · ' + fileSize(file.size));
           request.disabled =
             file.size > 256 * 1024 * 1024 ||
-            files.some(other => other.name === file.name && other.type === 'image' && ['pending', 'uploading'].includes(other.state));
+            files.some(
+              other =>
+                other.name === file.name && other.type === 'image' && ['pending', 'uploading'].includes(other.state),
+            );
           if (file.size > 256 * 1024 * 1024) row.append(el('small', 'Exceeds the 256 MiB transfer limit.'));
           request.onclick = async () => {
             request.disabled = true;
@@ -330,7 +397,11 @@ function renderArtifacts(files: Artifact[]) {
         }
         if (!file.id) {
           const detail =
-            file.state === 'removed' ? 'Temporary copy removed' : file.state === 'running' ? file.detail || 'Reading' : file.state;
+            file.state === 'removed'
+              ? 'Temporary copy removed'
+              : file.state === 'running'
+                ? file.detail || 'Reading'
+                : file.state;
           row.append(el('span', detail));
           if (file.state === 'running' || file.state === 'uploading') {
             const bar = el('progress');
@@ -342,7 +413,8 @@ function renderArtifacts(files: Artifact[]) {
         const link = el('a', 'Download · ' + fileSize(file.size));
         link.href = '/blobs/' + encodeURIComponent(file.id);
         const image = file.type === 'screenshot' || file.type === 'photo';
-        link.download = file.type + '-' + file.id.slice(0, 8) + (image ? (file.type === 'photo' ? '.jpg' : '.png') : '.bin');
+        link.download =
+          file.type + '-' + file.id.slice(0, 8) + (image ? (file.type === 'photo' ? '.jpg' : '.png') : '.bin');
         if (file.type === 'dump' || file.type === 'image') link.download = (file.name || 'dump') + '.img';
         if (file.type === 'pull' && file.name) link.download = file.name;
         if (file.type === 'artifact' && file.name) link.download = 'artifact-' + file.id.slice(0, 8) + '.' + file.name;
@@ -404,7 +476,9 @@ function requestPanel() {
       serial: 'Send a read-only console command for owner review.',
       action: 'The owner can reply with a note.',
       adb: 'Examples include uptime, getprop sys.boot_completed and logcat -d -t 100.',
-      fastboot: standalone ? 'Use getvar product or read-blob <partition>.' : 'Use getvar product or getvar current-slot.',
+      fastboot: standalone
+        ? 'Use getvar product or read-blob <partition>.'
+        : 'Use getvar product or getvar current-slot.',
     };
     $('requestHint').textContent = hints[kind.value] ?? '';
     $('supportState').textContent = standalone ? 'Bench' : kilnState;
@@ -429,7 +503,12 @@ function requestPanel() {
       const res = await fetch('/propose', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...spec, target: destination.value === 'kiln' ? 'kiln' : undefined, title, explanation }),
+        body: JSON.stringify({
+          ...spec,
+          target: destination.value === 'kiln' ? 'kiln' : undefined,
+          title,
+          explanation,
+        }),
       });
       const reply = await res.json();
       status.textContent = res.ok ? 'Sent for owner review.' : reply.error;
@@ -523,7 +602,10 @@ export function admin() {
         button.onclick = async () => {
           try {
             const url = new URL(input(type === 'Owner' ? 'ownerUrl' : 'kilnUrl').value);
-            if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname)))
+            if (
+              url.protocol !== 'https:' &&
+              !(url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))
+            )
               throw Error('Use HTTPS outside localhost.');
             if (type === 'Owner') url.search = owner.slice(1);
             else url.hash = new URL(type === 'Support' ? kilnSupport : kiln).hash;

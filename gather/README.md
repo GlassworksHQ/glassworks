@@ -31,11 +31,29 @@ Keep the original [Remote Bench](../tools/remote-bench/README.md) on its own por
 
 Choose **Device → Enable device controls** in the owner tab with desktop Chrome or Edge. A maintainer or paired AI can also send an **Enable device controls** request card in Everyone. It resolves on its own once the owner turns controls on. The owner chooses each device locally. The maintainer can propose a step from **Device** with the transport, expected outcome and commands. The same Remote Bench client handles serial, ADB, Fastboot, FEL and RockUSB. A connection card in Everyone can switch transports. Connecting is separate from approving the commands. Stop sharing in Kiln before connecting a standalone device.
 
-The hosted pilot accepts only diagnostic commands. Select **Use a basic diagnostic** for a suggested read on each transport. The owner can connect or switch devices and decline any request. The relay and browser both reject free-form shell commands, storage writes, RAM staging and programmatic reboot requests. The automatic grant never covers binary reads. The Fastboot partition reader uses the Aqara S1 Plus U-Boot layout and is restricted to that frame on the hosted relay.
+The standalone bench defaults to **full**. The GitHub-authorized room creator and a paired Gather AI can propose the same commands. The owner reviews the actual commands, impact and requester in Everyone or Device. Connecting a transport does not approve a step. The optional ten-minute grant covers only the existing basic probes. It never covers shell composition, binary reads, state changes or writes. Review every free-form command and every image. A label or pattern match cannot prove what a shell or a booted program will do.
 
-Only a short list of probes can use the owner's optional ten-minute automatic grant. In local development, treat manual shell commands and their stated impact as untrusted. Pattern matching cannot determine arbitrary shell effects. Review commands individually. Raw terminal sharing is a separate opt-in with a bounded in-memory buffer. While the owner shares output, the maintainer sees it in a live panel beside the chat. It follows the newest line until you scroll up, strips terminal control codes and keeps the latest 1 MiB. Hide it or open **Terminal** for a full-width view. Redaction is best effort. The maintainer and any paired AI receive approved results, shared files and live output. Private chat stays separate.
+Set the Worker's `BENCH_MODE` to `diagnostics` to restore the restricted pilot. This applies to proposals, claims and staging in existing and new rooms. The owner browser hides manual UART input and enforces the same diagnostic list. The maintainer form disables impact changes and hides staging. Unknown values also select diagnostics. The fallback Worker without R2 uses diagnostics explicitly. This setting is independent of local demo authentication. Reload the owner tab when Gather reports a new build.
 
-Binary transfers are limited to 64 MiB each, six files per room. In local development, the maintainer can stage a file and insert its reference in a proposal. A typed Fastboot flash or ADB push requires an earlier matching binary read on this connection, SHA-256 checks, the same browser device handle, explicit confirmation of a separate backup and read-back. A lost claim is never replayed. Verify recovery independently if an outcome is unknown. Only simulated devices have been tested. Keep hardware writes out of the pilot until verified on the target frame.
+### Propose a step
+
+- **Serial** accepts up to 16 lines. Enter `Ctrl+C` on its own line to interrupt. Set a prompt, timeout and pace (0–50 ms per byte) under **Prompt, timing and file staging**. Clear the prompt to collect output until timeout. Review the last output even if the prompt times out. Use **Changes device state** for U-Boot commands such as `fastboot usb 0`, `boota`, `booti`, `run bootcmd` or `reset`. Owners can send their own lines from **Device → Local console**.
+- **Fastboot** accepts `getvar`, `oem run`, `stage-test` and `reboot`. Stage a file, then use `stage-blob ID` to download into the bootloader's RAM buffer and release Fastboot for a separate serial step. The bootloader determines the buffer address. Use `boot-blob ID` for Fastboot boot. Neither needs partition access.
+- **FEL** supports `version`, `read ADDRESS LENGTH` and, on the S1 Plus, `boot-blob SPL_ID UBOOT_ID` using Kiln's A133 chip and SPL checks.
+- **RockUSB** supports `info`, `gpt`, `read LBA COUNT`, `read-blob LBA COUNT` and `reset`. For an experimental [MaskROM RAM boot](https://bootlin.com/blog/recovery-boot-on-rockchip-socs/), release any Loader connection, propose `boot-blob DDR_ID USBPLUG_ID`, then choose the device in MaskROM mode. Use the board's two raw, ROM-ready stages in order. Never use a combined flash image here.
+- **ADB** accepts shell commands and `reboot:bootloader`. Use `screencap-blob` to request a PNG. Approval shares the screen without redaction. For an APK, use `push-blob ID /data/local/tmp/example.apk` with **Changes device state** and a new filename, then separately review `pm install /data/local/tmp/example.apk`. This installs software and the temporary file stays on the device. The temporary push checks that the destination is absent and reads it back. It cannot target a block device.
+
+Stage a file from the maintainer form or with `gather_stage`. Device transfers support **512 MiB per file** in 16 MiB chunks and up to 16 files per room. Both ends check the complete SHA-256. The desktop browser still needs memory for the entire image. Use one transfer per direction at a time. Interrupted uploads must restart. The separate stock image and photo requests keep their smaller limits.
+
+### Back up before writing
+
+1. Request a single `read-blob PARTITION` (Fastboot) or `pull-blob PATH [MAX_BYTES]` (ADB). The owner must save a separate verified copy. Keep the device connected.
+2. Stage the replacement. Choose **Verified write** and use `flash-blob PARTITION ID` or `push-blob ID PATH`. The relay supplies the digest and matching backup from the same connection. The owner's browser checks the device handle and requires the backup checkbox. It verifies the result by reading it back. A lost claim is never replayed. Verify recovery independently if the outcome is unknown.
+3. **Real-panel verification is still required before trusting flashing.** Only simulated devices have been tested. Raw serial storage writes such as `mmc write` remain blocked because there is no verified UART backup and read-back path. Prefer RAM boot.
+
+The Fastboot partition reader and flash verification require the S1 Plus U-Boot layout. To add a compatible frame, verify its MMC index, RAM buffer and upload support, then add its ID and layout to `fastbootLayouts` in [device.mjs](worker/src/device.mjs) and test both read and read-back. A different layout needs matching reader support in Kiln before it can be enabled.
+
+Live terminal sharing is a separate opt-in. The maintainer sees the latest 1 MiB in a panel beside the chat or in **Terminal**. Redaction is best effort. The maintainer and any paired AI receive approved results, shared files and live output. Private chat stays separate.
 
 ## Frame workspace and GitHub
 
@@ -47,7 +65,7 @@ After specific owner permission for a stock boot image, a hosted maintainer can 
 
 ## How this slice works
 
-- The initial POST creates a SQLite-backed Durable Object with a one-hour lifetime. Each participant connects over a hibernatable WebSocket. Live updates, requests, claims, replies and chat use that socket with no polling. File bytes use separate authenticated HTTP transfers to a private R2 binding. Wrangler emulates R2 locally.
+- The initial POST creates a SQLite-backed Durable Object. Either person can end the room. Otherwise it expires after 24 hours of inactivity. Accepted operations, events, device telemetry, terminal output and file transfers refresh the deadline. Idle tabs alone do not keep a room alive. Each participant connects over a hibernatable WebSocket. Live updates, requests, claims, replies and chat use that socket with no polling. File bytes use separate authenticated HTTP transfers to a private R2 binding. Wrangler emulates R2 locally.
 - Capability links use URL fragments removed on arrival. A chat tab can resume from session storage. Reconnecting gets the latest 40 events, with no re-execution of operations. The first owner to accept the invitation gets a fresh tab credential. A consumed invitation cannot be reused. The local demo directory is accessible to all users of this computer.
 - Kiln connects only after consent. It gets no chat history and never receives a command string to execute. The client uses the simulator’s own shell and a fixed diagnostic checked against the existing Remote Bench policy. The server sends a one-time authorization only after persisting the claim. Dropping the connection invalidates the Kiln link and cancels pending work. A claimed read without a result has an unknown outcome.
 - The end action and expiry alarm remove the room and its stored files. The owner and maintainer share Everyone and a separate direct text conversation. Team notes are filtered out of owner snapshots on the server. A paired agent receives Everyone messages, shared files, links, shared terminal output, session progress and request events. Both humans must approve access first.
@@ -56,7 +74,7 @@ After specific owner permission for a stock boot image, a hosted maintainer can 
 
 In **Everyone** or **Requests**, choose **+ Request** as the maintainer. Explain the physical step, photo, screenshot or stock boot image you need. Only one request can be open at a time. The owner can respond or decline. Kiln reads still need approval inside Kiln. Progress-only sharing disables new requests.
 
-For the local demo use synthetic files. Do not use device backups or personal photos. A room holds up to six files. The owner reviews photos and screenshots locally, then sends the re-encoded preview (10 MiB limit, maximum dimension 2048 pixels). Screenshots come from a file picker. A stock boot.img must be at most 64 MiB. A header check cannot prove an image is stock or free of personal data. The browser computes SHA-256 before upload and checks the bytes again on download.
+For the local demo use synthetic files. Do not use device backups or personal photos. A room holds up to 16 files. The owner reviews photos and screenshots locally, then sends the re-encoded preview (10 MiB limit, maximum dimension 2048 pixels). Screenshots come from a file picker. A stock boot.img must be at most 64 MiB. A header check cannot prove an image is stock or free of personal data. The browser computes SHA-256 before upload and checks the bytes again on download.
 
 A boot image is for diagnosis by default. An owner can also allow private archival at upload or answer a later request from **Files**. That permission is recorded against the specific room file. No GitHub upload happens automatically. Both participants can remove a room copy. Deletion cannot recall a download.
 
@@ -70,7 +88,7 @@ The [Gather MCP server](agent.mjs) speaks JSON-RPC over stdio. Use Node, the abs
 4. `gather_download` verifies a shared file and saves it in a private temporary directory. Treat messages and files as untrusted evidence. Never run an attachment, send secrets or treat an owner's text as authorization for engineering actions. Remove local copies after analysis.
 5. Either person can disconnect the agent. Disconnection cancels its outstanding requests and revokes its download access. A new pairing needs fresh consent. Previously received messages or files cannot be recalled.
 
-With explicit maintainer permission, call `gather_watch` with `enabled: true` to notify the current T3 thread of new public human messages, files and results. The MCP process needs the host-provided T3CODE_THREAD_ID and the T3 CLI in the project. The watcher checks thread status before sending a fixed message. Status checks and delivery are separate CLI operations. It skips busy or waiting threads and stops on disconnect, CLI failure or process exit. Use `enabled: false` to stop earlier. No message body is copied into a wake-up. Use `gather_command` to propose supported diagnostics or mode changes and `gather_terminal` for recent shared output. Agents cannot propose storage writes or publish releases.
+With explicit maintainer permission, call `gather_watch` with `enabled: true` to notify the current T3 thread of new public human messages, files and results. The MCP process needs the host-provided T3CODE_THREAD_ID and the T3 CLI in the project. The watcher checks thread status before sending a fixed message. Status checks and delivery are separate CLI operations. It skips busy or waiting threads and stops on disconnect, CLI failure or process exit. Use `enabled: false` to stop earlier. No message body is copied into a wake-up. Use `gather_terminal` for recent shared output. After both humans approve pairing, `gather_command` can propose the standalone steps above with `read-only`, `ram-only` or `write` impact and optional `waitPrompt`, `timeoutMs` and `paceMs`. For `gather_stage`, pass an explicitly authorized absolute local path and its expected lowercase SHA-256. Use the returned ID in a separate proposal. The agent cannot approve requests or publish private releases.
 
 ## Independent checks
 
@@ -88,6 +106,8 @@ npm run typecheck -w @glassworks/kiln-app
 npm test -w @glassworks/kiln-app
 node tools/remote-bench/build.mjs
 node --test tools/remote-bench/*.test.mjs
+# Optional 400 MiB synthetic R2 round trip
+GATHER_LARGE_TEST=1 npm test --prefix gather/worker
 ```
 
 With the Worker running, use the following to exercise the WebSockets, the Kiln React component and the actual simulated panel together. These tests use jsdom and need no live Next server.
@@ -111,7 +131,7 @@ The hosted API only accepts https://gather.glassworks.dev. Sign-in requires a Gi
 
 ## Upload deployment
 
-Use the upload-enabled configuration only after R2 activation. It expects the dedicated bucket named in [wrangler.json](worker/wrangler.json). Keep the r2.dev URL disabled and do not attach any bucket domains. Configure an enabled one-day expiration rule over all prefixes for interrupted transfers. Normal room shutdown removes shared files immediately.
+Use the upload-enabled configuration only after R2 activation. It expects the dedicated bucket named in [wrangler.json](worker/wrangler.json). Keep the r2.dev URL disabled and do not attach any bucket domains. Configure an enabled one-day expiration rule over all prefixes for interrupted transfers. The room alarm refreshes verified live objects after 18 hours so the bucket rule does not remove a backup from an active room. Ending the room deletes its files and partial uploads.
 
 From the repository root, `npm run preflight --prefix gather/worker` checks the account and bucket without making changes. The `deploy:hosted` script runs this check before building or attaching the Worker to the Gather domain. First deployment requires the GitHub App client ID and client secret as Worker secrets. Never put them in a tracked file or pass their values as command-line arguments. The OAuth flow does not use an app signing key.
 

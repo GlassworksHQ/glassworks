@@ -24,9 +24,9 @@ export function redact(text) {
       /((?:androidboot\.)?(?:serial(?:no|number|#)?|btmacaddr|vbmeta\.(?:device|digest)|(?:b?ssid|password|psk|token|api[_-]?key|authorization|panid|eui64|dataset))["'\]\s]*[:=]\s*).*$/gim,
       '$1[redacted]',
     )
-    .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, '[GUID-redacted]')
+    .replace(/(?<!blob:)\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, '[GUID-redacted]')
     .replace(/\b(?:[\da-f]{2}[:-]){5,7}[\da-f]{2}\b/gi, '[MAC-redacted]')
-    .replace(/\b[\da-f]{32,}\b/gi, '[redacted]')
+    .replace(/(?<!sha256:)\b[\da-f]{32,}\b/gi, '[redacted]')
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[address]');
 }
 
@@ -40,10 +40,12 @@ export function kilnDiagnostic(transport, commands) {
     fel: probes.fel,
     rockusb: probes.rockusb,
   };
-  return Object.hasOwn(allowed, transport) && commands.every(cmd => typeof cmd === 'string' && allowed[transport].test(cmd));
+  return (
+    Object.hasOwn(allowed, transport) && commands.every(cmd => typeof cmd === 'string' && allowed[transport].test(cmd))
+  );
 }
 
-// Hosted Gather accepts diagnostics only. Apply this at proposal, claim and in
+// Gather diagnostics mode. Apply this at proposal, claim and in
 // the owner browser. Never authorize a shell based on the sender's impact label.
 export function hostedDiagnostic(p) {
   if (p?.kind !== 'command' || p.impact !== 'read-only' || !Array.isArray(p.commands)) return false;
@@ -55,10 +57,14 @@ export function hostedDiagnostic(p) {
   if (transport === 'serial') return /^(?:version|help|bdinfo|mmc info)$/.test(cmd);
   if (transport === 'fastboot') return /^read-blob (?:boot|init_boot|vendor_boot|recovery)(?:_[ab])?$/.test(cmd);
   if (transport === 'adb')
-    return /^pull-blob \/dev\/block\/by-name\/(?:boot|init_boot|vendor_boot|recovery)(?:_[ab])?(?: 67108864)?$/.test(cmd);
+    return /^pull-blob \/dev\/block\/by-name\/(?:boot|init_boot|vendor_boot|recovery)(?:_[ab])?(?: 67108864)?$/.test(
+      cmd,
+    );
   if (transport === 'rockusb') {
     const match = /^read-blob (0x[\da-f]+|\d+) (0x[\da-f]+|\d+)$/i.exec(cmd);
-    return !!match && Number(match[2]) > 0 && Number(match[2]) <= 131072 && Number(match[1]) + Number(match[2]) <= 2 ** 32;
+    return (
+      !!match && Number(match[2]) > 0 && Number(match[2]) <= 131072 && Number(match[1]) + Number(match[2]) <= 2 ** 32
+    );
   }
   return false;
 }

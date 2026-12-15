@@ -119,6 +119,100 @@ test('room creator identity, GitHub revocation and logout guard hosted sessions'
   ws.close();
 });
 
+function participant(socket) {
+  const queue = [],
+    readers = [];
+  socket.addEventListener('message', (e) => {
+    const pkt = JSON.parse(e.data);
+    if (readers.length) readers.shift()(pkt);
+    else queue.push(pkt);
+  });
+  socket.accept();
+  return {
+    send: (p) => socket.send(JSON.stringify(p)),
+    next: () => (queue.length ? Promise.resolve(queue.shift()) : new Promise((resolve) => readers.push(resolve))),
+  };
+}
+
+for (const mode of ['full', 'diagnostics']) {
+  test(
+    'hosted GitHub maintainer and owner see and enforce ' + mode + ' at proposal, claim and staging',
+    { timeout: 10000 },
+    async (t) => {
+      const original = mf;
+      mf = new Miniflare({
+        ...options,
+        bindings: { ...options.bindings, BENCH_MODE: mode, BUILD: { id: 'current' } },
+        r2Buckets: ['FILES'],
+      });
+      t.after(async () => {
+        await mf.dispose();
+        mf = original;
+      });
+      role = 'maintain';
+      const cookie = await login();
+      const { key } = await (await post('/rooms', cookie)).json();
+      const m = participant((await connect(key, cookie)).webSocket);
+      const initial = await m.next();
+      assert.equal(initial.local, false);
+      assert.equal(initial.benchMode, mode);
+      assert.equal(initial.expires - initial.created, 24 * 60 * 60_000);
+      const o = participant((await connect(initial.invite)).webSocket);
+      assert.equal((await o.next()).benchMode, mode);
+      o.send({ op: 'join' });
+      await o.next();
+      await m.next();
+      o.send({ op: 'device', action: 'attach', ack: randomUUID(), build: 'stale' });
+      assert.ok((await o.next()).reload);
+      async function rpc(peer, action, body = {}) {
+        const ack = randomUUID();
+        peer.send({ op: 'device', ack, action, body, build: 'current' });
+        for (;;) {
+          const msg = await peer.next();
+          if (msg.ack === ack) return msg.ok;
+        }
+      }
+      assert.ok(await rpc(o, 'attach'));
+      assert.ok(await rpc(o, 'telemetry', { transports: { serial: true } }));
+      const sample = new TextEncoder().encode('synthetic');
+      const stage = (login) =>
+        mf.dispatchFetch(origin + '/transfer/stage', {
+          method: 'PUT',
+          headers: {
+            origin,
+            cookie: login,
+            Authorization: 'Bearer ' + key,
+            'Content-Length': String(sample.length),
+            'X-SHA256': createHash('sha256').update(sample).digest('hex'),
+          },
+          body: sample,
+        });
+      assert.equal((await stage('')).status, 404);
+      assert.equal((await stage(cookie)).status, mode === 'full' ? 200 : 404);
+      assert.equal(
+        await rpc(m, 'propose', {
+          title: 'Check console',
+          explanation: 'Interrupt and inspect',
+          transport: 'serial',
+          impact: 'ram-only',
+          commands: ['\x03', 'printenv', 'run bootcmd'],
+          paceMs: 8,
+        }),
+        mode === 'full',
+      );
+      if (mode === 'full') {
+        let packet;
+        do packet = await o.next();
+        while (!packet.device?.proposal);
+        const id = packet.device.proposal.id;
+        assert.ok(await rpc(o, 'decision', { id, decision: 'running' }));
+        assert.ok(await rpc(o, 'decision', { id, decision: 'completed', output: 'Done' }));
+      }
+      o.send({ op: 'end' });
+      assert.ok((await o.next()).ended);
+    },
+  );
+}
 test('hosted uploads stay private to the owner and the authorized room creator', { timeout: 10000 }, async (t) => {
   const original = mf;
   const archive = 'GlassworksHQ/glassworks-private-bins';
@@ -175,20 +269,6 @@ test('hosted uploads stay private to the owner and the authorized room creator',
   id = 10;
   const cookie = await login();
   const { key } = await (await post('/rooms', cookie)).json();
-  function participant(socket) {
-    const queue = [],
-      readers = [];
-    socket.addEventListener('message', (e) => {
-      const pkt = JSON.parse(e.data);
-      if (readers.length) readers.shift()(pkt);
-      else queue.push(pkt);
-    });
-    socket.accept();
-    return {
-      send: (p) => socket.send(JSON.stringify(p)),
-      next: () => (queue.length ? Promise.resolve(queue.shift()) : new Promise((resolve) => readers.push(resolve))),
-    };
-  }
   const maintainer = participant((await connect(key, cookie)).webSocket);
   const invitation = await maintainer.next();
   assert.equal(invitation.uploads, true);

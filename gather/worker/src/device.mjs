@@ -1,19 +1,24 @@
+import { binaryLimit, fileLimit } from '../public/transfers.mjs';
 import { validateProposal } from '../../../tools/remote-bench/proposal.mjs';
-import {
-  canAutoApprove,
-  hostedDiagnostic,
-  kilnDiagnostic,
-  grantMs,
-  redact,
-  transports,
-} from '../../../tools/remote-bench/policy.mjs';
+import { canAutoApprove, hostedDiagnostic, grantMs, redact, transports } from '../../../tools/remote-bench/policy.mjs';
 import { readTarget } from '../../../tools/remote-bench/targets.mjs';
+
+// Only layouts supported by Fastboot.readPartition and its flashVerified read-back.
+const fastbootLayouts = new Map([['aqara-s1-plus', 'a133-uboot-mmc1']]);
+
+export const benchMode = (env) => ((env.BENCH_MODE ?? 'full') === 'full' ? 'full' : 'diagnostics');
+function allowed(room, p, mode) {
+  if (mode !== 'full' && !hostedDiagnostic(p)) return false;
+  if (p.transport === 'fastboot' && p.commands.some((c) => /^(?:read|flash)-blob\b/.test(c)))
+    return fastbootLayouts.has(room.frame?.id);
+  return true;
+}
 
 const flags = (value) => transports.filter((id) => value?.[id] === true);
 const safe = (s, n = 500) => (typeof s === 'string' ? redact(s).slice(-n) : '');
 const fileOf = (room, id) => room.files?.find((f) => f.id === id);
 const verified = async (bucket, file) => {
-  if (!file) return false;
+  if (!bucket || !file) return false;
   const head = await bucket.head(file.object);
   return head?.size === file.size && head.checksums.toJSON().sha256 === file.sha;
 };
@@ -40,7 +45,7 @@ export function unplug(room, record) {
     });
   delete room.device;
 }
-async function propose(room, role, b, bucket) {
+async function propose(room, role, b, bucket, mode) {
   const d = room.device;
   if (!d || d.proposal || room.pending || room.request || room.connection) return;
   if (
@@ -62,83 +67,119 @@ async function propose(room, role, b, bucket) {
     commands: b.commands.map((s) => s.trim()),
     waitPrompt: b.waitPrompt ?? 'u-boot=>',
     paceMs: b.paceMs ?? 4,
-    timeoutMs: b.timeoutMs ?? 20000,
+    timeoutMs: b.timeoutMs ?? (b.commands[0].trim().startsWith('pull-blob ') ? 120000 : 20000),
   };
+  // These two narrowly parsed operations change Android state, but never
+  // accept a partition, shell syntax, redirection or an arbitrary destination.
+  const adb = p.transport === 'adb' && p.commands.length === 1;
+  const temporary =
+    adb && /^push-blob [a-f0-9-]{36} \/data\/local\/tmp\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(p.commands[0]);
+  const install =
+    adb && /^pm install (?:-r )?\/data\/local\/tmp\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.apk$/.test(p.commands[0]);
+  const screenshot = adb && p.commands[0] === 'screencap-blob';
+  if ((temporary || install) && p.impact !== 'ram-only') return;
   if (
     !transports.includes(p.transport) ||
-    validateProposal(p) ||
+    validateProposal(temporary || install ? { ...p, impact: 'write' } : p) ||
     p.waitPrompt.length > 80 ||
     !Number.isInteger(p.timeoutMs) ||
     !Number.isInteger(p.paceMs)
   )
     return;
-  if (room.local !== true && !hostedDiagnostic(p)) return;
-  // The Fastboot partition reader uses the S1 Plus U-Boot memory layout.
-  if (
-    room.local !== true &&
-    p.transport === 'fastboot' &&
-    p.commands[0].startsWith('read-blob ') &&
-    room.frame?.id !== 'aqara-s1-plus'
-  )
-    return;
-  if (role === 'agent') {
-    const diagnostic =
-      kilnDiagnostic(p.transport, p.commands) ||
-      p.commands.every((c) => !!readTarget(p.transport, c)) ||
-      (p.transport === 'serial' && p.commands.every((c) => /^(?:version|help|bdinfo|mmc info)$/.test(c)));
-    const transition =
-      p.impact === 'ram-only' &&
-      p.commands.length === 1 &&
-      ((p.transport === 'adb' && p.commands[0] === 'reboot:bootloader') ||
-        (p.transport === 'fastboot' && p.commands[0] === 'reboot'));
-    if (p.impact === 'write' || (!diagnostic && !transition)) return;
+  if (!allowed(room, p, mode) || p.waitPrompt !== redact(p.waitPrompt)) return;
+  if (p.commands.some((c) => c.startsWith('screencap-blob')) && !screenshot) return;
+  if (screenshot) {
+    if (p.impact !== 'read-only' || !bucket) return;
+    p.binaryRead = true;
+    return p;
   }
-  if (p.waitPrompt !== redact(p.waitPrompt)) return;
-  if (p.commands.some((c) => c !== redact(c) && !/^((?:flash|push|stage)-blob) /.test(c))) return;
+  if (p.transport !== 'serial' && p.commands.includes('\x03')) return;
+  // Shell effects cannot be proved from an impact label. Reserve the read-only
+  // presentation for known diagnostics and typed reads, even with a manual claim.
+  if (
+    p.impact === 'read-only' &&
+    !hostedDiagnostic(p) &&
+    !p.commands.every(
+      (c) =>
+        readTarget(p.transport, c) ||
+        (['fel', 'rockusb'].includes(p.transport) && /^read [\da-fx]+ [\da-fx]+$/i.test(c)),
+    )
+  )
+    p.impact = 'ram-only';
   // Resolve binary references on the server. Never take an owner's backup identity
   // or digest on faith from the proposing maintainer.
   for (const [i, cmd] of p.commands.entries()) {
     const [verb, ...args] = cmd.split(/\s+/);
+    if (['stage-blob', 'boot-blob'].includes(verb)) {
+      const pair = verb === 'boot-blob' && ['fel', 'rockusb'].includes(p.transport);
+      if (
+        p.commands.length !== 1 ||
+        p.impact !== 'ram-only' ||
+        (!pair && p.transport !== 'fastboot') ||
+        args.length !== (pair ? 2 : 1) ||
+        new Set(args).size !== args.length
+      )
+        return;
+      if (p.transport === 'fel' && room.frame?.id !== 'aqara-s1-plus') return;
+      const files = args.map((id) => fileOf(room, id));
+      for (const file of files) if (!file?.staged || !(await verified(bucket, file))) return;
+      p.images = args;
+      p.sizes = [files.reduce((sum, f) => sum + f.size, 0)];
+      p.commands[i] = [verb, ...files.flatMap((f) => [f.id, f.sha])].join(' ');
+      continue;
+    }
+    const write = ['push-blob', 'flash-blob'].includes(verb);
+    if (!write && cmd !== redact(cmd)) return;
     if (['pull-blob', 'read-blob'].includes(verb)) {
       if (!bucket || p.commands.length !== 1 || p.impact !== 'read-only' || !readTarget(p.transport, cmd)) return;
-      if (verb === 'pull-blob' && (!args[0].startsWith('/') || (args[1] && Number(args[1]) > 67108864))) return;
-      if (verb === 'pull-blob' && !args[1]) p.commands[i] += ' 67108864';
-      if (verb === 'read-blob' && p.transport === 'rockusb' && Number(args[1]) > 131072) return;
+      if (verb === 'pull-blob' && (!args[0].startsWith('/') || (args[1] && Number(args[1]) > binaryLimit))) return;
+      p.commands[i] = [verb, ...args].join(' ');
+      if (verb === 'pull-blob' && !args[1]) p.commands[i] += ' ' + (mode === 'full' ? binaryLimit : 67108864);
+      if (
+        verb === 'read-blob' &&
+        p.transport === 'rockusb' &&
+        (!Number(args[1]) || Number(args[1]) > binaryLimit / 512 || Number(args[0]) + Number(args[1]) > 2 ** 32)
+      )
+        return;
       p.binaryRead = true;
-    } else if (['push-blob', 'flash-blob', 'stage-blob'].includes(verb)) {
-      if (!bucket || p.commands.length !== 1 || args.length !== (verb === 'stage-blob' ? 1 : 2)) return;
+    } else if (write) {
+      if (!bucket || p.commands.length !== 1 || args.length !== 2) return;
       if (p.transport !== (verb === 'push-blob' ? 'adb' : 'fastboot')) return;
       const file = fileOf(room, args[verb === 'flash-blob' ? 1 : 0]);
       if (!file?.staged || !(await verified(bucket, file))) return;
-      p.image = file.id;
+      p.images = [file.id];
       p.sizes = [file.size];
-      if (verb === 'stage-blob') {
-        if (p.impact !== 'ram-only') return;
-        p.commands[i] = 'stage-blob ' + file.id + ' ' + file.sha;
-      } else {
-        if (p.impact !== 'write') return;
-        const target = verb === 'flash-blob' ? args[0] : args[1];
-        if (!(verb === 'flash-blob' ? /^[\w.-]+$/ : /^\/[\w./-]+$/).test(target) || target.includes('..')) return;
-        const backup = room.files.find(
-          (f) =>
-            f.backup?.connection === d.epoch &&
-            f.backup.target === target &&
-            f.backup.transport === p.transport &&
-            f.backup.verified,
-        );
-        if (!backup || !(await verified(bucket, backup)) || (verb === 'flash-blob' && file.size > backup.size)) return;
-        p.backups = [{ id: backup.id, size: backup.size, target }];
-        p.commands[i] =
-          verb === 'flash-blob'
-            ? 'flash-blob ' + target + ' ' + file.id + ' ' + file.sha
-            : 'push-blob ' + file.id + ' ' + file.sha + ' ' + target;
+      const target = verb === 'flash-blob' ? args[0] : args[1];
+      if (
+        !(verb === 'flash-blob' ? /^[\w.-]+$/ : /^\/[\w./-]+$/).test(target) ||
+        target.includes('..') ||
+        target !== redact(target)
+      )
+        return;
+      if (temporary) {
+        p.commands[i] = 'push-blob ' + file.id + ' ' + file.sha + ' ' + target;
+        continue;
       }
+      if (p.impact !== 'write') return;
+      const backup = room.files.find(
+        (f) =>
+          f.backup?.connection === d.epoch &&
+          f.backup.target === target &&
+          f.backup.transport === p.transport &&
+          f.backup.verified,
+      );
+      if (!backup || !(await verified(bucket, backup)) || (verb === 'flash-blob' && file.size > backup.size)) return;
+      p.backups = [{ id: backup.id, size: backup.size, target }];
+      p.commands[i] =
+        verb === 'flash-blob'
+          ? 'flash-blob ' + target + ' ' + file.id + ' ' + file.sha
+          : 'push-blob ' + file.id + ' ' + file.sha + ' ' + target;
     } else if (p.impact === 'write') return;
   }
   return p;
 }
 
-export async function deviceMessage(room, role, connection, b, bucket, record) {
+export async function deviceMessage(room, role, connection, b, bucket, record, mode = 'full') {
   const d = room.device,
     body = b.body ?? {};
   const owner = role === 'owner';
@@ -157,8 +198,8 @@ export async function deviceMessage(room, role, connection, b, bucket, record) {
     return true;
   }
   if (!d) return false;
-  if (b.action === 'propose' && !owner) {
-    const p = await propose(room, role, body, bucket);
+  if (b.action === 'propose' && ['maintainer', 'agent'].includes(role)) {
+    const p = await propose(room, role, body, bucket, mode);
     if (!p) return false;
     d.proposal = p;
     record(room, 'request', { id: p.id, title: p.title, reason: p.explanation, requestedBy: role });
@@ -210,21 +251,30 @@ export async function deviceMessage(room, role, connection, b, bucket, record) {
   }
   if (b.action !== 'decision') return false;
   if (body.decision === 'running' && p.status === 'pending') {
-    if (room.local !== true && !hostedDiagnostic(p)) return false;
+    if (!allowed(room, p, mode)) return false;
     if (!d.connected.includes(p.transport) || (body.automatic && (!canAutoApprove(p) || d.autoUntil <= Date.now())))
       return false;
-    if (p.image && !(await verified(bucket, fileOf(room, p.image)))) return false;
+    for (const id of p.images ?? (p.image ? [p.image] : []))
+      if (!(await verified(bucket, fileOf(room, id)))) return false;
     if (p.impact === 'write') {
       const backup = fileOf(room, p.backups[0].id);
       if (
         body.automatic ||
         body.backupConfirmed !== true ||
-        backup?.backup?.connection !== d.epoch ||
+        !backup?.backup?.verified ||
+        backup.backup.connection !== d.epoch ||
+        backup.backup.transport !== p.transport ||
+        backup.backup.target !== p.backups[0].target ||
         !(await verified(bucket, backup))
       )
         return false;
     }
-    if (p.impact === 'write') fileOf(room, p.backups[0].id).backup.verified = false;
+    if (p.impact === 'write') {
+      // No earlier copy describes this target after an attempted write.
+      for (const { backup } of room.files)
+        if (backup?.connection === d.epoch && backup.transport === p.transport && backup.target === p.backups[0].target)
+          backup.verified = false;
+    }
     if (p.binaryRead) p.epoch = d.epoch;
     p.status = 'running';
     record(room, 'approved', { title: p.title, automatic: !!body.automatic });
@@ -242,7 +292,10 @@ export async function deviceMessage(room, role, connection, b, bucket, record) {
       !file?.backup ||
       file.backup.connection !== d.epoch ||
       p.epoch !== d.epoch ||
-      body.results?.[0]?.blob?.id !== p.id
+      body.results?.[0]?.blob?.id !== p.id ||
+      body.results[0].blob.sha256 !== file.sha ||
+      body.results[0].blob.size !== file.size ||
+      !(await verified(bucket, file))
     ) {
       record(room, 'result', { requestId: p.id, title: p.title, status: 'Backup not verified' });
       delete d.proposal;
@@ -255,18 +308,21 @@ export async function deviceMessage(room, role, connection, b, bucket, record) {
     title: p.title,
     status:
       body.decision === 'completed' ? 'Device output' : body.decision === 'rejected' ? 'Declined' : 'Device error',
-    output: safe(body.error || body.reason || body.output, 4000),
+    output: safe([body.error || body.reason, body.output].filter((v) => typeof v === 'string').join('\n'), 8000),
   });
   delete d.proposal;
   return true;
 }
 
-export function transferScope(room, key, creator, id) {
+export function transferScope(room, key, creator, id, mode = 'full') {
   const d = room.device,
     p = d?.proposal;
-  if (!d || room.files?.length >= 6) return null;
-  if (room.local === true && key === room.keys.maintainer && room.creator === creator && id === 'stage')
-    return { stage: true };
+  if (!d || room.files?.length >= fileLimit) return null;
+  if (id === 'stage') {
+    const maintainer = key === room.keys.maintainer && room.creator === creator;
+    const agent = room.agent?.stage === 'connected' && room.agent.key === key;
+    return mode === 'full' && (maintainer || agent) ? { stage: true, connection: d.connection } : null;
+  }
   if (
     key !== room.keys.owner ||
     !p?.binaryRead ||
@@ -279,6 +335,7 @@ export function transferScope(room, key, creator, id) {
   return {
     connection: d.epoch,
     transport: p.transport,
+    screenshot: p.commands[0] === 'screencap-blob',
     target: p.commands[0]
       .split(/\s+/)
       .slice(1, p.transport === 'rockusb' ? 3 : 2)
