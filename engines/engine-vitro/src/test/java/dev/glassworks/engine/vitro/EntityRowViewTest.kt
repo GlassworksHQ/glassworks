@@ -293,11 +293,14 @@ class EntityRowViewTest {
         return url
     }
 
-    private fun pictureRows(row: View): List<Int> {
+    private fun assertPictureBounds(row: View) {
         val drawn = pixels(row)
         val ink = drawn.indices.filter { drawn[it] == Color.MAGENTA }
         assertEquals("40 CSS px wide", 60, ink.map { it % row.width }.distinct().size)
-        return ink.map { it / row.width }.distinct()
+        val lines = ink.map { it / row.width }.distinct()
+        assertEquals("40 CSS px tall", 60, lines.size)
+        assertEquals("top", 20, lines.first())
+        assertEquals("bottom", 79, lines.last())
     }
 
     private fun timestampPicture(flat: Boolean): View {
@@ -314,11 +317,11 @@ class EntityRowViewTest {
 
     // The 60 px picture in a 100.8 px row starts at 20.4 (20). Subtracting 12 from the snapped SVG's 33 gives 21.
     @Test fun flatTimestampPictureSnapsToTheBadge() {
-        assertEquals((20 until 80).toList(), pictureRows(timestampPicture(flat = true)))
+        assertPictureBounds(timestampPicture(flat = true))
     }
 
     @Test fun layoutTimestampPictureSnapsToTheBadge() {
-        assertEquals((20 until 80).toList(), pictureRows(timestampPicture(flat = false)))
+        assertPictureBounds(timestampPicture(flat = false))
     }
 
     @Test fun unplacedPictureStaysCenteredAroundTheIcon() {
@@ -334,7 +337,7 @@ class EntityRowViewTest {
             View.MeasureSpec.makeMeasureSpec(101, View.MeasureSpec.EXACTLY))
         row.layout(0, 0, 225, 101)
         assertEquals(32, row.getChildAt(0).top)
-        assertEquals((20 until 80).toList(), pictureRows(row))
+        assertPictureBounds(row)
     }
 
     @Test

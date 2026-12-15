@@ -215,7 +215,9 @@ internal class EntityRowLayout(
                     val dp = resources.displayMetrics.density
                     val size = Math.round(40f * dp)
                     val pad = (size - icon.width) / 2
-                    pic.draw(canvas, icon.left - pad, pictureTop, size)
+                    // Until a column places the row, LinearLayout has already centered the icon.
+                    val top = if (exactAu == null) icon.top - pad else pictureTop
+                    pic.draw(canvas, icon.left - pad, top, size)
                 }
             }
         }
