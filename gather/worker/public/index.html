@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Gather · Local support</title>
+  <link rel="stylesheet" href="/style.css" />
+  <header>
+    <h1><img src="/mark.svg" alt="" />Gather</h1>
+    <span>Live · Local demo</span>
+  </header>
+  <main>
+    <section id="start" hidden>
+      <h2>Gather Live</h2>
+      <p>
+        Chat with a panel owner, follow their install in Kiln and request a check. This local demo uses a simulated
+        device and two browser tabs. No AI or hardware is connected.
+      </p>
+      <div class="bar">
+        <div><strong>Aqara S1 Plus</strong><br /><small>Kiln simulator · One hour</small></div>
+        <button id="create">New session</button>
+      </div>
+    </section>
+    <section id="invitation" hidden>
+      <h2>Join live support</h2>
+      <p>
+        Gather connects you with a Glassworks maintainer. Joining shares your messages in this session. Your panel stays
+        disconnected until you open Kiln and choose what to share there.
+      </p>
+      <p>Use sample data only. The local demo has no AI participant. Ending the session removes its history.</p>
+      <button id="join">Join chat</button> <button id="decline" class="secondary">No thanks</button>
+    </section>
+    <section id="room" hidden>
+      <div class="line">
+        <h2>Aqara S1 Plus</h2>
+        <button id="end" class="secondary">End session</button>
+      </div>
+      <p id="status" role="status"></p>
+      <div id="invite" hidden>
+        <p>Open the private owner link in a second tab on this computer.</p>
+        <a target="_blank" rel="noreferrer" id="openOwner">Open owner tab ↗</a>
+      </div>
+      <div id="connected" hidden>
+        <div class="bar">
+          <strong id="step"></strong>
+          <a target="_blank" rel="noreferrer" id="kiln" hidden>Open Kiln demo ↗</a>
+          <div id="actions" hidden>
+            <button class="secondary" id="screen">Ask about screen</button>
+            <button class="secondary" id="startup">Check Android startup</button>
+          </div>
+        </div>
+        <ol id="feed" role="log" aria-label="Session history"></ol>
+        <form id="chat">
+          <input
+            id="message"
+            aria-label="Message"
+            placeholder="Message the session"
+            required
+            maxlength="500"
+            autocomplete="off"
+          /><button>Send</button>
+        </form>
+      </div>
+    </section>
+    <p id="error" role="alert"></p>
+  </main>
+  <script src="/app.js" type="module"></script>
+</html>

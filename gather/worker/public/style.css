@@ -1,0 +1,163 @@
+:root {
+  color-scheme: dark;
+  font:
+    15px/1.55 system-ui,
+    sans-serif;
+  color: #e6edf6;
+  background: #0b1017;
+}
+* {
+  box-sizing: border-box;
+}
+header,
+.line,
+form,
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header {
+  background: #101720;
+  border-bottom: 1px solid #25323e;
+  padding: 15px 5%;
+  color: #94a9bd;
+  font-size: 12px;
+}
+h1,
+h2 {
+  margin: 0;
+  letter-spacing: -0.04em;
+  color: #f3f6fa;
+  font-weight: 550;
+}
+h1 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 23px;
+}
+img {
+  width: 33px;
+}
+main {
+  max-width: 810px;
+  margin: 36px auto;
+  padding: 0 16px;
+}
+section {
+  padding: 24px;
+  background: #111a25;
+  border-radius: 14px;
+  border: 1px solid #283442;
+}
+p {
+  color: #b1c4d6;
+}
+button,
+a,
+input {
+  font: inherit;
+}
+button,
+a {
+  border-radius: 8px;
+  padding: 9px 13px;
+  border: none;
+  color: #07252a;
+  background: #85e4cf;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  font-size: 13px;
+  display: inline-block;
+}
+[hidden] {
+  display: none !important;
+}
+.secondary,
+input {
+  background: #101923;
+  color: #dbe7ee;
+  border: 1px solid #344456;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:hover:not(:disabled),
+a:hover {
+  filter: brightness(1.16);
+}
+.bar {
+  background: #112e33;
+  border: 1px solid #254c50;
+  padding: 14px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+ol {
+  padding: 0;
+  list-style: none;
+  max-height: 420px;
+  overflow: auto;
+}
+li {
+  padding: 11px 0;
+  border-bottom: 1px solid #233240;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+li b {
+  display: block;
+  color: #76daca;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+input {
+  flex: 1;
+  min-width: 100px;
+  border-radius: 8px;
+  padding: 10px;
+}
+#error {
+  color: #ffbf95;
+}
+small {
+  color: #b1c4d6;
+}
+li.request,
+li.result {
+  background: #172638;
+  border: 1px solid #33465d;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin: 10px 0;
+}
+li.result {
+  background: #103033;
+  border-color: #275050;
+}
+li.progress {
+  color: #b1c4d6;
+  font-size: 13px;
+}
+#actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 540px) {
+  main {
+    margin: 16px auto;
+    padding: 0 9px;
+  }
+  section {
+    padding: 14px;
+  }
+  h2 {
+    font-size: 19px;
+  }
+}

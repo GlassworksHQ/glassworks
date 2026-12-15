@@ -27,6 +27,12 @@ export function safeLines(log: string[]) {
 }
 
 let current: Snapshot | undefined;
+let gatherUpdate: ((s: Snapshot) => void) | undefined;
+function watchGather(update: (s: Snapshot) => void) {
+  gatherUpdate = update;
+  if (current) update(current);
+  return () => { if (gatherUpdate === update) gatherUpdate = undefined; };
+}
 let lines: string[] = [];
 let send: (() => void) | undefined;
 
@@ -41,11 +47,13 @@ export function useBench(step: string, state: string, diagnostic?: Diagnostic, d
     if (diagnostic) log.push(DIAGNOSTICS[diagnostic]);
     if (JSON.stringify(snap) === JSON.stringify(current) && log.join('\n') === lines.join('\n')) return;
     current = snap;
+    gatherUpdate?.(snap);
     lines = log;
     send?.();
   }, [step, state, diagnostic, details, at, total]);
 }
 
+const Gather = lazy(() => import('./Gather'));
 const Support = lazy(() => import('./KilnSupport'));
 const invite = /^([a-f0-9]{64})(?:&requests=([a-f0-9]{64}))?$/;
 const sessionKey = 'kiln:bench-sharing';
@@ -59,6 +67,7 @@ function remember(key: string) {
 }
 
 export function Bench() {
+  const [gather, setGather] = useState('');
   const [key, setKey] = useState('');
   const [requests, setRequests] = useState('');
   const [sharing, share] = useState(false);
@@ -68,6 +77,14 @@ export function Bench() {
   const [expired, setExpired] = useState(false);
   const stop = () => { remember(''); share(false); setKey(''); };
   useEffect(() => {
+    if (process.env.NODE_ENV !== 'production' && location.origin === 'http://127.0.0.1:5174' &&
+        /^#gather=[a-f0-9]{64}$/.test(location.hash)) {
+      const credential = location.hash.slice(8);
+      history.replaceState(history.state, '', location.pathname + location.search);
+      remember('');
+      if (new URLSearchParams(location.search).has('demo')) setGather(credential);
+      return;
+    }
     const match = location.hash.startsWith('#bench=') && invite.exec(location.hash.slice(7));
     if (match) {
       history.replaceState(history.state, '', location.pathname + location.search);
@@ -141,6 +158,7 @@ export function Bench() {
       void post({ stop: true }).catch(() => {});
     };
   }, [sharing, key, requests]);
+  if (gather) return <Suspense fallback={null}><Gather credential={gather} watch={watchGather} /></Suspense>;
   if (expired) return <aside className="bench-sharing" role="status">Sharing ended. Open a new Remote Bench invitation to share again.</aside>;
   if (!key) return null;
   return (
