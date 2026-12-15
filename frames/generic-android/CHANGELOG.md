@@ -21,6 +21,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ### Fixed
 - **The settings menu closes when a timer rings or Assist appears.** If you reopen the menu, it stays open as the timer or Assist updates.
+- **Home Assistant's volume up and down move the same share of the range on every device,** about a fifteenth, instead of one step of Android's media volume (1% on some tablets) or a tenth where the volume is fixed (#2462).
 
 ## [1.1.4] - 2026-12-12
 

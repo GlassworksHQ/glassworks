@@ -15,6 +15,7 @@ Home Assistant shows on the update card.
 
 ### Fixed
 - **The settings menu closes when a timer rings or Assist appears.** If you reopen the menu, it stays open as the timer or Assist updates.
+- **Home Assistant's volume up and down move the panel's volume by a noticeable step,** about 7%, instead of 1% per press (#2462).
 
 ## [1.1.4] - 2026-12-12
 
