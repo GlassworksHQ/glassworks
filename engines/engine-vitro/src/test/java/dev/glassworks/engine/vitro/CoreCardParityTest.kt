@@ -556,6 +556,28 @@ class CoreCardParityTest {
     }
 
     @Test
+    fun aBlankDateTitleKeepsTheSameGapAsAnEmptyString() {
+        // hui-date-card.ts renders the title whenever it is not undefined. Lit leaves a null title empty.
+        val (_, empty) = date("""{"type":"date","title":""}""", 56)
+        val (_, blank) = date("""{"type":"date","title":null}""", 56)
+        assertEquals(empty.top, blank.top)
+    }
+
+    @Test
+    fun aBlankDateZoneUsesTheProfileZoneAcrossMidnight() {
+        val locale = dev.glassworks.engine.vitro.data.HaLocale
+        try {
+            locale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "en", timeZone = "server"), notify = false)
+            locale.applyConfig(JSONObject().put("time_zone", "America/Chicago"))
+            val (blank, _) = date("""{"type":"date","time_zone":null}""", 56)
+            val instant = java.util.Date.from(java.time.Instant.parse("2026-11-13T02:00:00Z"))
+            assertEquals("Thursday, November 12", blank.textAt(instant))
+        } finally {
+            locale.reset()
+        }
+    }
+
+    @Test
     fun aDateTooTallForItsCardStartsAtTheTopAndClips() {
         val (_, text) = date("""{"type": "date", "date_size": "large"}""", 96)
         val column = text.parent as ViewGroup
