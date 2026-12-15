@@ -148,6 +148,20 @@ class MoreInfoCameraMenuTest {
     }
 
     @Test @Config(qualifiers = "w1200dp-h800dp-land-hdpi")
+    fun movingTheTriggerAfterPopupLayoutRepositionsTheMenu() {
+        val sheet = open(false, "streaming")
+        val anchor = sheet.headerChromeView.control("Menu")
+        val popup = menu(sheet)
+        val surface = popup.contentView.control("Download snapshot").menuSurface()
+        // The parent window may lay out the header after the popup has already reached its final size.
+        anchor.offsetLeftAndRight(-30)
+        sheet.viewTreeObserver.dispatchOnGlobalLayout()
+        idleMainLooper()
+        assertEquals(anchor.xOnScreen() + anchor.width, surface.xOnScreen() + surface.width)
+        popup.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-hdpi")
     fun floatingDialogAlignsWithTheButtonInsteadOfTheScreenEdge() {
         val sheet = open(false, "streaming")
         val anchor = sheet.headerChromeView.control("Menu")
