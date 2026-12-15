@@ -14,6 +14,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 ### Fixed
 
 - **Vitro’s open menus look closer to Home Assistant.** The focus outline follows the item corners, and the menu button has the same tint in light and dark themes.
+- **Vitro aligns dashboard menu labels with Home Assistant on screens with fractional scaling.**
 
 ## [1.1.8] - 2026-12-15
 

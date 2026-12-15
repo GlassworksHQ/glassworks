@@ -145,23 +145,24 @@ internal class HaDropdown(
         surface.measure(atMost(width - endInset - inset), atMost(height - menuTop - inset))
         val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) endInset else width - endInset - surface.measuredWidth
         surface.layout(x, menuTop, x + surface.measuredWidth, menuTop + surface.measuredHeight)
-        // Web Awesome anchors the column to the popup's inline end. TextView rounds each
-        // wrap-content width up. Recover the longest shaped line's fractional remainder
-        // once for the whole column, without moving the icons or the focus outlines.
+        val shift = labelInset()
+        for (label in labels) label.translationX = if (layoutDirection == LAYOUT_DIRECTION_RTL) -shift else shift
+    }
+
+    // Web Awesome anchors the column to the popup's inline end. Android rounds wrap-content
+    // widths up. Recover the subpixel remainder from the longest shaped line. A constrained
+    // menu already uses all available space, so its ellipsized line determines the column.
+    private fun labelInset(): Float {
         var column = 0
         var longest = 0f
         for (label in labels) {
-            val line = label.layout
+            val line = label.layout ?: return 0f
+            if (line.getEllipsisCount(0) > 0) return 0f
             column = maxOf(column, label.width)
-            if (line.getEllipsisCount(0) > 0) {
-                longest = column.toFloat()
-                break
-            }
             val run = kotlin.math.abs(line.getPrimaryHorizontal(line.getLineEnd(0)) - line.getPrimaryHorizontal(0))
             longest = maxOf(longest, run)
         }
-        val dx = (column - longest).coerceIn(0f, 1f)
-        for (label in labels) label.translationX = if (layoutDirection == LAYOUT_DIRECTION_RTL) -dx else dx
+        return (column - longest).coerceIn(0f, 1f)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
