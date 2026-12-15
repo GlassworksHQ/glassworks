@@ -364,7 +364,7 @@ internal class EnterCodeView(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(16f))
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
             includeFontPadding = false
-            setPadding(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 48f else 16f), ctx.px(6f))
+            setPaddingRelative(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 64f else 16f), ctx.px(6f))
             inputType = codeInputType()
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             contentDescription = label.text
@@ -398,7 +398,9 @@ internal class EnterCodeView(
                 }
             }
             paintEye(toggle)
-            box.addView(toggle, LayoutParams(ctx.px(40f), ctx.px(40f), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = ctx.px(8f) })
+            box.addView(toggle, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = ctx.px(16f)
+            })
         }
         placeLabel()
         return box
@@ -412,7 +414,8 @@ internal class EnterCodeView(
 
     /** ha-input's toggle: `mdi:eye` to show the code, `mdi:eye-off` to hide it, named for what it does. */
     private fun paintEye(button: View) {
-        eye.setIcon(if (showing) "mdi:eye-off" else "mdi:eye", theme.secondaryTextColor)
+        val color = themeColor("ha-color-text-secondary") ?: if (theme.dark) 0xffcccccc.toInt() else 0xff5e5e5e.toInt()
+        eye.setIcon(if (showing) "mdi:eye-off" else "mdi:eye", color)
         button.contentDescription = if (showing) HaText.ui("ui.components.input.hide_password").ifEmpty { "Hide password" }
         else HaText.ui("ui.components.input.show_password").ifEmpty { "Show password" }
     }
@@ -451,14 +454,21 @@ internal class EnterCodeView(
      * [tint] (or the primary text color); a digit at 24 px / 500, an icon at 24 px. Named [name] for TalkBack.
      */
     private fun controlButton(digit: String? = null, icon: String? = null, tint: Int? = null, name: String): View {
-        val b = FrameLayout(ctx.context)
+        // Gecko snaps a centered glyph to the nearest pixel. FrameLayout truncates a half-pixel gap.
+        val b = object : FrameLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                val child = getChildAt(0)
+                val x = (width - child.measuredWidth + 1) / 2
+                val y = (height - child.measuredHeight + 1) / 2
+                child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+            }
+        }
         val fill = GradientDrawable().apply { cornerRadius = 28f * ctx.dp }
         b.background = fill
         if (digit != null) {
             b.addView(cssText(24f, theme.primaryTextColor, Inter.MEDIUM).apply {
                 text = digit
                 gravity = Gravity.CENTER
-                alpha = 0.95f
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
         if (icon != null) {
@@ -478,11 +488,13 @@ internal class EnterCodeView(
         val look = b.tag as ControlLook
         b.isEnabled = enabled
         val tint = look.tint
-        look.fill.setColor(CardSurface.withAlpha(if (enabled && tint != null) tint else disabledColor(), 0.2f))
+        val background = if (enabled && tint != null) tint else disabledColor()
+        look.fill.setColor(CardSurface.withAlpha(background, 0.2f))
         val fg = if (!enabled) theme.disabledTextColor else tint ?: theme.primaryTextColor
         val child = (b as ViewGroup).getChildAt(0)
         if (child is MdiIconView && look.icon != null) child.setIcon(look.icon, fg)
-        if (child is TextView) child.setTextColor(fg)
+        // The positioned ::before paints over bare text. Only slotted icons get the 0.95 opacity.
+        if (child is TextView) child.setTextColor(ButtonCardColors.mixColors(fg, background, 20f))
     }
 
     /** `_showClearButton`: Clear is enabled only while the field holds something. */
@@ -524,7 +536,7 @@ internal class EnterCodeView(
     private fun green(): Int = themeColor("green-color") ?: 0xFF4CAF50.toInt()
     private fun formBackground(): Int = themeColor("ha-color-form-background") ?: if (theme.dark) 0xFF363636.toInt() else 0xFFF3F3F3.toInt()
     private fun fieldLine(): Int = themeColor("ha-color-border-neutral-loud") ?: if (theme.dark) 0xFFB1B1B1.toInt() else 0xFF5E5E5E.toInt()
-    private fun labelColor(): Int = if (theme.dark) 0x99FFFFFF.toInt() else 0x99000000.toInt()
+    private fun labelColor(): Int = theme.secondaryTextColor
 
     private fun cssText(sizeSp: Float, color: Int, weight: Int = Inter.REGULAR): TextView = TextView(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(sizeSp))
