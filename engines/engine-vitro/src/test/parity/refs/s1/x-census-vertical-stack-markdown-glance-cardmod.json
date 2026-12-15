@@ -2,7 +2,8 @@
  "case": "x-census-vertical-stack-markdown-glance-cardmod",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "90e9af01511e4e77a1dad93fa7346e29edb39b847125f9608984ec2eff812458",
+ "pngSha256": "b37358a58303c8eae84be9f44a0385b2534a31577cc1d06fbc9db7ffaaebc865",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Humidity",
    "x": 32,
    "y": 23,
-   "w": 53.33,
+   "w": 53,
    "h": 15,
    "size": 13,
    "weight": 900,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Target",
-   "x": 113.67,
+   "x": 113.5,
    "y": 90.8,
-   "w": 39.66,
+   "w": 40,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "45%",
    "x": 120.5,
    "y": 169.19,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Now",
-   "x": 352.25,
+   "x": 352,
    "y": 90.8,
-   "w": 28.5,
+   "w": 29,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "72%",
    "x": 353.5,
    "y": 169.19,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -191,9 +192,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
