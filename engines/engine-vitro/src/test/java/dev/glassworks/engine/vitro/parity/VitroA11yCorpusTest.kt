@@ -123,7 +123,7 @@ internal object A11yWalk {
             view = v
             found += problems(v).map { "${case.id}: $it" }
             // Each entity's More Info sheet, over the same view.
-            val ids = ref?.states?.keys()?.asSequence()?.toList().orEmpty()
+            val ids = ref?.states?.keys()?.asSequence()?.toList() ?: v.store.all().keys.toList()
             for (id in ids) {
                 v.openMoreInfo(id)
                 onSheetOpened(v)

@@ -541,7 +541,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     HaText.install(lang, o.keys().asSequence().associateWith { o.getString(it) })
                 }
             }
-            ref?.display?.let(::applyDisplay)
+            (if (ref == null) case.frontendFixture else ref.display)?.let(::applyDisplay)
             return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps)
         } finally {
             HaDisplay.reset()
@@ -593,10 +593,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
-     * HA's compressed `subscribe_entities` event for a case's `before` states: each entity added (`a`) with its state
+     * HA's compressed `subscribe_entities` event for fixture or `before` states: each entity added (`a`) with its state
      * and attributes, or removed (`r`) when it's `null`.
      */
-    private fun beforeEvent(states: JSONObject): JSONObject {
+    private fun fixtureEvent(states: JSONObject): JSONObject {
         val added = JSONObject()
         val removed = org.json.JSONArray()
         for (id in states.keys()) {
@@ -622,10 +622,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         (before ?: ref?.states)?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
         // A reference's states are every one HA's page held for the case's entities: one it had none for doesn't exist
         // in HA, as the first event of the view's subscription tells Vitro on a panel (a tile's "Entity not found").
-        // Without a reference nothing is known, and nothing is missing.
+        // Frontend-only sweeps have no capture. Seed their store for the accessibility walk (#2477).
         if (ref != null) store.markSnapshot(emptySet())
+        else case.frontendFixture?.optJSONObject("states")?.let { store.applyCompressedEvent(fixtureEvent(it)) }
         // A state-change case: the `before` states first ([ParityCase.before]).
-        case.before?.let { store.applyCompressedEvent(beforeEvent(it.getJSONObject("states"))) }
+        case.before?.let { store.applyCompressedEvent(fixtureEvent(it.getJSONObject("states"))) }
         val templates = ref?.templates.orEmpty()
         val asked = CopyOnWriteArrayList<String>()
         val missing = CopyOnWriteArrayList<String>()
