@@ -94,9 +94,14 @@ for ABI in "${ABIS[@]}"; do
   MAP="-ffile-prefix-map=$CACHE=/glassworks-intercom"
   # Android APIs newer than $API are linked weak instead of failing to compile (the AAudio module's API 28 calls).
   WEAK="-D__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__"
+  # 16 KB pages (#2483): every shared library is linked with its segments 16 KB-aligned, which Google Play asks of an
+  # app targeting Android 15 and later, and which still loads on 4 KB devices. The same bytes go in the .gwp and in
+  # the Play app, so every build gets it. NDK r27 still defaults to 4 KB.
+  PAGES="-Wl,-z,max-page-size=16384"
   CMAKE=(cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI="$ABI"
     -DANDROID_PLATFORM="android-$API" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$P" -DCMAKE_PREFIX_PATH="$P"
-    -DCMAKE_FIND_ROOT_PATH="$P" -DCMAKE_C_FLAGS="$MAP $WEAK")
+    -DCMAKE_FIND_ROOT_PATH="$P" -DCMAKE_C_FLAGS="$MAP $WEAK" -DCMAKE_SHARED_LINKER_FLAGS="$PAGES"
+    -DCMAKE_EXE_LINKER_FLAGS="$PAGES")
 
   # OpenSSL 3: static, linked into libre. Only what TLS and SRTP need. It compiles in its own tree with relative
   # paths, so it needs no prefix map, but it compiles its prefix and flags in as strings: the prefix is a fixed path
@@ -136,6 +141,12 @@ for ABI in "${ABIS[@]}"; do
   # Collect, strip, measure.
   cp "$P/lib/libre.so" "$B/baresip/libbaresip.so" "$B/baresip/libintercom.so" "$B/baresip/baresip/baresip" "$D/"
   for f in "$D"/*; do "$STRIP" --strip-unneeded "$f"; done
+  # Every LOAD segment of every library 16 KB-aligned (0x4000 or more), or the build fails here.
+  for f in "$D"/*.so; do
+    aligns=$("$TC/bin/llvm-readelf" -lW "$f" | awk '$1 == "LOAD" { print $NF }')
+    [ -n "$aligns" ] || { echo "${f##*/}: no LOAD segments" >&2; exit 1; }
+    for a in $aligns; do (( a >= 16384 )) || { echo "${f##*/}: a LOAD segment aligned to $a, not 16 KB" >&2; exit 1; }; done
+  done
   { echo "ABI $ABI, API $API, NDK $(basename "$NDK"), modules: $MODULES"
     for f in "$D"/libre.so "$D"/libbaresip.so "$D"/libintercom.so "$D"/baresip; do printf "%10d  %s\n" "$(stat -c %s "$f")" "${f##*/}"; done
     printf "%10d  the shard's three libraries\n" "$(cat "$D"/*.so | wc -c)"
