@@ -124,7 +124,7 @@ export interface DoneState {
   body: string;
   /** The device's Manage page (`http://<address>:8099/`, #34), when the app on it has one: Done hands off to it. */
   managePage?: string;
-  backup?: { name: string; info: string; hint: string; error?: string };
+  backup?: { name: string; info: string; hint: string; error?: string; diagnostic?: true };
   /** Whether the app's updates install by themselves, as read back from the device (issue 422). */
   updates?: SilentWords;
 }
@@ -159,6 +159,8 @@ export interface WizardState {
    * installed.
    */
   backup?: SavedBackup;
+  /** True once the current run saved its backup (so Firing can offer an early download without showing an older run's). */
+  backupSavedThisRun?: boolean;
   log: string[];
   parts: [string, Part][];
   setup: Setup;
@@ -216,7 +218,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
     }
     case 'start':
       return {
-        ...s, flow: a.flow, screen: 'firing', ask: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined,
+        ...s, flow: a.flow, screen: 'firing', ask: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined, backupSavedThisRun: false,
         // an install changes what undo would give back: a give-back before it no longer counts, nor its backup's lock
         ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false } } : {}),
         progress: { overall: 0, phase: 'boot', title: 'Starting', sub: '', started: a.now },
@@ -258,7 +260,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'busy':
       return { ...s, busy: a.busy };
     case 'backup':
-      return { ...s, backup: a.backup };
+      return { ...s, backup: a.backup, backupSavedThisRun: true };
     case 'panes': // unset and false are the same: an app without the step leaves the state as it was
       return !!s.panes === a.offered ? s : { ...s, panes: a.offered };
     case 'changed': // a write outranks the apps, and both outrank not knowing

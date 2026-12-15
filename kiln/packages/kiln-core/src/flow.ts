@@ -62,6 +62,12 @@ export interface FlowDeps<A extends string> {
    * so a later use (the set-up) doesn't download it again.
    */
   fetchAhead?: () => Promise<unknown>;
+  /**
+   * Called in memory when all backup partitions were read and verified (`boot` read twice),
+   * but `backup.isPatched(boot)` threw on an unfamiliar boot layout before `backups.save`.
+   * Never stored as a restorable Undo backup; lets the UI offer a raw diagnostic download (#2442).
+   */
+  onUnparsedBackup?: (id: string, files: BackupFile[]) => void;
 }
 
 const MiB = 1024 * 1024;
@@ -215,7 +221,13 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       doneBytes += bootSize;
       if ((await backupFile('boot', again)).sha256 !== boot.sha256) throw new Error('two reads of boot differ: USB is unreliable here. Nothing was changed; try another cable or port.');
       this.log('boot read twice, hashes match');
-      const bootWasPatched = await this.recipe.backup.isPatched(boot.data);
+      let bootWasPatched: boolean;
+      try {
+        bootWasPatched = await this.recipe.backup.isPatched(boot.data);
+      } catch (err) {
+        this.d.onUnparsedBackup?.(backupId(`${this.recipe.backup.idPrefix}-diagnostic`), files);
+        throw err;
+      }
       const meta: BackupMeta = {
         id: backupId(this.recipe.backup.idPrefix), created: new Date().toISOString(), bootWasPatched,
         files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),

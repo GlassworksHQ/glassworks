@@ -253,6 +253,8 @@ export async function render(src: string, r: Resolver): Promise<Rendered> {
       themes: { light: "github-light", dark: "github-dark" },
       defaultColor: false,
       fallbackLanguage: "text",
+      // Without an explicit list Shiki preloads every bundled grammar, even for prose-only pages.
+      langs: [],
       lazy: true,
       transformers: [
         {
