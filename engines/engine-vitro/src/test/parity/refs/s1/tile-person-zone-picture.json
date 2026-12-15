@@ -2,7 +2,8 @@
  "case": "tile-person-zone-picture",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8e32725da873db8db02d18234a4ea8e66bc1fedd0143ae836fe05fb1dcd5cd05",
+ "pngSha256": "c093b06786e8fc3ea91b24241c27709555c40ff7965ef41c8728961e7d1c8e16",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Sam",
    "x": 56,
    "y": 12.61,
-   "w": 28.52,
+   "w": 28.31,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Work",
    "x": 56,
    "y": 32,
-   "w": 29.06,
+   "w": 29.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -137,5 +138,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

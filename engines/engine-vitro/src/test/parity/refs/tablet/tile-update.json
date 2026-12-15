@@ -2,7 +2,8 @@
  "case": "tile-update",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "412871c4a449b4ca47faeb7a6552a14aee035968e4a4dc28b5d76d58fc93b2ea",
+ "pngSha256": "6ea213088554c3058334fab0a0bd3aa596b4ded795958bc1fd8e01b3e1591145",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Speaker Firmware",
    "x": 56,
    "y": 12.61,
-   "w": 114.77,
+   "w": 116.61,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Update available",
    "x": 56,
    "y": 32,
-   "w": 94.52,
+   "w": 97.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -132,9 +133,29 @@
     "component.update.entity_component._.state_attributes.release_summary.name": "Release summary",
     "component.update.entity_component._.state_attributes.release_url.name": "Release URL",
     "component.update.entity_component._.state_attributes.skipped_version.name": "Skipped version",
-    "component.update.entity_component._.state_attributes.title.name": "Title"
+    "component.update.entity_component._.state_attributes.title.name": "Title",
+    "component.update.entity_component.firmware.name": "Firmware"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

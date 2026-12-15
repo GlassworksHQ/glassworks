@@ -2,7 +2,8 @@
  "case": "t-feature-light-brightness-state-on-dimmed-to-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9695562c0310327384cc931fe66717286b0d7a9d50af0fdd0825c0105752f859",
+ "pngSha256": "5dc254994c164f094b7dbe8a718349b47b66289f9c71de17ea1883088cfbf6a2",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 56,
    "y": 17.61,
-   "w": 104.53,
+   "w": 107.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Off",
    "x": 56,
    "y": 37,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -178,5 +179,24 @@
  "controls": {
   "total": 1,
   "enabled": 1
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

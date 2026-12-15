@@ -2,7 +2,8 @@
  "case": "t-mushroom-light-state-on-dimmed-to-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6054d8d48ef0b275c7f55698c69ca9af44243349aadc0d5f4f4358d505b18791",
+ "pngSha256": "5a5dd05a012872197b323daa1fb9da891dc274e86b510687662f639c62783ead",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 56,
    "y": 12,
-   "w": 104.53,
+   "w": 107.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Off",
    "x": 56,
    "y": 31,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -178,5 +179,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

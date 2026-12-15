@@ -2,7 +2,8 @@
  "case": "t-chip-entity-state-on-dimmed-to-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "abff5ea5f6e3447d23de3aa772eb0d7406dbd111041a14c30f8b12b03b3fee75",
+ "pngSha256": "95baec6bb78ea64218c09146ccb4e9b59ce9e1a326bad181adb5d018b1d52c76",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Off",
    "x": 33.39,
    "y": 11.59,
-   "w": 15.2,
+   "w": 16,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -165,5 +166,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

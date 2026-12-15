@@ -91,6 +91,7 @@ internal class HaDropdown(
         addView(rows, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
+    private val labels = mutableListOf<TextView>()
     private val origin = IntArray(2)
     private val trigger = IntArray(2)
     private val inset = px(10f)
@@ -144,6 +145,24 @@ internal class HaDropdown(
         surface.measure(atMost(width - endInset - inset), atMost(height - menuTop - inset))
         val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) endInset else width - endInset - surface.measuredWidth
         surface.layout(x, menuTop, x + surface.measuredWidth, menuTop + surface.measuredHeight)
+        val shift = labelInset()
+        for (label in labels) label.translationX = if (layoutDirection == LAYOUT_DIRECTION_RTL) -shift else shift
+    }
+
+    // Web Awesome anchors the column to the popup's inline end. Android rounds wrap-content
+    // widths up. Recover the subpixel remainder from the longest shaped line. A constrained
+    // menu already uses all available space, so its ellipsized line determines the column.
+    private fun labelInset(): Float {
+        var column = 0
+        var longest = 0f
+        for (label in labels) {
+            val line = label.layout ?: return 0f
+            if (line.getEllipsisCount(0) > 0) return 0f
+            column = maxOf(column, label.width)
+            val run = kotlin.math.abs(line.getPrimaryHorizontal(line.getLineEnd(0)) - line.getPrimaryHorizontal(0))
+            longest = maxOf(longest, run)
+        }
+        return (column - longest).coerceIn(0f, 1f)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -189,6 +208,7 @@ internal class HaDropdown(
         item.addView(MdiIconView(context).apply { setIcon("mdi:" + icon, iconColor) },
             LinearLayout.LayoutParams(px(24f), px(24f)).apply { marginEnd = px(size * .75f) })
         item.addView(TextView(context).apply {
+            labels.add(this)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END

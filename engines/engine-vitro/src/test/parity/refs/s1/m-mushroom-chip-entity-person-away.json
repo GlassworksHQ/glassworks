@@ -2,7 +2,8 @@
  "case": "m-mushroom-chip-entity-person-away",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8778fbc9ddec684ccf3e92c4035688fd6430ec5001ca56f1fa7be4106ddf6df7",
+ "pngSha256": "a906c88f637aa6d0095852b62a4ad8efe83f467ba7651ac4cf91bdf880d4f222",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Away",
    "x": 33.39,
    "y": 11.59,
-   "w": 26.17,
+   "w": 27,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -99,5 +100,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

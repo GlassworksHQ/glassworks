@@ -23,6 +23,16 @@ test('revision 2 is the environment #1869 made: overlay scrollbars and a CJK fon
   assert.equal(CAPTURE_ENV, 3);
 });
 
+test('only references captured from the patched fake name the frontend fix', () => {
+  const opts = { fake: true, png: PNG, fields: { case: 'c' } };
+  assert.ok(!Object.hasOwn(buildCaseRef(opts), 'oraclePatch'));
+  const ref = buildCaseRef({ ...opts, oraclePatch: '#123', oraclePatchSha256: 'a'.repeat(64) });
+  assert.equal(ref.oraclePatch, '#123');
+  assert.equal(ref.oraclePatchSha256, 'a'.repeat(64));
+  assert.throws(() => buildCaseRef({ ...opts, oraclePatch: '#123' }), /digest/);
+  assert.throws(() => buildCaseRef({ ...opts, fake: false, oraclePatch: '#123' }), /fake HA/);
+});
+
 test('the capture stamps its environment\'s revision only on case references', () => {
   const ref = buildCaseRef({ fake: true, png: PNG, fields: { case: 'c', frame: 's1', now: 1 } });
   assert.equal(ref.captureEnv, DEFAULT_CAPTURE_ENV);

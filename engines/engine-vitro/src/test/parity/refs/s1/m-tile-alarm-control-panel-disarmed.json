@@ -2,7 +2,8 @@
  "case": "m-tile-alarm-control-panel-disarmed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "60bdd97af231ba67224a3304e9794f1e2dee4e2d7636dd94f19aadd07738fb99",
+ "pngSha256": "1ca2c9d65f0ecc3b79d114e9edd3092e96e937ba58904fbb3719347874f1e29a",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "House Alarm",
    "x": 56,
    "y": 12.61,
-   "w": 82.59,
+   "w": 83.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Disarmed",
    "x": 56,
    "y": 32,
-   "w": 54.41,
+   "w": 55.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -138,5 +139,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

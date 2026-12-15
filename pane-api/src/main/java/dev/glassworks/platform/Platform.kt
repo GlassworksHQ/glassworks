@@ -219,6 +219,13 @@ open class PlatformApi(
         return true
     }
 
+    /** Keep a dialog in its owner's display mode. Older windows copy the owner's legacy flags instead. */
+    fun matchSystemBarsWithInsets(window: Window, owner: Window): Boolean {
+        if (!hasWindowInsetsController) return false
+        Api30.hideSystemBars(window, owner)
+        return true
+    }
+
     /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
     val hasWindowMetrics: Boolean get() = apiLevel >= 30
 
@@ -478,12 +485,22 @@ open class PlatformApi(
     // Their arguments and results are types Android 10 has.
 
     private object Api30 {
-        fun hideSystemBars(window: Window) {
+        fun hideSystemBars(window: Window, owner: Window? = null) {
             // Keep the SDK check next to the calls so legacy NewApi lint can verify the boundary too.
             if (Build.VERSION.SDK_INT < 30) return
-            window.setDecorFitsSystemWindows(false)
+            val status = WindowInsets.Type.statusBars()
+            val navigation = WindowInsets.Type.navigationBars()
+            val both = status or navigation
+            var hidden = both
+            if (owner != null) {
+                val insets = owner.decorView.rootWindowInsets ?: return
+                if (insets.isVisible(status)) hidden = hidden and status.inv()
+                if (insets.isVisible(navigation)) hidden = hidden and navigation.inv()
+            }
+            if (hidden == 0) return
+            if (hidden == both) window.setDecorFitsSystemWindows(false)
             window.insetsController?.let {
-                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.hide(hidden)
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
         }

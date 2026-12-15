@@ -2,7 +2,8 @@
  "case": "t-chip-entity-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8378530032efa05e079288edff5401f707c6a2bf6f021ad331499826b24081e8",
+ "pngSha256": "361111346b46268e3bb302ec83b8688388fd0b0cc032a4bc2054f736b5dbdfeb",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Unavailable",
    "x": 33.39,
    "y": 11.59,
-   "w": 56.34,
+   "w": 58,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -160,5 +161,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

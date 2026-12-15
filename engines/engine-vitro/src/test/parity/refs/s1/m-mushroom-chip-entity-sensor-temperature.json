@@ -2,7 +2,8 @@
  "case": "m-mushroom-chip-entity-sensor-temperature",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3b8eb0d069a6d5b5e87acac3f5db1435361dea6d46209fecf959dc2e3b69d815",
+ "pngSha256": "84d0756e51defbb6a94e7fc3c2821517dfccbe9f42f9ab25c47e2bf6c2315981",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "21.4 °C",
    "x": 33.39,
    "y": 11.59,
-   "w": 35.69,
+   "w": 35,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -106,9 +107,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

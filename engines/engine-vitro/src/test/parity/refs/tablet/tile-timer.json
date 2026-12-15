@@ -2,7 +2,8 @@
  "case": "tile-timer",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "9a0c5a1b41e7b1fbb2f741d3057658946eb95c9e94af3d3570370fa50cbee42c",
+ "pngSha256": "4dba0b8d49cc460b0dbd897eb3807fab6b03f9ae1212bbace4744b97f110d226",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Laundry",
    "x": 56,
    "y": 12.61,
-   "w": 51.19,
+   "w": 52.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "12:34",
    "x": 56,
    "y": 32,
-   "w": 31.86,
+   "w": 33,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -115,5 +116,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
