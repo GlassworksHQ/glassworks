@@ -13,6 +13,7 @@ import { explain } from '../wizard/explain';
 import { AskBridge, flowUi } from '../wizard/flowUi';
 import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
+import { detectWrongFrame } from './detectFrame';
 
 export function describeBackup(b: SavedBackup) {
   const total = b.files.reduce((n, f) => n + f.size, 0);
@@ -254,20 +255,50 @@ export class StandardSession implements SetupSteps, WifiSteps {
     // the browser's list, cancelled when the session closes (the registry replaced it): nothing waits for a click then
     const asking = new AbortController();
     this.asking = asking;
+    // Each await can outlive this session or a newer connection request.
+    const current = () => !this.closed && this.asking === asking;
     try {
       const key = await this.keyReady;
-      if (this.closed) return false;
+      if (!current()) return false;
       const p = (await this.sd.devices.knownAdb(key).catch(() => undefined))
-        ?? (this.closed ? undefined : await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal));
-      // closed meanwhile: a connection that came late is let go, not kept by a session nobody looks at
-      if (this.closed) { void (p as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {}); return false; }
+        ?? (current() ? await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal) : undefined);
+      if (!p) return false;
+      if (!current()) { await p.close?.(); return false; }
+      let wrong;
+      try {
+        wrong = await detectWrongFrame(p, this.standard.id);
+      } catch (error) {
+        await p.close?.();
+        throw error;
+      }
+      if (wrong || !current()) {
+        await p.close?.();
+        if (wrong && current()) {
+          this.ui.log(`Detected ${wrong.name}. Stopped before changing anything.`);
+          this.dispatch({ type: 'wrong-frame', detected: wrong });
+        }
+        return false;
+      }
       this.panel = p;
       return true;
     } catch (e) {
-      if (!this.closed) this.fail(3, e, true);
+      if (current()) this.fail(3, e, true);
       return false;
     } finally {
       if (this.asking === asking) this.asking = undefined;
+    }
+  }
+
+  /** Dismisses the wrong-frame popup without switching frames. */
+  dismissWrongFrame(): void {
+    if (!this.s.wrongFrame) return;
+    this.dispatch({ type: 'wrong-frame', detected: undefined });
+    if (this.s.screen === 'setup' && this.s.setup.phase === 'waiting') {
+      const fix = `Connect ${this.standard.the} you selected, then choose Try again.`;
+      this.dispatch({ type: 'fail', failure: {
+        at: 3, wrote: false, title: 'Setup paused', body: fix, happened: 'Nothing was changed.',
+        fix, raw: '', tips: [],
+      } });
     }
   }
 
