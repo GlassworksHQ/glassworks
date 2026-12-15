@@ -9,6 +9,15 @@ Assistant's Frame update card shows.
 
 ## [Unreleased]
 
+## [1.1.8] - 2026-12-15
+
+**Keeps Shelly's Stargate app from taking the device owner back on Shelly 2.8.6.**
+
+### Fixed
+- **Shelly's Stargate app can no longer take the device owner back from Glassworks.** At each boot the frame clears
+  the owner files that name Stargate, masks the templates Shelly 2.8.6 copies back, and refuses `dpm` calls that name
+  it. If Stargate is still the owner at first boot, the frame restarts Android's framework once.
+
 ## [1.1.5] - 2026-12-13
 
 **Network ADB can be turned on from Manage → Security, for a time you choose.**
