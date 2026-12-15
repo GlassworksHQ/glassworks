@@ -232,8 +232,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun resizeViewport(w: Float, h: Float) {
-        // The decor can already know the window size while 45vh controls still use the full display.
-        controlHeightDp = h
+        controlHeightDp = controlViewportHeight(h)
         if (w != viewportDp.first || h != viewportDp.second) {
             val filled = fillWindow
             val wasCompact = compact
@@ -247,6 +246,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             if (compact != wasCompact && controlPadding) pad(MoreInfoPadding.CONTROL)
         }
         resizers.forEach { it() }
+    }
+
+    private fun controlViewportHeight(h: Float): Float {
+        // Android can deduct the status bar from configuration, then decor from the content.
+        // Fit the panel to the offer, but keep fullscreen vh when it is exactly that inset
+        // content. A smaller offer during a window resize must still shrink the controls.
+        val decor = rootView
+        val display = resources.displayMetrics
+        if (decor !== this && decor.width == display.widthPixels && decor.height < display.heightPixels &&
+            Math.round(decor.height / ctx.dp) == resources.configuration.screenHeightDp &&
+            decor.findViewById<View>(android.R.id.content)?.height == Math.round(h * ctx.dp)
+        ) return display.heightPixels / ctx.dp
+        return h
     }
 
     /** Its entity's state words, which its body and footer wait for (#1744), and the device parity run (#1723). */
