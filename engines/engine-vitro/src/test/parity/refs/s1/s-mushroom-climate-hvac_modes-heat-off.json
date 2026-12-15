@@ -2,7 +2,8 @@
  "case": "s-mushroom-climate-hvac_modes-heat-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "079e7806516255b57aa249e624652786baabf4314344a2d64a0c96df67b7c937",
+ "pngSha256": "b997334b9c216a48913591ad53b50a8ba7932b2a9db364d9c2923b12917afd33",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Hallway Thermostat",
    "x": 56,
    "y": 17,
-   "w": 127.22,
+   "w": 130.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Heat ⸱ 19.5 °C",
    "x": 56,
    "y": 36,
-   "w": 78.83,
+   "w": 81.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -237,5 +238,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

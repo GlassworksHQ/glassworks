@@ -53,7 +53,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro matches Home Assistant in smaller details:** heating and cooling shading in climate history and statistics
   graphs, shopping and to-do list checkmarks, the dashboard toolbar buttons and menu icon spacing, the light group hue
   track and color wheel, the headers, date range and Sources search in History and Activity, the camera stream badge
-  and connection details, and the vacuum's buttons on tall sheets.
+  (its border, and keyboard focus without a gray box) and connection details, and the vacuum's buttons on tall sheets.
 - **Kiln patches boot images whose ramdisk ends in 1 to 3 padding bytes,** on Install and Undo. If it can't read a
   boot image, the Stopped screen offers a private diagnostic ZIP.
 

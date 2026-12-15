@@ -48,7 +48,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Vitro matches Home Assistant in smaller details:** heating and cooling shading in climate history and statistics
   graphs, shopping and to-do list checkmarks, the dashboard toolbar buttons and menu icon spacing, the light group hue
   track and color wheel, the headers, date range and Sources search in History and Activity, the camera stream badge
-  and connection details, and the vacuum's buttons on tall sheets.
+  (its border, and keyboard focus without a gray box) and connection details, and the vacuum's buttons on tall sheets.
 
 ## [1.1.6] - 2026-12-13
 
