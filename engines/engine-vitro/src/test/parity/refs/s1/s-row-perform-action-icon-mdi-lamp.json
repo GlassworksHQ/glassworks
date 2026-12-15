@@ -2,7 +2,8 @@
  "case": "s-row-perform-action-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d2c7da055f284ea19b1d49827414913ec71c43c4ea145e29cb42b1cdfd4efe90",
+ "pngSha256": "b29e87fbf93fa2a4c6f5e324095774891876183b561675597d92e38c052a6135",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Wake",
    "x": 73,
    "y": 28.94,
-   "w": 34.19,
+   "w": 34,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Run",
-   "x": 445.69,
+   "x": 445,
    "y": 29.14,
-   "w": 24.31,
+   "w": 25,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -76,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
