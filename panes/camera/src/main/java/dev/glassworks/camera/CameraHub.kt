@@ -577,12 +577,12 @@ class CameraHub(
         }
     }
 
-    /** Another module's code on the hub's thread (a shard's sink): what it throws is logged, and the camera goes on. */
-    @Suppress("TooGenericExceptionCaught") // the boundary around another module's sink
     /**
      * Asks each shard's sink whether it may have frames now: one that may no longer hears [dev.glassworks.pane.SharedCamera.Sink.lost], one
      * that may again hears [dev.glassworks.pane.SharedCamera.Sink.started] if a session runs (otherwise when one starts). True if any changed.
+     * A gate that throws counts as no: frames stop rather than leak past it.
      */
+    @Suppress("TooGenericExceptionCaught") // the boundary around another module's gate: what it throws mustn't stop the hub
     private fun gateYuv(): Boolean {
         var changed = false
         for (s in yuvSinks) {
@@ -595,6 +595,8 @@ class CameraHub(
         return changed
     }
 
+    /** Another module's code on the hub's thread (a shard's sink): what it throws is logged, and the camera goes on. */
+    @Suppress("TooGenericExceptionCaught") // the boundary around another module's sink
     private inline fun guarded(block: () -> Unit) {
         try { block() } catch (e: Exception) { log("camera: a frame sink failed: ${e.javaClass.simpleName}") }
     }
