@@ -9,6 +9,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.DrawableWrapper
+import android.graphics.drawable.RippleDrawable
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
@@ -141,6 +143,27 @@ class HaConfirmDialogTest {
         assertEquals(102, alert.footerChromeView.height)
         assertEquals(268, alert.panel.height)
         assertEquals(870, alert.panel.width)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun alertFocusLeavesThePillUntintedButStillShowsPressAndHover() {
+        val alert = openAlert()
+        fun checkButton(button: View) {
+            assertTrue(button.isFocused)
+            button.isPressed = true
+            var effect = button.foreground
+            while (effect is DrawableWrapper) effect = effect.drawable
+            val ripple = effect as RippleDrawable
+            assertTrue(android.R.attr.state_pressed in ripple.state)
+            button.isPressed = false
+            assertFalse("focus is drawn by the outline alone", android.R.attr.state_focused in ripple.state)
+            button.isHovered = true
+            assertTrue(android.R.attr.state_hovered in ripple.state)
+            button.isHovered = false
+        }
+        checkButton(alert.confirmButton)
+        assertTrue(alert.dismissButton.requestFocusFromTouch())
+        checkButton(alert.dismissButton)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
