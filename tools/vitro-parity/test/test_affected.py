@@ -759,6 +759,8 @@ class CorpusTest(unittest.TestCase):
         cases = {key: self.cases[key] for key in islands | {"mushroom-template-color"}}
         self.assertEqual(A.cases_for_types(cases, {mushroom}), {"mushroom-template-color": [mushroom]})
         self.assertEqual(A.cases_for_types(cases, {A.ISLAND}), {key: ["an island"] for key in islands})
+        resource = A.choose([("M", A.ISLAND_RES + "/frontend-watch.js")], cases)
+        self.assertEqual(set(resource.affected), islands)
         routing = A.choose([("M", A.NATIVE_OPTIONS)], cases, native_options=lambda: {mushroom})
         self.assertEqual(set(routing.affected), set(cases))
 
