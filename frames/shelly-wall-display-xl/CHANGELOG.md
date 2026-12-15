@@ -42,7 +42,7 @@ Home Assistant shows on the update card.
 - **Kiln's Undo with *Keep your settings* no longer leaves Shelly's apps off or the panel in a reboot loop** on Shelly
   2.8.5 and 2.8.6. Kiln gives the device owner back to Stargate before it restores the stock boot image.
 - **Fresh Kiln installs on the Shelly Wall Display XL no longer offer frame 1.1.5 as an update.** The boot image
-  Kiln writes already carries newer files than that bundle, so it now reports frame 1.1.5. Installing the offer
+  Kiln writes already carries newer files than that bundle, so it reports the newest frame. Installing the offer
   would have swapped in the older bundle.
 - **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the
   screen off yourself.
