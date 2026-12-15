@@ -118,6 +118,9 @@ class IframeCardView(
 
     /** Whether the page is active ([setShown]); a new page starts active. */
     private var pageActive = true
+    private val viewport = IslandViewport(this, ctx.dp, ::activatePage)
+    // The first wake can be lost while Gecko is loading. Retry once for a still-visible card.
+    private val retryShow = Runnable { if (pageActive && isShown) page?.setActive(true) }
 
     /** A release queued by a detach, which an attach before it runs takes back (a layout that moves its cards). */
     private val releaseIfDetached = Runnable { if (!isAttachedToWindow) release() }
@@ -183,8 +186,13 @@ class IframeCardView(
             })
             return
         }
-        val handler = object : VitroIslandServer.SlotHandler {
+        val handler = object : VitroIslandServer.IframeSlot {
             override val html: String get() = this@IframeCardView.html
+            override fun onPageVisible() {
+                // Gecko can drop a pause while loading, or activate the session when its surface
+                // returns. Check again on main in case the card came back or gave up its page.
+                ctx.main.post { if (!pageActive) page?.setActive(false) }
+            }
             override fun onConnected(send: (JSONObject) -> Unit) = Unit
             override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) = Unit
             override fun onDisconnected(send: (JSONObject) -> Unit) = Unit
@@ -209,10 +217,14 @@ class IframeCardView(
 
     override fun holds(pages: Set<Page>): Boolean = page?.let { it in pages } == true
 
-    override fun setShown(shown: Boolean) {
+    override fun setShown(shown: Boolean) = viewport.setShown(shown)
+
+    private fun activatePage(shown: Boolean) {
         if (shown == pageActive) return
         pageActive = shown
+        ctx.main.removeCallbacks(retryShow)
         page?.setActive(shown)
+        if (shown) ctx.main.postDelayed(retryShow, WebIslandCardView.SHOW_RETRY_MS)
     }
 
     override fun handOff(): WebIslandCardView.Island? {
@@ -221,6 +233,7 @@ class IframeCardView(
         val id = slotId ?: return null
         val server = ctx.islandServer ?: return null
         pageGone = true
+        ctx.main.removeCallbacks(retryShow)
         server.replaceSlot(id, WebIslandCardView.PARKED)
         frame.removeView(p.view)
         page = null
@@ -232,6 +245,7 @@ class IframeCardView(
         ctx.main.removeCallbacks(releaseIfDetached)
         if (pageGone) return
         pageGone = true
+        ctx.main.removeCallbacks(retryShow)
         slotId?.let { ctx.islandServer?.unregisterSlot(it) }
         slotId = null
         page?.close()
@@ -252,11 +266,13 @@ class IframeCardView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        viewport.attach()
         ctx.main.removeCallbacks(releaseIfDetached)
         dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this)
     }
 
     override fun onDetachedFromWindow() {
+        viewport.detach()
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout that
         // moves its cards between columns detaches and attaches them at once): then it keeps its page.
@@ -311,7 +327,7 @@ class IframeCardView(
             root.resolve(url.trim()).toString()
         }.getOrDefault(url)
 
-        /** The island page: the frame, filling the page, and nothing else. */
+        /** The wrapper reports its own load and visibility at its local slot, without reading the frame. */
         fun islandHtml(url: String, sandbox: String?, allow: String): String {
             fun attr(s: String) = WebIslandCardView.htmlAttr(s)
             val sandboxAttr = sandbox?.let { " sandbox=${attr(it)}" }.orEmpty()
@@ -326,7 +342,17 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; }
 </style>
 </head>
-<body><iframe src=${attr(url)}$sandboxAttr allow=${attr(allow)}></iframe></body>
+<body><iframe src=${attr(url)}$sandboxAttr allow=${attr(allow)}></iframe>
+<script>
+function reportVisible() {
+  if (!document.hidden) {
+    fetch(location.href, { method: "POST", mode: "same-origin", redirect: "error" }).catch(() => {});
+  }
+}
+window.addEventListener("load", reportVisible);
+document.addEventListener("visibilitychange", reportVisible);
+</script>
+</body>
 </html>
 """.trimStart()
         }
