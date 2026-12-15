@@ -111,6 +111,9 @@ class MoreInfoToggleTest {
         layoutFan(false)
         assertEquals(390, box(toggle().icon).top)
         assertEquals(417, box(toggle().icon).left)
+        update("off", "supported_features" to 48)
+        layoutDialog()
+        assertEquals(Rect(417, 621, 453, 657), box(toggle().icon))
     }
 
     @Test @Config(qualifiers = "w1080dp-h900dp-land-hdpi")
@@ -122,6 +125,29 @@ class MoreInfoToggleTest {
         assertEquals(Rect(347, 528, 524, 754), box(off))
         assertEquals(Rect(417, 387, 453, 423), box(on.getChildAt(0)))
         assertEquals(Rect(417, 623, 453, 659), box(off.getChildAt(0)))
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h900dp-land-hdpi")
+    fun fanCommandEdgesRespondButTheGapAndMarginsDoNot() {
+        layoutFan(true)
+        val control = visible<HaStateControlToggle>().single()
+        val bounds = box(control)
+        fun tap(x: Int, y: Int) {
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0, 0, action, x - bounds.left + 0.5f, y - bounds.top + 0.5f, 0)
+                control.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            ShadowLooper.idleMainLooper()
+        }
+        tap(346, 400)
+        tap(435, 519)
+        tap(435, 527)
+        tap(524, 630)
+        assertTrue(services.isEmpty())
+        tap(435, 518)
+        tap(435, 528)
+        assertEquals(listOf("fan.turn_on", "fan.turn_off"), services.map { it.substringBefore(' ') })
     }
 
     @Test @Config(qualifiers = "w1080dp-h900dp-land-mdpi")
