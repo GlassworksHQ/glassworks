@@ -2,7 +2,8 @@
  "case": "m-tile-vacuum-cleaning",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "359ff6d1e13ac412c041fbe0606cee125c5265ed8625da30285bc7159491d694",
+ "pngSha256": "33859d0d88c108f93c3f65a12368c6d4c1736cc7ef82c1ae33f6c7b9d8209f90",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Ground Floor Robot",
    "x": 56,
    "y": 12.61,
-   "w": 123.77,
+   "w": 125.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Cleaning",
    "x": 56,
    "y": 32,
-   "w": 49.7,
+   "w": 51.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -122,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,7 +2,8 @@
  "case": "m-tile-cover-unknown",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8b048853cdc5251baf5aa5b3542ec1805f3c88828a272a3871e52fbea40454d8",
+ "pngSha256": "73e1b4d63617302e1352e1a7431be0e06a431646559a3dda4f7d0d67952edb70",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Office Blind",
    "x": 56,
    "y": 12.61,
-   "w": 74.38,
+   "w": 76.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Unknown",
    "x": 56,
    "y": 32,
-   "w": 52.39,
+   "w": 53.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -129,9 +130,29 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.garage.name": "Garage"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
