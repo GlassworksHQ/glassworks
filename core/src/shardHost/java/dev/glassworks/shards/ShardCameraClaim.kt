@@ -55,7 +55,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
      * code, so what it throws stops the shard. [selfLost]: its frames stopped (true) or came back (false) while it holds
      * the camera.
      */
-    internal inner class Handle(
+    inner class Handle(
         private val id: String,
         private val declared: Boolean,
         private val guard: (() -> Unit) -> Unit = { it() },
