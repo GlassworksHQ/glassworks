@@ -17,6 +17,8 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.Window
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -110,6 +112,18 @@ internal class StateCardRow(context: Context, private val badge: View, private v
         center(labels, badge.measuredWidth + Math.round(8f * dp))
         // `.flex { justify-content: flex-end }`: the control at the `.flex`'s end, which is the row's unless it overflows.
         control?.let { c -> center(c, infoPx + flexWidthPx - c.measuredWidth) }
+    }
+}
+
+/** Preserve the panel's immersive window when a dialog opens over it. */
+@Suppress("DEPRECATION")
+internal fun Window.keepPanelFullscreen(context: Context) {
+    if (dev.glassworks.platform.Platform.hideSystemBarsWithInsets(this)) return
+    var host = context
+    while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
+    (host as? android.app.Activity)?.window?.let { owner ->
+        setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        decorView.systemUiVisibility = owner.decorView.systemUiVisibility
     }
 }
 
