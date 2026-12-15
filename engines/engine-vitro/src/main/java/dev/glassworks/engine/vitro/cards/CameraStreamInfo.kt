@@ -18,7 +18,6 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewGroup
-import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -34,7 +33,6 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -153,8 +151,7 @@ internal class CameraStreamInfo(
         }
         dialog.setContentView(root)
         dialog.window?.apply {
-            // Opening connection details must preserve the panel's immersive window.
-            if (!Platform.hideSystemBarsWithInsets(this)) copyLegacyFlags(this)
+            keepPanelFullscreen(ctx.context)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setLayout(MATCH_PARENT, MATCH_PARENT)
@@ -169,16 +166,6 @@ internal class CameraStreamInfo(
             }
         }
         return dialog
-    }
-
-    @Suppress("DEPRECATION")
-    private fun copyLegacyFlags(window: Window) {
-        var host = ctx.context
-        while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
-        (host as? android.app.Activity)?.window?.let { owner ->
-            window.setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            window.decorView.systemUiVisibility = owner.decorView.systemUiVisibility
-        }
     }
 
     private fun content() = column().apply {

@@ -6,8 +6,11 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.app.Dialog
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.DrawableWrapper
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -213,6 +216,7 @@ internal object HaConfirmDialog {
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
             dialog.window?.let { w ->
+                w.keepPanelFullscreen(ctx.context)
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -360,10 +364,10 @@ internal object HaConfirmDialog {
 }
 
 /**
- * [HaConfirmDialog]'s content: the scrim (`--mdc-dialog-scrim-color`, else 25 % black) and on it the alert
+ * [HaConfirmDialog]'s content: the dialog backdrop and on it the alert
  * `ha-dialog`, centred: `min(580px, 95vw)` wide (its `medium` width) and at most the window less 80 px tall, on the
  * dialog surface with `--ha-border-radius-3xl` corners. Its `ha-dialog-header` holds the title alone, 20 px / 500 on a
- * 24 px line, 24 px in from either side and centred in its 48 px; the text (`p`, 14 px on a 1.6 line, the primary text
+ * 24 px line, 24 px in from either side and centred in its 68 px; the text (`p`, 14 px on a normal line, the primary text
  * color) under it in `0 24px 24px`, scrolling when it's long; the footer (`12px 16px 16px`, the buttons at its end 12 px
  * apart) Cancel as a plain `ha-button`, then OK filled, which takes focus (HA's `autofocus`).
  */
@@ -375,6 +379,9 @@ internal class ConfirmView(
     onConfirm: () -> Unit,
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
+    private val scrim = MoreInfoScrim(theme.vars, wide = true)
+    private val shadow = DialogShadow(theme.dark, ctx.dp, RADIUS * ctx.dp, dialogSurface(theme))
+    private var fade: android.animation.ValueAnimator? = null
 
     val titleView: TextView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
         text = words.title
@@ -409,7 +416,7 @@ internal class ConfirmView(
     }
 
     init {
-        background = ColorDrawable(ThemeResolver.parseColor(theme.vars["mdc-dialog-scrim-color"]) ?: SCRIM)
+        background = scrim
         // The scrim takes its touches and does nothing with them (`preventScrimClose`).
         isClickable = true
         VitroAccess.notAControl(this)
@@ -424,15 +431,19 @@ internal class ConfirmView(
             }
             clipToOutline = true
         }
-        lineBox(ctx, titleView, 20f, 1.2f)
-        lineBox(ctx, textView, 14f, 1.6f, cumulative = true)
+        lineBox(ctx, titleView, 20f, 1.2f, gecko = true)
+        // dialog-box.ts sets only margin and color on <p>. Use the browser's normal line height.
+        val fm = textView.paint.fontMetrics
+        val normal = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textView.textSize)[0]
+        lineBox(ctx, textView, 14f, normal / textView.textSize, gecko = true)
 
         // ha-dialog-header: `.header-bar` (4 px sides, 8 on a window at least 450 × 500), the empty navigation slot and
         // action items (8 px each), `.header-content` (10 px × 4 px, at least 48 px tall) and the alert title's own
         // sides (8 px, 4 on that window): 24 px either side at both sizes.
         val header = FrameLayout(ctx.context).apply {
-            minimumHeight = ctx.px(48f)
             setPadding(ctx.px(24f), ctx.px(10f), ctx.px(24f), ctx.px(10f))
+            // ha-dialog-header.ts:81–92 applies min-height to the content box, before padding.
+            minimumHeight = ctx.px(48f) + paddingTop + paddingBottom
             addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         }
         headerChromeView = header
@@ -448,12 +459,35 @@ internal class ConfirmView(
         }
         panel.addView(scroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f))
 
-        val footer = LinearLayout(ctx.context).apply {
+        val footer = object : LinearLayout(ctx.context) {
+            // Web Awesome .button:focus-visible. Draw in the footer so the pill cannot clip its outline.
+            private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f * ctx.dp
+                color = ThemeResolver.parseColor(theme.vars["ha-color-focus"]) ?: 0xff989898.toInt()
+            }
+
+            override fun dispatchDraw(canvas: Canvas) {
+                super.dispatchDraw(canvas)
+                val button = focusedChild ?: return
+                val offset = 2f * ctx.dp + outline.strokeWidth / 2
+                val radius = button.height / 2f + offset
+                canvas.drawRoundRect(button.left - offset, button.top - offset, button.right + offset,
+                    button.bottom + offset, radius, radius, outline)
+            }
+        }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
         }
         footerChromeView = footer
+        outlineOnlyFocus(dismissButton)
+        outlineOnlyFocus(confirmButton)
+        dismissButton.setOnFocusChangeListener { _, _ -> footer.invalidate() }
+        confirmButton.setOnFocusChangeListener { button, focused ->
+            if (!focused) button.isFocusableInTouchMode = false
+            footer.invalidate()
+        }
         dismissButton.setOnClickListener { onDismiss() }
         confirmButton.setOnClickListener { onConfirm() }
         footer.addView(dismissButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
@@ -464,7 +498,25 @@ internal class ConfirmView(
         addView(panel, LayoutParams(min(ctx.px(WIDTH), (screenW * 0.95f).toInt()), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         // The dialog is named by its title, as HA's `accessibleLabel`.
         panel.contentDescription = words.title
+        confirmButton.isFocusableInTouchMode = true
         confirmButton.requestFocus()
+    }
+
+    // HA draws focus outside the button. Keep the ripple for press and hover without tinting the fill.
+    private fun outlineOnlyFocus(button: HaButton) {
+        val ripple = button.foreground
+        button.foreground = null // Detach the old callback before the wrapper takes it over.
+        button.foreground = object : DrawableWrapper(ripple) {
+            override fun onStateChange(state: IntArray): Boolean {
+                if (android.R.attr.state_focused !in state) return super.onStateChange(state)
+                return super.onStateChange(state.filterNot { it == android.R.attr.state_focused }.toIntArray())
+            }
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        shadow.draw(canvas, panel)
+        super.dispatchDraw(canvas)
     }
 
     /** Back and Escape leave it open, as HA's `preventScrimClose` does. */
@@ -478,7 +530,7 @@ internal class ConfirmView(
         panel.alpha = 0f
         panel.scaleX = ENTER_SCALE
         panel.scaleY = ENTER_SCALE
-        background?.alpha = 0
+        scrim.progress = 0
         panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_MS).setInterpolator(HaMotion.decelerate()).start()
         animateScrim(255, ENTER_MS)
     }
@@ -492,16 +544,16 @@ internal class ConfirmView(
     }
 
     private fun animateScrim(to: Int, duration: Long) {
-        val scrim = background ?: return
-        android.animation.ValueAnimator.ofInt(scrim.alpha, to).apply {
+        fade?.cancel()
+        fade = android.animation.ValueAnimator.ofInt(scrim.progress, to).apply {
             this.duration = duration
-            addUpdateListener { scrim.alpha = it.animatedValue as Int }
+            interpolator = if (to == 0) scrim.exit else scrim.enter
+            addUpdateListener { scrim.progress = it.animatedValue as Int }
             start()
         }
     }
 
     private companion object {
-        const val SCRIM = 0x40000000
         const val WIDTH = 580f
         const val RADIUS = 24f
         const val ENTER_SCALE = 0.94f

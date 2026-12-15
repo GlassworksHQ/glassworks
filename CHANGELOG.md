@@ -11,6 +11,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Fixed
 
 - **Vitro’s open menus look closer to Home Assistant.** The focus outline follows the item corners, and the menu button has the same tint in light and dark themes.
+- **Vitro keeps confirmation dialogs centered and highlights the focused button.** The title has more room, and opening a confirmation keeps the panel in full screen.
 - **Vitro aligns the search text, magnifier and clear button in the History and Activity filters with Home Assistant.**
 
 ## [1.1.8] - 2026-12-15

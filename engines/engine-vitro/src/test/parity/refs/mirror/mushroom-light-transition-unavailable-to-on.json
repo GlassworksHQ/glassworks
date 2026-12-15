@@ -2,8 +2,9 @@
  "case": "mushroom-light-transition-unavailable-to-on",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "bbf34f518566b2b9eeb93b97b23ce6a872af287f1234af582f908cda7778e7e2",
- "haVersion": "2026.11.0",
+ "pngSha256": "03fd9939e21d9467f5c86a7bf188dc691cc64831364a82f773b33b1d9e41f4b6",
+ "captureEnv": 3,
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -37,7 +38,7 @@
    "text": "Kitchen pendant",
    "x": 56,
    "y": 17,
-   "w": 103.55,
+   "w": 106.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "71%",
    "x": 56,
    "y": 36,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -140,5 +141,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
