@@ -125,7 +125,7 @@ class BackfillTest(unittest.TestCase):
                          device_known={"w150/tile-b": {"ink": "pending", "width": "pending"}})
             rd = fx.device_report([device_card("tile-b", width=0.05, at="w150")])
             fx.run(rd, "--write-device-known")
-            self.assertEqual(json.loads(read(fx.device_known))["w150/tile-b"], {"ink": "#1300", "width": "#1301"})
+            self.assertEqual(json.loads(read(fx.device_known))["w150/tile-b"], {"ink": "#1300", "width": "#1301", "level": "scoped"})
 
     def test_a_card_failing_width_among_other_checks_is_linked_by_the_band_it_fails_in(self):
         # tile-c fails ink and width (it is a card type's family, not the all-cards one), and no all-cards issue recorded
@@ -139,8 +139,8 @@ class BackfillTest(unittest.TestCase):
             rd = fx.device_report([device_card("tile-c", ink=0.2, width=0.05, at="w150"), device_card("tile-c", width=0.2, at="w324")])
             fx.run(rd, "--write-device-known")
             k = json.loads(read(fx.device_known))
-            self.assertEqual(k["w150/tile-c"], {"ink": "#1300", "width": "#1301"})
-            self.assertEqual(k["w324/tile-c"], {"width": "#1302"})
+            self.assertEqual(k["w150/tile-c"], {"ink": "#1300", "width": "#1301", "level": "scoped"})
+            self.assertEqual(k["w324/tile-c"], {"width": "#1302", "level": "scoped"})
             # The same through the tool, from the downloaded run.
             with open(fx.device_known, "w", encoding="utf-8") as fh:
                 json.dump({"_comment": "x", "w150/tile-c": {"ink": "pending", "width": "pending"}}, fh)

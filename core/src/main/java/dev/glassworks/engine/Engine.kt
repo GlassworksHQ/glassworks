@@ -173,6 +173,27 @@ interface PagePort {
 
 /** What a [Page] reports. Every call comes on the main thread. */
 interface PageHost {
+    /** The panel's microphone switch applies to both the pane and the browser dialog. */
+    val assistMicMuted: Boolean get() = false
+    /**
+     * Returns a main-thread release action, including while waiting for Assist. On setActive(false)
+     * or dismissal, stop any camera recorder before releasing the request. After a grant, Assist
+     * can call [ready] with false to revoke it. Stop and release in the same order then.
+     */
+    fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+        ready(false)
+        return {}
+    }
+    /** Notify an open Assist page when mute is enabled. The returned function stops watching. */
+    fun watchAssistMute(onMute: () -> Unit): () -> Unit = {}
+    /** Identify this panel in HA's device registry without exposing its local identity to the page. */
+    fun isAssistDevice(device: JSONObject): Boolean = false
+    val hasAssistPane: Boolean get() = false
+    fun closeAssistPrompt() {}
+
+    /** True when the panel handled an Assist action. Otherwise the engine opens HA's own dialog. */
+    fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean = false
+
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
     fun onFirstPaint()

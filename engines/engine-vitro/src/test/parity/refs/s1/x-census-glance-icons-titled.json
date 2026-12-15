@@ -2,7 +2,8 @@
  "case": "x-census-glance-icons-titled",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4c14fc90f6fb052847239042c05d91c784de88ef9d6401672434607824ffa3f6",
+ "pngSha256": "670eceda53f6b04a884af80351677429da0f341dd48765de2c1ad880f8516190",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Downstairs",
    "x": 17,
    "y": 21,
-   "w": 117.42,
+   "w": 117.13,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Motion",
-   "x": 53.3,
+   "x": 53.25,
    "y": 76.8,
-   "w": 43.89,
+   "w": 44,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Detected",
-   "x": 47.34,
+   "x": 47.75,
    "y": 155.19,
-   "w": 55.81,
+   "w": 55,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Back",
-   "x": 176.36,
+   "x": 176.25,
    "y": 76.8,
-   "w": 30.77,
+   "w": 31,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Closed",
-   "x": 170.23,
+   "x": 170.75,
    "y": 155.19,
-   "w": 43.03,
+   "w": 42,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Garage",
-   "x": 285.98,
+   "x": 285.25,
    "y": 76.8,
-   "w": 44.52,
+   "w": 46,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Open",
-   "x": 291.94,
+   "x": 291.75,
    "y": 155.19,
-   "w": 32.63,
+   "w": 33,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Temperature",
-   "x": 385.23,
+   "x": 385.25,
    "y": 76.8,
-   "w": 79.03,
+   "w": 79,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -140,9 +141,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.4 °C",
-   "x": 402.2,
+   "x": 402.25,
    "y": 155.19,
-   "w": 45.08,
+   "w": 45,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -277,8 +278,10 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open",
+    "component.binary_sensor.entity_component.motion.name": "Motion",
     "component.binary_sensor.entity_component.motion.state.off": "Clear",
     "component.binary_sensor.entity_component.motion.state.on": "Detected",
     "component.sensor.entity_component._.state.off": "Off",
@@ -289,9 +292,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

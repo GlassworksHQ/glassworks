@@ -55,8 +55,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         gravity = Gravity.CENTER_HORIZONTAL
     }
     // `ha-state-control-toggle` with the bulb icons (a light without brightness).
-    private val toggle = HaControlSwitchView(ctx, "mdi:lightbulb-on", "mdi:lightbulb-off").apply {
-        onToggle = { on -> host.optimisticToggle(entityId, "light", on) }
+    private val toggle by lazy {
+        HaStateControlToggle(host, entityId, "mdi:lightbulb-on", "mdi:lightbulb-off")
     }
     private val main = FrameLayout(ctx.context)
     private val slider = VerticalSliderPillView(ctx.context, ctx.theme.activeColor("light")).apply {
@@ -69,7 +69,22 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             ctx.callOptimistic(next, "light", "turn_on", JSONObject().put("entity_id", entityId).put("brightness_pct", p))
         }
     }
-    private val wheel = RgbColorWheelView(ctx.context).apply { onRelease = { c -> setColor(c, null) } }
+    private val wheel = RgbColorWheelView(ctx.context).apply {
+        onPreview = { c -> setColor(c, null, hueSat, preview = true) }
+        onRelease = { c -> setColor(c, null, hueSat) }
+    }
+    private var colorInput: android.app.AlertDialog? = null
+    private val eyedropper = iconButton("mdi:eyedropper", HaText.ui("ui.dialogs.more_info_control.light.color") + " (#RRGGBB)") {
+        if (!released && mode == LightMode.COLOR && colorInput?.isShowing != true) {
+            colorInput = showLightColorInput(ctx, wheel.inputColor) { c ->
+                if (!released && mode == LightMode.COLOR) setColor(c, null)
+            }.apply { setOnDismissListener { if (colorInput === it) colorInput = null } }
+        }
+    }
+    private val picker = FrameLayout(ctx.context).apply {
+        addView(wheel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(eyedropper, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or Gravity.END))
+    }
     private var temp: ColorTempSliderView? = null
     private var tempRange: Pair<Int, Int>? = null
     private val bar = LinearLayout(ctx.context).apply {
@@ -155,6 +170,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
 
     fun release() {
         released = true
+        wheel.cancelDrag()
+        colorInput?.dismiss()
     }
 
     private fun iconButton(icon: String, label: String, onClick: () -> Unit) = FrameLayout(ctx.context).apply {
@@ -169,8 +186,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         setBackgroundColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
     }
 
-    /** The main control's height: `45vh`, within 200–320 px. */
-    private fun controlHeightDp(): Float = (ctx.context.resources.configuration.screenHeightDp * 0.45f).coerceIn(200f, 320f)
+    /** `45vh` uses the fullscreen viewport. Android can exclude the status bar from screenHeightDp. */
+    private fun controlHeightDp(): Float = (resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f)
 
     /** Builds `.controls` for the light's capabilities, again only when they change. */
     private fun build(caps: Caps, s: EntityState) {
@@ -189,7 +206,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         if (!caps.brightness) add(toggle, LayoutParams(ctx.px(130f), h))
         if (caps.brightness || caps.color || caps.colorTemp) {
             main.addView(slider, FrameLayout.LayoutParams(ctx.px(130f), h, Gravity.CENTER))
-            if (caps.color) main.addView(wheel, FrameLayout.LayoutParams(h, h, Gravity.CENTER))
+            if (caps.color) main.addView(picker, FrameLayout.LayoutParams(h, h, Gravity.CENTER))
             if (caps.colorTemp) {
                 val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MIN_K
                 val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
@@ -222,7 +239,11 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
 
     fun bind(s: EntityState?) {
-        s ?: return
+        if (s == null) {
+            wheel.cancelDrag()
+            colorInput?.dismiss()
+            return
+        }
         val caps = Caps.of(s)
         build(caps, s)
         // `.wheel.color`: HA's own color wheel picture, from its `/static`, the button's CSS background, so only a
@@ -236,13 +257,17 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // `_stateOverride`: the brightness, as `formatEntityAttributeValue` writes it, while it has one.
         val brightness = s.attributes["brightness"]?.takeIf { it is Number && it.toDouble() != 0.0 }
         header.bind(s, MoreInfoStateHeader.stateOf(s, ctx.now(), brightness?.let { HaStateDisplay.attributeValue(s, "brightness", it, ctx.haConfig()) }))
-        // `stateColorCss(stateObj, "on" | "off")`.
-        toggle.bind(s.state == "on", HaStateColor.of(ctx, s, "on") ?: ctx.theme.activeColor("light"),
-            HaStateColor.of(ctx, s, "off") ?: disabledColor(ctx), !unavailable)
+        if (!caps.brightness) toggle.bind(s)
         // The main control: brightness unless the toggles picked another the light has.
         if (mode == LightMode.COLOR && !caps.color || mode == LightMode.TEMP && !caps.colorTemp) mode = LightMode.BRIGHTNESS
         slider.visibility = if (mode == LightMode.BRIGHTNESS && caps.brightness) VISIBLE else GONE
-        wheel.visibility = if (mode == LightMode.COLOR) VISIBLE else GONE
+        picker.visibility = if (mode == LightMode.COLOR) VISIBLE else GONE
+        wheel.isEnabled = !unavailable
+        eyedropper.isEnabled = !unavailable
+        if (unavailable || mode != LightMode.COLOR) {
+            wheel.cancelDrag()
+            colorInput?.dismiss()
+        }
         temp?.visibility = if (mode == LightMode.TEMP) VISIBLE else GONE
         modeButtons.forEach { (k, b) ->
             b.chosen = k == mode
@@ -301,24 +326,83 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
 
     /** Sets a light's color (and color temperature, when [kelvin] is given) optimistically, then calls HA. */
-    private fun setColor(color: Int, kelvin: Int?) {
-        val rgb = listOf(LightColor.red(color), LightColor.green(color), LightColor.blue(color))
-        val next = ctx.store[entityId]?.let { cur ->
-            val attrs = cur.attributes.toMutableMap()
-            attrs["rgb_color"] = rgb
-            if (kelvin != null) {
-                attrs["color_temp_kelvin"] = kelvin
-                attrs["color_mode"] = "color_temp"
-            } else {
-                attrs.remove("color_temp_kelvin")
-                attrs["color_mode"] = "rgb"
-            }
-            cur.copy(state = "on", attributes = attrs)
-        }
+    private fun setColor(color: Int, kelvin: Int?, hs: Pair<Float, Float>? = null, preview: Boolean = false) {
+        val cur = ctx.store[entityId] ?: return
+        if (cur.state == "unavailable" || released) return
+        val attrs = cur.attributes.toMutableMap()
         val data = JSONObject().put("entity_id", entityId)
-        if (kelvin != null) data.put("color_temp_kelvin", kelvin) else data.put("rgb_color", JSONArray().put(rgb[0]).put(rgb[1]).put(rgb[2]))
-        ctx.callOptimistic(next, "light", "turn_on", data)
+        if (kelvin != null) {
+            attrs["color_temp_kelvin"] = kelvin
+            attrs["color_mode"] = "color_temp"
+            attrs["rgb_color"] = channels(color)
+            data.put("color_temp_kelvin", kelvin)
+        } else {
+            // light-color-rgb-picker._updateColor. Keep wheel coordinates before RGB quantization.
+            val modes = MoreInfoSheetLists.list(cur, "supported_color_modes")
+            val mode = listOf("rgbww", "rgbw", "rgb", "hs", "xy").firstOrNull { it in modes } ?: return
+            val (hue, sat) = hs ?: LightColor.argbToHueSat(color)
+            // A wheel edits hue and saturation. A native RGB input supplies all three channels,
+            // including their intensity (black has no hue or saturation to round-trip).
+            val rgb = channels(color)
+            val peak = if (hs != null && cur.state == "on") currentRgbPeak(cur) else 0
+            val pair = listOf(hue, sat * 100)
+            attrs.remove("color_temp_kelvin")
+            attrs["color_mode"] = mode
+            attrs["hs_color"] = pair
+            attrs["rgb_color"] = rgb
+            when (mode) {
+                "rgbww", "rgbw" -> {
+                    val key = "${mode}_color"
+                    val current = cur.attributes[key] as? List<*>
+                    // HA applies its color-brightness slider only for a nonzero rounded percent.
+                    // Off or white-only lights have no color intensity to carry to the new hue.
+                    val percent = Math.round(peak * 100.0 / 255).toInt()
+                    val value = if (percent in 1..99) rgb.map { Math.round(it * percent / 100.0).toInt() } else rgb
+                    attrs["rgb_color"] = value
+                    val full = value + (3 until mode.length).map { (current?.getOrNull(it) as? Number)?.toInt() ?: 0 }
+                    attrs[key] = full
+                    data.put(key, JSONArray(full))
+                }
+                "rgb" -> {
+                    // _brightnessAdjusted moves a dim RGB peak into brightness, even during a pan.
+                    if (cur.attributes["color_mode"] == "rgb" && peak in 1..254) {
+                        val brightness = (cur.attributes["brightness"] as? Number)?.toDouble() ?: 0.0
+                        val pct = Math.round(brightness * peak * 100 / (255.0 * 255)).toInt()
+                        // Below the first representable percentage, keep the old RGB peak. Zero
+                        // would switch the light off and 1% at full RGB would brighten it (#2271).
+                        val adjusted = if (pct == 0) {
+                            rgb.map { Math.round(it * peak / 255.0).toInt() }
+                        } else {
+                            rgb.map { Math.round(it * 255.0 / peak).toInt().coerceAtMost(255) }
+                        }
+                        data.put("rgb_color", JSONArray(adjusted))
+                        attrs["rgb_color"] = adjusted
+                        if (pct > 0) {
+                            data.put("brightness_pct", pct)
+                            attrs["brightness"] = Math.round(pct * 255.0 / 100).toInt()
+                        }
+                    } else data.put("rgb_color", JSONArray(rgb))
+                }
+                else -> data.put("hs_color", JSONArray(pair))
+            }
+        }
+        // Only commit the optimistic state on release. A preview must not replace the reported
+        // channel peak that normalizes subsequent picks during the same drag.
+        if (preview) ctx.callService("light", "turn_on", data, null)
+        else ctx.callOptimistic(cur.copy(state = "on", attributes = attrs), "light", "turn_on", data)
     }
+
+    private fun currentRgbPeak(s: EntityState): Int {
+        val key = when (s.attributes["color_mode"]) {
+            "rgbww" -> "rgbww_color"
+            "rgbw" -> "rgbw_color"
+            else -> "rgb_color"
+        }
+        val channels = s.attributes[key] as? List<*> ?: return 0
+        return channels.take(3).mapNotNull { (it as? Number)?.toInt() }.maxOrNull() ?: 0
+    }
+
+    private fun channels(color: Int) = listOf(LightColor.red(color), LightColor.green(color), LightColor.blue(color))
 
     /** HA's `lightSupports*` (`data/light.ts`), from `supported_color_modes` alone. */
     internal data class Caps(val brightness: Boolean, val color: Boolean, val colorTemp: Boolean, val white: Boolean) {
@@ -454,7 +538,7 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
  * 45vh tall within 200–320 px, `--ha-border-radius-6xl` corners, 6 px padding, a 24 px icon): the background in the off
  * color, or the on color once checked, at 20 %; the half-height button at the bottom in the off color with [iconOff],
  * at the top in the on color with [iconOn] once checked, its icon white. A tap toggles ([onToggle]); disabled, it's at
- * half opacity and takes none. The assumed-state pair of buttons isn't drawn (#1898).
+ * half opacity and takes none.
  */
 internal class HaControlSwitchView(
     private val ctx: VitroCardContext,

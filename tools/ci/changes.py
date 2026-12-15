@@ -177,7 +177,7 @@ RULES = {
     'perf_webrtc': Rule('perf-webrtc', when=PERF + ('engines/engine-gecko/src/main/assets/extension/content.js',)),
     # Vitro's device parity run on an emulator (tools/vitro-parity/README.md, "On the device"): Vitro, the engines and the
     # corpus under engines/, the core it draws in and the build files its APK is made with, the harness and the fake HA
-    # it runs against. Its 12 shards are the heaviest job, so it skips what can't change a drawn pixel (maintainer,
+    # it runs against. Its emulator shards are the heaviest job, so it skips what can't change a drawn pixel (maintainer,
     # 2026-11-29): Markdown, the modules' JVM unit tests (the device run builds androidTest and reads the parity corpus,
     # device-known.json included, and HA frontend under src/test, which still count; so does its comparison, below), the
     # engine conformance module and the harness's own tests.
@@ -190,7 +190,7 @@ RULES = {
         'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff,IslandFrames}.kt')),
     # The Immich client against real servers (#940): the library, its contract setup, and the Photos shard that uses it.
     'immich_contract': Rule('immich-contract', when=('libs/immich', 'shards/photos', '!**/*.md')),
-    'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/shelly-wall-display-xl/tools/root')),
+    'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge')),
     'size': Rule('size', when=ANDROID_CODE + APK_INPUTS + (
         'frame-agent', 'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',
         'kiln/assets.lock.json')),
@@ -203,6 +203,7 @@ RULES = {
         'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh', 'tools/release/check_shard_dex.py')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
+        'branding/sonoff-nspanel-pro-120', 'frames/sonoff-nspanel-pro-120/design/frame.json',
         'frames/aqara-s1-plus/design/frame.json', 'frames/lululemon-mirror/design/frame.json')),
     # site/scripts/api-docs.mjs reads the libraries' build files and gradle.properties; site's tests also check
     # Vitro's compat lists (SITE_VITRO_COMPAT).

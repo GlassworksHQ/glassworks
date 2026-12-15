@@ -5,7 +5,8 @@
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { GRID, rowsOf } from './batches.mjs';
+import { aliasTransitions, GRID, planBatches, rowsOf, shardPlan, skipReason } from './batches.mjs';
+import { within } from './localestrings.mjs';
 
 /** Every case of the corpus in [corpus] (its `corpus/*.json`), sorted by id, each with its `id`. */
 export function loadCases(corpus) {
@@ -20,7 +21,7 @@ export function loadCases(corpus) {
  */
 export function refOf(corpus, id) {
   for (const frame of ['s1', 'tablet', 'mirror']) {
-    const f = join(corpus, 'refs', frame, `${id}.json`);
+    const f = within(join(corpus, 'refs', frame), `${id}.json`);
     if (existsSync(f)) return JSON.parse(readFileSync(f, 'utf8'));
   }
   return null;
@@ -37,4 +38,36 @@ export function heightOf(c, ref) {
   if (c.view_config) return ref.docSize?.height ?? 2000;
   const h = ref.slots?.length ? Math.max(...ref.slots.map((x) => x.h)) : (ref.clip?.height ?? 300);
   return Math.ceil(rowsOf(c) * (h * 1.2 + GRID.gap));
+}
+
+/** The selector and device runner must pack exactly the same screens, including transition aliases,
+ * incompatible fixtures, island limits, reference heights, and every viewport of a dedicated case. */
+export function devicePlan(corpus, selected, options = {}) {
+  const cases = aliasTransitions(selected);
+  const skipped = {};
+  for (const c of cases) {
+    const why = skipReason(c);
+    if (why) skipped[c.id] = why;
+  }
+  const runnable = cases.filter(c => !skipped[c.id]);
+  const screens = planBatches(runnable, { heightOf: c => heightOf(c, refOf(corpus, c.id)), ...options });
+  return { cases, skipped, screens };
+}
+
+/** CI passes only IDs. Resolve them in corpus order just as device.mjs does before packing.
+ * An invalid selection must fail before the workflow publishes any shard indices. */
+export function deviceMatrix(corpus, { mode, cases: ids }, cases = loadCases(corpus)) {
+  if (!Array.isArray(ids)) throw new Error('Expected a list of case IDs');
+  if (mode === 'skip' && !ids.length) return { sizes: [], seconds: [] };
+  if (mode === 'selected' && ids.length) {
+    const wanted = new Set(ids);
+    cases = cases.filter(c => wanted.has(c.id));
+    if (cases.length !== ids.length) throw new Error('Unknown or duplicate device case');
+  } else if (mode !== 'full' || ids.length) {
+    throw new Error('Invalid device selection');
+  }
+  const { screens } = devicePlan(corpus, cases);
+  if (!screens.length) throw new Error('Empty device plan');
+  const { sizes, seconds } = shardPlan(screens);
+  return { sizes, seconds };
 }

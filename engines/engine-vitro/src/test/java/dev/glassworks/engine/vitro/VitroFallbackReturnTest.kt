@@ -11,12 +11,17 @@ import android.os.Looper
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import org.json.JSONObject
@@ -61,6 +66,7 @@ class VitroFallbackReturnTest {
     private val overview = "$base/lovelace"
     private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living)
 
+    private val lifecycle = Robolectric.buildActivity(Activity::class.java)
     private lateinit var activity: Activity
     private val host = RecordingHost()
     private val server = FakeHaServer()
@@ -68,7 +74,7 @@ class VitroFallbackReturnTest {
     private val opened = ArrayList<Page>()
 
     @Before fun setUp() {
-        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity = lifecycle.setup().get()
         server.missingDashboards = setOf("lovelace")
         server.dashboards = org.json.JSONArray(server.dashboards.toString()).put(JSONObject().put("url_path", "web-test").put("title", "Web"))
         server.dashboardConfigs = mapOf("web-test" to JSONObject("""{"strategy": {"type": "areas"}}"""))
@@ -122,6 +128,311 @@ class VitroFallbackReturnTest {
         settleHandoff()
         assertEquals("the native view is gone", View.GONE, vitroView(page).visibility)
         assertEquals("the fallback page is in front", View.VISIBLE, fp.view.visibility)
+    }
+
+    private fun ask(page: Page, config: String = """{"action":"assist"}""") {
+        val view = vitroView(page)
+        val ctx = view.cardContext(ThemeResolver.resolve(view.themeCatalog, true), view.currentViewIndex)!!
+        val card = LovelaceParser.parseCard(JSONObject().put("type", "shortcut").put("tap_action", JSONObject(config)))
+        assertTrue(ShortcutCardView(ctx, card).performClick())
+        idle()
+    }
+
+    private fun tapHeaderAssist(fb: RecordingEngine, narrow: Boolean): Page {
+        host.trust = { samePage(it, living) }
+        server.haConfig.put("components", org.json.JSONArray().put("conversation"))
+        val page = readyPage(fb)
+        val view = vitroView(page)
+        view.hideHeader = false
+        val width = ((if (narrow) 324 else 960) * view.dp).roundToInt()
+        val exact = View.MeasureSpec.EXACTLY
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, exact), View.MeasureSpec.makeMeasureSpec(480, exact))
+        view.layout(0, 0, width, 480)
+        fun button(name: String) = ParityViews.all(view.header).single { it.isShown && it.contentDescription == name }
+        if (narrow) {
+            assertTrue(button("Open dashboard menu").performClick())
+            val label = ParityViews.all(view).filterIsInstance<TextView>().single { it.isShown && it.text == "Assist" }
+            assertTrue((label.parent as View).performClick())
+        } else {
+            assertTrue(button("Assist").performClick())
+        }
+        idle()
+        assertFalse(view.header.menu.open)
+        return page
+    }
+
+    @Test fun headerAssistInOverflowUsesThePaneWithoutListeningOrLeavingTheView() {
+        val fb = RecordingEngine()
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        val page = tapHeaderAssist(fb, narrow = true)
+        assertEquals(listOf(false), requests)
+        assertTrue(fb.pages.isEmpty())
+        assertFalse(page.canGoBack)
+        assertEquals(living, host.locations.last())
+    }
+
+    @Test fun headerAssistOnWideScreensOpensOnlyTheLastUsedDialogWithoutAPane() {
+        val fb = RecordingEngine()
+        val page = tapHeaderAssist(fb, narrow = false)
+        assertTrue(fb.pages.single().loads.single().contains("glassworks_assist=1"))
+        verifyAssistOptions(fb, "last_used")
+        assertTrue(page.canGoBack)
+        page.goBack()
+        assertTrue(fb.pages.single().closed)
+        assertFalse(page.canGoBack)
+        assertEquals(living, host.locations.last())
+    }
+
+    @Test fun assistUsesTheRunningPaneWithoutOpeningABrowser() {
+        host.trust = { it == living }
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        ask(page)
+        ask(page, """{"action":"assist","start_listening":true}""")
+        assertEquals(listOf(false, true), requests)
+        assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test fun assistMuteAppliesBeforeEitherRouteAndBeforeTheBrowserConnects() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        host.assistMicMuted = true
+        host.assist = { error("Muted before asking the pane") }
+        ask(page, """{"action":"assist","start_listening":true}""")
+        val named = """{"action":"assist","pipeline_id":"other","start_listening":true}"""
+        ask(page, named)
+        assertTrue(fb.pages.isEmpty())
+        host.assistMicMuted = false
+        ask(page, named)
+        val overlay = fb.opens.single().host
+        val address = fb.pages.single().loads.single()
+        host.assistMicMuted = true
+        assertFalse(overlay.trusts(address))
+        overlay.onConnect(object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) = error("No automatic start after mute")
+        })
+        assertTrue(fb.pages.single().closed)
+    }
+
+    @Test fun assistMuteClosesAnAlreadyTrustedSessionAndReleasesItsListener() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        ask(page, """{"action":"assist","start_listening":true}""")
+        val overlay = fb.opens.single().host
+        val address = fb.pages.single().loads.single()
+        overlay.onConnect(object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) {}
+        })
+        assertTrue(overlay.trusts(address))
+        host.assistMicMuted = true
+        assertTrue("Stop an already granted microphone", fb.pages.single().closed)
+        assertFalse(overlay.trusts(address))
+        assertTrue(host.muteWatchers.isEmpty())
+        host.assistMicMuted = false
+        ask(page)
+        assertEquals(1, host.muteWatchers.size)
+        page.goBack()
+        assertTrue(host.muteWatchers.isEmpty())
+    }
+
+    private fun satellite(selected: String) {
+        host.hasAssistPane = true
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"another"},{"id":"panel"}]""")
+        server.assistDevices = org.json.JSONArray("""[
+            {"device_id":"another","pipeline_entity":"select.other"},
+            {"device_id":"panel","pipeline_entity":"select.pipeline"}
+        ]""")
+        server.assistPipelines = JSONObject("""{
+            "preferred_pipeline":"home","pipelines":[{"id":"office","name":"Office"},{"id":"home","name":"Home"}]
+        }""")
+        server.initialEntities.put("select.pipeline", JSONObject().put("s", selected).put("a", JSONObject()))
+    }
+
+    @Test fun assistUsesTheSelectedPipelineNameOnThisPanelOnly() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("Office")
+        val page = readyPage(fb)
+        var calls = 0
+        host.assist = { calls++; true }
+        ask(page, """{"action":"assist","pipeline_id":"office","start_listening":true}""")
+        awaitMain("resolved the satellite") { calls > 0 || fb.pages.isNotEmpty() }
+        assertEquals(1, calls)
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
+        awaitMain("other pipeline goes to HA") { calls > 1 || fb.pages.isNotEmpty() }
+        assertEquals(1, calls)
+        assertEquals(1, fb.pages.size)
+    }
+
+    @Test fun assistStartsTheMatchingSatelliteImmediately() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("preferred")
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
+        awaitMain("preferred") { requests.isNotEmpty() || fb.pages.isNotEmpty() }
+        ask(page, """{"action":"assist","pipeline_id":"home","start_listening":true}""")
+        awaitMain("named preferred") { requests.size == 2 || fb.pages.isNotEmpty() }
+        assertEquals(listOf(true, true), requests)
+        assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test fun assistTypeInsteadOpensTheLastUsedPipelineWithoutListening() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        host.assist = { true }
+        ask(page)
+        host.typeInstead!!()
+        verifyAssistOptions(fb, "last_used")
+    }
+
+    @Test fun assistPinsTheRequestedPipelineUntilTheDeferredStart() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("preferred")
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        ask(page, """{"action":"assist","pipeline_id":"home"}""")
+        awaitMain("deferred explicit pipeline") { requests.isNotEmpty() || fb.pages.isNotEmpty() }
+        assertTrue("A prompt cannot pin the satellite selection", requests.isEmpty())
+        server.initialEntities.put("select.pipeline", JSONObject().put("s", "Office").put("a", JSONObject()))
+        verifyAssistOptions(fb, "home")
+    }
+
+    private fun verifyAssistOptions(fb: RecordingEngine, pipeline: String) {
+        val address = fb.pages.single().loads.single()
+        val sent = mutableListOf<JSONObject>()
+        fb.opens.single().host.onConnect(object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) { sent += message }
+        })
+        val options = sent.single { it.optString("type") == "assist" }
+        assertFalse(options.getBoolean("start_listening"))
+        assertEquals(pipeline, options.getString("pipeline_id"))
+    }
+
+    @Test fun assistClosesWhenHiddenAndIgnoresStalePromptCallbacks() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        ask(page)
+        page.setActive(false)
+        assertTrue(fb.pages.single().closed)
+        ask(page)
+        assertEquals(1, fb.pages.size)
+        page.setActive(true)
+        host.assist = { true }
+        ask(page)
+        val stale = host.typeInstead!!
+        page.load(wall) // The new view opens an island for its custom card.
+        val pagesAfterNavigation = fb.pages.size
+        stale()
+        assertEquals(pagesAfterNavigation, fb.pages.size)
+    }
+
+    @Test fun assistBackCancelsAnUnansweredPipelineLookup() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("preferred")
+        server.holdAssistDevices = true
+        val page = readyPage(fb)
+        host.assist = { error("No activation after Back") }
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
+        assertTrue(page.canGoBack)
+        page.goBack()
+        shadowOf(Looper.getMainLooper()).idleFor(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test fun assistClosesOnActivityPause() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        ask(page)
+        lifecycle.pause()
+        assertTrue(fb.pages.single().closed)
+    }
+
+    @Test fun assistNeverStartsFromAnUntrustedPage() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        host.trust = { false }
+        var called = false
+        host.assist = { called = true; true }
+        ask(page, """{"action":"assist","start_listening":true}""")
+        assertFalse(called)
+        assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test fun assistWithoutAPaneClosesOnlyTheDialogOnBack() {
+        host.trust = { true }
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val view = vitroView(page)
+        ask(page)
+        val dialog = fb.pages.single()
+        assertTrue("Above HandoffCurtain", dialog.view.z > view.z)
+        assertEquals(listOf("$living?conversation=1&glassworks_assist=1"), dialog.loads.toList())
+        assertEquals(View.VISIBLE, view.visibility)
+        // hui-root removes the parameter before it opens the dialog.
+        fb.opens.single().host.onLocationChange(living)
+        idle()
+        assertFalse(dialog.closed)
+        page.goBack()
+        assertTrue(dialog.closed)
+        assertNull(dialog.view.parent)
+        assertTrue(vitroView(page) === view)
+    }
+
+    @Test fun assistForANamedPipelineUsesOnlyTheTemporaryPageAndIgnoresLateMessages() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        host.assist = { error("the pane uses the panel's configured pipeline") }
+        val page = readyPage(fb)
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
+        val overlay = fb.opens.single().host
+        val sent = mutableListOf<JSONObject>()
+        fun portFor(address: String, top: Boolean = true) = object : PagePort {
+            override val url = address
+            override val topLevel = top
+            override fun post(message: JSONObject) { sent += message }
+        }
+        val url = fb.pages.single().loads.single()
+        overlay.onConnect(portFor(url, false))
+        overlay.onConnect(portFor("https://example.org/"))
+        assertTrue(sent.isEmpty())
+        val port = portFor(url)
+        overlay.onConnect(port)
+        val options = sent.single { it.optString("type") == "assist" }
+        assertEquals("preferred", options.getString("pipeline_id"))
+        assertTrue(options.getBoolean("start_listening"))
+        assertTrue(page.canGoBack)
+        val closed = JSONObject().put("type", "assistClosed")
+        overlay.onPortMessage(port, closed)
+        assertTrue(fb.pages.single().closed)
+        host.assist = { false }
+        vitroView(page).openAssist()
+        overlay.onPortMessage(port, closed)
+        assertEquals(2, fb.pages.size)
+        val reopened = fb.pages.last()
+        assertFalse(reopened.closed)
+        page.load(wall)
+        assertTrue(reopened.closed)
+        assertNull(reopened.view.parent)
     }
 
     // ---- Back ----
@@ -468,6 +779,29 @@ class VitroFallbackReturnTest {
         assertTrue(fb.recorderReads.isEmpty())
     }
 
+    @Test fun contentLossDuringTheFinalReadHidesAndRestartsTheFallbackOnce() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load("$base/history")
+        idle()
+        val ha = fb.fallbackOpen().host
+        val fp = fb.fallbackPage()
+        val before = fp.restarts
+        var reads = 0
+        ha.onConnect(object : PagePort {
+            override val url = "$base/history"
+            override val topLevel = true
+            override fun post(message: JSONObject) {
+                if (message.optString("type") == "readRecorder" && ++reads == 2) ha.onContentGone(killed = true)
+            }
+        })
+        page.load(living)
+        settleDashboard()
+        assertEquals(2, reads)
+        assertEquals(View.GONE, fp.view.visibility)
+        assertEquals(before + 1, fp.restarts)
+    }
+
     @Test fun missingFinalReplyInvalidatesTheLiveSnapshotAndLateDataCannotWin() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
@@ -774,8 +1108,11 @@ class VitroFallbackReturnTest {
         fun removes() = all(panel).filter { it.contentDescription?.toString() == remove }
         // HA disables the pane while the history loads: once it has.
         awaitMain("loaded") { removes().size == 2 && removes()[1].isEnabled }
+        val saved = """{"entity_id":["sensor.living_room_temperature"]}"""
+        fb.recorderResponse = { it(JSONObject().put("historyPickedValue", saved)) }
         removes()[1].performClick()
         idle()
+        assertEquals(saved, fb.recorderWrites.single().getJSONObject("patch").getString("historyPickedValue"))
         assertEquals(listOf("sensor.living_room_temperature"), vitroView(page).nativePanel!!.shown.entityIds)
         assertTrue(host.locations.last().orEmpty().startsWith("$base/history?entity_id=sensor.living_room_temperature&start_date="))
         assertEquals(2, fb.recorderReads.size)
@@ -913,9 +1250,20 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("$living?more-info-entity-id=person.alex"), fp.loads.toList())
         assertEquals("no sheet of Vitro's", null, vv.openSheet)
 
-        // HA's page reports the dialog's URL: no hand-back while it's open.
+        // A fresh GeckoSession reports its initial document before loading the deep link.
         val fpHost = fb.fallbackOpen().host
+        fpHost.onLocationChange("about:blank")
         fpHost.onLocationChange("$living?more-info-entity-id=person.alex")
+        fpHost.onLocationChange("$living?more-info-entity-id=person.alex")
+        idle()
+        assertFallback(page, fp)
+
+        // HA 20261125.1 more-info-mixin.ts removes the parameters while showDialog imports the dialog.
+        fpHost.onLocationChange(living)
+        fpHost.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$living?more-info-entity-id=person.alex&more-info-view=info")
         idle()
         assertFallback(page, fp)
 
@@ -925,6 +1273,292 @@ class VitroFallbackReturnTest {
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
         assertFalse("Back doesn't open the dialog again", page.canGoBack)
+    }
+
+    @Test fun restoringAHistoryDialogCanReportTheSameDialogUrlTwice() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val vv = vitroView(page)
+        assertTrue(vv.moreInfoInFrontend("light.lounge_lamp", "history", "Activity entry"))
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        val dialog = "$living?more-info-entity-id=light.lounge_lamp&more-info-view=history"
+        assertEquals(dialog, fp.loads.single())
+        location.onLocationChange(dialog)
+        location.onLocationChange(living)
+        settleDashboard()
+        assertFallback(page, fp)
+        location.onLocationChange(dialog)
+        // No deferred return from the intermediate URL can take over the open dialog.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        assertFallback(page, fp)
+        location.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun onlyTheRestoredDialogQueryConfirmsMoreInfoHasOpened() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        location.onLocationChange(fp.loads.single())
+        location.onLocationChange("$living?historyBack=1")
+        idle()
+        assertFallback(page, fp)
+        location.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        location.onLocationChange("${fp.loads.single()}&more-info-view=info")
+        location.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun aSlowDialogImportOutlivesTheDocumentLoadAndTheIdleCheck() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val target = fp.loads.single()
+        ha.onPageStart(target)
+        ha.onLocationChange(target)
+        ha.onLocationChange(living)
+        val clock = shadowOf(Looper.getMainLooper())
+        clock.idleFor(java.time.Duration.ofSeconds(70))
+        assertFallback(page, fp)
+        // make-dialog-manager.ts pushes the dialog history entry before awaiting its import.
+        fp.canGoBack = true
+        ha.onPageStop(true)
+        clock.idleFor(java.time.Duration.ofSeconds(19))
+        assertFallback(page, fp)
+        ha.onLocationChange("$target&more-info-view=info")
+        fp.canGoBack = false
+        clock.idleFor(java.time.Duration.ofMinutes(2))
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun coalescedHistoryDialogReturnsOnTheCurrentTopDocumentsClose() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        assertTrue(vitroView(page).moreInfoInFrontend("light.lounge_lamp", "history", "Activity entry"))
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val target = fp.loads.single()
+        val commands = mutableListOf<String>()
+        fun document(address: String, top: Boolean = true) = object : PagePort {
+            override val topLevel = top
+            override val url = address
+            override fun post(message: JSONObject) {
+                commands.add(message.getString("type"))
+                // The production helper answers the final recorder read before the web surface is hidden.
+                if (message.optString("type") == "readRecorder") {
+                    ha.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")).put("json", "{}"))
+                }
+            }
+        }
+        ha.onLocationChange(target)
+        val frame = document(target, false)
+        val other = document("$base/energy")
+        val doc = document(target.replace("?", "/?"))
+        ha.onConnect(frame)
+        ha.onConnect(other)
+        ha.onConnect(document(target.replace("light.lounge_lamp", "light.other")))
+        ha.onConnect(document(target.replace("history", "info")))
+        ha.onConnect(doc)
+        // Gecko coalesced the temporary bare location. History restores the identical query.
+        ha.onLocationChange(target)
+        ha.onLocationChange(living)
+        val close = JSONObject().put("type", "moreInfoClosed")
+        ha.onPortMessage(frame, close)
+        ha.onPortMessage(other, close)
+        idle()
+        assertFallback(page, fp)
+        ha.onPortMessage(doc, close)
+        idle()
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+        assertEquals(1, commands.count { it == "watchMoreInfo" })
+    }
+
+    @Test fun leavingAnOpeningDialogForAnotherFrontendPagePreservesThatPageOnBack() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(living)
+        ha.onLocationChange("$base/energy")
+        idle()
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+        assertTrue(page.canGoBack)
+        page.goBack()
+        idle()
+        assertFallback(page, fp)
+        assertEquals("$base/energy", fp.loads.last())
+    }
+
+    @Test fun nullLocationAfterTheBareViewKeepsTheIdleRecovery() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(living)
+        ha.onLocationChange(null)
+        idle()
+        assertFallback(page, fp)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(65))
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun blankDocumentAfterTheBareViewEndsTheDialogVisit() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(living)
+        ha.onLocationChange("about:blank")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(2))
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun historyWithAnExtraSlashStillWaitsForTheDialog() =
+        checkHistorySpelling { it.replace("?", "/?") }
+
+    @Test fun historyWithAnEscapedSpaceStillWaitsForTheDialog() =
+        checkHistorySpelling { it.replace("+", "%20") }
+
+    private fun checkHistorySpelling(rewrite: (String) -> String) {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        assertTrue(vitroView(page).moreInfoInFrontend("light.lounge lamp", "history", "Activity entry"))
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val original = fp.loads.single()
+        val initial = rewrite(original)
+        assertTrue(original != initial)
+        ha.onLocationChange(initial)
+        ha.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        ha.onLocationChange(original)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun aFailedDialogImportWithHistoryReturnsNinetySecondsAfterTheFirstStrip() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val clock = shadowOf(Looper.getMainLooper())
+        ha.onLocationChange(fp.loads.single())
+        clock.idleFor(java.time.Duration.ofSeconds(10))
+        ha.onLocationChange(living)
+        // HA pushes an entry even when importing the dialog fails. A repeated location
+        // must neither confirm the dialog nor restart the recovery budget.
+        fp.canGoBack = true
+        clock.idleFor(java.time.Duration.ofSeconds(65))
+        ha.onLocationChange(living)
+        clock.idleFor(java.time.Duration.ofSeconds(24))
+        assertFallback(page, fp)
+        clock.idleFor(java.time.Duration.ofSeconds(1))
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun oneBackPopsTheEmptyDialogEntryAndReturnsToTheNativeView() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load(wall)
+        idle()
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(wall)
+        fp.canGoBack = true
+        assertTrue(page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals(1, fp.backs)
+        assertNative(page, fp)
+        assertEquals(wall, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals(living, host.locations.last())
+    }
+
+    @Test fun backWithinAShownDialogStillUsesTheFrontendsHistory() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val target = fp.loads.single()
+        ha.onLocationChange(target)
+        ha.onLocationChange(living)
+        ha.onLocationChange("$target&more-info-view=info")
+        fp.canGoBack = true
+        page.goBack()
+        idle()
+        assertEquals(1, fp.backs)
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun aDialogThatNeverOpensDoesNotStrandTheDashboardInTheFrontend() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        location.onLocationChange(fp.loads.single())
+        location.onLocationChange(living)
+        settleDashboard()
+        assertFallback(page, fp)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun navigatingElsewhereWhileMoreInfoOpensCancelsTheReturn() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        location.onLocationChange(fp.loads.single())
+        location.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        location.onLocationChange(wall)
+        idle()
+        assertNative(page, fp)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        assertEquals(wall, host.locations.last())
     }
 
     @Test fun backFromHomeAssistantsDialogReturnsToTheViewItOpenedOver() {

@@ -3,7 +3,7 @@
  "frame": "tablet",
  "source": "fakeha",
  "pngSha256": "711fd6cb582b2470983fd64e14bdeb0e25454f726ded57f77f72f1ba43cee15f",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -30,7 +30,8 @@
    "w": 580,
    "h": 648.78,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [

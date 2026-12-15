@@ -12,6 +12,39 @@ vi.mock('@yume-chan/adb-daemon-webusb', () => ({
 const { AdbAuthTimeout, Panel } = await import('../src/panel');
 const key = { store: {} } as never;
 
+describe('Panel pulls', () => {
+  function mockPanel() {
+    const dispose = vi.fn(async () => {});
+    const read = () => new ReadableStream({
+      start(c) { c.enqueue(Uint8Array.of(1, 2)); c.enqueue(Uint8Array.of(3)); c.close(); },
+    });
+    const adb = { sync: async () => ({ read, dispose }) };
+    return { panel: Object.assign(Object.create(Panel.prototype), { adb }) as import('../src/panel').Panel, dispose };
+  }
+
+  it('releases sync on early exit and retains the buffered pull limit', async () => {
+    const { panel, dispose } = mockPanel();
+    for await (const chunk of panel.pullChunks('/sample')) {
+      expect([...chunk]).toEqual([1, 2]);
+      break;
+    }
+    expect(dispose).toHaveBeenCalledOnce();
+    expect([...(await panel.pull('/sample', { maxBytes: 1 }))]).toEqual([1, 2]);
+    expect([...(await panel.pull('/sample'))]).toEqual([1, 2, 3]);
+    expect(dispose).toHaveBeenCalledTimes(3);
+  });
+
+  it('closes the socket once on cancellation between chunks', async () => {
+    const { panel, dispose } = mockPanel();
+    const abort = new AbortController();
+    const stream = panel.pullChunks('/sample', abort.signal);
+    await stream.next();
+    abort.abort(new Error('canceled'));
+    await expect(stream.next()).rejects.toThrow('canceled');
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+});
+
 describe('Panel.connect with authMs', () => {
   it('gives up when finding the device again stalls', async () => {
     devices.getDevices = () => never();

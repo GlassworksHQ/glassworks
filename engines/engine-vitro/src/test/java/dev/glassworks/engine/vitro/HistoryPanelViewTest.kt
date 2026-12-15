@@ -13,15 +13,18 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.HaHistory
+import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.HistoryPanelView
 import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,6 +63,8 @@ class HistoryPanelViewTest {
 
     /** The picker's reads HA answers ([pickerAnswers]); null: HA refuses them. */
     private var pickerAsked: ArrayList<JSONObject>? = null
+    private var refuseWords = false
+    private var panelTheme = testTheme()
 
     /** When set, the picker's answers wait here until a test runs them (HA still answering). */
     private var pickerHeld: ArrayList<() -> Unit>? = null
@@ -84,7 +89,7 @@ class HistoryPanelViewTest {
             "config/floor_registry/list" to org.json.JSONArray().put(JSONObject().put("floor_id", "ground").put("name", "Ground Floor").put("level", 0).put("aliases", org.json.JSONArray())),
             "config/label_registry/list" to org.json.JSONArray().put(JSONObject().put("label_id", "night").put("name", "Night").put("icon", "mdi:weather-night")),
             "config_entries/get" to org.json.JSONArray().put(JSONObject().put("entry_id", "entry_hue").put("domain", "hue")),
-            "frontend/get_translations" to JSONObject().put("resources", JSONObject().put("component.hue.title", "Philips Hue")),
+            "frontend/get_translations" to JSONObject().put("resources", JSONObject().put("component.hue.title", "Philips Hue").put("component.binary_sensor.title", "Contact sensor")),
             "get_states" to org.json.JSONArray()
                 .put(JSONObject().put("entity_id", kitchen).put("state", "on").put("attributes", JSONObject().put("friendly_name", "Kitchen Ceiling").put("icon", "mdi:ceiling-light")))
                 .put(JSONObject().put("entity_id", temp).put("state", "21.3").put("attributes", JSONObject().put("friendly_name", "Office Temperature")))
@@ -107,9 +112,17 @@ class HistoryPanelViewTest {
                 val type = msg.optString("type")
                 when {
                     type == "recorder/statistics_during_period" -> statsCalls += done
+                    pickerAsked != null && type == "entity/source" ->
+                        done(true, JSONObject().put(door, JSONObject().put("domain", "hue")), null)
+                    pickerAsked != null && type == "brands/access_token" -> {
+                        pickerAsked!! += msg
+                        done(false, null, null)
+                    }
+                    pickerAsked != null && type == "manifest/list" ->
+                        done(true, JSONArray("""[{"domain":"demo","name":"Demo"},{"domain":"hue","name":"Hue"}]"""), null)
                     pickerAsked != null && type in pickerAnswers -> {
                         pickerAsked!! += msg
-                        val answer = { done(true, pickerAnswers[type], null) }
+                        val answer = { done(!refuseWords || type != "frontend/get_translations", pickerAnswers[type], null) }
                         pickerHeld?.add(answer) ?: answer()
                     }
                     pickerHeld != null && type in pickerAnswers -> pickerHeld!!.add { done(false, null, null) }
@@ -120,10 +133,11 @@ class HistoryPanelViewTest {
             // HA's connection: the panel's watches on it, until their handles drop them.
             watchConnection = { onChange -> connection += onChange; { connection -= onChange } },
         )
-        val ctx = testContext(activity, store, session = session, viewIndex = -1)
+        val ctx = testContext(activity, store, theme = panelTheme, session = session, viewIndex = -1)
         val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs).copy(
             filters = dev.glassworks.engine.vitro.panels.RecorderFilters(types = types)),
             { frontend += it }, { navigated += it }, { backs++ }, wide, reroute, java.util.concurrent.Executor { it.run() })
+        view.saveSources = { change, done -> done(RecorderPreferences.parse(change.patch)) }
         activity.setContentView(FrameLayout(activity).apply { addView(view, ViewGroup.LayoutParams(-1, -1)) })
         idle()
         return view
@@ -183,6 +197,70 @@ class HistoryPanelViewTest {
         // `computeHistory` draws an entity HA answered nothing for from its current state, once there is one.
         putDoor()
         assertEquals(1, charts(view).size)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun theRangeUsesTheStepIconSizeAndTwoWholePixelBorders() {
+        val view = panel(wide = true)
+        layout(view)
+        val next = all(view).first { it.contentDescription == HaText.ui("ui.common.next") }
+        val pill = next.parent as ViewGroup
+        // ha-date-range-nav: 32 CSS px plus two snapped 1 px strokes, not 34 scaled together.
+        assertEquals(50, pill.height)
+        for (button in listOf(pill.getChildAt(0), next)) {
+            assertEquals(48, button.height)
+            val glyph = (button as ViewGroup).getChildAt(0)
+            assertEquals(30, glyph.width)
+            assertEquals(30, glyph.height)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun theRangeEndsAtTheNearestPixelAndBothArrowsKeepTheirHitBoxes() {
+        val zone = HaLocale.deviceTimeZone
+        val locale = HaLocale.current
+        try {
+            HaLocale.deviceTimeZone = { java.util.TimeZone.getTimeZone("UTC") }
+            HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+            checkRangeSteps()
+        } finally {
+            HaLocale.deviceTimeZone = zone
+            HaLocale.set(locale, notify = false)
+        }
+    }
+
+    private fun checkRangeSteps() {
+        val dates = "start_date=2025-11-11T10%3A00%3A00.000Z&end_date=2025-11-12T10%3A00%3A00.000Z"
+        val view = panel("/history?entity_id=$door&$dates", wide = true)
+        val next = all(view).first { it.contentDescription == HaText.ui("ui.common.next") }
+        val previous = all(view).first { it.contentDescription == HaText.ui("ui.common.previous") }
+        val pill = next.parent as ViewGroup
+        val label = all(pill).filterIsInstance<TextView>().single()
+        assertEquals("Nov 11, 10:00\u202fAM – Nov 12, 10:00\u202fAM", label.text.toString())
+        layout(view)
+        assertEquals(1, label.lineCount)
+        assertEquals(1, previous.left)
+        assertEquals(49, previous.right)
+        // GeckoView: the label begins at 635 and spans 309.25 device px. The 16 CSS px
+        // end inset puts the divider at 968, relative to the pill's left edge at 534.
+        // Use the host's advance for its installed font.
+        val divider = 635 - 534 + Math.round(android.text.Layout.getDesiredWidth(label.text, label.paint)) + 24
+        assertEquals(divider, pill.getChildAt(3).left)
+        assertEquals(divider + 1, next.left)
+        assertEquals(divider + 49, next.right)
+        for (x in listOf(next.left + 1, previous.right - 2)) {
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val event = android.view.MotionEvent.obtain(0, 0, action, x.toFloat(), pill.height / 2f, 0)
+                assertTrue(pill.dispatchTouchEvent(event))
+                event.recycle()
+            }
+            idle()
+        }
+        assertEquals(2, navigated.size)
+        assertTrue(navigated.first().contains("start_date=2025-11-12T10%3A00"))
+        assertTrue(navigated.last().contains("start_date=2025-11-11T10%3A00"))
     }
 
     @Test
@@ -342,6 +420,105 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    fun removingATargetWaitsForHAAndHandsOffOnAnUnconfirmedWrite() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        val original = view.shown.path()
+        var pending: ((RecorderPreferences?) -> Unit)? = null
+        view.saveSources = { change, done ->
+            assertEquals("{}", change.patch.getString("historyPickedValue"))
+            pending = done
+        }
+        removeRow(view, "Front Door")
+        assertEquals(original, view.shown.path())
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+        assertTrue(all(view).filter { it.contentDescription == HaText.ui("ui.common.remove") }.none { it.isEnabled })
+        fun pendingIndicator() = all(pane(view)).any { it is HaSpinner && it.visibility == View.VISIBLE }
+        assertTrue("indicate a pending edit beside the confirmed sources", pendingIndicator())
+        pending!!(null)
+        assertTrue(!pendingIndicator())
+        assertEquals(listOf("/history?$range"), frontend)
+        assertTrue(navigated.isEmpty())
+    }
+
+    @Test
+    fun losingTheReplyAfterHAStoredTheEditLetsTheStoredSelectionWin() {
+        putDoor()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
+        lateinit var stored: RecorderPreferences
+        view.saveSources = { edit, done ->
+            stored = RecorderPreferences.parse(edit.patch)
+            done(null)
+        }
+        removeRow(view, "Front Door")
+        assertEquals("/history?$range", frontend.single())
+        val mounted = stored.applyTo(HistoryQuery.of(frontend.single(), nowMs))
+        assertEquals(listOf(temp), mounted.entityIds)
+    }
+
+    @Test
+    fun filterAndCalendarWaitForTheWriteAndHandOffTheConfirmedSelectionOnce() {
+        putDoor()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
+        lateinit var acknowledge: () -> Unit
+        view.saveSources = { edit, done -> acknowledge = { done(RecorderPreferences.parse(edit.patch)) } }
+        removeRow(view, "Front Door")
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        assertTrue("filter handoff while saving", frontend.isEmpty())
+        val date = all(view).filterIsInstance<TextView>().single { " – " in it.text }
+        val calendar = date.parent as View
+        val pill = calendar.parent as View
+        val controls = all(pill).filter { it.isClickable }.toList()
+        assertEquals(3, controls.size)
+        assertTrue(controls.none { it.isEnabled })
+        assertTrue(pill.alpha < 1f)
+        calendar.performClick()
+        assertTrue("calendar handoff while saving", frontend.isEmpty())
+        acknowledge()
+        assertTrue(controls.all { it.isEnabled })
+        assertEquals(1f, pill.alpha, 0f)
+        assertEquals(listOf("/history?entity_id=$temp&$range"), frontend)
+        assertTrue(navigated.isEmpty())
+    }
+
+    @Test
+    fun aLateSourceWriteCannotReopenAPanelOrNavigateAfterStop() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        var reply: (() -> Unit)? = null
+        view.saveSources = { change, done -> reply = { done(RecorderPreferences.parse(change.patch)) } }
+        removeRow(view, "Front Door")
+        view.stop()
+        reply!!()
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+    }
+
+    @Test
+    fun clearingOneFilterKeepsTheTargetsAndDoesNotChangeTheAddress() {
+        putDoor()
+        pickerAsked = ArrayList()
+        val view = panel(wide = true, types = listOf("binary_sensor"))
+        settle()
+        val before = view.shown
+        var saved: JSONObject? = null
+        view.saveSources = { change, done ->
+            saved = change.patch
+            done(RecorderPreferences.parse(change.patch))
+        }
+        val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
+        all(view).filter { it.contentDescription == clear }.last().performClick()
+        assertEquals("{}", saved!!.getString("historySourceFilters"))
+        assertEquals(1, saved.length())
+        assertEquals(before.targets, view.shown.targets)
+        assertTrue(!view.shown.filters.active)
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+    }
+
+    @Test
     fun wideThePaneListsTheTargetsAndRemovingOneMovesTheUrl() {
         putDoor()
         putTemp()
@@ -384,6 +561,697 @@ class HistoryPanelViewTest {
         idle()
         assertTrue(view.paneShown)
         assertTrue("Front Door" in texts(view))
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun typeSearchSavesTheVisibleKeyAndWaitsForConfirmation() {
+        putDoor()
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        assertTrue("native Type", frontend.isEmpty())
+        val search = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
+        search.requestFocus()
+        search.setText("ConTAct")
+        idle()
+        layout(view)
+        val changes = mutableListOf<dev.glassworks.engine.vitro.panels.RecorderEdit>()
+        lateinit var confirm: () -> Unit
+        view.saveSources = { edit, done ->
+            changes += edit
+            confirm = { done(RecorderPreferences.parse(edit.patch)) }
+        }
+        val row = all(pane(view)).single { it.tag == "binary_sensor" }
+        row.performClick()
+        row.performClick()
+        assertEquals(listOf("binary_sensor"), changes.single().next.filters.types)
+        assertTrue(view.shown.filters.types.isEmpty())
+        confirm()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("binary_sensor"), view.shown.filters.types)
+        val restored = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
+        assertEquals("contact", restored.text.toString())
+        assertEquals(restored.length(), restored.selectionStart)
+        assertEquals(restored.length(), restored.selectionEnd)
+        assertTrue(restored.hasFocus())
+        restored.setText("no matches here")
+        layout(view)
+        assertTrue(all(pane(view)).none { it.tag == "binary_sensor" })
+        tap(pane(view), HaText.ui("ui.common.clear"))
+        layout(view)
+        assertTrue(restored.text.isEmpty() && restored.hasFocus())
+        assertTrue(all(pane(view)).any { it.tag == "binary_sensor" })
+        assertEquals(1, changes.size)
+        assertTrue(navigated.isEmpty())
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun aSecondTypeTapCannotOverwriteTheConfirmedSelectionWhileSourcesReload() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        pickerHeld = arrayListOf()
+        fun choose(key: String) = all(pane(view)).single { it.tag == key }.performClick()
+        choose("sensor")
+        assertEquals(listOf("sensor"), view.shown.filters.types)
+        assertTrue(pickerHeld!!.isNotEmpty())
+        choose("light")
+        assertEquals(listOf("sensor"), view.shown.filters.types)
+        answerPicker()
+        layout(view)
+        choose("light")
+        assertEquals(listOf("sensor", "light"), view.shown.filters.types)
+    }
+
+    @Test
+    fun missingTypeTranslationsHandOffInsteadOfDisplayingSlugs() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        refuseWords = true
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        assertEquals(1, frontend.size)
+    }
+
+    @Test
+    fun openingTypeReusesTheResolvedClassesAndShowsProgressUntilTranslated() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true, types = listOf("binary_sensor"))
+        settle()
+        pickerHeld = arrayListOf()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        fun loading() = all(pane(view)).any { it is HaSpinner && it.isShown }
+        assertTrue(loading())
+        assertEquals(1, pickerAsked!!.count { it.optString("type") == "get_states" })
+        answerPicker()
+        layout(view)
+        assertTrue(!loading())
+        assertTrue(all(pane(view)).any { it.tag == "binary_sensor" })
+    }
+
+    @Test
+    fun aReattachedTypeListDropsTheOldResponseAndAcceptsTheNewOne() {
+        val view = panel(wide = true)
+        settle()
+        pickerHeld = arrayListOf()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        val old = pickerHeld!!.toList()
+        pickerHeld!!.clear()
+        val parent = view.parent as ViewGroup
+        parent.removeView(view)
+        pickerAsked = arrayListOf()
+        parent.addView(view)
+        settle()
+        old.forEach { it() }
+        idle()
+        assertTrue(frontend.isEmpty())
+        answerPicker()
+        layout(view)
+        all(pane(view)).single { it.tag == "light" }.performClick()
+        assertEquals(listOf("light"), view.shown.filters.types)
+    }
+
+    /** Same 1x geometry as the GeckoView captures, with two one-line entity targets. */
+    private fun openSources(dark: Boolean): ViewGroup {
+        panelTheme = testTheme(dark)
+        putDoor()
+        putTemp()
+        pickerAsked = arrayListOf()
+        (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
+            .put("attributes", JSONObject().put("device_class", "window")))
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true, types = listOf("binary_sensor/none"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        return pane(view)
+    }
+
+    private fun painted(v: View): android.graphics.Bitmap {
+        val bitmap = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bitmap))
+        return bitmap
+    }
+
+    private fun checkboxPixels(
+        checked: Boolean, mixed: Boolean = false, scale: Float = 1f, vars: Map<String, String> = emptyMap(),
+    ): android.graphics.Bitmap {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val theme = testTheme(false).copy(fontScale = scale, vars = vars)
+        val box = dev.glassworks.engine.vitro.panels.SourceCheckbox(testContext(activity, theme = theme), checked, mixed)
+        val spec = View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY)
+        box.measure(spec, spec)
+        box.layout(0, 0, 20, 20)
+        return painted(box)
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun checkboxColorsFollowThemeReferencesAndTheNeutralPalette() {
+        val vars = mapOf(
+            "ha-checkbox-border-color" to "var(--ha-color-border-neutral-normal)",
+            "ha-color-border-neutral-normal" to "var(--ha-color-neutral-60)",
+            "ha-color-neutral-60" to "#724511",
+            "ha-checkbox-checked-background-color" to "var(--ha-color-fill-primary-loud-resting)",
+            "ha-color-fill-primary-loud-resting" to "var(--active)",
+            "active" to "#000000",
+            "ha-checkbox-checked-icon-color" to "var(--wa-color-brand-on-loud)",
+            "wa-color-brand-on-loud" to "var(--contrast)",
+            "contrast" to "#00ff00",
+        )
+        val border = 0xFF724511.toInt()
+        assertEquals(border, checkboxPixels(false, vars = vars).getPixel(0, 10))
+        assertEquals(border, checkboxPixels(false, vars = mapOf("ha-color-neutral-60" to "#724511")).getPixel(0, 10))
+        val marked = checkboxPixels(false, mixed = true, vars = vars)
+        assertEquals(android.graphics.Color.BLACK, marked.getPixel(5, 4))
+        val center = marked.getPixel(10, 10)
+        assertTrue(android.graphics.Color.green(center) > 180)
+        assertEquals(0, android.graphics.Color.red(center))
+        assertEquals(0, android.graphics.Color.blue(center))
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun doubleFontScaleKeepsBothMarksInsideTheFixedControl() {
+        val tick = checkboxPixels(true, scale = 2f)
+        val dash = checkboxPixels(false, mixed = true, scale = 2f)
+        fun ink(image: android.graphics.Bitmap, y: Int) = (0 until 20).filter { x ->
+            android.graphics.Color.red(image.getPixel(x, y)) > 64
+        }
+        // The 16-unit SVG grows up to the space inside the 2 px border.
+        assertEquals((4..15).toList(), ink(dash, 10))
+        assertTrue(2 in ink(tick, 12))
+        assertTrue(15 in ink(tick, 5))
+        for (y in 4..16) assertTrue(ink(tick, y).all { it in 2..17 })
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun typeCheckboxesDrawTheNeutralOutlineAndRoundEndedMarks() {
+        for (dark in listOf(false, true)) {
+            val pane = openSources(dark)
+            fun box(key: String): android.graphics.Bitmap {
+                val row = all(pane).single { it.tag == key } as ViewGroup
+                val box = row.getChildAt(row.childCount - 1)
+                assertEquals(20, box.width)
+                assertEquals(20, box.height)
+                assertEquals(4f, (box.background as android.graphics.drawable.GradientDrawable).cornerRadius, 0f)
+                return painted(box)
+            }
+            val empty = box("binary_sensor/window")
+            val border = if (dark) 0xFF7A7A7A.toInt() else 0xFF989898.toInt()
+            assertEquals(border, empty.getPixel(1, 10))
+            assertEquals(0, empty.getPixel(2, 10))
+            assertEquals(0, empty.getPixel(0, 0))
+            // A 2-unit round stroke in the scaled 16-unit icon. Its center falls between pixels.
+            val mixed = box("binary_sensor")
+            for (y in 8..11) {
+                val span = (0 until 20).filter { x -> android.graphics.Color.red(mixed.getPixel(x, y)) > 128 }
+                assertEquals(if (y in 9..10) (6..13).toList() else emptyList<Int>(), span)
+            }
+            for (y in 9..10) assertTrue(android.graphics.Color.red(mixed.getPixel(10, y)) in 180..220)
+            val tick = box("binary_sensor/none")
+            assertTrue(android.graphics.Color.red(tick.getPixel(4, 11)) > 190)
+            assertEquals(panelTheme.primaryColor, tick.getPixel(7, 10))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun sourcesGroupRoundsTheBandAndCentersItsLabelsOnGeckoBaselines() {
+        for (dark in listOf(false, true)) {
+            val pane = openSources(dark)
+            val bitmap = painted(pane)
+            assertEquals(if (dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt(), bitmap.getPixel(120, 73))
+            assertEquals(0, bitmap.getPixel(17, 73))
+            // ha-target-picker-item-row uses on-neutral-normal, distinct from secondary text in dark mode.
+            val name = all(pane).filterIsInstance<TextView>().single { it.text.toString() == "Front Door" }
+            val row = name.parent.parent as ViewGroup
+            val icon = row.getChildAt(0) as dev.glassworks.engine.vitro.ui.MdiIconView
+            assertEquals(if (dark) 0xFF989898.toInt() else 0xFF5E5E5E.toInt(), icon.tintColor)
+            fun baseline(text: String): Int {
+                val label = all(pane).filterIsInstance<TextView>().single { it.text.toString() == text }
+                val rect = android.graphics.Rect()
+                pane.offsetDescendantRectToMyCoords(label, rect)
+                return rect.top + label.baseline
+            }
+            assertEquals(94, baseline(HaText.ui("ui.components.target-picker.type.entities")))
+            assertEquals(138, baseline("Front Door"))
+            assertEquals(194, baseline("Office Temperature"))
+            assertEquals(308, baseline(HaText.ui("ui.components.filter-entity-types.caption")))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun theExpandedFilterKeepsItsContentHeightInsideTheScrolledSourcesPane() {
+        val pane = openSources(dark = true)
+        val scroll = all(pane).filterIsInstance<android.widget.ScrollView>().single()
+        val field = all(pane).filterIsInstance<android.widget.EditText>().single().parent as View
+        for (height in listOf(636, 564)) {
+            pane.measure(View.MeasureSpec.makeMeasureSpec(509, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            pane.layout(0, 0, 509, height)
+            scroll.scrollTo(0, pane.height)
+            val rect = android.graphics.Rect(0, 0, field.width, field.height)
+            pane.offsetDescendantRectToMyCoords(field, rect)
+            // From the bottom: min(360 CSS px, scrollport) of filter content, including
+            // the Type header (48), gap (4) and field (40). The border sits outside it.
+            assertEquals(height - minOf(540, height - 84) + 138, rect.bottom)
+        }
+    }
+
+    @Test
+    fun theSearchClearButtonUsesTheInputTintAndRestoresTheUnfilteredList() {
+        for (dark in listOf(false, true)) {
+            val pane = openSources(dark)
+            val search = all(pane).filterIsInstance<android.widget.EditText>().single()
+            val clear = all(search.parent as View).single { it.contentDescription == HaText.ui("ui.common.clear") }
+                as dev.glassworks.engine.vitro.ui.MdiIconView
+            assertEquals(View.GONE, clear.visibility)
+            search.setText("absent")
+            val list = all(pane).filterIsInstance<android.widget.ListView>().single()
+            assertEquals(0, list.count)
+            assertEquals(View.VISIBLE, clear.visibility)
+            assertEquals(if (dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt(), clear.tintColor)
+            clear.performClick()
+            assertTrue(search.hasFocus())
+            assertTrue(search.text.isEmpty())
+            assertTrue(list.count > 0)
+            assertEquals(View.GONE, clear.visibility)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun sourcesActionsAlignAndSearchUsesTheInputPalette() {
+        for (dark in listOf(false, true)) {
+            val pane = openSources(dark)
+            val header = pane.getChildAt(0) as ViewGroup
+            val chip = header.getChildAt(0)
+            assertEquals(12, chip.top)
+            assertEquals(38, android.graphics.Color.alpha(painted(chip).getPixel(16, 4)))
+            val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
+            val buttons = all(pane).filter { it.contentDescription == clear }.toList()
+            assertEquals(listOf(275, 275), buttons.map { it.left })
+            val search = all(pane).filterIsInstance<android.widget.EditText>().single()
+            assertEquals(0xFF989898.toInt(), search.currentHintTextColor)
+            assertEquals(if (dark) 0xFF5E5E5E.toInt() else 0xFFE6E6E6.toInt(), painted(search.parent as View).getPixel(40, 0))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun sourceControlsSnapAfterTheFractionalLabelAdvance() {
+        val pane = openSources(false)
+        val chip = (pane.getChildAt(0) as ViewGroup).getChildAt(0)
+        val label = all(chip).filterIsInstance<TextView>().single()
+        // 8 + 18 + 8 before the label and 16 after. Type has 8 before the badge.
+        fun advance(v: TextView) = Math.round(v.paint.getRunAdvance(v.text, 0, v.length(), 0, v.length(), false, v.length()))
+        assertEquals(50 + advance(label), chip.width)
+        val type = all(pane).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.components.filter-entity-types.caption") }
+        val badge = all(type.parent as View).filterIsInstance<TextView>().single { it.text.toString() == "1" }
+        assertEquals(type.left + advance(type) + 8, badge.left)
+        assertEquals(12, badge.baseline)
+        assertEquals(5, badge.paddingLeft + badge.layout.getLineLeft(0).toInt())
+
+        // The host font need not have the same fractional advance as the device's for a particular count.
+        val ctx = testContext(pane.context, theme = panelTheme)
+        for (count in listOf(1, 10)) {
+            val sample = dev.glassworks.engine.vitro.panels.sourcesChip(ctx, "Sources: $count", true) {}
+            sample.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.makeMeasureSpec(32, View.MeasureSpec.EXACTLY))
+            val value = all(sample).filterIsInstance<TextView>().single()
+            assertEquals(50 + advance(value), sample.measuredWidth)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun addTargetTextStartsAtTheSlotGapWithoutAnotherCenteringPass() {
+        val pane = openSources(false)
+        val label = all(pane).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.components.target-picker.add_target") }
+        assertEquals(9 + 24 + 4, label.left)
+        assertEquals(android.text.Layout.Alignment.ALIGN_NORMAL, label.layout.alignment)
+    }
+
+    @Test
+    fun mixedTypeAnnouncesPartialSelectionAndUsesTheTheme() {
+        panelTheme = panelTheme.copy(primaryColor = android.graphics.Color.MAGENTA)
+        pickerAsked = arrayListOf()
+        (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
+            .put("attributes", JSONObject().put("device_class", "window")))
+        val view = panel(wide = true, types = listOf("binary_sensor/none"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        val parent = all(pane(view)).single { it.tag == "binary_sensor" } as ViewGroup
+        val info = parent.createAccessibilityNodeInfo()
+        assertTrue(info.isCheckable)
+        val partial = HaText.ui("ui.components.list-item-option.partly_selected")
+        assertTrue(partial.isNotBlank())
+        assertEquals(partial, info.stateDescription?.toString())
+        val box = parent.getChildAt(parent.childCount - 1)
+        assertEquals(panelTheme.primaryColor, (box.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun mixedTypeIncludesTheStateInTheSpokenLabelBeforeAndroidEleven() {
+        pickerAsked = arrayListOf()
+        (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
+            .put("attributes", JSONObject().put("device_class", "window")))
+        val view = panel(wide = true, types = listOf("binary_sensor/none"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        val info = all(pane(view)).single { it.tag == "binary_sensor" }.createAccessibilityNodeInfo()
+        assertEquals("Contact sensor, " + HaText.ui("ui.components.list-item-option.partly_selected"), info.contentDescription)
+    }
+
+    @Test
+    fun expandedTypeCapsItsMinimumAtTheScrollablePaneHeight() {
+        pickerAsked = arrayListOf()
+        val view = panel("/history?entity_id=$door%2C$temp%2C$kitchen&$range", wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        val scale = view.resources.displayMetrics.density
+        fun checkHeight(height: Int) {
+            view.measure(View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec((scale * height).toInt(), View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            val header = all(pane(view)).first { it.contentDescription == HaText.ui("ui.components.filter-entity-types.caption") }
+            val viewport = all(pane(view)).filterIsInstance<android.widget.ScrollView>().single()
+            assertTrue(viewport.height > 0)
+            assertEquals(minOf(viewport.height, (scale * 360).toInt()), (header.parent as View).height)
+        }
+        checkHeight(350)
+        checkHeight(520)
+    }
+
+    @Test
+    fun savingDisablesVisibleAndRebuiltTypeOptionsUntilReloadFinishes() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        fun row(key: String) = all(pane(view)).single { it.tag == key }
+        lateinit var confirm: () -> Unit
+        var writes = 0
+        view.saveSources = { edit, done ->
+            writes++
+            confirm = { done(RecorderPreferences.parse(edit.patch)) }
+        }
+        val original = row("binary_sensor")
+        original.performClick()
+        assertTrue(!original.isEnabled && !original.createAccessibilityNodeInfo().isEnabled)
+        assertTrue(original.alpha < 1f)
+        all(pane(view)).filterIsInstance<android.widget.EditText>().single().setText("light")
+        layout(view)
+        val rebuilt = row("light")
+        assertTrue(!rebuilt.isEnabled && !rebuilt.createAccessibilityNodeInfo().isEnabled)
+        rebuilt.performClick()
+        assertEquals(1, writes)
+        confirm()
+        idle()
+        settle()
+        layout(view)
+        val enabled = row("light")
+        assertTrue(enabled.isEnabled && enabled.createAccessibilityNodeInfo().isEnabled)
+        assertEquals(1f, enabled.alpha, 0f)
+        enabled.performClick()
+        assertEquals(2, writes)
+    }
+
+    @Test
+    fun integrationsUseHaDomainIconsThenReserveTheBrandSlot() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        layout(view)
+        fun first(key: String) = (all(pane(view)).single { it.tag == key } as ViewGroup).getChildAt(0)
+        val demo = first("demo") as dev.glassworks.engine.vitro.ui.MdiIconView
+        assertEquals("mdi:home-assistant", demo.icon)
+        val brand = first("hue")
+        assertTrue(brand is android.widget.ImageView)
+        assertEquals(demo.width, brand.width)
+        assertEquals(1, pickerAsked!!.count { it.optString("type") == "brands/access_token" })
+        val watching = connection.size
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        assertEquals(watching - 1, connection.size)
+    }
+
+    @Test
+    fun missingIntegrationTitlesHandOffEvenWhenManifestsArrive() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        refuseWords = true
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        assertEquals(1, frontend.size)
+        assertTrue(all(pane(view)).none { it.tag == "hue" })
+    }
+
+    @Test
+    fun eachFilterKeepsItsOwnSearchAcrossSwitchesSavesAndCollapse() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        val type = HaText.ui("ui.components.filter-entity-types.caption")
+        val integrations = HaText.ui("ui.panel.config.integrations.caption")
+        fun toggle(label: String) {
+            tap(view, label)
+            layout(view)
+        }
+        fun field() = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
+        fun expect(text: String, found: String, absent: String) {
+            assertEquals(text, field().text.toString())
+            assertEquals(text.length, field().selectionStart)
+            assertEquals(text.length, field().selectionEnd)
+            assertTrue(all(pane(view)).any { it.tag == found })
+            assertTrue(all(pane(view)).none { it.tag == absent })
+        }
+        toggle(type)
+        field().setText("contact")
+        toggle(integrations)
+        assertEquals("", field().text.toString())
+        field().setText("phil")
+        layout(view)
+        all(pane(view)).single { it.tag == "hue" }.performClick()
+        idle()
+        settle()
+        layout(view)
+        toggle(type)
+        expect("contact", "binary_sensor", "light")
+        toggle(integrations)
+        expect("phil", "hue", "demo")
+        toggle(integrations)
+        toggle(integrations)
+        expect("phil", "hue", "demo")
+        tap(pane(view), HaText.ui("ui.common.clear"))
+        toggle(type)
+        expect("contact", "binary_sensor", "light")
+        toggle(integrations)
+        assertEquals("", field().text.toString())
+        assertTrue(all(pane(view)).any { it.tag == "demo" })
+    }
+
+    @Test
+    fun switchingFiltersRestoresOnlyTheirOwnSelectionsAndExpandedRows() {
+        pickerAsked = arrayListOf()
+        (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
+            .put("attributes", JSONObject().put("device_class", "window")))
+        val view = panel(wide = true)
+        settle()
+        val type = HaText.ui("ui.components.filter-entity-types.caption")
+        val integrations = HaText.ui("ui.panel.config.integrations.caption")
+        fun open(label: String) {
+            tap(view, label)
+            layout(view)
+        }
+        fun row(key: String) = all(pane(view)).single { it.tag == key }
+        fun select(key: String) {
+            row(key).performClick()
+            idle()
+            settle()
+            layout(view)
+        }
+        fun checked(key: String) = row(key).createAccessibilityNodeInfo().isChecked
+
+        open(type)
+        tap(row("binary_sensor"), HaText.ui("ui.components.filter-entity-types.expand"))
+        layout(view)
+        select("binary_sensor/none")
+        open(integrations)
+        assertFalse(checked("hue"))
+        select("hue")
+        open(type)
+        assertTrue(checked("binary_sensor/none"))
+        assertFalse(checked("binary_sensor/window"))
+        assertEquals(setOf("binary_sensor"), pane(view).state.filter!!.expanded)
+        open(integrations)
+        assertTrue(checked("hue"))
+        assertFalse(checked("demo"))
+        assertEquals(listOf("binary_sensor/none"), view.shown.filters.types)
+        assertEquals(listOf("hue"), view.shown.filters.integrations)
+        assertTrue("Integrations restored Type expansion", pane(view).state.filter!!.expanded.isEmpty())
+    }
+
+    @Test
+    fun switchingToIntegrationsReplacesTypeAndWritesTheTranslatedResultsDomain() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true, types = listOf("binary_sensor"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        assertTrue(all(pane(view)).any { it.tag == "binary_sensor" })
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        layout(view)
+        fun field() = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
+        assertTrue(frontend.isEmpty())
+        assertTrue(all(pane(view)).none { it.tag == "binary_sensor" })
+        field().requestFocus()
+        field().setText("PHIL")
+        assertEquals("phil", field().text.toString())
+        assertEquals(4, field().selectionStart)
+        assertEquals(4, field().selectionEnd)
+        layout(view)
+        assertTrue(all(pane(view)).none { it.tag == "demo" })
+        all(pane(view)).single { it.tag == "hue" }.performClick()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("hue"), view.shown.filters.integrations)
+        assertEquals(listOf("binary_sensor"), view.shown.filters.types)
+        assertEquals("phil", field().text.toString())
+        assertEquals(field().length(), field().selectionStart)
+        assertEquals(field().length(), field().selectionEnd)
+        assertTrue(field().hasFocus())
+        assertTrue(frontend.isEmpty())
+        assertTrue(navigated.isEmpty())
+    }
+
+    @Test
+    fun typeRequestsKeepTheFullLanguageTag() {
+        val previous = HaLocale.current
+        try {
+            pickerAsked = arrayListOf()
+            val view = panel(wide = true)
+            settle()
+            HaLocale.set(previous.copy(language = "zh-Hant"), notify = false)
+            tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+            val requests = pickerAsked!!.filter { it.optString("type") == "frontend/get_translations" }
+            assertEquals(setOf("title", "entity_component"), requests.map { it.getString("category") }.toSet())
+            assertTrue(requests.all { it.getString("language") == "zh-Hant" })
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
+    fun aNewClassWhileTypeIsOpenPreventsBroadeningTheSavedFilter() {
+        pickerAsked = arrayListOf()
+        val states = pickerAnswers.getValue("get_states") as JSONArray
+        fun add(dc: String) {
+            states.put(JSONObject().put("entity_id", "binary_sensor.$dc").put("attributes", JSONObject().put("device_class", dc)))
+        }
+        add("door")
+        val view = panel(wide = true, types = listOf("binary_sensor/none"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        val row = all(pane(view)).single { it.tag == "binary_sensor/door" }
+        add("motion") // Not a watched target. HA now has a third class.
+        row.performClick()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("binary_sensor/none", "binary_sensor/door"), view.shown.filters.types)
+        assertTrue(all(pane(view)).any { it.tag == "binary_sensor/motion" })
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun closingTypeWhileAClassChoiceIsBeingVerifiedDropsTheEdit() {
+        pickerAsked = arrayListOf()
+        val states = pickerAnswers.getValue("get_states") as JSONArray
+        states.put(JSONObject().put("entity_id", "binary_sensor.side").put("attributes", JSONObject().put("device_class", "door")))
+        val view = panel(wide = true, types = listOf("binary_sensor/none"))
+        settle()
+        val header = HaText.ui("ui.components.filter-entity-types.caption")
+        tap(view, header)
+        layout(view)
+        pickerHeld = arrayListOf()
+        view.saveSources = { _, _ -> error("No stale write after leaving Type") }
+        val row = all(pane(view)).single { it.tag == "binary_sensor/door" }
+        repeat(2) { row.performClick() }
+        assertEquals(1, pickerHeld!!.size)
+        tap(view, header)
+        answerPicker()
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun stoppedTypeReadCannotHandOffThePreviousPage() {
+        val view = panel(wide = true)
+        settle()
+        pickerHeld = arrayListOf() // HA will refuse get_states after navigation.
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        assertTrue(pickerHeld!!.isNotEmpty())
+        view.stop()
+        answerPicker()
+        assertTrue("late refusal must not leave the new page", frontend.isEmpty())
+    }
+
+    @Test
+    fun typeChildClickUsesItsKeyAndKeepsTheDomainOpenAfterTheWrite() {
+        pickerAsked = arrayListOf()
+        val states = pickerAnswers.getValue("get_states") as JSONArray
+        states.put(JSONObject().put("entity_id", "binary_sensor.side").put("attributes", JSONObject().put("device_class", "door")))
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        fun options() = all(pane(view)).filter { it.tag is String && it.tag.toString().startsWith("binary_sensor/") }
+        assertTrue(options().none())
+        tap(view, HaText.ui("ui.components.filter-entity-types.expand"))
+        layout(view)
+        assertEquals(listOf("binary_sensor/door", "binary_sensor/none"), options().map { it.tag }.toList())
+        options().last().performClick()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("binary_sensor/none"), view.shown.filters.types)
+        assertEquals("binary_sensor/none", options().single { it.createAccessibilityNodeInfo().isChecked }.tag)
+        val checked = options().last().createAccessibilityNodeInfo()
+        assertTrue("HA exposes a checked option", checked.isCheckable && checked.isChecked)
+        options().first().performClick()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("binary_sensor"), view.shown.filters.types)
+        assertEquals(2, options().count { it.createAccessibilityNodeInfo().isChecked })
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun closingTypeDropsALateStateSnapshot() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        pickerHeld = arrayListOf()
+        repeat(2) { tap(view, HaText.ui("ui.components.filter-entity-types.caption")) }
+        assertTrue(pickerHeld!!.isNotEmpty())
+        answerPicker()
+        assertTrue(all(pane(view)).none { it is android.widget.EditText })
         assertTrue(frontend.isEmpty())
     }
 
@@ -763,8 +1631,10 @@ class HistoryPanelViewTest {
         assertEquals(listOf("/history?entity_id=$temp&$range"), frontend)
         assertTrue(navigated.isEmpty())
         assertTrue("the panel as it was", "Front Door" in texts(view))
-        // Clearing leaves none, which HA fills with its stored targets: HA's frontend too.
-        tap(view, HaText.ui("ui.components.subpage-data-table.clear_filter"))
+        // The first panel has handed off. Clear from a new panel and hand off with the empty selection.
+        val second = panel("/history?entity_id=$temp&$range", wide = true, reroute = routes)
+        settle()
+        tap(second, HaText.ui("ui.components.subpage-data-table.clear_filter"))
         assertEquals("/history?$range", frontend.last())
         assertTrue(navigated.isEmpty())
     }

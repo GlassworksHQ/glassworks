@@ -2,8 +2,8 @@
  "case": "more-info-cover-garage-closed",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "15815541e06e18a09881a1aa67ca5da1a6de10561425cb9bc2e27f2cf80c0e77",
- "captureEnv": 2,
+ "pngSha256": "39ce421669fe56ef43d1594eee4a22849be86902cc876e78ba7ba9cb778095c6",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -30,7 +30,8 @@
    "w": 580,
    "h": 600.78,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [

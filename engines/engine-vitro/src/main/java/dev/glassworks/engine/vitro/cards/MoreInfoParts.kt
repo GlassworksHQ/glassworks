@@ -17,13 +17,17 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import java.util.TimeZone
@@ -63,6 +67,7 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
     private val timeRow = FrameLayout(ctx.context)
     private var absolute = false
     private var changedMs = 0L
+    private var neverTriggered = false
     private var changedText: String? = null
 
     init {
@@ -92,6 +97,8 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
         if (stateText.text?.toString() != state) stateText.text = state
         stateText.setTextColor(if (accent) ctx.theme.primaryColor else ctx.theme.primaryTextColor)
         changedMs = changedOverrideMs ?: ((s?.lastChanged ?: 0.0) * 1000).toLong()
+        // A script supplies an explicit zero until its first run. The time remains tappable.
+        neverTriggered = changedOverrideMs == 0L
         this.changedText = changedText
         timeText.isClickable = changedText == null
         // HA's visually hidden `aria-live="polite"` span with the hint ("Requested 25%"): TalkBack hears it when it
@@ -106,6 +113,7 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
     private fun showTime() {
         val t = when {
             changedText != null -> changedText.orEmpty()
+            neverTriggered && !absolute -> HaFormat.capitalize(HaText.ui("ui.components.relative_time.never"))
             changedMs <= 0L -> if (absolute) HaText.ui("ui.components.absolute_time.never") else ""
             absolute -> absoluteTime(changedMs, ctx.now(), HaLocale.timeZone())
             else -> HaFormat.capitalize(HaFormat.relativeTime(changedMs, ctx.now()))
@@ -171,11 +179,10 @@ internal class HaControlButton(
     private var activeColor: Int? = null
 
     init {
-        contentDescription = label
+        VitroAccess.role(this, A11yRole.BUTTON, label)
         background = fill
         addView(iconView, LayoutParams(ctx.px(iconDp), ctx.px(iconDp), Gravity.CENTER))
         isClickable = true
-        isFocusable = true
         applyHaRipple(this, radiusDp * ctx.dp, ctx.theme.dark)
         paint()
     }
@@ -198,7 +205,6 @@ internal class HaControlButton(
     fun setActiveColor(color: Int?) {
         if (color == activeColor) return
         activeColor = color
-        isSelected = color != null
         paint()
     }
 
@@ -232,13 +238,13 @@ internal fun selectMenuFill(ctx: VitroCardContext): GradientDrawable = GradientD
 internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: String, label: String) :
     HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
     private val iconView = MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }
-    private val labelText = cssText(ctx, 12f, ctx.theme.primaryTextColor).apply {
+    private val labelText = cssText(ctx, 12f, ctx.theme.primaryTextColor, exactEllipsis = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(0.4f / 12f)
         text = label
     }
-    private val valueText = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val valueText = cssText(ctx, 14f, ctx.theme.primaryTextColor, exactEllipsis = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(0.25f / 14f)
@@ -251,7 +257,13 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(10f), ctx.px(6f), ctx.px(10f), ctx.px(6f))
-        addView(iconView, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(10f) })
+        // HA's profile can be RTL on an LTR panel. Keep the row order explicit even
+        // when Android's compatibility mode ignores an RTL layout direction.
+        val rtl = HaFrontend.isRtl(HaLocale.current.language)
+        layoutDirection = LAYOUT_DIRECTION_LTR
+        addView(iconView, LayoutParams(ctx.px(20f), ctx.px(20f)).apply {
+            if (rtl) leftMargin = ctx.px(10f) else rightMargin = ctx.px(10f)
+        })
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -259,9 +271,11 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             addView(labelText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 12f, 1.4f)))
             addView(valueText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
         }
-        addView(content, LayoutParams(0, MATCH_PARENT, 1f))
-        labelText.gravity = Gravity.CENTER_VERTICAL
-        valueText.gravity = Gravity.CENTER_VERTICAL
+        addView(content, if (rtl) 0 else 1, LayoutParams(0, MATCH_PARENT, 1f))
+        labelText.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+        valueText.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+        (labelText as GeckoCutText).rtlEllipsis = rtl
+        (valueText as GeckoCutText).rtlEllipsis = rtl
         isClickable = true
         isFocusable = true
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
@@ -303,8 +317,9 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         val label = options.firstOrNull { it.first == value }?.second
         valueText.text = label.orEmpty()
         valueText.visibility = if (label == null) GONE else VISIBLE
-        // No value: the label takes the value's size (`.select-no-value .label`).
+        // No value: the label inherits both size and tracking from the anchor (`.select-no-value .label`).
         labelText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, (if (label == null) 14f else 12f) * ctx.theme.fontScale)
+        labelText.setCssLetterSpacing(if (label == null) 0.25f / 14f else 0.4f / 12f)
         labelText.layoutParams = (labelText.layoutParams as LayoutParams).apply {
             height = if (label == null) lineBoxPx(ctx, 14f, 1.4f) else lineBoxPx(ctx, 12f, 1.4f)
         }
@@ -368,7 +383,7 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
         isClickable = true
         isFocusable = true
         tag = view
-        dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.TOGGLE_BUTTON, label) { selected == value }
+        VitroAccess.role(this, A11yRole.TOGGLE_BUTTON, label) { selected == value }
         setOnGuardedClick { if (enabled) onPick?.invoke(value) }
     }
 

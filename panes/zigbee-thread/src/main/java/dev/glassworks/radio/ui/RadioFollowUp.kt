@@ -33,6 +33,8 @@ object RadioFollowUp {
         val haBase: String?,
         val panelIp: String?,
         val panelDetail: (() -> String)? = null,
+        /** Whether this frame offers the S1's Aqara vs Silicon Labs zigbeed stack choice. */
+        val stackChoiceSupported: Boolean = true,
     )
 
     /** The role buttons, with the HA button each one mirrors. */
@@ -119,6 +121,7 @@ object RadioFollowUp {
         status.contains("needs the root helper") ->
             radioText("radio.helperNeeded")
         status.contains("firmware update is running") -> radioText("radio.updating")
+        status.contains("is not offered on this panel") -> radioText("radio.notOffered")
         else -> status
     }
 
@@ -235,26 +238,27 @@ object RadioFollowUp {
             )
             RadioMode.ZIGBEE_TCP -> {
                 val add = RadioStep.zhaAddUrl(f.haBase)
-                val sisdk = f.stack == ZigbeeStack.SISDK && f.helper.v4
+                val sisdk = f.stackChoiceSupported && f.stack == ZigbeeStack.SISDK && f.helper.v4
                 val kv = mutableListOf(Kv(radioText("radio.type"), "EZSP"), Kv(radioText("radio.serial"), RadioStep.zhaPath(f.panelIp)))
                 var note: String? = null
                 if (sisdk) {
                     kv += Kv(radioText("radio.adapter"), "ember")
                     kv += Kv(radioText("radio.port"), RadioStep.z2mPort(f.panelIp))
                     note = radioText("radio.otherHost")
-                } else if (!f.helper.v4) {
+                } else if (f.stackChoiceSupported && !f.helper.v4) {
                     note = radioText("radio.updateStack")
+                }
+                val more = buildList {
+                    add(if (add != null) radioText("radio.addZhaDetailScan") else radioText("radio.addZhaDetail"))
+                    if (f.stackChoiceSupported) add(radioText("radio.mqttDetail"))
+                    add(allowHint)
                 }
                 Card(
                     f.mode, if (add != null) radioText("radio.addZhaScan") else radioText("radio.addZha"), emptyList(), kv,
                     qr = add?.let { Qr(it, radioText("radio.scanPair")) },
-                    stackChoice = f.helper.v4,
+                    stackChoice = f.stackChoiceSupported && f.helper.v4,
                     actions = leave, note = note,
-                    more = listOf(
-                        if (add != null) radioText("radio.addZhaDetailScan") else radioText("radio.addZhaDetail"),
-                        radioText("radio.mqttDetail"),
-                        allowHint,
-                    ),
+                    more = more,
                 )
             }
             RadioMode.ZIGBEE_ROUTER -> {

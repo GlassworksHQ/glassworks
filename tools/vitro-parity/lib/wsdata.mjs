@@ -10,7 +10,7 @@
  */
 /** The add-target picker's reads (#1736): recorded, and kept only for a panel case from the fake HA ([keepCall]). */
 const PICKER_TYPES_LIST = ['entity/source', 'config/entity_registry/list_for_display', 'config/device_registry/list', 'config/area_registry/list',
-  'config/floor_registry/list', 'config/label_registry/list', 'config_entries/get', 'frontend/get_translations'];
+  'config/floor_registry/list', 'config/label_registry/list', 'config_entries/get', 'frontend/get_translations', 'manifest/list'];
 const PICKER_TYPES = new Set(PICKER_TYPES_LIST);
 
 export const RECORDED_TYPES = new Set([
@@ -93,6 +93,11 @@ export function wsRecorder() {
       return {
         sent(msg) {
           if (!msg || typeof msg !== 'object') return;
+          // Remember only the id. Never record a brands credential, even in memory.
+          if (msg.type === 'brands/access_token' && typeof msg.id === 'number') {
+            byId.set(msg.id, 'brands/access_token');
+            return;
+          }
           if (!recorded(msg) || typeof msg.id !== 'number') return;
           const { id, ...request } = msg;
           const call = { request, events: [] };
@@ -103,6 +108,13 @@ export function wsRecorder() {
           if (!msg || typeof msg !== 'object') return;
           const call = byId.get(msg.id);
           if (!call) return;
+          if (call === 'brands/access_token') {
+            byId.delete(msg.id);
+            if (msg.type === 'result' && msg.success && msg.result?.token === 'fixture') {
+              calls.push({ request: { type: call }, result: { token: 'fixture' }, events: [] });
+            }
+            return;
+          }
           if (msg.type === 'result') {
             if (msg.success) call.result = msg.result ?? null;
             else call.error = msg.error ?? { code: 'unknown' };
@@ -131,7 +143,7 @@ const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
 export function keepCall(call, fake, config, moreInfo) {
   const type = call?.request?.type;
   // The picker's reads name a home's devices, areas and labels: only the fake HA's, and only on a panel's page.
-  if (PICKER_TYPES.has(type)) return Boolean(fake) && Boolean(config?.panel);
+  if (type === 'brands/access_token' || PICKER_TYPES.has(type)) return Boolean(fake) && Boolean(config?.panel);
   if (type === 'config/entity_registry/get') return Boolean(fake) && Boolean(moreInfo);
   // A home's repairs and the devices it discovered name its integrations, hosts and devices: only the fake HA's
   // fixtures go into a reference, never a real home's.

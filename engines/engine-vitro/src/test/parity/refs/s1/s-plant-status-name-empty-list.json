@@ -2,7 +2,8 @@
  "case": "s-plant-status-name-empty-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "873afb5ca10b6751334bf43bc1f70c7aeb13d4cbf3ded374764e363cf0dbe7b2",
+ "pngSha256": "3bd9f3853a9ce21665aabf823f97c00a320b4bf5156cc191b11502406ad4bc70",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "12",
-   "x": 36.95,
+   "x": 37,
    "y": 80.3,
-   "w": 16.08,
+   "w": 16,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 39.86,
+   "x": 40,
    "y": 102.69,
-   "w": 10.27,
+   "w": 10,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.5",
-   "x": 159.3,
+   "x": 159,
    "y": 80.3,
-   "w": 27.28,
+   "w": 28,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 165.77,
+   "x": 166,
    "y": 102.69,
-   "w": 14.34,
+   "w": 14,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,830",
-   "x": 288.88,
+   "x": 289,
    "y": 80.3,
-   "w": 34.2,
+   "w": 35,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "lx",
-   "x": 300.8,
+   "x": 301.5,
    "y": 102.69,
-   "w": 10.34,
+   "w": 10,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "410",
-   "x": 434.38,
+   "x": 434.5,
    "y": 80.3,
-   "w": 23.59,
+   "w": 24,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "µS/cm",
-   "x": 425.38,
+   "x": 426,
    "y": 102.69,
-   "w": 41.61,
+   "w": 41,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -241,9 +242,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.illuminance.name": "Illuminance",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

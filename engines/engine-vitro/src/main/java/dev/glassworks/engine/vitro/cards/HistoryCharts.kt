@@ -316,8 +316,9 @@ object HaLineChart {
             s.stroke(ChartScene.Stroke(Path().apply { moveTo(x, grid.top); lineTo(x, grid.bottom) }, divider, 1f, null))
         }
 
-        // The series, clipped to the grid as ECharts clips a line series (createGridClipPath): bands (area between two
-        // lines) under their lines, in series order.
+        // The series, clipped to the grid as ECharts clips a line series (createGridClipPath): all area fills (ECharts
+        // LineView's `_polygon`, z2 = 0) under all line strokes (`_polyline`, z2 = 10), each in series order.
+        val strokes = ArrayList<ChartScene.Stroke>()
         for (l in spec.lines.map { it.inWindow(spec.windowStart.toDouble(), spec.xMax.toDouble()) }) {
             val clip = ECharts.lineClip(grid, l.width)
             val xs = DoubleArray(l.xs.size) { xOf(l.xs[it]) }
@@ -362,9 +363,10 @@ object HaLineChart {
             if (l.width > 0f) {
                 val path = Path()
                 ECharts.polyline(px, py, l.smooth, path, 1f)
-                s.stroke(ChartScene.Stroke(path, l.color, l.width, clip))
+                strokes += ChartScene.Stroke(path, l.color, l.width, clip)
             }
         }
+        for (st in strokes) s.stroke(st)
 
         // Labels: values right-aligned [labelMargin] left of the axis, times centered 8 px below it.
         val text = t.primaryTextColor

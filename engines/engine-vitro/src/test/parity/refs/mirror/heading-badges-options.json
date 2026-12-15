@@ -2,7 +2,8 @@
  "case": "heading-badges-options",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "eeb995e9583533a5a74898f28b56a71340fb84eb367e2af40ab6d04fcc2bd3a3",
+ "pngSha256": "3fb8c8211dcaa87bcaa200e2783b8b1ae0f56d60c5c95dc64aabc66f0bcd192e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Utilities",
    "x": 30,
    "y": 5.59,
-   "w": 48.39,
+   "w": 50.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 207.56,
+   "x": 207.45,
    "y": 6,
-   "w": 17.56,
+   "w": 18.2,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 228.69,
+   "x": 228.75,
    "y": 6,
-   "w": 3.77,
+   "w": 4.11,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "5%",
-   "x": 236.02,
+   "x": 235.97,
    "y": 6,
-   "w": 18.33,
+   "w": 18.2,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -87,9 +88,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Heat",
-   "x": 281.34,
+   "x": 281.17,
    "y": 6,
-   "w": 30,
+   "w": 30.41,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -100,9 +101,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 314.91,
+   "x": 314.67,
    "y": 6,
-   "w": 3.77,
+   "w": 4.11,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -113,9 +114,9 @@
    "slot": 0,
    "clipped": false,
    "text": "20.5 °C",
-   "x": 322.23,
+   "x": 321.89,
    "y": 6,
-   "w": 45.78,
+   "w": 45.7,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -126,9 +127,9 @@
    "slot": 0,
    "clipped": false,
    "text": "12:34 (Paused)",
-   "x": 376.02,
+   "x": 375.59,
    "y": 6,
-   "w": 95.98,
+   "w": 96.41,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -507,11 +508,31 @@
     "component.update.entity_component._.state_attributes.release_summary.name": "Release summary",
     "component.update.entity_component._.state_attributes.release_url.name": "Release URL",
     "component.update.entity_component._.state_attributes.skipped_version.name": "Skipped version",
-    "component.update.entity_component._.state_attributes.title.name": "Title"
+    "component.update.entity_component._.state_attributes.title.name": "Title",
+    "component.update.entity_component.firmware.name": "Firmware"
    },
    "entity": {
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

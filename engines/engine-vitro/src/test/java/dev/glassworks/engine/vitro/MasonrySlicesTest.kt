@@ -636,34 +636,45 @@ class MasonrySlicesTest {
     // up as it comes back: never left stopped.
     @Test
     fun aDeferredClockKeepsTickingOnceItsInItsColumn() {
-        val heavy = cards("heavy", 60).put(JSONObject().put("type", "clock").put("clock_size", "small"))
-            .apply { for (i in 0 until 10) put(JSONObject().put("type", "markdown").put("content", "after $i")) }
-        val config = JSONObject().put("views", JSONArray().put(JSONObject().put("path", "heavy").put("cards", heavy))).toString()
-        val vv = vitroView(config, sliced = true)
-        assertTrue("the clock is below the first screen", all(vv).none { it is dev.glassworks.engine.vitro.cards.ClockCardView })
-        drain(vv)
-        assertFalse(vv.buildInProgress)
-        val clock = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.ClockCardView>().single()
-        assertTrue("in its column, shown", clock.isShown && clock.parent?.parent is MasonryColumnsLayout)
-        layOut(vv)
-        val scroll = vv.currentScroll()!!
-        val cull = requireNotNull(vv.currentCull())
-        cull.update()
-        // Far below the first screen, the column doesn't draw it (ViewportCull): its timer waits meanwhile.
-        assertTrue("left out below the band", clock.culled)
-        // A time it would never show now: scrolled to, it shows the current time at once, then ticks on.
-        clock.renderAt(java.util.Date(978_356_220_000L))
-        val stale = clock.renderedTime
-        val r = android.graphics.Rect(0, 0, clock.width, clock.height)
-        scroll.offsetDescendantRectToMyCoords(clock, r)
-        scroll.scrollTo(0, r.top)
-        cull.update()
-        assertFalse("drawn again", clock.culled)
-        assertTrue("caught up at once: still $stale", clock.renderedTime != stale)
-        // Its next tick (5 s apart without seconds).
-        clock.renderAt(java.util.Date(978_356_220_000L))
-        ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS)
-        assertTrue("it ticked: still $stale", clock.renderedTime != stale)
+        // Drive the clock from VitroClock rather than wall time: comparing against a hardcoded 13:37 UTC instant
+        // collides twice a day at 01:37 / 13:37 UTC (#2224).
+        val t0 = 978_356_220_000L
+        VitroClock.freeze(t0)
+        try {
+            val heavy = cards("heavy", 60).put(JSONObject().put("type", "clock").put("clock_size", "small"))
+                .apply { for (i in 0 until 10) put(JSONObject().put("type", "markdown").put("content", "after $i")) }
+            val config = JSONObject().put("views", JSONArray().put(JSONObject().put("path", "heavy").put("cards", heavy))).toString()
+            val vv = vitroView(config, sliced = true)
+            assertTrue("the clock is below the first screen", all(vv).none { it is dev.glassworks.engine.vitro.cards.ClockCardView })
+            drain(vv)
+            assertFalse(vv.buildInProgress)
+            val clock = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.ClockCardView>().single()
+            assertTrue("in its column, shown", clock.isShown && clock.parent?.parent is MasonryColumnsLayout)
+            layOut(vv)
+            val scroll = vv.currentScroll()!!
+            val cull = requireNotNull(vv.currentCull())
+            cull.update()
+            // Far below the first screen, the column doesn't draw it (ViewportCull): its timer waits meanwhile.
+            assertTrue("left out below the band", clock.culled)
+            val stale = clock.renderedTime
+            VitroClock.freeze(t0 + 61 * 60_000L)
+            ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals("no tick while it's culled", stale, clock.renderedTime)
+            // Scrolled to: drawn again, catches up to the new VitroClock time at once, then ticks on.
+            val r = android.graphics.Rect(0, 0, clock.width, clock.height)
+            scroll.offsetDescendantRectToMyCoords(clock, r)
+            scroll.scrollTo(0, r.top)
+            cull.update()
+            assertFalse("drawn again", clock.culled)
+            assertTrue("caught up at once: still $stale", clock.renderedTime != stale)
+            val woke = clock.renderedTime
+            // Its next tick (5 s apart without seconds).
+            VitroClock.freeze(t0 + 122 * 60_000L)
+            ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS)
+            assertTrue("it ticked: still $woke", clock.renderedTime != woke)
+        } finally {
+            VitroClock.reset()
+        }
     }
 
     // A camera card of HA's default `auto` view (snapshots) below the first screen: placed, it runs and is shown, off

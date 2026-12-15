@@ -2,7 +2,8 @@
  "case": "m-weather-current-weather-rainy",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b31ac32cdc10338dcb4007eae0b165ebec2d3de579af8c919c825adc8fe8585f",
+ "pngSha256": "fae4e5030abdc40fc8bb58771e5e28f87ce40f60eaf69c133f86a5a4dc681547",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Rainy",
    "x": 81,
    "y": 35.59,
-   "w": 58.27,
+   "w": 58,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Home",
    "x": 81,
    "y": 64.39,
-   "w": 37.66,
+   "w": 37,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "9.1",
-   "x": 419.77,
+   "x": 421,
    "y": 35.59,
-   "w": 33.28,
+   "w": 32,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "°C",
    "x": 459,
    "y": 36.59,
-   "w": 24.59,
+   "w": 25,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "82%",
-   "x": 457.02,
+   "x": 457,
    "y": 65.09,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -202,5 +203,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

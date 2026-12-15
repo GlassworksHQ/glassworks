@@ -80,5 +80,10 @@
     ]
    }
   }
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ]
 }

@@ -46,10 +46,6 @@
     {
       "label": "Audio",
       "value": "Whatever the device has"
-    },
-    {
-      "label": "Root",
-      "value": "Not needed"
     }
   ],
   "panes": {

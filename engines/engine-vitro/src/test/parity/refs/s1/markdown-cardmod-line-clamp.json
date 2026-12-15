@@ -2,7 +2,8 @@
  "case": "markdown-cardmod-line-clamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4868a182b8db06dfa2a638a86d626c2186eb86c499eee57d90176fa1e7e2a305",
+ "pngSha256": "138645fcadd75249262145ad4ad1bbee5d39d6ed2d418ea572c0d0cbbff7cd05",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Milk · Eggs · Bread · Butter · Cheese · Apples · Pears · Coffee · Rice · Pasta · Tomatoes · Basil · Olive oil · Lemons · Yogurt · Oats · Honey · Spinach · Carrots · Garlic · Onions · Peppers · Mushrooms · Flour · Sugar",
    "x": 4,
    "y": 5,
-   "w": 489.28,
+   "w": 485,
    "h": 60.78,
    "size": 14,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Now playing: Track one",
    "x": 4,
    "y": 55.78,
-   "w": 143.84,
+   "w": 143,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Milk · Eggs · Bread · Butter · Cheese · Apples · Pears · Coffee · Rice · Pasta · Tomatoes · Basil · Olive oil · Lemons · Yogurt · Oats · Honey · Spinach · Carrots · Garlic · Onions · Peppers · Mushrooms · Flour · Sugar",
    "x": 4,
    "y": 84.17,
-   "w": 489.28,
+   "w": 485,
    "h": 60.78,
    "size": 14,
    "weight": 400,
@@ -89,5 +90,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

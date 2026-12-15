@@ -158,7 +158,10 @@ class FramePanesTest {
             val apps = frames.filter { "\":pane-$pane\"" in it.resolve("build.gradle.kts").readText() }
             assertTrue("expected at least the three current frames with $pane", apps.size >= 3)
             for (app in apps) {
-                val sources = RepoFiles.code(atLeast = 1, inModules = listOf(app))
+                // A frame built on the shared panel app (core/panel-app, PanelParts) wires its overlays there.
+                val panelApp = RepoFiles.modules.filter { RepoFiles.rel(it) == "core/panel-app" }
+                val uses = if ("\":panel-app\"" in app.resolve("build.gradle.kts").readText()) panelApp else emptyList()
+                val sources = RepoFiles.code(atLeast = 1, inModules = listOf(app) + uses)
                 val wired = sources.any { file ->
                     hook.containsMatchIn(file.readLines().joinToString("\n") { it.substringBefore("//") })
                 }

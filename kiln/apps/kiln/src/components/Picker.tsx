@@ -2,6 +2,7 @@
 import { LanguagePicker } from './LanguagePicker';
 import { useInstaller } from '../i18n/frameNames';
 import { useKilnT } from '../i18n/kiln';
+import { useBench } from '../report/Bench';
 import { ApkDownload } from './ApkDownload';
 import {
   DeviceModel,
@@ -23,6 +24,7 @@ import { ROUTES, canonical, fromHash, status } from '../wizard/routes';
 import { FrameCard } from './FrameCard';
 import { LastRun } from './LastRun';
 import { Mark } from './Mark';
+import { AdbKeyControl } from './AdbKeyDialog';
 import { ReportProblem } from '../report/ProblemDialog';
 import { browserLine } from '../report/problem';
 import p from './Picker.module.css';
@@ -196,6 +198,7 @@ const app = Object.values(INSTALLERS).find((i) => i.onDevice);
 
 export function Picker() {
   const t = useKilnT();
+  useBench('Choose a device', 'Ready');
   const chip = useBrowserChip();
   const router = useRouter();
   const running = useRunning();
@@ -231,7 +234,7 @@ export function Picker() {
     || Object.values(data?.flows ?? {}).some((x) => (x as { wayBack?: { how?: string } }).wayBack?.how === 'restore-blocks');
 
   // Data-driven groups (zero frame names):
-  // - Full frames: dedicated app, root agent, hardware panes
+  // - Full frames: boot patch, root frame agent, full Kiln recipe
   // - More Kiln frames: device-specific frames with their own display & Kiln recipe
   // - Any Android + Tested devices: display-less generic base + tested models (scales to dozens of tablets)
   const fullFrames = visible.filter((f) => f.kind === 'full');
@@ -413,7 +416,7 @@ export function Picker() {
               </Dialog.Portal>
             </Dialog.Root>
           )}
-          <div className="report-under"><ReportProblem where={() => t('picker.choose')} browser={() => browserLine()} /></div>
+          <div className="report-under"><ReportProblem where={() => t('picker.choose')} browser={() => browserLine()} /><AdbKeyControl /></div>
         </section>
       </main>
     </div>

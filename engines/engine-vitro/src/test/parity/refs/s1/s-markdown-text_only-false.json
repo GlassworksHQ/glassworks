@@ -2,7 +2,8 @@
  "case": "s-markdown-text_only-false",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "24913589c6183901766275c99acc5d0b58349003a2a4749305e816de9c4b5a1d",
+ "pngSha256": "e4579bcef4dc9bbe52cd92471422c68d820689e685fb5c8eb1a7a9a2f28a7be8",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Hello",
    "x": 17,
    "y": 20,
-   "w": 32.19,
+   "w": 31,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "there",
-   "x": 52.66,
+   "x": 51,
    "y": 20,
-   "w": 32.69,
+   "w": 34,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -76,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

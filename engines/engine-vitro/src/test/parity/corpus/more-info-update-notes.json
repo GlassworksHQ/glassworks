@@ -54,5 +54,9 @@
   "release_notes": {
    "update.hallway_display_firmware": "## What's new\n\nThe display now wakes faster\nand dims at night.\n\n- **Faster** start\n- Fixed the [backlight](https://homeassistant.local/notes) flicker\n\n### Thanks\n\nTo everyone who tested it."
   }
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

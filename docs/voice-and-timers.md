@@ -4,7 +4,7 @@ Glassworks turns your panel into a native Home Assistant Assist satellite, using
 
 ## How Assist works on the panel
 
-When Voice is enabled, the panel continuously runs an on-device **microWakeWord** model on LiteRT (TensorFlow Lite). Nothing is sent over the network until the wake word is heard.
+When Voice is enabled, the panel continuously runs an on-device **microWakeWord** model on LiteRT (TensorFlow Lite). The panel sends microphone audio to Home Assistant only during an Assist run.
 
 When you say the wake word:
 
@@ -14,6 +14,12 @@ When you say the wake word:
 4. Your voice streams to your chosen Home Assistant Assist pipeline, and the reply plays through the panel's speaker.
 5. If your pipeline asks a follow-up question, the panel keeps listening for your answer without requiring the wake word again.
 6. Once the reply finishes, your music resumes automatically.
+
+## Starting Assist from a dashboard
+
+On a Vitro dashboard, a shortcut or button with `action: assist` keeps the dashboard open. With the Voice pane running and connected, tap **Start listening** to use the panel's configured pipeline. Choose **Type instead** to open Home Assistant's text input, or cancel without starting the microphone. Set `start_listening: true` on the action to start listening as soon as you activate it.
+
+The pane handles `last_used`. For `preferred` or a named pipeline, an immediate start uses the pane only if its current selection matches. If you wait to start listening, Home Assistant's own dialog keeps the requested pipeline even if someone changes the panel's selection. Vitro also opens this temporary browser dialog when the pane is unavailable or the pipeline differs. Close the dialog or press Back to return to the same view. Muting the panel microphone closes an open Assist browser session and blocks both routes.
 
 ## Setting up voice
 

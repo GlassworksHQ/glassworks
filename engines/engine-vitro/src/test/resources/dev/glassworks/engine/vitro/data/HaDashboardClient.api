@@ -33,7 +33,7 @@ method HaDashboardClient$Listener.onResources(java.util.List<dev.glassworks.engi
 method HaDashboardClient$Listener.onSentToHomePanel(java.lang.String): void
 method HaDashboardClient$Listener.onServiceCallFailed(java.lang.String): void
 method HaDashboardClient$Listener.onThemes(dev.glassworks.engine.vitro.theme.ThemeCatalog): void
-method HaDashboardClient$Listener.onUserTheme(java.lang.String, java.lang.Boolean): void
+method HaDashboardClient$Listener.onUserTheme(dev.glassworks.engine.vitro.theme.ProfileTheme): void
 method HaDashboardClient.accessKnown(): boolean
 method HaDashboardClient.callService(java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>): void
 method HaDashboardClient.callServiceWithOutcome(java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject, kotlin.jvm.functions.Function1<? super dev.glassworks.engine.vitro.data.ServiceCallOutcome, kotlin.Unit>): void
@@ -43,6 +43,7 @@ method HaDashboardClient.close(): void
 method HaDashboardClient.dashboardShown(): void
 method HaDashboardClient.fetchDashboard(java.lang.String): void
 method HaDashboardClient.fetchHistory(java.util.List<java.lang.String>, int, kotlin.jvm.functions.Function1<? super java.util.Map<java.lang.String, ? extends java.util.List<dev.glassworks.engine.vitro.data.HistoryPoint>>, kotlin.Unit>): void
+method HaDashboardClient.fetchResources(): void
 method HaDashboardClient.followEntities(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>, boolean): void
 method HaDashboardClient.followEntitiesIfUnscoped(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>): boolean
 method HaDashboardClient.getCurrentUser(): org.json.JSONObject
@@ -55,6 +56,7 @@ method HaDashboardClient.isPanel(java.lang.String): boolean
 method HaDashboardClient.loadDisplayFor(java.util.Collection<java.lang.String>): boolean
 method HaDashboardClient.mayOpen(java.lang.String): boolean
 method HaDashboardClient.networkAvailable(): void
+method HaDashboardClient.panels(): dev.glassworks.engine.vitro.data.HaPanels
 method HaDashboardClient.pendingCount(): int
 method HaDashboardClient.refreshToken(boolean, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>): void
 method HaDashboardClient.releaseDashboard(): void

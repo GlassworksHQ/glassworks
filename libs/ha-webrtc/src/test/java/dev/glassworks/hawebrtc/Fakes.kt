@@ -98,7 +98,7 @@ internal class ManualScheduler : StreamScheduler {
 }
 
 /** A [WebRtcPeer] the test drives: it records what the stream asks and reports what the test says. */
-internal class FakePeer(val config: WebRtcClientConfig, val audio: Boolean, val events: WebRtcPeer.Events) : WebRtcPeer {
+internal open class FakePeer(val config: WebRtcClientConfig, val audio: Boolean, val events: WebRtcPeer.Events) : WebRtcPeer {
     var offerCallbacks: Pair<(String) -> Unit, (String) -> Unit>? = null
     var answer: String? = null
     var answerCallbacks: Pair<() -> Unit, (String) -> Unit>? = null

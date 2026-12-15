@@ -1,6 +1,7 @@
 // The wizard's state: which screen, the "your turn" sheet, progress, logs, and each setup phase's
 // data. Every change goes through `reduce`; the rail, the stack, the plain log and the chip are
 // derived from it by the selectors below, so a screen never keeps its own copy.
+import type { DetectedFrame } from '@glassworks/frames/catalog';
 import type { AskKind, BackupMeta, PartState, Phase, Progress } from '@glassworks/kiln-core';
 import type { SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
@@ -102,6 +103,8 @@ export interface UndoState {
   depth?: UndoDepth;
   /** The give-back over adb finished: the device is on its own apps again. Either depth then goes on to recovery mode. */
   appsBack: boolean;
+  /** The give-back also restarted the device into recovery mode itself (FrameCode `giveBack`'s `inRecovery`). */
+  inRecovery?: boolean;
   /**
    * The give-back was tried against this backup, whatever came of it (no device picked, adb gone, the app still on).
    * Enough for "factory", whose reset removes what it couldn't; "keep" still needs `appsBack`.
@@ -124,7 +127,7 @@ export interface DoneState {
   body: string;
   /** The device's Manage page (`http://<address>:8099/`, #34), when the app on it has one: Done hands off to it. */
   managePage?: string;
-  backup?: { name: string; info: string; hint: string; error?: string };
+  backup?: { name: string; info: string; hint: string; error?: string; diagnostic?: true };
   /** Whether the app's updates install by themselves, as read back from the device (issue 422). */
   updates?: SilentWords;
   /** The read-back's state (the key of [updates] in the frame's `silent`), so Done can say it in the page's language. */
@@ -168,6 +171,8 @@ export interface WizardState {
    * installed.
    */
   backup?: SavedBackup;
+  /** True once the current run saved its backup (so Firing can offer an early download without showing an older run's). */
+  backupSavedThisRun?: boolean;
   log: string[];
   parts: [string, Part][];
   setup: Setup;
@@ -178,6 +183,8 @@ export interface WizardState {
   busy?: string;
   /** The app on the device offers setup's Panes step (its setup state lists `panes`). Older apps don't: no Panes step. */
   panes?: boolean;
+  /** A different dedicated frame detected over ADB before anything was written (shown in WrongFrameDialog). */
+  wrongFrame?: DetectedFrame;
 }
 
 export type Action =
@@ -197,7 +204,8 @@ export type Action =
   | { type: 'busy'; busy?: string }
   | { type: 'changed'; by: Changed }
   | { type: 'backup'; backup: SavedBackup }
-  | { type: 'panes'; offered: boolean };
+  | { type: 'panes'; offered: boolean }
+  | { type: 'wrong-frame'; detected?: DetectedFrame };
 
 export const LOG_LIMIT = 400;
 
@@ -225,7 +233,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
     }
     case 'start':
       return {
-        ...s, flow: a.flow, screen: 'firing', ask: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined,
+        ...s, flow: a.flow, screen: 'firing', ask: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined, backupSavedThisRun: false,
         // an install changes what undo would give back: a give-back before it no longer counts, nor its backup's lock
         ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false } } : {}),
         progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: a.now },
@@ -267,9 +275,11 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'busy':
       return { ...s, busy: a.busy };
     case 'backup':
-      return { ...s, backup: a.backup };
+      return { ...s, backup: a.backup, backupSavedThisRun: true };
     case 'panes': // unset and false are the same: an app without the step leaves the state as it was
       return !!s.panes === a.offered ? s : { ...s, panes: a.offered };
+    case 'wrong-frame':
+      return { ...s, wrongFrame: a.detected, ask: undefined };
     case 'changed': // a write outranks the apps, and both outrank not knowing
       return { ...s, changed: s.changed && OUTRANKS[s.changed] > OUTRANKS[a.by] ? s.changed : a.by };
   }
@@ -370,7 +380,7 @@ export interface Milestone { text: string; done: boolean }
 const ORDER: Phase[] = ['boot', 'backup', 'patch', 'flash', 'verify'];
 
 /** The plain log: what is done and what is happening, in words, not partition names. */
-export function milestones(s: WizardState, panelName: string): Milestone[] {
+export function milestones(s: WizardState, panelName: string, writesLoader = false): Milestone[] {
   const { overall, phase } = s.progress;
   // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
   // knows flash was touched, but visually it is still the loader step, not the final write step.
@@ -385,7 +395,7 @@ export function milestones(s: WizardState, panelName: string): Milestone[] {
       ]
     : [
         [t('wizard.log.found', { short: panelName }), overall > 0, overall >= 0.01],
-        [t('wizard.log.started'), overall >= 0.01, at >= 1],
+        [writesLoader ? t('wizard.log.startedTemporary') : t('wizard.log.started'), overall >= 0.01, at >= 1],
         [t('wizard.log.backedUp'), at >= 1, at >= 2],
         [t('wizard.log.prepared'), at >= 2, at >= 3],
         [t('wizard.log.writing'), at >= 3, restarting],
@@ -409,7 +419,7 @@ export function firstStart(f: Pick<KilnFrame, 'time' | 'the' | 'short'>): Extrac
 }
 
 /** `step`: the install flow's step a row belongs to, where it maps to one (installer.json), so its time can be said. */
-export function firingSteps(s: WizardState, panelName: string): { text: string; reached: boolean; done: boolean; step?: string }[] {
+export function firingSteps(s: WizardState, panelName: string, writesLoader = false): { text: string; reached: boolean; done: boolean; step?: string }[] {
   const { overall, phase } = s.progress;
   // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
   // knows flash was touched, but visually it is still the loader step, not the final write step.
@@ -424,7 +434,7 @@ export function firingSteps(s: WizardState, panelName: string): { text: string; 
       ]
     : [
         [t('wizard.firing.find', { short: panelName }), overall > 0, overall >= 0.01],
-        [t('wizard.firing.start'), overall >= 0.01, at >= 1],
+        [writesLoader ? t('wizard.firing.startTemporary') : t('wizard.firing.start'), overall >= 0.01, at >= 1],
         [t('wizard.firing.backUp'), at >= 1, at >= 2],
         [t('wizard.firing.prepare'), at >= 2, at >= 3],
         [t('wizard.firing.write'), at >= 3, restarting],
@@ -455,6 +465,14 @@ export const undoDepth = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'w
   return u.depth && offered.includes(u.depth) ? u.depth : offered[0]!;
 };
 
+/** Whether the frame offers a factory-reset depth that wipes user data. */
+export const undoCanFactoryReset = (frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  !!frame.wayBack?.wipe && undoDepths(frame).includes('factory');
+
+/** Whether the Remove Glassworks step offers a skip/rescue path straight to recovery mode. */
+export const undoCanSkipRemove = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  undoDepth(u, frame) === 'factory' || !frame.wayBack?.wipe;
+
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
-export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
-  u.appsBack || (undoDepth(u, frame) === 'factory' && !!u.tried);
+export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  u.appsBack || !!u.skipped || (undoDepth(u, frame) === 'factory' && !!u.tried);

@@ -80,6 +80,7 @@ public abstract interface class dev/glassworks/voice/ShareableVoiceInput : dev/g
 }
 
 public final class dev/glassworks/voice/ShareableVoiceInput$DefaultImpls {
+	public static fun getMicrophoneReady (Ldev/glassworks/voice/ShareableVoiceInput;)Z
 	public static fun getOnMicLevel (Ldev/glassworks/voice/ShareableVoiceInput;)Lkotlin/jvm/functions/Function1;
 	public static fun getOnReadiness (Ldev/glassworks/voice/ShareableVoiceInput;)Lkotlin/jvm/functions/Function1;
 	public static fun getReadiness (Ldev/glassworks/voice/ShareableVoiceInput;)Ldev/glassworks/voice/VoiceReadiness;
@@ -110,6 +111,7 @@ public final class dev/glassworks/voice/VoiceAssistantController : dev/glasswork
 	public fun onTimer (ILjava/lang/String;Ljava/lang/String;IIZ)V
 	public final fun onWakeWord (Ljava/lang/String;)Z
 	public fun setActiveWakeWords (Ljava/util/List;)V
+	public final fun startListening ()Z
 	public final fun tick ()V
 }
 
@@ -171,17 +173,19 @@ public final class dev/glassworks/voice/VoiceConfig$Companion {
 	public final fun defaultModelsDir (Landroid/content/Context;)Ljava/io/File;
 }
 
-public final class dev/glassworks/voice/VoiceEngine : dev/glassworks/voice/ShareableVoiceInput {
+public final class dev/glassworks/voice/VoiceEngine : dev/glassworks/voice/ShareableVoiceInput, dev/glassworks/voice/VoiceInput$Releasable {
 	public fun <init> (Landroid/content/Context;Ldev/glassworks/voice/VoiceConfig;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public fun activeIds ()Ljava/util/List;
 	public fun available ()Ljava/util/List;
 	public fun getController ()Ldev/glassworks/voice/VoiceAssistantController;
+	public fun getMicrophoneReady ()Z
 	public fun getMicrophoneReleased ()Z
 	public fun getOnError ()Lkotlin/jvm/functions/Function1;
 	public fun getOnMicLevel ()Lkotlin/jvm/functions/Function1;
 	public fun getOnReadiness ()Lkotlin/jvm/functions/Function1;
 	public fun getReadiness ()Ldev/glassworks/voice/VoiceReadiness;
 	public fun getThreshold ()F
+	public fun muteAndAwaitRelease (Lkotlin/jvm/functions/Function1;)V
 	public fun resumeMicrophone ()V
 	public fun retryNow ()V
 	public fun setActive (Ljava/util/List;)V
@@ -274,7 +278,9 @@ public final class dev/glassworks/voice/VoiceEvent$WakeDetected : dev/glassworks
 }
 
 public abstract interface class dev/glassworks/voice/VoiceInput : dev/glassworks/voice/WakeWordCatalog {
+	public static final field Companion Ldev/glassworks/voice/VoiceInput$Companion;
 	public abstract fun getController ()Ldev/glassworks/voice/VoiceAssistantController;
+	public abstract fun getMicrophoneReady ()Z
 	public abstract fun getOnError ()Lkotlin/jvm/functions/Function1;
 	public abstract fun getOnMicLevel ()Lkotlin/jvm/functions/Function1;
 	public abstract fun getOnReadiness ()Lkotlin/jvm/functions/Function1;
@@ -292,13 +298,32 @@ public abstract interface class dev/glassworks/voice/VoiceInput : dev/glassworks
 	public abstract fun stop ()V
 }
 
+public final class dev/glassworks/voice/VoiceInput$Companion {
+	public final fun getMicrophoneReleased ()Z
+}
+
 public final class dev/glassworks/voice/VoiceInput$DefaultImpls {
+	public static fun getMicrophoneReady (Ldev/glassworks/voice/VoiceInput;)Z
 	public static fun getOnMicLevel (Ldev/glassworks/voice/VoiceInput;)Lkotlin/jvm/functions/Function1;
 	public static fun getOnReadiness (Ldev/glassworks/voice/VoiceInput;)Lkotlin/jvm/functions/Function1;
 	public static fun getReadiness (Ldev/glassworks/voice/VoiceInput;)Ldev/glassworks/voice/VoiceReadiness;
 	public static fun retryNow (Ldev/glassworks/voice/VoiceInput;)V
 	public static fun setOnMicLevel (Ldev/glassworks/voice/VoiceInput;Lkotlin/jvm/functions/Function1;)V
 	public static fun setOnReadiness (Ldev/glassworks/voice/VoiceInput;Lkotlin/jvm/functions/Function1;)V
+}
+
+public abstract interface class dev/glassworks/voice/VoiceInput$Releasable : dev/glassworks/voice/VoiceInput {
+	public abstract fun muteAndAwaitRelease (Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class dev/glassworks/voice/VoiceInput$Releasable$DefaultImpls {
+	public static fun getMicrophoneReady (Ldev/glassworks/voice/VoiceInput$Releasable;)Z
+	public static fun getOnMicLevel (Ldev/glassworks/voice/VoiceInput$Releasable;)Lkotlin/jvm/functions/Function1;
+	public static fun getOnReadiness (Ldev/glassworks/voice/VoiceInput$Releasable;)Lkotlin/jvm/functions/Function1;
+	public static fun getReadiness (Ldev/glassworks/voice/VoiceInput$Releasable;)Ldev/glassworks/voice/VoiceReadiness;
+	public static fun retryNow (Ldev/glassworks/voice/VoiceInput$Releasable;)V
+	public static fun setOnMicLevel (Ldev/glassworks/voice/VoiceInput$Releasable;Lkotlin/jvm/functions/Function1;)V
+	public static fun setOnReadiness (Ldev/glassworks/voice/VoiceInput$Releasable;Lkotlin/jvm/functions/Function1;)V
 }
 
 public abstract interface class dev/glassworks/voice/VoiceReadiness {

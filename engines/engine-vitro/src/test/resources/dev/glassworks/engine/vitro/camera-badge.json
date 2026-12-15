@@ -1,0 +1,12 @@
+[
+  {"dark":false,"type":null,"label":"Connecting","aria":"Connecting to the camera. Show connection details","color":"rgba(255, 255, 255, 0.8)","width":92,"height":28,"x":8,"y":8,"size":12,"dot":8,"spinner":false},
+  {"dark":false,"type":"web_rtc","label":"WebRTC","aria":"Streaming with WebRTC. Show connection details","color":"rgb(0, 172, 73)","width":76,"height":28,"x":8,"y":8,"size":12,"dot":8,"spinner":false},
+  {"dark":false,"type":"hls","label":"HLS","aria":"Streaming with HLS. Show connection details","color":"rgb(0, 172, 73)","width":53,"height":28,"x":8,"y":8,"size":12,"dot":8,"spinner":false},
+  {"dark":false,"type":"mjpeg","label":"MJPEG","aria":"Streaming with MJPEG. Show connection details","color":"rgb(0, 172, 73)","width":71,"height":28,"x":8,"y":8,"size":12,"dot":8,"spinner":false},
+  {"dark":false,"type":"hls","upgrading":"web_rtc","label":"HLS","aria":"Streaming with HLS, connecting with WebRTC in the background. Show connection details","color":"rgb(0, 172, 73)","width":122,"height":28,"x":8,"y":8,"size":12,"dot":8,"spinner":true},
+  {"dark":true,"type":null,"label":"Connecting","aria":"Connecting to the camera. Show connection details","color":"rgba(255, 255, 255, 0.8)","width":92,"height":28,"x":8,"y":8,"size":12,"dot":8,"spinner":false},
+  {"dark":true,"type":"web_rtc","label":"WebRTC","aria":"Streaming with WebRTC. Show connection details","color":"rgb(0, 172, 73)","width":76,"height":28,"x":8,"y":8,"size":12,"dot":8,"spinner":false},
+  {"dark":true,"type":"hls","label":"HLS","aria":"Streaming with HLS. Show connection details","color":"rgb(0, 172, 73)","width":53,"height":28,"x":8,"y":8,"size":12,"dot":8,"spinner":false},
+  {"dark":true,"type":"mjpeg","label":"MJPEG","aria":"Streaming with MJPEG. Show connection details","color":"rgb(0, 172, 73)","width":71,"height":28,"x":8,"y":8,"size":12,"dot":8,"spinner":false},
+  {"dark":true,"type":"hls","upgrading":"web_rtc","label":"HLS","aria":"Streaming with HLS, connecting with WebRTC in the background. Show connection details","color":"rgb(0, 172, 73)","width":122,"height":28,"x":8,"y":8,"size":12,"dot":8,"spinner":true}
+]

@@ -66,6 +66,8 @@ internal class MoreInfoVacuumView(
         batteryText.gravity = Gravity.CENTER_VERTICAL
         visibility = GONE
     }
+    private val above: View
+    private val below: View
     private val status = VacuumStatusView(ctx)
     private val startPause = HaControlButton(ctx, "mdi:play", "", 12f)
     private val stop = HaControlButton(ctx, "mdi:stop", HaText.ui("ui.dialogs.more_info_control.vacuum.stop"), 12f)
@@ -84,12 +86,12 @@ internal class MoreInfoVacuumView(
         header.setAfterTime(battery)
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.controls` (flex: 1): the robot and the buttons, centred between the header and the fan speed ([MoreInfoFlex]).
-        MoreInfoFlex.addGap(this)
+        above = MoreInfoFlex.addGap(this)
         addView(status, LayoutParams(ctx.px(200f), ctx.px(200f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         // .buttons: 8 px around the group, 12 px under the row.
         buttons.addView(group, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { setMargins(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) })
         addView(buttons, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(12f) })
-        MoreInfoFlex.addGap(this)
+        below = MoreInfoFlex.addGap(this)
         startPause.setOnGuardedClick { startOrPause() }
         stop.setOnGuardedClick { call("stop") }
         home.setOnGuardedClick { call("return_to_base") }
@@ -105,6 +107,16 @@ internal class MoreInfoVacuumView(
         cleanAreas.setOnGuardedClick { if (cleanAreas.isEnabled) onCleanAreas() }
         selects.addView(cleanAreas, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
         addView(selectContainer(ctx, selects))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // LinearLayout gives the second equal weight any odd pixel. Gecko rounds the centered
+        // controls' top up at half a pixel, leaving the shorter gap below them (#2418).
+        if (below.height > above.height) {
+            status.offsetTopAndBottom(1)
+            if (buttons.visibility != GONE) buttons.offsetTopAndBottom(1)
+        }
     }
 
     private fun call(service: String) {

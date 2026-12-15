@@ -281,6 +281,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         when (action.action) {
             "none" -> Unit
             "toggle" -> defaultEntityId?.let(::toggleEntity) ?: missing("ui.panel.lovelace.cards.actions.no_entity_toggle")
+            "assist" -> session.openAssist(action.startListening, action.pipelineId)
             // HA's handleAction: the action's own `entity`, else the card's.
             "more-info" -> (action.entity ?: defaultEntityId)?.let(openMoreInfo) ?: missing("ui.panel.lovelace.cards.actions.no_entity_more_info")
             "navigate" -> action.navigationPath?.takeIf { it.isNotEmpty() }?.let(if (action.replace) navigateReplace else navigate)

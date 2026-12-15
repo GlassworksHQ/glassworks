@@ -7,8 +7,8 @@
 #   tools/release/check-update-compat.sh --signed <apk>         also the release signing certificate
 #   tools/release/check-update-compat.sh --app <app> [--signed] <apk>
 #       <app>: aqara-s1-plus (the default), generic-android, generic-android-legacy (Glassworks for
-#       generic Android and its legacy build, #23 and #198) or shelly-wall-display-xl (the Shelly
-#       Wall Display XL build; generic-android, generic-android-legacy and shelly-wall-display-xl
+#       generic Android and its legacy build, #23 and #198), shelly-wall-display-xl (the Shelly
+#       Wall Display XL build) or sonoff-nspanel-pro-120 (the NSPanel Pro 120 build; all but aqara-s1-plus
 #       share the generic release key, generic-release-cert.sha256)
 #
 # What breaks updates in place, and is checked here:
@@ -27,7 +27,7 @@
 # (or $ANDROID_SDK_ROOT, or ~/Library/Android/sdk).
 set -euo pipefail
 
-usage="usage: check-update-compat.sh [--app aqara-s1-plus|generic-android|generic-android-legacy|shelly-wall-display-xl] [--signed] <apk>"
+usage="usage: check-update-compat.sh [--app aqara-s1-plus|generic-android|generic-android-legacy|shelly-wall-display-xl|sonoff-nspanel-pro-120] [--signed] <apk>"
 signed=false app=aqara-s1-plus
 while [ $# -gt 1 ]; do
   case "$1" in
@@ -67,6 +67,15 @@ case "$app" in
       dev.glassworks.provisioning.ImprovActivity
       dev.glassworks.BootReceiver
       dev.glassworks.shellyxl.Launcher
+    ) ;;
+  sonoff-nspanel-pro-120)
+    PKG=dev.glassworks.nspanel_pro_120 CERT_FILE=generic-release-cert.sha256
+    COMPONENTS=(
+      dev.glassworks.AdminReceiver
+      dev.glassworks.MainActivity
+      dev.glassworks.provisioning.ImprovActivity
+      dev.glassworks.nspanel120.NsPanelBootReceiver
+      dev.glassworks.nspanel120.Launcher
     ) ;;
   *) echo "unknown app '$app'; $usage" >&2; exit 2 ;;
 esac

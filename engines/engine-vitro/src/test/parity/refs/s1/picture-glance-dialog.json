@@ -2,7 +2,8 @@
  "case": "picture-glance-dialog",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "dec3c503080d75639ecbfd7dc7d7cb6ab282fe09c0c8f3a9dc63d17c17e5fa8d",
+ "pngSha256": "17b8003c729a7b31e0981e673ea8c435150502b661995624dac8258cd3054947",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Front porch",
    "x": 17,
    "y": 465,
-   "w": 82.09,
+   "w": 83,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -205,5 +206,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

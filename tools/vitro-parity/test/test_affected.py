@@ -1,4 +1,6 @@
-"""tools/vitro-parity/affected.py: which corpus cases a pull request's device parity run draws, and in how many shards."""
+"""tools/vitro-parity/affected.py: which corpus cases a pull request's device parity run draws, and what it passes to the planner."""
+import asyncio
+import io
 import json
 import os
 import re
@@ -7,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -200,33 +203,43 @@ class KotlinTest(unittest.TestCase):
         return A.card_types((m, m), set(changed))
 
     def test_a_tap_only_dialog_is_never_on_a_device_screen(self):
-        # #1565, on the real sources: HaButton → ConfirmView → HaConfirmDialog → VitroEngine, which nothing names, made
-        # every button change an "entry point" and drew the whole corpus. The confirmation opens only on a tap, which the
-        # device run never makes: a button change reaches the cards that draw buttons, and a change to the dialog
-        # reaches nothing.
+        # #1565 + #2212, on the real sources: HaButton → ConfirmView → HaConfirmDialog → VitroEngine must not force the
+        # whole corpus; HaConfirmDialog and HaCodeDialog now run on the device via `dialog` cases (A.DIALOG), while
+        # HaToast stays TAP_ONLY until #2213.
         m = real_module()
         types, why = self.climb((CARDS + "HaButton.kt", "HaButton"), m=m)
         self.assertIsNone(why)
         self.assertTrue(types)
-        self.assertEqual(self.climb((CARDS + "HaConfirmDialog.kt", "HaConfirmDialog"), m=m), (set(), None))
-        # The other dialogs and the toast too: nothing the device run draws. Clarity's hooks aren't TAP_ONLY: code that
-        # draws names them, and a change to one climbs on as before.
+        self.assertIn(A.DIALOG, types)
+        self.assertEqual(self.climb((CARDS + "HaConfirmDialog.kt", "HaConfirmDialog"), m=m), ({A.DIALOG}, None))
+        self.assertEqual(self.climb((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), m=m), ({A.DIALOG}, None))
         self.assertFalse(A.tap_only(A.VITRO_SRC + "dev/glassworks/engine/vitro/clarity/VitroClarity.kt"))
-        for path, name in ((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), (A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", "HaToast")):
-            self.assertEqual(self.climb((path, name), m=m), (set(), None), name)
+        dialog_cases = {"dialog-confirm-dark": {"dialog": "confirm"}, "tile-a": {"card": {"type": "tile"}}}
+        self.assertEqual(A.cases_for_types(dialog_cases, {A.DIALOG}), {"dialog-confirm-dark": ["its dialog"]})
+        # #2213: HaToast / HaToastHost run on toast cases (A.TOAST), rather than being skipped or forcing full corpus.
+        self.assertTrue(A.toast_code(A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt"))
+        for name in ("HaToast", "HaToastHost"):
+            self.assertEqual(self.climb((A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", name), m=m), ({A.TOAST}, None), name)
+        toast_cases = {"toast-single-dark": {"toast": {"message": "Saved"}}, "tile-a": {"card": {"type": "tile"}}}
+        self.assertEqual(A.cases_for_types(toast_cases, {A.TOAST}), {"toast-single-dark": ["its toast notification"]})
 
-    def test_a_native_page_is_never_on_a_device_screen(self):
-        # #1736: the History panel's sources pane draws with HaButton, and the panel opens from the engine (NativePanels),
-        # which nothing names. The device run draws cards, not pages (every `panel` case is `device: false`): a button
-        # change still reaches only the cards that draw buttons, and a change to a page reaches nothing on the device.
+    def test_a_native_page_reaches_the_panel_cases(self):
+        # #2122: native panels (History, Activity, Add target picker) run on the device, so a change under panels/
+        # reaches the panel cases (A.PANEL) rather than being ignored or forcing the full corpus, and a shared control
+        # like HaButton reaches its card types plus A.PANEL.
         m = real_module()
         panels = A.VITRO_SRC + "dev/glassworks/engine/vitro/panels/"
-        self.assertTrue(A.never_drawn(panels + "SourcesPaneView.kt"))
+        self.assertTrue(A.panel_code(panels + "SourcesPaneView.kt"))
         types, why = self.climb((CARDS + "HaButton.kt", "HaButton"), m=m)
         self.assertIsNone(why)
-        self.assertTrue(types)
-        for path, name in ((panels + "SourcesPaneView.kt", "SourcesPaneView"), (panels + "HistoryPanelView.kt", "HistoryPanelView")):
-            self.assertEqual(self.climb((path, name), m=m), (set(), None), name)
+        self.assertIn(A.PANEL, types)
+        for path, name in ((panels + "SourcesPaneView.kt", "SourcesPaneView"),
+                           (panels + "HistoryPanelView.kt", "HistoryPanelView"),
+                           (panels + "TargetPickerView.kt", "TargetPickerView")):
+            self.assertEqual(self.climb((path, name), m=m), ({A.PANEL}, None), name)
+        panel_cases = {"history-panel": {"panel": "/history"}, "tile-a": {"card": {"type": "tile"}}}
+        self.assertEqual(A.cases_for_types(panel_cases, {A.PANEL}), {"history-panel": ["its native panel"]})
+        self.assertIn("history-panel-picker-layout-dark", A.SMOKE)
 
     # Who names each declaration of the TAP_ONLY files, outside the More Info sheet and those files themselves: each a tap
     # handler, an error's toast, or the engine closing a dialog. affected.py stops the climb at these declarations
@@ -237,16 +250,13 @@ class KotlinTest(unittest.TestCase):
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
-        ("HaToast.kt", "HaToast"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine",
-                                     "VitroSession.kt:VitroSession", "VitroView.kt:VitroView"},
-        ("HaToast.kt", "HaToastHost"): {"VitroView.kt:VitroView"},
     }
 
     def test_who_names_a_tap_only_declaration_is_pinned(self):
         m = real_module()
         found = {}
         for path, ds in m.decls.items():
-            if not A.tap_only(path):
+            if not (A.tap_only(path) or A.dialog_code(path)):
                 continue
             for name, _, _, _ in ds:
                 users = {f"{k[0].split('/')[-1]}:{k[1]}" for k, names in m.uses.items()
@@ -254,7 +264,7 @@ class KotlinTest(unittest.TestCase):
                 if users:
                     found[(path.split("/")[-1], name)] = users
         self.assertEqual(found, self.TAP_ONLY_USERS,
-                         "a TAP_ONLY declaration has another user: if it draws with it, take its file out of TAP_ONLY")
+                         "a TAP_ONLY/DIALOG_FILES declaration has another user: if it draws with it, take its file out")
 
     def test_a_card_reaches_its_types(self):
         self.assertEqual(self.climb((CARDS + "TileCard.kt", "TileCardView")),
@@ -471,7 +481,7 @@ class ChooseTest(unittest.TestCase):
             self.assertIsNotNone(self.choose(p).full, p)
         sel = self.choose("docs/ci.md", full_label=True)
         self.assertIn("device-full", sel.full)
-        self.assertEqual(A.plan(sel, self.cases)["count"], A.FULL_SHARDS)
+        self.assertEqual(A.plan(sel, self.cases)["mode"], "full")
 
     def test_what_the_device_comparison_scores_with_draws_everything(self):
         # DeviceParityReportTest, the comparison the device job runs, and every object of the harness's test tree it
@@ -492,7 +502,7 @@ class ChooseTest(unittest.TestCase):
     def test_what_the_device_never_reads_skips_the_run(self):
         p = A.plan(self.choose("docs/vitro.md", "kiln/src/x.ts", "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityRenderer.kt",
                                "engines/engine-vitro/src/test/parity/open.json"), self.cases)
-        self.assertEqual((p["mode"], p["shards"]), ("skip", []))
+        self.assertEqual((p["mode"], p["cases"]), ("skip", []))
         self.assertIn("**Skipped:**", "\n".join(p["summary"]))
 
     def test_the_oracles_running_has_own_code_are_host_only(self):
@@ -504,7 +514,7 @@ class ChooseTest(unittest.TestCase):
 
     def test_a_host_only_harness_change_runs_the_smoke_set(self):
         p = A.plan(self.choose("tools/vitro-parity/report_issues.py"), self.cases)
-        self.assertEqual((p["mode"], p["cases"], p["count"], p["affected"]), ("selected", list(A.SMOKE), 1, 0))
+        self.assertEqual((p["mode"], p["cases"], p["affected"]), ("selected", list(A.SMOKE), 0))
         # The smoke set is never this change's own: a stale known check there doesn't fail the run.
         self.assertEqual(p["affected_cases"], [])
 
@@ -667,7 +677,7 @@ class ChooseTest(unittest.TestCase):
         sel = self.choose(CARDS + "Gauge.kt", kotlin=kotlin)
         self.assertEqual(sorted(sel.affected), ["stack-a"])
         p = A.plan(sel, self.cases)
-        self.assertEqual((p["mode"], p["affected"], p["smoke"], p["count"]), ("selected", 1, len(A.SMOKE), 1))
+        self.assertEqual((p["mode"], p["affected"], p["smoke"]), ("selected", 1, len(A.SMOKE)))
         self.assertEqual(p["cases"], ["stack-a", *A.SMOKE])
         self.assertEqual(p["affected_cases"], ["stack-a"])
 
@@ -688,15 +698,68 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(p["mode"], "selected")
         self.assertEqual(p["cases"], ["t-tile", *A.SMOKE])
 
-    def test_shards_follow_the_case_count(self):
-        many = {f"c{i:04d}": {"card": {"type": "tile"}} for i in range(2000)}
-        many.update({c: {"card": {"type": "tile"}} for c in A.SMOKE})
-        for n, want in ((1, 1), (A.CASES_PER_SHARD - len(A.SMOKE), 1), (A.CASES_PER_SHARD, 2), (300, 3), (1900, A.FULL_SHARDS)):
-            sel = A.Selection()
-            for i in range(n):
-                sel.add(f"c{i:04d}", "x")
-            p = A.plan(sel, many)
-            self.assertEqual((p["count"], p["shards"]), (want, list(range(want))), n)
+    def test_ci_selection_never_launches_the_planner(self):
+        with patch.object(sys, "stdout", new_callable=io.StringIO) as out, patch.object(A.subprocess, "run") as run:
+            A.main(["--full", "nightly", "--json"])
+            run.assert_not_called()
+            self.assertEqual(json.loads(out.getvalue()), {"mode": "full", "cases": []})
+
+    def test_ci_selection_includes_smoke_ids_but_no_case_data(self):
+        change = [("M", A.PARITY + "/corpus/clock.json")]
+        with patch.object(sys, "stdout", new_callable=io.StringIO) as out, patch.object(A, "changed_files", return_value=change):
+            A.main(["--base", "HEAD", "--json"])
+            self.assertEqual(json.loads(out.getvalue()), {"mode": "selected", "cases": ["clock", *A.SMOKE]})
+
+    def test_pr_yml_and_affected_share_shard_sizing(self):
+        with open(os.path.join(A.ROOT, ".github", "workflows", "pr.yml"), encoding="utf-8") as fh:
+            pr_yml = fh.read()
+        selection = pr_yml.split("  vitro-parity-select:", 1)[1].split("  vitro-parity-apk:", 1)[0]
+        self.assertIn("bash tools/vitro-parity/select-ci.sh", selection)
+        self.assertNotIn("outputs.count || 12", pr_yml)
+        self.assertIn("SHARDS: ${{ strategy.job-total }}", pr_yml)
+
+
+@unittest.skipUnless(sys.platform == "linux", "the selection job uses Linux bash and jq")
+class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
+    async def test_bad_plans_warn_and_publish_nothing(self):
+        # Run the workflow's own jq filters. The planner can exit zero with a truncated or empty result.
+        with tempfile.TemporaryDirectory() as tmp:
+            # Bash sources the gh and planner stubs from a regular file. The jq pipeline runs unchanged.
+            stubs = os.path.join(tmp, "stubs.bash")
+            with open(stubs, "w", encoding="utf-8") as f:
+                f.write('gh() { return 1; }\n'
+                        'timeout() {\n'
+                        '  [[ "$*" == "60s node tools/vitro-parity/plan-screens.mjs --matrix" ]] || return 1\n'
+                        '  cat >/dev/null\n'
+                        '  printf "%s\\n" "$PLAN"\n'
+                        '}\n')
+            output = os.path.join(tmp, "outputs")
+            env = dict(os.environ, BASH_ENV=stubs, BEFORE="",
+                       GITHUB_OUTPUT=output, GITHUB_STEP_SUMMARY=os.path.join(tmp, "summary"), RUNNER_TEMP=tmp)
+
+            async def run(event, plan):
+                with open(output, "w", encoding="utf-8"):
+                    pass
+                proc = await asyncio.create_subprocess_exec(
+                    "bash", "tools/vitro-parity/select-ci.sh", cwd=ROOT, env=dict(env, EVENT=event, PLAN=plan),
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
+                self.assertEqual(proc.returncode, 0, stderr)
+                with open(output, encoding="utf-8") as fh:
+                    return stdout.decode(), fh.read()
+
+            for event, plan in [("push", ""), ("schedule", "invalid"), ("schedule", "{}"),
+                                ("schedule", '{"sizes":[],"seconds":[]}'), ("push", '{"sizes":[2],"seconds":[0]}'),
+                                ("schedule", '{"sizes":[1,1],"seconds":[40]}'), ("push", '{"sizes":[1.5],"seconds":[2]}')]:
+                with self.subTest(event=event, plan=plan):
+                    log, result = await run(event, plan)
+                    self.assertIn("::warning", log)
+                    self.assertIn("emergency", log)
+                    self.assertEqual(result, "")
+            log, result = await run("schedule", '{"sizes":[2,1],"seconds":[40,20]}')
+            self.assertNotIn("::warning", log)
+            self.assertIn("shards=[0,1]", result)
+            self.assertIn("count=2", result)
 
 
 class CorpusTest(unittest.TestCase):
@@ -719,7 +782,6 @@ class CorpusTest(unittest.TestCase):
         out = subprocess.run(["node", "--input-type=module", "-e", script, corpus], cwd=os.path.dirname(HERE),
                              input=json.dumps(sorted(self.cases)), capture_output=True, text=True, check=True).stdout
         self.assertEqual(json.loads(out), sorted(c for c, v in self.cases.items() if A.drawn(v)))
-
 
     def test_the_github_output_names_the_affected_cases_apart_from_the_smoke_set(self):
         import tempfile

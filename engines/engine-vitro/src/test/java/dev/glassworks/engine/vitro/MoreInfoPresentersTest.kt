@@ -74,7 +74,11 @@ class MoreInfoPresentersTest {
             assertNotNull(id, MoreInfoRoute.handOff(id, EntityState(id, "on", mapOf("custom_ui_more_info" to "x"))))
             // A plain entity is the sheet's, but for the dialogs HA always draws itself.
             val plain = MoreInfoRoute.handOff(id, EntityState(id, "on", emptyMap()))
-            if (domain == "humidifier") assertEquals("$domain's dialog", plain) else assertEquals(id, null, plain)
+            when (domain) {
+                "humidifier" -> assertEquals("$domain's dialog", plain)
+                "camera" -> assertEquals("camera player controls", plain)
+                else -> assertEquals(id, null, plain)
+            }
         }
     }
 
@@ -101,6 +105,7 @@ class MoreInfoPresentersTest {
         val compact = activity.resources.displayMetrics.heightPixels / ctx.dp < 580
         fun pad(l: Float, t: Float, r: Float, b: Float) = listOf(ctx.px(l), ctx.px(t), ctx.px(r), ctx.px(b))
         fun expected(domain: String) = when (oldPadding(domain)) {
+            MoreInfoPadding.CAMERA -> pad(0f, 0f, 0f, 0f)
             MoreInfoPadding.UPDATE -> pad(0f, 24f, 0f, 0f)
             MoreInfoPadding.CONTENT -> pad(24f, 24f, 24f, 24f)
             MoreInfoPadding.SENSOR -> pad(0f, 24f, 0f, 24f)
@@ -113,12 +118,14 @@ class MoreInfoPresentersTest {
             sheet.show(id)
             val body = (all(sheet.surface).filterIsInstance<ScrollView>().single().getChildAt(0))
             assertEquals(domain, expected(domain), listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom))
-            val history = ((sheet.surface as ViewGroup).getChildAt(0) as ViewGroup).getChildAt(2)
+            val headerBar = (sheet.surface as ViewGroup).getChildAt(0) as ViewGroup
+            val back = headerBar.getChildAt(0)
+            val history = headerBar.getChildAt(2)
             assertEquals(domain, if (domain in OLD_HISTORY_TOGGLE) View.VISIBLE else View.GONE, history.visibility)
             if (history.visibility == View.VISIBLE) {
                 history.performClick()
                 assertEquals("$domain's History tab", pad(0f, 8f, 0f, 24f), listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom))
-                history.performClick()
+                back.performClick()
                 assertEquals("$domain, back from History", expected(domain), listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom))
             }
             sheet.dismiss()
@@ -232,6 +239,7 @@ class MoreInfoPresentersTest {
 
         /** The sheet's old body padding outside the History tab (buildBody). */
         fun oldPadding(domain: String): MoreInfoPadding = when {
+            domain == "camera" -> MoreInfoPadding.CAMERA
             domain == "update" -> MoreInfoPadding.UPDATE
             // HA 2026.12's cover dialog sits in HA's `.content` (the older one keeps its control padding, set at mount).
             domain == "cover" -> MoreInfoPadding.CONTENT
@@ -245,6 +253,8 @@ class MoreInfoPresentersTest {
             domain == "fan" -> MoreInfoPadding.CONTENT
             // Since #1894: a scene's state-card-scene row sits in HA's `.content` (MoreInfoScenePresenter).
             domain == "scene" -> MoreInfoPadding.CONTENT
+            // more-info-script's state header, queue and button group sit inside the same 24 px content inset.
+            domain == "script" -> MoreInfoPadding.CONTENT
             domain in OLD_CONTENT -> MoreInfoPadding.CONTENT
             domain !in OLD_CONTROL -> MoreInfoPadding.SENSOR
             else -> MoreInfoPadding.CONTROL
@@ -276,6 +286,8 @@ class MoreInfoPresentersTest {
             // Since #1894, a group's members (`entity_id`) are the sheet's own (MoreInfoMembers): no hand-off for them.
             val features = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
             return when (domain) {
+                // #2243: even without STREAM, the camera player has zoom and fullscreen.
+                "camera" -> if (s != null && features and 2 == 0) "camera player controls" else null
                 "siren" -> null // Only the advanced settings open HA, from More controls.
                 // Since #1908: more-info-lock is the sheet's, Open button and all (MoreInfoLockPresenter).
                 "lock" -> null

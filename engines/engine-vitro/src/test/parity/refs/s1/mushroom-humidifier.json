@@ -3,6 +3,7 @@
  "frame": "s1",
  "source": "fakeha",
  "pngSha256": "19c79e621aa495f07cd2ea5153818c53f054506d9de3a7dd3f838d3712be915b",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -165,9 +166,29 @@
     "component.humidifier.entity_component._.state_attributes.mode.state.eco": "Eco",
     "component.humidifier.entity_component._.state_attributes.mode.state.home": "Home",
     "component.humidifier.entity_component._.state_attributes.mode.state.normal": "Normal",
-    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep"
+    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep",
+    "component.humidifier.entity_component.humidifier.name": "Humidifier"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

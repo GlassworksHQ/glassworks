@@ -19,6 +19,7 @@ A target comes from a frame's design data (`frames/<id>/design/frame.json`):
                    "rockchip-rsce": the landscape picture rotated 90 degrees clockwise, as an 8-bit
                    RLE8 BMP of the whole panel, for Rockchip U-Boot's logo.bmp and logo_kernel.bmp
                    in the boot image's resource container (Kiln's replaceBootRsceLogos).
+                   "rockchip-rsce-rgb8": upright 8-bit BI_RGB with padded rows.
     zipBudget    The largest bootanimation.zip the frame takes, in bytes, e.g. when it rides in the
                  boot image. Absent = no limit.
     rotate       90 or 270: the boot animation plays in the panel's own framebuffer, not in the
@@ -41,7 +42,7 @@ from typing import Optional
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 TRIM_API = 25                       # Android 7.1: BootAnimation.cpp reads trim.txt from here on
-SPLASHES = ("allwinner-boot-resource", "rockchip-rsce")
+SPLASHES = ("allwinner-boot-resource", "rockchip-rsce", "rockchip-rsce-rgb8")
 
 # The design's reference page lays the screen out at 960x480 CSS px.
 REF_VIEWPORT = (960, 480)

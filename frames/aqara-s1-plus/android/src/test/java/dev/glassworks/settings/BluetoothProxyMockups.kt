@@ -180,4 +180,14 @@ class BluetoothProxyMockups {
         setup("bt-13-setup-panes-eight", allCards)
         setup("bt-14-setup-panes-eight-scrolled", allCards, scrolled = true)
     }
+
+    /** The page on a phone in portrait (360 dp): its tiles two to a row, none cut off. */
+    @Test @Config(qualifiers = "w360dp-h780dp-port-xxhdpi")
+    fun phone() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val o = menu(proxy(true, ProxyPhase.LISTENING, listening.copy(advertisementsPerMinute = 2225, devicesPerMinute = 48)))
+        o.previewSection("bluetooth-proxy")
+        Mockup.idle()
+        Mockup.save("bt-15-phone-listening", o, 1080, 2340)
+    }
 }

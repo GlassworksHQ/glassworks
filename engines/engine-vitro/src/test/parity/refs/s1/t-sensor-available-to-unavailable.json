@@ -2,7 +2,8 @@
  "case": "t-sensor-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a7e5e019915f3fcf24855d917d1b8fadbb365b213d8642c6c98e7535ecdbf0b3",
+ "pngSha256": "96436c700a7ae87c3ec542e305f4a0cac214dcff9cb52fb74f5d8dbee1050a3d",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Pressure",
    "x": 17,
    "y": 19,
-   "w": 63.77,
+   "w": 65,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Unavailable",
    "x": 17,
    "y": 57.2,
-   "w": 143.39,
+   "w": 144,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -119,7 +120,8 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.atmospheric_pressure.name": "Atmospheric pressure"
    },
    "entity": {}
   }
@@ -140,5 +142,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -38,6 +38,8 @@ import org.json.JSONObject
  *   [Listener.onEnded] when the server ends a live stream, which the choice treats like an error.
  */
 interface CameraStream {
+    /** Return audio is available only on a stream opened through [CameraStreamFactory.createForTalk]. */
+    val microphone: CameraMicrophone? get() = null
     val view: android.view.View
 
     fun start()
@@ -115,6 +117,10 @@ enum class CameraStreamKind { WEB_RTC, HLS, MJPEG }
  * reports no video.
  */
 interface CameraStreamFactory {
+    /** Whether this player can open a two-way camera in More Info. */
+    val supportsTalk: Boolean get() = false
+    /** Open with speaker playback. Recording still requires a separate user action and permission. */
+    fun createForTalk(entityId: String): CameraStream? = null
     fun create(entityId: String, kind: CameraStreamKind): CameraStream?
 
     /**

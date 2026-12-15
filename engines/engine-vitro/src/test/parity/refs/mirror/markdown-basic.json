@@ -2,7 +2,8 @@
  "case": "markdown-basic",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "f3dc00c49f1361b22fb0e8fc78d7d4f78a0512f72876fde8b058854038d924bb",
+ "pngSha256": "e928d8e184695ea2452a1c5803111dd7c4294bd475aabee9e879ceef3a62af71",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -15,7 +16,7 @@
   "x": 102,
   "y": 16,
   "width": 516,
-  "height": 283
+  "height": 290
  },
  "docSize": {
   "width": 720,
@@ -26,7 +27,7 @@
    "x": 110,
    "y": 24,
    "w": 500,
-   "h": 266.3,
+   "h": 273.3,
    "type": "hui-markdown-card"
   }
  ],
@@ -36,8 +37,8 @@
    "clipped": false,
    "text": "Living room",
    "x": 17,
-   "y": 17,
-   "w": 148.42,
+   "y": 19,
+   "w": 148,
    "h": 33,
    "size": 28,
    "weight": 700,
@@ -49,8 +50,8 @@
    "clipped": false,
    "text": "Evening",
    "x": 17,
-   "y": 68.75,
-   "w": 70.92,
+   "y": 73.75,
+   "w": 70,
    "h": 24,
    "size": 20,
    "weight": 700,
@@ -62,8 +63,8 @@
    "clipped": false,
    "text": "The lights dim at",
    "x": 17,
-   "y": 112.34,
-   "w": 103.8,
+   "y": 119.34,
+   "w": 102,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "sunset",
-   "x": 124.25,
-   "y": 112.34,
-   "w": 42.38,
+   "x": 122,
+   "y": 119.34,
+   "w": 43,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -87,9 +88,9 @@
    "slot": 0,
    "clipped": false,
    "text": "and the blinds close at",
-   "x": 170.08,
-   "y": 112.34,
-   "w": 139.84,
+   "x": 168,
+   "y": 119.34,
+   "w": 138,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -100,9 +101,9 @@
    "slot": 0,
    "clipped": false,
    "text": "ten",
-   "x": 313.39,
-   "y": 112.34,
-   "w": 19.33,
+   "x": 309,
+   "y": 119.34,
+   "w": 20,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -113,9 +114,9 @@
    "slot": 0,
    "clipped": false,
    "text": ".",
-   "x": 332.72,
-   "y": 112.34,
-   "w": 3.69,
+   "x": 329,
+   "y": 119.34,
+   "w": 4,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,8 +128,8 @@
    "clipped": false,
    "text": "Lamp on",
    "x": 57,
-   "y": 148.73,
-   "w": 54.45,
+   "y": 155.73,
+   "w": 55,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -140,8 +141,8 @@
    "clipped": false,
    "text": "Blinds open",
    "x": 57,
-   "y": 171.13,
-   "w": 72.8,
+   "y": 178.13,
+   "w": 72,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -153,8 +154,8 @@
    "clipped": false,
    "text": "Fan low",
    "x": 57,
-   "y": 193.52,
-   "w": 48.22,
+   "y": 200.52,
+   "w": 49,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -166,8 +167,8 @@
    "clipped": false,
    "text": "Open settings",
    "x": 17,
-   "y": 229.91,
-   "w": 86.08,
+   "y": 236.91,
+   "w": 86,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -192,5 +193,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

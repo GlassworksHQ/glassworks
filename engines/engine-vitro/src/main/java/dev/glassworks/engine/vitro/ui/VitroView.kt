@@ -13,7 +13,6 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -41,9 +40,11 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CardModStyle
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.CardInBrowser
@@ -97,14 +98,8 @@ class VitroView(
      * this view hidden and unlayered. Internal so VitroViewRouting.kt can reach it; VitroView owns it.
      */
     internal val backdrop = View(context).apply { visibility = GONE }
-    private val tabScroll = HorizontalScrollView(context).apply {
-        isHorizontalScrollBarEnabled = false
-        visibility = GONE
-    }
-    private val tabBar = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-    }
+    internal val header = DashboardHeader(this)
+    internal val sidebar = DashboardSidebar(this)
     /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
     internal val contentHost = FrameLayout(context)
 
@@ -123,10 +118,6 @@ class VitroView(
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
     }
 
-    /** One top-bar tab and the dashboard view it opens. */
-    private class TabEntry(val viewIndex: Int, val label: TextView, val icon: MdiIconView?, val indicator: View, val tab: View)
-
-    private val tabs = ArrayList<TabEntry>()
     private var moreInfo: MoreInfoSheet? = null
 
     /** The entity the open More Info sheet shows (to open it again in a new language). */
@@ -146,6 +137,9 @@ class VitroView(
      */
     private val toasts = HaToastHost(context) { ThemeResolver.resolve(themeCatalog, darkMode, userThemeName) }
 
+    /** The toast layer over the dashboard and sheets, for device parity dumps (#2213). */
+    internal val toastsHost: HaToastHost get() = toasts
+
     /** HA's `disconnect-toast-mixin`: the connection-lost toast waits a second, so a quick reconnect shows nothing. */
     private val connectionLostToast = Runnable {
         toasts.show(HaToast(connectionLostMessage ?: HaText.ui("ui.notification_toast.connection_lost"), durationMs = -1L, id = CONNECTION_LOST_TOAST))
@@ -161,32 +155,45 @@ class VitroView(
         private set
     var userThemeName: String? = null
         private set
-    /** Follows Android's night mode, like Home Assistant's own auto light/dark; callers can still override it. */
-    var darkMode: Boolean = androidDark()
+    private var selectedTheme: ProfileTheme? = null
+    private var warningTheme: ProfileTheme? = null
+    private var preferredDark: Boolean? = null
+    private var effectiveDark = androidDark()
+
+    /** A theme can force a mode without changing the system preference for the next theme. */
+    var darkMode: Boolean
+        get() = effectiveDark
+        set(value) {
+            preferredDark = value
+            effectiveDark = value
+        }
     var hideHeader: Boolean = true
         set(v) {
             if (field == v) return
             field = v
-            // Only the tabs follow it: a subview keeps HA's toolbar either way (subviewBackRow, #1001), so no view rebuilds.
-            updateTabVisibility()
+            // A subview keeps its Back button (#1001). Rebind its actions without rebuilding its cards.
+            refreshHeader()
         }
+    @Volatile private var loadedResources: List<LovelaceResource> = emptyList()
+
     /**
      * The dashboard's Lovelace resources. Islands load them into their page, and a card-mod-only fallback routes on
      * whether card-mod is among them, so a change rebuilds the cached views and the current one. The island server
      * reads it on its own threads (the folders its proxy forwards).
      */
-    @Volatile var resourcesList: List<LovelaceResource> = emptyList()
+    var resourcesList: List<LovelaceResource>
+        get() = loadedResources
         set(v) {
             val firstAnswer = !resourcesKnown
             resourcesKnown = true
             val held = scheduler.takeResourceHold()
             // A list equals another with the same resources; whether Bubble's modules apply changes the routes too.
-            if (field == v && (field as? LovelaceResourceList)?.bubbleModules == (v as? LovelaceResourceList)?.bubbleModules) {
+            if (loadedResources == v && (loadedResources as? LovelaceResourceList)?.bubbleModules == (v as? LovelaceResourceList)?.bubbleModules) {
                 // The first answer is what a held first build waited for, even when it's the empty list it assumed.
                 if (firstAnswer && held != null && dashboard === held.config) renderView(held.index, forceRebuild = false, pushHistory = false)
                 return
             }
-            field = v
+            loadedResources = v
             // The islands load the resources into their page: new resources need new pages, pooled ones too.
             dropBuiltViews(keepIslands = false)
             closePooledIslands()
@@ -195,6 +202,15 @@ class VitroView(
             val index = held?.takeIf { dashboard === it.config }?.index ?: webViewIndex ?: currentViewIndex
             dashboard?.let { renderView(index, forceRebuild = true, pushHistory = held == null) }
         }
+
+    /** Re-enter the bounded first-build wait. Even a timeout must not reuse the previous scripts. */
+    internal fun awaitFreshResources() {
+        scheduler.dropResourceHold()
+        dropBuiltViews(keepIslands = false)
+        closePooledIslands()
+        loadedResources = emptyList()
+        resourcesKnown = false
+    }
 
     /**
      * Whether Home Assistant has answered for this server's Lovelace resources ([resourcesList] set since
@@ -418,17 +434,27 @@ class VitroView(
         VitroAccess.install(this)
         setBackgroundColor(neutralBackground)
         addView(backdrop, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        tabScroll.addView(tabBar, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        shell.addView(tabScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        shell.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         shell.addView(contentHost, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         addView(shell, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(overlayLayer, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(statusLabel, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(sidebar, LayoutParams(MATCH_PARENT, MATCH_PARENT, android.view.Gravity.START))
         addView(toasts, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     /** While Clarity opens a view, its measure passes and their time ([BuildSplit]); one null check otherwise. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val previous = sidebar.inset
+        sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
+        if (sidebar.inset != previous) {
+            for (child in listOf(backdrop, shell, overlayLayer, statusLabel)) {
+                val lp = child.layoutParams as LayoutParams
+                lp.marginStart = sidebar.inset
+                lp.resolveLayoutDirection(layoutDirection)
+                child.forceLayout()
+            }
+        }
         val split = buildSplit ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val from = split.now()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -476,11 +502,11 @@ class VitroView(
     internal val toastMessages: List<String> get() = toasts.messages
 
     /**
-     * Back navigation for the host's back key: closes the More-Info sheet first, then returns to the view the user
+     * Back closes the open menu or More Info sheet first, then returns to the view the user
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {
-        if (closeMoreInfo()) return true
+        if (header.menu.close() || closeMoreInfo()) return true
         if (viewBackStack.isEmpty()) return false
         val prev = viewBackStack.removeLast()
         renderView(prev, forceRebuild = false, pushHistory = false)
@@ -501,6 +527,7 @@ class VitroView(
      * rebuilt with the new server's resources before the new dashboard arrives.
      */
     fun resetForServer() {
+        sidebar.reset()
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         closeMoreInfo()
@@ -508,20 +535,19 @@ class VitroView(
         viewBackStack.clear()
         viewCache.forgetViewState()
         // Another Home Assistant: no island of this one's carries over, nor what its islands' losses decided.
-        dropBuiltViews(keepIslands = false)
-        closePooledIslands()
+        awaitFreshResources()
         islands.forgetServer()
         IslandCardSizes.clear()
-        scheduler.dropResourceHold()
         webViewIndex = null
-        resourcesList = emptyList()
-        // Another server's resources are its own answer's: none is known until it comes.
-        resourcesKnown = false
         // Nothing of the old server stays on screen while the new one connects: not its tabs, not its backdrop, and
         // a backdrop image still loading from it doesn't land afterwards.
-        tabBar.removeAllViews()
-        tabs.clear()
-        tabScroll.visibility = GONE
+        header.clear()
+        themeCatalog = ThemeCatalog()
+        userThemeName = null
+        selectedTheme = null
+        warningTheme = null
+        preferredDark = null
+        effectiveDark = androidDark()
         backdropGeneration++
         backdrop.background = null
         backdrop.visibility = GONE
@@ -544,27 +570,50 @@ class VitroView(
         applyBackdrop(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName))
     }
 
-    fun setThemes(catalog: ThemeCatalog) {
-        if (catalog == themeCatalog) return
-        val before = themeInputs(themeCatalog, darkMode, userThemeName)
-        themeCatalog = catalog
-        if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
-        // A theme the dashboard doesn't use changed (or was added): nothing on it looks different.
-        if (before != null && before == themeInputs(catalog, darkMode, userThemeName)) return
-        rebuildForTheme()
+    fun setThemes(catalog: ThemeCatalog) = updateTheme(catalog)
+
+    fun setUserTheme(themeName: String?, dark: Boolean?) = setUserTheme(ProfileTheme(themeName, dark))
+
+    fun setUserTheme(theme: ProfileTheme) {
+        selectedTheme = theme
+        updateTheme(themeCatalog)
     }
 
-    /** Applies the user's selected Home Assistant theme (`frontend/get_user_data` `core.selectedTheme`). */
-    fun setUserTheme(themeName: String?, dark: Boolean?) {
-        val nextTheme = themeName?.takeIf { it.isNotBlank() && it != "Backend-selected" }
-        // No `dark` is HA's auto: Android's mode now, never the one an earlier (or kept) choice forced.
-        val nextDark = dark ?: androidDark()
-        if (nextTheme == userThemeName && nextDark == darkMode) return
+    // themes-mixin.ts:101-113. These colors belong to the current server state, never the saved profile.
+    internal fun applyThemeConfig(config: org.json.JSONObject) {
+        val warning = when {
+            config.optBoolean("recovery_mode") -> ProfileTheme("default", null, "#db4437", "#ffca28")
+            config.optBoolean("safe_mode") -> ProfileTheme("default", null, "#e48629", "#db4437")
+            else -> null
+        }
+        if (warning == warningTheme) return
+        warningTheme = warning
+        updateTheme(themeCatalog)
+    }
+
+    private fun updateTheme(themes: ThemeCatalog) {
+        val profile = warningTheme?.copy(dark = selectedTheme?.dark) ?: selectedTheme
+        val catalog = themes.copy(profile = profile)
+        // themes-mixin.ts picks the theme before restricting its mode. A theme may arrive after the
+        // preference, so resolve both again when either changes. Auto follows Android, even after a forced mode.
+        val preferred = profile?.dark ?: preferredDark ?: androidDark()
+        val name = profile?.name?.takeIf { it.isNotBlank() && it != "Backend-selected" }
+        val picked = ThemeResolver.pickedName(catalog, preferred, name)
+        val definition = catalog.themes[picked]
+        val nextDark = when {
+            definition == null -> preferred
+            !definition.hasDark -> false
+            !definition.hasLight -> true
+            else -> preferred
+        }
+        // A one-mode backend theme stays selected even when its mode differs from the preference.
+        val nextName = if (preferred != nextDark) picked else name
+        if (catalog == themeCatalog && nextDark == darkMode && nextName == userThemeName) return
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
-        userThemeName = nextTheme
-        darkMode = nextDark
+        themeCatalog = catalog
+        userThemeName = nextName
+        effectiveDark = nextDark
         if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
-        // Another name for the theme already in force (a theme Home Assistant doesn't have, and the default): no change.
         if (before != null && before == themeInputs(themeCatalog, darkMode, userThemeName)) return
         rebuildForTheme()
     }
@@ -614,7 +663,7 @@ class VitroView(
         // An island whose card is in the new config the same as before keeps its page.
         dropBuiltViews(keepIslands = true)
         val idx = resolveViewIndex(config, initialViewPath)
-        rebuildTabs(config)
+        header.clear()
         renderView(idx, forceRebuild = true)
     }
 
@@ -655,16 +704,20 @@ class VitroView(
     }
 
     /**
-     * Makes More Info modal, as HA's dialog is: while it's open, the dashboard (tabs, cards, pinned cards) takes no
-     * keyboard focus and is hidden from TalkBack, and both come back when it closes.
+     * Keep keyboard and TalkBack focus off the page behind a modal drawer, menu or More Info sheet.
      */
-    private fun blockDashboardFocus(block: Boolean) {
+    internal fun blockDashboardFocus(block: Boolean) {
         val mode = if (block) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
         val a11y = if (block) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        for (v in listOf(shell, overlayLayer)) {
+        for (v in listOfNotNull(shell, overlayLayer, nativePanel)) {
             v.descendantFocusability = mode
             v.importantForAccessibility = a11y
         }
+        val coverDock = block && !sidebar.open
+        sidebar.descendantFocusability = if (coverDock) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
+        sidebar.importantForAccessibility = if (coverDock) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
+        backdrop.importantForAccessibility = a11y
+        statusLabel.importantForAccessibility = a11y
     }
 
     /**
@@ -672,6 +725,8 @@ class VitroView(
      * (the cards' and the sheet's) try again what failed while it was down.
      */
     fun connectionRestored() {
+        sidebar.connectionRestored()
+        header.readResourceMode(reconnected = true)
         moreInfo?.takeIf { !it.isDismissed }?.reconnected()
         LiveCameraFeed.connectionRestored(store)
     }
@@ -692,6 +747,13 @@ class VitroView(
 
     /** The open More Info sheet, if any (the parity harness compares its surface, #885). */
     internal val openSheet: MoreInfoSheet? get() = moreInfo
+
+    /** The header and Lovelace's Assist action open the same panel or HA dialog over this view. */
+    internal var onAssist: ((Boolean, String) -> Unit)? = null
+
+    fun openAssist(startListening: Boolean = false, pipelineId: String = "last_used") {
+        onAssist?.invoke(startListening, pipelineId)
+    }
 
     fun openMoreInfo(entityId: String) = openMoreInfo(entityId, null)
 
@@ -725,23 +787,25 @@ class VitroView(
         val cardCtx by lazy { cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) }
         // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one.
         if (inFrontend != null && trace == null && view != null) {
-            MoreInfoRoute.handOff(entityId, store[entityId], store)?.let { reason ->
+            val talk = entityId.startsWith("camera.") && session?.canTalk == true
+            MoreInfoRoute.handOff(entityId, store[entityId], store, talk, session?.haConfig)?.let { reason ->
                 closeMoreInfo()
                 inFrontend(view, entityId, "More Info: $reason", null)
                 return
             }
         }
-        // A script with fields (its `get_services` entry): its form is in HA's dialog alone (#926's Run finds the same).
+        // HA renders the script's form and any Markdown description from get_services.
         if (inFrontend != null && entityId.substringBefore('.') == "script") {
             val ctx = cardCtx ?: return
             val request = ++moreInfoRequest
-            dev.glassworks.engine.vitro.cards.EntityRowControls.scriptHasFields(ctx, entityId) { fields ->
+            dev.glassworks.engine.vitro.cards.EntityRowControls.scriptService(ctx, entityId) { _, service ->
                 // Another entity's More Info, a close or a new dashboard since: this answer is stale.
-                if (request != moreInfoRequest) return@scriptHasFields
+                if (request != moreInfoRequest) return@scriptService
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
-                if (fields == true && shown != null) {
+                val reason = dev.glassworks.engine.vitro.cards.MoreInfoScriptPresenter.handOffReason(service)
+                if (reason != null && shown != null) {
                     closeMoreInfo()
-                    inFrontend(shown, entityId, "More Info of a script with fields", null)
+                    inFrontend(shown, entityId, reason, null)
                 } else {
                     showMoreInfo(entityId, trace)
                 }
@@ -799,26 +863,42 @@ class VitroView(
 
     /**
      * The signed-in Home Assistant user's id (`auth/current_user`), or null while it isn't known. A view's `visible`
-     * reads it: which tabs show ([applyTabVisibility]) and which view a dashboard opens on ([resolveViewIndex]).
+     * reads it: which tabs show ([DashboardHeader]) and which view a dashboard opens on ([resolveViewIndex]).
      */
     var currentUserId: () -> String? = { null }
 
     /** The signed-in user changed (it arrived, or another one signed in): the tabs follow their views' `visible`. */
-    fun userChanged() = applyTabVisibility(currentViewIndex)
+    fun userChanged() = refreshHeader()
 
-    /**
-     * HA's `hui-root` tab rules, outside edit mode: a view hidden from the signed-in user ([ViewConfig.tabHiddenFor]:
-     * `visible: false`, or a `visible` list of other users) has no tab, unless it's the view on screen (reached by its
-     * path). Subviews have none at all ([rebuildTabs]).
-     */
-    private fun applyTabVisibility(selected: Int) {
-        val views = dashboard?.views ?: return
-        val userId = currentUserId()
-        for (t in tabs) {
-            val hidden = t.viewIndex != selected && views.getOrNull(t.viewIndex)?.tabHiddenFor(userId) == true
-            t.tab.visibility = if (hidden) GONE else VISIBLE
-        }
+    /** get_panels title for hui-root when the first view has no title. */
+    internal var panelTitle: () -> String? = { null }
+
+    internal fun applyKiosk(config: org.json.JSONObject) {
+        header.hideSidebar = config.optBoolean("hideSidebar", true)
+        sidebar.refresh()
+        hideHeader = config.optBoolean("hideHeader", true)
+        header.requestLayout()
     }
+
+    internal fun refreshHeader() {
+        sidebar.refresh()
+        header.menu.close()
+        header.requestLayout()
+        contentHost.requestLayout()
+        (viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0)?.requestLayout()
+        // During the initial state wait the Back row sits directly in the host.
+        (contentHost.getChildAt(0) as? SubviewToolbar)?.requestLayout()
+        val cfg = dashboard
+        if (hideHeader || cfg == null) {
+            header.visibility = GONE
+            return
+        }
+        header.readResourceMode()
+        header.show(cfg, currentViewIndex, headerTheme())
+    }
+
+    // hui-root.ts (20261125.1) sets the view theme on hui-view-container, a sibling of .header.
+    internal fun headerTheme(): ResolvedTheme = ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)
 
     /**
      * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261125.1): `--app-header-background-color`,
@@ -827,80 +907,7 @@ class VitroView(
      * a theme with transparent cards keeps its toolbar (Greptile on #952). Past those, HA's own card background.
      */
     internal fun headerBackground(theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int =
-        listOf("app-header-background-color", "sidebar-background-color", "card-background-color")
-            .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) }
-            ?: if (theme.dark) 0xFF1C1C1C.toInt() else 0xFFFFFFFF.toInt()
-
-    private fun rebuildTabs(config: DashboardConfig) {
-        tabBar.removeAllViews()
-        tabs.clear()
-        val theme = ThemeResolver.resolve(themeCatalog, darkMode)
-        tabScroll.setBackgroundColor(headerBackground(theme))
-        // Like HA, subviews have no tab: they are reached by navigation and come back with their back arrow. A view
-        // hidden from this user gets one, shown only while it's on screen ([applyTabVisibility]).
-        config.views.forEachIndexed { idx, v ->
-            if (v.subview) return@forEachIndexed
-            val tab = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                isClickable = true
-                tag = idx
-                setOnClickListener {
-                    if (idx != currentViewIndex) onTabNavigation?.invoke()
-                    renderView(idx, forceRebuild = false)
-                }
-            }
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(16f), px(12f), px(16f), px(9.5f))
-            }
-            // HA's hui-root: an icon alone for a view with one, its title too only with `show_icon_and_title`.
-            val content = v.tab { HaText.ui("ui.panel.lovelace.views.unnamed_view") }
-            tab.contentDescription = content.label
-            val icon = content.icon?.let { name ->
-                MdiIconView(context).apply { setIcon(name, theme.secondaryTextColor) }.also {
-                    val gap = if (content.text != null) px(6f) else 0
-                    row.addView(it, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = gap })
-                }
-            }
-            val label = TextView(context).apply {
-                text = content.text
-                visibility = if (content.text == null) GONE else VISIBLE
-                textSize = 13f
-                cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 13f)
-                includeFontPadding = false
-            }
-            row.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            tab.addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            val indicator = View(context).apply { visibility = INVISIBLE }
-            tab.addView(indicator, LinearLayout.LayoutParams(MATCH_PARENT, (2.5f * dp).toInt().coerceAtLeast(1)))
-            tabBar.addView(tab, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            tabs += TabEntry(idx, label, icon, indicator, tab)
-        }
-        applyTabVisibility(currentViewIndex)
-        updateTabVisibility()
-    }
-
-    private fun updateTabVisibility() {
-        val count = dashboard?.views?.count { !it.subview } ?: 0
-        tabScroll.visibility = if (!hideHeader && count > 1) VISIBLE else GONE
-    }
-
-    /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
-    internal fun highlightTab(selected: Int, theme: ResolvedTheme) {
-        // The strip itself follows the theme too (a light/dark switch, a cached view's own theme).
-        tabScroll.setBackgroundColor(headerBackground(theme))
-        applyTabVisibility(selected)
-        for (t in tabs) {
-            val active = t.viewIndex == selected
-            val color = if (active) theme.primaryColor else theme.secondaryTextColor
-            t.label.setTextColor(color)
-            t.icon?.tintColor = color
-            t.indicator.setBackgroundColor(theme.primaryColor)
-            t.indicator.visibility = if (active) VISIBLE else INVISIBLE
-        }
-    }
+        theme.headerSurface()
 
     /**
      * Entities a build chose a card's class or size for without their state (it hadn't arrived yet).
@@ -1098,7 +1105,7 @@ class VitroView(
 
         val layoutCard = view.layoutCardType
         val container: View = when {
-            view.isSectionsLayout -> buildSectionsView(view, ctx, widthDp)
+            view.isSectionsLayout -> buildSectionsView(view, ctx)
             view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp)
             // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
             layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->

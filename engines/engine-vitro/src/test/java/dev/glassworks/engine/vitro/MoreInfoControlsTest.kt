@@ -43,13 +43,20 @@ class MoreInfoControlsTest {
         val (hRight, sRight) = RgbColorWheelView.hueSatAt(r, 0f, r)
         assertEquals(0f, hRight, 0.01f)
         assertEquals(1f, sRight, 0.001f)
-        // Screen y grows downward, so straight up is 90° (yellow-green side), counter-clockwise from red.
-        assertEquals(90f, RgbColorWheelView.hueSatAt(0f, -50f, r).first, 0.01f)
+        // ha-hs-color-picker uses atan2(y, x) in screen coordinates. Hue increases clockwise.
+        assertEquals(270f, RgbColorWheelView.hueSatAt(0f, -50f, r).first, 0.01f)
         assertEquals(0.5f, RgbColorWheelView.hueSatAt(0f, -50f, r).second, 0.001f)
         assertEquals(180f, RgbColorWheelView.hueSatAt(-r, 0f, r).first, 0.01f)
-        assertEquals(270f, RgbColorWheelView.hueSatAt(0f, r, r).first, 0.01f)
+        assertEquals(90f, RgbColorWheelView.hueSatAt(0f, r, r).first, 0.01f)
+        assertEquals(50f, RgbColorWheelView.offsetOf(90f, 0.5f, r).second, 0.01f)
+        assertEquals(android.graphics.Color.YELLOW, RgbColorWheelView.WHEEL_COLORS[1])
         assertEquals(1f, RgbColorWheelView.hueSatAt(3 * r, 0f, r).second, 0.001f) // clamped at the rim
         assertEquals(0f, RgbColorWheelView.hueSatAt(0f, 0f, r).second, 0.001f)
+    }
+
+    @Test
+    fun colorWheelRoundsTouchesToWholeDegreesAndWholePercentSaturation() {
+        assertEquals(30f to 0.70f, RgbColorWheelView.hueSatAt(60.6f, 35.2f, 100f))
     }
 
     @Test

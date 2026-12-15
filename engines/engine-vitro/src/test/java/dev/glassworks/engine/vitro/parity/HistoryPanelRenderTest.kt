@@ -27,6 +27,27 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HistoryPanelRenderTest {
     @Test
+    fun pickerDrawsThePrimaryIntegrationsIconInEachTheme() {
+        val root = ParityFiles.committed
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val cases = ParityCase.loadAll(root)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val renderer = ParityRenderer(activity, frame, root, ParityShared.load(root))
+        for ((mode, sky) in listOf("dark" to 0xFF212B48.toInt(), "light" to 0xFFD1EFFA.toInt())) {
+            val case = cases.first { it.id == "history-panel-picker-brand-$mode" }
+            val render = renderer.render(case, ParityReference.find(root, frame, case))
+            val picker = ParityViews.all(render.root).filterIsInstance<dev.glassworks.engine.vitro.panels.TargetPickerView>().single()
+            val icon = ParityViews.all(picker).filterIsInstance<android.widget.ImageView>().single()
+            assertEquals(32f, icon.width / frame.density, 0.01f)
+            assertEquals(icon.width, icon.height)
+            // The synthetic sunrise has a different sky in each theme. Text and slot counts miss a blank icon.
+            val (x, y) = ParityViews.offsetIn(render.root, icon)
+            assertEquals(mode, sky, render.bitmap.getPixel(x.toInt() + 4, y.toInt() + 4))
+        }
+    }
+
+    @Test
     fun theNarrowPanelDrawsHasChartsInItsModes() {
         val root = ParityFiles.committed
         val frame = ParityFrame.load().first { it.id == "mirror" }

@@ -12,12 +12,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Shards (beta): install add-ons from people you trust on the Manage page.** The Photos shard can show a clock over pictures from Home Assistant or an Immich album while the screen is idle. Upload a `.gwp` or paste a link, check who published it, their key and what it uses, then type the code the panel shows. Shards install turned off; the panel's settings and Manage both have a Shards page to turn each on or off or remove it, and a shard installed from a link offers its updates there. Installing needs a Home Assistant administrator signed in on Manage. Shards Glassworks publishes itself show **From Glassworks**, checked against its signing key; one that only claims to be from Glassworks is marked as not signed by it. The first official shard is the **Intercom (beta)**: panels call each other out of the box, encrypted, with no server to set up (they find each other on the network or through Home Assistant, or you pair two by hand), and the panel rings, answers and places SIP calls with a door station or phone system too, with the call's volume on the panel's own volume and − / + on the call, and Home Assistant sees the call, who rang and a ring event, and can call another panel by its name or an extension, answer and hang up through the panel's ESPHome device ([its README](shards/intercom/README.md)).
 - **See who's at the door during an Intercom call.** The panel can receive H.264 video from a compatible SIP door station. It sends audio only.
 - **Shard SDK (developer preview): developers can build and sign shards.** See [Writing a shard](docs/shards-authoring.md).
-- **Kiln warns that it may not be able to flash S1 Plus panels from batch 2023-W16 (marked 1623 on the board).**
 - **The panel, Kiln and the setup page now have draft translations in French, Spanish, Italian and Brazilian Portuguese.**
 - **Camera, Zigbee and Thread, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**
 - **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
 - **Dutch, Polish and Swedish drafts for the panel, Kiln and the /setup page.** Draft translations, reviewed once; corrections are welcome.
 - **The panel's own screens can show German (a draft translation): setup, the sign-in and Thread pages, the Device page, updates and overlays, in the Home Assistant profile's language or Android's. What it sends to Home Assistant stays English.**
+- **Download this browser's ADB key from Kiln:** an *ADB key* link in Kiln lets you copy or download `adbkey.pub` and download the PKCS#8 PEM `adbkey` (for `~/.android/adbkey` or `ADB_VENDOR_KEYS`) without rendering private key material on screen.
 
 ### Changed
 - **With the next S1 Plus frame bundle, Frame loader progress, errors and recovery steps follow your panel’s language in Settings and Manage.**
@@ -26,11 +26,70 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Kiln now shows translated recovery steps, USB instructions, timing and undo options for each device.**
 - **Kiln now uses German device names with the right grammatical case throughout setup.**
 - **More of the panel follows your language, with draft German: pane states and messages, the S1's Device page, time zone picker and wall base, and the Manage page's Log sources.** What Home Assistant sees stays English.
+- **Kiln Undo on devices without a `/data` factory reset (Shelly Wall Display XL, SONOFF NSPanel Pro 120, and lululemon Studio Mirror 1.1) now uses a single restore flow** with a *Panel won't start? Restore boot only* rescue skip on the *Remove Glassworks* step, instead of showing a second radio option that doesn't wipe `/data`.
+- **Kiln offers a backup download as soon as it saves the partitions.** If it cannot read the boot image format, the Stopped screen offers a private diagnostic ZIP that Undo will refuse.
+- **Kiln's reports ask "How can we reach you?" instead of for a GitHub username:** leave an email, a Discord name or
+  anything else, or nothing. It's public with the report; to stay anonymous, copy the report and email it to
+  hi@glassworks.dev.
+- **A Kiln report sent without a contact says how to follow it:** keep the issue link, where we post questions and
+  updates; done means resolved, with what to do next in the last comment; and email hi@glassworks.dev to add more.
+- **Vitro's camera More Info fits the picture to the sheet and keeps Start talking on screen:** the picture follows
+  the video's shape, fits above Start talking on short screens, and the state and timestamp row under it is gone.
 
 ### Fixed
 - **The settings menu closes when a timer rings or Assist appears.** If you reopen the menu, it stays open as the timer or Assist updates.
 - **On a small screen, the first-boot Wi-Fi card scrolls instead of squeezing its buttons.** A longer translation or a bigger font size no longer shrinks Allow to a thin bar or cuts off the hint under the card.
 - **Settings sliders keep their names whole on a narrow screen.** When a name and its value don't fit on one row, the value moves under the name instead of breaking a word (German's "Erfassungsbereich").
+- **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
+- **Kiln checks for a different panel before Setup changes anything.** When Kiln recognizes a different model, it offers to switch to that panel's setup.
+- **Kiln boot patching on 4-byte-aligned v0 ramdisks:** `openBoot` now handles 1, 2, or 3 trailing zero alignment bytes (instead of only 2) during Install and Undo, while keeping full gzip CRC and length verification.
+- **Vitro's More Info History tab header matches Home Assistant's:** shows the back arrow (`‹`) instead of Close (`×`), hides the History icon while you're already on the History tab, and returns to Controls when you tap Back or press Back.
+- **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.
+- **Statistics chart bands in Vitro match Home Assistant's shading opacity.**
+
+## [1.1.5] - 2026-12-13
+
+**Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**
+
+### Added
+- **Network ADB, off unless you turn it on.** On a rooted panel, Manage → Security can open ADB over the network
+  on port 5556 for 30 minutes, an hour, 8 hours, a day or until you turn it off. Only a Home Assistant admin can
+  turn it on, it needs an approved computer key, and it shows the time left and a Disable button. It also lets you
+  approve computers that connect over the network. It comes with frame update 1.1.5, released alongside; until
+  the panel has it, the card says *Update needed*.
+- **Vitro follows your Home Assistant profile's theme:** light or dark mode, and the primary and accent colors you
+  picked.
+- **Vitro draws Home Assistant's sidebar** in your panel order: as icons on medium screens, and as a drawer on narrow
+  ones.
+- **Vitro shows the dashboard's title, scrolling view tabs, actions and overflow menu** when Full screen is off, and
+  opens Assist from the toolbar.
+- **Light tiles in Vitro can change hue and saturation,** and a group's color dialog lets you adjust each light in
+  it. Picking a color keeps a dim light dim, and on RGB lights black or dim values you type stay as typed.
+- **History and Activity in Vitro use the sources and filters you saved in Home Assistant** and save your changes back
+  to it. On wide screens you can filter them by entity type and device class.
+
+### Changed
+- **Vitro's More Info matches Home Assistant's for more devices:** separate On and Off buttons for lights and fans in
+  an unknown state, the climate dialog's supported temperature controls and long menu labels, fan speeds and timers on
+  short and tall panels, and Start cleaning next to the vacuum's area list.
+- **Switching dashboards in Vitro keeps the current one in view** under the loading bar.
+- **Assist shortcuts and buttons keep Vitro dashboards native** and use the panel's voice assistant when there is one.
+- **Kiln warns before it connects to an S1 Plus from batch 2023-W16** (marked 1623 on the board), which it may not
+  be able to flash.
+- **Kiln reconnects if USB ADB restarts on the Settings screen,** and app setup can no longer hang on *Installing
+  Glassworks*.
+- **Kiln can install more devices, as alpha:** the SONOFF NSPanel Pro 120 and the lululemon Studio Mirror 1.1, with
+  wiring and pad-bridge drawings. Owners can share screenshots, files and diagnostics with an engineer through Remote
+  Bench.
+
+### Fixed
+- **Vitro's area cards include sensors and alerts from child devices** that take their parent's area.
+- **In Vitro's cover dialog, a late error from an earlier command no longer clears the position you just asked for.**
+- **Vitro keeps Activity on the current connection after Home Assistant reconnects.**
+- **Vitro's sidebar menu button keeps keyboard focus** when the sidebar's rows refresh.
+- **Vitro matches Home Assistant in smaller details:** the Add target picker (integration icons, names for unnamed
+  devices, tree branches, right-to-left indents, sheet spacing), the Sources pane in History and Activity (checkboxes,
+  entity groups, search field and filters), their titles on wide screens, and control sizes in compact More Info.
 
 ## [1.1.4] - 2026-12-12
 

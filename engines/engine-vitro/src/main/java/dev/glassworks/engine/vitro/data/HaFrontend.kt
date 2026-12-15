@@ -16,13 +16,15 @@ import java.util.concurrent.Executors
  *
  * 1. HA's `/` names the frontend build (`/frontend_latest/app.<hash>.js`), and that file holds `translationMetadata`:
  *    the languages the frontend has and each one's file hash.
- * 2. The language's files are `/static/translations/<lang>-<hash>.json` and the Lovelace fragment
+ * 2. Load the core file `/static/translations/<lang>-<hash>.json` and advertised fragments such as Lovelace at
  *    `/static/translations/lovelace/<lang>-<hash>.json` (a language the frontend lacks is English's, as there). The
  *    frontend's build already fills a language's missing keys with English.
  * 3. Of the `config` fragment (`/static/translations/config/<lang>-<hash>.json`), which HA's page loads for its config
  *    panels and the History panel's filters, keep only the words Vitro draws ([KEPT_CONFIG_KEYS]).
  *
- * Both are public (HA serves them before sign-in) and cached in [cacheDir] by those hashes, so a cache is per HA
+ * 4. The History and Activity panels use the advertised `history` and `logbook` fragments with the same language hash.
+ *
+ * These files are public (HA serves them before sign-in) and cached in [cacheDir] by those hashes, so a cache is per HA
  * frontend version and language, and a panel that can't reach HA starts from the last ones it read. [HaText] serves
  * the strings; [languages] is the frontend's list, for [HaLocale.findAvailableLanguage].
  */
@@ -80,6 +82,14 @@ object HaFrontend {
      */
     private var applied: Pair<String, Long>? = null
 
+    // Only the single read executor fills these maps. Keep one unfinished table in memory,
+    // with each fragment separate so recovery order never changes which translation wins.
+    private class PartialTable(val origin: String, val source: String) {
+        val parts = mutableMapOf<String, Map<String, String>>()
+    }
+
+    @Volatile private var partial: PartialTable? = null
+
     /** Test hook: runs inside the install lock, after the ownership check and before the strings go in. */
     @Volatile internal var beforeInstall: (() -> Unit)? = null
 
@@ -135,7 +145,7 @@ object HaFrontend {
         }
     }
 
-    /** The cached strings for [language] from the last frontend [origin] served, without the network. */
+    /** The cached strings for [language] from the last complete read at [origin], without the network. */
     fun ensureCached(requester: Any, origin: String, language: String, done: () -> Unit) {
         val key = origin to language
         synchronized(lock) {
@@ -154,13 +164,13 @@ object HaFrontend {
      */
     private fun install(requester: Any, key: Pair<String, String>, r: Loaded): Boolean = synchronized(lock) {
         if (owner !== requester || latest != key) return false
-        // Only a whole table counts as installed: without its Lovelace fragment, the next ensure asks again.
+        // Two partial reads with the same hash can have different missing fragments.
         val id = r.source?.let { "${key.first}|${key.second}|$it|${r.complete}" }
         val same = id != null && applied?.first == id && applied?.second == HaText.version
         installed = if (r.complete) key else null
         // What HaText already holds, from the same files: a start's cached strings and HA's own a moment later, or a
         // reconnect to an unchanged HA. Installing them again would only draw every card again.
-        if (same) return false
+        if (same && (r.complete || r.strings == HaText.installed())) return false
         beforeInstall?.invoke()
         apply(r.meta, key.second, r.strings)
         applied = id?.let { it to HaText.version }
@@ -188,6 +198,7 @@ object HaFrontend {
             latest = null
             owner = null
             applied = null
+            partial = null
             knownLanguages = null
         }
         afterResetUnlock?.invoke()
@@ -211,19 +222,21 @@ object HaFrontend {
             store("meta-$app.json", m.toString())
             m
         }
-        val (strings, complete) = stringsFor(origin, meta, language) ?: return null
-        store("current-${key(origin)}.json", JSONObject().put("app", app).toString())
-        return Loaded(meta, strings, complete, sourceOf(app, meta, language))
+        val source = sourceOf(app, meta, language) ?: return null
+        val (strings, complete) = stringsFor(origin, meta, language, source) ?: return null
+        // Never point an offline restart at a build whose strings are still only in memory.
+        if (complete) store("current-${key(origin)}.json", JSONObject().put("app", app).toString())
+        return Loaded(meta, strings, complete, source)
     }
 
-    /** The cached strings of the frontend [origin] served last; null when there are none. */
+    /** The cached strings of the last complete frontend read from [origin]; null when there are none. */
     private fun readCached(origin: String, language: String): Loaded? {
         val app = cached("current-${key(origin)}.json")?.optString("app")?.takeIf { it.isNotEmpty() } ?: return null
         val meta = cached("meta-$app.json") ?: return null
         val (lang, hash) = fileOf(meta, language) ?: return null
         cached("$STRINGS-$lang-$hash.json")?.let(::flatMap)?.let { return Loaded(meta, it, source = sourceOf(app, meta, language)) }
         // Older tables still serve offline. Leave them incomplete so the next online read gets the new words.
-        for (prefix in listOf("strings-v2", "strings")) {
+        for (prefix in listOf("strings-v3", "strings-v2", "strings")) {
             val old = cached("$prefix-$lang-$hash.json")?.let(::flatMap) ?: continue
             return Loaded(meta, old, complete = false, source = sourceOf(app, meta, language)?.let { "$it|$prefix" })
         }
@@ -248,31 +261,47 @@ object HaFrontend {
         return lang to hash
     }
 
-    /** [language]'s strings, and whether both the Lovelace and config fragments arrived. */
-    private fun stringsFor(origin: String, meta: JSONObject, language: String): Pair<Map<String, String>, Boolean>? {
+    /** [language]'s strings, and whether all the requested fragments arrived. */
+    private fun stringsFor(origin: String, meta: JSONObject, language: String, source: String): Pair<Map<String, String>, Boolean>? {
         val (lang, hash) = fileOf(meta, language) ?: return null
-        cached("$STRINGS-$lang-$hash.json")?.let { return flatMap(it) to true }
-        val core = fetch("$origin/static/translations/$lang-$hash.json")?.let { JSONObject(it.toString(Charsets.UTF_8)) } ?: return null
-        val out = JSONObject()
-        flatten("", core, out)
-        // The Lovelace fragment (a dashboard's own words: to-do, cards); core keys win, as the page merges them.
-        val fragment = fetch("$origin/static/translations/lovelace/$lang-$hash.json")
-        fragment?.let { b ->
-            val frag = JSONObject()
-            flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
-            for (k in frag.keys()) if (!out.has(k)) out.put(k, frag.get(k))
+        val file = "$lang-$hash.json"
+        cached("$STRINGS-$file")?.let {
+            partial = null
+            return flatMap(it) to true
         }
-        // The config fragment's few words Vitro draws (KEPT_CONFIG_KEYS); core keys win here too.
-        val config = fetch("$origin/static/translations/config/$lang-$hash.json")
-        config?.let { b ->
-            val frag = JSONObject()
-            flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
-            for (k in KEPT_CONFIG_KEYS) if (!out.has(k) && frag.has(k)) out.put(k, frag.get(k))
+        val table = partial?.takeIf { it.origin == origin && it.source == source }
+            ?: PartialTable(origin, source).also { partial = it }
+        fun part(name: String): Map<String, String>? {
+            table.parts[name]?.let { return it }
+            val path = if (name.isEmpty()) file else "$name/$file"
+            val bytes = fetch("$origin/static/translations/$path") ?: return null
+            val tree = runCatching { JSONObject(bytes.toString(Charsets.UTF_8)) }.getOrNull() ?: return null
+            val flat = JSONObject()
+            flatten("", tree, flat)
+            val words = if (name == "config") {
+                KEPT_CONFIG_KEYS.filter { flat.has(it) }.associateWith { flat.getString(it) }
+            } else flatMap(flat)
+            table.parts[name] = words
+            return words
         }
-        // Serve a partial table now, but let the next ensure retry either missing fragment.
-        val complete = fragment != null && config != null
-        if (complete) store("$STRINGS-$lang-$hash.json", out.toString())
-        return flatMap(out) to complete
+        val out = part("")?.toMutableMap() ?: return null
+        val advertised = meta.getJSONArray("fragments")
+        var complete = true
+        for (name in FRAGMENTS) {
+            if ((0 until advertised.length()).none { advertised.optString(it) == name }) continue
+            val fragment = part(name)
+            if (fragment == null) {
+                complete = false
+                continue
+            }
+            // translations-mixin.ts _updateResources merges each fragment over existing words.
+            out.putAll(fragment)
+        }
+        if (complete) {
+            store("$STRINGS-$file", JSONObject(out).toString())
+            partial = null
+        }
+        return out to complete
     }
 
     /** `translationMetadata` out of the frontend's app bundle: `JSON.parse('{"fragments":[…],"translations":{…}}')`. */
@@ -317,8 +346,11 @@ object HaFrontend {
 
     private const val MAX_BYTES = 4 * 1024 * 1024
 
-    /** v3 adds the add-target picker's device names to the config words kept in v2. */
-    private const val STRINGS = "strings-v3"
+    /** v4 adds the recorder panels. */
+    private const val STRINGS = "strings-v4"
+
+    /** The host generator checks this same fragment order. */
+    private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook")
 
     /** Only the Sources pane's words gate wide History and Activity. */
     val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")

@@ -84,6 +84,40 @@ export function physicalSizeOf(wmSize) {
   return m ? `${m[1]}x${m[2]}` : null;
 }
 
+/** The active display size from `wm size`: `Override size` if present, else `Physical size`, or null. */
+export function activeSizeOf(wmSize) {
+  const ov = /Override size:\s*(\d+)x(\d+)/.exec(wmSize || '');
+  if (ov) return `${ov[1]}x${ov[2]}`;
+  return physicalSizeOf(wmSize);
+}
+
+/**
+ * Switches the emulator display size via `wm size` and confirms the change by reading `wm size` back.
+ * Only advances the returned `sizePx` once confirmed; if `wm size` silently drops, keeps [currentSizePx] so a later
+ * batch retries rather than drawing at the wrong viewport size (#2122).
+ */
+export async function switchViewportSize({
+  shell,
+  currentSizePx,
+  wantSizePx,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  retries = 3,
+  log = () => {},
+}) {
+  if (wantSizePx === currentSizePx) return { ok: true, sizePx: currentSizePx, switched: false, actual: currentSizePx };
+  let actual = null;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    await shell(`wm size ${wantSizePx}`);
+    actual = activeSizeOf(await shell('wm size').catch(() => ''));
+    if (actual === wantSizePx) {
+      log(`  viewport: switched wm size to ${wantSizePx}`);
+      return { ok: true, sizePx: wantSizePx, switched: true, actual };
+    }
+    if (attempt < retries) await sleep(200);
+  }
+  return { ok: false, sizePx: currentSizePx, switched: false, actual };
+}
+
 /**
  * The warning for an emulator whose display isn't the canvas ([sizePx], CSS size times density), or null when it is
  * (or `wm size` printed no physical size). `wm size` lays the page out at the canvas either way, but the app's window

@@ -39,7 +39,7 @@ enum class RadioSetting {
 }
 
 /** A hand-off or one-shot request the app writes in its own files dir, and the agent takes. */
-enum class RadioFile { THREAD_DATASET, THREAD_LEAVE, FIRMWARE_REQUEST, ZIGBEED }
+enum class RadioFile { THREAD_DATASET, THREAD_LEAVE, FIRMWARE_REQUEST, ZIGBEED, ZIGBEE_BACKUP }
 
 /**
  * The radio part of a frame's agent ([FrameAgent.radio]): `radio-mode`, `radio-firewall` and `radio-firmware`. The

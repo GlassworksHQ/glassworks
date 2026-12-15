@@ -14,3 +14,10 @@ export const XL_APP: AppId = { package: PKG, activity: ACT, admin: ADMIN };
  * disables them for user 0 (`pm disable-user`, kept on the device, undone by `pm enable`); nothing is uninstalled.
  */
 export const VENDOR_APPS = ['cloud.shelly.stargate', 'cloud.shelly.placeholder'] as const;
+
+/**
+ * Shelly Stargate 2.8.5+'s Device Owner receiver. Restoring it over adb during Undo ("keep its settings") lets
+ * Android's DevicePolicyManagerService write /data/system/device_owner_2.xml and device_policies.xml cleanly before
+ * stock boot.img goes back, avoiding Stargate 2.8.6's write-and-reboot loop on stock boot (#2346).
+ */
+export const VENDOR_ADMIN = 'cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver';

@@ -4,6 +4,9 @@
   "s1",
   "tablet"
  ],
+ "device_viewports": [
+  "narrow"
+ ],
  "view_config": {
   "type": "sidebar",
   "cards": [

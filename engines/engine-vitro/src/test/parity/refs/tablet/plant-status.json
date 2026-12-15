@@ -2,7 +2,8 @@
  "case": "plant-status",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "90e7707b66e43894afd2e49ade154d86fde0dd7cf145ffa025cce82fbafb985c",
+ "pngSha256": "75de1d244ec5f28d82ff7004927f61741cc788db864b6d0f514ba68557c3d7f8",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Window Fern",
    "x": 17,
    "y": 26,
-   "w": 138.66,
+   "w": 139,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "12",
-   "x": 36.95,
+   "x": 37,
    "y": 118.69,
-   "w": 16.08,
+   "w": 16,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 39.86,
+   "x": 40,
    "y": 141.08,
-   "w": 10.27,
+   "w": 10,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.5",
-   "x": 159.3,
+   "x": 159,
    "y": 118.69,
-   "w": 27.28,
+   "w": 28,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 165.77,
+   "x": 166,
    "y": 141.08,
-   "w": 14.34,
+   "w": 14,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,830",
-   "x": 288.88,
+   "x": 289,
    "y": 118.69,
-   "w": 34.2,
+   "w": 35,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "lx",
-   "x": 300.8,
+   "x": 301.5,
    "y": 141.08,
-   "w": 10.34,
+   "w": 10,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "410",
-   "x": 434.38,
+   "x": 434.5,
    "y": 118.69,
-   "w": 23.59,
+   "w": 24,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -140,9 +141,9 @@
    "slot": 0,
    "clipped": false,
    "text": "µS/cm",
-   "x": 425.38,
+   "x": 426,
    "y": 141.08,
-   "w": 41.61,
+   "w": 41,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -254,9 +255,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.illuminance.name": "Illuminance",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

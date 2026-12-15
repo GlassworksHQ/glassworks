@@ -34,6 +34,7 @@
 //   node tools/vitro-parity/capture.mjs capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>]
 //
 // tools/vitro-parity/run.sh runs both with the Gradle steps in between; see the README.
+import { expandFilter } from './lib/panel-filter.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -51,7 +52,7 @@ import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, notOurs } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
-import { masonrySettle } from './lib/devicepage.mjs';
+import { masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { installCaptureFonts, ROBOTO_FACES } from './lib/panel-fonts.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -452,7 +453,17 @@ const DIALOG_JS = () => {
     const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
     if (!d) continue;
     const r = d.getBoundingClientRect();
-    if (r.width >= 1 && r.height >= 1) return { x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: host === 'wa-drawer' ? 'bottom-sheet' : 'dialog' };
+    if (r.width >= 1 && r.height >= 1) {
+      const slot = { x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: host === 'wa-drawer' ? 'bottom-sheet' : 'dialog' };
+      // The explicit On/Off pair has no visible text. Capture HA's localized names in command order.
+      const toggle = find(mi.shadowRoot, 'ha-state-control-toggle');
+      if (toggle && !toggle.shadowRoot) return null;
+      const commands = toggle?.shadowRoot.querySelectorAll('ha-control-button') ?? [];
+      const labels = Array.from(commands, (el) => el.shadowRoot?.querySelector('button')?.getAttribute('aria-label'));
+      if (labels.length && (labels.length !== 2 || labels.some((label) => !label))) return null;
+      // [] records a measured absence. An older slot without the key was never checked.
+      return { ...slot, toggleButtons: labels };
+    }
   }
   return null;
 };
@@ -505,6 +516,27 @@ async function openVacuumCleanAreas(page, picks) {
  * for its list to show what that finds.
  */
 async function panelAction(page, action, search) {
+  const filterTag = {
+    filter_integrations: 'ha-filter-integrations',
+    filter_types: 'ha-filter-entity-types',
+    filter_types_scrolled: 'ha-filter-entity-types',
+    filter_causes: 'ha-filter-logbook-causes',
+  }[action];
+  if (filterTag) {
+    const filter = page.locator(filterTag);
+    await expandFilter(filter);
+    await filter.locator('ha-list-item-option').first().waitFor({ state: 'attached' });
+    if (search) await filter.locator('ha-input-search input').fill(search);
+    await filter.evaluate(async (el) => {
+      await el.updateComplete;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await Promise.all(el.shadowRoot.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {})));
+    });
+    if (action === 'filter_types_scrolled') {
+      await page.locator('ha-filter-pane .content.ha-scrollbar').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    }
+    return;
+  }
   if (action !== 'add_target') throw new Error(`unknown panel_action ${action}`);
   const find = `(root, name) => {
     const walk = (r) => { for (const e of r.querySelectorAll('*')) { if (e.localName === name) return e; if (e.shadowRoot) { const f = walk(e.shadowRoot); if (f) return f; } } return null; };
@@ -1284,6 +1316,9 @@ async function capture() {
             // A More Info case (#885): the dialog opens over the card's view, as a tap on the card opens it, and settles.
             if (c.more_info) {
               await openMoreInfo(page, c.more_info);
+              if (c.more_info_light_color) {
+                await page.waitForFunction(moreInfoDialog, { moreInfoLightColor: true }, { timeout: 10000 });
+              }
               if (Array.isArray(c.more_info_clean_areas)) await openVacuumCleanAreas(page, c.more_info_clean_areas);
               ({ stable } = await settle(page, cardElement(c.card), 15000, true));
             }

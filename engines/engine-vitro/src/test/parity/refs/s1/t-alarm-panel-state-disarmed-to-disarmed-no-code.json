@@ -2,7 +2,8 @@
  "case": "t-alarm-panel-state-disarmed-to-disarmed-no-code",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "106162581ded03ab8e4970388e6de3dd50218f6d4d4c70da12a85e21faecdaea",
+ "pngSha256": "7396d458470b781c88add53226db7eccae74e5a1cc644e28b2aa081608bc0030",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "House Alarm",
    "x": 17,
    "y": 22.59,
-   "w": 135.59,
+   "w": 135.84,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Disarmed",
-   "x": 414.72,
+   "x": 415,
    "y": 29.25,
-   "w": 52.28,
+   "w": 52,
    "h": 14,
    "size": 12.25,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Arm home",
-   "x": 169.22,
+   "x": 169.5,
    "y": 89,
-   "w": 65.36,
+   "w": 65,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Arm away",
-   "x": 268.58,
+   "x": 268.5,
    "y": 89,
-   "w": 62.19,
+   "w": 62,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -180,5 +181,24 @@
  "controls": {
   "total": 3,
   "enabled": 3
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

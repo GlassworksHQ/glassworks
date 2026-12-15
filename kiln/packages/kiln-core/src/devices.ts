@@ -13,5 +13,5 @@ export const webUsbDevices: Devices = {
     const [d] = await Panel.known();
     return d ? Panel.connect(key, d) : undefined;
   },
-  requestAdb: (key: AdbKey) => Panel.connect(key),
+  requestAdb: (key: AdbKey, o?: { authMs?: number }) => Panel.connect(key, undefined, o),
 };

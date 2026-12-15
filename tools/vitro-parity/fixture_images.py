@@ -68,6 +68,15 @@ def camera(u, v):
     return px
 
 
+def brand(u, v, dark=False):
+    """The made-up Daylight integration: sunrise over two hills."""
+    if v > 0.70 - 0.24 * abs(u - 0.42):
+        return (56, 192, 165) if dark else (10, 104, 115)
+    if math.hypot(u - 0.53, v - 0.52) < 0.27:
+        return (255, 192, 75) if dark else (224, 87, 36)
+    return (33, 43, 72) if dark else (209, 239, 250)
+
+
 def banner(u, v):
     """A banner, 15:1: a dawn gradient with a row of hills, far wider than tall (#1740's natural-aspect picture)."""
     px = mix((40, 70, 140), (250, 170, 90), u)
@@ -94,7 +103,8 @@ PLAN_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160" widt
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name, (w, h, fn) in {"album.png": (300, 300, album), "person.png": (160, 160, person), "camera.png": (480, 270, camera), "banner.png": (960, 64, banner)}.items():
+    for name, (w, h, fn) in {"album.png": (300, 300, album), "person.png": (160, 160, person), "camera.png": (480, 270, camera), "banner.png": (960, 64, banner),
+                             "brand.png": (64, 64, brand), "brand-dark.png": (64, 64, lambda u, v: brand(u, v, True))}.items():
         with open(os.path.join(OUT, name), "wb") as f:
             f.write(png(w, h, fn))
         print(os.path.relpath(os.path.join(OUT, name)))

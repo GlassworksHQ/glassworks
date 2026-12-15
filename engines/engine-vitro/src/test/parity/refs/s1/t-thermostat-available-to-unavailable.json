@@ -2,7 +2,8 @@
  "case": "t-thermostat-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "66b57b2376dc4a7ace61d1eb6512316e01b54307f145a70fcf7df2fcb52b6d43",
+ "pngSha256": "c48f2a31f903d8ae853882caca51506fc0a8ddff93189eec19e5ce18643f3e30",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Hallway Thermostat",
-   "x": 178.73,
+   "x": 178.5,
    "y": 15,
-   "w": 142.52,
+   "w": 143,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unavailable",
-   "x": 208.03,
+   "x": 207.44,
    "y": 154.2,
-   "w": 83.94,
+   "w": 85.11,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -259,5 +260,24 @@
  "controls": {
   "total": 2,
   "enabled": 2
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

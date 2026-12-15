@@ -2,7 +2,7 @@
 // the app heap when the emulator sets none, and a display that isn't the canvas.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_HEAP_MB, displayWarning, heapOf, physicalSizeOf, prepareEmulator, ShardHeap } from '../lib/emulator.mjs';
+import { activeSizeOf, DEFAULT_HEAP_MB, displayWarning, heapOf, physicalSizeOf, prepareEmulator, ShardHeap, switchViewportSize } from '../lib/emulator.mjs';
 
 /**
  * A fake emulator: adbd starts as the shell user (2000) and becomes root on `adb root`; [rebootOnWait] lists which
@@ -253,4 +253,47 @@ test("a display that isn't the canvas warns, naming CI's -skin; the canvas's own
   const ci = fakeEmulator({ physical: '720x1600' });
   await prepareEmulator(ci.env, { framework: 'as booted' });
   assert.deepEqual(ci.warns, []);
+});
+
+test('switchViewportSize only advances currentSizePx once wm size confirms the override (#2122)', async () => {
+  assert.equal(activeSizeOf('Physical size: 1620x8100\nOverride size: 1080x1920\n'), '1080x1920');
+  assert.equal(activeSizeOf('Physical size: 1620x8100\n'), '1620x8100');
+
+  // Dropped wm size: command runs, readback stays 1620x8100 -> ok: false and currentSizePx stays 1620x8100 so later batches retry.
+  let override = null;
+  const cmds = [];
+  const dropped = await switchViewportSize({
+    shell: async (cmd) => {
+      cmds.push(cmd);
+      return override ? `Physical size: 1620x8100\nOverride size: ${override}\n` : 'Physical size: 1620x8100\n';
+    },
+    currentSizePx: '1620x8100',
+    wantSizePx: '1080x1920',
+    sleep: async () => {},
+    retries: 2,
+  });
+  assert.equal(dropped.ok, false);
+  assert.equal(dropped.sizePx, '1620x8100', 'must not advance currentSizePx when wm size did not take effect');
+  assert.equal(dropped.actual, '1620x8100');
+  assert.equal(cmds.filter((c) => c === 'wm size 1080x1920').length, 2);
+
+  // Next batch retries from currentSizePx = 1620x8100 and succeeds once override sticks.
+  let calls = 0;
+  const recovered = await switchViewportSize({
+    shell: async (cmd) => {
+      if (cmd.startsWith('wm size ')) {
+        calls++;
+        override = cmd.slice('wm size '.length);
+        return '';
+      }
+      return `Physical size: 1620x8100\nOverride size: ${override}\n`;
+    },
+    currentSizePx: dropped.sizePx,
+    wantSizePx: '1080x1920',
+    sleep: async () => {},
+  });
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.sizePx, '1080x1920');
+  assert.equal(recovered.switched, true);
+  assert.equal(calls, 1);
 });

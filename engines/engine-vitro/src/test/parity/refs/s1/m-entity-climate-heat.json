@@ -2,7 +2,8 @@
  "case": "m-entity-climate-heat",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d78b996ba1664cccd5edd0e6832fb1a5678f0b92db40f5cd2791322821a1046d",
+ "pngSha256": "3bc68cefe75012ef676af705cdd4c8d75383b3adf4f794365c1cb9d5380a2a51",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Hallway Thermostat",
    "x": 17,
    "y": 19,
-   "w": 143.33,
+   "w": 145,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Heat",
    "x": 17,
    "y": 57.2,
-   "w": 59.17,
+   "w": 59,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -237,5 +238,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

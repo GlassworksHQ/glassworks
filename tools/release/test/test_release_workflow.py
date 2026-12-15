@@ -4,6 +4,7 @@ Reads the workflow files only. Run from the repo root: python3 -m unittest disco
 """
 import pathlib
 import re
+import subprocess
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -126,6 +127,23 @@ class Publish(unittest.TestCase):
         # Kiln reads the releases at run time (its release route): a release redeploys nothing.
         self.assertNotIn('VERCEL', RELEASE)
 
+
+
+class FrameIdCheckTest(unittest.TestCase):
+    """The sign-bundle job's frame id check, run as the workflow runs it: it agrees with plan.py's."""
+
+    def check(self, frame_id):
+        lines = (ROOT / '.github/workflows/release.yml').read_text().splitlines()
+        i = next(n for n, l in enumerate(lines) if "is not a frame id" in l)
+        test = lines[i - 1].strip() if lines[i].strip().startswith('{') else lines[i].strip()
+        test = test.split(' ||')[0]
+        return subprocess.run(['bash', '-c', f'id="$1"; {test}', '_', frame_id]).returncode
+
+    def test_a_dotted_frame_id_passes(self):
+        for good in ('aqara-s1-plus', 'sonoff-nspanel-pro-120', 'lululemon-mirror-1.1'):
+            self.assertEqual(0, self.check(good), good)
+        for bad in ('.hidden', 'a..b', 'x.lock', 'trailing.', 'a/b', '../x', 'UPPER', 'a--b', 'a.-b'):
+            self.assertNotEqual(0, self.check(bad), bad)
 
 if __name__ == '__main__':
     unittest.main()

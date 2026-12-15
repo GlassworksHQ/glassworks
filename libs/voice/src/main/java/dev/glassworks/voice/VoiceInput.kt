@@ -5,6 +5,25 @@ package dev.glassworks.voice
  * from. [VoiceEngine] is the real one; tests and apps without a microphone pass their own.
  */
 public interface VoiceInput : WakeWordCatalog {
+    /** An input that can confirm its recorder has stopped before a camera takes over. */
+    public interface Releasable : VoiceInput {
+        /**
+         * Mute the input. After the recorder's bounded stop, [VoiceEngine] calls [onReleased] on its
+         * voice executor. True means the running input is still muted and all readers have exited.
+         * False means the caller must keep its recorder closed, including when a read outlasts the stop.
+         *
+         * Stopping the engine can cancel the callback. Callers need an independent deadline. Assist
+         * refuses the handover after 2.5 seconds and ignores a late reply.
+         */
+        public fun muteAndAwaitRelease(onReleased: (Boolean) -> Unit)
+    }
+
+    /** Recorder state shared across input instances, including an engine being replaced. */
+    public companion object {
+        /** A previous engine may still be inside AudioRecord.read after its bounded stop. */
+        public val microphoneReleased: Boolean get() = Microphone.allReleased
+    }
+
     /** Where a detection starts a run, and where the run's audio goes. Set before [start]. */
     public var controller: VoiceAssistantController?
 
@@ -31,6 +50,10 @@ public interface VoiceInput : WakeWordCatalog {
      */
     public val readiness: VoiceReadiness
         get() = VoiceReadiness.Ready
+
+    /** Whether the input can stream audio for a manual start, independently of the wake word. */
+    public val microphoneReady: Boolean
+        get() = readiness == VoiceReadiness.Ready
 
     /** Gets [readiness] each time it changes, on a background thread. A fake that can't tell ignores it. */
     public var onReadiness: ((VoiceReadiness) -> Unit)?

@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.web.HaPageData
 import org.json.JSONObject
@@ -43,7 +44,7 @@ class WarmDashboardCacheTest {
             """{"default_theme": "glass", "default_dark_theme": "glass_night", "themes": {
                  "glass": {"primary-color": "#ff5722", "card-mod-theme": "glass", "ha-card-border-radius": 12,
                            "modes": {"light": {"primary-background-color": "#fafafa"}, "dark": {"primary-background-color": "#0a0a14"}}},
-                 "plain": {"primary-color": "#123456"}}}""",
+                 "plain": {"primary-color": "#123456", "modes":{"light":{}, "dark":{}}}}}""",
         ),
         "2026.12.1",
     )
@@ -61,10 +62,19 @@ class WarmDashboardCacheTest {
     private fun files() = dir.listFiles().orEmpty().filter { it.isFile }
 
     @Test
+    fun aPreProfileCacheKeepsItsThemeNameAndDarkSetting() {
+        dir.mkdirs()
+        File(dir, "s-${key.digest}.json").writeText(
+            """{"v":1,"key":"${key.digest}","user_theme":{"name":"glass","dark":false}}""",
+        )
+        assertEquals(ProfileTheme("glass", false), load(cache()).userTheme)
+    }
+
+    @Test
     fun whatItKeepsReadsBackAsHomeAssistantSentIt() {
         val c = cache()
         c.putThemes(key, themes)
-        c.putUserTheme(key, "glass", true)
+        c.putUserTheme(key, ProfileTheme("glass", true, "#112233", "#ffee55"))
         c.putResources(key, resources)
         val live = LovelaceParser.parseDashboard(JSONObject(FakeHaServer.DASHBOARD_JSON))
         c.putDashboard(key, "wall-test", live.sentText!!)
@@ -73,7 +83,7 @@ class WarmDashboardCacheTest {
         val b = load(cache())
         assertEquals("the catalog parses back equal (a live answer of the same is no change)", themes, b.themes)
         assertEquals("2026.12.1", b.themes!!.haVersion)
-        assertEquals(WarmDashboardCache.UserTheme("glass", true), b.userTheme)
+        assertEquals(ProfileTheme("glass", true, "#112233", "#ffee55"), b.userTheme)
         assertEquals(resources, b.resources)
         assertTrue("whether Bubble Card modules apply is kept", b.resources!!.bubbleModules)
         assertEquals("the config's source is the live one's: the engine's compare finds no change", live.source, b.config!!.source)
@@ -267,7 +277,7 @@ class WarmDashboardCacheTest {
         c.putThemes(key, ThemeCatalog.parse(many, "2026.12.1"))
         assertTrue("themes past the cap aren't kept", files().none { it.name.startsWith("s-") })
         // A file past the cap on disk (an older Vitro's) isn't read either.
-        c.putUserTheme(key, "glass", null)
+        c.putUserTheme(key, ProfileTheme("glass"))
         val server = files().single { it.name.startsWith("s-") }
         server.writeText("{\"v\": 1, \"key\": \"${key.digest}\", \"pad\": \"${"x".repeat(WarmDashboardCache.MAX_SERVER_BYTES.toInt())}\"}")
         assertNull(load(cache()).userTheme)

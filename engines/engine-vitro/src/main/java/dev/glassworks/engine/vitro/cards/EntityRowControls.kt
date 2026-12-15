@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
@@ -391,18 +392,18 @@ internal object EntityRowControls {
         return s.state == "on" && (mode == "queued" || mode == "parallel") && current < maxRuns
     }
 
-    /**
-     * Run, as `hui-script-entity-row` does: a script with fields ([scriptHasFields]) opens More Info ([onFields]; for a
-     * script with fields that's HA's own dialog, with its form: [dev.glassworks.engine.vitro.ui.VitroView.openMoreInfo]),
-     * else `script.turn_on`. A script whose fields Vitro couldn't learn (no answer from HA) never runs from here without
-     * them: it goes the fields' way too.
-     */
-    internal fun runScript(ctx: VitroCardContext, entityId: String, onFields: () -> Unit = { ctx.openMoreInfo(entityId) }) {
-        scriptHasFields(ctx, entityId) { fields ->
-            if (fields == false) ctx.callService("script", "turn_on", JSONObject().put("entity_id", entityId), null)
-            else onFields()
+    /** hui-script-entity-row uses turn_on by entity id. It doesn't need the script's own action. */
+    private fun runScript(ctx: VitroCardContext, entityId: String) {
+        val name = entityId.substringAfter('.')
+        scriptServices(ctx, name) { services ->
+            if (services == null || hasFields(action(services, name))) ctx.openMoreInfo(entityId)
+            else ctx.callService("script", "turn_on", JSONObject().put("entity_id", entityId), null)
         }
     }
+
+    internal fun hasFields(service: JSONObject?): Boolean = (service?.optJSONObject("fields")?.length() ?: 0) > 0
+
+    private fun action(services: JSONObject?, name: String) = services?.optJSONObject("script")?.optJSONObject(name)
 
     /**
      * `get_services` answers by entity store (one per page), kept a minute. Only a "has fields" answer is taken from
@@ -411,23 +412,28 @@ internal object EntityRowControls {
     private val servicesCache = java.util.WeakHashMap<dev.glassworks.engine.vitro.data.EntityStore, Pair<Long, JSONObject>>()
     private const val SERVICES_TTL_MS = 60_000L
 
-    /**
-     * HA's `hasScriptFields`: whether `script.<object id>` declares `fields` in `get_services`, on the main thread:
-     * true or false, or null when Home Assistant didn't answer. False always comes from a fresh answer.
-     */
-    internal fun scriptHasFields(ctx: VitroCardContext, entityId: String, answer: (Boolean?) -> Unit) {
-        val objectId = entityId.substringAfter('.')
-        fun read(services: JSONObject): Boolean =
-            (services.optJSONObject("script")?.optJSONObject(objectId)?.optJSONObject("fields")?.length() ?: 0) > 0
+    /** more-info-script uses the registry's unique_id for both the form and Run, even after an entity rename. */
+    internal fun scriptService(ctx: VitroCardContext, entityId: String, answer: (String, JSONObject?) -> Unit) {
+        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, entry, error ->
+            ctx.main.post {
+                val name = (entry as? JSONObject)?.text("unique_id") ?: entityId.substringAfter('.')
+                // Only a missing entry lets us use the object id. A failed lookup could target another script.
+                if (!ok && error?.text("code") != "not_found") answer(name, null)
+                else scriptServices(ctx, name) { answer(name, action(it, name)) }
+            }
+        }
+    }
+
+    private fun scriptServices(ctx: VitroCardContext, name: String, answer: (JSONObject?) -> Unit) {
         val cached = synchronized(servicesCache) { servicesCache[ctx.store] }
-        if (cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS && read(cached.second)) {
-            answer(true)
+        if (cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS && hasFields(action(cached.second, name))) {
+            answer(cached.second)
             return
         }
         ctx.callWs(JSONObject().put("type", "get_services")) { ok, result, _ ->
             val services = (result as? JSONObject)?.takeIf { ok }
             if (services != null) synchronized(servicesCache) { servicesCache[ctx.store] = System.currentTimeMillis() to services }
-            ctx.main.post { answer(services?.let(::read)) }
+            ctx.main.post { answer(services) }
         }
     }
 

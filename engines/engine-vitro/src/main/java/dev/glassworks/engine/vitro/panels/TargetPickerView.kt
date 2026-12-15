@@ -4,6 +4,10 @@
 
 package dev.glassworks.engine.vitro.panels
 
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
@@ -44,8 +48,8 @@ import kotlin.math.roundToInt
  * its title (`ha-section-title`), each row an `ha-combo-box-item` as `_renderRow` draws it. Picking a row hands its
  * target to [onPick]; a tap outside, or Back, closes it ([onClose]).
  *
- * Not drawn: a device's brand image (`brandsUrl`; Vitro has no loader for HA's brand images yet, so the row has no
- * image, as when HA's own fails to load).
+ * The 32 px start slot holds state badges, colored app icons and brand images (even a broken image).
+ * Plain SVG icons use 24 px. A device without a brand URL has no start slot.
  */
 internal class TargetPickerView(
     private val ctx: VitroCardContext,
@@ -58,9 +62,26 @@ internal class TargetPickerView(
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
     private val surface = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    /** `wa-popover` uses `--ha-box-shadow-m`, drawn behind [surface] on software and hardware canvases alike. */
+    private val popoverShadow = if (!sheet) {
+        dev.glassworks.engine.vitro.cards.DialogShadow(
+            theme.dark, ctx.dp, 8f * ctx.dp, color("card-background-color", theme.cardBackgroundColor), medium = true,
+        )
+    } else null
+    private var handleViewRef: View? = null
+    private val searchFieldRef: View
+    private val chipsContainerRef: View
     private val search: EditText
     private val chips = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
     private val list = ListView(ctx.context)
+
+    /** Chrome views exposed internally for device parity region checks (#2122). */
+    internal val sheetSurface: View get() = surface
+    internal val handleView: View? get() = handleViewRef
+    internal val searchField: View get() = searchFieldRef
+    internal val chipsRow: View get() = chipsContainerRef
+    internal val rowList: ListView get() = list
+    private var brands: TargetPickerBrands? = null
     private var section: TargetPickerItems.Type? = null
     private var rows: List<TargetPickerItems.Row> = emptyList()
 
@@ -98,19 +119,22 @@ internal class TargetPickerView(
         }
         surface.clipToOutline = true
         if (!sheet) {
-            surface.elevation = 8f * ctx.dp
             val border = ctx.px(1f).coerceAtLeast(1)
             surface.setPadding(border, border, border, border)
+            // DialogShadow skips hardware canvases before Android 9 (Platform.hasHardwareShapeShadows); keep elevation there.
+            if (!dev.glassworks.platform.Platform.hasHardwareShapeShadows) surface.elevation = 8f * ctx.dp
         }
         val pad = ctx.px(if (sheet) 16f else 12f)
         if (sheet) {
             // ha-bottom-sheet centers the handle inside the first 16 px of the combo box's padding.
-            surface.addView(View(ctx.context).apply {
+            val handle = View(ctx.context).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = 8f * ctx.dp
                     setColor(color("ha-bottom-sheet-handle-color", theme.dividerColor))
                 }
-            }, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(4f)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ctx.px(6f) })
+            }
+            handleViewRef = handle
+            surface.addView(handle, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(4f)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ctx.px(6f) })
         }
         // `:host { padding-top: 16px }`, then `ha-input-search` (outlined) with its 12 or 16 px sides and 12 px under.
         val field = LinearLayout(ctx.context).apply {
@@ -138,14 +162,32 @@ internal class TargetPickerView(
             typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
         }
         field.addView(search, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        // `ha-input-search` (`with-clear`, `appearance="outlined"`): 24 px button with 18 px `mdi:close` while non-empty.
+        val clearBtn = FrameLayout(ctx.context).apply {
+            contentDescription = HaText.ui("ui.components.input.clear").ifEmpty { "Clear" }
+            isClickable = true
+            isFocusable = true
+            visibility = GONE
+            addView(
+                MdiIconView(ctx.context).apply {
+                    setIcon("mdi:close", color("ha-color-text-secondary", if (theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()))
+                },
+                LayoutParams(ctx.px(18f), ctx.px(18f), Gravity.CENTER),
+            )
+            setOnClickListener { search.setText("") }
+        }
+        field.addView(clearBtn, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)))
+        searchFieldRef = field
         surface.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(40f)).apply {
             setMargins(pad, ctx.px(if (sheet) 6f else 16f), pad, ctx.px(12f))
         })
         // `.sections`: the chips, 8 px apart, a separator before Labels.
-        surface.addView(HorizontalScrollView(ctx.context).apply {
+        val chipsBox = HorizontalScrollView(ctx.context).apply {
             isHorizontalScrollBarEnabled = false
             addView(chips.apply { setPadding(pad, 0, pad, 0) })
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(12f) })
+        }
+        chipsContainerRef = chipsBox
+        surface.addView(chipsBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(12f) })
         buildChips()
         list.divider = null
         list.dividerHeight = 0
@@ -166,14 +208,30 @@ internal class TargetPickerView(
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) = refresh()
+            override fun afterTextChanged(s: Editable?) {
+                clearBtn.visibility = if (s.isNullOrEmpty()) GONE else VISIBLE
+                refresh()
+            }
         })
         refresh()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        ensureBrands()
         requestFocus()
+    }
+
+    private fun ensureBrands() {
+        if (brands == null && rows.any { it is TargetPickerItems.Row.Item && it.brandDomain != null }) {
+            brands = TargetPickerBrands(ctx) { adapter.notifyDataSetChanged() }.also { it.start() }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        brands?.close()
+        brands = null
+        super.onDetachedFromWindow()
     }
 
     /**
@@ -221,6 +279,11 @@ internal class TargetPickerView(
         if (index < 0) return false
         pick(index)
         return true
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        popoverShadow?.draw(canvas, surface)
+        super.dispatchDraw(canvas)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -283,9 +346,10 @@ internal class TargetPickerView(
         )
         for ((type, key) in sections) {
             if (type == null) {
-                // `.separator`: 32 px tall in a 1 px border all round, so the row is 34 px, the chips at its top.
+                // `.separator`: 32 px tall in a 1 px border all round (`floor(dp)` per border as Gecko draws it).
+                val border = ctx.px(1f).coerceAtLeast(1)
                 chips.addView(View(ctx.context).apply { setBackgroundColor(color("ha-color-border-neutral-quiet", theme.dividerColor)) },
-                    LinearLayout.LayoutParams(ctx.px(2f), ctx.px(34f)).apply { marginStart = ctx.px(8f) })
+                    LinearLayout.LayoutParams(ctx.px(2f), ctx.px(32f) + 2 * border).apply { marginStart = ctx.px(8f) })
                 continue
             }
             val on = section == type
@@ -312,6 +376,7 @@ internal class TargetPickerView(
 
     private fun refresh() {
         rows = TargetPickerItems.rows(inputs(), search.text?.toString().orEmpty(), section)
+        if (isAttachedToWindow) ensureBrands()
         adapter.notifyDataSetChanged()
         list.setSelection(0)
     }
@@ -334,20 +399,26 @@ internal class TargetPickerView(
      * integration at the end. A child device's row, and an area's under its floor, are indented 48 px.
      */
     private fun itemView(r: TargetPickerItems.Row.Item, highlighted: Boolean): View {
-        val row = LinearLayout(ctx.context).apply {
+        // An unassigned area has JSON null here. optString would turn that into the word "null".
+        val indent = r.isChild || (r.type == TargetPickerItems.Type.AREA &&
+            !(inputs().areas.optJSONObject(r.target)?.opt("floor_id") as? String).isNullOrEmpty())
+        val row = if (indent) TreeRow(ctx, r.last) else LinearLayout(ctx.context)
+        row.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // An unassigned area has JSON null here. optString would turn that into the word "null".
-            val indent = r.isChild || (r.type == TargetPickerItems.Type.AREA &&
-                !(inputs().areas.optJSONObject(r.target)?.opt("floor_id") as? String).isNullOrEmpty())
-            setPadding(ctx.px(if (indent) 48f else 16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
+            setPaddingRelative(ctx.px(if (indent) 48f else 16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
             minimumHeight = ctx.px(if (r.secondary.isNullOrEmpty()) 48f else 64f)
-            if (highlighted) setBackgroundColor(color("ha-color-fill-neutral-normal-hover", 0x1FFFFFFF))
+            if (highlighted) setBackgroundColor(
+                color("ha-color-fill-neutral-quiet-hover", if (theme.dark) 0xFF202020.toInt() else 0xFFE6E6E6.toInt()),
+            )
             contentDescription = r.primary
             layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         }
+        r.brandDomain?.let { brands?.icon(it) }?.let { image ->
+            row.addView(image, LinearLayout.LayoutParams(ctx.px(32f), ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
+        }
         iconFor(r)?.let { (icon, tint) ->
-            // Only a state-badge occupies 32 px. HA gives the other leading SVGs their natural 24 px.
+            // Of the icons drawn here, state-badge wraps its 24 px SVG in a 32 px slot.
             val size = ctx.px(if (r.type == TargetPickerItems.Type.ENTITY) 32f else 24f)
             row.addView(FrameLayout(ctx.context).apply {
                 addView(MdiIconView(ctx.context).apply { setIcon(icon, tint) }, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
@@ -408,5 +479,34 @@ internal class TargetPickerView(
             -1 -> "mdi:home-floor-negative-1"
             else -> "mdi:home"
         }
+    }
+}
+
+/** HA's ha-tree-indicator sits 4 px from inline start. Its 48 px SVG stretches vertically only. */
+internal class TreeRow(private val ctx: VitroCardContext, private val last: Boolean) : LinearLayout(ctx.context) {
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ctx.theme.dividerColor
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * ctx.dp
+        pathEffect = DashPathEffect(floatArrayOf(strokeWidth, strokeWidth), 0f)
+    }
+    private val path = Path()
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val x = 28f * ctx.dp
+        path.rewind()
+        path.moveTo(x, 0f)
+        path.lineTo(x, if (last) h / 2f else h.toFloat())
+        path.moveTo(x, h / 2f)
+        path.lineTo(40f * ctx.dp, h / 2f)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        canvas.save()
+        if (layoutDirection == LAYOUT_DIRECTION_RTL) canvas.scale(-1f, 1f, width / 2f, 0f)
+        canvas.drawPath(path, line)
+        canvas.restore()
+        super.dispatchDraw(canvas)
     }
 }

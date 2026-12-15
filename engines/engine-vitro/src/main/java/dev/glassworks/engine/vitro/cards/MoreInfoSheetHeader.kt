@@ -1,0 +1,178 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.ui.Inter
+
+/**
+ * HA's `ha-dialog-header` for [MoreInfoSheet]: Close (`×`) or sub-view Back (`‹`), two-line breadcrumb/title,
+ * History icon button, and child-view action slot (#2338).
+ */
+internal class MoreInfoSheetHeader(
+    private val ctx: VitroCardContext,
+    wideHeader: Boolean,
+    isShowingHistory: () -> Boolean,
+    onClose: () -> Unit,
+    onHistory: () -> Unit,
+) {
+    private val theme = ctx.theme
+    private val closeIcon = MdiIconView(ctx.context)
+    private val historyIcon = MdiIconView(ctx.context)
+
+    /** The header's two lines: `.breadcrumb` (area ▸ device) over `.main` (the entity's own name). */
+    private val breadcrumbView = cssText(ctx, 14f, theme.secondaryTextColor).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    /** The breadcrumb's weight now ([setTitle]): 400 as [cssText] makes it. */
+    var breadcrumbWeight = Inter.REGULAR
+        private set
+
+    private val titleView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    /** The header's Close/Back button: where keyboard focus starts when the sheet opens. */
+    val closeButton: FrameLayout = iconButton(closeIcon, "mdi:close").apply {
+        contentDescription = HaText.ui("ui.common.close")
+        setOnGuardedClick { onClose() }
+    }
+
+    val historyButton: FrameLayout = iconButton(historyIcon, "mdi:chart-box-outline").apply {
+        // HA's header button between the controls and the history: pressed while the history shows.
+        VitroAccess.role(this, A11yRole.TOGGLE_BUTTON, "History") { isShowingHistory() }
+        setOnGuardedClick { onHistory() }
+    }
+
+    /** The header's place for a child view's action (HA's `viewHeaderTag`), where the History button was. */
+    private val headerActions = FrameLayout(ctx.context)
+
+    fun resize(wide: Boolean) = bar.applySides(wide)
+
+    private fun View.applySides(wide: Boolean) {
+        val side = ctx.px(if (wide) 8f else 4f)
+        setPadding(side, 0, side, 0)
+    }
+
+    /** ha-dialog-header: 68 px, 8 px sides at (min-width: 450px) and (min-height: 500px) else 4 px, 48 px icon buttons. */
+    val bar: LinearLayout = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        applySides(wideHeader)
+        addView(closeButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+        // .title: the breadcrumb's 16 px line 18 px down, the name's 24 px line under it (22 px down without one).
+        val titles = FrameLayout(ctx.context).apply {
+            addView(breadcrumbView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(16f)).apply { topMargin = ctx.px(18f) })
+            addView(titleView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(24f)).apply { topMargin = ctx.px(34f) })
+        }
+        addView(titles, LinearLayout.LayoutParams(0, ctx.px(HEIGHT_DP), 1f).apply {
+            marginStart = ctx.px(4f)
+            marginEnd = ctx.px(4f)
+        })
+        addView(historyButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+        // A child view's action: never beside History, which a child view hides.
+        addView(headerActions, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+    }
+
+    /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */
+    fun showBack(rtl: Boolean) {
+        historyButton.visibility = View.GONE
+        // `ha-icon-button-prev`: a chevron pointing back (right in a right-to-left layout).
+        closeIcon.setIcon(if (rtl) "mdi:chevron-right" else "mdi:chevron-left", theme.primaryTextColor)
+        closeButton.contentDescription = HaText.ui("ui.dialogs.more_info_control.back_to_info")
+    }
+
+    /** Header bar for the main dialog view: Close (`×`). */
+    fun showClose() {
+        closeIcon.setIcon("mdi:close", theme.primaryTextColor)
+        closeButton.contentDescription = HaText.ui("ui.common.close")
+    }
+
+    fun resetHistoryIcon() {
+        historyIcon.setIcon("mdi:chart-box-outline", theme.primaryTextColor)
+    }
+
+    fun setHistoryVisible(visible: Boolean) {
+        historyButton.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    fun setAction(action: View?) {
+        headerActions.removeAllViews()
+        action?.let { headerActions.addView(it, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f))) }
+    }
+
+    /**
+     * HA's dialog names an entity (`computeEntityNameParts`) by its area, parent device, device and own name, the
+     * last one present on the `.main` line and the rest over it, joined by [HaDisplay.contextSeparator]. Without a
+     * registry entry, the friendly name alone. Returns the TalkBack pane title (`crumbs.joinToString(" ")`).
+     */
+    fun setTitle(id: String, s: EntityState?, childTitle: String?): String {
+        val parts = HaDisplay.nameParts(id, s?.friendlyName ?: id)
+        val crumbs = listOfNotNull(parts.area, parts.parentDevice, parts.device, parts.entity)
+        // A child view's title is its own (`_computeViewTitle`), over the whole name (HA pops none off the breadcrumb).
+        val main = childTitle ?: crumbs.lastOrNull() ?: id
+        val crumb = (if (childTitle != null) crumbs else crumbs.dropLast(1)).joinToString(HaDisplay.contextSeparator)
+        if (titleView.text?.toString() != main) titleView.text = main
+        if (breadcrumbView.text?.toString() != crumb) breadcrumbView.text = crumb
+        breadcrumbView.visibility = if (crumb.isEmpty()) View.GONE else View.VISIBLE
+        applyBreadcrumbWeight()
+        (titleView.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            val top = ctx.px(if (crumb.isEmpty()) 22f else 34f)
+            if (lp.topMargin != top) {
+                lp.topMargin = top
+                titleView.layoutParams = lp
+            }
+        }
+        return crumbs.joinToString(" ")
+    }
+
+    /** The breadcrumb's weight for the signed-in user as known now ([moreInfoBreadcrumbWeight]). */
+    fun applyBreadcrumbWeight() {
+        val crumbWeight = moreInfoBreadcrumbWeight(runCatching { ctx.haUser() }.getOrNull())
+        if (crumbWeight != breadcrumbWeight) {
+            breadcrumbWeight = crumbWeight
+            breadcrumbView.cssTypeface = VitroFonts.typeface(ctx.context, crumbWeight, 14f)
+        }
+    }
+
+    private fun iconButton(icon: MdiIconView, name: String): FrameLayout = FrameLayout(ctx.context).apply {
+        icon.setIcon(name, theme.primaryTextColor)
+        // ha-icon-button: a 24 px icon in its 48 px circle.
+        addView(icon, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.TRANSPARENT)
+        }
+        isClickable = true
+        applyHaRipple(this, 999f, theme.dark)
+    }
+
+    companion object {
+        /** ha-dialog-header's height. */
+        const val HEIGHT_DP = 68f
+    }
+}

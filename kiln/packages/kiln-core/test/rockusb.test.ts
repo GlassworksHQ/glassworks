@@ -112,6 +112,23 @@ describe('the loader and the link', () => {
     expect(d.writes).toEqual([]);
   });
 
+  it('minSectors checks exact startLba and a lower bound on size for trailing partitions', async () => {
+    const { checkRockUsbLayout } = await import('../src/rockusb');
+    const { parseGpt } = await import('@glassworks/rockusb');
+    const flex: RockUsbLayout = {
+      ...LAYOUT,
+      parts: { ...LAYOUT.parts, userdata: { startLba: 0x10000, sectors: 1000, minSectors: true } },
+    };
+    const makeGpt = (startLba: number, sectors: number) => parseGpt(buildGpt([
+      ...Object.entries(LAYOUT.parts).map(([name, p]) => ({ name, ...p })),
+      { name: 'userdata', startLba, sectors },
+    ]));
+    expect(checkRockUsbLayout(makeGpt(0x10000, 1000), flex)).toContain('partition layout OK');
+    expect(checkRockUsbLayout(makeGpt(0x10000, 5000), flex)).toContain('partition layout OK');
+    expect(() => checkRockUsbLayout(makeGpt(0x10000, 999), flex)).toThrow(/at least 1000/);
+    expect(() => checkRockUsbLayout(makeGpt(0x10001, 5000), flex)).toThrow(/userdata is at LBA 0x10001/);
+  });
+
   it('a writing boot must be put back: InstallFlow refuses a recipe whose after-boot write it doesn\'t back up', async () => {
     const d = await device();
     const recipe = {

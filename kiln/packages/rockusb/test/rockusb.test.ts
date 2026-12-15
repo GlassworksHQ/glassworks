@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
-import { RockUsbDevice, RockUsbError, SECTOR_SIZE, WebUsbRockUsb, buildCbw, parseCsw, patchUbootReadLimit } from '../src/index.ts';
+import { Opcode, RockUsbDevice, RockUsbError, SECTOR_SIZE, WebUsbRockUsb, buildCbw, parseCsw, patchUbootReadLimit } from '../src/index.ts';
 import { FakeRockUsbDevice, buildGpt, buildUbootFit, type BuiltUbootFit } from './fakes.ts';
 
 const WALL_LBA = 65536;
@@ -183,6 +183,11 @@ describe('BOT serialization, CSW residue, and transport timeout safety', () => {
     expect(chip.chip).toBe('3568');
     expect(flash.totalSectors).toBe(70000);
     expect(id.length).toBe(5);
+  });
+
+  it('accepts a residue on TEST_UNIT_READY (no data phase; some Loaders put a progress count there)', async () => {
+    const t = new FakeRockUsbDevice({ faults: { cswResidue: 0x06000000, failOpcode: Opcode.TestUnitReady } });
+    await expect(new RockUsbDevice(t).testUnitReady()).resolves.toBeUndefined();
   });
 
   it('rejects a successful CSW with nonzero data residue on fixed-length reads', async () => {

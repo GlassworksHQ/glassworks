@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, buttonCardTemplates, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, spillsRight, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -299,6 +299,29 @@ test('every corpus case the device skipped for More Info or stylesheets is drawn
   for (const c of [...moreInfo, ...sheets].filter((x) => x.route !== 'frontend')) assert.equal(skipReason(c), null, c.id);
 });
 
+test('the alarm and both vacuum states reach the tall bottom sheet as well as the centered dialog (#1012)', () => {
+  const dir = new URL('../../../engines/engine-vitro/src/test/parity/corpus/', import.meta.url);
+  for (const id of ['more-info-alarm-disarmed', 'more-info-vacuum-cleaning', 'more-info-vacuum-docked']) {
+    const c = { id, ...JSON.parse(readFileSync(new URL(`${id}.json`, dir), 'utf8')) };
+    assert.equal(skipReason(c), null, id);
+    assert.ok(c.more_info, id);
+    const screens = planBatches([c], { heightOf: () => 200 }).filter((b) => b.more_info === c.more_info);
+    assert.ok(screens.some((b) => !b.viewport), `${id} centered dialog`);
+    assert.ok(screens.some((b) => b.viewport === 'narrow' && b.canvas.width <= 870 && b.canvas.height > b.canvas.width),
+      `${id} tall bottom sheet`);
+  }
+});
+
+test('switch groups in both themes keep the centered dialog and exercise the compact sheet (#2231)', () => {
+  const dir = new URL('../../../engines/engine-vitro/src/test/parity/corpus/', import.meta.url);
+  for (const id of ['more-info-switch-group-members', 'more-info-switch-group-members-light']) {
+    const c = { id, ...JSON.parse(readFileSync(new URL(`${id}.json`, dir), 'utf8')) };
+    const screens = planBatches([c], { heightOf: () => 200 }).filter((b) => b.more_info === c.more_info);
+    assert.ok(screens.some((b) => !b.viewport), id);
+    assert.ok(screens.some((b) => b.viewport === 'compact'), id);
+  }
+});
+
 const change = (c, states) => ({ ...c, transition: { states } });
 
 test('a transition shares its screen with transitions only, and its change is the screen\'s', () => {
@@ -352,7 +375,9 @@ test('transitions of one entity get it under ids of their own, renamed wherever 
 test('a failed batch splits in halves until the culprit is alone, and shards interleave', () => {
   assert.deepEqual(halves(['a', 'b', 'c']), [['a', 'b'], ['c']]);
   assert.deepEqual(halves(['a']), [['a']]);
-  assert.deepEqual(shard([0, 1, 2, 3, 4], 1, 2), [1, 3]);
+  const screens = Array.from({ length: 5 }, (_, i) => ({ id: i, cases: ['tile'] }));
+  assert.deepEqual(shard(screens, 0, 2).map(b => b.id), [0, 3, 4]);
+  assert.deepEqual(shard(screens, 1, 2).map(b => b.id), [1, 2]);
 });
 
 test("a screen's profile language: the fixture's user data, else the home's, else none", () => {
@@ -446,4 +471,221 @@ test('the cases\' button-card templates go at the top of the device dashboard, a
   // leaves neither changed (Codacy on #1801).
   assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await prepare();'), 'before the emulator is set up');
   assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await startFakeServer('), 'before the fake server starts');
+});
+
+test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most three switches per shard (#2122)', () => {
+  // All three viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
+  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'wide']);
+  for (const vp of Object.values(VIEWPORTS)) {
+    assert.equal(vp.density, CANVAS.density);
+    assert.ok(vp.width <= CANVAS.width, `${vp.id} width ${vp.width} <= ${CANVAS.width}`);
+    assert.ok(vp.height <= CANVAS.height, `${vp.id} height ${vp.height} <= ${CANVAS.height}`);
+  }
+  const narrowPanel = { id: 'history-panel-narrow', panel: '/history?entity_id=sensor.t', frames: ['mirror'], fixture: { states: {} } };
+  const widePanel = { id: 'history-panel', panel: '/history?entity_id=sensor.t', frames: ['s1', 'tablet'], fixture: { states: {} } };
+  const picker = {
+    id: 'history-panel-picker-layout-dark', panel: '/history', panel_action: 'add_target', panel_search: 'kit',
+    frames: ['s1', 'tablet'], regions: [{ name: 'area-row', row: 'Hall' }], fixture: { states: {} },
+  };
+  const stored = {
+    id: 'history-panel-stored-dark', panel: '/history', frames: ['s1', 'tablet', 'mirror'],
+    recorder: { historyPickedValue: { entity_id: ['sensor.t'] } }, fixture: { states: {} },
+  };
+  const sheetMoreInfo = {
+    id: 'more-info-timer-active', card: { type: 'tile', entity: 'timer.a' }, more_info: 'timer.a',
+    device_viewports: ['narrow', 'compact'], fixture: { states: { 'timer.a': { state: 'active' } } },
+  };
+  assert.deepEqual(caseViewports({ ...picker, frames: ['s1'], panel_action: 'filter_types_scrolled',
+    device_viewports: ['compact', 'wide'] }), ['compact', 'wide']);
+  assert.deepEqual(caseViewports(narrowPanel), ['narrow']);
+  assert.deepEqual(caseViewports(widePanel), ['wide']);
+  assert.deepEqual(caseViewports(picker), ['compact', 'wide']);
+  assert.deepEqual(caseViewports(stored), ['narrow', 'wide']);
+  assert.deepEqual(caseViewports(sheetMoreInfo), ['narrow', 'compact']);
+
+  const batches = planBatches([sensor('a'), narrowPanel, widePanel, picker, stored, sheetMoreInfo], { heightOf: () => 200, budget: 5400 });
+  // 1 card batch + 1 narrow panel + 1 wide panel + 2 picker viewports + 2 stored viewports + 1 centered dialog + 2 bottom sheets = 10 screens.
+  assert.equal(batches.length, 10);
+  const pickerCompact = batches.find((b) => b.cases[0] === 'history-panel-picker-layout-dark' && b.viewport === 'compact');
+  assert.ok(pickerCompact);
+  assert.equal(pickerCompact.panel, '/history');
+  assert.equal(pickerCompact.panel_action, 'add_target');
+  assert.equal(pickerCompact.panel_search, 'kit');
+  assert.deepEqual(pickerCompact.regions, [{ name: 'area-row', row: 'Hall' }]);
+  assert.deepEqual(pickerCompact.canvas, VIEWPORTS.compact);
+  assert.deepEqual(pickerCompact.view.cards, []);
+  assert.equal(batchSections([picker]), null);
+  const storedNarrow = batches.find((b) => b.cases[0] === 'history-panel-stored-dark' && b.viewport === 'narrow');
+  assert.deepEqual(storedNarrow.recorder, stored.recorder);
+  const miViewports = batches.filter((b) => b.cases[0] === 'more-info-timer-active').map((b) => b.viewport || 'default').sort();
+  assert.deepEqual(miViewports, ['compact', 'default', 'narrow']);
+
+  // Sorting a shard's queue groups batches by viewport so wm size changes at most three times.
+  const ordered = sortByViewport(batches);
+  const transitions = ordered.reduce((n, b, i) => (i > 0 && (b.viewport || null) !== (ordered[i - 1].viewport || null) ? n + 1 : n), 0);
+  assert.equal(transitions, 3);
+  assert.equal(ordered[0].viewport || null, null);
+});
+
+test('chrome cases expand by device_viewports without a default canvas screen and carry a deterministic dashboard (#2211)', () => {
+  const headerCase = {
+    id: 'chrome-header-dark',
+    frames: [],
+    device_viewports: ['wide', 'narrow'],
+    chrome: { sidebar: 'always_hidden' },
+    view_config: { title: 'Living room', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  const tabsCase = {
+    id: 'chrome-header-tabs-dark',
+    frames: [],
+    device_viewports: ['wide'],
+    chrome: {
+      sidebar: 'always_hidden',
+      views: [
+        { title: 'Home', type: 'sections', sections: [] },
+        { title: 'Climate', type: 'sections', sections: [] },
+      ],
+    },
+    view_config: { title: 'Home', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  const sidebarCase = {
+    id: 'chrome-sidebar-docked-dark',
+    frames: [],
+    device_viewports: ['wide', 'compact'],
+    chrome: { sidebar: 'docked' },
+    view_config: { title: 'Living room', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  assert.deepEqual(caseViewports(headerCase), ['wide', 'narrow']);
+  assert.deepEqual(caseViewports(tabsCase), ['wide']);
+  assert.deepEqual(caseViewports(sidebarCase), ['wide', 'compact']);
+
+  const batches = planBatches([headerCase, tabsCase, sidebarCase], { heightOf: () => 200, budget: 5400 });
+  // 2 + 1 + 2 = 5 screens (no extra default CANVAS screen).
+  assert.equal(batches.length, 5);
+  const hdrWide = batches.find((b) => b.cases[0] === 'chrome-header-dark' && b.viewport === 'wide');
+  assert.ok(hdrWide);
+  assert.deepEqual(hdrWide.chrome, { sidebar: 'always_hidden' });
+  assert.deepEqual(hdrWide.canvas, VIEWPORTS.wide);
+  assert.equal(hdrWide.chrome_dashboard.views.length, 1);
+  assert.equal(hdrWide.chrome_dashboard.views[0].path, hdrWide.id);
+  assert.equal(hdrWide.chrome_dashboard.views[0].title, 'Living room');
+
+  const tabsBatch = batches.find((b) => b.cases[0] === 'chrome-header-tabs-dark');
+  assert.ok(tabsBatch);
+  assert.equal(tabsBatch.chrome_dashboard.views.length, 2);
+  assert.equal(tabsBatch.chrome_dashboard.views[0].path, tabsBatch.id);
+  assert.equal(tabsBatch.chrome_dashboard.views[1].title, 'Climate');
+});
+
+test('chrome_dashboard preserves button_card_templates and batchManifest preserves chrome (#2211)', () => {
+  const templated = {
+    id: 'chrome-header-templated',
+    frames: [],
+    device_viewports: ['wide'],
+    chrome: { sidebar: 'always_hidden', action: 'overflow' },
+    button_card_templates: { row: { show_icon: false } },
+    view_config: { title: 'Living room', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  const [batch] = planBatches([templated], { heightOf: () => 200, budget: 5400 });
+  assert.deepEqual(batch.chrome_dashboard.button_card_templates, { row: { show_icon: false } });
+  const manifest = batchManifest(batch, [templated]);
+  assert.deepEqual(manifest.chrome, { sidebar: 'always_hidden', action: 'overflow' });
+  assert.equal(manifest.viewport, 'wide');
+  assert.match(batchManifestPath('/tmp/parity-out', 'b000'), /b000[/\\]batch\.json$/);
+  for (const bad of ['../escape', '..\\escape', '..', '.', 'a/b', '/abs', '']) {
+    assert.throws(() => batchManifestPath('/tmp/parity-out', bad), /invalid batch id|not inside/i, `refuses ${JSON.stringify(bad)}`);
+  }
+});
+
+test('shards distribute expensive screens even when every fourth batch needs a redraw', () => {
+  const batches = Array.from({ length: 40 }, (_, i) => i % 4 === 0
+    ? { id: i, cases: ['a', 'b'] } : { id: i, panel: '/history', viewport: 'wide', cases: ['c'] });
+  const groups = [0, 1, 2, 3].map(i => shard(batches, i, 4));
+  assert.deepEqual(groups.flat().map(b => b.id).sort((a, b) => a - b), batches.map(b => b.id));
+  for (const group of groups) {
+    assert.equal(group.length, 10);
+    assert.ok([2, 3].includes(group.filter(b => !b.panel).length));
+  }
+});
+
+test('every screen kind contributes positive draw time', () => {
+  const kinds = {
+    panel: { panel: '/history' }, chrome: { chrome: {} }, toast: { toast: { message: 'Saved' }, viewport: 'wide' },
+    transition: { transition: {} },
+    dialog: { more_info: 'light.demo' }, sheet: { more_info: 'light.demo', viewport: 'compact' },
+    actionDialog: { dialog: 'confirm' }, actionDialogViewport: { dialog: 'code-number', viewport: 'narrow' },
+    view: { key: 'view:example' }, packed: { cases: ['a', 'b'] }, single: { cases: ['a'] },
+  };
+  for (const [kind, batch] of Object.entries(kinds)) assert.ok(screenCost(batch) > 0, kind);
+  assert.equal(screenCost(kinds.toast), 20);
+  assert.equal(screenCost(kinds.actionDialog), 32);
+  assert.equal(screenCost(kinds.actionDialogViewport), 32);
+});
+
+test('both count and cost limit a shard, with a separate charge for each sheet', () => {
+  const panel = { panel: '/history' };
+  const dialog = { more_info: 'light.demo' };
+  const sheet = { ...dialog, viewport: 'compact' };
+  const packed = { cases: ['a', 'b'] };
+  assert.ok(screenCost(dialog) + 2 * screenCost(sheet) > screenCost(packed));
+  assert.deepEqual(shardPlan(Array(SCREENS_PER_SHARD).fill(panel)).sizes, [SCREENS_PER_SHARD]);
+  assert.equal(shardPlan(Array(SCREENS_PER_SHARD + 1).fill(panel)).sizes.length, 2);
+  assert.ok(shardPlan(Array(SCREENS_PER_SHARD).fill(packed)).sizes.length > 1);
+  const mixed = Array.from({ length: 574 }, (_, i) => [panel, dialog, sheet, packed][i % 4]);
+  const { sizes, seconds } = shardPlan(mixed);
+  assert.ok(sizes.length > 12);
+  assert.ok(Math.max(...sizes) <= SCREENS_PER_SHARD);
+  assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1);
+  assert.ok(Math.max(...seconds) - Math.min(...seconds) <= screenCost(packed));
+});
+
+test('a matrix case cannot read a reference outside its frame', () => {
+  assert.throws(() => refOf('/corpus', '../other/fixture'), /not inside/);
+});
+
+test('view_config cases expand device_viewports alongside their default canvas screen (#2227)', () => {
+  const withVp = {
+    id: 'view-sidebar',
+    device_viewports: ['narrow'],
+    view_config: { type: 'sidebar', cards: [{ type: 'tile', entity: 'light.a' }] },
+    fixture: { states: { 'light.a': { state: 'on' } } },
+  };
+  const plain = {
+    id: 'view-plain',
+    view_config: { type: 'masonry', cards: [{ type: 'tile', entity: 'light.a' }] },
+    fixture: { states: { 'light.a': { state: 'on' } } },
+  };
+  const batches = planBatches([withVp, plain], { heightOf: () => 200, budget: 5400 });
+  const sidebarBatches = batches.filter((b) => b.cases[0] === 'view-sidebar');
+  assert.equal(sidebarBatches.length, 2, 'default canvas view plus narrow viewport screen');
+  assert.equal(sidebarBatches[0].viewport, undefined);
+  assert.equal(sidebarBatches[1].viewport, 'narrow');
+  assert.deepEqual(sidebarBatches[1].canvas, VIEWPORTS.narrow);
+  const manifest = batchManifest(sidebarBatches[1], [withVp]);
+  assert.equal(manifest.viewport, 'narrow');
+  assert.equal(manifest.sections, null);
+
+  const plainBatches = batches.filter((b) => b.cases[0] === 'view-plain');
+  assert.equal(plainBatches.length, 1, 'view_config without device_viewports stays a single default view screen');
+  assert.equal(plainBatches[0].viewport, undefined);
+});
+
+test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sidebar-tabs) plan narrow screens (#2227)', () => {
+  const ids = ['view-sidebar', 'view-masonry', 'sections-sidebar-tabs'];
+  const cases = ids.map((id) => {
+    const url = new URL(`../../../engines/engine-vitro/src/test/parity/corpus/${id}.json`, import.meta.url);
+    return { id, ...JSON.parse(readFileSync(url, 'utf8')) };
+  });
+  const batches = planBatches(cases, { heightOf: () => 200, budget: 5400 });
+  for (const id of ids) {
+    const forCase = batches.filter((b) => b.cases[0] === id);
+    assert.equal(forCase.length, 2, `${id}: expected default view plus narrow viewport screen`);
+    assert.equal(forCase[0].viewport, undefined, `${id}: default canvas view screen preserved`);
+    assert.equal(forCase[1].viewport, 'narrow', `${id}: narrow viewport screen planned`);
+    assert.deepEqual(forCase[1].canvas, VIEWPORTS.narrow, `${id}: narrow canvas dimensions`);
+  }
 });

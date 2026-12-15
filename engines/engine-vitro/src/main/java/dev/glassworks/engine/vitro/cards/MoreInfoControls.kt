@@ -18,7 +18,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
@@ -126,11 +125,33 @@ internal fun dialogSurface(theme: ResolvedTheme): Int =
  * HA's dialog surface: in dialog mode ([wide]) as tall as its content, at most the window's height less 48 px (its 40 px
  * top and 8 below: `haStyleDialogFixedTop`'s `--ha-dialog-max-height`, `100svh - --dialog-surface-margin-top -
  * --ha-space-2`, not ha-dialog's default 80 px); as a
- * bottom sheet as tall as the window less 48 px (`--ha-bottom-sheet-height`), whatever its content. [handle] is the
- * sheet's handle, drawn over the header at the top centre.
+ * bottom sheet as tall as the window less 48 px (`--ha-bottom-sheet-height`) unless [wrapSheet] fits it to
+ * its content. [handle] is drawn over the header at the top centre.
  */
-internal class DialogSurface(context: Context, private val wide: Boolean, private val dp: Float) : LinearLayout(context) {
+internal class DialogSurface(
+    context: Context,
+    private var wide: Boolean,
+    private val dp: Float,
+    private val wrapSheet: Boolean = false,
+    private val hasChildFooter: () -> Boolean,
+) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
+    fun style(theme: ResolvedTheme, dialog: Boolean, radius: Float) {
+        wide = dialog
+        background = GradientDrawable().apply {
+            setColor(dialogSurface(theme))
+            // A single radius gives a round-rect outline that clips sticky footers even before Android 13.
+            if (wide) cornerRadius = radius
+            else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+        }
+        clipToOutline = true
+        handle = if (wide) null else GradientDrawable().apply {
+            cornerRadius = 8f * dp
+            setColor(theme.dividerColor)
+        }
+    }
+
+    private val handleRect = android.graphics.Rect()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val offered = MeasureSpec.getSize(heightMeasureSpec)
@@ -139,18 +160,31 @@ internal class DialogSurface(context: Context, private val wide: Boolean, privat
             return
         }
         // Dialog: the window less 48 px; its 40 px top margin is already out of what the parent offers.
-        val spec = if (wide) MeasureSpec.makeMeasureSpec((offered - Math.round(8f * dp)).coerceAtLeast(0), MeasureSpec.AT_MOST)
-        else MeasureSpec.makeMeasureSpec((offered - Math.round(48f * dp)).coerceAtLeast(0), MeasureSpec.EXACTLY)
-        super.onMeasure(widthMeasureSpec, spec)
+        val height = (offered - Math.round((if (wide) 8f else 48f) * dp)).coerceAtLeast(0)
+        // HA sticks a child view's footer to that view. Let the column wrap a short list, still shrinking
+        // its weighted scroller for a long one. A standard adaptive sheet wraps, More Info takes the full height.
+        val mode = if (wide || wrapSheet || hasChildFooter()) MeasureSpec.AT_MOST else MeasureSpec.EXACTLY
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, mode))
+        if (!wide && !wrapSheet && measuredHeight < height) setMeasuredDimension(measuredWidthAndState, height)
     }
+
+    private fun computeHandleBounds(out: android.graphics.Rect): Boolean {
+        if (handle == null || width <= 0) return false
+        val w = Math.round(40f * dp)
+        val left = (width - w) / 2
+        val top = Math.round(6f * dp)
+        out.set(left, top, left + w, top + Math.round(4f * dp))
+        return true
+    }
+
+    /** Bounds of the bottom-sheet drag handle in this view's coordinates, or null in centered dialog mode (#2122). */
+    internal fun handleBounds(): android.graphics.Rect? = android.graphics.Rect().takeIf(::computeHandleBounds)
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         handle?.let { h ->
-            val w = Math.round(40f * dp)
-            val left = (width - w) / 2
-            val top = Math.round(6f * dp)
-            h.setBounds(left, top, left + w, top + Math.round(4f * dp))
+            if (!computeHandleBounds(handleRect)) return@let
+            h.setBounds(handleRect)
             h.draw(canvas)
         }
     }
@@ -163,14 +197,24 @@ internal class DialogSurface(context: Context, private val wide: Boolean, privat
  * under the dialog, so a fading dialog shows no card of its own color. It follows [panel] as it moves, scales and
  * fades. Android 9 and later on a hardware canvas ([Platform.hasHardwareShapeShadows]); a software canvas always.
  */
-internal class DialogShadow(private val dark: Boolean, private val dp: Float, private val radiusPx: Float, private val surface: Int) {
+internal class DialogShadow(
+    private val dark: Boolean,
+    private val dp: Float,
+    private val radiusPx: Float,
+    private val surface: Int,
+    private val medium: Boolean = false,
+) {
     private class Layer(val dy: Float, val blur: Float, val spread: Float, val alpha: Float)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val outside = Path()
-    private val layers = if (dark) listOf(Layer(6f, 12f, -3f, 0.4f), Layer(16f, 32f, -6f, 0.55f))
-    else listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
+    private val layers = when {
+        medium && dark -> listOf(Layer(3f, 6f, -1f, 0.349f), Layer(8f, 16f, -2f, 0.451f))
+        medium -> listOf(Layer(3f, 6f, -1f, 0.102f), Layer(8f, 16f, -2f, 0.149f))
+        dark -> listOf(Layer(6f, 12f, -3f, 0.4f), Layer(16f, 32f, -6f, 0.55f))
+        else -> listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
+    }
 
     fun draw(canvas: Canvas, panel: View) {
         if (panel.width <= 0 || panel.alpha <= 0f) return
@@ -209,18 +253,6 @@ internal class DialogShadow(private val dark: Boolean, private val dp: Float, pr
  */
 internal fun moreInfoBreadcrumbWeight(user: JSONObject?): Int =
     if (user?.optBoolean("is_admin", false) == true) Inter.REGULAR else Inter.MEDIUM
-
-/** An ImageView that keeps a 16:9 frame at whatever width it gets. Internal for [MoreInfoSheet], its only user. */
-internal class AspectImageView(context: Context) : ImageView(context) {
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        if (w <= 0) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            return
-        }
-        setMeasuredDimension(w, w * 9 / 16)
-    }
-}
 
 /**
  * HA's big vertical slider (light brightness, fan speed, cover position): a 36 dp rounded pill whose
@@ -964,12 +996,14 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
         const val PURPLE = 0xFF8E63C9.toInt()
 
         /** The cover header for a position: "Closed", "Open · 70%", "Open". */
-        fun stateText(pct: Int): String {
+        fun stateText(value: Number): String {
+            // computeCoverPositionStateDisplay checks the raw endpoints before rounding the percentage.
+            val pct = value.toDouble()
             fun word(state: String) = HaDisplay.domainStateLabel("cover", state) ?: state.replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
             return when {
-                pct <= 0 -> word("closed")
-                pct >= 100 -> word("open")
-                else -> "${word("open")} · ${HaFormat.formatNumber(pct)}${HaFormat.blankBeforePercent(HaLocale.current)}%"
+                pct <= 0.0 -> word("closed")
+                pct >= 100.0 -> word("open")
+                else -> "${word("open")} · ${HaFormat.formatNumber(CoverLogic.jsRound(pct))}${HaFormat.blankBeforePercent(HaLocale.current)}%"
             }
         }
 

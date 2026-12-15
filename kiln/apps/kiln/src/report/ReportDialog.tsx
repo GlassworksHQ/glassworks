@@ -6,13 +6,14 @@
 // Nothing is sent or kept unless the person presses Send.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { clean, FLOWS, GITHUB_MAX, githubForm, GRADES, issueOf, LIMITS, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
+import { clean, cleanContact, CONTACT_MAX, FLOWS, githubForm, GRADES, issueOf, LIMITS, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
 import type { ProblemFields, ReportKind } from './problem';
 import { reportDemo } from './demo';
 import { CopyReport, ReportPreview } from './CopyReport';
 import { useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { ENGLISH } from '../i18n/made';
+import { rich } from '../i18n/rich';
 import './report.css';
 
 export interface Sent { url: string; number: number }
@@ -29,9 +30,6 @@ export interface ReportTransport {
   /** `kind`: a problem report's fields; without it, a device report's. */
   send(fields: ReportFields | ProblemFields, token: string, honeypot: string, kind?: ReportKind): Promise<Sent>;
 }
-
-/** The longest the username box takes: GitHub's longest name, pasted as its profile address (cleanGithub trims it). */
-const GITHUB_TYPED_MAX = 'https://www.github.com/'.length + GITHUB_MAX + 1;
 
 const why = (error: string): string | undefined => ({
   'rate-limited': () => t('report.why.rateLimited'),
@@ -149,16 +147,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
   }
 
   if (stage === 'sent' && sent) {
-    return (
-      <>
-        <Dialog.Title asChild><h3>{t('report.sent.title')}</h3></Dialog.Title>
-        <Dialog.Description>{t('report.sent.body', { number: String(sent.number) })}</Dialog.Description>
-        <div className="report-foot">
-          <a className="btn ember" href={sent.url} target="_blank" rel="noreferrer">{t('report.sent.see')}</a>
-          <Dialog.Close className="link">{t('common.close')}</Dialog.Close>
-        </div>
-      </>
-    );
+    return <SentSheet sent={sent} contact={cleanContact(f.contact)} />;
   }
   if (stage === 'error') {
     return (
@@ -240,7 +229,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
             {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
         )}</Field>
-        <GithubField value={f.github} onChange={set('github')} error={problem('github')} />
+        <ContactField value={f.contact} onChange={set('contact')} error={problem('contact')} />
         {/* for bots only: hidden from people and screen readers, and never autofilled */}
         <div className="report-trap" aria-hidden="true">
           <label>{t('report.trap')}<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} /></label>
@@ -256,19 +245,50 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
   );
 }
 
+/** "Thanks, it's on GitHub", on both reports. Without a contact, how to follow the issue: we can't reach them. */
+export function SentSheet({ sent, contact }: { sent: Sent; contact: string }) {
+  const t = useKilnT();
+  const at = sent.url.replace(/^https:\/\//, '');
+  const number = String(sent.number);
+  const email = (subject?: string) => <a className="link" href={`mailto:hi@glassworks.dev${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`}>hi@glassworks.dev</a>;
+  return (
+    <>
+      <Dialog.Title asChild><h3>{t('report.sent.title')}</h3></Dialog.Title>
+      {contact
+        ? <Dialog.Description>{t('report.sent.body', { number })}</Dialog.Description>
+        : (
+          <>
+            <Dialog.Description>{rich(t, 'report.sent.noContact', { link: <a className="link" href={sent.url} target="_blank" rel="noreferrer">{at}</a> }, { number })}</Dialog.Description>
+            <ul className="report-next">
+              <li>{t('report.next.updates')}</li>
+              <li>{t('report.next.done')}</li>
+              {/* the subject is for us, so it stays English */}
+              <li>{rich(t, 'report.next.email', { email: email(`Issue #${number}`) })}</li>
+            </ul>
+          </>
+        )}
+      <div className="report-foot">
+        <a className="btn ember" href={sent.url} target="_blank" rel="noreferrer">{t('report.sent.see')}</a>
+        <Dialog.Close className="link">{t('common.close')}</Dialog.Close>
+      </div>
+    </>
+  );
+}
+
 /**
- * The optional GitHub username, on both reports: so we can follow up under the issue. It shows on GitHub as typed, in a
- * code span (no @: GitHub doesn't notify anyone), and Kiln doesn't check it.
+ * The optional "How can we reach you?", on both reports: free-form, so we can follow up. It shows on GitHub as typed, in
+ * a code block (GitHub neither links, mails nor notifies it), and Kiln doesn't check it. It's public, so the line under it
+ * gives the private way: copy the report and email it.
  */
-export function GithubField({ value, onChange, error }: { value: string; onChange: (e: { target: { value: string } }) => void; error?: string }) {
+export function ContactField({ value, onChange, error }: { value: string; onChange: (e: { target: { value: string } }) => void; error?: string }) {
   const id = useId();
   const t = useKilnT();
   return (
     <div className="field">
       {/* in a span, as Field's label words are (.field > span); the line under it stays outside the label */}
-      <span><label htmlFor={id}>{t('report.githubName')}</label></span>
-      <input id={id} className="input" value={value} onChange={onChange} maxLength={GITHUB_TYPED_MAX} placeholder="octocat" autoComplete="username" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
-      <span id={`${id}-why`} className="small">{t('report.githubFollowUp')}</span>
+      <span><label htmlFor={id}>{t('report.contact.label')}</label></span>
+      <input id={id} className="input" value={value} onChange={onChange} maxLength={CONTACT_MAX} placeholder={t('report.contact.placeholder')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
+      <span id={`${id}-why`} className="small">{rich(t, 'report.contact.why', { email: <a className="link" href="mailto:hi@glassworks.dev">hi@glassworks.dev</a> })}</span>
       {error && <span className="status err" role="alert">{error}</span>}
     </div>
   );

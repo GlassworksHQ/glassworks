@@ -15,6 +15,12 @@ object ScreenReadiness {
     /** After this, an empty screen of a batch HA's reference draws nothing for is captured as it is. */
     const val EMPTY_MS = 5_000L
 
+    /** Window from `openMoreInfo` for Vitro's More Info History tab switch loop (#2226). */
+    const val DIALOG_OPEN_MS = 10_000L
+
+    /** Generous window from `hass-more-info` before concluding a More Info dialog never opened (#2226). */
+    const val DIALOG_MISSING_MS = 30_000L
+
     /**
      * Whether a screen is ready to capture: [slots] card slots on it [waitedMs] after it opened, [expect] the slots
      * HA's reference draws for the batch (-1: a whole view's case, no count), [loaded] whether the page has finished
@@ -35,5 +41,47 @@ object ScreenReadiness {
         val settled = loaded || otherSlots == 0
         if (expect == 0) return settled || waitedMs > EMPTY_MS
         return settled && waitedMs > LATE_MS
+    }
+
+    /**
+     * Whether a More Info dialog probe is still loading and must hold readiness: while [dialogPending] > 0, a normal
+     * dialog waits up to half the screen budget ([waitedMs] < [timeoutMs] / 2), whereas a requested tab (e.g. History,
+     * [moreInfoTab] != null) never settles early so an unloaded tab times out as not-ready instead of capturing the
+     * loading placeholder at [LATE_MS] (#2226).
+     */
+    fun dialogStillPending(
+        dialogOpen: Boolean,
+        dialogPending: Int,
+        moreInfoTab: String?,
+        waitedMs: Long,
+        timeoutMs: Long,
+    ): Boolean = dialogOpen && dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)
+
+    /**
+     * Specific abort reason when a requested More Info tab's dialog never opened (absent for >= [DIALOG_MISSING_MS]
+     * from `hass-more-info`) or its History switch exhausted its retries ([dialogSwitchExhausted]). Never fires while
+     * [dialogPending] > 0 (switch retry or chart load in progress) or for regular Controls dialogs ([moreInfoTab] == null)
+     * (#2226).
+     */
+    fun dialogAbortReason(
+        engine: String,
+        dialogOpen: Boolean,
+        moreInfoTab: String?,
+        slots: Int,
+        dialogPresent: Boolean,
+        dialogPending: Int,
+        dialogOpenElapsedMs: Long,
+        dialogSwitchExhausted: Boolean,
+    ): String? {
+        if (!dialogOpen || moreInfoTab == null || slots > 0 || dialogPending > 0) return null
+        val tabName = moreInfoTab.replaceFirstChar { it.uppercaseChar() }
+        if (!dialogPresent) {
+            return if (dialogOpenElapsedMs >= DIALOG_MISSING_MS) {
+                if (engine == "web") "HA's More Info dialog never opened" else "Vitro's More Info sheet never opened"
+            } else null
+        }
+        return if (dialogSwitchExhausted) {
+            if (engine == "web") "HA couldn't switch to the $tabName tab" else "Vitro couldn't switch to the $tabName tab"
+        } else null
     }
 }

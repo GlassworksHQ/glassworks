@@ -989,6 +989,14 @@
               "target": "any",
               "confirmation": "@confirmation"
             }
+          },
+          "assist": {
+            "keys": {
+              "action": "any",
+              "start_listening": "@bool",
+              "pipeline_id": "@configString",
+              "confirmation": "@confirmation"
+            }
           }
         }
       },
@@ -1086,6 +1094,14 @@
               "data": "any",
               "service_data": "any",
               "target": "any",
+              "confirmation": "@confirmation"
+            }
+          },
+          "assist": {
+            "keys": {
+              "action": "any",
+              "start_listening": "@bool",
+              "pipeline_id": "@configString",
               "confirmation": "@confirmation"
             }
           }
@@ -2064,6 +2080,18 @@
           "cover-position": {
             "keys": {
               "type": "any"
+            }
+          },
+          "light-color": {
+            "keys": {
+              "type": "any",
+              "controls": {
+                "values": [
+                  "hue",
+                  "saturation",
+                  "hue_saturation"
+                ]
+              }
             }
           },
           "light-color-temp": {
@@ -3354,7 +3382,8 @@
                   "state",
                   "name",
                   "last-changed",
-                  "none"
+                  "none",
+                  ""
                 ]
               },
               "icon": "text",

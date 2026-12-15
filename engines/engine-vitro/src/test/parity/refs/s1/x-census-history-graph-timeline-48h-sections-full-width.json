@@ -2,7 +2,8 @@
  "case": "x-census-history-graph-timeline-48h-sections-full-width",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "157a31b7bd4b1830b7fb1840b6cf6ac8db8bacb1cdeb68b42283a519102f5132",
+ "pngSha256": "cc0e4347b8a65a6fc4b31266a5666c2e37b79160a255652d0bb4a2daa5e54e60",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Modes, last two days",
    "x": 17,
    "y": 21,
-   "w": 218.84,
+   "w": 220.25,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -137,6 +138,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

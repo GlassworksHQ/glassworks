@@ -45,6 +45,33 @@ else
   exit 1
 fi
 
+stargate_agent_unmount() {
+  _au_n=0
+  while [ "$_au_n" -lt 8 ]; do
+    umount "$1" 2>/dev/null || break
+    _au_n=$((_au_n + 1))
+  done
+  if grep -Fq " $1 " "${GW_MOUNTS:-/proc/mounts}" 2>/dev/null; then
+    umount -l "$1" 2>/dev/null || true
+  fi
+}
+
+stargate_agent_unlock() {
+  stargate_agent_unmount "$1"
+  if command -v chattr >/dev/null 2>&1; then chattr -i "$1" 2>/dev/null || true
+  elif [ -x "${GWA_MAGISK_BB:-/data/adb/magisk/busybox}" ]; then
+    "${GWA_MAGISK_BB:-/data/adb/magisk/busybox}" chattr -i "$1" 2>/dev/null || true
+  fi
+  rm -f "$1" 2>/dev/null || true
+}
+
+stargate_agent_only_admin() {
+  [ -f "$1" ] || return 1
+  grep -q 'cloud\.shelly\.stargate' "$1" 2>/dev/null || return 1
+  grep -q 'dev\.glassworks\.shelly_xl' "$1" 2>/dev/null && return 1
+  ! grep '<admin ' "$1" 2>/dev/null | grep -qv 'cloud\.shelly\.stargate'
+}
+
 # Self-heal Shelly Stargate 2.8.5+ Device Owner on panels where Glassworks is already installed
 # (a boot-patch-only re-flash or an OTA frame bundle update from before #1593). Only runs when
 # Stargate's XML or frame_boot's empty placeholder is present and Glassworks is installed; never
@@ -53,8 +80,17 @@ stargate_owner_cleanup() {
   _sys=${GW_SYSTEM_DIR:-/data/system}
   _marker="$DIR/stargate_owner_pending"
   _admin="dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
-  if [ -f "$_marker" ] \
-    || grep -q 'cloud\.shelly\.stargate' "$_sys/device_owner_2.xml" "$_sys/device_admins.xml" "$_sys/users/0/device_policies.xml" 2>/dev/null \
+  _has_sg=0
+  for _f in "$_sys/device_owner_2.xml" "$_sys/device_admins.xml" "$_sys/device_owner_2.xml.bak" \
+    "$_sys/device_owner.xml" "$_sys/device_owner.xml.bak" \
+    "$_sys"/users/*/profile_owner.xml "$_sys"/users/*/profile_owner.xml.bak; do
+    [ -f "$_f" ] && grep -q 'cloud\.shelly\.stargate' "$_f" 2>/dev/null && _has_sg=1
+  done
+  for _f in "$_sys/users/0/device_policies.xml" "$_sys/users/0/device_policies.xml.tmp" \
+    "$_sys/device_policies.xml" "$_sys/device_policies.xml.tmp" "$_sys/device_policies.xml.bak"; do
+    stargate_agent_only_admin "$_f" && _has_sg=1
+  done
+  if [ -f "$_marker" ] || [ "$_has_sg" = 1 ] \
     || grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null \
     || grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null; then
     :
@@ -65,29 +101,70 @@ stargate_owner_cleanup() {
   # exact-line match avoids matching dev.glassworks.shelly_xl.overlay.* RRO packages.
   pm list packages -e --user 0 dev.glassworks.shelly_xl 2>/dev/null | grep -Fxq 'package:dev.glassworks.shelly_xl' || return 0
   _cleared=0
+  _failed=0
   if [ -f "$_sys/device_owner_2.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/device_owner_2.xml" 2>/dev/null; then
-    printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$_sys/device_owner_2.xml"
-    chown 1000:1000 "$_sys/device_owner_2.xml" 2>/dev/null
-    chmod 0600 "$_sys/device_owner_2.xml" 2>/dev/null
-    restorecon "$_sys/device_owner_2.xml" 2>/dev/null
-    _cleared=1
+    stargate_agent_unlock "$_sys/device_owner_2.xml"
+    if printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$_sys/device_owner_2.xml" 2>/dev/null \
+      && ! grep -q 'cloud\.shelly\.stargate' "$_sys/device_owner_2.xml" 2>/dev/null; then
+      chown 1000:1000 "$_sys/device_owner_2.xml" 2>/dev/null
+      chmod 0600 "$_sys/device_owner_2.xml" 2>/dev/null
+      restorecon "$_sys/device_owner_2.xml" 2>/dev/null
+      _cleared=1
+    else
+      _failed=1
+    fi
   fi
   if [ -f "$_sys/device_admins.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/device_admins.xml" 2>/dev/null; then
-    printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$_sys/device_admins.xml"
-    chown 1000:1000 "$_sys/device_admins.xml" 2>/dev/null
-    chmod 0600 "$_sys/device_admins.xml" 2>/dev/null
-    restorecon "$_sys/device_admins.xml" 2>/dev/null
-    _cleared=1
+    stargate_agent_unlock "$_sys/device_admins.xml"
+    if printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$_sys/device_admins.xml" 2>/dev/null \
+      && ! grep -q 'cloud\.shelly\.stargate' "$_sys/device_admins.xml" 2>/dev/null; then
+      chown 1000:1000 "$_sys/device_admins.xml" 2>/dev/null
+      chmod 0600 "$_sys/device_admins.xml" 2>/dev/null
+      restorecon "$_sys/device_admins.xml" 2>/dev/null
+      _cleared=1
+    else
+      _failed=1
+    fi
   fi
-  if [ -f "$_sys/users/0/device_policies.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/users/0/device_policies.xml" 2>/dev/null; then
-    rm -f "$_sys/users/0/device_policies.xml"
-    _cleared=1
+  for _f in "$_sys/device_owner_2.xml.bak" "$_sys/device_owner.xml" "$_sys/device_owner.xml.bak" \
+    "$_sys"/users/*/profile_owner.xml "$_sys"/users/*/profile_owner.xml.bak; do
+    if [ -f "$_f" ] && grep -q 'cloud\.shelly\.stargate' "$_f" 2>/dev/null; then
+      stargate_agent_unlock "$_f"
+      if [ ! -e "$_f" ] && [ ! -L "$_f" ]; then _cleared=1; else _failed=1; fi
+    fi
+  done
+  for _f in "$_sys/users/0/device_policies.xml" "$_sys/users/0/device_policies.xml.tmp" \
+    "$_sys/device_policies.xml" "$_sys/device_policies.xml.tmp" "$_sys/device_policies.xml.bak"; do
+    if stargate_agent_only_admin "$_f"; then
+      stargate_agent_unlock "$_f"
+      if [ ! -e "$_f" ] && [ ! -L "$_f" ]; then _cleared=1; else _failed=1; fi
+    fi
+  done
+  if [ "$_failed" = 1 ]; then
+    log -t glassworks_agent "failed to clear one or more Shelly Stargate owner files" 2>/dev/null
   fi
   if [ "$_cleared" = 1 ]; then
+    _has_other_bak=0
+    for _ob in "$_sys/device_owner_2.xml.bak" "$_sys/device_owner.xml" "$_sys/device_owner.xml.bak"; do
+      if { [ -e "$_ob" ] || [ -L "$_ob" ]; } && ! grep -q 'cloud\.shelly\.stargate' "$_ob" 2>/dev/null; then
+        _has_other_bak=1
+      fi
+    done
+    if [ "$_has_other_bak" = 0 ] && [ ! -s "$_sys/device_owner_2.xml" ] && [ ! -L "$_sys/device_owner_2.xml" ]; then
+      printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$_sys/device_owner_2.xml" 2>/dev/null
+      chown 1000:1000 "$_sys/device_owner_2.xml" 2>/dev/null; chmod 0600 "$_sys/device_owner_2.xml" 2>/dev/null
+      restorecon "$_sys/device_owner_2.xml" 2>/dev/null
+    fi
+    if [ ! -s "$_sys/device_admins.xml" ] && [ ! -L "$_sys/device_admins.xml" ] && [ ! -e "$_sys/device_admins.xml.bak" ]; then
+      printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$_sys/device_admins.xml" 2>/dev/null
+      chown 1000:1000 "$_sys/device_admins.xml" 2>/dev/null; chmod 0600 "$_sys/device_admins.xml" 2>/dev/null
+      restorecon "$_sys/device_admins.xml" 2>/dev/null
+    fi
     mkdir -p "$DIR" 2>/dev/null && : > "$_marker" 2>/dev/null
     log -t glassworks_agent "cleared Shelly Stargate device owner XML; restart panel to finish handoff" 2>/dev/null
     return 0
   fi
+  [ "$_failed" = 1 ] && return 0
   # Persist the recovery marker before removing empty placeholders so a failed grant retries on the next startup.
   mkdir -p "$DIR" 2>/dev/null && : > "$_marker" 2>/dev/null
   _stargate_disabled=0
@@ -98,6 +175,8 @@ stargate_owner_cleanup() {
     am force-stop "$_pkg" >/dev/null 2>&1
   done
   if [ "$_stargate_disabled" = 1 ]; then
+    stargate_agent_unmount "$_sys/device_owner_2.xml"
+    stargate_agent_unmount "$_sys/device_admins.xml"
     [ -f "$_sys/device_owner_2.xml" ] && grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null && rm -f "$_sys/device_owner_2.xml"
     [ -f "$_sys/device_admins.xml" ] && grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null && rm -f "$_sys/device_admins.xml"
   fi
@@ -134,5 +213,5 @@ while true; do
   adb_list
   bt_publish
   if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { loops_stop; exit 0; }; fi
-  sleep ${GWA_SLEEP:-5}
+  adb_sleep ${GWA_SLEEP:-5}
 done

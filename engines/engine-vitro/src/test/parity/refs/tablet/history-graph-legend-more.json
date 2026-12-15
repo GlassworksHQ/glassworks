@@ -2,7 +2,8 @@
  "case": "history-graph-legend-more",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "00375f091a273106bd32e3e73282f6a92e4dbe03bb1768bd58e73ba5c5b332e6",
+ "pngSha256": "11ed42979d780e831fdc1fa168ceac88db64a45c6f9e69c35b95d3f584427eda",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Temperatures",
    "x": 17,
    "y": 21,
-   "w": 144.41,
+   "w": 144.55,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living Room Sensor ▸ Temperature",
-   "x": 152.19,
+   "x": 151.48,
    "y": 315.59,
-   "w": 185.98,
+   "w": 187.03,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "19.7 °C",
-   "x": 342.17,
+   "x": 342.52,
    "y": 315.8,
-   "w": 38.64,
+   "w": 39,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Bedroom Sensor ▸ Temperature",
-   "x": 112.28,
+   "x": 112.48,
    "y": 355.59,
-   "w": 168.72,
+   "w": 169.03,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "19.1 °C",
-   "x": 285,
+   "x": 285.52,
    "y": 355.8,
-   "w": 38.64,
+   "w": 39,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "More (4)",
-   "x": 341.64,
+   "x": 342.52,
    "y": 355.05,
-   "w": 47.08,
+   "w": 46,
    "h": 14,
    "size": 12.25,
    "weight": 500,
@@ -286,12 +287,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

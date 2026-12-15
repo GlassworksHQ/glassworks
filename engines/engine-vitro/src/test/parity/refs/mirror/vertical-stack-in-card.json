@@ -2,7 +2,8 @@
  "case": "vertical-stack-in-card",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "21929cf05ab07914cc3709323481a256e6cb85deffb3cdce51140647a6d6d073",
+ "pngSha256": "91a7a5f9fd03659c7069e91805f2ecf2c55df33f11e3c63d15e7c7789bce5fb1",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Lights",
    "x": 17,
    "y": 21,
-   "w": 63.92,
+   "w": 63.28,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -50,7 +51,7 @@
    "text": "Living Room Lamp",
    "x": 56,
    "y": 85.41,
-   "w": 118.03,
+   "w": 119.61,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -63,7 +64,7 @@
    "text": "65%",
    "x": 56,
    "y": 104.8,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -76,7 +77,7 @@
    "text": "Hallway Lamp",
    "x": 56,
    "y": 139.41,
-   "w": 89.27,
+   "w": 91.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -89,7 +90,7 @@
    "text": "Off",
    "x": 56,
    "y": 158.8,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -236,5 +237,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

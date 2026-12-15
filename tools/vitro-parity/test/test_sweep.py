@@ -52,6 +52,25 @@ class SweepTest(unittest.TestCase):
         self.assertIn("s-mushroom-template-icon-empty", self.cases)
         self.assertIn("s-tile-features_position-inline", self.cases)
 
+    def test_empty_chip_options_exercise_the_label_they_control(self):
+        content = self.cases["s-chip-entity-content_info-empty"]["card"]["chips"][0]
+        self.assertEqual(content["content_info"], "")
+        for arm in ("empty", "empty-list", "reading-lamp", "null"):
+            chip = self.cases["s-chip-entity-name-" + arm]["card"]["chips"][0]
+            self.assertEqual(chip["content_info"], "name")
+
+    def test_default_chip_names_require_the_device_and_entity_registry(self):
+        for cid in ("s-chip-entity-name-null", "s-chip-entity-content_info-name"):
+            case = self.cases[cid]
+            chip = case["card"]["chips"][0]
+            self.assertEqual(chip["content_info"], "name")
+            self.assertIsNone(chip.get("name"))
+            fixture = case["fixture"]
+            self.assertNotIn("friendly_name", fixture["states"][chip["entity"]]["attributes"])
+            entry = next(e for e in fixture["entities"] if e["ei"] == chip["entity"])
+            device = next(d for d in fixture["devices"] if d["id"] == entry["di"])
+            self.assertTrue(device["name"] and entry["en"])
+
     def test_a_string_field_left_empty_is_a_case(self):
         # #1866: `name:` in YAML is JSON null, which HA's checks read as left out or as set, and Android's optString as
         # the text "null": each string field Vitro claims, on the null axis's targets, gets a case with it null.
@@ -72,7 +91,28 @@ class SweepTest(unittest.TestCase):
             self.assertTrue(any(fnmatch.fnmatchcase(a["target"], g) for g in S.NULL_AXIS), a)
         # a boolean field gets none, nor does a target off the axis
         self.assertNotIn("s-tile-hide_state-null", self.cases)
-        self.assertFalse([cid for cid in self.cases if cid.startswith("s-mushroom-") and cid.endswith("-null")])
+        self.assertNotIn("s-entities-title-null", self.cases)
+        # #1880: the Mushroom cards and chips are on it, the template card's own fields too
+        self.assertIsNone(self.cases["s-mushroom-template-primary-null"]["card"]["primary"])
+        self.assertIsNone(self.cases["s-chip-entity-content_info-null"]["card"]["chips"][0]["content_info"])
+
+    def test_entity_cards_get_explicit_nulls_for_their_string_options(self):
+        # #1880: keep the key in the config, even when it is required (entity) or has a default (unit).
+        extra = {
+            "light": ("icon",),
+            "weather-forecast": ("forecast_type",),
+            "gauge": ("attribute", "unit"),
+            "sensor": ("graph", "icon", "unit"),
+            "entity-button": ("color", "icon", "icon_height"),
+        }
+        for card in ("light", "thermostat", "humidifier", "alarm-panel", "media-control", "weather-forecast",
+                     "gauge", "sensor", "plant-status", "entity-button"):
+            for field in ("entity", "name", *extra.get(card, ())):
+                with self.subTest(card=card, field=field):
+                    case = self.cases[f"s-{card}-{field}-null"]
+                    self.assertEqual(card, case["card"]["type"])
+                    self.assertIsNone(case["card"][field])
+                    self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
 
     def test_a_committed_route_holds_only_for_the_same_inputs(self):
         # A case whose config or fixture changed under the same id needs a fresh route (ParityRoutesDumpTest).
@@ -265,7 +305,8 @@ class SweepTest(unittest.TestCase):
         self.assertTrue(gauge_color)
         self.assertTrue(all(a["claimed"] is False for a in gauge_color))
 
-        # Flipping a claim in native-options.json updates the arms' claimed flags without changing generated cases.
+        # Claiming a string option adds just its null case. All source arms keep their original cases.
+        self.assertNotIn("s-gauge-color-null", self.cases)
         with open(S.NATIVE_OPTIONS, encoding="utf-8") as fh:
             modified = json.load(fh)
         modified["cards"]["gauge"]["keys"]["color"] = "any"
@@ -274,6 +315,8 @@ class SweepTest(unittest.TestCase):
         self.assertTrue(mod_gauge_color)
         self.assertTrue(all(a["claimed"] is True for a in mod_gauge_color))
         S.with_routes(mod_cases, None)
+        added = mod_cases.pop("s-gauge-color-null")
+        self.assertIsNone(added["card"]["color"])
         self.assertEqual(mod_cases, self.cases)
 
     def test_coverage_counts_every_target(self):

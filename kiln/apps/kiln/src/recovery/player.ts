@@ -1,7 +1,7 @@
 // The recovery-mode player from docs/design/kiln/recovery/player.js, typed. It draws a frame's device
 // face down at the brand's 30° angle and animates the steps into recovery mode from data alone, so
 // every frame gets this without its own art. Moves: screws (in the back or a side face, and a stand
-// that comes off with its screws), cover, hold, plug, power (a switch in a side face); between them it
+// that comes off with its screws), cover, uart, hold, plug, power (a switch in a side face); between them it
 // adds its own transitions (light over the board, a spotlight on the button, then on the port).
 // Buttons, the plug and the switch are drawn to the device's scale. On a big device that makes them
 // small, so the camera goes in close for them, and pulls back between two close-ups far apart.
@@ -10,7 +10,9 @@ import { MATERIAL as M } from './materials';
 
 export type { RecoveryData, Screw } from '@glassworks/kiln-core';
 
-export { LABELS } from './labels';
+import { PLAYER_WORDS, type PlayerWords } from './labels';
+
+export { LABELS, PLAYER_WORDS, type PlayerWords } from './labels';
 
 const C = Math.cos(Math.PI / 6);
 const SN = 0.5;
@@ -64,6 +66,7 @@ interface Timeline {
   screws?: { starts: number[]; dur: number };
   stand?: Span;
   cover?: Span; reveal?: Span; focus?: Span; hold?: Span; toPort?: Span; plug?: Span; click?: Span;
+  toUart?: Span; uart?: Span;
   toCord?: Span; cordIn?: Span; cordClick?: Span;
   toSwitch?: Span; flip?: Span; back?: Span;
   ready?: { start: number };
@@ -101,6 +104,11 @@ export function timeline(f: RecoveryData): Timeline {
       tl.cover = { start: t, end: t + 1.6 };
       tl.reveal = { start: t + 1.4, end: t + 2.2 };
       t += 1.8;
+    } else if (step === 'uart') {
+      tl.toUart = { start: t, end: t + pan() };
+      t = tl.toUart.end;
+      tl.uart = { start: t, end: t + 2.1 };
+      t = tl.uart.end + 2;
     } else if (step === 'hold') {
       const d = pan();
       tl.focus = { start: t, end: t + d };
@@ -144,7 +152,7 @@ export interface Player { draw(t: number): void; play(): void; seek(index: numbe
 interface Cam { f: Mm; a: Mm; z: number; r: number; dim: number }
 
 /** Draws `f` into `svg`. `onBeat` hears which step is playing (for the step chips). */
-export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) => void): Player {
+export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) => void, words: PlayerWords = PLAYER_WORDS): Player {
   const W = f.body.w, H = f.body.h;
   const { k, g } = fit(f);
   const s = S;
@@ -168,6 +176,8 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   const down = 0.4 * s * k;
 
   const BTN = f.button ? (f.button.at.map(u) as Mm) : null;
+  const bridge = f.button?.bridge;
+  const pads = bridge && BTN ? [BTN, bridge.to.map(u) as Mm] as const : null;
   // Each screw's place on screen, and which way it comes out: up from the back, or out of its side face
   // (a stand's screws from the stand's outer face).
   const SCREWS = (f.cover?.screws ?? []).map((sc) => {
@@ -182,10 +192,11 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   let PORT: { top: Mm; at: Mm; angle: number; visible: boolean } | null = null;
   if (f.port) {
     const a = u(f.port.at);
-    const edge = { top: [a, 0, -30, false], bottom: [a, Hu, 150, true], left: [0, a, -150, false], right: [Wu, a, 30, true] }[f.port.edge] as [number, number, number, boolean];
+    const inset = u(f.port.inset ?? 0);
+    const edge = { top: [a, inset, -30, false], bottom: [a, Hu - inset, 150, true], left: [inset, a, -150, false], right: [Wu - inset, a, 30, true] }[f.port.edge] as [number, number, number, boolean];
     const [x, y, angle, visible] = edge;
     const [px, py] = P(x, y);
-    PORT = { top: [px, py], at: [px, py + depth / 2], angle, visible };
+    PORT = { top: [px, py], at: [px, inset ? py : py + depth / 2], angle, visible: visible || inset > 0 };
   }
   const SW = f.power ? (() => {
     const [px, py] = f.power.edge === 'right' ? P(Wu, u(f.power.at)) : P(u(f.power.at), Hu);
@@ -194,10 +205,14 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
 
   const rect = (r: Rect, extra: string) => `<rect x="${u(r.at[0])}" y="${u(r.at[1])}" width="${u(r.size[0])}" height="${u(r.size[1])}" rx="${u(1)}" ${extra}/>`;
   const cap = ([x, y]: Mm, id = '') => `<rect x="${x - 6 * g}" y="${y - 6 * g}" width="${12 * g}" height="${12 * g}" rx="${2 * g}" fill="${M.buttonCap}"/><circle ${id} cx="${x}" cy="${y}" r="${3.6 * g}" style="fill:${M.button}"/>`;
+  const pad = ([x, y]: Mm) => `<circle cx="${x}" cy="${y}" r="${3.6 * g}" fill="${M.buttonCap}"/>`;
   const board = (f.board ?? []).map((b) => {
+    if (b.kind === 'pad') return pad(b.at.map(u) as Mm);
     if (b.kind === 'button') return cap(b.at.map(u) as Mm);
     if (b.kind === 'window' && 'r' in b) return `<circle cx="${u(b.at[0])}" cy="${u(b.at[1])}" r="${u(b.r)}" fill="${M.dark}" style="stroke:var(--s-fg)" stroke-opacity=".14"/>`;
     const r = b as Rect;
+    if (r.kind === 'socket') return rect(r, `fill="${M.pins}" fill-opacity=".65" style="stroke:var(--s-fg)" stroke-opacity=".6"`);
+    if (r.kind === 'pcb') return rect(r, `fill="${M.pcb}"`);
     if (r.kind === 'shield') return rect(r, `style="fill:var(--s-fg);stroke:var(--s-fg)" fill-opacity=".1" stroke-opacity=".15"`);
     if (r.kind === 'speaker') return rect(r, `fill="${M.dark}" style="stroke:var(--s-fg)" stroke-opacity=".1"`);
     return rect(r, `style="fill:var(--s-fg)" fill-opacity=".08"`);
@@ -216,6 +231,41 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   const coverHoles = recesses.length
     ? `<mask id="kr-holes" maskUnits="userSpaceOnUse" x="${-Wu}" y="${-Hu}" width="${3 * Wu}" height="${3 * Hu}"><rect x="${-Wu}" y="${-Hu}" width="${3 * Wu}" height="${3 * Hu}" fill="white"/>${recesses.map((c) => rect(c, 'fill="black"')).join('')}</mask>`
     : '';
+
+  // The header lies in the board plane. The jumpers approach vertically, then stay seated.
+  const uart = f.uart;
+  const header = uart && P(u(uart.at[0]), u(uart.at[1]));
+  const pitch = 2.54;
+  const uartPad = (i: number) => `<g transform="translate(${i * pitch * C} ${i * pitch * SN})">
+    <ellipse rx=".95" ry=".55" fill="${M.brass}"/><ellipse rx=".48" ry=".27" fill="${M.dark}"/></g>`;
+  const supply = uart?.supply === 'before' ? -2 : 2;
+  const row = uart?.adjacent;
+  const uartArt = uart && header ? `<g transform="translate(${header.join(' ')}) scale(${k * s})">
+    ${row ? `<g transform="translate(${-row.offset * C} ${row.offset * SN})" opacity=".8">
+      ${[-1, 0, 1, ...(uart.supply ? [supply] : [])].map(uartPad).join('')}
+      <text id="kr-adjacent" x="-6" y="-2.6" text-anchor="end" font-size=".95" fill="${M.sweep}"/>
+    </g>` : ''}
+    ${uart.supply ? `${uartPad(supply)}<text x="${supply * pitch * C}" y="${supply * pitch * SN - 1.1}" font-size=".95" text-anchor="middle" fill="${M.sweep}">VCC</text>` : ''}
+    ${uart.pins.map((pin, i) => {
+      const x = (i - 1) * pitch * C, y = (i - 1) * pitch * SN;
+      const colour = M.lead[pin];
+      return `${uartPad(i - 1)}<g transform="translate(${x} ${y})">
+        <path d="M0 0V-2.6" stroke="${M.brass}" stroke-width=".45"/>
+        <g id="kr-lead${i}" opacity="0">
+          <path d="M0 -4 C0 -10 ${x * 3} -10 ${x * 4} -24" fill="none" stroke="${colour}" stroke-width=".78"/>
+          <rect x="-.77" y="-4.4" width="1.54" height="4.4" rx=".2" fill="${M.caseSide}" stroke="${M.slot}" stroke-width=".08"/>
+          <rect x="-.76" y="-3.9" width="1.52" height=".45" fill="${colour}"/>
+        </g>
+        <text x="0" y="1.95" text-anchor="middle" font-size=".88" font-weight="600" fill="${colour}">${pin}</text>
+      </g>`;
+    }).join('')}
+  </g>` : '';
+  const uartNote = uart ? `<g id="kr-uartNote" opacity="0" text-anchor="middle" font-family="var(--f-sans)">
+    <rect x="100" y="300" width="440" height="82" rx="16" style="fill:var(--night);stroke:var(--ember-a)" stroke-opacity=".5"/>
+    <text id="kr-uartTitle" x="320" y="325" font-size="18" font-weight="600" style="fill:var(--ember-b)"/>
+    <text x="320" y="348" font-size="16" style="fill:var(--s-fg)">${words.wiring}</text>
+    <text x="320" y="369" font-size="15" style="fill:var(--s-fg)">${words.vcc}</text>
+  </g>` : '';
 
   // A plug on its cable, pointing in along +x of its own frame; `id` names its parts (the USB's has none).
   const plugArt = (id: string, [x, y]: Mm, angle: number, scale: number, flip = false) => `<g transform="translate(${x} ${y}) rotate(${angle})${scale !== 1 || flip ? ` scale(${scale}${flip ? ` ${-scale}` : ''})` : ''}"><clipPath id="kr-out${id}"><rect x="0" y="-60" width="400" height="120"/></clipPath>
@@ -280,7 +330,18 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
     })()
     : '';
 
-  const [bx, by] = BTN ? P(...BTN) : [VB.w / 2, VB.h / 2];
+  const midpoint = (a: Mm, b: Mm): Mm => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const [bx, by] = pads ? P(...midpoint(...pads)) : BTN ? P(...BTN) : [VB.w / 2, VB.h / 2];
+  // Keep the two contact rings tight so a pad between them never looks selected.
+  const contacts = pads ? `${pads.map(pad).join('')}<g id="kr-bridge" opacity="0">
+    ${pads.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${3.6 * g}" style="fill:var(--ember-a)"/>
+      <circle cx="${x}" cy="${y}" r="${5.4 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${g}"/>`).join('')}
+  </g>` : '';
+  const callouts = pads?.map((_, i) => `<g id="kr-pad${i}" opacity="0">
+    <path d="M0 0h${i ? 50 : -50}" style="stroke:var(--ember-a)" stroke-width="1.5"/>
+    <rect x="${i ? 50 : -134}" y="-16" width="84" height="32" rx="9" style="fill:var(--night);stroke:var(--ember-a)"/>
+    <text x="${i ? 92 : -92}" y="5" text-anchor="middle" font-family="var(--f-sans)" font-size="16" font-weight="600" style="fill:var(--ember-a)"></text>
+  </g>`).join('') ?? '';
   const says = f.ready?.says ?? 'Ready.';
   svg.setAttribute('viewBox', `0 0 ${VB.w} ${VB.h}`);
   svg.innerHTML = `
@@ -303,9 +364,10 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
     <rect width="${Wu}" height="${Hu}" rx="${R}" fill="url(#kr-case)" style="stroke:var(--s-fg)" stroke-opacity=".22"/>
     <rect x="${u(3)}" y="${u(3)}" width="${Wu - u(6)}" height="${Hu - u(6)}" rx="${R * 0.6}" fill="${M.boardBed}" style="stroke:var(--s-fg)" stroke-opacity=".08"/>
     <g clip-path="url(#kr-board)">${board}<rect id="kr-sweep" x="-200" y="-60" width="160" height="${Hu + 120}" fill="url(#kr-sweepG)" transform="rotate(20 ${Wu / 2} ${Hu / 2})"/></g>
-    ${BTN ? `${[0, 1, 2].map((i) => `<circle id="kr-r${i}" cx="${BTN[0]}" cy="${BTN[1]}" r="${10 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${2 * g}"/>`).join('')}
+    ${pads ? contacts : BTN ? `${[0, 1, 2].map((i) => `<circle id="kr-r${i}" cx="${BTN[0]}" cy="${BTN[1]}" r="${10 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${2 * g}"/>`).join('')}
     ${cap(BTN, 'id="kr-btn"')}` : ''}${recessArt}
   </g>
+  ${uartArt}
   ${cordArt}
   ${switchArt}
   ${PORT ? `<ellipse id="kr-portGlow" cx="${PORT.top[0]}" cy="${PORT.top[1]}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}"/>
@@ -321,13 +383,20 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   <g>${SCREWS.map((x) => x.back || x.stand ? '' : sideHalo(x.at)).join('')}${SCREWS.map(({ at: [X, Y] }, i) => `<g id="kr-s${i}"><ellipse cx="${X}" cy="${Y}" rx="6.5" ry="4" fill="${M.screw}" stroke="${M.screwEdge}"/><path id="kr-slot${i}" d="M${X - 4} ${Y}H${X + 4}" stroke="${M.slot}" stroke-width="1.4"/></g>`).join('')}</g>` : stand}
   <rect id="kr-spotRect" x="${-2 * VB.w}" y="${-2 * VB.h}" width="${5 * VB.w}" height="${5 * VB.h}" fill="url(#kr-spot)"/>
 </g>
+${callouts}
+${uartNote}
 <g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">Keep holding</text></g>
 <g id="kr-ready" opacity="0"><rect x="0" y="-16" width="${36 + 6.6 * says.length}" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
 </g>`;
 
   const tl = timeline(f);
   const $ = (id: string) => svg.querySelector('#kr-' + id);
+  bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
   const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
+  const title = $('uartTitle');
+  if (title && uart) title.textContent = words.uartTitle(uart.label, uart.voltage);
+  const adjacent = $('adjacent');
+  if (adjacent && row) adjacent.textContent = row.label;
   const never: Span = { start: 1e9, end: 1e9 };
   const beat = (t: number) => tl.beats.findIndex(([a, e]) => t >= a && t < e);
   let lastBeat = -2;
@@ -339,9 +408,13 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   const closeUp = (p: Mm, z: number, r: number): Cam => (g < 1 ? { f: p, a: CEN, z: z * zoom, r: r * g, dim: 1 } : { f: p, a: p, z, r, dim: 1 });
   const cam0: Cam = { f: [bx, by], a: [bx, by], z: 1, r: 700, dim: 0 };
   const moves: { span: Span; to: Cam }[] = [];
-  if (tl.focus) moves.push({ span: tl.focus, to: closeUp([bx, by], 1.16, 90) });
+  if (tl.toUart && header) moves.push({ span: tl.toUart, to: { f: header, a: [320, 185], z: 16 / (k * s), r: 20 * k * s, dim: 1 } });
+  if (tl.focus) moves.push({ span: tl.focus, to: closeUp([bx, by], pads ? 4.5 : 1.16, 90) });
   if (tl.toCord && CORD) moves.push({ span: tl.toCord, to: closeUp(CORD, 1.1, 190) });
-  if (tl.toPort && PORT) moves.push({ span: tl.toPort, to: closeUp(g < 1 || !BTN ? PORT.top : [(bx + PORT.top[0]) / 2, (by + PORT.top[1]) / 2], 1.1, 190) });
+  if (tl.toPort && PORT) {
+    const center = BTN && (pads || g === 1) ? midpoint([bx, by], PORT.top) : PORT.top;
+    moves.push({ span: tl.toPort, to: closeUp(center, pads ? 2.5 : 1.1, 190) });
+  }
   if (tl.toSwitch && SW) moves.push({ span: tl.toSwitch, to: closeUp(SW, 1.1, 150) });
   if (tl.back) moves.push({ span: tl.back, to: closeUp([bx, by], 1.16, 90) });
   moves.sort((a, b) => a.span.start - b.span.start);
@@ -393,14 +466,33 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
     spot.setAttribute('r', cam.r.toFixed(1));
     set('spotRect', 'opacity', cam.dim.toFixed(3));
     set('zoom', 'transform', `translate(${ax} ${ay}) scale(${z.toFixed(4)}) translate(${-fx} ${-fy})`);
+    if (uart && tl.uart) {
+      const { start, end } = tl.uart;
+      const duration = (end - start) / uart.pins.length;
+      uart.pins.forEach((_, i) => {
+        const progress = seg(t, start + i * duration, start + (i + 1) * duration);
+        set('lead' + i, 'opacity', seg(progress, 0, 0.25));
+        set('lead' + i, 'transform', `translate(0 ${-7 * (1 - ease(progress))})`);
+      });
+      set('uartNote', 'opacity', ease(seg(t, start - 0.3, start)) * (1 - ease(seg(t, end + 2, end + 2.3))));
+    }
     const hd = tl.hold ?? never;
     const holding = t > hd.start && t < hd.end;
-    [0, 1, 2].forEach((i) => {
-      const ph = ((((t - hd.start) / 1.5 + i / 3) % 1) + 1) % 1; // also before the hold starts, so r stays positive
-      set('r' + i, 'r', ((8 + 30 * ph) * g).toFixed(1));
-      set('r' + i, 'opacity', holding ? (0.9 * (1 - ph)).toFixed(3) : 0);
-    });
-    ($('btn') as SVGElement | null)?.style.setProperty('fill', holding ? 'var(--ember-b)' : M.button);
+    if (pads) {
+      set('bridge', 'opacity', holding ? 1 : 0);
+      pads.forEach((p, i) => {
+        const [px, py] = P(...p);
+        set('pad' + i, 'transform', `translate(${ax + (px - fx) * z} ${ay + (py - fy) * z})`);
+        set('pad' + i, 'opacity', holding ? 1 : 0);
+      });
+    } else {
+      [0, 1, 2].forEach((i) => {
+        const ph = ((((t - hd.start) / 1.5 + i / 3) % 1) + 1) % 1; // also before the hold starts, so r stays positive
+        set('r' + i, 'r', ((8 + 30 * ph) * g).toFixed(1));
+        set('r' + i, 'opacity', holding ? (0.9 * (1 - ph)).toFixed(3) : 0);
+      });
+      ($('btn') as SVGElement | null)?.style.setProperty('fill', holding ? 'var(--ember-b)' : M.button);
+    }
     // A plug: its guide line while the camera gets there, the glow on its socket, sliding in, the click.
     const plugIn = (id: string, glow: string, click: string, [cx, cy]: Mm, tp: Span, pl: Span, cl: Span) => {
       const gd = ease(seg(t, tp.start + 0.1, tp.end));
@@ -431,7 +523,7 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
       set('swClick', 'opacity', t > fl.start + 0.1 && t < fl.end ? (1 - kc).toFixed(3) : 0);
     }
     // Beside the button; kept in view while the camera is on something else far away (the switch).
-    const lx = ax + (bx - fx) * z + 46, ly = ay + (by - fy) * z - 56;
+    const lx = ax + (bx - fx) * z + 46, ly = ay + (by - fy) * z - (pads ? 100 : 56);
     const inView = (x: number, y: number, w: number) => `translate(${Math.min(Math.max(x, 8), VB.w - w - 8)} ${Math.min(Math.max(y, 24), VB.h - 24)})`;
     set('hold', 'transform', inView(lx, ly, 132));
     set('ready', 'transform', inView(lx, ly, 36 + 6.6 * says.length));

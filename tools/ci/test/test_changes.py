@@ -73,6 +73,7 @@ class PrTypes(unittest.TestCase):
     def test_the_root_side_runs_root_web_which_stages_its_scripts_and_the_site_which_reads_frames(self):
         self.assertEqual(running('frames/aqara-s1-plus/tools/root/s1kiosk_root.sh'), {'root', 'web', 'site'})
         self.assertEqual(running('frames/shelly-wall-display-xl/tools/root/glassworks_agent.sh'), {'root', 'web', 'site'})
+        self.assertEqual(running('frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh'), {'root', 'web', 'site'})
         self.assertEqual(running('frame-agent/glassworks_agent_lib.sh'), {'root', 'size', 'web'})
 
     def test_the_radio_also_runs_the_s1_size_check_which_bundles_it(self):
@@ -497,6 +498,13 @@ class PrYmlSpeedUps(unittest.TestCase):
             self.assertIn(f"'{f}'", key, f)
         fake = job.split('      - name: The fake Home Assistant\n', 1)[1].split('\n      - ', 1)[0]
         self.assertIn('python3 tools/vitro-parity/frontend_pin.py\n', fake)
+        # The locale-string check caches the same frontend dir and must also key on both pin files.
+        loc_key = re.search(
+            r"(?m)^          key: vitro-locale-frontend-\$\{\{ hashFiles\(([^)]*)\) \}\}$",
+            self.jobs['scripts'],
+        ).group(1)
+        for f in ('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py'):
+            self.assertIn(f"'{f}'", loc_key, f)
 
     def test_ffmpeg_comes_from_the_cached_apt_packages(self):
         self.assertNotIn('apt-get -qq install -y --no-install-recommends ffmpeg', self.yml)
@@ -521,13 +529,17 @@ class EmulatorsRunOnMainAndNightly(unittest.TestCase):
         nightly = re.findall(r"cron: '([^']+)'", (self.workflows / 'pr.yml').read_text())
         self.assertEqual(re.findall(r"cron: '([^']+)'", self.on), nightly)
 
+    launchers = ('android-emulator-runner', 'tools/vitro-parity/draw-ci.sh')
+
     def test_no_other_workflow_runs_an_emulator(self):
         for f in sorted(self.workflows.glob('*.yml')):
             if f.name not in ('core-emulators.yml', 'pr.yml'):
-                self.assertNotIn('android-emulator-runner', f.read_text(), f.name)
+                for launcher in self.launchers:
+                    self.assertNotIn(launcher, f.read_text(), f.name)
 
     def test_on_pull_requests_only_device_parity_runs_an_emulator(self):
-        users = [job for job, body in PrYmlFollowsTheTable.jobs.items() if 'android-emulator-runner' in body]
+        users = [job for job, body in PrYmlFollowsTheTable.jobs.items()
+                 if any(launcher in body for launcher in self.launchers)]
         self.assertEqual(users, ['vitro-parity'])
         self.assertIn('vitro_parity', changes.RULES)
 

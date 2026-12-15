@@ -77,7 +77,8 @@ internal object NativePanels {
             val query = prefs?.applyTo(initial)
             if (query == null || frontendReason(query, w) != null ||
                 !view.showRecorderPanel(url, now, { FrontendUrls.pathOn(origin, it)?.let(toFrontend) }, { moved(it) }, back, wide = w > NARROW_MAX_CSS,
-                    query = query, reroute = { path -> frontendReason(origin + path, w) })) {
+                    query = query, reroute = { path -> frontendReason(origin + path, w) },
+                    saveSources = { edit, done -> storage.write(origin, edit, done) })) {
                 toFrontend(url)
             } else shown()
         }
@@ -93,7 +94,10 @@ internal object NativePanels {
 
 /** The native panel on screen over this view, or null. */
 internal val VitroView.nativePanel: RecorderPanelView?
-    get() = (0 until childCount).map { getChildAt(it) }.filterIsInstance<RecorderPanelView>().lastOrNull()
+    get() {
+        for (i in childCount - 1 downTo 0) (getChildAt(i) as? RecorderPanelView)?.let { return it }
+        return null
+    }
 
 /**
  * Shows HA's History or Logbook panel for [url] over this view (#1736), in its theme, on its session. False without a session
@@ -104,13 +108,16 @@ internal fun VitroView.showRecorderPanel(
     reroute: (path: String) -> String? = { null },
     query: HistoryQuery = HistoryQuery.of(url, nowMs),
     worker: java.util.concurrent.Executor = LogbookPanelView.WORKER,
+    saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) },
 ): Boolean {
     val ctx: VitroCardContext = cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) ?: return false
     closeNativePanel()
     closeMoreInfo()
     val panel = if (query.isLogbook) LogbookPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker = worker)
         else HistoryPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker)
-    addView(panel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    panel.saveSources = saveSources
+    addView(panel, indexOfChild(sidebar), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    sidebar.refresh()
     return true
 }
 
@@ -119,5 +126,6 @@ internal fun VitroView.closeNativePanel(): Boolean {
     val panel = nativePanel ?: return false
     panel.stop()
     removeView(panel as View)
+    sidebar.refresh()
     return true
 }

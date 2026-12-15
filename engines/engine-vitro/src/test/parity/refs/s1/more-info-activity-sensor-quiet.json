@@ -2,7 +2,8 @@
  "case": "more-info-activity-sensor-quiet",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c3fb69ad6ae80fb1edded65be4aa0e6f9afb9763493e1e0619a326f3a5c2f349",
+ "pngSha256": "5779a9349f9d5d3f0dff7b6a7674bf26452b81c2f249361b907952ec42d3344f",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -39,7 +41,7 @@
    "text": "Washer",
    "x": 56,
    "y": 18,
-   "w": 46.91,
+   "w": 47,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -52,7 +54,7 @@
    "text": "Cycle",
    "x": 56,
    "y": 34,
-   "w": 48.98,
+   "w": 49,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -65,7 +67,7 @@
    "text": "Cycle",
    "x": 72,
    "y": 92.41,
-   "w": 33.8,
+   "w": 33,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -78,7 +80,7 @@
    "text": "Yesterday",
    "x": 72,
    "y": 112.2,
-   "w": 61.23,
+   "w": 62,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -89,9 +91,9 @@
    "slot": 0,
    "clipped": false,
    "text": "idle",
-   "x": 913.89,
+   "x": 915,
    "y": 103.8,
-   "w": 22.11,
+   "w": 21,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -104,7 +106,7 @@
    "text": "History",
    "x": 24,
    "y": 152,
-   "w": 64.33,
+   "w": 64,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -115,9 +117,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 865.72,
+   "x": 866,
    "y": 155.8,
-   "w": 70.28,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -130,7 +132,7 @@
    "text": "Activity",
    "x": 24,
    "y": 268,
-   "w": 66.94,
+   "w": 67,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -141,9 +143,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 865.72,
+   "x": 866,
    "y": 271.8,
-   "w": 70.28,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -154,9 +156,9 @@
    "slot": 0,
    "clipped": false,
    "text": "No activity found.",
-   "x": 425.47,
+   "x": 425,
    "y": 323,
-   "w": 109.06,
+   "w": 110,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -227,12 +229,65 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.enum.name": "Sensor"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "sensor.washer_cycle"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-washer",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.washer_cycle",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-sensor-washer_cycle",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Cycle",
+    "platform": "mqtt",
+    "translation_key": null,
+    "unique_id": "sensor.washer_cycle",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

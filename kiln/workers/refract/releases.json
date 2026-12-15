@@ -38,6 +38,13 @@
       "assets": [
         "glassworks-shelly-wall-display-xl-arm64-v8a-{version}.apk"
       ]
+    },
+    {
+      "line": "sonoff-nspanel-pro-120",
+      "tag": "^sonoff-nspanel-pro-120-v(\\d+\\.\\d+\\.\\d+)$",
+      "assets": [
+        "glassworks-sonoff-nspanel-pro-120-arm64-v8a-{version}.apk"
+      ]
     }
   ]
 }

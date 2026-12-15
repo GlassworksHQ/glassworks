@@ -2,8 +2,8 @@
  "case": "more-info-light-effects-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "5b33d78fec346fd13bd48e6afa42ef8ea067bf979f29cd8075f9470ed70519d7",
- "captureEnv": 2,
+ "pngSha256": "74cf6ab9d5b703c1769075ce8fe53a19ba5c73fc5c9bf1695472709138857a8c",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -90,7 +91,7 @@
    "clipped": false,
    "text": "Effect",
    "x": 340,
-   "y": 1169,
+   "y": 1168,
    "w": 33.41,
    "h": 14,
    "size": 12,
@@ -103,7 +104,7 @@
    "clipped": false,
    "text": "rainbow",
    "x": 340,
-   "y": 1183,
+   "y": 1184,
    "w": 52.75,
    "h": 16,
    "size": 14,

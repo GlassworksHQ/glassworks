@@ -2,7 +2,8 @@
  "case": "s-gauge-name-unset",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0b2edcdf0222159202a797716dc7c41e6f97ec7f4c1bfbd32c0a3bd4f4016cf5",
+ "pngSha256": "dd5ff24dac819c1042e1ca9701f7b9b73ccc8db33e409394f485a6dff92566d0",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "74%",
-   "x": 205.09,
+   "x": 205.5,
    "y": 85.38,
-   "w": 89.83,
+   "w": 89,
    "h": 57,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Office Printer Black ink",
-   "x": 179.73,
+   "x": 180.5,
    "y": 162.89,
-   "w": 140.52,
+   "w": 139,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -121,5 +122,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,8 @@
  "case": "more-info-climate-heat",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "141fa3edaf0171da4f16e5672b02dd405a536378e00a4c2c105de1b20897f611",
- "captureEnv": 2,
+ "pngSha256": "8246fc43b09c4a001899cd7bdb6ce488e88e217f58063cf47178b5fe014f3dc4",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -142,7 +143,7 @@
    "clipped": false,
    "text": "Mode",
    "x": 340,
-   "y": 1169,
+   "y": 1168,
    "w": 31.61,
    "h": 14,
    "size": 12,
@@ -155,7 +156,7 @@
    "clipped": false,
    "text": "Heat",
    "x": 340,
-   "y": 1183,
+   "y": 1184,
    "w": 31,
    "h": 16,
    "size": 14,

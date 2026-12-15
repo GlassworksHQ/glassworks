@@ -2,7 +2,8 @@
  "case": "s-shortcut-description-lights-and-blinds",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "37761d824c55cdeff76d646efa53271a3c97316577076f6cea1655a22aa953b8",
+ "pngSha256": "43b2fa53b9002a405d597cd4cfa3ce60f78aca120e7f492ea545d5685e5de9bb",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Lights and blinds",
    "x": 56,
    "y": 20.8,
-   "w": 97.61,
+   "w": 99.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

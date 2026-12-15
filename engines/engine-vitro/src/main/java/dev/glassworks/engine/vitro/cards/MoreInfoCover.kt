@@ -44,8 +44,8 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
  * A cover's More Info: HA 2026.12's dialog ([MoreInfoCoverView]) on that release and later, in HA's `.content`, and
- * the older one before it, the sheet's own ([MoreInfoSheet.Presenters.COVER], in its control padding). Neither goes
- * to HA's frontend, but for what every dialog leaves there (a custom more-info element).
+ * the older lift controls before it ([MoreInfoSheet.Presenters.COVER]). On older versions [MoreInfoRoute] leaves
+ * covers with tilt to HA so both sets of controls and favorites are available.
  */
 internal object MoreInfoCoverPresenter : MoreInfoPresenter {
     override val domains = setOf("cover")
@@ -101,6 +101,7 @@ internal class MoreInfoCoverView(
     private var state: EntityState? = null
     private var mode: CoverMode? = null
     private var drag: CoverDrag? = null
+    private var commandSequence = 0L
     private val requests = CoverRequests { if (mode != null) refresh() }
 
     /** The registry entry (`config/entity_registry/get`): unknown until it answers, then the entry or none. */
@@ -178,7 +179,11 @@ internal class MoreInfoCoverView(
         val s = ctx.store[entityId] ?: return
         val data = JSONObject().put("entity_id", entityId)
         command.value?.let { data.put(if (command.mode == CoverMode.TILT) "tilt_position" else "position", jsNumber(it)) }
-        ctx.callServiceThen("cover", CoverLogic.service(command), data, null) { ok -> if (!ok) ctx.main.post { requests.clear() } }
+        val sequence = ++commandSequence
+        ctx.callServiceThen("cover", CoverLogic.service(command), data, null) { ok ->
+            // A newer command can arrive before the failure or while it waits on the main thread.
+            if (!ok) ctx.main.post { if (sequence == commandSequence) requests.clear() }
+        }
         requests.commandSent(command, s)
     }
 
@@ -1018,7 +1023,7 @@ internal class CoverFavoritesView(private val ctx: VitroCardContext) : ViewGroup
     private val gap get() = ctx.px(16f)
 
     /** The rows: as many 72 px items as fit with 16 px gaps. */
-    private fun perRow(width: Int): Int = maxOf(1, (width + gap) / (itemW + gap))
+    private fun perRow(width: Int): Int = maxOf(1, (min(width, ctx.px(384f)) + gap) / (itemW + gap))
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)

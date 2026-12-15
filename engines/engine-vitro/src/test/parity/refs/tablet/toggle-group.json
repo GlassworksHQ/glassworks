@@ -2,7 +2,8 @@
  "case": "toggle-group",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "bce807ec5c61f352d0f8bd0a6c3c9053eeffa53d67d98f55fd901a000a84db5d",
+ "pngSha256": "d987c4d661016690b858eb1b51a0b69b32249fc95b7d2fbca53b5616f1c43b08",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Downstairs lights",
    "x": 55,
    "y": 12.61,
-   "w": 110.42,
+   "w": 111.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "2 of 3 on",
    "x": 55,
    "y": 32,
-   "w": 50.47,
+   "w": 51.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -170,5 +171,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

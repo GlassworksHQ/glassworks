@@ -45,6 +45,13 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/generic-android">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/android">Install with Kiln</a> ·
+  <a href="https://kiln.glassworks.dev/android/tablet">Download APK on device</a> ·
+  <a href="#install-with-obtainium-android-8-no-computer">Install with Obtainium</a>
+</p>
+
 This folder defines the **Generic Android** frame (`design/frame.json`, [format](../README.md)), showcased at [glassworks.dev/frames/generic-android](https://www.glassworks.dev/frames/generic-android).
 
 ## Status

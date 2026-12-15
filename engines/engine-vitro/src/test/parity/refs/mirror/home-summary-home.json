@@ -3,6 +3,7 @@
  "frame": "mirror",
  "source": "fakeha",
  "pngSha256": "1458bb9073e249fc0fedb2197281c45fc1be64e20d45ca67674381115778c2d1",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -604,14 +605,14 @@
   ],
   "areas": [
    {
-    "area_id": "bedroom",
-    "name": "Bedroom",
-    "temperature_entity_id": "sensor.bedroom_temperature"
-   },
-   {
     "area_id": "living_room",
     "name": "Living room",
     "temperature_entity_id": "sensor.living_temperature"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "temperature_entity_id": "sensor.bedroom_temperature"
    }
   ],
   "requested": {
@@ -777,14 +778,19 @@
     "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.text": "Text",
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.battery_charging.name": "Charging",
     "component.binary_sensor.entity_component.battery_charging.state.off": "Not charging",
     "component.binary_sensor.entity_component.battery_charging.state.on": "Charging",
+    "component.binary_sensor.entity_component.garage_door.name": "Garage door",
     "component.binary_sensor.entity_component.garage_door.state.off": "Closed",
     "component.binary_sensor.entity_component.garage_door.state.on": "Open",
+    "component.binary_sensor.entity_component.problem.name": "Problem",
     "component.binary_sensor.entity_component.problem.state.off": "OK",
     "component.binary_sensor.entity_component.problem.state.on": "Problem",
+    "component.binary_sensor.entity_component.smoke.name": "Smoke",
     "component.binary_sensor.entity_component.smoke.state.off": "Clear",
     "component.binary_sensor.entity_component.smoke.state.on": "Detected",
+    "component.binary_sensor.entity_component.tamper.name": "Tamper",
     "component.binary_sensor.entity_component.tamper.state.off": "Clear",
     "component.binary_sensor.entity_component.tamper.state.on": "Tampering detected",
     "component.light.entity_component._.state.off": "Off",
@@ -902,9 +908,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

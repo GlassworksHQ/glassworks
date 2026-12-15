@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -15,6 +18,7 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.SlotChart
 import dev.glassworks.engine.vitro.cards.StatisticsChartData
 import dev.glassworks.engine.vitro.cards.measureInSlot
@@ -29,11 +33,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /** Graph cards in a fixed grid slot, and the statistics chart's down-sampling off the main thread. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GraphSlotAndSamplingTest {
     private val context: Context = org.robolectric.RuntimeEnvironment.getApplication()
 
@@ -217,5 +224,51 @@ class GraphSlotAndSamplingTest {
         val top = StatisticsChartData.build(input(JSONObject().put("sensor.t", rows))).series.single { it.bandBottom != null }
         // Rows 0, 1 and 3 have both edges (height 10); row 2 has no max, so no height to choose by.
         assertEquals(listOf(10.0, 10.0, null, 10.0), top.sampleBy.take(4).map { if (it.isNaN()) null else it })
+    }
+
+    @Test
+    fun statisticsBandFillUsesEChartsDefaultAreaOpacity() {
+        val rows = JSONArray()
+        for (i in 0 until 24) {
+            val t = start + i * 3_600_000L
+            rows.put(JSONObject().put("start", t).put("end", t + 3_600_000L).put("min", 10.0).put("mean", 20.0).put("max", 30.0))
+        }
+        val endMs = start + 24 * 3_600_000L
+        val inp = StatisticsChartData.Input(
+            ids = listOf("sensor.t"), result = JSONObject().put("sensor.t", rows),
+            statTypes = listOf("mean", "min", "max"), hideLegend = false,
+            names = mapOf("sensor.t" to "T"), current = emptyMap(), statUnits = mapOf("sensor.t" to "°C"),
+            unit = "°C", colors = listOf(0xFF4269D0.toInt()), nowMs = endMs,
+            minYAxis = 0.0, maxYAxis = 40.0, fitYData = false,
+        )
+        val prepared = StatisticsChartData.prepare(inp, 466f, 1.5f, VitroFonts.system(400))
+        val band = prepared.lines.single { it.bandBottom != null }
+        // HA sets areaStyle: { color: color + "3F" } with no opacity; ECharts' LineView defaults areaStyle.opacity to
+        // 0.7, yielding alpha round(63 * 0.7) = 44 (0x2C) rather than 63 (0x3F).
+        assertEquals(44, Color.alpha(band.areaColor))
+
+        val spec = prepared.spec(233f)
+        val ctx = chartTestContext(endMs)
+        val density = 1.5f
+        val chart = ChartView(ctx.context, density).apply {
+            heightCss = spec.heightCss
+            setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
+        }
+        val wPx = Math.round(466f * density)
+        val hPx = Math.round(spec.heightCss * density)
+        chart.measure(View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY))
+        chart.layout(0, 0, wPx, hPx)
+        val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(0xFF1C1C1C.toInt())
+        chart.draw(canvas)
+
+        // Sample inside the upper half of the band (between mean=20 and max=30, away from lines and gridlines) over
+        // dark #1C1C1C: rgb(34, 41, 59), not rgb(37, 47, 72) from unscaled 0x3F.
+        val px = bmp.getPixel((bmp.width * 0.5f).toInt(), (bmp.height * 0.37f).toInt())
+        val r = Color.red(px)
+        val g = Color.green(px)
+        val b = Color.blue(px)
+        assertTrue("expected statistics band fill ~rgb(34,41,59), got rgb($r,$g,$b)", abs(r - 34) <= 1 && abs(g - 41) <= 1 && abs(b - 59) <= 1)
     }
 }

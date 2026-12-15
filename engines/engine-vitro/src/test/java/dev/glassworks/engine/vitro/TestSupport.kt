@@ -268,6 +268,9 @@ class FakeHaServer {
      * url path that is no dashboard.
      */
     @Volatile var otherPanels: Map<String, String> = emptyMap()
+    @Volatile var yamlPanels: Set<String> = emptySet()
+    @Volatile var yamlResources = false
+    @Volatile var panelTitles: Map<String, String> = emptyMap()
 
     /**
      * Error codes the next `lovelace/config` requests answer with, one per request, before the config (HA still
@@ -300,11 +303,11 @@ class FakeHaServer {
      */
     @Volatile var currentUser: JSONObject? = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": true}""")
 
-    /**
-     * `frontend/get_user_data`'s `core` value (`selectedTheme` and the like), as HA keeps it for the user; null refuses
-     * it (`unknown_command`), as before this existed.
-     */
-    @Volatile var coreUserData: JSONObject? = null
+    /** `frontend/get_user_data` with HA's profile key `theme`. Null means no synced preference yet. */
+    @Volatile var themeUserData: JSONObject? = null
+
+    /** When supplied, HA sends the initial subscription value before acknowledging the subscription. */
+    @Volatile var initialThemeEvent: JSONObject? = null
 
     /** `lovelace/dashboards/list` answers with an error. */
     @Volatile var failDashboardList: Boolean = false
@@ -338,7 +341,9 @@ class FakeHaServer {
             if (effective && !admin) continue
             out.put(path, JSONObject().put("component_name", "lovelace").put("url_path", path).put("require_admin", effective))
         }
+        for (path in yamlPanels) out.optJSONObject(path)?.put("config", JSONObject().put("mode", "yaml"))
         for ((path, component) in otherPanels) out.put(path, JSONObject().put("component_name", component).put("url_path", path).put("require_admin", false))
+        for ((path, title) in panelTitles) out.optJSONObject(path)?.put("title", title)
         return out
     }
 
@@ -415,6 +420,9 @@ class FakeHaServer {
 
     /** `config/device_registry/list`'s answer; null refuses it. */
     @Volatile var deviceRegistry: org.json.JSONArray? = null
+    @Volatile var holdAssistDevices = false
+    @Volatile var assistDevices: org.json.JSONArray? = null
+    @Volatile var assistPipelines: JSONObject? = null
 
     /**
      * The frontend's system data (`frontend/get_system_data` and `frontend/subscribe_system_data`, whose first event is
@@ -634,14 +642,20 @@ class FakeHaServer {
             "frontend/get_themes" -> ok(sock, id, themes)
             "subscribe_events", "unsubscribe_events" -> ok(sock, id, JSONObject.NULL)
             "lovelace/dashboards/list" -> if (failDashboardList) fail(sock, id, "unknown_error") else ok(sock, id, dashboards)
-            "frontend/get_user_data" -> coreUserData?.takeIf { m.optString("key") == "core" }
-                ?.let { ok(sock, id, JSONObject().put("value", it)) } ?: fail(sock, id, "unknown_command")
+            "frontend/subscribe_user_data" -> if (m.optString("key") == "theme") {
+                initialThemeEvent?.let { event(sock, id, JSONObject().put("value", it)) }
+                ok(sock, id, JSONObject.NULL)
+            } else fail(sock, id, "unknown_command")
+            "frontend/get_user_data" -> if (m.optString("key") == "theme") {
+                ok(sock, id, JSONObject().put("value", themeUserData ?: JSONObject.NULL))
+            } else fail(sock, id, "unknown_command")
             "get_panels" -> when {
                 failPanels -> fail(sock, id, "unknown_error")
                 synchronized(heldPanels) { holdPanels.also { if (it) heldPanels += sock to id } } -> Unit
                 else -> ok(sock, id, panels())
             }
             "auth/current_user" -> if (!holdCurrentUser) currentUser?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "lovelace/info" -> ok(sock, id, JSONObject().put("resource_mode", if (yamlResources) "yaml" else "storage"))
             "lovelace/resources" -> ok(sock, id, resources)
             "lovelace/config" -> {
                 val error = configError ?: configFailures.poll()
@@ -723,6 +737,10 @@ class FakeHaServer {
             }
             "config/entity_registry/list_for_display" ->
                 entityRegistryDisplay?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "assist_pipeline/device/list" -> if (!holdAssistDevices) {
+                assistDevices?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            }
+            "assist_pipeline/pipeline/list" -> assistPipelines?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
             else -> fail(sock, id, "unknown_command")
@@ -747,6 +765,24 @@ class FakeHaServer {
 
 /** A [PageHost] that records every call. Call it on the main thread, like the real host. */
 class RecordingHost : PageHost {
+    var assist: (Boolean) -> Boolean = { false }
+    override var assistMicMuted = false
+        set(value) {
+            field = value
+            if (value) muteWatchers.toList().forEach { it() }
+        }
+    val muteWatchers = mutableSetOf<() -> Unit>()
+    override fun watchAssistMute(onMute: () -> Unit): () -> Unit {
+        muteWatchers += onMute
+        return { muteWatchers -= onMute }
+    }
+    override var hasAssistPane = false
+    override fun isAssistDevice(device: JSONObject) = device.optString("id") == "panel"
+    var typeInstead: (() -> Unit)? = null
+    override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
+        this.typeInstead = typeInstead
+        return assist(startListening)
+    }
     val pageStarts = CopyOnWriteArrayList<String>()
     val pageStops = CopyOnWriteArrayList<Boolean>()
     val firstPaints = AtomicInteger(0)
@@ -799,6 +835,7 @@ class RecordingEngine(
 
     /** Hidden recorder helper reads are separate from visible fallback pages and web islands. */
     val recorderReads = mutableListOf<String>()
+    val recorderWrites = mutableListOf<JSONObject>()
     var recorderSender: ((String) -> String) = { it }
     var recorderTopLevel = true
     var recorderResponse: ((reply: (JSONObject?) -> Unit) -> Unit) = { it(JSONObject()) }
@@ -809,10 +846,14 @@ class RecordingEngine(
                 override val url: String = recorderSender(url)
                 override val topLevel = recorderTopLevel
                 override fun post(message: JSONObject) {
-                    if (message.optString("type") != "readRecorder") return
-                    recorderReads += url
+                    when (message.optString("type")) {
+                        "writeRecorder" -> recorderWrites += message
+                        "readRecorder" -> recorderReads += url
+                        else -> return
+                    }
                     recorderResponse { values ->
                         val response = JSONObject().put("type", "recorder")
+                        if (message.has("seq")) response.put("seq", message.getInt("seq")).put("written", true)
                         if (values != null) response.put("json", values.toString())
                         host.onPortMessage(this, response)
                     }

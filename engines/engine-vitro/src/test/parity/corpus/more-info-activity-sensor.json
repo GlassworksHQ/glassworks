@@ -107,5 +107,9 @@
     "when": "-3h35m"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

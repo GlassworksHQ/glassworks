@@ -2,7 +2,8 @@
  "case": "m-entity-binary-sensor-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2b348733afa6bb591ce460727f8b06f3b43c1f7faca0a25f5789433af288e597",
+ "pngSha256": "a9e6e4c62157f1b25de20b46c1694036e02645edb6d846494c57752f5f4e4d9e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Back Door",
    "x": 17,
    "y": 19,
-   "w": 73.77,
+   "w": 73,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Unavailable",
    "x": 17,
    "y": 57.2,
-   "w": 143.39,
+   "w": 144,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -117,10 +118,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

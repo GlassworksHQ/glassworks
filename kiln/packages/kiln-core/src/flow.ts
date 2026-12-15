@@ -8,6 +8,9 @@ import { backupFile, backupId, type BackupFile, type BackupMeta, type BackupStor
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
 import { WipeFailed, checkWipe, queueWipe } from './wipe';
 
+/** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
+const ADB_CHECK_MS = 10_000;
+
 export type Phase = 'boot' | 'backup' | 'patch' | 'flash' | 'verify';
 export type Bar = 'backup' | 'patch' | 'flash' | 'verify';
 /**
@@ -39,13 +42,14 @@ export interface Devices {
   knownFastboot(): Promise<InstallerLink | undefined>;
   requestFastboot(): Promise<InstallerLink>;
   knownAdb(key: AdbKey): Promise<PanelShell | undefined>;
-  requestAdb(key: AdbKey): Promise<PanelShell>;
+  /** The browser's list, then this browser's key. With `authMs`, it gives up when the device hasn't let the key in by then. */
+  requestAdb(key: AdbKey, o?: { authMs?: number }): Promise<PanelShell>;
 }
 
 export interface FlowDeps<A extends string> {
   asset(name: A, onProgress?: (done: number, total: number) => void): Promise<Uint8Array>;
   hasAsset(name: A): Promise<boolean>;
-  backups: Pick<BackupStore, 'save' | 'original'>;
+  backups: Pick<BackupStore, 'save' | 'original'> & Partial<Pick<BackupStore, 'files'>>;
   key: AdbKey;
   devices: Devices;
   sleep?: (ms: number) => Promise<void>;
@@ -58,6 +62,12 @@ export interface FlowDeps<A extends string> {
    * so a later use (the set-up) doesn't download it again.
    */
   fetchAhead?: () => Promise<unknown>;
+  /**
+   * Called in memory when all backup partitions were read and verified (`boot` read twice),
+   * but `backup.isPatched(boot)` threw on an unfamiliar boot layout before `backups.save`.
+   * Never stored as a restorable Undo backup; lets the UI offer a raw diagnostic download (#2442).
+   */
+  onUnparsedBackup?: (id: string, files: BackupFile[]) => void;
 }
 
 const MiB = 1024 * 1024;
@@ -106,11 +116,34 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         }
       }
     }
+    if (this.recipe.fel.checkpoint) {
+      const store = this.d.backups;
+      if (!store.files) throw new BackupRefused('Cannot verify browser storage. Nothing was written.');
+      p(0.008, 'Backing up the loader', 'Checking the saved copy before writing');
+      const { part, data } = await this.recipe.fel.checkpoint(fel);
+      if (!data.length) throw new BackupRefused('Empty loader backup. Nothing was written.');
+      const file = await backupFile(part, data);
+      const meta: BackupMeta = {
+        id: backupId(this.recipe.backup.idPrefix + '-loader') + '-' + crypto.randomUUID(),
+        created: new Date().toISOString(), checkpoint: true, bootWasPatched: false,
+        files: [{ part, size: data.length, sha256: file.sha256 }],
+      };
+      await store.save(meta, [file]);
+      const [saved] = await store.files(meta);
+      if (!saved || saved.part !== part || (await backupFile(part, saved.data)).sha256 !== meta.files[0]!.sha256)
+        throw new BackupRefused('The saved loader does not match the panel. Nothing was written.');
+      this.log('Loader saved in this browser and verified');
+    }
     const title = writes?.title ?? 'Starting the installer on the panel';
     const sub = writes?.sub ?? 'Loading it into memory · nothing is written';
     p(0.01, title, sub);
     // a writing boot reports its progress as a write (`flash`): from its first byte, a failure may have changed the panel
-    await this.recipe.fel.boot(fel, loader, (x) => p(0.01 + 0.04 * x, title, sub, x, writes ? 'flash' : 'boot'));
+    await this.recipe.fel.boot(
+      fel,
+      loader,
+      (x) => p(0.01 + 0.04 * x, title, sub, x, writes ? 'flash' : 'boot'),
+      (kind, action, signal) => this.ui.ask(kind, action, signal),
+    );
     this.log(writes ? 'installer started; waiting for it to reconnect' : 'U-Boot started from RAM; waiting for its fastboot');
   }
 
@@ -188,7 +221,13 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       doneBytes += bootSize;
       if ((await backupFile('boot', again)).sha256 !== boot.sha256) throw new Error('two reads of boot differ: USB is unreliable here. Nothing was changed; try another cable or port.');
       this.log('boot read twice, hashes match');
-      const bootWasPatched = await this.recipe.backup.isPatched(boot.data);
+      let bootWasPatched: boolean;
+      try {
+        bootWasPatched = await this.recipe.backup.isPatched(boot.data);
+      } catch (err) {
+        this.d.onUnparsedBackup?.(backupId(`${this.recipe.backup.idPrefix}-diagnostic`), files);
+        throw err;
+      }
       const meta: BackupMeta = {
         id: backupId(this.recipe.backup.idPrefix), created: new Date().toISOString(), bootWasPatched,
         files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
@@ -282,11 +321,20 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
   async connectAdb(timeoutMs = 6 * 60_000): Promise<PanelShell> {
     const until = Date.now() + timeoutMs;
     await this.sleep(15_000);
-    // Allowed before (a re-run, or the same browser): found without a click.
-    const p = await this.findOrAsk('adb', () => this.d.devices.knownAdb(this.d.key), () => this.d.devices.requestAdb(this.d.key), 10_000);
-    this.log('adb connected; waiting for Android to finish starting');
     while (Date.now() < until) {
-      if ((await p.run('getprop sys.boot_completed')).out.trim() === '1') return p;
+      // Allowed before (a re-run, or the same browser): found without a click.
+      const p = await this.findOrAsk('adb', () => this.d.devices.knownAdb(this.d.key), () => this.d.devices.requestAdb(this.d.key), 10_000);
+      this.log('adb connected; waiting for Android to finish starting');
+      while (Date.now() < until) {
+        // adbd can restart while Android starts (a frame's rc closing network adb restarts it): the
+        // connection then answers nothing, so each check has its own deadline and a dead one means connecting again.
+        const r = await p.run('getprop sys.boot_completed', AbortSignal.timeout(ADB_CHECK_MS)).catch(() => undefined);
+        if (!r) break;
+        if (r.out.trim() === '1') return p;
+        await this.sleep(2000);
+      }
+      this.log('adb stopped answering (adbd restarted?); connecting again');
+      await Promise.race([p.close?.().catch(() => {}), this.sleep(1000)]);
       await this.sleep(2000);
     }
     throw new Error('the panel did not finish starting up');
@@ -313,7 +361,11 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
   checkBackupPlan(plan);
   const missing = plan.restore.filter((p) => !files.get(p));
   if (missing.length) throw new BackupRefused(`this backup is missing ${missing.join(' and ')}`);
-  if (await plan.isPatched(files.get('boot')!)) throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
+  const bootPart = plan.restoreBoot ?? 'boot';
+  if (await plan.isPatched(files.get(bootPart)!)) throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
+  if (bootPart !== 'boot' && files.get('boot') && await plan.isPatched(files.get('boot')!)) {
+    throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
+  }
   for (const [part, { what, is }] of Object.entries(plan.ours ?? {})) {
     if (await is(files.get(part)!)) throw new BackupRefused(`this backup's ${what} is already modified, so please choose the backup from your first install`);
   }
@@ -366,9 +418,10 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
 /** Throws unless the plan reads and restores boot, reads every part undo writes, can tell a patched boot, and checks only parts undo writes. */
 function checkBackupPlan(plan: BackupPlan): void {
   const broken = (why: string) => new Error(`this recipe's backup plan is broken: ${why}. Nothing was read.`);
+  const bootPart = plan.restoreBoot ?? 'boot';
   const missing = ['boot', ...plan.restore].find((p) => !plan.parts.includes(p));
   if (missing) throw broken(`it doesn't read ${missing}`);
-  if (!plan.restore.includes('boot')) throw broken('it doesn\'t restore boot');
+  if (!plan.restore.includes(bootPart)) throw broken(`it doesn't restore ${bootPart}`);
   if (typeof plan.isPatched !== 'function') throw broken('it has no isPatched');
   const stray = Object.keys(plan.ours ?? {}).find((p) => !plan.restore.includes(p));
   if (stray) throw broken(`it tells whether ${stray} is ours, but undo doesn't restore ${stray}`);

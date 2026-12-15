@@ -67,6 +67,7 @@ CARDS = _cards.load()
 HOME = {"now": 1794500880.0, "config": {}, "themes": {"themes": {}, "default_theme": "default", "default_dark_theme": None},
         "user": {"id": "parity-user", "name": "Parity"}, "fixtures_dir": None, "dashboard": {"views": []}}
 CASE = {"id": None, "fixture": {}, "resources": []}
+FAKE_BRANDS_TOKEN = "fixture"  # nosec B105 - Test-only marker shared with the fake brands proxy, not a credential.
 # The instant (ms) the device run holds the current screen's clocks at (POST /vitro-parity/held), or None.
 HELD = {"now": None}
 NOW = HOME["now"]
@@ -294,7 +295,11 @@ _SERVICES = {
 
 def services():
     s = {"name": "", "description": "", "fields": {}, "target": {"entity": [{}]}}
-    return {d: {n: s for n in ns} for d, ns in _SERVICES.items()}
+    result = {d: {n: s for n in ns} for d, ns in _SERVICES.items()}
+    for entity_id in fixture().get("states") or {}:
+        if entity_id.startswith("script."):
+            result["script"].setdefault(entity_id.split(".", 1)[1], {"name": "", "description": "", "fields": {}})
+    return result
 
 
 def panels():
@@ -319,7 +324,7 @@ def dashboards_list():
 
 def lovelace(url_path):
     if url_path == DASHBOARD:
-        return HOME["dashboard"]
+        return CASE.get("dashboard") or HOME["dashboard"]
     return {"views": [{"title": "Home", "cards": []}]}
 
 
@@ -362,7 +367,7 @@ def registry_full():
                     "has_entity_name": bool(e.get("hn")), "hidden_by": None, "icon": e.get("ic"),
                     "id": "reg-" + eid.replace(".", "-"), "labels": [], "modified_at": 0, "name": None,
                     "options": e.get("op") or {}, "original_name": e.get("en"), "platform": e.get("pl"),
-                    "translation_key": e.get("tk"), "unique_id": eid})
+                    "translation_key": e.get("tk"), "unique_id": eid.removeprefix("script.")})
     return out
 
 
@@ -1063,8 +1068,8 @@ _MANIFEST_NAMES = {"group": "Group", "esphome": "ESPHome", "template": "Template
 
 def _manifest(domain):
     """`manifest/list`'s entry for [domain]: what the History panel's integrations filter reads of it."""
-    return {"domain": domain, "name": _MANIFEST_NAMES.get(domain, domain.replace("_", " ").title()), "is_built_in": True,
-            "integration_type": "hub", "config_flow": True, "documentation": f"https://www.home-assistant.io/integrations/{domain}"}
+    return {"domain": domain, "name": _MANIFEST_NAMES.get(domain, domain.replace("_", " ").title()),
+            "integration_type": "hub"}
 
 
 def _const(fn):
@@ -1120,7 +1125,8 @@ HANDLERS = {
     "entity/source": _const(lambda: {e["ei"]: {"domain": e["pl"]} for e in fixture().get("entities") or [] if e.get("pl")}),
     "manifest/list": lambda c, m: c.result(m["id"], [_manifest(d) for d in sorted(
         set(m.get("integrations") or [e["pl"] for e in fixture().get("entities") or [] if e.get("pl")]))]),
-    "config_entries/get": _const(lambda: []),
+    "config_entries/get": _const(lambda: fixture().get("config_entries", [])),
+    "brands/access_token": _const(lambda: {"token": FAKE_BRANDS_TOKEN} if fixture().get("config_entries") else {}),
     "history/stream": _history_stream,
     "history/history_during_period": _history_period,
     "recorder/get_statistics_metadata": lambda c, m: c.result(m["id"], statistics_metadata(m.get("statistic_ids"))),
@@ -1308,6 +1314,14 @@ def http_get(path, query):
             body = f.read()
         ctype = "application/javascript" if p.endswith(".js") else (mimetypes.guess_type(p)[0] or "application/octet-stream")
         return 200, body, ctype
+    if path.startswith("/api/brands/"):
+        icons = {"/api/brands/integration/daylight/icon.png": "images/brand.png",
+                 "/api/brands/integration/daylight/dark_icon.png": "images/brand-dark.png"}
+        full = fixture_file(icons[path]) if path in icons and query.get("token") == [FAKE_BRANDS_TOKEN] else None
+        if not full:
+            return 404, b"", "text/plain"
+        with open(full, "rb") as f:
+            return 200, f.read(), "image/png"
     if path.startswith("/api/camera_proxy/"):
         # A camera's snapshot (HA's poster for a live camera, Vitro's still and its snapshot polling): the camera's
         # one still (camera_still). Without a fixtures folder, Clarity's.
@@ -1346,6 +1360,7 @@ def http_post(path, body):
         doc = json.loads(body)
         HELD["now"] = None
         CASE["resources"] = case_resources(doc.get("resources"))
+        CASE["dashboard"] = doc.get("dashboard")
         set_case(doc["id"], doc.get("fixture"), _hub())
         return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states)}).encode(), "application/json"
     if path == "/vitro-parity/transition":

@@ -74,6 +74,25 @@ describe('the App step on an app already on', () => {
     await s.installApp({ clock24: true, keyboard: false });
     expect(s.store.state.setup).toMatchObject({ phase: 'settings', error: 'the panel did not answer in time' });
   });
+
+  it('reconnects via knownAdb if the held handle died while on the Settings screen (e.g. adbd restarted)', async () => {
+    const close = vi.fn(async () => {});
+    const dead: PanelShell & { close(): Promise<void> } = {
+      run: async (_cmd, signal) => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason))),
+      push: async () => {},
+      close,
+    };
+    const fresh = mirror();
+    const s = new StandardSession({
+      standard: { ...standardOfDevice(mirrorFrame), steps: ['set-up', 'home-assistant'] as StandardFrame['steps'] },
+      devices: { knownAdb: async () => fresh, requestAdb: async () => fresh },
+      loadKey: async () => ({ publicKey: 'QAAA kiln@test' }) as never, sleep: async () => {}, simulated: true,
+    });
+    await s.handOver(dead);
+    await s.installApp({ clock24: true, keyboard: false });
+    expect(close).toHaveBeenCalled();
+    expect(s.store.state.setup.phase).toBe('ha');
+  });
 });
 
 describe('Wi-Fi on a device that went off USB', () => {

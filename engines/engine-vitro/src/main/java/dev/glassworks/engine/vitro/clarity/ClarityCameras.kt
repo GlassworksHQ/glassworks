@@ -256,6 +256,11 @@ internal class ClarityCameras(private val now: () -> Double) {
         }
 
         private class Measured(private val inner: CameraStreamFactory) : CameraStreamFactory {
+            override val supportsTalk get() = inner.supportsTalk
+            override fun createForTalk(entityId: String): CameraStream? =
+                inner.createForTalk(entityId)?.let { MeasuredCameraStream(it, entityId, CameraStreamKind.WEB_RTC) }
+                    ?.also { ClarityCameras.current?.opened(it) }
+
             override fun create(entityId: String, kind: CameraStreamKind): CameraStream? =
                 inner.create(entityId, kind)?.let { MeasuredCameraStream(it, entityId, kind) }
                     ?.also { ClarityCameras.current?.opened(it) }
@@ -301,6 +306,7 @@ internal class MeasuredCameraStream(
     val kind: CameraStreamKind,
 ) : CameraStream, CameraStreamVideoSize {
     override val view: View get() = inner.view
+    override val microphone get() = inner.microphone
 
     override val videoWidth: Int get() = (inner as? CameraStreamVideoSize)?.videoWidth ?: 0
 

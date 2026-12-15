@@ -29,7 +29,8 @@ class TestBuildLabelTest {
             "dev/glassworks/pane/Blueprints.kt" + // the release tag a blueprint's link points at (ReleaseLine.tag), not a label
             "dev/glassworks/shards/ShardHost.kt" + // the version a shard's minApp is compared with (#940), not a label
             "dev/glassworks/generic/GenericApp.kt" + // the generic app's KioskApp (#23)
-            "dev/glassworks/shellyxl/ShellyXlApp.kt" // the Shelly XL app's KioskApp
+            "dev/glassworks/shellyxl/ShellyXlApp.kt" +
+            "dev/glassworks/nspanel120/NsPanelApp.kt"
         val found = RepoFiles.sources(atLeast = 100, inModules = RepoFiles.appModules) { it.extension == "kt" }
             .filter { it.readText().let { s -> "BuildConfig.VERSION_NAME" in s || "build.versionName" in s } }.map(RepoFiles::packagePath).filter { it !in raw }
         assertTrue("show AppBuild.shown, not the raw versionName, in: $found", found.isEmpty())

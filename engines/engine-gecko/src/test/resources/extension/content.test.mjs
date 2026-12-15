@@ -15,7 +15,7 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
  * dashboard is drawn, `hui-root` behind home-assistant's shadow roots, its own shadow root stubbed ([editing]: in edit
  * mode): the styles content.js puts in it are `huiStyles`.
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false, clone = (x) => x } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -41,8 +41,11 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     appendChild: (el) => { huiStyles.push(el); },
   };
   const shadowOf = (name, inner) => ({ shadowRoot: { querySelector: (sel) => (sel === name ? inner : null) } });
-  const lovelace = shadowOf("hui-root", { shadowRoot: huiRoot });
-  const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", shadowOf("ha-panel-lovelace", lovelace)) };
+  const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
+  const lovelace = shadowOf("hui-root", huiElement);
+  const main = shadowOf("ha-panel-lovelace", lovelace);
+  main.dispatchEvent = (event) => events.push(event);
+  const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", main) };
 
   const window = {
     wrappedJSObject: { externalBus: (m) => toPage.push(m) },
@@ -65,6 +68,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     window, document, console,
     location: { origin, pathname, search: search ?? (externalAuth ? "?external_auth=1" : "") },
     URLSearchParams,
+    TextEncoder,
     localStorage: {
       get length() { storageReads++; return Object.keys(items).length; },
       key: (i) => Object.keys(items)[i] ?? null,
@@ -82,9 +86,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       observe() {}
       disconnect() { observer = null; }
     },
-    createObjectIn: (target, { defineAs }) => (target[defineAs] = {}),
+    createObjectIn: (target, { defineAs } = {}) => defineAs ? (target[defineAs] = {}) : {},
     exportFunction: (fn, target, opts) => { if (opts?.defineAs) target[opts.defineAs] = fn; return fn; },
-    cloneInto: (x) => x,
+    cloneInto: clone,
     setTimeout: (fn, ms = 0) => { timers.push({ at: now + ms, fn }); return timers.length; },
     clearTimeout() {},
     setInterval: () => 0,
@@ -95,7 +99,10 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    posted, toPage, window, appended, events, items, gets,
+    posted, toPage, window, appended, events, items, gets, huiRoot, huiElement,
+    emit(type, detail, source) {
+      for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail }, composedPath: () => [{ localName: source }] });
+    },
     /** The styles in hui-root's shadow root, not removed. */
     huiStyles: () => huiStyles.filter((st) => !st.removed),
     /** How often the script looked at localStorage. */
@@ -105,6 +112,20 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     pagehide() { (winListeners.pagehide || []).forEach((f) => f()); },
     /** The app sends [m] over the native port. */
     send(m) { fromApp.forEach((f) => f(m)); },
+    fire(type, detail) {
+      const delivered = [];
+      const target = { dispatchEvent(event) {
+        let stopped = false;
+        event.stopImmediatePropagation = () => { stopped = true; };
+        for (const f of winListeners[type] || []) {
+          f(event);
+          if (stopped) return;
+        }
+        delivered.push(event.wrappedJSObject.detail);
+      } };
+      target.dispatchEvent({ wrappedJSObject: { detail }, composedPath: () => [target] });
+      return delivered;
+    },
     ready: () => posted.filter((m) => m.type === "ready"),
     domContentLoaded() { document.readyState = "interactive"; (domListeners.DOMContentLoaded || []).forEach((f) => f()); },
     /** HA's frontend removes its launch screen. */
@@ -457,10 +478,10 @@ test("recorder preferences are read only for the exact top-level HA origin and o
   const prefs = { historyPickedValue: "{}", logbookPickedValue: "{}", historySourceFilters: "{}", logbookSourceFilters: "{}" };
   const storage = { ...prefs, unrelated: "leave alone", dockedSidebar: '"always_hidden"' };
   for (const opts of [{ frame: true }, { origin: origin + ":8123" }, { origin: "http://homeassistant.local" },
-    { origin: origin + ".example" }, { pathname: "/history" }]) {
+    { origin: origin + ".example" }, { pathname: "/history", origin: origin + ":8123" }]) {
     const p = page({ storage, pathname, search, ...opts });
     const before = p.gets.length;
-    p.send(ask);
+    p.send({ ...ask, seq: 1 });
     assert.equal(p.gets.length, before);
     assert.equal(p.posted.some(m => m.type === "recorder"), false);
   }
@@ -486,6 +507,8 @@ test("HA's live recorder read requires a top-level matching origin and returns f
   const storage = { historyPickedValue: "before", unrelated: "ignored" };
   const p = page({ origin, pathname: "/history", storage });
   const n = p.gets.length;
+  p.send({ ...request, seq: undefined });
+  assert.equal(p.gets.length, n);
   p.send(request);
   assert.deepEqual(p.gets.slice(n).sort(), ["historyPickedValue", "historySourceFilters", "logbookPickedValue", "logbookSourceFilters"]);
   storage.historyPickedValue = "after";
@@ -494,4 +517,261 @@ test("HA's live recorder read requires a top-level matching origin and returns f
   assert.deepEqual(replies.map(m => [m.seq, JSON.parse(m.json)]), [
     [1, { historyPickedValue: "before" }], [2, { historyPickedValue: "after" }],
   ]);
+});
+
+const assistSearch = "?conversation=1&glassworks_assist=1";
+
+test("an early Assist waits for native options and immediately reports a fast dismissal", () => {
+  const p = page({ search: assistSearch });
+  const dialog = "ha-voice-command-dialog";
+  const detail = { dialogTag: dialog, dialogParams: {} };
+  const shown = p.fire("show-dialog", detail);
+  assert.equal(shown.length, 0);
+  p.send({ type: "assist", pipeline_id: "office", start_listening: true });
+  assert.deepEqual(shown, [{ dialogTag: dialog, dialogParams: { pipeline_id: "office", start_listening: true } }]);
+  p.fire("dialog-closed", { dialog });
+  assert.equal(p.posted.filter((m) => m.type === "assistClosed").length, 1);
+  p.send({ type: "assist", pipeline_id: "other", start_listening: true });
+  assert.equal(shown.length, 1);
+});
+
+test("ordinary conversation links and frames do not intercept Assist", () => {
+  for (const opts of [{ search: "?conversation=1" }, { search: assistSearch, frame: true }]) {
+    const p = page(opts);
+    const dialog = "ha-voice-command-dialog";
+    const detail = { dialogTag: dialog, dialogParams: {} };
+    p.send({ type: "assist", pipeline_id: "office", start_listening: true });
+    assert.deepEqual(p.fire("show-dialog", detail), [detail]);
+    assert.deepEqual(detail.dialogParams, {});
+    p.fire("dialog-closed", { dialog });
+    assert.equal(p.posted.filter((m) => m.type === "assistClosed").length, 0);
+  }
+});
+
+test("only the temporary Assist page overrides HA's first voice dialog and reports its dismissal", () => {
+  const p = page({ search: assistSearch });
+  const dialog = "ha-voice-command-dialog";
+  const params = { pipeline_id: "last_used", start_listening: false };
+  const show = (dialogTag) => p.fire("show-dialog", { dialogTag, dialogParams: params });
+  const closes = () => p.posted.filter((m) => m.type === "assistClosed").length;
+  assert.equal(closes(), 0);
+  p.send({ type: "assist", pipeline_id: "preferred", start_listening: true });
+  show("ha-more-info-dialog");
+  assert.equal(params.start_listening, false);
+  show(dialog);
+  assert.deepEqual(params, { pipeline_id: "preferred", start_listening: true });
+  params.start_listening = false;
+  show(dialog);
+  assert.equal(params.start_listening, false, "a second dialog can't restart the mic");
+  p.fire("dialog-closed", { dialog: "ha-more-info-dialog" });
+  assert.equal(closes(), 0);
+  p.fire("dialog-closed", { dialog });
+  assert.equal(closes(), 1);
+});
+
+test("a recorder edit writes only its panel, then reads back the four preferences", () => {
+  const origin = "https://homeassistant.local";
+  const patch = { historyPickedValue: '{"entity_id":"light.porch"}', historySourceFilters: "{}" };
+  for (const [pathname, search] of [["/history", ""], ["/static/icons/favicon-16x16.png", "?glassworks_recorder=1"]]) {
+    const storage = { logbookSourceFilters: '{"causes":["other"]}', unrelated: "unchanged" };
+    const p = page({ origin, pathname, search, storage });
+    p.send({ type: "writeRecorder", origin, seq: 8, patch });
+    const reply = p.posted.find(m => m.type === "recorder");
+    assert.equal(reply?.seq, 8);
+    assert.equal(reply.written, true);
+    assert.deepEqual(JSON.parse(reply.json), { ...patch, logbookSourceFilters: storage.logbookSourceFilters });
+    assert.equal(storage.historyPickedValue, patch.historyPickedValue);
+    assert.equal(storage.historySourceFilters, "{}");
+    assert.equal(storage.unrelated, "unchanged");
+  }
+});
+
+test("each recorder value is limited to 64 KiB of UTF-8 before any key is written", () => {
+  const origin = "https://homeassistant.local";
+  const limit = 64 * 1024;
+  for (const extra of [0, 1]) {
+    const value = JSON.stringify({ name: "é".repeat((limit - 12) / 2) + "x".repeat(1 + extra) });
+    assert.equal(new TextEncoder().encode(value).length, limit + extra);
+    const storage = {};
+    const p = page({ origin, pathname: "/static/icons/favicon-16x16.png", search: "?glassworks_recorder=1", storage });
+    const patch = { historySourceFilters: "{}", historyPickedValue: value };
+    p.send({ type: "writeRecorder", origin, seq: 4, patch });
+    assert.equal(p.posted.some(m => m.type === "recorder"), extra === 0);
+    assert.deepEqual(storage, extra ? {} : patch);
+  }
+});
+
+test("a recorder edit cannot cross origins, frames, panels or the four-key allowlist", () => {
+  const origin = "https://homeassistant.local";
+  const patch = { logbookSourceFilters: "{}" };
+  const request = { type: "writeRecorder", origin, seq: 2, patch };
+  for (const [opts, changes] of [
+    [{ frame: true }, {}], [{ origin: origin + ":8123" }, {}], [{}, { seq: undefined }],
+    [{}, { patch: { ...patch, unrelated: "{}" } }], [{}, { patch: { ...patch, historyPickedValue: "{}" } }],
+    [{}, { patch: { logbookSourceFilters: "invalid" } }],
+  ]) {
+    const storage = { unrelated: "unchanged" };
+    const p = page({ origin, pathname: "/logbook", storage, ...opts });
+    p.send({ ...request, ...changes });
+    assert.equal(storage.unrelated, "unchanged");
+    assert.equal(storage.logbookSourceFilters, undefined);
+    assert.equal(storage.historyPickedValue, undefined);
+    assert.ok(!p.posted.some(m => m.written));
+  }
+});
+
+test("a failed or ignored storage write gets no successful acknowledgement", () => {
+  const origin = "https://homeassistant.local";
+  for (const set of [() => true, () => { throw new Error("unavailable"); }]) {
+    const storage = new Proxy({ historySourceFilters: "{}" }, { set });
+    const p = page({ origin, pathname: "/history", storage });
+    p.send({ type: "writeRecorder", origin, seq: 3, patch: { historySourceFilters: '{"types":["light"]}' } });
+    assert.ok(!p.posted.some(m => m.written));
+  }
+});
+
+test("More Info reports Close only for a Vitro hand-off in the top document", () => {
+  const search = "?more-info-entity-id=person.alex";
+  const signal = { type: "watchMoreInfo" };
+  const close = (p, source = "ha-more-info-dialog") => p.emit("dialog-closed", { dialog: "ha-more-info-dialog" }, source);
+  const plain = page({ search });
+  const before = plain.posted.slice();
+  close(plain);
+  assert.deepEqual(plain.posted, before, "plain GeckoView has no Vitro request");
+  for (const p of [page({ search, frame: true }), page({ search: "" })]) {
+    p.send(signal);
+    close(p);
+    assert.equal(p.posted.some((m) => m.type === "moreInfoClosed"), false);
+  }
+  const p = page({ search });
+  p.send(signal);
+  p.send(signal);
+  const reports = () => p.posted.filter((m) => m.type === "moreInfoClosed");
+  p.emit("dialog-closed", { dialog: "ha-other-dialog" }, "ha-more-info-dialog");
+  assert.equal(reports().length, 0);
+  close(p, "custom-card");
+  assert.equal(reports().length, 0, "a card cannot close a dialog that is still loading");
+  close(p);
+  close(p);
+  assert.deepEqual(reports(), [{ type: "moreInfoClosed" }]);
+});
+
+test("a native header tap invokes HA's matching overflow action once and waits for nested dialogs", () => {
+  const key = "ui.panel.lovelace.menu.search_home_assistant";
+  const p = page({ hui: true, hass: { localize: () => "Search" } });
+  const hits = [];
+  const overflow = (value) => ({ wrappedJSObject: { value, data: { overflowAction: () => hits.push(value) } } });
+  p.huiRoot.querySelectorAll = (sel) => sel.includes("ha-dropdown-item") ? [overflow("wrong"), overflow(key)] : [];
+  p.send({ type: "headerAction", key });
+  p.frame();
+  p.send({ type: "headerAction", key });
+  assert.deepEqual(hits, [key]);
+  p.emit("show-dialog", { dialogTag: "ha-quick-bar" });
+  p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" });
+  p.emit("dialog-closed", { dialog: "ha-quick-bar" });
+  p.frame(); p.frame();
+  const closes = () => p.posted.filter((m) => m.type === "headerClosed");
+  assert.equal(closes().length, 0);
+  p.emit("dialog-closed", { dialog: "ha-more-info-dialog" });
+  p.frame(); p.frame();
+  assert.equal(closes().length, 1);
+});
+
+test("wide dashboard buttons use HA's own translated label, only in the top document", () => {
+  for (const frame of [false, true]) {
+    const p = page({ hui: true, frame, hass: { localize: () => "Rechercher" } });
+    const hits = [];
+    const button = (label) => ({ wrappedJSObject: { label }, click: () => hits.push(label) });
+    p.huiRoot.querySelectorAll = (sel) => sel.includes("ha-icon-button")
+      ? [button("Wrong"), button("Rechercher ")] : [];
+    p.send({ type: "headerAction", key: "ui.panel.lovelace.menu.search_home_assistant" });
+    p.frame();
+    assert.deepEqual(hits, frame ? [] : ["Rechercher "]);
+  }
+});
+
+test("Add opens HA's mobile list or calls its wide child action, and the drawer closes separately", () => {
+  const key = "ui.panel.lovelace.menu.add";
+  const p = page({ hui: true });
+  const hits = [];
+  const item = { value: key, data: { subItems: [{}] } };
+  const dropdown = { dispatchEvent: (event) => {
+    assert.equal(event.type, "wa-select");
+    assert.equal(event.detail.item, item);
+    hits.push("sheet");
+  } };
+  p.huiRoot.querySelectorAll = () => [{ wrappedJSObject: item, closest: () => dropdown }];
+  p.send({ type: "headerAction", key });
+  const q = page({ hui: true });
+  const child = { value: "ui.panel.lovelace.menu.create_area", data: { action: () => hits.push("area") } };
+  q.huiRoot.querySelectorAll = () => [{ wrappedJSObject: child }];
+  q.send({ type: "headerAction", key: child.value });
+  const drawer = page({ hui: true });
+  drawer.huiRoot.querySelector = (sel) => sel === "ha-menu-button" ? {
+    shadowRoot: { querySelector: () => ({ click: () => hits.push("sidebar") }) },
+  } : null;
+  drawer.send({ type: "headerAction", key: "ui.sidebar.sidebar_toggle" });
+  drawer.emit("hass-drawer-closed");
+  drawer.frame(); drawer.frame();
+  assert.deepEqual(hits, ["sheet", "area", "sidebar"]);
+  assert.equal(drawer.posted.filter((m) => m.type === "headerClosed").length, 1);
+});
+
+test("mobile Add uses Gecko's clone when available and a page object otherwise", () => {
+  const key = "ui.panel.lovelace.menu.add";
+  for (const available of [true, false]) {
+    const detail = {};
+    let delivered;
+    const clone = available ? () => detail : null;
+    const p = page({ hui: true, clone });
+    const item = { value: key, data: { subItems: [{}] } };
+    const dropdown = { dispatchEvent: (event) => { delivered = event.detail; } };
+    p.huiRoot.querySelectorAll = () => [{ wrappedJSObject: item, closest: () => dropdown }];
+    p.send({ type: "headerAction", key });
+    assert.equal(delivered.item, item);
+    assert.equal(delivered === detail, available);
+  }
+});
+
+test("a late kiosk setting hides the dock on HA's already running page", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "docked" } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.deepEqual(p.events.filter((e) => e.type === "hass-dock-sidebar").map((e) => e.detail.dock), ["always_hidden"]);
+});
+
+test("opening a non-kiosk page keeps the browser's own sidebar preference", async () => {
+  for (const value of ['"auto"', '"always_hidden"', '"docked"', undefined]) {
+    const p = page({ hui: true, storage: value ? { dockedSidebar: value } : {} });
+    assert.equal(p.items.dockedSidebar, value, "before the app sends its settings");
+    const ask = p.posted.find((m) => m.type === "config");
+    p.send({ type: "reply", id: ask.id, config: { hideSidebar: false } });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(p.items.dockedSidebar, value);
+  }
+});
+
+test("sidebar notifications open HA's drawer once, and the dock command only accepts native modes", () => {
+  const p = page({ hui: true, hass: {} });
+  p.send({ type: "config", config: { hideSidebar: false } });
+  p.send({ type: "sidebarDock", dock: "bad" });
+  p.send({ type: "sidebarDock", dock: "auto" });
+  p.send({ type: "headerAction", key: "ui.notification_drawer.title" });
+  p.send({ type: "headerAction", key: "ui.notification_drawer.title" });
+  assert.equal(p.items.dockedSidebar, '"auto"');
+  assert.deepEqual(p.events.filter((e) => e.type.startsWith("hass-")).map((e) => e.type),
+    ["hass-dock-sidebar", "hass-show-notifications"]);
+  const frame = page({ hui: true, frame: true });
+  frame.send({ type: "sidebarDock", dock: "auto" });
+  assert.notEqual(frame.items.dockedSidebar, '"auto"');
+});
+
+test("the wide sidebar handoff stays on HA when the drawer is already docked", () => {
+  for (const dockedSidebar of ["auto", "docked"]) {
+    const p = page({ hui: true, hass: { dockedSidebar } });
+    p.huiElement.wrappedJSObject.narrow = false;
+    p.send({ type: "headerAction", key: "ui.sidebar.sidebar_toggle" });
+    for (let i = 0; i < 105; i++) p.advance(50);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 0);
+  }
 });

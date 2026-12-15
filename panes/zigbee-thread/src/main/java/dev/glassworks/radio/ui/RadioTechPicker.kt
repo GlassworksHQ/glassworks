@@ -24,7 +24,10 @@ import dev.glassworks.ui.Inter
  * sub-step under Panes) and in Settings → Radio. Off isn't here: it is the pane's switch (on the Panes
  * step in setup, in the section's header in Settings). Main thread.
  */
-class RadioTechPicker(context: Context) : LinearLayout(context) {
+class RadioTechPicker(
+    context: Context,
+    supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+) : LinearLayout(context) {
 
     /** A role was tapped. The picker shows it lit at once; [chosen] is what it shows. */
     var onPick: ((RadioMode) -> Unit)? = null
@@ -42,11 +45,11 @@ class RadioTechPicker(context: Context) : LinearLayout(context) {
     private class Tech(val name: String, val line: () -> String, val hue: Int, val glyph: RoleStyle.Glyph, val roles: List<Pair<RadioMode, () -> String>>)
 
     private val techs = listOf(
-        Tech("Zigbee", { radioText("radio.zigbeeFor") }, RoleStyle.ZIGBEE, RoleStyle.Glyph.HUB,
-            listOf(RadioMode.ZIGBEE_TCP to { radioText("radio.coordChip") }, RadioMode.ZIGBEE_ROUTER to { radioText("radio.repeatChip") })),
+        Tech("Zigbee", { if (RadioMode.ZIGBEE_ROUTER in supportedModes) radioText("radio.zigbeeFor") else radioText("radio.zhaTcpFor") }, RoleStyle.ZIGBEE, RoleStyle.Glyph.HUB,
+            listOf(RadioMode.ZIGBEE_TCP to { radioText("radio.coordChip") }, RadioMode.ZIGBEE_ROUTER to { radioText("radio.repeatChip") }).filter { it.first in supportedModes }),
         Tech("Thread", { radioText("radio.threadFor") }, RoleStyle.THREAD, RoleStyle.Glyph.GLOBE,
-            listOf(RadioMode.THREAD to { radioText("radio.borderChip") }, RadioMode.THREAD_ROUTER to { radioText("radio.repeatChip") })),
-    )
+            listOf(RadioMode.THREAD to { radioText("radio.borderChip") }, RadioMode.THREAD_ROUTER to { radioText("radio.repeatChip") }).filter { it.first in supportedModes }),
+    ).filter { it.roles.isNotEmpty() }
 
     private inner class Card(val tech: Tech) {
         val icon = RoleIcon(context, tech.glyph, tech.hue, 30f)

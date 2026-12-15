@@ -2,7 +2,8 @@
  "case": "m-entity-person-zone",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8124e0bd3e02a06b2eb021b8013f905549e86ece7e6e81f303b7d99a3b8f0ac1",
+ "pngSha256": "b2c4793fc39a080831e31923f0b6cf7eaf27d8b963b24135af31e4284fcb52f1",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Robin",
    "x": 17,
    "y": 19,
-   "w": 41.09,
+   "w": 41,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Work",
    "x": 17,
    "y": 57.2,
-   "w": 64.06,
+   "w": 64,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -112,5 +113,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

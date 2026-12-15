@@ -2,7 +2,8 @@
  "case": "media-control",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "148172aa6b5186c17d65474935a5bcb3add7f6bed6647c006f074d6ec6cb644f",
+ "pngSha256": "2897a9ef165e9967d9c9fbfa5ad700a1fc994690610846a7d05f1f0aa5ff3d1d",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room Speaker",
    "x": 49,
    "y": 20.95,
-   "w": 130.8,
+   "w": 130,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -169,9 +170,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

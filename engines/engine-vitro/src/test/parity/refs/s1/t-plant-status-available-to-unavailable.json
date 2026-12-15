@@ -2,7 +2,8 @@
  "case": "t-plant-status-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "793e8157d5ea7f63f7d13a1eba7368bccf8ad942d5478ca5d88159042ee171cc",
+ "pngSha256": "11efb447248663076e3943ef9138e7f7993e1754fc9bfa309efd1e3f40480fa8",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Window Fern",
    "x": 17,
    "y": 26,
-   "w": 138.66,
+   "w": 139,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -62,18 +63,34 @@
   "devices": [],
   "requested": {
    "domains": [
-    "plant"
+    "plant",
+    "sensor"
    ],
    "platforms": []
   },
   "icons": {
-   "entity_component": {},
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     }
+    }
+   },
    "entity": {}
   },
   "translations": {
    "entity_component": {
     "component.plant.entity_component._.state.ok": "OK",
-    "component.plant.entity_component._.state.problem": "Problem"
+    "component.plant.entity_component._.state.problem": "Problem",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
    },
    "entity": {}
   }
@@ -146,5 +163,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

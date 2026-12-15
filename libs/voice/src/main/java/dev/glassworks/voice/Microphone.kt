@@ -6,6 +6,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Process
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Continuous 16 kHz / 16-bit / mono capture with [AudioRecord] on its own thread.
@@ -35,9 +36,13 @@ internal class Microphone(
      * a consumer that keeps it.
      */
     private val reuseFrame: Boolean = false,
+    private val onExit: () -> Unit = {},
 ) {
     companion object {
         const val RATE = 16_000
+        private val readers = AtomicInteger()
+        /** No reader thread of any instance is still running, an engine being replaced included. */
+        val allReleased: Boolean get() = readers.get() == 0
 
         @SuppressLint("MissingPermission") // loop() checks [allowed] first.
         private fun recorder(source: Int, bufBytes: Int) =
@@ -58,9 +63,15 @@ internal class Microphone(
     fun start() {
         if (!running.compareAndSet(false, true)) return
         released = false
+        readers.incrementAndGet()
         thread = Thread({
-            loop()
-            released = true
+            try {
+                loop()
+                released = true
+            } finally {
+                readers.decrementAndGet()
+                onExit()
+            }
         }, "voice-mic").apply { start() }
     }
 

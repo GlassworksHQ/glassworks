@@ -19,7 +19,10 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
-internal fun cssText(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR): TextView = GeckoCutText(ctx.context).apply {
+internal fun cssText(
+    ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR, exactEllipsis: Boolean = false,
+): TextView = GeckoCutText(ctx.context).apply {
+    this.exactEllipsis = exactEllipsis
     setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * ctx.theme.fontScale)
     setTextColor(color)
     cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)

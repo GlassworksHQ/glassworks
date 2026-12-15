@@ -235,8 +235,8 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         removeCallbacks(buttonReset)
     }
 
-    /** The main control's height: `45vh`, within 200–320 px. */
-    private fun controlHeightDp(): Float = (ctx.context.resources.configuration.screenHeightDp * 0.45f).coerceIn(200f, 320f)
+    /** `45vh` uses the fullscreen viewport. Android can exclude the status bar from screenHeightDp. */
+    private fun controlHeightDp(): Float = (resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f)
 
     private fun build(s: EntityState) {
         val jammed = s.state == "jammed"

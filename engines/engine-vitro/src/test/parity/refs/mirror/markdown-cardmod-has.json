@@ -2,7 +2,8 @@
  "case": "markdown-cardmod-has",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "c1401e8523cb46f6d3f37bbc82a0d3ea9113a5dc8bacbdec3452e8ce3ec8e880",
+ "pngSha256": "77173396e9bdbfcd873ddbf11f2fc3b0560b5fad164e7b57fc3587f5cc422794",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -15,7 +16,7 @@
   "x": 102,
   "y": 16,
   "width": 516,
-  "height": 159
+  "height": 161
  },
  "docSize": {
   "width": 720,
@@ -26,7 +27,7 @@
    "x": 110,
    "y": 24,
    "w": 500,
-   "h": 142.19,
+   "h": 144.19,
    "type": "hui-markdown-card"
   }
  ],
@@ -35,9 +36,9 @@
    "slot": 0,
    "clipped": false,
    "text": "A heading",
-   "x": 213.02,
-   "y": 18,
-   "w": 73.95,
+   "x": 213.5,
+   "y": 19,
+   "w": 73,
    "h": 19,
    "size": 16.38,
    "weight": 700,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "A paragraph with",
-   "x": 142.73,
-   "y": 58,
-   "w": 135.41,
+   "x": 142.5,
+   "y": 60,
+   "w": 136,
    "h": 21,
    "size": 18,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "bold",
-   "x": 282.61,
-   "y": 58,
-   "w": 35.23,
+   "x": 282.5,
+   "y": 60,
+   "w": 35,
    "h": 21,
    "size": 18,
    "weight": 700,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "text.",
-   "x": 322.3,
-   "y": 58,
-   "w": 34.97,
+   "x": 321.5,
+   "y": 60,
+   "w": 36,
    "h": 21,
    "size": 18,
    "weight": 400,
@@ -87,9 +88,9 @@
    "slot": 0,
    "clipped": false,
    "text": "A plain paragraph.",
-   "x": 193.59,
-   "y": 104.8,
-   "w": 112.8,
+   "x": 192.5,
+   "y": 106.8,
+   "w": 115,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -114,5 +115,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
