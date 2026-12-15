@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.DrawableWrapper
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -480,6 +481,8 @@ internal class ConfirmView(
             setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
         }
         footerChromeView = footer
+        outlineOnlyFocus(dismissButton)
+        outlineOnlyFocus(confirmButton)
         dismissButton.setOnFocusChangeListener { _, _ -> footer.invalidate() }
         confirmButton.setOnFocusChangeListener { button, focused ->
             if (!focused) button.isFocusableInTouchMode = false
@@ -497,6 +500,18 @@ internal class ConfirmView(
         panel.contentDescription = words.title
         confirmButton.isFocusableInTouchMode = true
         confirmButton.requestFocus()
+    }
+
+    // HA draws focus outside the button. Keep the ripple for press and hover without tinting the fill.
+    private fun outlineOnlyFocus(button: HaButton) {
+        val ripple = button.foreground
+        button.foreground = null // Detach the old callback before the wrapper takes it over.
+        button.foreground = object : DrawableWrapper(ripple) {
+            override fun onStateChange(state: IntArray): Boolean {
+                if (android.R.attr.state_focused !in state) return super.onStateChange(state)
+                return super.onStateChange(state.filterNot { it == android.R.attr.state_focused }.toIntArray())
+            }
+        }
     }
 
     override fun dispatchDraw(canvas: Canvas) {
