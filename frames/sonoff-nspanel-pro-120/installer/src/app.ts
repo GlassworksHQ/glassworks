@@ -13,12 +13,19 @@ export const NSPANEL_APP = {
 /** The ABI this frame's APK ships: one arm64 build for the RK3326 (frames/sonoff-nspanel-pro-120/android). */
 export const APK_ABI = 'arm64-v8a';
 
-// HOME in the stock 3.7.0 kz_app manifest. Android can print a relative class name.
-const stock = 'com.eWeLinkControlPanel';
-export const STOCK_HOME = `${stock}/.MainActivity`;
+// Stock eWeLink launcher package; activity class moved from `.MainActivity` (3.7.0) to
+// `com.coolkit.nspanelpro.ui.activity.MainActivity` (4.5.3). Accept any valid activity class under the stock package.
+export const STOCK_PACKAGE = 'com.eWeLinkControlPanel';
+export const STOCK_HOME = `${STOCK_PACKAGE}/.MainActivity`;
+const STOCK_COMPONENT = /^com\.eWeLinkControlPanel\/\.?[A-Za-z_][A-Za-z0-9_$]*(?:\.[A-Za-z_][A-Za-z0-9_$]*)*$/;
+
+export function isStockHome(component: string): boolean {
+  return STOCK_COMPONENT.test(component);
+}
+
 function launcher(component: string) {
   if (component === NSPANEL_APP.home) return 'glassworks';
-  if (component === `${stock}/.MainActivity` || component === `${stock}/${stock}.MainActivity`) return 'stock';
+  if (isStockHome(component)) return 'stock';
   if (component === 'android/com.android.internal.app.ResolverActivity') return 'chooser';
   // Settings' direct-boot HOME: Android 8.1 shows it from sys.boot_completed until user 0's storage unlocks.
   if (/^com\.android\.settings\/(?:com\.android\.settings)?\.(?:FallbackHome|CryptKeeper)$/.test(component)) return 'starting';

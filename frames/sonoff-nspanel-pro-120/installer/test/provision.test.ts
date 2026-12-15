@@ -208,6 +208,44 @@ it('never removes the app when eWeLink cannot resume', async () => {
   expect(p.installed).toBe(true);
 });
 
+it('supports stock 4.5.3 HOME activity through install, rollback, and undo (#2410)', async () => {
+  const stock453 = 'com.eWeLinkControlPanel/com.coolkit.nspanelpro.ui.activity.MainActivity';
+  const p = new SimPanel();
+  p.props['ro.product.version'] = 'NSPanel120P_4.5.3';
+  p.props['sys.glassworks.agent.version'] = '2';
+  p.stockHome = stock453;
+  p.home = stock453;
+  p.visible = stock453;
+  await install(p);
+  expect(p.home).toBe(app.home);
+  await undo(p);
+  expect(p.home).toBe(stock453);
+  expect(p.visible).toBe(stock453);
+  expect(p.installed).toBe(false);
+  expect(p.calls).toContain(`cmd package set-home-activity ${stock453}`);
+  expect(p.calls.indexOf(`cmd package set-home-activity ${stock453}`)).toBeLessThan(p.calls.indexOf(`pm uninstall ${app.package}`));
+
+  // Rollback on a failed HOME switch restores the 4.5.3 stock activity too.
+  const q = new SimPanel();
+  q.props['ro.product.version'] = 'NSPanel120P_4.5.3';
+  q.stockHome = stock453;
+  q.home = stock453;
+  q.visible = stock453;
+  const run = q.run.bind(q);
+  q.run = async (cmd) => cmd === `cmd package set-home-activity ${app.home}` ? { out: '', code: 0 } : run(cmd);
+  await expect(install(q)).rejects.toThrow(/eWeLink is back/);
+  expect(q.home).toBe(stock453);
+  expect(q.visible).toBe(stock453);
+});
+
+it('refuses before writing if eWeLink HOME activity cannot be resolved for Undo', async () => {
+  const p = new SimPanel();
+  p.stockHome = 'No activity found';
+  const push = vi.spyOn(p, 'push');
+  await expect(install(p)).rejects.toThrow(/Could not resolve eWeLink home activity/);
+  expect(push).not.toHaveBeenCalled();
+});
+
 it.runIf(process.env.NSPANEL_APK)('uses the real local APK in a complete simulated install and undo', async () => {
   const p = new SimPanel();
   p.apk = new Uint8Array(readFileSync(process.env.NSPANEL_APK!));
