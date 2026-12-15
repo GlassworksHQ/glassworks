@@ -37,21 +37,27 @@ class MoreInfoDrawerShadowTest {
         return sheet
     }
 
-    private fun MoreInfoSheet.strip(background: Int): Bitmap {
+    private fun MoreInfoSheet.strip(): Bitmap {
         val bitmap = Bitmap.createBitmap(width, 135, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(background)
         draw(Canvas(bitmap))
         return bitmap
     }
 
+    // Check the shadow itself. The software canvas truncates black-over-grey while the GPU rounds
+    // to nearest. At y = 45, 65 and 71 the resulting tile levels on device are 173/171/169 and 19/18/18.
+    private fun tileAlpha(dark: Boolean): List<Int> {
+        val sheet = sheet(dark)
+        sheet.background = null
+        val strip = sheet.strip()
+        return listOf(45, 65, 71).map { Color.alpha(strip.getPixel(600, it)) }
+    }
+
     @Test fun theLightTileDarkensOnlyNearTheDrawer() {
-        val strip = sheet(false).strip(Color.WHITE)
-        assertEquals(listOf(173, 171, 169), listOf(45, 65, 71).map { Color.red(strip.getPixel(600, it)) })
+        assertEquals(listOf(0, 3, 6), tileAlpha(false))
     }
 
     @Test fun theDarkTileUsesTheDarkShadowLayers() {
-        val strip = sheet(true).strip(Color.rgb(28, 28, 28))
-        assertEquals(listOf(19, 18, 18), listOf(45, 65, 71).map { Color.red(strip.getPixel(600, it)) })
+        assertEquals(listOf(1, 8, 17), tileAlpha(true))
     }
 
     @Test fun theShadowFollowsTheDrawerAndStopsAtItsRectangularEdge() {
@@ -59,7 +65,7 @@ class MoreInfoDrawerShadowTest {
         sheet.background = null
         val panel = sheet.surface
         panel.translationY = 30f
-        val strip = sheet.strip(Color.TRANSPARENT)
+        val strip = sheet.strip()
         fun alpha(x: Int, y: Int) = Color.alpha(strip.getPixel(x, y))
         assertEquals(0, alpha(600, 71))
         assertEquals(6, alpha(600, 101))
@@ -68,6 +74,6 @@ class MoreInfoDrawerShadowTest {
         assertEquals(alpha(0, 101), alpha(1439, 101))
         assertEquals(0, alpha(0, 102))
         panel.alpha = 0f
-        assertEquals(0, Color.alpha(sheet.strip(Color.TRANSPARENT).getPixel(600, 101)))
+        assertEquals(0, Color.alpha(sheet.strip().getPixel(600, 101)))
     }
 }
