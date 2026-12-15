@@ -27,7 +27,7 @@ export function frame(data, id) {
 }
 const bundled = { sha: null, frames: localFrames.map((f) => frame(f, f.id)) };
 
-export async function catalog(isLocal, ctx) {
+export async function catalog(isLocal, ctx, token) {
   if (isLocal) return bundled;
   const key = new Request('https://gather.glassworks.dev/cache/catalog-v3');
   let prior;
@@ -37,20 +37,22 @@ export async function catalog(isLocal, ctx) {
   } catch {
     /* A cache outage must not prevent joining or creating a room. */
   }
-  if (!prior || prior.refreshAt <= Date.now()) {
-    ctx.waitUntil(refresh(key, prior));
+  // A public probe can hit GitHub's shared edge IP limit. A signed-in
+  // workspace may retry immediately, without delaying the first render.
+  if (!prior || prior.refreshAt <= Date.now() || (token && prior.fallback && !prior.authRetry)) {
+    ctx.waitUntil(refresh(key, prior, token));
   }
   return prior || { ...bundled, fallback: true };
 }
 
-async function refresh(key, prior) {
+async function refresh(key, prior, token) {
   let result;
   try {
-    result = await fetchCatalog();
+    result = await fetchCatalog(token);
   } catch (error) {
     // Only log the stage and status, never request URLs, payloads or credentials.
     console.warn('Frame refresh failed', error.stage || 'validation', error.status || 0);
-    result = { ...(prior || bundled), fallback: true };
+    result = { ...(prior || bundled), fallback: true, authRetry: !!token };
   }
   try {
     const refreshAt = Date.now() + (result.fallback ? 60000 : 300000);
@@ -63,10 +65,12 @@ async function refresh(key, prior) {
   }
 }
 
-async function fetchCatalog() {
+async function fetchCatalog(token) {
   async function read(url, stage) {
+    const headers = { 'User-Agent': 'Glassworks-Gather' };
+    if (token && url.startsWith(api + '/')) headers.Authorization = 'Bearer ' + token;
     const response = await fetch(url, {
-      headers: { 'User-Agent': 'Glassworks-Gather' },
+      headers,
       redirect: 'manual',
       signal: AbortSignal.timeout(7000),
     });

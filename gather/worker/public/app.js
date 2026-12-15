@@ -1136,7 +1136,7 @@ function drawDetail() {
   history.target = '_blank';
   history.rel = 'noreferrer';
   revisions.append(history);
-  if (!workspace.local && !workspace.fallback && !el('githubView').hidden) void recentCommits(frame.id, history);
+  if (!workspace.local && !el('githubView').hidden) void recentCommits(frame.id, history);
   if (!refs.size) work.append(piece('small', 'Link an issue or pull request from a session to track it here.'));
   const metrics = el('metrics');
   metrics.replaceChildren();

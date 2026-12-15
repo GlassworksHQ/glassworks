@@ -312,3 +312,41 @@ test('the public health response has no room or account information and refreshe
   }
   assert.deepEqual(state, { frames: 1, source: 'github', fallback: false });
 });
+
+test('signed-in refresh recovers after an anonymous 403 without passing credentials to raw content', async (t) => {
+  const original = mf;
+  let denied = false,
+    raw = false;
+  mf = new Miniflare({
+    ...options,
+    outboundService: async (req) => {
+      const u = new URL(req.url);
+      if (u.pathname.endsWith('/git/ref/heads/main') && !req.headers.has('Authorization')) {
+        denied = true;
+        return new Response(null, { status: 403 });
+      }
+      if (u.hostname === 'raw.githubusercontent.com') {
+        assert.equal(req.headers.has('Authorization'), false);
+        raw = true;
+      }
+      return options.outboundService(req);
+    },
+  });
+  t.after(async () => {
+    await mf.dispose();
+    mf = original;
+  });
+  role = 'maintain';
+  await get('/health');
+  const cookie = await login();
+  assert.ok(denied);
+  let state;
+  for (let i = 0; i < 12; i++) {
+    state = await (await get('/workspace', cookie)).json();
+    assert.equal(state.token, undefined);
+    if (!state.fallback) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(state.sha, 'a'.repeat(40));
+  assert.ok(raw);
+});

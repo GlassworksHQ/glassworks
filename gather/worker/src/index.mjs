@@ -37,7 +37,7 @@ export default {
       const user = await principal(req, env, true);
       if (!user?.token) return deny();
       const id = url.searchParams.get('frame');
-      if (!(await catalog(false, ctx)).frames.some((f) => f.id === id)) return deny();
+      if (!(await catalog(false, ctx, user.token)).frames.some((f) => f.id === id)) return deny();
       return revisions(id, user.token);
     }
     if (url.pathname === '/github' && origin === url.origin && req.method === 'POST') {
@@ -102,9 +102,9 @@ export default {
     const workspace = url.pathname === '/workspace' && req.method === 'GET';
     if (create || workspace) {
       if (create && (origin !== url.origin || req.headers.get('Content-Type') !== 'application/json')) return deny();
-      const user = await principal(req, env);
+      const user = await principal(req, env, true);
       if (!user) return json({ error: 'Sign in required' }, 401);
-      const data = await catalog(isLocal, ctx);
+      const data = await catalog(isLocal, ctx, user.token);
       if (workspace) {
         try {
           const rooms = await directory(env, user.id).list();
