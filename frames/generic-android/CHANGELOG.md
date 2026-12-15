@@ -18,6 +18,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Vitro’s camera stream badge is easier to read.** A subtler border frames the badge, and a white outline shows when it has keyboard focus.
 - **Vitro keeps More Info and its controls on screen when you rotate the device or resize the window.**
 - **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
+- **Vitro’s shopping lists and to-do lists now match Home Assistant’s checkmarks more closely.** Item text, due dates and the lines through completed tasks align more precisely. Rows and section headings grow to fit larger text.
 - **Vitro aligns the camera connection details with Home Assistant on compact screens.**
 - **Vitro's More Info History tab header matches Home Assistant's:** shows the back arrow (`‹`) instead of Close (`×`), hides the History icon while you're already on the History tab, and returns to Controls when you tap Back or press Back.
 - **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.

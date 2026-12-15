@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.engine.vitro.panels
+package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Canvas
 import android.graphics.Color
@@ -11,13 +11,12 @@ import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /** ha-list-item-option delegates the checkbox semantics and touches to the row. Its ha-checkbox
  * draws a 20 px control with a 2 px outline, and scales Web Awesome's 1em (14 px) icon by 0.9.
  * In the icon's 16-unit square the mixed stroke spans 4/7 of the width. The tick's centerline
  * runs from (32,320) through (160,448) to (416,96) in the 448 by 512 check. */
-internal class SourceCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Boolean) : View(ctx.context) {
+internal class HaCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Boolean) : View(ctx.context) {
     private val vars = ctx.theme.vars
     private fun color(key: String): Int? = vars[key]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
 
@@ -29,6 +28,14 @@ internal class SourceCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Bo
         color = color("ha-checkbox-checked-icon-color")
             ?: color("wa-color-brand-on-loud") ?: Color.WHITE
     }
+    /** Unrounded top minus the view's integer top, for rows laid out at fractional positions. */
+    var topRemainder: Float = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     private val mark = Path()
     private val em = 14f * ctx.dp * ctx.theme.fontScale
     private val tick = checked && !mixed
@@ -71,7 +78,10 @@ internal class SourceCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Bo
         val snap = tick && em * 0.9f <= inside && (height - em) % 2f == 1f
         val center = if (snap) 0.5f else 0f
         val inset = if (snap) scale else 0f
-        canvas.translate(width / 2f + center + inset, height / 2f + center)
+        // If the box rounded down the screen, the icon's half-pixel origin was
+        // just short of the tie. Snap it up the screen instead (594.82 + 4.5 → 599).
+        val vertical = if (snap && topRemainder < 0f) -0.5f else center
+        canvas.translate(width / 2f + center + inset, height / 2f + vertical)
         canvas.scale(scale, scale)
         canvas.drawPath(mark, ink)
         canvas.restore()

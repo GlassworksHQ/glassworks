@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -387,7 +388,7 @@ internal class RecorderFilterView(
             }
             row.addView(arrow, LayoutParams(ctx.px(32f), ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
         }
-        row.addView(SourceCheckbox(ctx, checked, mixed), LayoutParams(ctx.px(20f), ctx.px(20f)))
+        row.addView(HaCheckbox(ctx, checked, mixed), LayoutParams(ctx.px(20f), ctx.px(20f)))
         applyEnabled(row)
         return row
     }
