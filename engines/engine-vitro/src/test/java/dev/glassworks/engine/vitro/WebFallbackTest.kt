@@ -855,7 +855,7 @@ class WebFallbackTest {
         vv.holdFirstBuildForResourcesMs = holdMs
         val web = ArrayList<String>()
         val built = ArrayList<Int>()
-        vv.onWebView = { v, reason -> web += "${v.path}: $reason" }
+        vv.onWebView = { v, decision -> web += "${v.path}: ${decision.reason}" }
         vv.onMetrics = { built += vv.currentViewIndex }
         vv.useTestSession(
             haBase = base,
@@ -1049,8 +1049,12 @@ class WebFallbackTest {
         val reason = "on `upstairs`, a `custom:mushroom-template-card` with `sensor.plants` and a private title"
         assertEquals(
             "Vitro doesn't draw `custom:mushroom-template-card`; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
-            fallbackLog(url, reason),
+            fallbackLog(url, WebFallback.Decision(reason, "custom:mushroom-template-card")),
         )
+        for (type in listOf(null, "tile` from a private title")) {
+            assertEquals("Vitro doesn't draw this view; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
+                fallbackLog(url, WebFallback.Decision(reason, type)))
+        }
         assertEquals("Routing non-dashboard URL to fallback engine: http://…/vitro-harness/b400?…", fallbackLog(url, null))
     }
 
@@ -1096,11 +1100,10 @@ class WebFallbackTest {
         }
         idle()
         assertEquals(listOf("$base/vitro-harness/b070"), pageFallback()!!.loads)
-        val lines = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
-            .map { it.msg }.filter { "/vitro-harness/b070" in it }
+        val line = loggedHandOff("b070")
         val sample = java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/test/frontend-handoff.txt")
-        assertEquals(listOf(sample.readText().trim()), lines)
-        assertTrue(lines.single(), "`custom:better-thermostat-normal-climate-card`" in lines.single())
+        assertEquals(sample.readText().trim(), line)
+        assertTrue(line, "`custom:better-thermostat-normal-climate-card`" in line)
     }
 
     @Test fun noCustomCardIsNamedTheIslandsReportIsWhatSendsOne() {

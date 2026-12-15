@@ -5,7 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.auth.OAuth
-import dev.glassworks.engine.vitro.compat.VitroSupport
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -36,14 +36,12 @@ internal fun forLog(text: String): String =
         .replace(LOG_AUTHORITY) { "${it.groupValues[1]}…" }
         .replace(LOG_IPV4, "…").replace(LOG_IPV6, "…").replace(LOG_HOST, "…")
 
-private val LOG_CARD_TYPE = Regex("`(?:custom:)?[a-z][a-z0-9_-]*`")
+private val LOG_CARD_TYPE = Regex("(?:custom:)?[a-z][a-z0-9_-]*")
 
 /** Keep the card type and screen together for culprits.mjs. The rest of the reason can contain dashboard data. */
-internal fun fallbackLog(url: String, viewReason: String?): String {
-    if (viewReason == null) return "Routing non-dashboard URL to fallback engine: ${forLog(url)}"
-    val card = LOG_CARD_TYPE.findAll(viewReason).firstOrNull {
-        it.value.startsWith("`custom:") || it.value.trim('`') in VitroSupport.CORE_CARD_TYPES
-    }?.value ?: "this view"
+internal fun fallbackLog(url: String, decision: WebFallback.Decision?): String {
+    if (decision == null) return "Routing non-dashboard URL to fallback engine: ${forLog(url)}"
+    val card = decision.cardType?.takeIf(LOG_CARD_TYPE::matches)?.let { "`$it`" } ?: "this view"
     return "Vitro doesn't draw $card; Home Assistant's frontend shows ${forLog(url)}"
 }
 
