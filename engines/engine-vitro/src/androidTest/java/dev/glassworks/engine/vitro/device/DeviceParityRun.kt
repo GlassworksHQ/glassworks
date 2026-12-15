@@ -770,6 +770,8 @@ class DeviceParityRun {
             var stable = false
             var shot: Bitmap? = null
             var pairDump: JSONObject? = null
+            // The fallback can keep the last shot even if none of the 16 rounds settled.
+            var pairPending = false
             var prevRects: List<Int>? = null
             // Whether the screenshot kept as the capture was drawn after a dump that agrees with the one after it, so
             // each card's crop is where its dump says. A Vitro window that stops handing frames to the screen (CI: an
@@ -797,7 +799,8 @@ class DeviceParityRun {
                     val s = screenshot()
                     val after = dump(freeze = true)
                     val rects = after?.let { rectKey(it) }
-                    val consistent = drawn && before != null && rects != null && rectKey(before) == rects
+                    pairPending = ScreenReadiness.mjpegPending(before, after)
+                    val consistent = drawn && !pairPending && before != null && rects != null && rectKey(before) == rects
                     if (prev != null && consistent && rects == prevRects && s.sameAs(prev)) {
                         if (++same >= need) { stable = true; shot = s; pairDump = after; framed = true; break }
                         s.recycle()
@@ -856,9 +859,11 @@ class DeviceParityRun {
                 val s = screenshot()
                 val after = dump(freeze = true)
                 val rects = after?.let { rectKey(it) }
-                val consistent = drawn && before != null && rects != null && rectKey(before) == rects
+                val consistent = drawn && before != null && rects != null && rectKey(before) == rects &&
+                    !ScreenReadiness.mjpegPending(before, after)
                 if (consistent && (unframed || rewaited || rects == rectKey(pairDump!!))) {
                     repinned = s; pairDump = after; framed = true
+                    pairPending = false
                 } else s.recycle()
                 if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
             }
@@ -866,7 +871,7 @@ class DeviceParityRun {
             // If a requested chrome surface closed or disappeared before the final settled capture, fail readiness (#2211).
             if (chromeOpen && finalDump.optInt("chromePending") > 0) ready = false
             // Check both the last poll on timeout and the frozen capture in case the stream restarted.
-            if (dialogOpen && finalDump.optBoolean("mjpegPending")) {
+            if (dialogOpen && (pairPending || finalDump.optBoolean("mjpegPending"))) {
                 ready = false
                 dialogError = "$engine: camera dialog has no decoded MJPEG frame for the current source"
             }

@@ -62,7 +62,7 @@ object ScreenReadiness {
 
     /** A screenshot can only show the stream if the frame was ready around the capture. */
     fun mjpegPending(before: JSONObject?, after: JSONObject?): Boolean =
-        after?.optBoolean("mjpegPending") == true
+        before?.optBoolean("mjpegPending") == true || after?.optBoolean("mjpegPending") == true
 
     /**
      * Specific abort reason when a requested More Info tab's dialog never opened (absent for >= [DIALOG_MISSING_MS]
