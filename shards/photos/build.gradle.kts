@@ -37,6 +37,8 @@ dependencies {
     implementation("dev.glassworks:immich:0.1.0")
 
     testImplementation("junit:junit:4.13.2")
+    // A FakeShardContext and the hosts, in memory, kept in step with the SDK (libs/shard-sdk-testing).
+    testImplementation("dev.glassworks:shard-sdk-testing:0.1.0")
     testImplementation("org.robolectric:robolectric:4.17")
     testImplementation("dev.glassworks:shard-sdk:0.1.0")
     // PhotosPackageTest opens the package the build made and checks it, as a panel will.

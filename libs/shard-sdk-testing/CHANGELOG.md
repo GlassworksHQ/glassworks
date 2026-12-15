@@ -1,0 +1,11 @@
+# Changelog: shard-sdk-testing
+
+What changed in each release of `dev.glassworks:shard-sdk-testing` on Maven Central. It's released with
+`dev.glassworks:shard-sdk`, at the same version. Versions follow [semver](https://semver.org); while they start with 0,
+a minor version may change the API. Releases are cut from `libs/shard-sdk-testing/v<version>` tags
+([docs/releasing.md](../../docs/releasing.md#libraries)), which publish the matching section below as the release notes.
+
+## [Unreleased]
+
+### Added
+- **Test fakes for shards (developer preview).** `FakeShardContext`, with an in-memory fake for every host the panel gives a shard: preferences, secrets, words, the speaker and microphone claims, volume, overlays, the screensaver, Home Assistant media, settings, the peer directory and the theme. Each records what the shard did. `runShard` starts and stops a shard and fails if it kept a claim or an overlay, and helpers send the panel's events, press settings buttons and button entities. A check fails the build while an SDK interface the panel implements lacks a fake, or a fake lacks one of its members (#2405). Not published yet.
