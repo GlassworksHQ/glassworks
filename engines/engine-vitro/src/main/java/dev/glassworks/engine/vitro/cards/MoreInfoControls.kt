@@ -425,14 +425,16 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         trackPaint.color = if (active || dragging) CardSurface.withAlpha(activeColor, 0.20f) else CardSurface.withAlpha(NEUTRAL, 0.10f)
         canvas.drawRect(rect, trackPaint)
         val margin = w / 8f
-        val handle = 4f * dp
-        val top = if (showHandle) Math.round(barTop() + trackTopRemainder).toFloat() else barTop()
+        val rawTop = if (showHandle) barTop() + trackTopRemainder else barTop()
+        val top = if (showHandle) Math.round(rawTop).toFloat() else rawTop
         if (pct > 0f && top < h) {
             fillPaint.color = activeColor
             handleRect.set(0f, top, w, top + h)
             canvas.drawRoundRect(handleRect, 8f * dp, 8f * dp, fillPaint)
-            // `::after`, always on the bar: half the width, centred, 4 px tall, `--handle-margin` under the bar's top.
-            handleRect.set(w / 4f, top + margin, w * 3f / 4f, top + margin + handle)
+            // Gecko snaps the ::after box independently of the bar, after adding --handle-margin.
+            val handleTop = if (showHandle) Math.round(rawTop + margin).toFloat() else rawTop + margin
+            val handle = if (showHandle) Math.round(4f * dp).toFloat() else 4f * dp
+            handleRect.set(w / 4f, handleTop, w * 3f / 4f, handleTop + handle)
             canvas.drawRoundRect(handleRect, handle, handle, handlePaint)
         }
         canvas.restore()

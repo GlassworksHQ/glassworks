@@ -88,8 +88,11 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
         // Keep the fractional state height until snapping the time baseline. CENTER gravity floors half pixels.
         val dp = ctx.dp
         val line = GeckoSnap.lineAu(timeText.paint, dp)
-        val start = GeckoSnap.au(stateText.textSize * 1.2f + 4f * dp, dp)
-        val baseline = GeckoSnap.snap(start + GeckoSnap.baselineInLine(timeText.paint, line, dp), dp)
+        val start = GeckoSnap.au(stateText.textSize * 1.2f, dp)
+        // Only taller after-time content grows the row beyond the line and its two 4 px insets.
+        val box = if (timeRow.height > timeText.height) GeckoSnap.au(timeRow.height.toFloat(), dp)
+        else line + GeckoSnap.au(8f * dp, dp)
+        val baseline = GeckoSnap.centeredBaseline(start, box, line, timeText.paint, dp)
         timeText.baselineAt(baseline - timeRow.top)
     }
 
