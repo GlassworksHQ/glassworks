@@ -19,6 +19,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Vitro aligns the search text, magnifier and clear button in the History and Activity filters with Home Assistant.**
 - **Vitro centers the brightness slider and its white handle in a light’s More Info view.** The timestamp also stays centered when the window changes size.
 - **Vitro centers the Cancel and OK labels in confirmation dialogs.** On screens at 1.5× density, the last letter of OK is no longer clipped.
+- **Vitro aligns dashboard menu labels with Home Assistant on screens with fractional scaling.**
 
 ## [1.1.8] - 2026-12-15
 
