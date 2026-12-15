@@ -65,6 +65,15 @@ class MoreInfoScrimTest {
         checkDimming("drop-shadow(0 2px 3px rgb(0 0 0 / 0.2))\tBRIGHTNESS( 40% )", 153)
     }
 
+    @Test fun brightnessNamesAreCaseInsensitive() {
+        checkDimming("BRIGHTNESS(50%)", 128)
+    }
+
+    @Test fun aPercentageBlueSheetTintIsOpaqueBlue() {
+        val vars = mapOf("ha-bottom-sheet-scrim-color" to "rgb(0%, 0%, 100%)")
+        assertEquals(Color.BLUE, sheet(vars = vars).color)
+    }
+
     @Test fun eachBrightnessIsClampedBeforeMultiplying() {
         checkDimming("brightness(.5) brightness(60%)", 179)
         checkDimming("brightness(200%) brightness(0.4)", 153)
