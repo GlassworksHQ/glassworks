@@ -113,14 +113,36 @@ export interface AdbKey {
   store: AdbCredentialStore;
 }
 
+export interface ExportedAdbKey {
+  /** One adb_keys line: base64 Android RSA public key, a space, the name (`~/.android/adbkey.pub`). */
+  publicKey: string;
+  /** Standard PKCS#8 PEM private key (`~/.android/adbkey`, usable with `ADB_VENDOR_KEYS`). */
+  privateKeyPem: string;
+}
+
+/** The browser's default key store, migrating once from OLD_KEY_DB if present. */
+export function defaultKeyStorage(): KeyStorage {
+  return new MovedKeyStorage(new IndexedDbKeyStorage(), new IndexedDbKeyStorage(OLD_KEY_DB, 'adb-key', { create: false }));
+}
+
 /** Loads this browser's adb key, creating it the first time. */
-export async function loadOrCreateAdbKey(storage: KeyStorage = new MovedKeyStorage(new IndexedDbKeyStorage(), new IndexedDbKeyStorage(OLD_KEY_DB, 'adb-key', { create: false }))): Promise<AdbKey> {
+export async function loadOrCreateAdbKey(storage: KeyStorage = defaultKeyStorage()): Promise<AdbKey> {
   let pkcs8 = await storage.load();
   if (!pkcs8) {
     pkcs8 = await generatePkcs8();
     await storage.save(pkcs8);
   }
   return adbKeyFromPkcs8(pkcs8);
+}
+
+/** Reads this browser's existing adb key for export (`adbkey.pub` and PEM `adbkey`), without creating one if absent. */
+export async function exportAdbKey(storage: KeyStorage = defaultKeyStorage(), name: string = KEY_NAME): Promise<ExportedAdbKey | undefined> {
+  const pkcs8 = await storage.load();
+  if (!pkcs8) return undefined;
+  return {
+    publicKey: adbKeyFromPkcs8(pkcs8, name).publicKey,
+    privateKeyPem: pkcs8ToPem(pkcs8),
+  };
 }
 
 /**
@@ -137,6 +159,12 @@ export function adbKeyFromPkcs8(pkcs8: Uint8Array, name: string = KEY_NAME): Adb
       iterateKeys: () => [key],
     },
   };
+}
+
+/** Formats PKCS#8 DER bytes as adb's own PEM `PRIVATE KEY` file (`~/.android/adbkey`), wrapped at 64 columns. */
+export function pkcs8ToPem(pkcs8: Uint8Array): string {
+  const wrapped = base64(pkcs8).replace(/.{1,64}/g, '$&\n');
+  return `-----BEGIN PRIVATE KEY-----\n${wrapped}-----END PRIVATE KEY-----\n`;
 }
 
 /** adb's own key file (`adbkey`: a PEM `PRIVATE KEY`, PKCS#8) as its DER bytes. Anything else is refused. */

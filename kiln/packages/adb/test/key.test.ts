@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryKeyStorage, MovedKeyStorage, adbKeyFromPkcs8, loadOrCreateAdbKey, pemToPkcs8 } from '../src';
+import { MemoryKeyStorage, MovedKeyStorage, adbKeyFromPkcs8, exportAdbKey, loadOrCreateAdbKey, pemToPkcs8, pkcs8ToPem } from '../src';
 
 describe('adb key', () => {
   it('is created once, kept, and its public key is an adb_keys line for the same modulus', async () => {
@@ -56,5 +56,22 @@ describe('adb key', () => {
     const empty = new MemoryKeyStorage();
     await expect(loadOrCreateAdbKey(new MovedKeyStorage(empty, broken))).rejects.toThrow(/IndexedDB open failed/);
     expect(await empty.load()).toBeUndefined();
+  });
+
+  it('exports an existing key as adbkey.pub and PKCS#8 PEM without creating one when absent', async () => {
+    const storage = new MemoryKeyStorage();
+    expect(await exportAdbKey(storage)).toBeUndefined();
+    expect(await storage.load()).toBeUndefined();
+
+    const created = await loadOrCreateAdbKey(storage);
+    const exported = await exportAdbKey(storage);
+    expect(exported).toBeDefined();
+    expect(exported!.publicKey).toBe(created.publicKey);
+    expect(exported!.privateKeyPem).toMatch(/^-----BEGIN PRIVATE KEY-----\n[\s\S]+\n-----END PRIVATE KEY-----\n$/);
+    const bodyLines = exported!.privateKeyPem.trim().split('\n').slice(1, -1);
+    expect(bodyLines.every((line) => line.length > 0 && line.length <= 64)).toBe(true);
+    const pkcs8 = (await storage.load())!;
+    expect(pkcs8ToPem(pkcs8)).toBe(exported!.privateKeyPem);
+    expect(pemToPkcs8(exported!.privateKeyPem)).toEqual(pkcs8);
   });
 });
