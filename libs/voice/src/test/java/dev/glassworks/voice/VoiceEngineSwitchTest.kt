@@ -45,11 +45,12 @@ class VoiceEngineSwitchTest {
     private var nabuFails = false
     private lateinit var engine: VoiceEngine
 
-    private fun engine(word: String = "hey_jarvis"): VoiceEngine {
+    /** [launch]: by default frames are fed explicitly, without opening Android's recorder; a handoff needs the real one. */
+    private fun engine(word: String = "hey_jarvis", launch: (Microphone) -> Unit = {}): VoiceEngine {
         val dir = Files.createTempDirectory("models").toFile()
-        // Feed frames explicitly without opening Android's recorder. Wake words require an unmuted engine.
+        // Wake words require an unmuted engine.
         return VoiceEngine(RuntimeEnvironment.getApplication(), VoiceConfig(modelsDir = dir, refractoryMs = 0),
-            word, onActiveWordChanged = {}, launchMicrophone = {}) { word ->
+            word, onActiveWordChanged = {}, launchMicrophone = launch) { word ->
             when (word.id) {
                 "hey_jarvis" -> jarvis
                 "okay_nabu" -> {
@@ -96,7 +97,7 @@ class VoiceEngineSwitchTest {
     @Test fun aStuckReaderRefusesTheHandoffAndWakeDetectionRecoversWhenItExits() = handoff(timeout = true)
 
     private fun handoff(timeout: Boolean) {
-        val e = engine()
+        val e = engine(launch = Microphone::start)
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
         val reading = CountDownLatch(1)
         val interrupted = CountDownLatch(1)
