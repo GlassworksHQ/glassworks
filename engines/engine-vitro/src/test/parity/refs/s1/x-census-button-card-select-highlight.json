@@ -2,7 +2,8 @@
  "case": "x-census-button-card-select-highlight",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "eff732671fc9f94a4efc09f6a12595ceabd1569c181264f44b32e0fc593bcbd7",
+ "pngSha256": "a0725ff69e5f9bf0a9d3b178bfd1a22cc5c28d0ec4e3fdee8469cd7741d08e80",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -16,7 +17,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 278
+  "height": 280
  },
  "docSize": {
   "width": 960,
@@ -27,7 +28,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 261.19,
+   "h": 263.19,
    "type": "button-card"
   }
  ],
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Eco",
-   "x": 236.11,
-   "y": 220.19,
-   "w": 27.77,
+   "x": 235.5,
+   "y": 221.19,
+   "w": 29,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -100,5 +101,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
