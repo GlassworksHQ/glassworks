@@ -21,6 +21,13 @@ internal class IslandPasses(
      */
     data class Island(val page: String?, val undrawn: Boolean, val partial: Boolean, val done: Boolean)
 
+    fun awaitNext(
+        pending: Boolean, deadline: Long, passMs: Long, clock: () -> Long, sleep: (Long) -> Unit,
+        stillPending: () -> Boolean,
+    ) {
+        sleep(500)
+    }
+
     /** When each page was first done, in the current run of passes it stayed done. */
     private val doneSince = HashMap<String, Long>()
 
