@@ -184,8 +184,13 @@ class IframeCardView(
             })
             return
         }
-        val handler = object : VitroIslandServer.SlotHandler {
+        val handler = object : VitroIslandServer.IframeSlot {
             override val html: String get() = this@IframeCardView.html
+            override fun onPageVisible() {
+                // Gecko can drop a pause while loading, or activate the session when its surface
+                // returns. Check again on main in case the card came back or gave up its page.
+                ctx.main.post { if (!pageActive) page?.setActive(false) }
+            }
             override fun onConnected(send: (JSONObject) -> Unit) = Unit
             override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) = Unit
             override fun onDisconnected(send: (JSONObject) -> Unit) = Unit
@@ -316,7 +321,7 @@ class IframeCardView(
             root.resolve(url.trim()).toString()
         }.getOrDefault(url)
 
-        /** The island page: the frame, filling the page, and nothing else. */
+        /** The wrapper reports its own load and visibility at its local slot, without reading the frame. */
         fun islandHtml(url: String, sandbox: String?, allow: String): String {
             fun attr(s: String) = WebIslandCardView.htmlAttr(s)
             val sandboxAttr = sandbox?.let { " sandbox=${attr(it)}" }.orEmpty()
@@ -331,7 +336,17 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; }
 </style>
 </head>
-<body><iframe src=${attr(url)}$sandboxAttr allow=${attr(allow)}></iframe></body>
+<body><iframe src=${attr(url)}$sandboxAttr allow=${attr(allow)}></iframe>
+<script>
+function reportVisible() {
+  if (!document.hidden) {
+    fetch(location.href, { method: "POST", mode: "same-origin", redirect: "error" }).catch(() => {});
+  }
+}
+window.addEventListener("load", reportVisible);
+document.addEventListener("visibilitychange", reportVisible);
+</script>
+</body>
 </html>
 """.trimStart()
         }
