@@ -1,8 +1,9 @@
 // Cross-layer frame-update contract (#1432): catches every way a frame could promise OTA frame updates in one layer
 // while omitting the trust root, installer wiring, staging entry or release line in another. Scans frames/*/ without
 // a hardcoded frame list, so any new frame is checked automatically.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { FRAME_AGENT_OVERLAY, frameAgentOverlay, type OverlayFile } from '@glassworks/bootpatch';
@@ -404,6 +405,29 @@ describe('cross-layer frame-update contract', () => {
       released: changelog && existsSync(join(REPO, changelog)) ? newestRelease(readFileSync(join(REPO, changelog), 'utf8')) : undefined,
       bundleOnly: BUNDLE_ONLY[id],
     })).toEqual([]);
+  });
+
+  // The frames' root shell suites (tools/root/test/run.sh) run their scripts from this overlay in CI's root job
+  // (GW_TEST_SCRIPTS), not from the source tree: a script Kiln's boot image lacks fails there as on a fresh install.
+  it.each(FOLDERS)('%s: writes Kiln\'s assembled boot overlay for the root shell suite (GW_BOOT_OVERLAY_OUT)', async (id) => {
+    if (!existsSync(join(FRAMES_DIR, id, 'tools/root/test/run.sh'))) return;
+    const entry = KILN[id] ? await KILN[id]!() : undefined;
+    if (entry?.kind !== 'wizard') throw new Error(`${id}: has a root shell suite but no Kiln wizard recipe`);
+    const recipe = await probeWizardRecipe(entry, repoFiles, locked);
+    expect(recipe.bootOverlay, `${id}: recipe.patchBoot() never reached boot patching (${recipe.overlayError})`).toBeDefined();
+    const out = process.env.GW_BOOT_OVERLAY_OUT;
+    const dir = out ? join(out, id) : mkdtempSync(join(tmpdir(), `gw-overlay-${id}-`));
+    try {
+      mkdirSync(dir, { recursive: true });
+      for (const f of recipe.bootOverlay!) {
+        const name = f.path.startsWith(`${FRAME_AGENT_OVERLAY.sbin}/`) ? f.path.slice(FRAME_AGENT_OVERLAY.sbin.length + 1) : basename(f.path);
+        expect(name, f.path).toMatch(/^[A-Za-z0-9._-]+$/);
+        writeFileSync(join(dir, name), f.data, { mode: f.mode });
+      }
+      expect(existsSync(join(dir, 'glassworks_agent.sh')), `${id}: no glassworks_agent.sh in the overlay`).toBe(true);
+    } finally {
+      if (!out) rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('every frame whose real committed glassworks.rc installs bundles is caught without verifier/key and passes with them', () => {

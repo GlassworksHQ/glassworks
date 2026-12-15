@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Exercise the real loader and time-zone library with mock Android commands.
 set -euo pipefail
+# GW_TEST_SCRIPTS=<dir>: take the scripts under test from Kiln's assembled boot overlay (overlay.d/sbin, written by
+# kiln/apps/kiln/test/frame-updates-contract.test.ts with GW_BOOT_OVERLAY_OUT) instead of the source tree, as CI's root
+# job does: a script the boot image lacks then fails here, as it would on a fresh install.
 here=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(cd "$here/../../../.." && pwd)
+scripts=${GW_TEST_SCRIPTS:-$here} shared=${GW_TEST_SCRIPTS:-$repo/frame-agent}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export GW_SH=${SH:-$(command -v mksh || command -v dash || command -v sh)}
@@ -10,7 +14,7 @@ export GW_ROOT="$tmp/root" GW_RUN="$tmp/run" GW_PUB="$tmp/pub" GW_KMSG="$tmp/kms
 export GWA_ONCE=1 STATE="$tmp/state" GWA_DIR="$tmp/root/agent" GWA_PUB="$tmp/pub"
 export GWA_MODULES="$tmp/mods" GWA_MAGISK_BB="$tmp/busybox" GWA_OV_LIVE="$tmp/live" GWA_HN_LIVE_LIST="$tmp/overlays.list"
 mkdir "$STATE" "$GWA_MODULES" "$GWA_OV_LIVE"
-cp "$repo"/frame-agent/glassworks_{loader,agent_lib}.sh "$here"/glassworks_{frame,agent,radio,firstboot}.sh "$tmp/"
+cp "$shared"/glassworks_{loader,agent_lib}.sh "$scripts"/glassworks_{frame,agent,radio,firstboot}.sh "$tmp/"
 cat > "$tmp/getprop" <<'MOCK'
 #!/bin/sh
 if [ -f "$STATE/$1" ]; then cat "$STATE/$1"; fi
