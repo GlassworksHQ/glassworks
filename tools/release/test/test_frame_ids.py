@@ -66,7 +66,9 @@ class FrameIds(unittest.TestCase):
 
     def test_every_frame_id_passes_every_check_on_the_release_path(self):
         sign = yml_condition('is not a frame id')
-        for fid, rel in FRAME_RELEASES:
+        # Every frame folder, released or not yet: a new frame meets these checks in its first PR, not on release day.
+        for fid, r in frames():
+            rel = r.get('frame') or {}
             tag = f'frames/{fid}/v1.2.3'
             with self.subTest(fid):
                 self.assertTrue(plan.frame_id_ok(fid), 'plan.py --item frame:<id>')
