@@ -2,7 +2,8 @@
  "case": "m-mushroom-climate-climate-heat-cool",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "68c956f68ff32fc104a7c2b5fcf46c0d801352827cb8f7edb2e70019630318b9",
+ "pngSha256": "6ea74c19dd88b7b79e4e993bf9ef9ba23d6fb842cb5ddfc2298395c2c17b15f3",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Hallway Thermostat",
    "x": 56,
    "y": 17,
-   "w": 127.22,
+   "w": 130.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Heat/Cool ⸱ 21.3 °C",
    "x": 56,
    "y": 36,
-   "w": 110.19,
+   "w": 113.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "19.0",
-   "x": 50.91,
+   "x": 51,
    "y": 78.8,
-   "w": 28.17,
+   "w": 28,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "24.0",
-   "x": 166.91,
+   "x": 167,
    "y": 78.8,
-   "w": 28.17,
+   "w": 28,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -266,5 +267,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

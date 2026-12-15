@@ -2,7 +2,8 @@
  "case": "s-mushroom-vacuum-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4031295c0c23f58f8b265d762cb92eee1c055f4dfa2a551eac42906b82facf08",
+ "pngSha256": "3c441defdad13101bbd721983a3d0d85d73a405ea7180bf617be79b6704369a7",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Reading Lamp",
    "x": 56,
    "y": 12,
-   "w": 90.92,
+   "w": 93.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Docked",
    "x": 56,
    "y": 31,
-   "w": 42.48,
+   "w": 42.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -122,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

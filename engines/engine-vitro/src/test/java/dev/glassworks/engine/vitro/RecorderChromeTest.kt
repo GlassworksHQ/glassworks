@@ -22,7 +22,7 @@ import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.LogbookPanelView
 import dev.glassworks.engine.vitro.panels.RecorderFilterView
 import dev.glassworks.engine.vitro.panels.RecorderIntegrations
-import dev.glassworks.engine.vitro.panels.SourceCheckbox
+import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.panels.filterBadge
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.junit.Assert.assertEquals
@@ -163,7 +163,7 @@ class RecorderChromeTest {
     }
 
     @Test fun theTickIsCenteredInsideTheOddSizedIconBox() {
-        val box = SourceCheckbox(testContext(activity), checked = true, mixed = false)
+        val box = HaCheckbox(testContext(activity), checked = true, mixed = false)
         box.layout(0, 0, 30, 30)
         val (x, y) = inkCenter(box)
         assertEquals(15.28f, x, 0.3f)
@@ -183,9 +183,9 @@ class RecorderChromeTest {
             View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
         filter.layout(0, 0, 509, 360)
 
-        fun checkbox(domain: String): SourceCheckbox {
+        fun checkbox(domain: String): HaCheckbox {
             val row = descendants(filter).single { it.tag == domain }
-            return descendants(row).filterIsInstance<SourceCheckbox>().single()
+            return descendants(row).filterIsInstance<HaCheckbox>().single()
         }
         val selected = checkbox("hue")
         assertEquals(30, selected.width)
@@ -202,7 +202,7 @@ class RecorderChromeTest {
         for ((dpi, fontScale) in listOf(240 to 1.2f, 200 to 1f, 213 to 1f, 360 to 1f)) {
             val context = activity.createConfigurationContext(Configuration().apply { densityDpi = dpi })
             val ctx = testContext(context, theme = testTheme().copy(fontScale = fontScale))
-            val box = SourceCheckbox(ctx, checked = true, mixed = false)
+            val box = HaCheckbox(ctx, checked = true, mixed = false)
             val side = ctx.px(20f)
             box.layout(0, 0, side, side)
             // The tick occupies 14 of the 16 SVG units. Its ink sits just under one unit

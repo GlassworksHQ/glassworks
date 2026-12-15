@@ -135,6 +135,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private var entityId: String? = null
     private var unsub: (() -> Unit)? = null
+    private var stateGeneration = 0L
     /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
     private var unwatchUser: (() -> Unit)? = null
     private var updater: ((EntityState?) -> Unit)? = null
@@ -260,12 +261,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         showingHistory = false
         leaveChild()
         showCloseHeader()
+        header.setCamera(entityId.takeIf { it.startsWith("camera.") })
         dismissed = false
         dismissReported = false
         // Followed before its state is read: a state that arrives or changes while the body is built is then told to
         // the sheet. Read first, it was never seen, and the sheet stayed on what it read, "Unknown" and no controls for
         // an entity its cards showed (#1701).
-        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
+        // Unsubscribing cannot retract updates already posted by an earlier opening.
+        val generation = ++stateGeneration
+        unsub = ctx.store.subscribe(entityId) { s ->
+            ctx.main.post {
+                if (!dismissed && generation == stateGeneration) guarded("update") { onState(entityId, s) }
+            }
+        }
         routed = ctx.store[entityId]?.let { !it.isUnavailable } == true
         words.open(entityId) // asked for now, in the tap's frame, not once the entity is followed
         showHistoryButton(entityId)
@@ -317,6 +325,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
+        header.updateCamera(s)
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
         if (s != null && !showingHistory) {
@@ -524,6 +533,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        header.setCamera(null)
         clockTick.cancel()
         words.release()
         unsub?.invoke()

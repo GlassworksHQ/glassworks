@@ -2,7 +2,8 @@
  "case": "s-mushroom-climate-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2abe5556f79e263a6575074c979dae747b17cc82fbfd23215223402c27299858",
+ "pngSha256": "42518eb7305fb0091b8c0449a94ecc600e3fb93b20e3b02e3bcb691cda0d1904",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Hallway Thermostat",
    "x": 56,
    "y": 12,
-   "w": 127.22,
+   "w": 130.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Heat ⸱ 19.5 °C",
    "x": 56,
    "y": 31,
-   "w": 78.83,
+   "w": 81.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -237,5 +238,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

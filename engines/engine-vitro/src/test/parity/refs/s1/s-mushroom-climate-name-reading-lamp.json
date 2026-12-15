@@ -2,7 +2,8 @@
  "case": "s-mushroom-climate-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4d4ecd8b12d8d32278ba34819ab28b93f6eec90ae8e831576bc530bbd5456258",
+ "pngSha256": "f3d075cfd7272d1a20da2bd2eef490044053705ce50392875d6c985766d415a2",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Reading Lamp",
    "x": 56,
    "y": 12,
-   "w": 90.92,
+   "w": 93.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Heat ⸱ 19.5 °C",
    "x": 56,
    "y": 31,
-   "w": 78.83,
+   "w": 81.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -237,5 +238,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

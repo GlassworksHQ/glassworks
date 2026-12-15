@@ -2,7 +2,8 @@
  "case": "mushroom-climate",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "644d3c37de561b5cdf80948309850580dabbf059a6b636ef05273879c4e56d83",
+ "pngSha256": "32ffbb6929a7165b1a3993cc8feff6ba625108624ed4f0dcff7dd099a7cb386e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Heat Pump",
    "x": 56,
    "y": 17,
-   "w": 70.88,
+   "w": 71.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Heat ⸱ 19.5 °C",
    "x": 56,
    "y": 36,
-   "w": 78.83,
+   "w": 81.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "22.0",
-   "x": 81.91,
+   "x": 82,
    "y": 78.8,
-   "w": 28.17,
+   "w": 28,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -262,5 +263,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
