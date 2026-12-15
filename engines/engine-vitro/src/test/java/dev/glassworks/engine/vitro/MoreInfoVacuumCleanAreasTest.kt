@@ -210,6 +210,21 @@ class MoreInfoVacuumCleanAreasTest {
         assertTrue("back, not close", all(s).any { shown(it) && it.contentDescription == "Back to info" })
     }
 
+    @Test
+    @Config(qualifiers = "w1080dp-h1280dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theTwoFloorDialogSnapsTheCardsAndFooterToGeckosEdges() {
+        val sheet = sheet().openAreas()
+        sheet.sizeTo(1620, 1920)
+        val areas = all(sheet).filterIsInstance<VacuumCleanAreasView>().single()
+        // GeckoView at 1.5x, two floors with one grid row each. The 1 CSS px borders occupy one device px.
+        val first = sheet.bounds(sheet.areaCard("Kitchen"))
+        val second = sheet.bounds(sheet.areaCard("Office"))
+        val footer = sheet.bounds(areas.footer)
+        assertEquals(listOf(228, 386, 453, 611, 683, 792),
+            listOf(first.top, first.bottom, second.top, second.bottom, footer.top, sheet.surface.bottom))
+    }
+
     private fun measuredHeight(view: View, width: Int): Int {
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))

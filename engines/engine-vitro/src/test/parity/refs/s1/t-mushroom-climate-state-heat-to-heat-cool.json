@@ -2,7 +2,8 @@
  "case": "t-mushroom-climate-state-heat-to-heat-cool",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "5d97947d874d17bab0ee4f053a02f157b350a1bde7b0809296a51d32f126930c",
+ "pngSha256": "b3b661956b2965f3f62cd683e1c7f51198e3504b3b8c677a38c3fcef416369f4",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Hallway Thermostat",
    "x": 56,
    "y": 12,
-   "w": 127.22,
+   "w": 130.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Heat/Cool ⸱ 21.3 °C",
    "x": 56,
    "y": 31,
-   "w": 110.19,
+   "w": 113.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -265,5 +266,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
