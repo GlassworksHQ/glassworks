@@ -540,12 +540,15 @@ export async function pageProbe(opts, topLevelViewCards) {
     // or grid container has no lines of its own (its text is an anonymous flex item), so HA's `.footer` that is a
     // flex box with text-overflow shows no "…" in Gecko or Blink, and a text in a block inside the cutting box isn't
     // on that box's lines either: it is only clipped.
-    // No screen in the clips: a text is read up to its card and no further, as Vitro's dump reads it (SlotClip: the
+    // On the dashboard a text is read up to its card and no further, as Vitro's dump reads it (SlotClip: the
     // window's edge isn't a clip there). A layout-card in the canvas's last column keeps a tile's name past the 1080 CSS
     // px the page is wide, where both screenshots cut it at the screen but both dumps read it whole (`w150/
     // t-layout-removed-to-added`, `layout-card`, `x-layout-card-tile-plain-glass`). The probe once stopped at the
     // viewport on the belief that Vitro's dump did, and the two lanes met in batch 6 (docs/research/vitro-device-parity.md).
-    let clip = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    // More Info owns the whole sheet. A group member's nested ha-card is inside its scroller,
+    // so follow the slots up to the dialog and intersect those clips with the visible screen (#2231).
+    const sheet = opts?.moreInfo && opts.dialog?.el;
+    const clip = sheet ? { l: 0, t: 0, r: innerWidth, b: innerHeight } : { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
     let clamp = 0;
     let clampEll = null;
@@ -580,7 +583,7 @@ export async function pageProbe(opts, topLevelViewCards) {
           ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es), slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0 };
         }
       }
-      if (e.localName === 'ha-card' || topLayer(e) || es.position === 'fixed') break;
+      if ((sheet ? e === sheet : e.localName === 'ha-card') || topLayer(e) || es.position === 'fixed') break;
     }
     // What the reader sees of [nodes], the text nodes of one line, as one run: every character's place and what Gecko's
     // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
