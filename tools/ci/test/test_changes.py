@@ -1,5 +1,6 @@
 """tools/ci/changes.py: which of pr.yml's jobs a change runs, and that pr.yml and docs/ci.md follow its table."""
 import importlib.util
+import json
 import re
 import subprocess
 import unittest
@@ -63,6 +64,21 @@ class PrTypes(unittest.TestCase):
             rel = suite.relative_to(ROOT).as_posix()
             self.assertIn(rel, runs, f'{rel} is not a step of pr.yml\'s root job')
             self.assertIn('root', running(rel.replace('test/run.sh', 'glassworks_agent.sh')), f'{rel}: its tools/root does not select the root job')
+
+    def test_every_full_frame_has_a_root_shell_suite_in_the_root_job(self):
+        # The S1's root side came before the frame agent, so its suite sits under tools/radio.
+        suite = {'aqara-s1-plus': 'tools/radio/test/run.sh'}
+        runs = set(re.findall(r'^\s*(?:- )?run: (\S+)\s*$', PrYmlFollowsTheTable.jobs['root'], flags=re.M))
+        for design in sorted(ROOT.glob('frames/*/design/frame.json')):
+            if json.loads(design.read_text()).get('kind') != 'full':
+                continue
+            frame = design.parent.parent.name
+            rel = f'frames/{frame}/' + suite.get(frame, 'tools/root/test/run.sh')
+            self.assertTrue((ROOT / rel).is_file(), f'{frame} is a full frame without {rel}')
+            self.assertIn(rel, runs, f'{rel} is not a step of pr.yml\'s root job')
+
+    def test_a_frame_release_cut_runs_the_root_job_and_its_stamp_check(self):
+        self.assertIn('root', running('frames/lululemon-mirror-1.1/FRAME-CHANGELOG.md'))
 
     def test_the_radio_also_runs_the_s1_size_check_which_bundles_it(self):
         self.assertEqual(running('frames/aqara-s1-plus/tools/radio/firmware/x.gbl'), {'root', 'size', 'web', 'site'})

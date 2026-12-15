@@ -301,7 +301,7 @@ checks the ones marked with a test. The rest need a person or a real panel.
 | Every asset the recipe asks for, optional ones too, is staged in `kiln/scripts/stage-assets.mjs` and pinned | same |
 | `BOOT_FRAME_VERSION` equals the newest frame release (below it only with `BUNDLE_ONLY` files); bump it in the change that cuts the section | same |
 | The boot image ships the verifier and keyring from its first release, so the first boot image already installs frame updates | same |
-| `tools/root/test/run.sh` exists, is a step of `pr.yml`'s `root` job, and runs from Kiln's assembled overlay | `tools/ci/test/test_changes.py` |
+| `tools/root/test/run.sh` exists (the S1's is `tools/radio/test/run.sh`), is a step of `pr.yml`'s `root` job, and runs from Kiln's assembled overlay | `tools/ci/test/test_changes.py` |
 | The frame id and its app line pass every check on the release path | `tools/release/test/test_frame_ids.py` |
 | The first release of its app line and of its frame gets a dry run before the real one ([releasing.md](../docs/releasing.md#dry-run)) | a person |
 | Setup asks the agent for what needs root (time zone), and the Device page has update channel, silent updates, frame version and frame update | a person |
