@@ -420,7 +420,10 @@ describe('cross-layer frame-update contract', () => {
     try {
       mkdirSync(dir, { recursive: true });
       for (const f of recipe.bootOverlay!) {
-        const name = f.path.startsWith(`${FRAME_AGENT_OVERLAY.sbin}/`) ? f.path.slice(FRAME_AGENT_OVERLAY.sbin.length + 1) : basename(f.path);
+        // Only what lands where the rc runs it: the rc itself and the flat sbin files. Anything else would be flattened in.
+        const inSbin = f.path.startsWith(`${FRAME_AGENT_OVERLAY.sbin}/`) && !f.path.slice(FRAME_AGENT_OVERLAY.sbin.length + 1).includes('/');
+        if (!inSbin && f.path !== FRAME_AGENT_OVERLAY.rc) continue;
+        const name = inSbin ? f.path.slice(FRAME_AGENT_OVERLAY.sbin.length + 1) : basename(f.path);
         expect(name, f.path).toMatch(/^[A-Za-z0-9._-]+$/);
         writeFileSync(join(dir, name), f.data, { mode: f.mode });
       }
