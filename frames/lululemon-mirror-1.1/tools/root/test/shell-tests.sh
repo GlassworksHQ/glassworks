@@ -2,8 +2,12 @@
 # Off-device shell tests for frames/lululemon-mirror-1.1/tools/root/.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# GW_TEST_SCRIPTS=<dir>: take the scripts under test from Kiln's assembled boot overlay (overlay.d/sbin, written by
+# kiln/apps/kiln/test/frame-updates-contract.test.ts with GW_BOOT_OVERLAY_OUT) instead of the source tree, as CI's root
+# job does: a script the boot image lacks then fails here, as it would on a fresh install.
 ROOT_DIR="$(cd "$HERE/.." && pwd)"
 FRAME_AGENT_DIR="$(cd "$ROOT_DIR/../../../.." && pwd)/frame-agent"
+if [ -n "${GW_TEST_SCRIPTS:-}" ]; then ROOT_DIR=$GW_TEST_SCRIPTS FRAME_AGENT_DIR=$GW_TEST_SCRIPTS; fi
 SH=${SH:-sh}
 PASS=0; FAIL=0
 
@@ -76,7 +80,7 @@ agent() {
   GWA_DIR="$T/agent" GWA_PUB="$T/pub" GWA_MODULES="$T/mods" GWA_MAGISK_BB="$T/busybox" GWA_OV_LIVE="$T/live" \
   GWA_ELEVATOR_APK="${GWA_ELEVATOR_APK:-$T/vendor/priv-app/co.mirror.elevator/co.mirror.elevator.apk}" \
   GWA_APP_DATA="$T/data" GWA_PROC_NET="$T/net" GWA_ADB_KEYS="$T/adb/adb_keys" GWA_ADB_SETTLE=0 GWA_ADB_RETRY=1 \
-  GWA_ONCE="${GWA_ONCE:-1}" GWA_SLEEP=0 GWA_PORTAL_SLEEP=1 GWA_TZ_SLEEP=1 \
+  GWA_ONCE="${GWA_ONCE:-1}" GWA_SLEEP="${GWA_SLEEP:-0}" GWA_PORTAL_SLEEP=1 GWA_TZ_SLEEP=1 \
   GW_AGENT_LIB="$FRAME_AGENT_DIR/glassworks_agent_lib.sh" \
   GW_BOOT="${GW_BOOT:-$T/boot}" GW_BUNDLE="${BUNDLE-}" GW_SOURCE="${SOURCE:-boot}" "$SH" "$ROOT_DIR/glassworks_agent.sh" >/dev/null 2>&1
 }
@@ -212,7 +216,9 @@ mock chcon ':'
 # Escape-hatch opt-out removes the module cleanly (including live while agent is running)
 agent
 eq "debloat: re-stages once chcon succeeds" "$([ -f "$DEBLOAT_MARK" ] && echo yes || echo no)" yes
-mock sleep 'printf keep > "$T/props/persist.glassworks.mirror_elevator"'
+# Background loops sleep too, so write the prop by rename: a `>` rewrite truncates it first, and a getprop in between
+# reads an empty value and stages the module again.
+mock sleep 'printf keep > "$T/props/.mirror_elevator.$$" && mv -f "$T/props/.mirror_elevator.$$" "$T/props/persist.glassworks.mirror_elevator"'
 GWA_ONCE=2 GWA_SLEEP=1 agent
 eq "debloat: live persist.glassworks.mirror_elevator=keep removes module before reboot" "$([ -e "$DEBLOAT_MOD" ] && echo yes || echo no)" no
 eq "debloat: status reports off after a restart on live opt-out" "$(prop sys.glassworks.debloat.status)" "off after a restart"

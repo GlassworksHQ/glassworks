@@ -2,7 +2,8 @@
  "case": "mushroom-number",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "81ea21bf6fe688617c4eddfd0ca1f865e91efc68060cf9839c5f0eefb0426575",
+ "pngSha256": "824e08dfac2771b29aa26f19f7617a64a4674e899c76c29acd43f529bb87d2d7",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Target temperature",
    "x": 56,
    "y": 17,
-   "w": 121.89,
+   "w": 126.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "22.0 °C",
    "x": 56,
    "y": 36,
-   "w": 41.44,
+   "w": 41.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -112,5 +113,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

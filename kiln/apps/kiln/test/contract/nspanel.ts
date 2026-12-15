@@ -27,7 +27,7 @@ const enc = new TextEncoder();
 const BLOBS: Record<string, Uint8Array> = {
   magisk: enc.encode('magisk'),
   'ns-rc': enc.encode('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n'),
-  'ns-frame-sh': enc.encode('FRAME_ID=sonoff-nspanel-pro-120\nBOOT_FRAME_VERSION=0.1.0\nPKG=dev.glassworks.nspanel_pro_120\n'),
+  'ns-frame-sh': enc.encode('FRAME_ID=sonoff-nspanel-pro-120\nPKG=dev.glassworks.nspanel_pro_120\n'),
   'ns-agent-sh': enc.encode('#!/system/bin/sh\n'),
   'ns-radio-sh': enc.encode('# radio helper\n'),
   'ns-serial-bridge': enc.encode('serial-bridge'),

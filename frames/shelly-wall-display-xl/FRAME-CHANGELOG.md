@@ -18,7 +18,7 @@ Assistant's Frame update card shows.
   their backups and profile owners,** and hands the panel back to Glassworks. This can take one restart.
 
 This update doesn't stop Stargate on Shelly 2.8.6 from taking the device owner back at boot. That guard is in the boot
-image: run Kiln again to get it (frame 0.2.1).
+image: run Kiln again to get it.
 
 ## [1.1.5] - 2026-12-13
 

@@ -289,6 +289,11 @@ release, the S1 frame bundle included, can be tried on `main` before any section
 the signing job signs only commits on `main`, and `radio-signing` admits nothing else. On a `test-build/**` branch
 only the generic lines can run (`what: generic-android`).
 
+**A new app line or frame release gets a dry run before its first real one.** Name it in `what`, read its row of the
+plan, and check its artifacts. The NSPanel's first app release (#2186) and the Mirror 1.1's first frame release
+(#2296, #2298) each stopped the real run on something a dry run reaches. `tools/release/test/test_frame_ids.py` runs
+every frame id and line name through the release path's checks in CI, but not the build.
+
 ### What the jobs do
 
 1. **`plan`** (no secrets): stops unless the person who pressed the button is an admin, and, for a real release,
@@ -660,6 +665,14 @@ release lines and `stage-assets.mjs` all skip it, and `FrameUpdateTest` checks t
   flashed Mirrors say the version the release names: bump it in the change that cuts the section. The plan fails a
   Mirror frame release at any other version (`versionFile` in its frame's data); a dry run on the Unreleased notes
   only warns.
+
+- **A signed frame's boot stamp.** Kiln builds the boot image from main, so on a frame whose boot image carries every
+  file its bundle does, `BOOT_FRAME_VERSION` in `tools/root/glassworks_frame.sh` must equal the newest release.
+  Bump it in the change that cuts the section, or fresh installs are offered that release over newer files (and a
+  stamp above it hides releases up to the stamp).
+  `kiln/apps/kiln/test/frame-updates-contract.test.ts` fails until you do. A frame whose bundle carries files its
+  boot image leaves out on purpose (`BUNDLE_ONLY` in `kiln/apps/kiln/test/frame-payload.ts`, the S1) keeps its stamp
+  below, so fresh installs are still offered the bundle.
 
 Panels see it within 24 hours, or at once through `homeassistant.update_entity` on the Frame update entity. No
 frame release exists before 1.0.0, so until then every device shows its frame version and no update.

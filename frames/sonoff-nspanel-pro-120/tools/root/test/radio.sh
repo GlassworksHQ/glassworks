@@ -6,8 +6,12 @@
 #
 #   frames/sonoff-nspanel-pro-120/tools/root/test/radio.sh
 set -euo pipefail
+# GW_TEST_SCRIPTS=<dir>: take the scripts under test from Kiln's assembled boot overlay (overlay.d/sbin, written by
+# kiln/apps/kiln/test/frame-updates-contract.test.ts with GW_BOOT_OVERLAY_OUT) instead of the source tree, as CI's root
+# job does: a script the boot image lacks then fails here, as it would on a fresh install.
 here=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(cd "$here/../../../.." && pwd)
+scripts=${GW_TEST_SCRIPTS:-$here} shared=${GW_TEST_SCRIPTS:-$repo/frame-agent}
 T=$(mktemp -d)
 export T GW_SH=${SH:-$(command -v mksh || command -v dash || command -v sh)}
 cleanup() {
@@ -17,7 +21,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$T"/{bin,state,ipt,pids,proc/net,run,data,app/files/radio,vendor-data/db}
-cp "$repo/frame-agent/glassworks_agent_lib.sh" "$here/glassworks_radio.sh" "$T/"
+cp "$shared/glassworks_agent_lib.sh" "$scripts/glassworks_radio.sh" "$T/"
 
 # Android's property and log commands.
 cat > "$T/bin/getprop" <<'MOCK'

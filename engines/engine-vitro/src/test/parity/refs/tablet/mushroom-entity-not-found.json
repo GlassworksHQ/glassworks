@@ -2,8 +2,9 @@
  "case": "mushroom-entity-not-found",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "98ef56e0d8982b6478f33358c1ecb98c2caa3a3bfd36acbfa95be60a856598b8",
- "haVersion": "2026.11.0",
+ "pngSha256": "545572068d3889c91688aa7a387abfa7e757b3f3a24c19b1b166f8afe6274ec8",
+ "captureEnv": 3,
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "sensor.missing_attic_humidity",
    "x": 56,
    "y": 12,
-   "w": 192.47,
+   "w": 195.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Entity not found",
    "x": 56,
    "y": 31,
-   "w": 90.63,
+   "w": 93.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -76,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

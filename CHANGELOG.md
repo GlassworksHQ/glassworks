@@ -42,8 +42,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   screen off yourself.
 - **More Info in Vitro no longer drops back to the dashboard** while Home Assistant is still opening the dialog.
 - **Vitro keeps More Info and its controls on screen** when you rotate the device or resize the window.
+- **Vitro dims the dashboard like Home Assistant when you open More Info.** The backdrop follows your theme and fades smoothly when you close the sheet or dialog.
+- **Vitro aligns the vacuum’s Clean areas dialog with Home Assistant.** The area cards and Start cleaning button now fit the same height at 1.5× density.
 - **Vitro shows the camera menu in More Info.** Choosing Download snapshot explains that Glassworks can't save
   snapshots.
+- **Vitro keeps the camera menu clear of the screen edge.** The menu button and focused action are highlighted while the menu is open.
 - **Changing the color of a very dim RGB light keeps it on** at the same brightness.
 - **Mushroom title and chip cards skip blank fields:** no empty title lines, no placeholder chips before their state
   arrives, and an empty label leaves the icon on its own.

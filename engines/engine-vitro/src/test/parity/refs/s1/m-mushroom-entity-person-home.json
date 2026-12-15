@@ -2,7 +2,8 @@
  "case": "m-mushroom-entity-person-home",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "93b344bf7fd8150bd2da960742f326f7ba4638416c0eaa605ec07a6d9d2ce0f9",
+ "pngSha256": "d4f02d114dfb953265777092146a7272f529a6f5fda31c3931a3d2d3e9623579",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Robin",
    "x": 56,
    "y": 12,
-   "w": 36.45,
+   "w": 37.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Home",
    "x": 56,
    "y": 31,
-   "w": 33.88,
+   "w": 34.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -112,5 +113,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

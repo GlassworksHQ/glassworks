@@ -2,7 +2,8 @@
  "case": "s-mushroom-select-primary_info-state",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "dd0f5908eb75e0e756d950d50e8afbf2e1384640bacdc3c27a2f39bcd0e32193",
+ "pngSha256": "ffcd1810ebb8f3877a4165754a7d1f77cc913c4da8374c5aa2cfcf0d82ed55ad",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Eco",
    "x": 56,
    "y": 17,
-   "w": 23.39,
+   "w": 23.31,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Eco",
    "x": 56,
    "y": 36,
-   "w": 21.05,
+   "w": 21.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Eco",
    "x": 32,
    "y": 79,
-   "w": 23.89,
+   "w": 23.75,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -126,5 +127,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

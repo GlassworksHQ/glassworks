@@ -2,7 +2,8 @@
  "case": "mushroom-entity-timestamp",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "934273ae8bc581236943f1aa558f8a788f41a70248888392eabc7e0e4a603f07",
+ "pngSha256": "e1ddb90cd9a4c2f8356c1c67fe5c58e94e0cfe17f7e211be42d901245070b232",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Next sunrise",
    "x": 56,
    "y": 12,
-   "w": 79.88,
+   "w": 81.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "In 3 hours",
    "x": 56,
    "y": 31,
-   "w": 56.89,
+   "w": 58,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -103,9 +104,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.timestamp.name": "Timestamp"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

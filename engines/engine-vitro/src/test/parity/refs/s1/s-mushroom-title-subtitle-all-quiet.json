@@ -2,7 +2,8 @@
  "case": "s-mushroom-title-subtitle-all-quiet",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ef44ea66ba1dfa795c2389061a6efab65fee683aebbdc46a1a1f2c8e69242504",
+ "pngSha256": "ed0bef709c96ee3d43ca1b9e770daebf991907ea12aa393162fb496f3ba12127",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "All quiet",
    "x": 12,
    "y": 26,
-   "w": 57.67,
+   "w": 57,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

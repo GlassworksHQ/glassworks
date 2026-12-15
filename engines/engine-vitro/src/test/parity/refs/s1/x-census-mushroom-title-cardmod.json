@@ -2,7 +2,8 @@
  "case": "x-census-mushroom-title-cardmod",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "bb35c3064289cfc9212aa150a1240b9d361decc0903575feb0fe4cb048491ca8",
+ "pngSha256": "6d39333f6b2d1c790aed88aa1a810b9ed98e2fe898c09e33453ab7d9b840374f",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Today",
    "x": 0,
    "y": 2,
-   "w": 63.42,
+   "w": 63.81,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

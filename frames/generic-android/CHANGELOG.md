@@ -37,14 +37,19 @@ line of each version is what Home Assistant shows on the update card. A change o
   screen off yourself.
 - **More Info in Vitro no longer drops back to the dashboard** while Home Assistant is still opening the dialog.
 - **Vitro keeps More Info and its controls on screen** when you rotate the device or resize the window.
+- **Vitro dims the dashboard like Home Assistant when you open More Info.** The backdrop follows your theme and fades smoothly when you close the sheet or dialog.
+- **Vitro aligns the vacuum’s Clean areas dialog with Home Assistant.** The area cards and Start cleaning button now fit the same height at 1.5× density.
 - **Vitro shows the camera menu in More Info.** Choosing Download snapshot explains that Glassworks can't save
   snapshots.
+- **Vitro keeps the camera menu clear of the screen edge.** The menu button and focused action are highlighted while the menu is open.
 - **Changing the color of a very dim RGB light keeps it on** at the same brightness.
 - **Mushroom title and chip cards skip blank fields:** no empty title lines, no placeholder chips before their state
   arrives, and an empty label leaves the icon on its own.
 - **Screen readers hear Turn on and Turn off in More Info as buttons,** and no longer call the active one selected.
 - **In right-to-left languages, climate menus keep the right end of a cut-off label,** with the ellipsis on the left.
 - **The History tab in Vitro's More Info has a back arrow,** as in Home Assistant, and Back returns to the controls.
+- **Fresh Kiln installs on the lululemon Studio Mirror 1.1 no longer offer frame 1.1.7 as an update.** The boot image
+  Kiln writes carries the same files as that bundle, so it now reports frame 1.1.7.
 - **Vitro matches Home Assistant in smaller details:** heating and cooling shading in climate history and statistics
   graphs, shopping and to-do list checkmarks, the dashboard toolbar buttons and menu icon spacing, the light group hue
   track and color wheel, the headers, date range and Sources search in History and Activity, the camera stream badge
