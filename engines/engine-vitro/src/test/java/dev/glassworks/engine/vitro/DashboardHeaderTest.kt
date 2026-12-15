@@ -284,6 +284,24 @@ class DashboardHeaderTest {
 
     @Test
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun overflowLabelsStartAtTheSameFractionalColumnAsGecko() {
+        for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
+            openOverflow()
+            val search = label(HeaderAction.SEARCH.label)
+            val menu = generateSequence<View>(search) { it.parent as? View }.filterIsInstance<ScrollView>().first()
+            // #2281, chrome-header-overflow. The longest label ends 28 device px before the menu edge.
+            for (action in listOf(HeaderAction.ADD, HeaderAction.SEARCH, HeaderAction.ASSIST, HeaderAction.EDIT)) {
+                val label = label(action.label)
+                val row = label.parent as View
+                assertEquals("Search advance ${search.layout.getLineWidth(0)}", 817.45f,
+                    menu.x + row.x + label.x, 0.1f)
+            }
+            assertTrue(goBack())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun overflowMatchesTheGeckoViewMenuAtPanelDensity() {
         for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
             val button = openOverflow()
