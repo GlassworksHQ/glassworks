@@ -2,7 +2,8 @@
  "case": "m-entities-switch",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a8eb2e92b9966d504fecbe3499e8199373d2c40f78f794059d25cceb35cf8fc6",
+ "pngSha256": "62626f710ebd32ce97e0df309896005908e756c11e3c6936303816911c7832d9",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Patio Heater",
    "x": 73,
    "y": 28.8,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Patio Heater",
    "x": 73,
    "y": 76.8,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Patio Heater",
    "x": 73,
    "y": 124.8,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Patio Heater",
    "x": 73,
    "y": 172.8,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -188,10 +189,30 @@
    "entity_component": {
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
+    "component.switch.entity_component.outlet.name": "Outlet",
     "component.switch.entity_component.outlet.state.off": "Off",
     "component.switch.entity_component.outlet.state.on": "On"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
