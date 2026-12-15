@@ -69,6 +69,8 @@
                 ><a class="quiet" id="pulls" target="_blank" rel="noreferrer">Pull requests ↗</a>
               </div>
               <div id="revisions"></div>
+              <button class="quiet" id="verifyGitHub" hidden>Check GitHub access</button>
+              <small role="status" id="gitStatus"></small>
             </div>
             <div id="filesView">
               <div class="heading"><h3>Artifacts</h3></div>
@@ -149,6 +151,9 @@
               <button class="secondary" id="startup">Check Android startup</button>
             </div>
             <div id="devicePanel" hidden>
+              <p id="pilotNotice" hidden>
+                Hosted sessions support diagnostic reads only. Storage writes and arbitrary shell commands are disabled.
+              </p>
               <div id="deviceState"></div>
               <div id="hardware" hidden>
                 <p>
@@ -179,6 +184,7 @@
                     </select></label
                   >
                 </div>
+                <button id="probe" type="button" class="secondary">Use a basic diagnostic</button>
                 <label
                   >Purpose<input id="taskTitle" required maxlength="96" placeholder="Check Android startup"
                 /></label>
@@ -202,19 +208,21 @@
                   ></textarea>
                 </label>
                 <details>
-                  <summary>Timing and binary transfers</summary>
+                  <summary>Command settings</summary>
                   <div class="line">
                     <label>Prompt<input id="promptText" value="u-boot=>" maxlength="80" /></label>
                     <label>Timeout (s)<input type="number" id="timeout" min="1" max="600" value="20" /></label>
                     <label>Pace (ms)<input type="number" id="pace" min="0" max="50" value="4" /></label>
                   </div>
-                  <p>
-                    Use Ctrl+C on its own line for a serial interrupt. Use one read-blob or pull-blob command per
-                    backup. Verified writes require a completed backup on the same connection and separate consent.
-                  </p>
-                  <label>Stage a file for this session · 64 MiB max<input type="file" id="stageFile" /></label>
-                  <button type="button" class="secondary" id="stageUpload">Upload to room</button>
-                  <div id="staged"></div>
+                  <div id="staging">
+                    <p>
+                      Use Ctrl+C on its own line for a serial interrupt. Use one read-blob or pull-blob command per
+                      backup. Verified writes require a completed backup on the same connection and separate consent.
+                    </p>
+                    <label>Stage a file for this session · 64 MiB max<input type="file" id="stageFile" /></label>
+                    <button type="button" class="secondary" id="stageUpload">Upload to room</button>
+                    <div id="staged"></div>
+                  </div>
                 </details>
                 <button id="proposeButton">Request approval</button>
               </form>

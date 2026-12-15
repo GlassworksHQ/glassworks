@@ -1,5 +1,12 @@
 import { validateProposal } from '../../../tools/remote-bench/proposal.mjs';
-import { canAutoApprove, kilnDiagnostic, grantMs, redact, transports } from '../../../tools/remote-bench/policy.mjs';
+import {
+  canAutoApprove,
+  hostedDiagnostic,
+  kilnDiagnostic,
+  grantMs,
+  redact,
+  transports,
+} from '../../../tools/remote-bench/policy.mjs';
 import { readTarget } from '../../../tools/remote-bench/targets.mjs';
 
 const flags = (value) => transports.filter((id) => value?.[id] === true);
@@ -63,6 +70,15 @@ async function propose(room, role, b, bucket) {
     p.waitPrompt.length > 80 ||
     !Number.isInteger(p.timeoutMs) ||
     !Number.isInteger(p.paceMs)
+  )
+    return;
+  if (room.local !== true && !hostedDiagnostic(p)) return;
+  // The Fastboot partition reader uses the S1 Plus U-Boot memory layout.
+  if (
+    room.local !== true &&
+    p.transport === 'fastboot' &&
+    p.commands[0].startsWith('read-blob ') &&
+    room.frame?.id !== 'aqara-s1-plus'
   )
     return;
   if (role === 'agent') {
@@ -186,6 +202,7 @@ export async function deviceMessage(room, role, connection, b, bucket, record) {
   }
   if (b.action !== 'decision') return false;
   if (body.decision === 'running' && p.status === 'pending') {
+    if (room.local !== true && !hostedDiagnostic(p)) return false;
     if (!d.connected.includes(p.transport) || (body.automatic && (!canAutoApprove(p) || d.autoUntil <= Date.now())))
       return false;
     if (p.image && !(await verified(bucket, fileOf(room, p.image)))) return false;
@@ -240,7 +257,8 @@ export function transferScope(room, key, creator, id) {
   const d = room.device,
     p = d?.proposal;
   if (!d || room.files?.length >= 6) return null;
-  if (key === room.keys.maintainer && room.creator === creator && id === 'stage') return { stage: true };
+  if (room.local === true && key === room.keys.maintainer && room.creator === creator && id === 'stage')
+    return { stage: true };
   if (
     key !== room.keys.owner ||
     !p?.binaryRead ||

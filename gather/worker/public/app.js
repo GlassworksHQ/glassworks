@@ -599,6 +599,7 @@ async function attachDevice() {
     deviceModule ??= await import('/bench/device.js');
     await deviceRPC('attach');
     hardware = deviceModule.attachGather({
+      diagnosticsOnly: room.local !== true,
       send: deviceRPC,
       download: (id) => fetch('/artifacts/' + id, { headers: { Authorization: 'Bearer ' + key } }),
       upload: (bytes, sha, id) => uploadBinary(id, bytes, sha),
@@ -651,7 +652,11 @@ function renderDevice() {
   else if (hardware) closeDevice();
   el('propose').hidden = owner || !d || !!p;
   el('proposeButton').disabled = room.pending;
-  el('stageUpload').disabled = !room.uploads;
+  el('pilotNotice').hidden = room.local === true;
+  el('staging').hidden = room.local !== true;
+  el('impact').disabled = room.local !== true;
+  if (room.local !== true) el('impact').value = 'read-only';
+  el('stageUpload').disabled = room.local !== true || !room.uploads;
   const staged = room.files.filter((f) => f.staged);
   el('staged').replaceChildren(
     ...staged.map((f) => {
@@ -720,6 +725,28 @@ el('saveTerm').onclick = () => {
   a.download = 'gather-terminal.log';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 15000);
+};
+const probes = {
+  adb: [
+    'getprop sys.boot_completed',
+    'Check Android startup',
+    'Read the startup flag. A value of 1 means Android finished starting.',
+  ],
+  fastboot: ['getvar product', 'Identify the panel', 'Read the product name reported by Fastboot.'],
+  fel: ['version', 'Check FEL connectivity', 'Read the Allwinner chip and protocol version.'],
+  rockusb: ['info', 'Check RockUSB connectivity', 'Read the chip type and storage capacity.'],
+  serial: [
+    'version',
+    'Read the bootloader version',
+    'Only approve at a U-Boot prompt. The console should print its version and return to the prompt.',
+  ],
+};
+el('probe').onclick = () => {
+  const [cmd, title, reason] = probes[el('transport').value];
+  el('commands').value = cmd;
+  el('taskTitle').value = title;
+  el('explain').value = reason;
+  el('impact').value = 'read-only';
 };
 el('propose').onsubmit = async (e) => {
   e.preventDefault();
@@ -1184,6 +1211,7 @@ async function load() {
     if (!workspace.frames.some((f) => f.id === selected)) selected = workspace.frames[0].id;
     el('account').textContent = workspace.local ? 'Local workspace' : '@' + workspace.login;
     el('logout').hidden = workspace.local;
+    el('verifyGitHub').hidden = !!workspace.local;
     el('total').textContent = workspace.frames.length;
     el('error').textContent = '';
     show('start');
@@ -1205,6 +1233,24 @@ async function load() {
     el('refresh').disabled = false;
   }
 }
+el('verifyGitHub').onclick = async () => {
+  const btn = el('verifyGitHub'),
+    label = el('gitStatus');
+  btn.disabled = true;
+  label.textContent = 'Checking permissions…';
+  try {
+    const res = await fetch('/integrations', { cache: 'no-store' });
+    if (!res.ok) throw Error();
+    const { issues, archivePush } = await res.json();
+    label.textContent =
+      (issues ? 'Issue access confirmed. ' : 'Issue access unavailable. ') +
+      (archivePush ? 'Private archive reports push access.' : 'Private archive push access unconfirmed.');
+  } catch {
+    label.textContent = 'Could not check GitHub. Refresh your sign-in and try again.';
+  } finally {
+    btn.disabled = false;
+  }
+};
 el('refresh').onclick = load;
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) location.reload();

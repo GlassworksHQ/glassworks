@@ -134,6 +134,7 @@ test('hosted uploads stay private to the owner and the authorized room creator',
         return Response.json([
           { sha: 'a'.repeat(40), commit: { message: 'Test frame change\nHidden body' }, unrelated: 'omitted' },
         ]);
+      if (u.pathname.endsWith('/issues')) return Response.json([]);
       if (u.pathname.endsWith('/issues/42'))
         return Response.json({
           title: 'Example change',
@@ -231,6 +232,8 @@ test('hosted uploads stay private to the owner and the authorized room creator',
   assert.deepEqual(await (await get('/revisions?frame=aqara-s1-plus', cookie)).json(), [
     { sha: 'a'.repeat(40), title: 'Test frame change' },
   ]);
+  assert.equal((await get('/integrations')).status, 404);
+  assert.deepEqual(await (await get('/integrations', cookie)).json(), { issues: true, archivePush: true });
   const link = { op: 'link', ref: '#42' };
   assert.equal((await action(link, resume)).status, 403);
   assert.equal((await action({ ...link, ref: 'https://example.test/issues/42' })).status, 400);

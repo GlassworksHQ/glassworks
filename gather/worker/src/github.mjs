@@ -62,6 +62,20 @@ async function lookup(raw, token) {
     state: item.pull_request?.merged_at ? 'merged' : item.state,
   };
 }
+async function archiveAccess(token) {
+  const repo = await github(archive, token);
+  return repo.full_name === archive && repo.visibility === 'private' && repo.permissions?.push === true;
+}
+export async function integrationCheck(token) {
+  // Probe the caller's actual app grants without sending any room data to GitHub.
+  const [issues, archivePush] = await Promise.all([
+    github(source + '/issues?per_page=1', token)
+      .then(Array.isArray)
+      .catch(() => false),
+    archiveAccess(token).catch(() => false),
+  ]);
+  return response({ issues, archivePush });
+}
 export async function githubAction(stub, key, user, b, env) {
   if (!user || !b || !(await stub.manages(key, user.id))) return response({ error: 'Room access required.' }, 403);
   if (b.op === 'link' || b.op === 'unlink') {
@@ -86,8 +100,7 @@ export async function githubAction(stub, key, user, b, env) {
     return response({ error: 'Review the stock image, version and destination with a signed-in maintainer.' }, 400);
   let claim, releaseId;
   try {
-    const repo = await github(archive, user.token);
-    if (repo.full_name !== archive || repo.visibility !== 'private' || !repo.permissions?.push)
+    if (!(await archiveAccess(user.token)))
       return response({ error: 'Write access to the private firmware archive is required.' }, 403);
     claim = await stub.claimArchive(key, user.id, b.id, b.version, b.op);
     if (!claim)

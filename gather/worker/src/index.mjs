@@ -1,6 +1,6 @@
 import { deviceMessage, deviceView, transferScope, unplug } from './device.mjs';
 import { createTerminal } from '../../../tools/remote-bench/terminal.mjs';
-import { githubAction, revisions } from './github.mjs';
+import { githubAction, integrationCheck, revisions } from './github.mjs';
 import { artifact, types, limit } from './artifacts.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
@@ -29,6 +29,10 @@ export default {
       if (!(await env.ENTRY_LIMIT.limit({ key })).success) return json({ error: 'Please retry later' }, 429);
     }
     if (url.pathname.startsWith('/auth/')) return auth(req, env);
+    if (url.pathname === '/integrations' && req.method === 'GET') {
+      const user = await principal(req, env, true);
+      return user?.token ? integrationCheck(user.token) : deny();
+    }
     if (url.pathname === '/revisions' && req.method === 'GET') {
       const user = await principal(req, env, true);
       if (!user?.token) return deny();

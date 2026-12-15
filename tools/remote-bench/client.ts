@@ -6,7 +6,7 @@ import { RockUsbDevice, openWebUsbRockUsb, parseGpt, rockUsbFilters } from '@gla
 
 import { capture, selectedFile, shareFile, warning, type Prepared } from './attachment';
 import { consoleFeed } from './console';
-import { canAutoApprove, grantMs, redact } from './policy.mjs';
+import { canAutoApprove, grantMs, hostedDiagnostic, redact } from './policy.mjs';
 import {
   $,
   activity,
@@ -51,6 +51,7 @@ const serial = (navigator as any).serial;
 const adminMode = location.pathname === '/admin';
 const tab = crypto.randomUUID?.() ?? '';
 interface GatherTransport {
+  diagnosticsOnly: boolean;
   send(path: string, body: unknown): Promise<unknown>;
   download(id: string): Promise<Response>;
   upload(bytes: Uint8Array, sha: string, id: string, index: number): Promise<Response>;
@@ -546,6 +547,7 @@ $('btn-catch').addEventListener('click', async () => {
 });
 
 async function sendManual() {
+  if (embedded && bridge?.diagnosticsOnly !== false) return;
   const cmd = $<HTMLInputElement>('manualCmd').value.trim();
   if (!cmd || !serialPort || running) return;
   running = true;
@@ -823,6 +825,7 @@ const runners = {
   rockusb: runRockUsbProposal,
 };
 async function execute(p: Proposal, automatic = false, backupConfirmed = false) {
+  if (embedded && bridge?.diagnosticsOnly !== false && !hostedDiagnostic(p)) return;
   if (running || opening || !connectedMap()[p.transport] || p.id !== queue[0]?.id) return;
   if (!relayReady) return;
   if (automatic && (!canAutoApprove(p) || Date.now() >= autoUntil)) return;
@@ -1242,6 +1245,7 @@ let initialized = false;
 export function attachGather(link: GatherTransport) {
   if (!embedded) throw Error('Expected the Gather device panel.');
   bridge = link;
+  input('manualCmd').parentElement!.hidden = link.diagnosticsOnly !== false;
   scope = ids;
   if (!initialized) {
     initialized = true;
@@ -1257,7 +1261,9 @@ export function attachGather(link: GatherTransport) {
   return {
     receive(proposal?: Proposal) {
       if (bridge !== link) return;
-      queue = proposal?.status === 'pending' ? [proposal] : [];
+      const allowed = link.diagnosticsOnly === false || hostedDiagnostic(proposal);
+      queue = proposal?.status === 'pending' && allowed ? [proposal] : [];
+      if (proposal && !allowed) notice('Only supported diagnostic reads are available here.');
       updateUi();
     },
     async close() {

@@ -42,3 +42,23 @@ export function kilnDiagnostic(transport, commands) {
   };
   return Object.hasOwn(allowed, transport) && commands.every(cmd => typeof cmd === 'string' && allowed[transport].test(cmd));
 }
+
+// Hosted Gather accepts diagnostics only. Apply this at proposal, claim and in
+// the owner browser. Never authorize a shell based on the sender's impact label.
+export function hostedDiagnostic(p) {
+  if (p?.kind !== 'command' || p.impact !== 'read-only' || !Array.isArray(p.commands)) return false;
+  const { transport, commands } = p;
+  if (commands.some(c => typeof c !== 'string' || /[\x00-\x1f\x7f]/.test(c))) return false;
+  if (kilnDiagnostic(transport, commands)) return true;
+  if (commands.length !== 1) return false;
+  const cmd = commands[0];
+  if (transport === 'serial') return /^(?:version|help|bdinfo|mmc info)$/.test(cmd);
+  if (transport === 'fastboot') return /^read-blob (?:boot|init_boot|vendor_boot|recovery)(?:_[ab])?$/.test(cmd);
+  if (transport === 'adb')
+    return /^pull-blob \/dev\/block\/by-name\/(?:boot|init_boot|vendor_boot|recovery)(?:_[ab])?(?: 67108864)?$/.test(cmd);
+  if (transport === 'rockusb') {
+    const match = /^read-blob (0x[\da-f]+|\d+) (0x[\da-f]+|\d+)$/i.exec(cmd);
+    return !!match && Number(match[2]) > 0 && Number(match[2]) <= 131072 && Number(match[1]) + Number(match[2]) <= 2 ** 32;
+  }
+  return false;
+}
