@@ -2,7 +2,8 @@
  "case": "x-census-bubble-button-switch-attribute",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "687cd8aa7e17b57010390ee3bed62ab746189a3ed4f2758f3d53620b2747a2b5",
+ "pngSha256": "82300f83cf1eab456c1ca15c8a7e9e5de2b34660bcf652f89922fed861ff8dcd",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Patio heater",
    "x": 60,
    "y": 11,
-   "w": 71.16,
+   "w": 69,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -51,7 +52,7 @@
    "text": "On • Patio Heater",
    "x": 60,
    "y": 30,
-   "w": 91.31,
+   "w": 93,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -112,5 +113,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
