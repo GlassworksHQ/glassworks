@@ -101,3 +101,81 @@ test(
     await wait(() => o.el('room').hidden);
   },
 );
+
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+test(
+  'a real MCP process pairs after both humans agree and can only participate in Everyone',
+  { skip: process.env.GATHER_LIVE_TEST !== '1', timeout: 20000 },
+  async (t) => {
+    const bridge = spawn(process.execPath, [fileURLToPath(new URL('../agent.mjs', import.meta.url)), '--local'], {
+      stdio: ['pipe', 'pipe', 'inherit'],
+    });
+    t.after(() => bridge.kill());
+    let next = 0;
+    const packets = new Map();
+    createInterface({ input: bridge.stdout }).on('line', (line) => {
+      const { id, result } = JSON.parse(line);
+      packets.set(id, result);
+    });
+    async function call(name, args = {}) {
+      const id = ++next;
+      bridge.stdin.write(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id,
+          method: 'tools/call',
+          params: { name: 'gather_' + name, arguments: args },
+        }) + '\n',
+      );
+      await wait(() => packets.has(id));
+      const result = packets.get(id);
+      return result.isError ? 'denied' : JSON.parse(result.content[0].text);
+    }
+    const m = tab(t);
+    await wait(() => m.el('frames').querySelector('.frame'));
+    m.el('create').click();
+    await wait(() => m.el('openOwner').href);
+    const o = tab(t, m.el('openOwner').href);
+    await wait(() => !o.el('invitation').hidden);
+    o.el('join').click();
+    await wait(() => !m.el('connected').hidden);
+    m.select('notes');
+    m.chat('Private notes');
+    o.select('direct');
+    o.chat('Private text');
+    m.select('all');
+    o.select('all');
+    o.chat('Ready for help');
+    await wait(() => m.el('feed').textContent.includes('Ready for help'));
+    const panel = (user) => user.el('agentPanel');
+    panel(m).querySelector('button').click();
+    await wait(() => panel(m).querySelector('code'));
+    const pair = await call('connect', { room: panel(m).querySelector('code').textContent });
+    assert.equal(pair.stage, 'review');
+    assert.equal(pair.events, undefined);
+    assert.equal(panel(m).querySelector('code').textContent, pair.code);
+    panel(m).querySelector('button').click();
+    await wait(() => panel(o).querySelector('button'));
+    assert.equal(await call('say', { text: 'Should be denied' }), 'denied');
+    panel(o).querySelector('button').click();
+    const shared = await call('wait', { after: 0 });
+    assert.equal(shared.stage, 'connected');
+    assert.ok(JSON.stringify(shared).includes('Ready for help'));
+    assert.ok(!JSON.stringify(shared).includes('Private'));
+    assert.ok((await call('thinking', { active: true })).accepted);
+    await wait(() => !o.el('thinking').hidden);
+    assert.ok((await call('say', { text: 'What does the panel show?' })).accepted);
+    await wait(() => o.el('feed').textContent.includes('What does the panel show?'));
+    assert.ok(o.el('thinking').hidden);
+    assert.ok((await call('ask', { check: 'physical', reason: 'Confirm the screen' })).accepted);
+    await wait(() => o.el('review').textContent.includes('Confirm the screen'));
+    panel(o).querySelector('button').click();
+    await wait(() => o.el('review').hidden);
+    assert.equal(await call('say', { text: 'No more access' }), 'denied');
+    m.el('end').click();
+    await wait(() => o.el('room').hidden);
+  },
+);

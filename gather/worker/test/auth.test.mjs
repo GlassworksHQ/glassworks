@@ -99,6 +99,8 @@ test('room creator identity, GitHub revocation and logout guard hosted sessions'
   ws.accept();
   const initial = await response;
   assert.equal(initial.frame.id, 'test-frame');
+  assert.equal(initial.uploads, false);
+  assert.equal((await get('/artifacts/' + randomUUID(), first)).status, 404);
   assert.equal((await connect(initial.invite)).status, 101);
   assert.equal((await (await get('/workspace', first)).json()).rooms.length, 1);
   id = 8;

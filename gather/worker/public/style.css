@@ -557,3 +557,77 @@ textarea {
 #review p {
   white-space: pre-wrap;
 }
+#agentPanel {
+  margin: 0 2px 14px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+#agentPanel button {
+  margin: 6px 8px 0 0;
+}
+#agentPanel p {
+  font-size: 12px;
+}
+#agentPanel code {
+  display: block;
+  font: 12px monospace;
+  color: #81e4d7;
+}
+#thinking {
+  color: #76dfd3;
+  font-size: 13px;
+  margin: 8px 0;
+}
+#thinking span {
+  animation: typing 1.4s ease infinite;
+}
+@keyframes typing {
+  50% {
+    opacity: 0.2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #thinking span {
+    animation: none;
+  }
+}
+
+.checkrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid #253341;
+}
+.checkrow a {
+  display: block;
+  color: #cceae8;
+  padding: 0;
+}
+.checkrow small {
+  font-size: 12px;
+}
+#checkPage:not([hidden]) {
+  margin: auto;
+}
+#checkPage details {
+  margin: 18px 0;
+}
+#checkPage textarea {
+  width: 100%;
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+}
+#checkPage pre {
+  padding: 14px;
+  background: #070e17;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #ace6db;
+}
+#checkPage summary {
+  color: #93e8d5;
+  cursor: pointer;
+}

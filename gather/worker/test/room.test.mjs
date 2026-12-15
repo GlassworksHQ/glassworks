@@ -31,7 +31,7 @@ const upgrade = (key, from = origin) =>
     headers: { Origin: from, Upgrade: 'websocket', 'Sec-WebSocket-Protocol': 'gather, ' + key },
   });
 async function open(key, from) {
-  const response = await upgrade(key, from);
+  const response = from === 'agent' ? await agentUpgrade(key) : await upgrade(key, from);
   assert.equal(response.status, 101);
   const ws = response.webSocket;
   const queue = [],
@@ -335,5 +335,55 @@ test('photo and screenshot requests cannot be archived or reused after decline',
     await m.until((d) => d.events?.at(-1).status === 'Declined');
     assert.equal((await transfer(owner, req.id, 'PUT', body)).status, 404);
   }
+  m.send({ op: 'end' });
+});
+
+const agentUpgrade = (key) =>
+  mf.dispatchFetch(origin + '/agent', {
+    headers: { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': 'gather, ' + key },
+  });
+test('no role escalation or private data in the agent channel, including after disconnect', timeout, async () => {
+  const { m, o, key, owner } = await room();
+  const agentKey = key.slice(0, 24) + crypto.randomUUID().replaceAll('-', '') + '12345678';
+  assert.equal((await agentUpgrade(agentKey)).status, 404);
+  m.send({ op: 'chat', channel: 'notes', text: 'secret note' });
+  o.send({ op: 'chat', channel: 'direct', text: 'secret direct' });
+  m.send({ op: 'pair' });
+  await m.until((d) => d.pairId);
+  const a = await open(agentKey, 'agent');
+  const { code, stage, events } = await a.next();
+  assert.equal(stage, 'review');
+  assert.equal(events, undefined);
+  o.send({ op: 'acceptAgent', code });
+  await o.until((d) => d.error);
+  m.send({ op: 'acceptAgent', code });
+  assert.equal((await a.next()).stage, 'consent');
+  a.send({ op: 'chat', text: 'too early' });
+  await a.until((d) => d.error);
+  o.send({ op: 'acceptAgent', code });
+  const admitted = await a.until((d) => d.stage === 'connected');
+  assert.ok(!JSON.stringify(admitted).includes('secret'));
+  assert.equal(admitted.resume, undefined);
+  assert.equal(admitted.kiln, undefined);
+  for (const op of [
+    { op: 'end' },
+    { op: 'chat', channel: 'direct', text: 'oops' },
+    { op: 'pair' },
+    { op: 'archive' },
+    { op: 'resolve' },
+  ]) {
+    a.send(op);
+    await a.until((d) => d.error);
+  }
+  a.send({ op: 'ask', check: 'boot', reason: 'Check image' });
+  const request = (await o.until((d) => d.request?.check === 'boot')).request;
+  const bytes = new TextEncoder().encode('ANDROID!sample');
+  assert.equal((await transfer(owner, request.id, 'PUT', bytes)).status, 204);
+  assert.equal((await transfer(agentKey, request.id)).status, 200);
+  assert.equal((await transfer(agentKey, request.id, 'DELETE')).status, 404);
+  o.send({ op: 'detach' });
+  await m.until((d) => d.events.at(-1)?.type === 'agentLeft');
+  assert.equal((await transfer(agentKey, request.id)).status, 404);
+  assert.equal((await agentUpgrade(agentKey)).status, 404);
   m.send({ op: 'end' });
 });

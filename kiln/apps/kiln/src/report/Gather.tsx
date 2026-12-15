@@ -6,7 +6,13 @@ import { registry } from '../wizard/registry';
 import { status } from '../wizard/routes';
 
 type Snapshot = { frame: string; step: string; state: string; percent?: number };
-type Check = { id: string; check: 'startup' | 'screen'; running: boolean };
+type Check = {
+  id: string;
+  requestedBy?: 'agent' | 'maintainer';
+  reason?: string;
+  check: 'startup' | 'screen';
+  running: boolean;
+};
 type Mode = 'progress' | 'support';
 const command = 'getprop sys.boot_completed';
 
@@ -192,7 +198,8 @@ export default function Gather({ credential, watch }: { credential: string; watc
       {!connection ? (
         <>
           <span>
-            Gather local demo · Share simulated install progress with the maintainer? Each check needs your approval.
+            Gather local demo · Share simulated progress with the maintainer and any approved AI participant? Each check
+            needs your approval.
           </span>
           <button className="link" onClick={() => join('support')}>
             Share and review requests
@@ -209,6 +216,9 @@ export default function Gather({ credential, watch }: { credential: string; watc
           <span role="status">{label}</span>
           {check && !check.running && (
             <>
+              <span>
+                {check.requestedBy === 'agent' ? 'Gather AI' : 'Maintainer'} requested a check. {check.reason}
+              </span>
               {check.check === 'startup' ? (
                 <span>
                   Check simulated Android startup? Send only the result of <code>{command}</code>.

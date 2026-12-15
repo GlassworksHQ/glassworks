@@ -28,6 +28,7 @@ export default {
     if (url.pathname.startsWith('/auth/')) return auth(req, env);
     const file = /^\/artifacts\/([a-f0-9-]{36})$/.exec(url.pathname);
     if (file) {
+      if (!env.FILES) return deny();
       const key = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('Authorization') || '')?.[1];
       if (!key || !['GET', 'PUT', 'DELETE'].includes(req.method) || (req.method !== 'GET' && origin !== url.origin))
         return deny();
@@ -57,18 +58,26 @@ export default {
         body: JSON.stringify({ id, frame, login: user.login, creator: user.id, local: isLocal }),
       });
     }
+    // A thread may knock using a public room ID. Only a non-browser connector
+    // can do so. No session data is sent until both humans accept it.
+    const agent = url.pathname === '/agent' && !origin;
     if (
       req.method !== 'GET' ||
-      url.pathname !== '/events' ||
+      (!agent && url.pathname !== '/events') ||
       req.headers.get('Upgrade') !== 'websocket' ||
-      (origin !== url.origin && !(isLocal && origin === demo))
+      (!agent && origin !== url.origin && !(isLocal && origin === demo))
     )
       return deny();
     const match = /^gather,\s*([0-9a-f]{64})$/.exec(req.headers.get('Sec-WebSocket-Protocol') || '');
     if (!match) return deny();
     const id = match[1].slice(0, 24);
-    const headers = new Headers({ Upgrade: 'websocket', 'X-Key': match[1], Origin: origin });
-    if (origin !== demo) {
+    const headers = new Headers({
+      Upgrade: 'websocket',
+      'X-Key': match[1],
+      Origin: origin || '',
+      'X-Agent': agent ? '1' : '0',
+    });
+    if (!agent && origin !== demo) {
       const user = await principal(req, env);
       if (user) {
         headers.set('X-Creator', user.id);
@@ -109,7 +118,18 @@ export class Room extends DurableObject {
         return Response.json({ key: keys.maintainer }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
       }
       if (!room || room.expires <= Date.now()) return deny();
-      const role = Object.keys(room.keys).find((k) => room.keys[k] === req.headers.get('X-Key'));
+      const key = req.headers.get('X-Key');
+      const role =
+        req.headers.get('X-Agent') === '1' ? 'agent' : Object.keys(room.keys).find((k) => room.keys[k] === key);
+      if (
+        role === 'agent' &&
+        (!room.joined ||
+          !room.pairUntil ||
+          room.pairUntil <= Date.now() ||
+          room.agent ||
+          Object.values(room.keys).includes(key))
+      )
+        return deny();
       if (!role || (role === 'kiln') !== (req.headers.get('Origin') === demo)) return deny();
       const until = Number(req.headers.get('X-Until'));
       if (role === 'maintainer' && (room.creator !== req.headers.get('X-Creator') || !(until > Date.now())))
@@ -122,9 +142,13 @@ export class Room extends DurableObject {
         room.connection = connection;
         delete room.keys.kiln; // single use, also on disconnect
       }
+      if (role === 'agent') {
+        room.agent = { connection, key, code: random(5), stage: 'review', thinking: false };
+        delete room.pairUntil;
+      }
       this.ctx.acceptWebSocket(pair[1], [role]);
       pair[1].serializeAttachment({ role, connection, until, admitted: room.joined });
-      if (role === 'kiln') await this.commit(room);
+      if (role === 'kiln' || role === 'agent') await this.commit(room);
       else this.send(pair[1], room, role);
       return new Response(null, { status: 101, webSocket: pair[0], headers: { 'Sec-WebSocket-Protocol': 'gather' } });
     });
@@ -135,7 +159,8 @@ export class Room extends DurableObject {
     if (!room?.joined || room.expires <= Date.now()) return null;
     const owner = room.keys.owner === key;
     const maintainer = room.keys.maintainer === key && creator === room.creator;
-    if (!owner && !maintainer) return null;
+    const reader = room.agent?.stage === 'connected' && room.agent.key === key && method === 'GET';
+    if (!owner && !maintainer && !reader) return null;
     if (method === 'PUT') {
       const p = room.request;
       if (!owner || p?.id !== id || !Object.hasOwn(types, p.check) || (room.files?.length ?? 0) >= limit) return null;
@@ -216,6 +241,19 @@ export class Room extends DurableObject {
         if (change === 'claim') ws.send(JSON.stringify({ run: room.pending.id }));
         return;
       }
+      if (role === 'agent') {
+        const ack = typeof b.ack === 'string' && /^[0-9a-f-]{36}$/.test(b.ack) ? b.ack : null;
+        ws.serializeAttachment({ ...attachment, ack });
+        if (room.agent?.connection !== connection || room.agent.stage !== 'connected') return this.reject(ws);
+        if (b.op === 'thinking' && typeof b.active === 'boolean') {
+          room.agent.thinking = b.active;
+          await this.commit(room);
+          this.ack(ws, true);
+          return;
+        }
+        if (b.op === 'chat' && (b.channel ?? 'all') === 'all') room.agent.thinking = false;
+        else if (b.op !== 'ask' && b.op !== 'request') return this.reject(ws);
+      }
       if (b.op === 'end') return this.erase();
       if (role === 'owner' && b.op === 'join' && !room.joined) {
         room.joined = true;
@@ -225,7 +263,17 @@ export class Room extends DurableObject {
         if (room.local && room.frame.id === 'aqara-s1-plus') room.keys.kiln = room.id + random(20);
         record(room, 'joined');
       } else if (!room.joined) return this.reject(ws);
-      else if (b.op === 'chat' && clean(b.text, 500)) {
+      else if (b.op === 'pair' && role === 'maintainer' && !room.agent) {
+        room.pairUntil = Date.now() + 120000;
+      } else if (b.op === 'acceptAgent' && room.agent && b.code === room.agent.code) {
+        if (role === 'maintainer' && room.agent.stage === 'review') room.agent.stage = 'consent';
+        else if (role === 'owner' && room.agent.stage === 'consent') {
+          room.agent.stage = 'connected';
+          record(room, 'agentJoined');
+        } else return this.reject(ws);
+      } else if (b.op === 'detach' && role !== 'agent') {
+        this.detach(room);
+      } else if (b.op === 'chat' && clean(b.text, 500)) {
         const channel = b.channel ?? 'all';
         if (!['all', 'direct', 'notes'].includes(channel) || (channel === 'notes' && role !== 'maintainer'))
           return this.reject(ws);
@@ -245,15 +293,18 @@ export class Room extends DurableObject {
             ' after this session. Members of the private GitHub repository could download it. You can decline and continue support.',
         };
         record(room, 'request', { ...room.request });
-      } else if (b.op === 'ask' && role === 'maintainer') {
+      } else if (b.op === 'ask' && ['maintainer', 'agent'].includes(role)) {
         if (room.request || room.pending || room.progress?.support === false || !clean(b.reason, 300))
           return this.reject(ws);
         if (typeof b.check !== 'string' || (b.channel !== undefined && b.channel !== 'all')) return this.reject(ws);
         const file = Object.hasOwn(types, b.check);
+        if (file && !this.env.FILES) return this.reject(ws);
         if ((!file && b.check !== 'physical') || (file && (room.files?.length ?? 0) >= limit)) return this.reject(ws);
+        if (role === 'agent') room.agent.thinking = false;
         room.request = {
           id: crypto.randomUUID(),
           check: b.check,
+          requestedBy: role,
           title: file ? types[b.check].title : 'Physical step',
           reason: clean(b.reason, 300),
         };
@@ -277,14 +328,37 @@ export class Room extends DurableObject {
           output: answer ? clean(b.text, 500) : '',
         });
         delete room.request;
-      } else if (b.op === 'request' && role === 'maintainer' && Object.hasOwn(checks, b.check)) {
+      } else if (
+        b.op === 'request' &&
+        ['maintainer', 'agent'].includes(role) &&
+        typeof b.check === 'string' &&
+        Object.hasOwn(checks, b.check)
+      ) {
         if (room.request || room.pending || !room.progress?.support || !room.connection) return this.reject(ws);
         if (b.check === 'startup' && (!room.progress.adb || room.progress.busy)) return this.reject(ws);
-        room.pending = { id: crypto.randomUUID(), check: b.check, title: checks[b.check], running: false };
+        if (role === 'agent') room.agent.thinking = false;
+        room.pending = {
+          id: crypto.randomUUID(),
+          requestedBy: role,
+          check: b.check,
+          title: checks[b.check],
+          reason: clean(b.reason, 300),
+          running: false,
+        };
         record(room, 'request', { title: room.pending.title, id: room.pending.id, check: b.check });
       } else return this.reject(ws);
       await this.commit(room);
+      if (role === 'agent') this.ack(ws, true);
     });
+  }
+
+  ack(ws, ok) {
+    const state = ws.deserializeAttachment();
+    if (state?.role !== 'agent' || !state.ack) return false;
+    ws.send(JSON.stringify({ ack: state.ack, ok }));
+    delete state.ack;
+    ws.serializeAttachment(state);
+    return true;
   }
 
   kiln(room, b) {
@@ -338,7 +412,20 @@ export class Room extends DurableObject {
     return true;
   }
 
+  detach(room) {
+    delete room.pairUntil;
+    if (!room.agent) return;
+    if (room.agent.stage === 'connected') record(room, 'agentLeft');
+    if (room.request?.requestedBy === 'agent') {
+      record(room, 'result', { requestId: room.request.id, status: 'Canceled', title: room.request.title });
+      delete room.request;
+    }
+    if (room.pending?.requestedBy === 'agent') cancel(room);
+    delete room.agent;
+    for (const ws of this.ctx.getWebSockets('agent')) if (ws.readyState === 1) ws.close(4000, 'Disconnected');
+  }
   reject(ws) {
+    if (this.ack(ws, false)) return;
     ws.send(JSON.stringify({ error: 'Unavailable or stale request' }));
   }
   send(ws, room, role) {
@@ -352,10 +439,34 @@ export class Room extends DurableObject {
       ws.send(JSON.stringify({ pending: room.pending ?? null }));
       return;
     }
+    if (role === 'agent') {
+      if (room.agent?.connection !== ws.deserializeAttachment().connection) return;
+      const { code, stage } = room.agent;
+      if (stage !== 'connected') {
+        ws.send(JSON.stringify({ code, stage }));
+        return;
+      }
+      const events = room.events.filter((e) => e.type !== 'chat' || e.channel === 'all');
+      ws.send(
+        JSON.stringify({
+          stage,
+          frame: room.frame,
+          events,
+          progress: room.progress,
+          files: (room.files || []).map(({ id, name, size }) => ({ id, name, size })),
+        }),
+      );
+      return;
+    }
     const data = {
+      agent:
+        room.agent && (role === 'maintainer' || room.agent.stage !== 'review')
+          ? { code: room.agent.code, stage: room.agent.stage, thinking: room.agent.thinking }
+          : null,
       role,
       frame: room.frame,
       login: room.login,
+      uploads: !!this.env.FILES,
       local: room.local,
       joined: room.joined,
       expires: room.expires,
@@ -367,6 +478,7 @@ export class Room extends DurableObject {
       pending: !!(room.pending || room.request),
     };
     if (role === 'maintainer') {
+      if (room.pairUntil > Date.now()) data.pairId = room.id;
       data.reauthorize = ws.deserializeAttachment().until;
       if (!room.joined) data.invite = room.keys.owner;
     }
@@ -396,8 +508,15 @@ export class Room extends DurableObject {
     return this.ctx.blockConcurrencyWhile(async () => {
       const { role, connection } = ws.deserializeAttachment();
       ws.close(1000);
-      if (role !== 'kiln') return;
+      if (role !== 'kiln' && role !== 'agent') return;
       const room = await this.ctx.storage.get('room');
+      if (role === 'agent') {
+        if (room?.agent?.connection === connection) {
+          this.detach(room);
+          await this.commit(room);
+        }
+        return;
+      }
       if (!room || room.connection !== connection) return;
       cancel(room);
       delete room.connection;

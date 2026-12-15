@@ -102,7 +102,13 @@ const rooms = {
   files: 'Shared files',
   activity: 'Activity',
 };
-const labels = { joined: 'Owner joined', paused: 'Kiln progress stopped', approved: 'Owner approved the diagnostic' };
+const labels = {
+  agentJoined: 'Gather AI joined',
+  agentLeft: 'Gather AI disconnected',
+  joined: 'Owner joined',
+  paused: 'Kiln progress stopped',
+  approved: 'Owner approved the diagnostic',
+};
 function button(label, handler, style = 'secondary') {
   const element = piece('button', label, style);
   element.type = 'button';
@@ -117,10 +123,68 @@ function selectTab(next) {
   el('feedback').textContent = '';
   renderThread(true);
 }
+function renderAgent() {
+  const owner = room.role === 'owner',
+    a = room.agent,
+    card = el('agentPanel');
+  card.replaceChildren();
+  card.hidden = false;
+  const detach = () => send({ op: 'detach' });
+  if (!a) {
+    if (owner) {
+      card.hidden = true;
+      return;
+    }
+    if (!room.pairId) {
+      card.append(button('Connect AI', () => send({ op: 'pair' })));
+      return;
+    }
+    card.append(
+      piece('strong', 'Pair a T3 thread'),
+      piece(
+        'p',
+        'Use gather_connect with this room ID within two minutes. Compare the confirmation code before continuing.',
+      ),
+      piece('code', room.pairId),
+      button('Cancel', detach, 'quiet'),
+    );
+    return;
+  }
+  if (a.stage === 'connected') {
+    card.append(piece('strong', 'Gather AI connected'), button('Disconnect AI', detach, 'quiet'));
+    return;
+  }
+  if (a.stage === 'review') {
+    card.append(
+      piece('strong', 'Confirm your thread'),
+      piece('p', 'Only accept if the thread shows this same code.'),
+      piece('code', a.code),
+      button('Confirm thread', () => send({ op: 'acceptAgent', code: a.code })),
+      button('Reject', detach, 'quiet'),
+    );
+  } else if (owner) {
+    card.append(
+      piece('strong', 'Allow Gather AI to join?'),
+      piece(
+        'p',
+        'The linked AI thread will see prior and future Everyone messages, requests, results and shared files. It can reply and ask for checks. Private text stays out. Disconnecting cannot recall what has already been shared.',
+      ),
+      button('Allow AI', () => send({ op: 'acceptAgent', code: a.code })),
+      button('Decline', detach, 'quiet'),
+    );
+  } else card.append(piece('p', 'Waiting for the owner to allow AI access.'), button('Cancel', detach, 'quiet'));
+}
+
 function renderThread(scroll = false) {
   const owner = room.role === 'owner';
   const chat = ['all', 'direct', 'notes'].includes(tab);
   const shared = tab === 'all' || tab === 'requests';
+  renderAgent();
+  el('thinking').hidden = tab !== 'all' || !room.agent?.thinking;
+  for (const option of el('kind').options) option.disabled = option.value !== 'physical' && !room.uploads;
+  if (el('kind').selectedOptions[0].disabled) el('kind').value = 'physical';
+  el('fileCount').parentElement.hidden = !room.uploads;
+  for (const option of el('kind').options) option.hidden = option.disabled;
   el('notes').hidden = owner;
   el('dm').textContent = owner ? 'Maintainer only' : 'Owner only';
   el('requestCount').textContent = room.pending ? '1' : '';
@@ -130,12 +194,12 @@ function renderThread(scroll = false) {
   el('subject').textContent = rooms[tab];
   const who = owner ? 'the maintainer' : 'the owner';
   el('audience').textContent = {
-    all: 'You and ' + who + ' · Gather AI is offline.',
+    all:
+      'You and ' + who + (room.agent?.stage === 'connected' ? ' · Shared with Gather AI' : ' · Gather AI is offline.'),
     direct: 'Text only between you and ' + who + '. Never sent to AI.',
     notes: 'Only you can read these notes. Hidden from the owner and AI.',
     requests: 'Review requests here or in Everyone. Kiln diagnostics require approval in Kiln.',
-    files:
-      'Shared with the maintainer and eligible for AI review. Gather AI is offline. Files expire with this session.',
+    files: 'Shared with the maintainer and any approved AI participant. Files expire with this session.',
     activity: 'Connection changes and decisions. Private messages are excluded.',
   }[tab];
   el('ask').hidden = owner || !shared || room.progress?.support === false;
@@ -161,9 +225,11 @@ function renderThread(scroll = false) {
       e.type === 'chat'
         ? e.role === room.role
           ? 'You'
-          : e.role === 'maintainer'
-            ? room.login
-            : 'Owner'
+          : e.role === 'agent'
+            ? 'Gather AI'
+            : e.role === 'maintainer'
+              ? room.login
+              : 'Owner'
         : e.status || (e.type === 'progress' ? 'Kiln' : e.type === 'request' ? 'Request' : 'Gather');
     if (e.type === 'chat' && e.role === room.role) li.classList.add('own');
     li.append(
@@ -202,8 +268,15 @@ function renderThread(scroll = false) {
 }
 function reviewCard(r) {
   const box = el('review');
-  box.append(piece('small', room.diagnostic ? 'KILN · READ ONLY' : 'REQUEST FROM ' + room.login), piece('h3', r.title));
+  box.append(
+    piece(
+      'small',
+      (room.diagnostic ? 'KILN · ' : '') + 'REQUEST FROM ' + (r.requestedBy === 'agent' ? 'Gather AI' : room.login),
+    ),
+    piece('h3', r.title),
+  );
   if (room.diagnostic) {
+    if (r.reason) box.append(piece('p', r.reason));
     box.append(
       piece(
         'p',
@@ -227,10 +300,7 @@ function reviewCard(r) {
     return;
   }
   const controls = piece('div', '', 'line');
-  if (r.check !== 'archive')
-    box.append(
-      piece('small', 'Shared with the maintainer and available to Gather AI. No AI is connected in this build.'),
-    );
+  if (r.check !== 'archive') box.append(piece('small', 'Shared with the maintainer and any approved AI participant.'));
   if (r.check === 'archive') {
     controls.append(button('Allow private archiving', () => resolve('archive'), 'primary'));
   } else if (r.check === 'physical') {
@@ -556,8 +626,43 @@ function drawFrames() {
   }
   if (!nav.childElementCount) nav.append(piece('p', 'No matching frames.'));
 }
+let recipes = [];
+function checkLinks(frame) {
+  const list = el('checks');
+  list.replaceChildren();
+  for (const check of recipes.filter((c) => !c.frame || c.frame === frame.id)) {
+    const row = piece('div', '', 'checkrow');
+    const link = piece('a', check.title + ' ↗', 'quiet');
+    link.href = '/check#' + check.id;
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    const info = piece('div', '');
+    info.append(
+      link,
+      piece(
+        'small',
+        (check.frame ? 'Frame' : 'General') + ' · ' + check.usb + (check.issue ? ' · #' + check.issue : ''),
+      ),
+    );
+    row.append(
+      info,
+      button('Copy link', async (event) => {
+        const button = event.currentTarget;
+        try {
+          await navigator.clipboard.writeText(link.href);
+          button.textContent = 'Copied';
+        } catch {
+          el('error').textContent = 'Copy the link using the context menu.';
+        }
+      }),
+    );
+    list.append(row);
+  }
+  if (!list.childElementCount) list.append(piece('small', 'No checks available.'));
+}
 function drawDetail() {
   const frame = workspace.frames.find((f) => f.id === selected);
+  checkLinks(frame);
   el('name').textContent = frame.name;
   el('stage').textContent = frame.status;
   el('stage').className = frame.status;
@@ -569,8 +674,8 @@ function drawDetail() {
       github + '/' + kind + '?q=' + encodeURIComponent('is:' + (kind === 'issues' ? 'issue' : 'pr') + ' ' + frame.name);
   el('mode').textContent =
     workspace.local && frame.id === 'aqara-s1-plus'
-      ? 'Open the owner tab to try Kiln with a simulated panel. No real hardware or AI is connected.'
-      : 'Chat only. No Kiln connection, hardware or AI for this frame yet.';
+      ? 'Open the owner tab to try Kiln with a simulated panel. No real hardware is connected.'
+      : 'Chat and guided requests. No live device access for this frame yet.';
   const directory = el('directory');
   directory.replaceChildren();
   for (const item of workspace.rooms.filter((r) => r.frame === frame.id)) {
@@ -596,6 +701,11 @@ async function load() {
     }
     if (!res.ok) throw Error();
     workspace = await res.json();
+    try {
+      recipes = await (await fetch('/checks/index.json')).json();
+    } catch {
+      recipes = [];
+    }
     if (!workspace.frames.some((f) => f.id === selected)) selected = workspace.frames[0].id;
     el('account').textContent = workspace.local ? 'Local demo · Chat and simulator' : '@' + workspace.login;
     el('logout').hidden = workspace.local;

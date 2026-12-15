@@ -42,6 +42,8 @@
         </div>
         <div id="directory"></div>
         <p id="mode"></p>
+        <div class="heading"><h3>Read-only checks</h3></div>
+        <div id="checks"></div>
         <div class="heading"><h3>Repository</h3></div>
         <div class="links">
           <a class="quiet" id="issues" target="_blank" rel="noreferrer">Issues ↗</a
@@ -56,8 +58,8 @@
         grants device access.
       </p>
       <p>
-        Use sample data only. There is no AI participant. The room expires in one hour. Ending it removes the shared
-        history.
+        Use sample data only. An AI assistant can join only with your consent. The room expires in one hour. Ending it
+        removes the shared history.
       </p>
       <button id="join">Join chat</button> <button id="decline" class="secondary">No thanks</button>
     </section>
@@ -85,6 +87,7 @@
               <button data-tab="files">Files <span id="fileCount"></span></button>
               <button data-tab="activity">Activity</button>
             </nav>
+            <div id="agentPanel" hidden></div>
             <div class="connection">
               <strong id="step"></strong>
               <a target="_blank" rel="noreferrer" id="kiln" hidden>Open Kiln demo ↗</a>
@@ -118,6 +121,7 @@
             </div>
             <ol id="feed" role="log" aria-label="Session history"></ol>
             <div id="review" hidden></div>
+            <div id="thinking" hidden role="status">Gather AI is thinking<span>…</span></div>
             <form id="chat">
               <input
                 id="message"
