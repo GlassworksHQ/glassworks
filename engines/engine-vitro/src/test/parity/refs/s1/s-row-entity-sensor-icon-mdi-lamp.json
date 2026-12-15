@@ -2,7 +2,8 @@
  "case": "s-row-entity-sensor-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "acbf80923af3e614a908efc7367780c56d9564e5b6946dd224d0f48670aeba3b",
+ "pngSha256": "5a9287aad9da635859a76af3afebb39c7760218957ddd22371af6f58e88753b6",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room Temperature",
    "x": 73,
    "y": 28.8,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.4 °C",
-   "x": 437.92,
+   "x": 438,
    "y": 28.8,
-   "w": 45.08,
+   "w": 45,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -119,9 +120,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
