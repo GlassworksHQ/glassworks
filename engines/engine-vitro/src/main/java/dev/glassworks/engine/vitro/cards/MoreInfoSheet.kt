@@ -129,6 +129,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private var entityId: String? = null
     private var unsub: (() -> Unit)? = null
+    private var stateGeneration = 0L
     /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
     private var unwatchUser: (() -> Unit)? = null
     private var updater: ((EntityState?) -> Unit)? = null
@@ -240,7 +241,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // Followed before its state is read: a state that arrives or changes while the body is built is then told to
         // the sheet. Read first, it was never seen, and the sheet stayed on what it read, "Unknown" and no controls for
         // an entity its cards showed (#1701).
-        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
+        // Unsubscribing cannot retract updates already posted by an earlier opening.
+        val generation = ++stateGeneration
+        unsub = ctx.store.subscribe(entityId) { s ->
+            ctx.main.post {
+                if (!dismissed && generation == stateGeneration) guarded("update") { onState(entityId, s) }
+            }
+        }
         routed = ctx.store[entityId]?.let { !it.isUnavailable } == true
         words.open(entityId) // asked for now, in the tap's frame, not once the entity is followed
         showHistoryButton(entityId)
