@@ -484,6 +484,13 @@ export function planBatches(cases, {
   return out.map((b, i) => {
     const first = b.cases[0];
     const fx = b.fixture;
+    // HA's computeMJPEGStreamUrl needs an access_token. For the fake camera endpoint the
+    // fictional entity ID itself suffices. Leave snapshots, STREAM and the shared input alone.
+    const camera = first.more_info;
+    const state = camera?.startsWith('camera.') && fx.states?.[camera];
+    if (state && !(state.attributes?.supported_features & 2) && !state.attributes?.access_token) {
+      fx.states[camera] = { ...state, attributes: { ...state.attributes, access_token: camera } };
+    }
     if (first.fixture && 'user_data' in first.fixture) fx.user_data = first.fixture.user_data;
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
