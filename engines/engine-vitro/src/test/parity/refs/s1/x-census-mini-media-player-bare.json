@@ -2,7 +2,8 @@
  "case": "x-census-mini-media-player-bare",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "bc988022c7e33c2cf8b325f0578d1de985ad0aa22f18536484d8ccdf5e5654cd",
+ "pngSha256": "80aead9ada640e3c6d85aaf4076b30d6a2b234808b3457a332d805e6fe32f428",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Den Speaker",
    "x": 73,
    "y": 21.8,
-   "w": 78.09,
+   "w": 77,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Evening Tide",
    "x": 73,
    "y": 42.8,
-   "w": 78.86,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "The Placeholder Trio",
-   "x": 162.39,
+   "x": 161,
    "y": 42.8,
-   "w": 127.84,
+   "w": 125,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -200,9 +201,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
