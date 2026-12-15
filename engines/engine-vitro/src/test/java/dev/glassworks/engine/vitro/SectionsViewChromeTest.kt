@@ -10,10 +10,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumn
@@ -32,6 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
@@ -89,6 +93,50 @@ class SectionsViewChromeTest {
     private inline fun <reified T : View> VitroView.find(): T = all(this).filterIsInstance<T>().first()
     private fun VitroView.grid(): HaGridLayout = all(this).filterIsInstance<HaGridLayout>().first()
     private fun near(expected: Int, actual: Int, what: String) = assertTrue("$what: $actual, not $expected", abs(expected - actual) <= 1)
+
+    // #2566: the exposed dashboard behind dialog-code-text, without opening the dialog.
+    private fun checkFrontDoor(width: Int, height: Int, columns: Int, left: Int) {
+        val theme = ThemeCatalog.ThemeDefinition(mapOf(
+            "ha-view-sections-column-min-width" to "150px",
+            "ha-view-sections-column-max-width" to "150px",
+            "ha-view-sections-column-gap" to "24px",
+        ))
+        store.putLocal(EntityState("lock.front_door", "locked", mapOf("friendly_name" to "Front Door")))
+        val doorConfig = tile("lock.front_door").put("grid_options", JSONObject().put("columns", "full"))
+            .put("features", cards(JSONObject().put("type", "lock-commands")))
+        val view = JSONObject().put("max_columns", 6).put("theme", "Grid")
+            .put("sections", cards(section(doorConfig, span = 4), section(tile("light.a"), span = 2)))
+        val vv = render(view, w = width, h = height) {
+            it.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
+            it.setThemes(ThemeCatalog(themes = mapOf("Grid" to theme)))
+        }
+        val door = vv.find<TileCardView>()
+        val xy = IntArray(2)
+        door.getLocationInWindow(xy)
+        // The dashboard toolbar is outside the sections wrapper.
+        val y = GeckoSnap.topIn(door, vv.find<SectionsViewLayout>())
+        assertEquals(listOf(columns, left, 36, 1008), listOf(vv.grid().columns, xy[0], y, door.width))
+        val texts = all(door).filterIsInstance<android.widget.TextView>()
+        fun baseline(word: String): Int {
+            val line = texts.first { it.text.toString() == word }
+            return GeckoSnap.topIn(line, door) + line.baseline
+        }
+        // At y=36 GeckoView paints Front Door at baseline 82 and Locked at 108.
+        assertEquals(listOf(46, 72), listOf(baseline("Front Door"), baseline("Locked")))
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theCompactSectionsGridSnapsTheHalfPixelOnTheLeft() {
+        // Five 225 px columns and four 36 px gaps leave 171 px.
+        checkFrontDoor(1440, 720, columns = 5, left = 86)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLockedLineSharesTheUnroundedCenterOfTheTileInfoRow() {
+        checkFrontDoor(1620, 1080, columns = 6, left = 45)
+    }
 
     // ---- The sidebar ----
 
