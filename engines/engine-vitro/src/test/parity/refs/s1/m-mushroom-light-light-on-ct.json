@@ -2,7 +2,8 @@
  "case": "m-mushroom-light-light-on-ct",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "944dbb8ea604c24de8a0833f9df65c7e0dc53d8a9733aeb5cf04eb4017c40905",
+ "pngSha256": "2f7d1e5e3791d68af631792bf260ccb6d300db2f5638e3fe876605b1a7c8bdf3",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 56,
    "y": 17,
-   "w": 104.53,
+   "w": 107.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "50%",
    "x": 56,
    "y": 36,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -175,5 +176,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

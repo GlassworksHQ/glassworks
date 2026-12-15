@@ -36,6 +36,18 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
+// Robolectric has no system bar process. Supply the last insets delivered to the attached API 34 host.
+internal fun Activity.hostBarVisibility(status: Boolean, navigation: Boolean) {
+    val decor = window.decorView
+    val insets = WindowInsets.Builder()
+        .setVisible(WindowInsets.Type.statusBars(), status)
+        .setVisible(WindowInsets.Type.navigationBars(), navigation)
+        .build()
+    org.robolectric.util.ReflectionHelpers.setField(decor.parent, "mLastWindowInsets", insets)
+    assertEquals(status, decor.rootWindowInsets.isVisible(WindowInsets.Type.statusBars()))
+    assertEquals(navigation, decor.rootWindowInsets.isVisible(WindowInsets.Type.navigationBars()))
+}
+
 /** HA 20261125.1 dialog-camera-stream-info, measured with WebRTC in use and HLS unsupported. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
@@ -175,6 +187,7 @@ class CameraStreamInfoTest {
     }
 
     @Test fun detailsHideNavigationAndStatusBarsWithTransientSwipeOnModernAndroid() {
+        activity.hostBarVisibility(status = false, navigation = false)
         val dialog = open()
         val bars = dialog.window!!.insetsController!!
         // API 34's controller tracks the requested types even without a system bar process in Robolectric.

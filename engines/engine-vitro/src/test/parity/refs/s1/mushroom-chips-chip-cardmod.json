@@ -2,7 +2,8 @@
  "case": "mushroom-chips-chip-cardmod",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "02d3af66ee76aa7c40a8632e370bf4dff79c39b32af1d1606aa09886babb1ed3",
+ "pngSha256": "a32191e26018c3316f249aa23471d09cca437001637e864030ff7f34464f5afb",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Fan",
-   "x": 314,
+   "x": 313.69,
    "y": 8,
-   "w": 29.38,
+   "w": 30,
    "h": 21,
    "size": 18,
    "weight": 400,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
