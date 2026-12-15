@@ -441,7 +441,11 @@ describe('applySettings', () => {
     expect(cmds).toEqual(['settings put system time_12_24 12', 'am start -n dev.example.app/.Main']);
     const bad = device();
     await expect(applySettings(new Steps(bad.p), { timezone: 'x; reboot', clock24: true }, APP)).rejects.toThrow(/bad time zone/);
+    await expect(applySettings(new Steps(bad.p), { timezone: 'Europe/London', timeZoneProp: 'bad prop;id' }, APP)).rejects.toThrow(/bad time zone property/);
     await expect(applySettings(new Steps(bad.p), { locale: 'en_GB; reboot', clock24: true }, APP)).rejects.toThrow(/bad locale/);
+    const prop = device();
+    await applySettings(new Steps(prop.p), { timezone: 'America/Los_Angeles', timeZoneProp: 'persist.glassworks.timezone' }, APP);
+    expect(prop.cmds).toContain("setprop persist.glassworks.timezone 'America/Los_Angeles'");
     expect(bad.cmds).toEqual([]);
   });
 });

@@ -71,7 +71,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   r.detail(`home: ${home}`);
   o.onPhase?.({ step: 'prefs' });
   o.onPhase?.({ step: 'start' });
-  await applySettings(r, { locale: o.locale, timezone: o.timezone, clock24: o.clock24, now: o.now }, XL_APP);
+  await applySettings(r, { locale: o.locale, timezone: o.timezone, timeZoneProp: 'persist.glassworks.timezone', clock24: o.clock24, now: o.now }, XL_APP);
   return {};
 }
 
