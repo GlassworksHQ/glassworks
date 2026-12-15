@@ -2,7 +2,8 @@
  "case": "s-row-weblink-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8088690e80a0dc90809e4c4c6f47305e6c8a6da5c3bb5fa66dddcb06dce1e234",
+ "pngSha256": "12822638436d2a6cdcbf35a01e6d8a8056b0e45f18acabd852a108691d4e91ef",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Help",
    "x": 73,
    "y": 28.95,
-   "w": 28.66,
+   "w": 28,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
