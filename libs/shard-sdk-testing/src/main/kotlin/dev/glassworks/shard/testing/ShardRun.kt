@@ -14,13 +14,21 @@ import dev.glassworks.shard.ShardEvent
  * speaker and the microphone released, no overlay still up, and its screensaver hidden. Fails with an [AssertionError]
  * naming what it kept. [block] runs whatever the test does with the running shard.
  */
+@Suppress("TooGenericExceptionCaught") // every failure is kept and the first rethrown, with the rest suppressed under it
 public fun <S : Shard> FakeShardContext.runShard(shard: S, block: (S) -> Unit = {}) {
-    shard.start(this)
-    try {
+    // As the panel does: a start that throws partway still gets its stop, and a screensaver that fails to hide doesn't
+    // skip it. The first failure is the one the test sees.
+    val failures = ArrayList<Throwable>()
+    fun attempt(step: () -> Unit) = try { step() } catch (t: Throwable) { failures += t }
+    attempt {
+        shard.start(this)
         block(shard)
-    } finally {
-        screensaver.hide()
-        shard.stop()
+    }
+    attempt { screensaver.hide() }
+    attempt { shard.stop() }
+    failures.firstOrNull()?.let { first ->
+        failures.drop(1).forEach(first::addSuppressed)
+        throw first
     }
     val kept = buildList {
         if (speaker.isHeld) add("the speaker")

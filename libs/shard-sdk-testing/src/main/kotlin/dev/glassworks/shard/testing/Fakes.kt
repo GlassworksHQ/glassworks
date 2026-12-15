@@ -67,15 +67,15 @@ public class FakeWords : Words {
 
 /** A [Claim] that's free unless a test says it isn't. */
 public class FakeClaim : Claim {
-    /** While false, [take] refuses, as a busy speaker or microphone does. */
-    public var available: Boolean = true
+    /** While false, [take] refuses, as a busy speaker or microphone does. Safe to set from any thread. */
+    @Volatile public var available: Boolean = true
 
     /** How many times the shard took it. */
-    public var takes: Int = 0
+    @Volatile public var takes: Int = 0
         private set
 
-    /** Whether the shard holds it. */
-    override var isHeld: Boolean = false
+    /** Whether the shard holds it. Safe to read from any thread. */
+    @Volatile override var isHeld: Boolean = false
         private set
 
     /** Takes it when [available]. */
@@ -224,6 +224,7 @@ public class FakeScreensaverHost : ScreensaverHost {
  */
 public class FakeHomeAssistantMedia : HomeAssistantMedia {
     private val folders = LinkedHashMap<String, MutableList<Pair<HomeAssistantImage, ByteArray>>>()
+    private var listing: Set<String> = emptySet()
 
     /** Every call, in order: `list <folder>`, `copy <id>`. */
     public val calls: MutableList<String> = ArrayList()
@@ -239,18 +240,24 @@ public class FakeHomeAssistantMedia : HomeAssistantMedia {
         }
     }
 
-    /** The images in [folderId]; empty for an unknown folder or while unreachable. */
+    /**
+     * The images in [folderId]; empty for an unknown folder or while unreachable. As on the panel, a new listing replaces
+     * the last: only its images can be copied.
+     */
     override fun list(folderId: String): List<HomeAssistantImage> = synchronized(folders) {
         calls += "list $folderId"
+        listing = emptySet()
         if (!reachable) return emptyList()
-        folders[folderId].orEmpty().map { it.first }
+        val images = folders[folderId].orEmpty().map { it.first }
+        listing = images.mapTo(HashSet()) { it.id }
+        images
     }
 
-    /** Writes the image's bytes to [destination]. */
+    /** Writes the image's bytes to [destination]; fails for an image not in the latest listing. */
     override fun copy(id: String, destination: OutputStream): Boolean {
         val bytes = synchronized(folders) {
             calls += "copy $id"
-            if (!reachable) return false
+            if (!reachable || id !in listing) return false
             folders.values.flatten().firstOrNull { it.first.id == id }?.second
         } ?: return false
         destination.write(bytes)

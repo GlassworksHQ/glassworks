@@ -26,7 +26,8 @@ dependencies {
 ```
 
 `FakeShardContext` takes any Android context (Robolectric's application, say). `runShard` starts your shard, runs the
-test, stops it, and fails if the shard kept the speaker, the microphone or an overlay. Helpers send the panel's events
+test, stops it, and fails if the shard kept the speaker, the microphone or an overlay. It stops the shard even when
+its start or the test throws, and rethrows the first failure. Helpers send the panel's events
 the way the panel does, and update the context to match:
 
 ```kotlin

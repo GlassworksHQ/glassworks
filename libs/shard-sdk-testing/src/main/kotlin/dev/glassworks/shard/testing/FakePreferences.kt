@@ -56,8 +56,9 @@ public class FakePreferences : SharedPreferences {
     }
 
     private inner class Editor : SharedPreferences.Editor {
+        // As Android's editor: the last put or remove for a key wins (null is a remove), clear runs first, and only a
+        // key whose stored value changed is heard.
         private val pending = LinkedHashMap<String, Any?>()
-        private val removed = LinkedHashSet<String>()
         private var clear = false
 
         override fun putString(key: String, value: String?) = apply { pending[key] = value }
@@ -66,7 +67,7 @@ public class FakePreferences : SharedPreferences {
         override fun putLong(key: String, value: Long) = apply { pending[key] = value }
         override fun putFloat(key: String, value: Float) = apply { pending[key] = value }
         override fun putBoolean(key: String, value: Boolean) = apply { pending[key] = value }
-        override fun remove(key: String) = apply { removed += key }
+        override fun remove(key: String) = apply { pending[key] = null }
         override fun clear() = apply { clear = true }
         override fun apply() { commit() }
 
@@ -74,10 +75,11 @@ public class FakePreferences : SharedPreferences {
             val changed = LinkedHashSet<String>()
             synchronized(values) {
                 if (clear) { changed += values.keys; values.clear() }
-                for (key in removed) if (key in values) { values.remove(key); changed += key }
                 for ((key, value) in pending) {
-                    if (value == null) values.remove(key) else values[key] = value
-                    changed += key
+                    when {
+                        value == null -> if (key in values) { values.remove(key); changed += key }
+                        values[key] != value -> { values[key] = value; changed += key }
+                    }
                 }
             }
             val heard = synchronized(listeners) { listeners.toList() }

@@ -185,4 +185,88 @@ class FakeShardContextTest {
         }
         assertEquals(listOf("pair"), shard.pressed)
     }
+
+    @Test fun `runShard stops a half-started shard and one whose screensaver fails to hide, keeping the first failure`() {
+        var stops = 0
+        val halfStarted = object : Shard {
+            override fun start(context: ShardContext) {
+                context.speaker.take()
+                throw IllegalStateException("half started")
+            }
+            override fun stop() { stops++ }
+        }
+        val context = FakeShardContext(app)
+        try {
+            context.runShard(halfStarted)
+            fail("its start threw")
+        } catch (e: IllegalStateException) {
+            assertEquals("half started", e.message)
+        }
+        assertEquals(1, stops)
+
+        val badHide = object : Shard {
+            override fun start(context: ShardContext) {
+                context.screensaver.register(object : Screensaver {
+                    override fun create(context: Context, media: HomeAssistantMedia): View = View(context)
+                    override fun onHidden() = throw IllegalStateException("hide")
+                })
+            }
+            override fun stop() {
+                stops++
+                throw IllegalStateException("stop")
+            }
+        }
+        try {
+            val other = FakeShardContext(app)
+            other.runShard(badHide) {
+                other.screensaver.show(app, FakeHomeAssistantMedia())
+                throw IllegalStateException("test")
+            }
+            fail("the test threw")
+        } catch (e: IllegalStateException) {
+            assertEquals("test", e.message)
+            assertEquals(listOf("hide", "stop"), e.suppressed.map { it.message })
+        }
+        assertEquals(2, stops)
+    }
+
+    @Test fun `a claim taken and released on another thread reads the same here`() {
+        val claim = FakeShardContext(app).speaker
+        val other = Thread { assertTrue(claim.take()) }
+        other.start()
+        other.join()
+        assertTrue(claim.isHeld)
+        assertEquals(1, claim.takes)
+        Thread { claim.release() }.apply { start(); join() }
+        assertFalse(claim.isHeld)
+    }
+
+    @Test fun `a new media listing replaces the last, so its images can no longer be copied`() {
+        val media = FakeHomeAssistantMedia().apply {
+            add("trips", "Beach", byteArrayOf(1))
+            add("pets", "Cat", byteArrayOf(2))
+        }
+        val beach = media.list("trips").single()
+        assertTrue(media.copy(beach.id, ByteArrayOutputStream()))
+        media.list("pets")
+        assertFalse("from an earlier listing", media.copy(beach.id, ByteArrayOutputStream()))
+        media.reachable = false
+        media.list("trips")
+        media.reachable = true
+        assertFalse("an unreachable listing lists nothing", media.copy(beach.id, ByteArrayOutputStream()))
+    }
+
+    @Test fun `preferences hear only changed keys, and the last put or remove for a key wins`() {
+        val prefs = FakePreferences()
+        val heard = ArrayList<String?>()
+        prefs.registerOnSharedPreferenceChangeListener { _, key -> heard += key }
+        prefs.edit().putString("a", "1").commit()
+        prefs.edit().putString("a", "1").remove("missing").commit()
+        assertEquals("an unchanged write and a missing key's removal are silent", listOf<String?>("a"), heard)
+        prefs.edit().putString("b", "2").remove("b").commit()
+        assertFalse("put, then remove", prefs.contains("b"))
+        prefs.edit().remove("a").putString("a", "3").commit()
+        assertEquals("remove, then put", "3", prefs.getString("a", null))
+        assertEquals(listOf<String?>("a", "a"), heard)
+    }
 }
