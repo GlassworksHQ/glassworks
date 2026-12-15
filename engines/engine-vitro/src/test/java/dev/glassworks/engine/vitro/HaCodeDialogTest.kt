@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -252,6 +253,19 @@ class HaCodeDialogTest {
     }
 
     private fun EnterCodeView.codeLabel() = all(this).filterIsInstance<TextView>().single { it.text.toString() == "Code" }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun passwordToggleHasTheInputEndPaddingAndIconButtonColor() {
+        val v = codeDialog("number")
+        val toggle = all(v).single { it.contentDescription == "Show password" }
+        val eye = all(toggle).filterIsInstance<MdiIconView>().single()
+        assertEquals(72, toggle.width)
+        assertEquals(24, v.codeInput.width - toggle.right)
+        assertTrue(v.codeInput.paddingEnd >= toggle.width + 24)
+        assertEquals(0xffcccccc.toInt(), eye.tintColor)
+        toggle.performClick()
+        assertEquals(0xffcccccc.toInt(), eye.tintColor)
+    }
 
     @Test fun bareKeypadDigitsUseTheButtonFillOverTheTextInBothThemes() {
         for (dark in listOf(false, true)) {
