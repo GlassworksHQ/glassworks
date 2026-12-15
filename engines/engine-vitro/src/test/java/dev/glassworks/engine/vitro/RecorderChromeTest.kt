@@ -199,17 +199,32 @@ class RecorderChromeTest {
         assertEquals(17, magnifier.top)
     }
 
-    @Test fun searchClearInkIsSnappedInsideTheFullHitTarget() {
-        val field = searchField(RecorderFilterView.Kind.INTEGRATIONS, "phil")
-        val clear = descendants(field).filterIsInstance<MdiIconView>().single { it.icon == "mdi:close" }
-        assertEquals(36, clear.width)
-        assertEquals(60, clear.height)
+    private fun clearInk(clear: MdiIconView): Rect {
         val image = Bitmap.createBitmap(clear.width, clear.height, Bitmap.Config.ARGB_8888)
         clear.draw(Canvas(image))
         val bounds = Rect()
         for (y in 0 until image.height) for (x in 0 until image.width) {
             if (Color.alpha(image.getPixel(x, y)) > 96) bounds.union(x, y, x + 1, y + 1)
         }
+        return bounds
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-200dpi")
+    fun clearIconKeepsItsFractionalSizeUntilTheInsetIsRounded() {
+        val field = searchField(RecorderFilterView.Kind.INTEGRATIONS, "phil")
+        val clear = descendants(field).filterIsInstance<MdiIconView>().single { it.icon == "mdi:close" }
+        // A 22.5px glyph in 30x50 has 3.75px and 13.75px insets. Snap to (4, 14).
+        val bounds = clearInk(clear)
+        assertEquals(15.25f, bounds.exactCenterX(), 0.25f)
+        assertEquals(25.25f, bounds.exactCenterY(), 0.25f)
+    }
+
+    @Test fun searchClearInkIsSnappedInsideTheFullHitTarget() {
+        val field = searchField(RecorderFilterView.Kind.INTEGRATIONS, "phil")
+        val clear = descendants(field).filterIsInstance<MdiIconView>().single { it.icon == "mdi:close" }
+        assertEquals(36, clear.width)
+        assertEquals(60, clear.height)
+        val bounds = clearInk(clear)
         // Ink covers x=459..473, y=675..689 in the wide Activity capture.
         assertEquals(466.5f, 12 + clear.left + bounds.exactCenterX(), 0f)
         assertEquals(682.5f, 652 + clear.top + bounds.exactCenterY(), 0f)
