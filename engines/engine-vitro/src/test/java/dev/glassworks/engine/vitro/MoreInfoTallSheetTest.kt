@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.cards.AlarmModesSelect
 import dev.glassworks.engine.vitro.cards.CameraViewport
 import dev.glassworks.engine.vitro.cards.CoverActionButton
 import dev.glassworks.engine.vitro.cards.CoverControlView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
@@ -29,6 +30,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -81,6 +83,45 @@ class MoreInfoTallSheetTest {
     private fun MoreInfoSheet.resize(w: Int, h: Int) {
         measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         layout(0, 0, w, h)
+    }
+
+    private fun resizedLight(width: Int, height: Int): MoreInfoSheet {
+        val s = sheet(EntityState("light.ceiling", "on", mapOf(
+            "friendly_name" to "Ceiling", "supported_color_modes" to listOf("brightness"), "brightness" to 153,
+        )))
+        val slider = s.one<VerticalSliderPillView>()
+        s.resize(width, height)
+        assertTrue(slider === s.one<VerticalSliderPillView>())
+        return s
+    }
+
+    // Device pixels from GeckoView at 1.5×. A resize keeps the opening mode and the mounted light.
+    private fun MoreInfoSheet.checkLightPositions(top: Int, bottom: Int, powerTop: Int) {
+        val slider = one<VerticalSliderPillView>()
+        val y = GeckoSnap.topIn(slider, this)
+        val power = all(this).filterIsInstance<MdiIconView>().single { it.icon == "mdi:power" }.parent as View
+        assertEquals(listOf(top, bottom, powerTop), listOf(y, y + slider.height, GeckoSnap.topIn(power, this)))
+    }
+
+    @Test @Config(qualifiers = "w480dp-h700dp-port-hdpi")
+    fun aGrowingLightSheetRoundsTheHalfPixelAboveTheControls() {
+        resizedLight(1620, 1080).checkLightPositions(388, 868, 904)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun aShrinkingLightDialogRoundsThe45vhBottomEdge() {
+        resizedLight(720, 1050).checkLightPositions(343, 816, 852)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h700dp-port-hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theTimestampRoundsItsBaselineDownThePageAtHalfAPixel() {
+        val s = resizedLight(1620, 1080)
+        val header = s.one<MoreInfoStateHeader>()
+        val time = all(header).filterIsInstance<android.widget.TextView>().single { it.isClickable }
+        // 43.2 px state and half the 33.6 px time row put the center at y=300.
+        // Inter at 24 device px has 23 px ascent and 6 px descent, so the baseline is 308.5.
+        assertEquals(309, GeckoSnap.topIn(time, s) + time.baseline)
     }
 
     private fun setDecorSize(width: Int, height: Int) {
