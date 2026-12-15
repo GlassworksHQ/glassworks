@@ -2,7 +2,8 @@
  "case": "tile-climate",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "89aab9bf33628c32709dfe0d12fddd3d0f22052d679d008f230a4b06dacd1f19",
+ "pngSha256": "ba566fa003d0be7c1cfd6482680d9cdc1423f247e955645473c4efb8a5b2362f",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Thermostat",
    "x": 56,
    "y": 12.61,
-   "w": 73.97,
+   "w": 76,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Heat",
    "x": 56,
    "y": 32,
-   "w": 26.97,
+   "w": 27.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 86.33,
+   "x": 87,
    "y": 32,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "20.5 °C",
-   "x": 93.25,
+   "x": 93.81,
    "y": 32,
-   "w": 41.44,
+   "w": 41.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -262,5 +263,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
