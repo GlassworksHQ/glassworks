@@ -159,6 +159,20 @@ class MoreInfoTallSheetTest {
         resizedLight(720, 1050).checkCrispHandle(536)
     }
 
+    @Test @Config(qualifiers = "w480dp-h700dp-port-hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aTallAfterTimeViewKeepsTheTimestampCenteredInItsRow() {
+        val sheet = resizedLight(1620, 1080)
+        val header = sheet.one<MoreInfoStateHeader>()
+        val time = all(header).filterIsInstance<android.widget.TextView>().single { it.isClickable }
+        val slot = android.widget.Space(activity).apply { minimumHeight = 81 }
+        header.setAfterTime(slot)
+        sheet.resize(1620, 1080)
+        assertEquals(81, slot.height)
+        // State 64.8 px, row center 40.5 px, Inter baseline 8.5 px below center. Snap 113.8 once.
+        assertEquals(114, GeckoSnap.topIn(time, header) + time.baseline)
+    }
+
     private fun setDecorSize(width: Int, height: Int) {
         val decor = activity.window.decorView
         decor.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
