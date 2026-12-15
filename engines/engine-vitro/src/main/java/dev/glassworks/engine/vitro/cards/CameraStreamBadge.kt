@@ -137,7 +137,7 @@ internal class CameraStreamBadge(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        updateOutline()
+        if (changed) updateOutline()
     }
 
     private fun updateOutline() {
@@ -145,6 +145,8 @@ internal class CameraStreamBadge(
         if (!isFocused) return layer.remove(outline)
         val outside = ctx.px(2f) * 2 // 2px gap and 2px white outline, outside the button's clip.
         outline.setBounds(left - outside, top - outside, right + outside, bottom + outside)
+        // setBounds invalidates the old area. The overlay ignores add() for a ring it already holds.
+        outline.invalidateSelf()
         layer.add(outline)
     }
 
