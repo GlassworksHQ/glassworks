@@ -6,7 +6,6 @@ package dev.glassworks.manage
 
 import dev.glassworks.Glassworks
 import dev.glassworks.i18n.Language
-import dev.glassworks.pane.SettingsItem
 import dev.glassworks.panelExtensions
 import dev.glassworks.settings.shardsNotice
 import dev.glassworks.web.HttpRequest
@@ -34,34 +33,16 @@ class PlayShardsTest {
 
     @After fun reset() { Language.reset() }
 
-    @Test fun noHostToContributePanesEntitiesOrAnOverlay() {
+    @Test fun theBuiltInShardsAndTheirHostButNoLoaderStoreOrLinks() {
         val runtime = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Glassworks::class.java)) { _, _, _ ->
             error("Play must never consult the runtime for extensions")
         } as Glassworks
-        assertNull(panelExtensions(runtime))
-        for (name in listOf("shards.ShardHost", "shards.ShardEntities", "shards.ShardPane", "shard.Shard", "shard.format.ShardPackage")) {
-            assertThrows(ClassNotFoundException::class.java) { Class.forName("dev.glassworks.$name") }
-        }
-    }
-
-    @Test fun panelAndManageHaveJustTheTranslatedLinkEvenForAnAdministrator() {
-        val (cookie, _) = sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Browser", false, requests.base)
-        val headers = mapOf("host" to "192.0.2.1", "cookie" to "${ManageServer.SESSION}=$cookie")
-        for ((language, text) in listOf(
-            "en" to "Shards are available in the GitHub version of Glassworks.",
-            "de" to "Shards gibt es in der GitHub-Version von Glassworks.",
-        )) {
-            Language.setProfile(language)
-            val row = shardsNotice().items.single() as SettingsItem.Link
-            assertEquals(text, row.title)
-            assertEquals("glassworks.dev", row.detail)
-            val page = server.handle(HttpRequest("GET", "/shards", emptyMap(), headers))
-            assertEquals(200, page.status)
-            val html = page.body.decodeToString()
-            assertTrue(html.contains(text))
-            assertTrue(html.contains("""href="https://glassworks.dev""""))
-            assertFalse(html.contains("/shards/"))
-            assertFalse(html.contains("multipart/form-data"))
+        // #2483: the official shards run compiled in, in the host, against the SDK. Nothing that loads or installs code.
+        assertNotNull(panelExtensions(runtime))
+        for (name in listOf("shards.BuiltInShards", "shards.ShardPane", "shards.ShardEntities", "shard.Shard")) Class.forName("dev.glassworks.$name")
+        for (name in listOf("shards.ShardHost", "shards.ShardLoader", "shards.ShardParentLoader", "shards.ShardStore", "shards.ShardLinks",
+            "shards.ShardUpdates", "manage.ManageShards")) {
+            assertThrows(name, ClassNotFoundException::class.java) { Class.forName("dev.glassworks.$name") }
         }
     }
 

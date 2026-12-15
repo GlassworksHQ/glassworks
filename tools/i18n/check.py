@@ -236,7 +236,7 @@ def kotlin_catalogs(root: Path) -> list[Catalog]:
     modules = {p.parent for p in walk(root, 'build.gradle.kts') if (p.parent / 'src/main').is_dir()}
     for module in sorted(modules):
         folder = module / 'src/main/resources/dev/glassworks/i18n'
-        sources = [p for d in ('src/main/java', 'src/main/kotlin', 'src/withShards/java', 'src/play/java') if (module / d).is_dir() for p in walk(module / d, '*.kt')]
+        sources = [p for d in ('src/main/java', 'src/main/kotlin', 'src/withShards/java', 'src/shardHost/java', 'src/play/java') if (module / d).is_dir() for p in walk(module / d, '*.kt')]
         texts = {p: p.read_text(encoding='utf-8') for p in sources}
         bound = {}  # catalog name -> where the code first names it
         for p, t in texts.items():
@@ -667,7 +667,7 @@ def ratchet_counts(root: Path) -> dict:
         # A module nested in another (a test app) is its own: the outer one doesn't count it.
         inner = [o for o in modules if o != m and m in o.parents]
         n = 0
-        for d in ('src/main/java', 'src/main/kotlin', 'src/withShards/java', 'src/play/java'):
+        for d in ('src/main/java', 'src/main/kotlin', 'src/withShards/java', 'src/shardHost/java', 'src/play/java'):
             if (m / d).is_dir():
                 for p in walk(m / d, '*.kt'):
                     if not any(o in p.parents for o in inner):

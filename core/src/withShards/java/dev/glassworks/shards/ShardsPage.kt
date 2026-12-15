@@ -115,18 +115,8 @@ class ShardsPage(
             else -> settingsText("settings.shards.publisherKey", "publisher" to publisher, "fingerprint" to key.fingerprint)
         }
 
-        /** What a shard says it uses ([dev.glassworks.shard.format.ShardManifest.uses]), in words. */
-        fun uses(list: List<String>): String =
-            if (list.isEmpty()) settingsText("settings.shards.usesNothing")
-            else list.joinToString(", ") { u ->
-                when (u) {
-                    "network" -> settingsText("settings.shards.usesNetwork")
-                    "microphone" -> settingsText("settings.shards.usesMicrophone")
-                    "speaker" -> settingsText("settings.shards.usesSpeaker")
-                    "camera" -> settingsText("settings.shards.usesCamera")
-                    else -> u
-                }
-            }
+        /** What a shard says it uses, in words ([ShardLines.uses]). */
+        fun uses(list: List<String>): String = ShardLines.uses(list)
 
         /** The page's id: `/shards` on the Manage page. */
         const val ID = "shards"
@@ -137,21 +127,13 @@ class ShardsPage(
         /** A shard's Remove, by copy key. */
         const val REMOVE = "remove"
 
-        /** The design's one sentence, on this page, the install screen and the question before turning one on. */
-        val TRUST: String get() = settingsText("settings.shards.trust")
+        /** The design's one sentence ([ShardLines.TRUST]). */
+        val TRUST: String get() = ShardLines.TRUST
 
-        /** The page's line when the sentinel paused the shards, by its code ([ShardSentinel.paused]). */
-        fun pausedNotice(why: String): String = settingsText("settings.shards.paused", "why" to reason(why))
+        /** The page's line when the sentinel paused the shards ([ShardLines.pausedNotice]). */
+        fun pausedNotice(why: String): String = ShardLines.pausedNotice(why)
 
-        /** A shard's line under its switch when the sentinel turned it off, by its code ([ShardSentinel.offBecause]). */
-        fun offLine(why: String): String = settingsText("settings.shards.offBecause", "why" to reason(why))
-
-        /** What happened, for [pausedNotice] and [offLine]. */
-        private fun reason(why: String): String = when (why) {
-            ShardSentinel.PAUSE_CRASH -> settingsText("settings.shards.whyCrash")
-            ShardSentinel.PAUSE_NATIVE -> settingsText("settings.shards.whyNative")
-            ShardSentinel.PAUSE_ANR -> settingsText("settings.shards.whyAnr")
-            else -> settingsText("settings.shards.whyStart")
-        }
+        /** A shard's line under its switch when the sentinel turned it off ([ShardLines.offLine]). */
+        fun offLine(why: String): String = ShardLines.offLine(why)
     }
 }

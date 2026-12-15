@@ -69,7 +69,7 @@ object FixedVolume : PanelVolume {
  * entities are checked ([ShardEntities]); a shard that breaks the rules is stopped, alone.
  */
 class ShardPane(
-    private val loaded: ShardLoader.Loaded,
+    private val loaded: RunningShard,
     private val words: Words,
     private val prefs: SharedPreferences,
     private val files: File,

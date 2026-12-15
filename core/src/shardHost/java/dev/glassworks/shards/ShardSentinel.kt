@@ -19,7 +19,8 @@ import dev.glassworks.platform.PlatformApi
  * - **A Java or Kotlin crash in a shard's code**: [onCrash] finds the shard whose class loader the crashing stack runs
  *   in, before the app dies, and the next start turns only that shard off.
  * - **A native crash in a shard's library**: on Android 12 and later, the next start reads the crash's tombstone, and
- *   when it names one shard's folder (`/shards/<id>/`), turns only that shard off.
+ *   when it names one shard's folder (`/shards/<id>/`), or a library of a shard compiled into the app ([libraries]),
+ *   turns only that shard off.
  * - **A crash no shard can be named for** (a native crash below Android 12, one with no shard in it, a missing
  *   record), counts against every shard that was on: [VitroSentinel.STRIKES] failed starts in a row turn them all off,
  *   and the panel says the shards were paused ([paused]).
@@ -43,11 +44,17 @@ class ShardSentinel(
     private val tombstoneOf: (Int) -> ByteArray?,
     /** When the app was last installed or updated, ms since the epoch. */
     private val updatedAt: () -> Long,
+    /**
+     * The native libraries of shards compiled into the app (the Google Play build's built-ins, #2483), by file name, to
+     * the shard each is: they're in the app's own library folder, not a shard's.
+     */
+    private val libraries: Map<String, String> = emptyMap(),
 ) {
     private val lock = Any()
     @Volatile private var startedAt = 0L
     @Volatile private var owners: (String) -> String? = { null }
     private val loaders = java.util.concurrent.ConcurrentHashMap<ClassLoader, String>()
+    private val packages = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var crashed = false
 
     /**
@@ -116,7 +123,7 @@ class ShardSentinel(
         val exit = exitOf(lastPid)?.takeIf { it.atWallMs >= atWall - CLOCK_SLACK_MS }
         val kind = exit?.let { VitroSentinel.kindOf(it.reason) }
         if (kind == VitroSentinel.Companion.ExitKind.NATIVE_CRASH) {
-            tombstoneOf(lastPid)?.let { shardNamedIn(it, lastIds) }?.let { id ->
+            tombstoneOf(lastPid)?.let { shardNamedIn(it, lastIds, libraries) }?.let { id ->
                 off(setOf(id), PAUSE_NATIVE)
                 Log.e(TAG, "Shard $id's native code crashed the app: it's off from this start; the others carry on")
                 return setOf(id)
@@ -172,7 +179,22 @@ class ShardSentinel(
      */
     fun track(loader: ClassLoader, id: String) {
         loaders[loader] = id
-        owners = ownerByLoaders(HashMap(loaders))
+        owners = owners()
+    }
+
+    /**
+     * Shard [id] is compiled into the app, its classes under package [prefix] (`dev.glassworks.shard.photos.`): it shares
+     * the app's class loader, so a crash is traced to it by its classes' names. Called before its constructor runs.
+     */
+    fun trackPackage(prefix: String, id: String) {
+        packages[prefix] = id
+        owners = owners()
+    }
+
+    private fun owners(): (String) -> String? {
+        val byLoader = ownerByLoaders(HashMap(loaders))
+        val byPackage = ownerByPackages(HashMap(packages))
+        return { name -> byPackage(name) ?: byLoader(name) }
     }
 
     /**
@@ -312,7 +334,7 @@ class ShardSentinel(
          * platform has comes from the parent, so it's no shard's.
          */
         fun ownerByLoaders(loaders: Map<ClassLoader, String>): (String) -> String? = owner@{ name ->
-            if (ShardParentLoader.visible(name) || name.startsWith("java.") || name.startsWith("android.")) return@owner null
+            if (ShardClasses.visible(name) || name.startsWith("java.") || name.startsWith("android.")) return@owner null
             val defining = loaders.filter { (loader, _) ->
                 val defined = try {
                     Class.forName(name, false, loader).classLoader
@@ -333,10 +355,16 @@ class ShardSentinel(
          * lists every mapped library and every other thread, and a shard whose library is merely loaded is innocent.
          * Null when no frame of that backtrace is a shard's, or the tombstone isn't one this can read.
          */
-        internal fun shardNamedIn(tombstone: ByteArray, ids: Set<String>): String? = runCatching {
+        internal fun shardNamedIn(tombstone: ByteArray, ids: Set<String>, libraries: Map<String, String> = emptyMap()): String? = runCatching {
             Tombstone.crashingBacktraceFiles(tombstone).firstNotNullOfOrNull { file ->
-                ids.firstOrNull { "/${ShardHost.ROOT}/$it/" in file }
+                ids.firstOrNull { "/${ShardFiles.ROOT}/$it/" in file }
+                    ?: libraries[file.substringAfterLast('/')]?.takeIf { it in ids }
             }
         }.getOrNull()
+
+        /** Which compiled-in shard a class belongs to, by the package [packages] gives each: the longest that matches. */
+        fun ownerByPackages(packages: Map<String, String>): (String) -> String? = { name ->
+            packages.entries.filter { name.startsWith(it.key) }.maxByOrNull { it.key.length }?.value
+        }
     }
 }

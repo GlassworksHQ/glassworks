@@ -193,7 +193,7 @@ class ShardHost(
 
     companion object {
         /** The shards' folder in the app's files. */
-        const val ROOT = "shards"
+        const val ROOT = ShardFiles.ROOT
 
         /** The store's own preferences file. */
         const val STATE = "glassworks_shards"
@@ -207,13 +207,10 @@ class ShardHost(
         /** Each shard's data folder, beside its version folders (which start with a digit). */
         private const val DATA = "data"
 
-        /** Shard [id]'s own preferences file. */
-        fun prefsName(id: String) = "shard_$id"
+        /** Shard [id]'s own preferences file ([ShardFiles.prefsName]). */
+        fun prefsName(id: String) = ShardFiles.prefsName(id)
 
-        /**
-         * Shard [id]'s secrets file ([ShardSecrets]): every value in it sealed. A shard id is lowercase letters and
-         * digits only, so a dot keeps this apart from every shard's [prefsName].
-         */
-        fun secretsName(id: String) = "shard_secrets.$id"
+        /** Shard [id]'s secrets file ([ShardFiles.secretsName]). */
+        fun secretsName(id: String) = ShardFiles.secretsName(id)
     }
 }

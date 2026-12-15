@@ -5,59 +5,38 @@
 package dev.glassworks
 
 import android.content.Context
-import android.widget.FrameLayout
-import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.manage.ManageExtensions
-import dev.glassworks.pane.Pane
-import dev.glassworks.pane.PaneContext
-import dev.glassworks.pane.SettingsSection
 import dev.glassworks.manage.ManageShards
-import dev.glassworks.pane.DoNotDisturb
-import dev.glassworks.pane.VoiceMicrophone
-import dev.glassworks.shards.*
+import dev.glassworks.shards.CatalogInstaller
+import dev.glassworks.shards.CatalogPage
+import dev.glassworks.shards.OfficialCatalog
+import dev.glassworks.shards.ShardHost
+import dev.glassworks.shards.ShardPane
+import dev.glassworks.shards.ShardServices
+import dev.glassworks.shards.ShardsPage
+import dev.glassworks.shards.debugCatalog
 import java.io.File
 
 internal fun panelExtensions(runtime: Glassworks): PanelExtensions = InstalledShards(runtime)
 
-private class InstalledShards(private val runtime: Glassworks) : PanelExtensions {
+/** The GitHub builds' shards: the ones installed from packages, loaded by [ShardHost]. */
+private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
     private var host: ShardHost? = null
-    private val overlays = ShardOverlays()
-    @Volatile private var active: List<ShardPane> = emptyList()
+
+    /** One installer for the app, so an install the page started is still known when the page is drawn again. */
+    private var installer: CatalogInstaller? = null
 
     private fun host(context: Context): ShardHost = synchronized(this) {
         host ?: ShardHost(context.applicationContext ?: context, runtime.build).also { host = it }
     }
 
-    override fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?): List<Pane> {
-        val host = host(context.context)
-        return host.panes(
-            ShardServices(
-                context.context, identity,
-                publishStates = context.publishStates,
-                entitiesChanged = context.entitiesChanged,
-                sendEvent = context.sendEvent,
-                emit = context.emit,
-                overlays = overlays,
-                microphone = ShardMicrophone(voice),
-                started = { id -> host.store.markStarted(id) },
-                volume = ShardVolume(runtime.volume(context.context)),
-                peers = { id -> HaPeers(id) },
-            ),
-        ).also { active = it }
-    }
-
-    override fun forget(stopped: List<Pane>) {
-        if (active === stopped) active = emptyList()
-    }
-
-    override fun screensavers() = active.mapNotNull { it.screensaver?.let { host -> host.id to host.name } }
-    override fun settings() = active.mapNotNull { it.section() }
+    override fun run(context: Context, services: ShardServices): List<ShardPane> = host(context).panes(services)
+    override fun started(context: Context, id: String) = host(context).store.markStarted(id)
     override fun page(context: Context, restart: () -> Unit) =
         ShardsPage(host(context), restart = restart, catalog = catalogPage(context, restart)).section()
+    override fun clear(context: Context) = host(context).removeAll()
 
-    /** One installer for the app, so an install the page started is still known when the page is drawn again. */
-    private var installer: CatalogInstaller? = null
-
+    /** "Add a shard" (#2483): the official shards from the catalog this app ships, or a debug build's test catalog. */
     private fun catalogPage(context: Context, restart: () -> Unit): CatalogPage {
         val host = host(context)
         val app = context.applicationContext ?: context
@@ -71,52 +50,11 @@ private class InstalledShards(private val runtime: Glassworks) : PanelExtensions
         }
         return CatalogPage(debugCatalog(app) ?: OfficialCatalog.shipped, host.store, installer, host.panel, CatalogPage.hardware(app))
     }
-    override fun clear(context: Context) = host(context).removeAll()
 
     override fun manage(context: Context, restart: () -> Unit): ManageExtensions {
         val host = host(context)
         val links = host.links(runtime.releases.id)
         val updates = host.updates(links) { work -> Thread(work, "gw-shard-updates").apply { isDaemon = true }.start() }
         return ManageShards(host, links, updates, freeSpace = { context.filesDir.usableSpace }, restart = restart)
-    }
-
-    override fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit): PanelExtensions.Layer =
-        ShardLayer(root, covered, hideMenu)
-
-    private inner class ShardLayer(private val root: FrameLayout, private val covered: () -> Boolean, hideMenu: () -> Unit) :
-        FrameLayout(root.context), PanelExtensions.Layer {
-        private val touch = WakeTouch()
-        private var display: IdleDisplay? = null
-
-        init {
-            elevation = 8f * resources.displayMetrics.density
-            root.addView(this, LayoutParams(-1, -1))
-            overlays.attach(this, {
-                ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
-            }, { runtime.screen.wake("shard") }, hideMenu)
-        }
-
-        override fun bindIdle(prefs: KioskPrefs) {
-            dismiss()
-            val id = prefs.screensaver
-            display = if (id.isEmpty()) null else IdleDisplay(
-                root, { active.firstOrNull { it.shardId == id }?.screensaver },
-                prefs.screensaverSec.coerceAtLeast(1) * 1000L,
-                covered = { childCount > 0 || covered() },
-            )
-            runtime.screen.onIdle = display?.let { it::idle }
-        }
-
-        override fun pause() {
-            runtime.screen.onIdle = null
-            dismiss()
-            display = null
-        }
-
-        override fun dismiss() { display?.dismiss() }
-        override fun consume(action: Int) = touch.consume(action) { display?.dismiss() == true }
-        override fun back() = overlays.back()
-        override fun languageChanged() { overlays.languageChanged() }
-        override fun detach() { overlays.detach(this) }
     }
 }

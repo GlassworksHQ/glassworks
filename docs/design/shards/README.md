@@ -2,11 +2,15 @@
 
 **Status: built** for v1.2, in beta (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Every step in [How it gets built](#how-it-gets-built) is in: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)), Core's store, loader and hosts, the Shards pages, and the first shards. None of the libraries is on Maven Central yet: they're published with 1.2. Authors start at [Writing a shard](../../shards-authoring.md).
 
-**Distribution.** The Google Play version of the Android app is built without Shards. Its Shards page on the panel
-and in Manage links to [glassworks.dev](https://glassworks.dev). Manage refuses installs before reading the upload.
-Core compiles the host, installer and their SDK and package dependencies only for debug and release, including the
-GitHub and Kiln builds. CI checks every DEX in the Play bundle for shard and loader references and checks that the
-GitHub APK still carries the host.
+**Distribution.** The Google Play version of the Android app loads no shard package: Play's policy lets an app run
+only code that came with it from Play (#2286). Instead it carries the official shards, Photos and Intercom, compiled
+in, and they arrive with each Play update (#2483). Its Shards page, on the panel and in Manage, lists them with an On
+switch, and nothing is installed, uploaded or removed there. Manage refuses installs before reading the upload. Core
+compiles the host that runs a shard (`src/shardHost`) into every build, and the loader, package store, link fetcher and
+installer (`src/withShards`) only into debug and release, including the GitHub and Kiln builds. CI checks every DEX in
+the Play bundle: no class loader of Android's, none of the loader, store or link classes, and the built-in shards
+present (`tools/release/check_shard_dex.py`). It also checks that the GitHub APK still carries the loader's host, and
+that every native library in the bundle is 16 KB-aligned (`tools/release/check_play_natives.py`).
 
 A **shard** is an add-on a panel owner installs from the Manage page: code from someone else that runs inside Glassworks and adds a feature Core doesn't have. Examples are a SIP intercom, a photo screensaver, a doorbell overlay, and a pane for a sensor only one person owns.
 
@@ -212,8 +216,8 @@ Glassworks publishes some shards itself, starting with the [first shards](#the-f
 | 6 | Photo screensaver shard | 4, 5 | #2217, #2218; Immich in #2302 |
 | 7 | baresip spike for both ABIs, then the SIP intercom shard; S1 Plus and Shelly runs | 5 | #2191, #2216, #2245 (audio) |
 
-Since then: official shards signed by Glassworks (#2236, #2257), `Setting.Password` (#2279), and the Google Play build
-without Shards (#2314). Before 1.2: the libraries' first release on Maven Central (#2366).
+Since then: official shards signed by Glassworks (#2236, #2257), `Setting.Password` (#2279), the Google Play build
+without a shard loader (#2314), and the official shards built into it (#2483). Before 1.2: the libraries' first release on Maven Central (#2366).
 
 ## Decided
 

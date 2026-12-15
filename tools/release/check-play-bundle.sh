@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Checks the Google Play build's app bundle (#1499, docs/releasing.md "Google Play"): dev.glassworks.play, targetSdk
 # 36 with the onBackPressed opt-out, none of the permissions Play's policies refuse, no update receiver, GeckoView
-# for exactly the frame's ABIs, and R8's shrinking with Vitro's code in Vitro's classes (r8-mapping.py). PR CI checks
+# for exactly the frame's ABIs, R8's shrinking with Vitro's code in Vitro's classes (r8-mapping.py), no class loader but
+# the official shards compiled in (check_shard_dex.py), and every native library 16 KB-aligned, Intercom's in each ABI
+# and each ABI's download within its budget (check_play_natives.py, #2483). PR CI checks
 # the unsigned bundle; play-bundle.yml the signed one it hands over.
 #   tools/release/check-play-bundle.sh <aab>
 #   tools/release/check-play-bundle.sh --version 1.1.1 --signed <aab>   also its version and Glassworks' release key
@@ -52,6 +54,8 @@ for a in $abis; do
 done
 others="$(sed -n 's|.*base/lib/\([^/]*\)/.*|\1|p' <<< "$listing" | sort -u | grep -vxF -f <(printf '%s\n' "$abis") || true)"
 [ -z "$others" ] || fail "carries other ABIs: $others"
+# shellcheck disable=SC2086 # one ABI per word
+python3 "$here/check_play_natives.py" "$aab" --abis $abis --budgets "$root/frames/generic-android/budgets.json"
 
 # Shrunk and obfuscated by R8 (#2287): the bundle carries R8's mapping, which Play reads from it to deobfuscate crash
 # reports, and Vitro's code stayed in Vitro's classes, as VitroSentinel needs (engine-vitro's consumer-rules.pro).

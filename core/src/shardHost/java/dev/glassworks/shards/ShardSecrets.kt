@@ -15,7 +15,7 @@ import dev.glassworks.shard.SecretStore
  * stored in the clear: when the key store is out, [put] stores nothing and says so (fail closed, as Core's own secrets
  * do). A value sealed with a key this panel no longer has reads as not set and is removed. Never logs a value.
  *
- * The file is removed with the shard ([ShardHost.secretsName]).
+ * The file is removed with the shard ([ShardFiles.secretsName]).
  */
 class ShardSecrets(
     private val id: String,
@@ -23,7 +23,7 @@ class ShardSecrets(
     private val sealer: Sealer,
     private val warn: (String) -> Unit = { EspHomeLog.w(it) },
 ) : SecretStore {
-    private fun scope(key: String) = "${ShardHost.secretsName(id)}/$key"
+    private fun scope(key: String) = "${ShardFiles.secretsName(id)}/$key"
 
     override fun get(key: String): String? {
         val sealed = raw.getString(key, null) ?: return null

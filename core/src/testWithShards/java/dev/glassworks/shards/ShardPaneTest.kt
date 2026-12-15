@@ -90,7 +90,7 @@ class ShardPaneTest {
         val files = Files.createTempDirectory("shard-data").toFile()
         val words = ShardCatalog(id, mapOf("en" to mapOf("hello.title" to "Hello"), "de" to mapOf("hello.title" to "Hallo")))
         return ShardPane(
-            ShardLoader.Loaded(id, shard, javaClass.classLoader!!, null, "Hello", uses), words,
+            RunningShard(id, shard, javaClass.classLoader!!, null, "Hello", uses), words,
             app.getSharedPreferences("shard_$id", Context.MODE_PRIVATE), File(files, "data"),
             ShardSecrets(id, app.getSharedPreferences(ShardHost.secretsName(id), Context.MODE_PRIVATE), sealer), panel,
         )
