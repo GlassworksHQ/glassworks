@@ -139,9 +139,40 @@ test('a warm-up view loads the requested element before navigating to the unmodi
     history: { pushState: (_, __, path) => { visits.push(path); location.pathname = path.split('?')[0]; } },
     dispatchEvent: (ev) => visits.push(ev.type),
   };
-  assert.equal(enterCase(navigation, page), false);
-  assert.deepEqual(visits, []);
+  const bounds = { width: 300, height: 120 };
+  const style = { visibility: 'visible' };
+  const element = {
+    localName: 'hui-shopping-list-card', isConnected: true, children: [],
+    getBoundingClientRect: () => bounds,
+  };
+  const stack = { children: [element] };
+  page.document = { children: [{ children: [], shadowRoot: { children: [{ children: [], shadowRoot: stack }] } }] };
+  page.getComputedStyle = () => style;
+  const pending = (reason) => {
+    assert.equal(enterCase(navigation, page), false, reason);
+    assert.deepEqual(visits, [], reason);
+  };
+  pending('mounted before registration');
   page.customElements.set('hui-shopping-list-card', class {});
+  stack.children = [];
+  pending('registered but unmounted');
+  stack.children = [{ ...element, localName: 'hui-error-card' }];
+  pending('a different card is visible');
+  stack.children = [element];
+  element.isConnected = false;
+  pending('detached');
+  element.isConnected = true;
+  bounds.height = 0;
+  pending('no height');
+  bounds.height = 120;
+  bounds.width = 0;
+  pending('no width');
+  bounds.width = 300;
+  style.visibility = 'hidden';
+  pending('hidden');
+  style.visibility = 'visible';
+  assert.equal(enterCase({ ...navigation, checkOnly: true }, page), true);
+  assert.deepEqual(visits, [], 'the host can reset its recorder before navigating');
   assert.equal(enterCase(navigation, page), false);
   assert.deepEqual(visits, ['/vitro-harness/b001?gw_batch=b001', 'location-changed']);
   assert.equal(enterCase(navigation, page), true);
