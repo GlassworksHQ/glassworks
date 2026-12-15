@@ -300,7 +300,7 @@ test('camera More Info waits even before the dialog mounts (#2365)', async () =>
   await withDialogProbe(async () => {
     const entity = 'camera.porch';
     const attributes = { supported_features: 0, access_token: 'fixture' };
-    const hass = { states: { [entity]: { attributes } } };
+    const hass = { states: { [entity]: { attributes } }, hassUrl: (path) => 'https://homeassistant.local' + path };
     document.querySelector = (sel) => sel === 'home-assistant' ? { hass } : null;
     for (const passive of [false, true]) {
       const result = await pageProbe({ moreInfo: entity, passive, dialog: null });
@@ -316,7 +316,7 @@ test('camera More Info waits for this stream image on every page, even for a reu
   for (const [passive, dark, state] of [[false, true, 'idle'], [true, false, 'unavailable'], [false, false, 'unavailable'], [true, true, 'idle']]) {
     await withDialogProbe(async (dialog, body) => {
       const attributes = { supported_features: 0, access_token: 'fixture' };
-      const hass = { states: { [entity]: { state, attributes } }, themes: { darkMode: dark } };
+      const hass = { states: { [entity]: { state, attributes } }, themes: { darkMode: dark }, hassUrl: (path) => 'https://homeassistant.local' + path };
       document.querySelector = (sel) => sel === 'home-assistant' ? { hass } : null;
       const pending = async () => (await pageProbe({ moreInfo: entity, passive, dialog: { el: dialog } })).mjpegPending;
       const player = (img) => makeEl('ha-mjpeg-player', {
@@ -342,6 +342,9 @@ test('camera More Info waits for this stream image on every page, even for a reu
       assert.equal(await pending(), true, 'HA still covers the image');
       img.classList = decoded.classList;
       assert.equal(await pending(), false, 'a live MJPEG response never completes');
+      live.src = src + '-new';
+      assert.equal(await pending(), true, 'player requested another URL');
+      live.src = src;
       attributes.access_token = 'rotated';
       assert.equal(await pending(), true, 'the whole player still uses the previous token');
       live.src = img.src = img.currentSrc = src.replace('fixture', 'rotated');
