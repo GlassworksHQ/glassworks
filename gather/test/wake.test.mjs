@@ -58,3 +58,22 @@ test('never answer a T3 question, wake a busy thread or redirect a notification'
     assert.deepEqual(calls, ['list']);
   }
 });
+
+test('disconnect during the T3 lookup cancels a pending notification', async () => {
+  const id = crypto.randomUUID();
+  const listing = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const calls = [];
+  const w = watcher(id, async (args) => {
+    calls.push(args[1]);
+    started.resolve();
+    return listing.promise;
+  }, 1);
+  w.update([]);
+  w.update([{ type: 'shared', seq: 1 }]);
+  await started.promise;
+  w.stop();
+  listing.resolve(JSON.stringify([{ threadId: id, status: 'idle' }]));
+  await wait(5);
+  assert.deepEqual(calls, ['list']);
+});
