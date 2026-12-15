@@ -16,9 +16,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 **Vitro can talk through two-way cameras, cancel running scripts and filter Activity by what triggered it.**
 
 ### Added
-- **Vitro can talk through a two-way camera from More Info.** *Start talking* shows under the picture, with a level
-  meter while you speak, and stops when the panel is muted or you close the sheet. On short screens the picture fits
-  above the button.
+- **Vitro can talk through a two-way camera from More Info,** on cameras that stream over WebRTC. *Start talking*
+  shows under the picture and needs microphone access. A level meter moves while you speak, and talking stops when the
+  panel is muted or you close the sheet. On short screens the picture fits above the button.
 - **Camera More Info opens Home Assistant's player for one-way cameras and stills,** with zoom, fullscreen and sound
   controls where the camera has them. A badge shows the stream that is playing: tap it for the connection details,
   and swipe down to close them.
