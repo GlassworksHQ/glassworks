@@ -881,6 +881,31 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun aFrontendCaptureTakesPrecedenceOverItsFixture() {
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val root = ParityFiles.committed
+        val tile = ParityCase.parse("captured", JSONObject("""{
+            "route":"frontend","card":{"type":"tile","entity":"sensor.fridge"},
+            "fixture":{"states":{"sensor.fridge":{"state":"99"}},"entities":[{"ei":"sensor.fridge","dp":2}]}
+        }"""))
+        val ref = ParityReference(File(root, "none.png"), JSONObject("""{
+            "now":1234567890000,
+            "states":{"sensor.fridge":{"s":"1.1234","a":{"device_class":"temperature","unit_of_measurement":"°C"}}},
+            "display":{"entities":[{"ei":"sensor.fridge","pl":"demo","dp":1}]}
+        }"""))
+        val controller = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        try {
+            val render = ParityRenderer(controller.get(), frame, root, null).render(tile, ref)
+            val view = render.root as dev.glassworks.engine.vitro.ui.VitroView
+            assertEquals("1.1234", view.store["sensor.fridge"]?.state)
+            assertEquals(ref.now, requireNotNull(view.session).now())
+            assertTrue(render.texts(0).any { it.normalized == "1.1 °C" })
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
     fun frontendFixtureTimesReachTheStore() {
         val (root, shared, frame) = A11yWalk.setUp()
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)

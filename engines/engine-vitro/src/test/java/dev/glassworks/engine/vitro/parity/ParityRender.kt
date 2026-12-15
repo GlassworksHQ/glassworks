@@ -38,15 +38,22 @@ import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
 import org.json.JSONObject
 import org.robolectric.Shadows.shadowOf
 import java.io.Closeable
 import java.io.File
 import java.net.InetSocketAddress
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Date
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.max
+import kotlin.math.roundToLong
 
 /**
  * A text Vitro shows: the view that draws it (a TextView, or an entities row that draws its own, [EntityRowView]), its
@@ -60,19 +67,21 @@ import kotlin.math.max
 private val home by lazy { JSONObject(File(ParityFiles.committed, "home.json").readText()) }
 internal val HOME_USER_NAME: String by lazy { home.optJSONObject("user")?.optString("name", "")?.ifEmpty { null } ?: "Harness" }
 
+private val fixtureZone by lazy { ZoneId.of(home.getJSONObject("config").getString("time_zone")) }
+
 /** The instant fakehome.py uses for a fixture, in the home's time zone. */
 private val fixtureNowMs by lazy {
-    java.time.LocalDateTime.parse(home.getString("now"))
-        .atZone(java.time.ZoneId.of(home.getJSONObject("config").getString("time_zone"))).toInstant().toEpochMilli()
+    java.time.LocalDateTime.parse(home.getString("now")).atZone(fixtureZone).toInstant().toEpochMilli()
 }
 
+private val bareSeconds = Regex("""[+-]?\d+(?:\.\d+)?""")
 private val offsetPart = Regex("""(\d+(?:\.\d+)?)([smhdw])""")
 private val unitSeconds = mapOf("s" to 1, "m" to 60, "h" to 3600, "d" to 86400, "w" to 604800)
 
 /** fakehome.py offset(): bare numbers are signed seconds. A duration without a sign is in the past. */
 internal fun fixtureOffsetSeconds(spec: String): Double {
     val value = spec.trim()
-    value.toDoubleOrNull()?.let { return it }
+    if (bareSeconds.matches(value)) return value.toDouble() // Double alone accepts "1d" as one second.
     var i = if (value.startsWith('+') || value.startsWith('-')) 1 else 0
     require(i < value.length) { "Empty fixture time offset: $spec" }
     var seconds = 0.0
@@ -83,6 +92,38 @@ internal fun fixtureOffsetSeconds(spec: String): Double {
         i = part.range.last + 1
     }
     return if (value.startsWith('+')) seconds else -seconds
+}
+
+private val localDay = Regex("""D([+-]\d+)(?: (\d\d):(\d\d)(?::(\d\d))?)?""")
+private val isoSeconds = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssxxx", Locale.ROOT)
+private val isoMicros = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSSxxx", Locale.ROOT)
+
+/** fakehome.py resolve(): D specs are local calendar days. Elapsed offsets produce UTC timestamps. */
+private fun fixtureTime(value: String, nowMs: Long): String {
+    if (!value.startsWith('@')) return value
+    val spec = value.drop(1)
+    val now = Instant.ofEpochMilli(nowMs)
+    localDay.matchEntire(spec)?.let {
+        val (days, hour, minute, second) = it.destructured
+        val day = now.atZone(fixtureZone).toLocalDate().plusDays(days.toLong())
+        if (hour.isEmpty()) return day.toString()
+        val local = day.atTime(hour.toInt(), minute.toInt(), second.toIntOrNull() ?: 0)
+        return local.atOffset(fixtureZone.rules.getOffset(local)).format(isoSeconds)
+    }
+    val micros = (fixtureOffsetSeconds(spec) * 1_000_000).roundToLong()
+    val utc = now.plus(micros, java.time.temporal.ChronoUnit.MICROS).atOffset(ZoneOffset.UTC)
+    return utc.format(if (utc.nano == 0) isoSeconds else isoMicros)
+}
+
+private fun fixtureValue(value: Any, nowMs: Long): Any = when (value) {
+    is JSONObject -> JSONObject().also { out ->
+        for (key in value.keys()) out.put(key, fixtureValue(value.get(key), nowMs))
+    }
+    is JSONArray -> JSONArray().also { out ->
+        for (i in 0 until value.length()) out.put(fixtureValue(value.get(i), nowMs))
+    }
+    is String -> fixtureTime(value, nowMs)
+    else -> value
 }
 
 class VitroText(
@@ -627,8 +668,13 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             val st = states.optJSONObject(id)
             if (st == null) removed.put(id)
             else {
-                val state = JSONObject().put("s", st.optString("state")).put("a", st.optJSONObject("attributes") ?: JSONObject())
+                val raw = st.optString("state")
+                val attrs = st.optJSONObject("attributes") ?: JSONObject()
+                val state = JSONObject().put("s", raw).put("a", attrs)
                 if (nowMs != null) {
+                    // Only states may be literal @ text (e.g. @standby), as in fakehome.py resolve_state().
+                    state.put("s", runCatching { fixtureTime(raw, nowMs) }.getOrDefault(raw))
+                    state.put("a", fixtureValue(attrs, nowMs))
                     val now = nowMs / 1000.0
                     state.put("lc", now + fixtureOffsetSeconds(st.optString("last_changed", "-3600")))
                     if (st.has("last_updated")) state.put("lu", now + fixtureOffsetSeconds(st.getString("last_updated")))
