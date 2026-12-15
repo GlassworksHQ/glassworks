@@ -251,6 +251,26 @@ class ShardPanelTest {
         assertEquals(listOf("http://192.0.2.10:8123/dashboard-hall/porch"), page.shown)
     }
 
+    @Test fun `a control that times out waiting for the main thread never acts later`() {
+        val (a, _) = shard()
+        // Nothing runs the main looper while the call waits: it gives up and says no.
+        var result: Boolean? = null
+        val caller = Thread {
+            result = a.wakeScreen()
+            a.showView("/lovelace/0")
+            a.startVoiceTurn()
+        }
+        caller.start()
+        caller.join(30_000)
+        assertFalse(caller.isAlive)
+        assertEquals(false, result)
+        // The main thread comes back: what was given up on stays given up.
+        idle()
+        assertEquals(0, screen.woken)
+        assertTrue(page.shown.isEmpty())
+        assertEquals(0, page.voices)
+    }
+
     @Test fun `a voice turn needs the screen on and the microphone free`() {
         val (a, _) = shard()
         screen.on = false
