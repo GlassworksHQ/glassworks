@@ -8,49 +8,92 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.text.SpannableString
+import android.text.Spanned
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.roundToInt
 
-/** HA's ha-row-item centers the checkbox and the column of text before GeckoView snaps either to pixels. */
-internal class TodoItemRow(context: Context, completed: Boolean) : LinearLayout(context) {
+/** Both the section title and the item contents are centered before GeckoView snaps to pixels. */
+internal open class TodoRow(context: Context) : LinearLayout(context) {
+    private var center = Float.NaN
+    protected val middle: Float get() = if (center.isNaN()) height / 2f else center
+
+    /** Keep the fraction lost when snapList rounded this row's top. */
+    fun snap(top: Float, heightPx: Float) {
+        val next = top - top.roundToInt() + heightPx / 2
+        if (next == center) return
+        center = next
+        onCenterChanged()
+        requestLayout()
+    }
+
+    protected open fun onCenterChanged() {}
+
+    protected fun above(text: TextView): Float {
+        val fm = text.paint.fontMetrics
+        return CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, text.textSize, text.textSize * 1.6f)
+    }
+}
+
+internal class TodoHeaderRow(context: Context) : TodoRow(context) {
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val title = getChildAt(0) as TextView
+        if (title.lineCount != 1) return
+        val baseline = middle - title.textSize * 1.6f / 2 + above(title)
+        title.offsetTopAndBottom(baseline.roundToInt() - title.top - title.baseline)
+    }
+}
+
+internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(context) {
     lateinit var summary: TextView
     var description: TextView? = null
     var due: TextView? = null
     private val bounds = Rect()
     private val strike = if (completed) Paint() else null
-    private var center = Float.NaN
 
-    /** Keep the fractional part lost when snapList rounded this row's top. */
-    fun snap(top: Float, heightPx: Float) {
-        val next = top - top.roundToInt() + heightPx / 2
-        if (next != center) {
-            center = next
-            requestLayout()
+    // At 1.5x a 33.6 px summary and a 28.8 px due line may round in opposite directions
+    // within the same 122.4 px row. Keep the column's exact top until placing each baseline.
+    private inline fun lines(visit: (TextView, Float) -> Unit) {
+        val column = listOfNotNull(summary, description, due)
+        var total = 0f
+        for (text in column) total += text.lineCount * text.textSize * 1.6f
+        var y = middle - total / 2
+        for (text in column) {
+            val baseline = y + above(text)
+            y += text.lineCount * text.textSize * 1.6f
+            visit(text, baseline)
+        }
+    }
+
+    override fun onCenterChanged() {
+        // wrapRows has just measured the breaks. Give the second measure the fractional
+        // first baseline too, so e.g. 640.65 + 28.8 snaps to 669, not 641 + 29.
+        if (summary.lineCount == 0) return
+        lines { text, baseline ->
+            if (text.lineCount > 1) {
+                val split = above(text)
+                val height = text.textSize * 1.6f
+                val run = CssLineBoxSpan.Run(0, 0, split, height - split)
+                val first = split.roundToInt() + (baseline - baseline.roundToInt())
+                val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = first)
+                text.text = SpannableString(text.text.toString()).apply {
+                    setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                }
+            }
         }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        val middle = if (center.isNaN()) height / 2f else center
         val box = getChildAt(0)
         box.offsetTopAndBottom((middle - box.height / 2f).roundToInt() - box.top)
-
-        // Round each baseline independently. For example, at 1.5x a 33.6 px summary and a
-        // 28.8 px due line may round in opposite directions within the same 122.4 px row.
-        fun heightOf(text: TextView?) = if (text == null) 0f else text.lineCount * text.textSize * 1.6f
-        var y = middle - (heightOf(summary) + heightOf(description) + heightOf(due)) / 2
-        fun place(text: TextView) {
-            val fm = text.paint.fontMetrics
-            val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, text.textSize, text.textSize * 1.6f)
+        lines { text, baseline ->
             bounds.setEmpty()
             offsetDescendantRectToMyCoords(text, bounds)
-            text.offsetTopAndBottom((y + above).roundToInt() - bounds.top - text.baseline)
-            y += heightOf(text)
+            text.offsetTopAndBottom(baseline.roundToInt() - bounds.top - text.baseline)
         }
-        place(summary)
-        description?.let { place(it) }
-        due?.let { place(it) }
     }
 
     override fun dispatchDraw(canvas: Canvas) {

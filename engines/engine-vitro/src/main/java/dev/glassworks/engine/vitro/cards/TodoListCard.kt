@@ -191,7 +191,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * A section header (44.2 px: the 14 px / 500 title on a 21 px line, 11.6 px above and below) and its menu, which
      * makes it 48 px ([applyFeatures]).
      */
-    private fun sectionHeader(title: String, onMenu: ((View) -> Unit)?): LinearLayout = LinearLayout(ctx.context).apply {
+    private fun sectionHeader(title: String, onMenu: ((View) -> Unit)?): LinearLayout = headerRow().apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
@@ -207,6 +207,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             }
         }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
     }
+
+    private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else LinearLayout(ctx.context)
 
     private fun clearCompleted() {
         val eid = config.entity ?: return
@@ -418,7 +420,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         var y = ((if (titleView.visibility == VISIBLE) 72.8f else 0f) +
             (if (addRow.visibility == VISIBLE) 80f else 0f) + (if (modern) 8f else 16f)) * d
         fun box(v: View, hPx: Float) {
-            if (v is TodoItemRow) v.snap(y, hPx)
+            if (v is TodoRow) v.snap(y, hPx)
             val px = Math.round(y + hPx) - Math.round(y)
             y += hPx
             (v.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let { it.height = px; v.layoutParams = it }
@@ -465,6 +467,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             completedDivider.layoutParams = lp
         }
         val px = if (completedHeader.getChildAt(1).visibility == VISIBLE) maxOf(ctx.px(48f), headerPx()) else headerPx()
+        (completedHeader as? TodoHeaderRow)?.snap(0f, px.toFloat())
         (completedHeader.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let {
             it.height = px; completedHeader.layoutParams = it
         }
