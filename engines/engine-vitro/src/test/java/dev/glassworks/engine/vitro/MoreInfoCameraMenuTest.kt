@@ -89,6 +89,21 @@ class MoreInfoCameraMenuTest {
         }
     }
 
+    @Test fun aQueuedOutageFromThePreviousCameraCannotDisableTheNewMenu() {
+        val sheet = open(false, "streaming")
+        val features = mapOf("supported_features" to 2)
+        store.putLocal(EntityState("camera.patio", "streaming", features))
+        store.putLocal(EntityState(id, "unavailable", features))
+        // Switch cameras and open the menu before the previous camera's posted update runs.
+        sheet.show("camera.patio")
+        val row = menu(sheet).contentView.control("Download snapshot")
+        assertTrue(row.isEnabled)
+        store.putLocal(EntityState("camera.patio", "unavailable", features))
+        idleMainLooper()
+        assertFalse(row.isEnabled)
+        sheet.dismiss()
+    }
+
     @Test fun theKioskNoticeCoversEveryFrontendLocale() {
         val file = java.io.File("src/main/resources/dev/glassworks/engine/vitro/strings/not-supported.json")
         val catalog = JSONObject(file.readText())
