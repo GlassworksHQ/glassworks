@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryKeyStorage, MovedKeyStorage, adbKeyFromPkcs8, loadOrCreateAdbKey, pemToPkcs8 } from '../src';
+import { MemoryKeyStorage, MovedKeyStorage, adbKeyFromPkcs8, exportAdbKey, loadOrCreateAdbKey, pemToPkcs8, pkcs8ToPem } from '../src';
 
 describe('adb key', () => {
   it('is created once, kept, and its public key is an adb_keys line for the same modulus', async () => {
@@ -19,6 +19,30 @@ describe('adb key', () => {
     const jwk = await crypto.subtle.exportKey('jwk', key);
     const n = Uint8Array.from(atob(jwk.n!.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
     expect(Array.from(raw.subarray(8, 8 + 256)).reverse()).toEqual(Array.from(n));
+  });
+
+  it('concurrent first connections and dialogs share the same committed key', async () => {
+    const now = new MemoryKeyStorage();
+    const connect = () => loadOrCreateAdbKey(new MovedKeyStorage(now, new MemoryKeyStorage()));
+    const keys = await Promise.all([connect(), connect(), connect()]);
+    const stored = await connect();
+    expect(keys.every(k => k.publicKey === stored.publicKey)).toBe(true);
+  });
+
+  it('keeps the winner when migration races a first connection', async () => {
+    const now = new MemoryKeyStorage();
+    const before = new MemoryKeyStorage();
+    const existing = await loadOrCreateAdbKey(before);
+    const migration = new MovedKeyStorage(now, {
+      async load() {
+        await loadOrCreateAdbKey(now);
+        return before.load();
+      },
+      saveIfAbsent: async () => { throw new Error('unexpected write'); },
+    });
+    const loaded = await loadOrCreateAdbKey(migration);
+    expect(loaded.publicKey === existing.publicKey).toBe(false);
+    expect(loaded.publicKey === (await loadOrCreateAdbKey(now)).publicKey).toBe(true);
   });
 
   it('a published key from its adbkey file: the same public key as the key itself, kept in memory only', async () => {
@@ -52,9 +76,29 @@ describe('adb key', () => {
     await loadOrCreateAdbKey(new MovedKeyStorage(now, before));
     expect(await now.load()).toBeDefined();
     expect(await before.load()).toBeUndefined();
-    const broken = { load: async () => { throw new Error('IndexedDB open failed'); }, save: async () => {} };
+    const broken = { load: async () => { throw new Error('IndexedDB open failed'); }, saveIfAbsent: async () => { throw new Error('unexpected write'); } };
     const empty = new MemoryKeyStorage();
     await expect(loadOrCreateAdbKey(new MovedKeyStorage(empty, broken))).rejects.toThrow(/IndexedDB open failed/);
     expect(await empty.load()).toBeUndefined();
+  });
+
+  it('exports an existing key as adbkey.pub and PKCS#8 PEM without creating one when absent', async () => {
+    const storage = new MemoryKeyStorage();
+    expect(await exportAdbKey(storage)).toBeUndefined();
+    expect(await storage.load()).toBeUndefined();
+
+    const created = await loadOrCreateAdbKey(storage);
+    const exported = await exportAdbKey(storage);
+    expect(exported).toBeDefined();
+    expect(exported!.publicKey).toBe(created.publicKey);
+    const lines = exported!.privateKeyPem.trimEnd().split('\n');
+    const label = 'PRIVATE KEY';
+    expect(lines[0]).toBe(`-----BEGIN ${label}-----`);
+    expect(lines.at(-1)).toBe(`-----END ${label}-----`);
+    const bodyLines = exported!.privateKeyPem.trim().split('\n').slice(1, -1);
+    expect(bodyLines.every((line) => line.length > 0 && line.length <= 64)).toBe(true);
+    const pkcs8 = (await storage.load())!;
+    expect(pkcs8ToPem(pkcs8)).toBe(exported!.privateKeyPem);
+    expect(pemToPkcs8(exported!.privateKeyPem)).toEqual(pkcs8);
   });
 });

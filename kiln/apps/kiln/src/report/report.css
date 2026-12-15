@@ -21,8 +21,8 @@
 /* "Report a problem" (ProblemDialog.tsx): a quiet link under the rail, or under the card on a phone and on the picker. */
 .link.report-problem { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); }
 .link.report-problem:hover { color: var(--fg); }
-.rail-report { padding: 12px 10px 0; }
-.report-under { display: flex; justify-content: center; padding-top: 14px; }
+.rail-report { padding: 12px 10px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.report-under { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 20px; padding-top: 14px; }
 /* the Shell's two places for it: the rail's above 760px, under the card at or below (both mounted, one shown) */
 .report-under.phone-only { display: none; }
 @media (max-width: 760px) {
@@ -37,7 +37,7 @@
 .manual-report textarea { font: 13px/1.45 var(--f-mono); resize: vertical; }
 
 /* Keep the same report form and diagnostic context next to the recovery actions. */
-.body:has(.trouble-report) :is(.rail-report, .report-under.phone-only) { display: none; }
+.body:has(.trouble-report) :is(.rail-report, .report-under.phone-only) .report-problem { display: none; }
 .trouble-report { display: inline-flex; justify-self: start; }
 .trouble-report .report-problem {
   justify-content: center;
