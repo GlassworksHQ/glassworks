@@ -106,6 +106,11 @@ class ShardsPageTest {
         assertTrue(group(page()).items.none { it is SettingsItem.Status })
     }
 
+    @Test fun `with the page open, a status line's row comes with its first line and goes when the shard stops`() {
+        install()
+        ShardStatusRows.followTheLine("hello") { status -> ShardsPage(host, status = status) {}.section() }
+    }
+
     @Test fun `a shard that uses nothing says so`() {
         install(uses = emptyList())
         assertEquals("No network, microphone, speaker or camera", group(section()).items.filterIsInstance<SettingsItem.Info>().last().detail())
