@@ -2,7 +2,8 @@
  "case": "vertical-stack",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "652923eae7c4f4a07546655ce045c3f08dec156e6fcc3e3684cfaf38f2a9be9a",
+ "pngSha256": "08b12a3367680275be8479fd8779c221157d12c46b0dcf2af8a7b6f0361568e2",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Kitchen",
    "x": 30,
    "y": 3,
-   "w": 54.34,
+   "w": 53.7,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -50,7 +51,7 @@
    "text": "Office Blind",
    "x": 56,
    "y": 46.2,
-   "w": 74.38,
+   "w": 76.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -63,7 +64,7 @@
    "text": "Open",
    "x": 56,
    "y": 65.59,
-   "w": 29.56,
+   "w": 29.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 88.92,
+   "x": 89,
    "y": 65.59,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -87,9 +88,9 @@
    "slot": 0,
    "clipped": false,
    "text": "100%",
-   "x": 95.84,
+   "x": 95.81,
    "y": 65.59,
-   "w": 30.61,
+   "w": 31.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -102,7 +103,7 @@
    "text": "Fridge power",
    "x": 56,
    "y": 110.2,
-   "w": 82.75,
+   "w": 84.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -115,7 +116,7 @@
    "text": "49 W",
    "x": 56,
    "y": 129.59,
-   "w": 28.7,
+   "w": 29.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -222,9 +223,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
