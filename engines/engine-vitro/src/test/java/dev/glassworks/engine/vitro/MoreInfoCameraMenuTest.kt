@@ -123,6 +123,31 @@ class MoreInfoCameraMenuTest {
     }
 
     @Test @Config(qualifiers = "w1200dp-h800dp-land-hdpi")
+    fun resizingWithTheMenuOpenFollowsTheTriggerAndKeepsTheWindowInset() {
+        val sheet = open(false, "streaming")
+        val anchor = sheet.headerChromeView.control("Menu")
+        val popup = menu(sheet)
+        val layer = popup.contentView
+        val surface = layer.control("Download snapshot").menuSurface()
+        fun resize(view: View, width: Int, height: Int) {
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, width, height)
+        }
+        // The centered dialog fills the new 400 CSS px split. Its button is just 4 CSS px from the edge.
+        resize(sheet, 600, 1000)
+        resize(layer, 600, 1000)
+        assertEquals(6, sheet.width - anchor.width - (anchor.xOnScreen() - sheet.xOnScreen()))
+        assertEquals(585, surface.xOnScreen() + surface.width - layer.xOnScreen())
+        assertEquals(anchor.yOnScreen() + anchor.height, surface.yOnScreen())
+        resize(sheet, 1800, 1200)
+        resize(layer, 1800, 1200)
+        assertEquals(anchor.xOnScreen() + anchor.width, surface.xOnScreen() + surface.width)
+        assertEquals(anchor.yOnScreen() + anchor.height, surface.yOnScreen())
+        popup.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-hdpi")
     fun floatingDialogAlignsWithTheButtonInsteadOfTheScreenEdge() {
         val sheet = open(false, "streaming")
         val anchor = sheet.headerChromeView.control("Menu")
