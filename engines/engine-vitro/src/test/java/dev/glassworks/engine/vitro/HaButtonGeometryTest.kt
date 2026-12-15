@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -30,10 +31,22 @@ import org.robolectric.annotation.GraphicsMode
 class HaButtonGeometryTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private fun checkFooter(dark: Boolean) {
+    private fun checkFooter(dark: Boolean, rtl: Boolean = false) {
+        val info = activity.applicationInfo
+        val flags = info.flags
+        try {
+            info.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            checkLabels(dark, rtl)
+        } finally {
+            info.flags = flags
+        }
+    }
+
+    private fun checkLabels(dark: Boolean, rtl: Boolean) {
         val ctx = testContext(activity, theme = testTheme(dark))
         val dialog = ConfirmView(ctx, HaConfirmDialog.Words("Confirm", "Continue?", "Cancel", "OK"), {}, {})
         val panel = dialog.panel
+        panel.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         panel.measure(MeasureSpec.makeMeasureSpec(870, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1080, MeasureSpec.AT_MOST))
         panel.layout(0, 0, panel.measuredWidth, panel.measuredHeight)
         val footer = dialog.footerChromeView
@@ -50,12 +63,19 @@ class HaButtonGeometryTest {
                     (0..16 step 8).any { kotlin.math.abs((color shr it and 255) - (background shr it and 255)) > 100 }
                 }
             }
+            val l = label.layout
+            val s = label.text
+            println("raw=" + android.text.Layout.getDesiredWidth(s,label.paint) + " run=" + label.paint.getRunAdvance(s,0,s.length,0,s.length,false,s.length) + " pos=" + l.getPrimaryHorizontal(0) + ".." + l.getPrimaryHorizontal(s.length) + " dx=" + label.translationX)
             println("${label.text} button=${button.left}..${button.right} label=${label.left}..${label.right} desired=${label.paint.measureText(label.text.toString())} line=${label.layout.getLineLeft(0)}..${label.layout.getLineRight(0)} ink=${xs.first()}..${xs.last()}")
             return xs.first()..xs.last()
         }
-        assertEquals(listOf(662..723, 794..820), listOf(ink(dialog.dismissButton), ink(dialog.confirmButton)))
+        assertEquals(if (rtl) 24 else 768, dialog.confirmButton.left)
+        assertEquals(78, dialog.confirmButton.width)
+        val expected = if (rtl) listOf(146..207, 50..75) else listOf(662..723, 794..820)
+        assertEquals(expected, listOf(ink(dialog.dismissButton), ink(dialog.confirmButton)))
     }
 
+    @Test fun rtlFooter() = checkFooter(false, rtl = true)
     @Test fun lightFooter() = checkFooter(false)
     @Test fun darkFooter() = checkFooter(true)
 }
