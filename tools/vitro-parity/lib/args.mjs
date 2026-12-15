@@ -347,13 +347,15 @@ export function buildSharedRef({ fake, haVersion, haConfig, themes }) {
 }
 
 /** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
-export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV }) {
+export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV, oraclePatch }) {
+  if (oraclePatch !== undefined && !fake) throw new Error('Frontend patches require the fake HA');
   const { case: caseId, frame, ...rest } = fields;
   return {
     ...(caseId !== undefined ? { case: caseId } : {}),
     ...(frame !== undefined ? { frame } : {}),
     source: refSource(fake),
     pngSha256: sha256Hex(png),
+    ...(oraclePatch !== undefined ? { oraclePatch } : {}),
     captureEnv,
     ...rest,
   };

@@ -1030,6 +1030,8 @@ class Corpus(unittest.TestCase):
                     continue
                 ref = load(os.path.join(refs, frame, f))
                 fx = cases[cid]["fixture"]
+                if ref.get("oraclePatch") != fx.get("oracle_patch"):
+                    stale.append(f"{frame}/{cid}: frontend patch changed, recapture this case")
                 change = (cases[cid].get("transition") or {}).get("states")
                 if change:
                     # a transition case's reference holds the states after its change (fakehome.transition)

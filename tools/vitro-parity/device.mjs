@@ -34,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { batchManifest, batchManifestPath, buttonCardTemplates, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
@@ -533,7 +533,7 @@ async function main() {
         // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
         // screen: HA's page adds each as its loadLovelaceResources does, and Vitro loads the fonts they declare.
         await fake.post('/vitro-parity/case', {
-          id: b.batch, fixture: batch.fixture, resources: batch.resources || [],
+          id: b.batch, fixture: fixtureForEngine(batch, b.engine), resources: batch.resources || [],
           ...(batch.chrome_dashboard ? { dashboard: batch.chrome_dashboard } : {}),
         });
         // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date there before its first
@@ -586,6 +586,8 @@ async function main() {
         mkdirSync(dir, { recursive: true });
         if (r.png) writeFileSync(join(dir, `${r.engine}.png`), Buffer.from(r.png, 'base64'));
         delete r.png;
+        const patch = views.get(r.batch)?.fixture?.oracle_patch;
+        if (r.engine === 'web' && patch !== undefined) r.oraclePatch = patch;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
         console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
         if (r.blank) {

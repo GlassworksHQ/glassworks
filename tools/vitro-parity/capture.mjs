@@ -1473,6 +1473,7 @@ async function capture() {
           // themselves for one only. Written only for a user who isn't, so every other reference stays as it is.
           const pageAdmin = await page.evaluate(() => document.querySelector('home-assistant')?.hass?.user?.is_admin === true);
           const ref = buildCaseRef({
+            oraclePatch: c.fixture?.oracle_patch,
             captureEnv,
             fake: fakeMode,
             png,

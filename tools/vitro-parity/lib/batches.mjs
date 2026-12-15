@@ -257,6 +257,8 @@ export function batchKey(c) {
   return JSON.stringify({
     dark: c.dark !== false, theme: c.theme || null,
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
+    // All the cards on a screen run the same frontend modules.
+    ...(fx.oracle_patch !== undefined ? { oraclePatch: fx.oracle_patch } : {}),
     // A stylesheet reaches every card on its page (a font it declares, a rule it sets): only cases with the same ones
     // share a screen.
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
@@ -538,6 +540,14 @@ export function screenExtras(c) {
   };
 }
 
+/** A frontend fix belongs to the reference only. Vitro's own islands and hand-offs run stock HA. */
+export function fixtureForEngine(batch, engine) {
+  if (engine === 'web' || batch.fixture?.oracle_patch === undefined) return batch.fixture;
+  const stock = { ...batch.fixture };
+  delete stock.oracle_patch;
+  return stock;
+}
+
 /**
  * The per-screen `batch.json` manifest written by `device.mjs` and read by `DeviceParityReportTest` (#2122, #2211).
  * Persists the same screen markers (`viewport`, `more_info`, `panel`, `chrome`, `resources`, `redrawn`, `load`, `adb`)
@@ -547,6 +557,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
   return {
     id: batch.id,
     cases: batch.cases,
+    ...(batch.fixture?.oracle_patch !== undefined ? { oraclePatch: batch.fixture.oracle_patch } : {}),
     sections: batchSections(cases),
     view: batch.view,
     canvas: batch.canvas || CANVAS,
