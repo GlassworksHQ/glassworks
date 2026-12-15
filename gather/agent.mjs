@@ -36,9 +36,9 @@ const definitions = [
   ],
   [
     'ask',
-    'Ask the owner for a physical step, file or a fixed Kiln diagnostic. No arbitrary commands. Explain the reason and expected outcome.',
+    'Ask the owner for a physical step, file, a fixed Kiln diagnostic or to enable device controls (check "device", needed before gather_command). No arbitrary commands. Explain the reason and expected outcome.',
     {
-      check: { type: 'string', enum: ['physical', 'photo', 'screenshot', 'boot', 'screen', 'startup'] },
+      check: { type: 'string', enum: ['physical', 'device', 'photo', 'screenshot', 'boot', 'screen', 'startup'] },
       reason: { type: 'string', maxLength: 300 },
     },
   ],

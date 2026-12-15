@@ -498,13 +498,16 @@ export class Room extends DurableObject {
         if (typeof b.check !== 'string' || (b.channel !== undefined && b.channel !== 'all')) return this.reject(ws);
         const file = Object.hasOwn(types, b.check);
         if (file && !this.env.FILES) return this.reject(ws);
-        if ((!file && b.check !== 'physical') || (file && (room.files?.length ?? 0) >= limit)) return this.reject(ws);
+        const device = b.check === 'device';
+        if (device && (room.device || room.progress)) return this.reject(ws);
+        if ((!file && !device && b.check !== 'physical') || (file && (room.files?.length ?? 0) >= limit))
+          return this.reject(ws);
         if (role === 'agent') room.agent.thinking = false;
         room.request = {
           id: crypto.randomUUID(),
           check: b.check,
           requestedBy: role,
-          title: file ? types[b.check].title : 'Physical step',
+          title: file ? types[b.check].title : device ? 'Enable device controls' : 'Physical step',
           reason: clean(b.reason, 300),
         };
         record(room, 'request', { ...room.request });

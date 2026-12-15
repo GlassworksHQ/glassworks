@@ -10,6 +10,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Added
 - **Gather now groups support sessions, checks, GitHub links and artifacts by frame, with optional owner-reviewed device requests in chat.**
+- **Gather has a redesigned session room: one scrolling conversation with a pinned composer, inline request cards, an "Enable device controls" request, and a live output panel that follows UART and serial logs beside the chat.**
 
 ## [1.1.5] - 2026-12-13
 

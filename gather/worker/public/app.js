@@ -22,6 +22,7 @@ let renew;
 function end(message) {
   closeDevice();
   el('consoleText').textContent = '';
+  Object.assign(term, { text: '', queued: '', live: false, seen: false, follow: true });
   releasePreview();
   el('review').replaceChildren();
   clearTimeout(renew);
@@ -61,19 +62,21 @@ async function create() {
 }
 function render() {
   const owner = room.role === 'owner';
-  el('account').textContent = room.local ? 'Local demo' : '@' + room.login;
+  el('account').textContent = owner ? 'Panel owner' : room.local ? 'Local demo' : '@' + room.login;
   el('roomName').textContent = room.frame.name;
-  el('home').hidden = owner;
+  el('crumb').textContent = owner ? 'Live support' : 'Session';
+  el('home').hidden = true;
+  el('back').hidden = owner;
   if (owner && !room.joined) {
-    el('welcome').textContent = room.frame.name + ' · Join ' + room.login;
+    el('welcome').textContent = 'Get help with your ' + room.frame.name;
     show('invitation');
     return;
   }
   show('room');
-  el('status').textContent =
-    (room.joined ? 'Connected as ' + room.role : 'Waiting for the owner') +
-    ' · Expires ' +
-    new Date(room.expires).toLocaleTimeString();
+  el('status').replaceChildren(
+    piece('span', '', 'dot' + (room.joined ? '' : ' pending')),
+    (room.joined ? 'Live' : 'Waiting for the owner') + ' · Ends ' + clock(room.expires),
+  );
   el('invite').hidden = owner || room.joined;
   if (!owner && room.invite) el('openOwner').href = '/#' + room.invite;
   else el('openOwner').removeAttribute('href');
@@ -86,13 +89,21 @@ function render() {
   for (const button of el('actions').querySelectorAll('button'))
     button.disabled = room.pending || (button.id === 'startup' && (!room.progress?.adb || room.progress.busy));
   const step = room.progress;
-  el('step').textContent = step
-    ? ['Kiln', step.step, step.state, step.percent != null ? step.percent + '%' : ''].filter(Boolean).join(' · ')
-    : room.device
-      ? room.device.connected.join(' · ') || 'Waiting for device'
-      : room.local && room.frame.id === 'aqara-s1-plus'
-        ? 'Kiln disconnected'
-        : 'Live chat · No device access';
+  const connected = room.device?.connected || [];
+  el('step').className = step || connected.length ? 'on' : '';
+  el('step').replaceChildren(
+    icon(step ? 'box' : 'plug'),
+    step
+      ? ['Kiln', step.step, step.state, step.percent != null ? step.percent + '%' : ''].filter(Boolean).join(' · ')
+      : room.device
+        ? connected.length
+          ? connected.map((t) => transports[t] || t).join(' · ') + ' connected'
+          : 'No device connected'
+        : room.local && room.frame.id === 'aqara-s1-plus'
+          ? 'Kiln disconnected'
+          : 'Device controls off',
+  );
+  renderRoster();
   renderThread();
 }
 let tab = fileView ? 'files' : 'all',
@@ -117,6 +128,56 @@ const labels = {
   paused: 'Kiln progress stopped',
   approved: 'Owner approved the diagnostic',
 };
+const transports = { adb: 'ADB', serial: 'Serial', fastboot: 'Fastboot', fel: 'FEL', rockusb: 'RockUSB' };
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.setAttribute('class', 'i');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.append(use);
+  return svg;
+}
+function avatar(role) {
+  if (role === 'agent') {
+    const span = piece('span', '', 'avatar ai');
+    const img = document.createElement('img');
+    img.src = '/mark.svg';
+    img.alt = '';
+    span.append(img);
+    return span;
+  }
+  const name = role === 'maintainer' ? (room.local ? 'M' : (room.login || 'M').slice(0, 1).toUpperCase()) : 'O';
+  return piece('span', name, 'avatar ' + role);
+}
+const speakerName = (role) =>
+  role === room.role ? 'You' : role === 'agent' ? 'Gather AI' : role === 'maintainer' ? room.login : 'Owner';
+const roleTag = { maintainer: 'Maintainer', owner: 'Owner', agent: 'AI assistant' };
+function renderRoster() {
+  const owner = room.role === 'owner';
+  const rows = [
+    ['maintainer', owner ? room.login : 'You', 'Maintainer', true],
+    ['owner', owner ? 'You' : 'Owner', room.joined ? 'Panel owner' : 'Invited', room.joined],
+  ];
+  const a = room.agent;
+  if (a)
+    rows.push([
+      'agent',
+      'Gather AI',
+      a.stage === 'connected' ? 'AI assistant' : a.stage === 'review' ? 'Confirming thread' : 'Awaiting approval',
+      a.stage === 'connected',
+    ]);
+  el('roster').replaceChildren(
+    ...rows.map(([role, name, sub, on]) => {
+      const row = piece('div', '', 'person');
+      const text = piece('div', '');
+      text.append(piece('b', name), piece('small', sub));
+      row.append(avatar(role), text, piece('span', '', 'dot' + (on ? '' : ' off')));
+      return row;
+    }),
+  );
+}
 function button(label, handler, style = 'secondary') {
   const element = piece('button', label, style);
   element.type = 'button';
@@ -191,45 +252,52 @@ function renderThread(scroll = false) {
   renderDevice();
   renderLinks();
   el('thinking').hidden = tab !== 'all' || !room.agent?.thinking;
-  for (const option of el('kind').options) option.disabled = option.value !== 'physical' && !room.uploads;
+  const deviceAsk = !room.device && !room.progress;
+  for (const option of el('kind').options)
+    option.disabled = option.value === 'device' ? !deviceAsk : option.value !== 'physical' && !room.uploads;
   if (el('kind').selectedOptions[0].disabled) el('kind').value = 'physical';
   el('fileCount').parentElement.hidden = !room.uploads;
   for (const option of el('kind').options) option.hidden = option.disabled;
   el('notes').hidden = owner;
-  el('dm').textContent = owner ? 'Maintainer only' : 'Owner only';
-  el('requestCount').textContent = room.pending ? '1' : '';
+  el('dmLabel').textContent = owner ? 'Maintainer only' : 'Owner only';
+  el('requestCount').textContent = room.pending || room.request || room.device?.proposal ? '1' : '';
   el('fileCount').textContent = room.files.length || '';
   for (const item of document.querySelectorAll('[data-tab]'))
     item.setAttribute('aria-pressed', String(item.dataset.tab === tab));
   el('subject').textContent = rooms[tab];
   const who = owner ? 'the maintainer' : 'the owner';
   el('audience').textContent = {
-    all:
-      'You and ' + who + (room.agent?.stage === 'connected' ? ' · Shared with Gather AI' : ' · Gather AI is offline.'),
-    direct: 'Text only between you and ' + who + '. Never sent to AI.',
-    notes: 'Only you can read these notes. Hidden from the owner and AI.',
-    requests: 'Review requests here or in Everyone. Kiln diagnostics require approval in Kiln.',
-    files: 'Shared with the maintainer and any approved AI participant. Files expire with this session.',
-    device: 'Selecting a device does not approve a command.',
-    terminal: 'Live redacted output is opt-in and separate from the room transcript.',
-    github: 'GlassworksHQ / glassworks · Shared with the room',
-    activity: 'Connection changes and decisions. Private messages are excluded.',
+    all: 'You and ' + who + (room.agent?.stage === 'connected' ? ' · Gather AI can read and reply' : ''),
+    direct: 'Only you and ' + who + '. Never shared with Gather AI.',
+    notes: 'Only maintainers can read these. Hidden from the owner and Gather AI.',
+    requests: 'Open and past requests. Kiln diagnostics are approved inside Kiln.',
+    files: 'Shared with the maintainer and any approved AI. Files expire with the session.',
+    device: owner
+      ? 'Connect your panel here. Connecting never approves a command.'
+      : 'Propose steps for the owner to approve on their device.',
+    terminal: 'Redacted live output the owner chose to share.',
+    github: 'GlassworksHQ / glassworks · Visible to everyone in the session',
+    activity: 'Connections and decisions. Private messages are left out.',
   }[tab];
   el('ask').hidden = owner || !shared || room.progress?.support === false;
-  el('ask').disabled = room.pending;
-  if (el('ask').hidden || room.pending) el('composeRequest').hidden = true;
+  el('ask').disabled = room.pending || room.request || room.device?.proposal;
+  if (el('ask').hidden || el('ask').disabled) el('composeRequest').hidden = true;
   el('actions').hidden = owner || !shared || !room.progress?.support;
   el('chat').hidden = !chat;
   el('message').placeholder =
     tab === 'all' ? 'Message everyone' : tab === 'notes' ? 'Write an internal note' : 'Message ' + who + ' privately';
   el('send').textContent = tab === 'notes' ? 'Save note' : tab === 'direct' ? 'Send privately' : 'Send';
-  const feed = el('feed');
-  const follow = scroll || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 45;
+  const scroller = el('scroller');
+  const log = chat || ['requests', 'activity'].includes(tab);
+  const follow = log && (scroll || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60);
+  if (scroll && !log) scroller.scrollTop = 0;
   const rows = [];
   const decisions = new Map(room.events.filter((e) => e.requestId).map((e) => [e.requestId, e]));
+  let last;
   for (const e of room.events) {
     if (e.type === 'chat' ? (e.channel || 'all') !== tab : !shared && tab !== 'activity') continue;
     if (tab === 'requests' && !['request', 'result', 'shared', 'approved'].includes(e.type)) continue;
+    if (tab === 'activity' && e.type === 'chat') continue;
     if (shared && e.type === 'request' && decisions.has(e.id)) continue;
     if (
       shared &&
@@ -239,51 +307,31 @@ function renderThread(scroll = false) {
     )
       continue;
     if (tab === 'all' && e.type === 'progress') continue;
-    const li = piece('li', '', e.type);
-    const speaker =
-      e.type === 'chat'
-        ? e.role === room.role
-          ? 'You'
-          : e.role === 'agent'
-            ? 'Gather AI'
-            : e.role === 'maintainer'
-              ? room.login
-              : 'Owner'
-        : e.status || (e.type === 'progress' ? 'Kiln' : e.type === 'request' ? 'Request' : 'Gather');
-    if (e.type === 'chat' && e.role === room.role) li.classList.add('own');
-    li.append(
-      piece('b', speaker + ' · ' + new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
-      labels[e.type] ||
-        e.text ||
-        [e.title, e.reason, e.output, e.step, e.state, e.percent != null ? e.percent + '%' : '']
-          .filter(Boolean)
-          .join(' · '),
-    );
+    const li = entry(e, last);
     if (tab === 'all' && e.type === 'shared' && room.files.some((f) => f.id === e.requestId))
       li.append(button('View files', () => selectTab('files'), 'quiet'));
+    last = e;
     rows.push(li);
   }
-  if (shared && room.device?.proposal && !(owner && hardware && room.device.attached)) {
-    const p = room.device.proposal;
-    const li = piece('li', '', 'request');
-    li.append(
-      piece('b', p.title + ' · ' + p.transport),
-      piece('p', p.explanation),
-      button(owner ? 'Review command' : 'View command', () => selectTab('device')),
-    );
-    rows.push(li);
-  }
+  if (shared && room.device?.proposal && !(owner && hardware && room.device.attached)) rows.push(proposalCard());
   if (tab === 'files') for (const file of room.files) rows.push(fileCard(file));
-  if (!rows.length && (!room.pending || !shared))
+  if (!rows.length && (!room.pending || !shared) && !(shared && room.request))
     rows.push(
       piece(
         'li',
-        chat ? 'No messages here yet.' : tab === 'files' ? 'No files shared yet.' : 'No activity yet.',
+        chat
+          ? tab === 'notes'
+            ? 'No notes yet. Notes stay with maintainers.'
+            : 'No messages yet. Say hello.'
+          : tab === 'files'
+            ? 'No files shared yet. Ask for a photo, screenshot or boot image from Everyone.'
+            : tab === 'requests'
+              ? 'No requests yet.'
+              : 'No activity yet.',
         'empty',
       ),
     );
-  feed.replaceChildren(...rows);
-  if (follow) feed.scrollTop = feed.scrollHeight;
+  el('feed').replaceChildren(...rows);
   const request = room.request || room.diagnostic;
   el('review').hidden = !shared || !request;
   if (!request || reviewId !== request.id) {
@@ -294,13 +342,116 @@ function renderThread(scroll = false) {
   }
   if (room.diagnostic)
     el('decision').textContent = request.running ? 'Running in Kiln…' : 'Waiting for the owner to review in Kiln.';
+  if (follow) scroller.scrollTop = scroller.scrollHeight;
+}
+const outcome = (status = '') =>
+  /declin|cancel|fail|error|refus|unknown|removed/i.test(status)
+    ? 'bad'
+    : /complet|reply|approved|enabled|shared|verified|published|finished/i.test(status)
+      ? 'ok'
+      : 'neutral';
+function entry(e, prev) {
+  const time = piece('time', clock(e.at));
+  if (e.type === 'chat') {
+    const li = piece('li', '', 'msg' + (e.channel === 'notes' ? ' notes' : ''));
+    if (prev?.type === 'chat' && prev.role === e.role && e.at - prev.at < 300000) li.classList.add('cont');
+    const body = piece('div', '');
+    const who = piece('div', '', 'who');
+    who.append(piece('b', speakerName(e.role)), piece('span', roleTag[e.role] || ''), time);
+    body.append(who, piece('p', e.text));
+    li.append(avatar(e.role), body);
+    return li;
+  }
+  if ((e.type === 'result' && (e.output || e.reason)) || (e.type === 'request' && (e.reason || e.title))) {
+    const li = piece('li', '', 'card ' + e.type + (e.type === 'result' ? ' ' + outcome(e.status) : ''));
+    const top = piece('div', '', 'top');
+    top.append(
+      piece(
+        'span',
+        e.type === 'request' ? 'Request' + (e.requestedBy === 'agent' ? ' · Gather AI' : '') : e.status || 'Result',
+        'eyebrow',
+      ),
+      time,
+    );
+    li.append(top);
+    if (e.title && e.title !== e.status) li.append(piece('h3', e.title));
+    if (e.reason) li.append(piece('p', e.reason));
+    if (e.output) {
+      const text = String(e.output);
+      li.append(piece(/\n|\s{2,}/.test(text) || text.length > 160 || e.status !== 'Owner reply' ? 'pre' : 'p', text));
+    }
+    return li;
+  }
+  const li = piece('li', '', 'event ' + e.type + (e.type === 'result' ? ' ' + outcome(e.status) : ''));
+  const text =
+    labels[e.type] ||
+    e.text ||
+    [
+      e.status && e.status !== e.title ? e.status : '',
+      e.title,
+      e.step,
+      e.state,
+      e.percent != null ? e.percent + '%' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  li.append(piece('span', text), time);
+  return li;
+}
+function proposalCard() {
+  const owner = room.role === 'owner';
+  const p = room.device.proposal;
+  const li = piece('li', '', 'card request');
+  const top = piece('div', '', 'top');
+  top.append(
+    piece(
+      'span',
+      (transports[p.transport] || p.transport) +
+        ' · ' +
+        (p.impact === 'write' ? 'Writes storage' : p.impact === 'ram-only' ? 'Changes device state' : 'Read only'),
+      'eyebrow',
+    ),
+    piece('small', p.requestedBy === 'agent' ? 'From Gather AI' : 'From the maintainer'),
+  );
+  li.append(top, piece('h3', p.title), piece('p', p.explanation));
+  if (p.commands?.length) li.append(piece('pre', p.commands.map((c) => c.replaceAll('\x03', 'Ctrl+C')).join('\n')));
+  const row = piece('div', '', 'row');
+  if (owner && !hardware) {
+    li.append(
+      piece(
+        'p',
+        'Turn on device controls to connect your panel and review this step. Nothing runs until you approve it.',
+      ),
+    );
+    const enable = button('Enable device controls', attachDevice, 'primary');
+    enable.disabled = el('attach').disabled;
+    row.append(enable);
+  } else if (owner) row.append(button('Review on Device', () => selectTab('device')));
+  else {
+    row.append(piece('small', p.status === 'pending' ? 'Waiting for the owner' : p.progress?.detail || 'Running'));
+    if (p.status === 'pending')
+      row.append(button('Cancel request', () => deviceRPC('cancel', { id: p.id }).catch(deviceFailure), 'quiet'));
+  }
+  li.append(row);
+  return li;
 }
 function reviewCard(r) {
   const box = el('review');
+  const kind =
+    r.check === 'device'
+      ? 'Device controls'
+      : r.check === 'physical'
+        ? 'Physical step'
+        : r.check === 'archive'
+          ? 'Archive permission'
+          : room.diagnostic
+            ? 'Kiln check'
+            : 'File request';
   box.append(
     piece(
-      'small',
-      (room.diagnostic ? 'KILN · ' : '') + 'REQUEST FROM ' + (r.requestedBy === 'agent' ? 'Gather AI' : room.login),
+      'span',
+      (kind === r.title ? 'Request' : kind) + ' · ' + (r.requestedBy === 'agent' ? 'Gather AI' : room.login),
+      'eyebrow',
     ),
     piece('h3', r.title),
   );
@@ -322,14 +473,28 @@ function reviewCard(r) {
   box.append(piece('p', r.reason));
   const resolve = (action, text) => send({ op: 'resolve', id: r.id, action, text });
   if (room.role === 'maintainer') {
-    box.append(
+    const row = piece('div', '', 'row');
+    row.append(
       piece('small', 'Waiting for the owner'),
       button('Cancel request', () => resolve('cancel'), 'quiet'),
     );
+    box.append(row);
     return;
   }
-  const controls = piece('div', '', 'line');
-  if (r.check !== 'archive') box.append(piece('small', 'Shared with the maintainer and any approved AI participant.'));
+  const controls = piece('div', '', 'row');
+  if (r.check === 'device') {
+    box.append(
+      piece(
+        'p',
+        'This lets you connect your panel over USB or serial in this tab. Connecting never runs anything. You review and approve every step.',
+        'muted',
+      ),
+    );
+    const enable = button('Enable device controls', attachDevice, 'primary');
+    enable.disabled = el('attach').disabled || !!room.progress;
+    controls.append(enable);
+  } else if (r.check !== 'archive')
+    box.append(piece('small', 'Shared with the maintainer and any approved AI participant.'));
   if (r.check === 'archive') {
     controls.append(button('Allow private archiving', () => resolve('archive'), 'primary'));
   } else if (r.check === 'physical') {
@@ -337,9 +502,12 @@ function reviewCard(r) {
     reply.placeholder = 'Optional reply';
     reply.maxLength = 500;
     reply.setAttribute('aria-label', 'Reply to request');
+    reply.onkeydown = (e) => {
+      if (e.key === 'Enter') resolve('answer', reply.value);
+    };
     box.append(reply);
     controls.append(button('Done', () => resolve('answer', reply.value), 'primary'));
-  } else filePicker(box, controls, r);
+  } else if (r.check !== 'device') filePicker(box, controls, r);
   controls.append(button('Decline', () => resolve('decline'), 'quiet'));
   box.append(controls);
 }
@@ -475,20 +643,25 @@ function filePicker(box, controls, r) {
 }
 const size = (n) => (n < 1024 ? n + ' bytes' : (n / 1048576).toFixed(2) + ' MiB');
 function fileCard(file) {
-  const li = piece('li', '', 'file');
+  const li = piece('li', '', 'card file');
+  const glyph = piece('span', '', 'fileicon');
+  glyph.append(icon(file.name.endsWith('.bin') || file.name.endsWith('.img') ? 'box' : 'file'));
+  const actions = piece('div', '', 'row');
   li.append(
+    glyph,
     piece('strong', file.name),
     piece('p', size(file.size) + ' · ' + (file.archive ? 'Private archiving permitted' : 'Session use only')),
+    piece('small', 'Shared ' + clock(file.at)),
+    actions,
   );
-  li.append(piece('small', 'Shared ' + new Date(file.at).toISOString()));
   if (file.name === 'boot.img' && !file.archive && room.role === 'maintainer') {
     const ask = button('Ask to archive', () => {
       if (send({ op: 'archive', id: file.id })) selectTab('all');
     });
     ask.disabled = room.pending || room.progress?.support === false;
-    li.append(ask);
+    actions.append(ask);
   }
-  li.append(
+  actions.append(
     button('Download', async () => {
       try {
         const response = await fetch('/artifacts/' + file.id, { headers: { Authorization: 'Bearer ' + key } });
@@ -505,7 +678,7 @@ function fileCard(file) {
       }
     }),
   );
-  li.append(
+  actions.append(
     button(
       'Remove',
       async (e) => {
@@ -612,12 +785,75 @@ async function attachDevice() {
     el('attach').disabled = false;
   }
 }
+// Continuous output (UART boot logs, shells) can arrive many times a second. Buffer it,
+// paint at most once per frame and only follow the tail while the reader is at the bottom.
+const termLimit = 1048576;
+const term = { text: '', queued: '', rebuild: false, live: false, seen: false, follow: true, docked: true, timer: 0 };
+const clean = (text) =>
+  String(text)
+    .replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, '')
+    .replace(/\x1b[()][0-9A-Za-z]/g, '')
+    .replace(/\r+\n/g, '\n')
+    .replace(/\r/g, '')
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
 function terminalPacket(packet) {
+  const text = clean(packet.text || '');
+  if (packet.reset) {
+    term.text = '';
+    term.rebuild = true;
+  }
+  term.text += text;
+  term.queued += text;
+  if (term.text.length > termLimit) {
+    const cut = term.text.indexOf('\n', term.text.length - termLimit);
+    term.text = term.text.slice(cut < 0 ? term.text.length - termLimit : cut + 1);
+    term.rebuild = true;
+  }
+  const opened = packet.live && !term.live;
+  term.live = !!packet.live;
+  term.seen = true;
+  if (!term.timer)
+    term.timer = (window.requestAnimationFrame || ((f) => setTimeout(f, 16)))(() => {
+      term.timer = 0;
+      paintTerminal();
+    });
+  if (opened && room) placeTerminal();
+}
+function paintTerminal() {
   const output = el('consoleText');
-  const follow = output.scrollHeight - output.scrollTop - output.clientHeight < 40;
-  output.textContent = ((packet.reset ? '' : output.textContent) + packet.text).slice(-1048576);
-  el('terminalStatus').textContent = packet.live ? 'Sharing filtered output' : 'Terminal stopped';
-  if (follow) output.scrollTop = output.scrollHeight;
+  if (term.rebuild || output.childNodes.length > 400) output.textContent = term.text;
+  else if (term.queued) output.append(term.queued);
+  const fresh = !!term.queued || term.rebuild;
+  term.queued = '';
+  term.rebuild = false;
+  const lines = term.text ? term.text.split('\n').length - (term.text.endsWith('\n') ? 1 : 0) : 0;
+  el('termLines').textContent = lines ? lines.toLocaleString() + ' lines' : '';
+  el('terminalStatus').replaceChildren(
+    piece('span', '', 'dot' + (term.live ? '' : ' off')),
+    term.live ? 'Live' : term.seen ? 'Sharing stopped' : 'Not shared yet',
+  );
+  el('termLive').hidden = !term.live;
+  el('followTerm').setAttribute('aria-pressed', String(term.follow));
+  if (term.follow) output.scrollTop = output.scrollHeight;
+  else if (fresh) el('jumpTerm').hidden = false;
+}
+function placeTerminal() {
+  const owner = room.role === 'owner';
+  const box = el('terminal');
+  const docked = !owner && tab !== 'terminal' && term.live && term.docked;
+  const home = docked ? el('dock') : el('scroller');
+  const moved = box.parentNode !== home;
+  if (moved) {
+    if (docked) home.append(box);
+    else home.prepend(box);
+  }
+  el('dock').hidden = !docked;
+  box.hidden = owner || (!docked && tab !== 'terminal');
+  if (moved && term.follow) el('consoleText').scrollTop = el('consoleText').scrollHeight;
+  box.classList.toggle('docked', docked);
+  el('dockTerm').textContent = docked ? 'Hide' : 'Show beside chat';
+  el('dockTerm').hidden = !docked && !term.live;
+  if (!term.seen) paintTerminal();
 }
 function renderDevice() {
   const owner = room.role === 'owner',
@@ -625,7 +861,7 @@ function renderDevice() {
     p = d?.proposal;
   el('devicePanel').hidden = tab !== 'device';
   el('terminalTab').hidden = owner;
-  el('terminal').hidden = tab !== 'terminal' || owner;
+  placeTerminal();
   el('githubPanel').hidden = tab !== 'github';
   el('feed').hidden = ['github', 'device', 'terminal'].includes(tab);
   el('hardware').hidden = !owner;
@@ -639,15 +875,26 @@ function renderDevice() {
   mount.toggleAttribute('inline', !!inline);
   mount.hidden = !hardware;
   el('deviceCount').textContent = p ? '1' : '';
-  el('deviceState').textContent = room.progress
-    ? 'Stop sharing in Kiln before using standalone controls.'
-    : !d
-      ? 'Device controls are off. The owner can enable them here.'
-      : owner && !d.attached
-        ? 'Connected in another tab.'
-        : d.connected.length
-          ? 'Connected · ' + d.connected.join(' / ')
-          : 'Waiting for a transport';
+  const live = !!d?.connected.length;
+  el('deviceState').className = live ? 'on' : '';
+  el('deviceState').replaceChildren(
+    piece('span', '', 'dot' + (live ? '' : d ? ' pending' : ' off')),
+    room.progress
+      ? 'Kiln is sharing this panel. Stop sharing in Kiln before using device controls.'
+      : !d
+        ? owner
+          ? 'Device controls are off.'
+          : 'Device controls are off. The owner needs to turn them on before you can propose steps.'
+        : owner && !d.attached
+          ? 'Device controls are open in another tab.'
+          : live
+            ? d.connected.map((t) => transports[t] || t).join(' · ') + ' connected'
+            : owner
+              ? 'Device controls are on. Connect your panel below.'
+              : 'Device controls are on. Waiting for the owner to connect the panel.',
+  );
+  el('askDevice').hidden = owner || !!d || !!room.progress;
+  el('askDevice').disabled = room.pending;
   if (hardware && d?.attached) hardware.receive(p || undefined);
   else if (hardware) closeDevice();
   el('propose').hidden = owner || !d || !!p;
@@ -678,23 +925,45 @@ function renderDevice() {
   status.replaceChildren();
   if (p && !owner) {
     status.append(
+      piece(
+        'span',
+        (transports[p.transport] || p.transport) + ' · ' + (p.status === 'pending' ? 'Awaiting approval' : 'Running'),
+        'eyebrow',
+      ),
       piece('h3', p.title),
       piece('p', p.explanation),
       piece('pre', p.commands.join('\n')),
-      piece('small', p.status === 'pending' ? 'Waiting for owner' : p.progress?.detail || 'Running'),
+      piece(
+        'small',
+        p.status === 'pending' ? 'Waiting for the owner to approve' : p.progress?.detail || 'Running on the panel…',
+      ),
     );
     if (p.status === 'pending')
       status.append(button('Cancel request', () => deviceRPC('cancel', { id: p.id }).catch(deviceFailure), 'quiet'));
   }
   const result = room.events.findLast((e) => e.type === 'result');
   el('lastOutput').replaceChildren();
-  if (result) el('lastOutput').append(piece('h4', result.status), piece('pre', result.output || result.title));
+  if (result && !owner)
+    el('lastOutput').append(
+      piece('h4', 'Last result · ' + (result.status || result.title)),
+      piece('pre', result.output || result.title),
+    );
 }
 function deviceFailure() {
   el('feedback').textContent =
     'Request refused or not confirmed. Review the device, command syntax, impact and backup before retrying.';
 }
 el('attach').onclick = attachDevice;
+el('askDevice').onclick = () => {
+  if (
+    send({
+      op: 'ask',
+      check: 'device',
+      reason: 'Please turn on device controls so I can propose a few read-only checks. You approve each one.',
+    })
+  )
+    selectTab('all');
+};
 el('release').onclick = async () => {
   try {
     await deviceRPC('release');
@@ -718,8 +987,36 @@ el('stageUpload').onclick = async () => {
     deviceFailure();
   }
 };
+el('consoleText').onscroll = () => {
+  const output = el('consoleText');
+  const bottom = output.scrollHeight - output.scrollTop - output.clientHeight < 24;
+  if (bottom === term.follow) return;
+  term.follow = bottom;
+  if (bottom) el('jumpTerm').hidden = true;
+  el('followTerm').setAttribute('aria-pressed', String(bottom));
+};
+el('followTerm').onclick = () => {
+  term.follow = !term.follow;
+  el('jumpTerm').hidden = true;
+  paintTerminal();
+};
+el('jumpTerm').onclick = () => {
+  term.follow = true;
+  el('jumpTerm').hidden = true;
+  paintTerminal();
+};
+el('clearTerm').onclick = () => {
+  term.text = '';
+  term.rebuild = true;
+  paintTerminal();
+};
+el('dockTerm').onclick = () => {
+  term.docked = tab === 'terminal' ? true : !term.docked;
+  if (tab === 'terminal') selectTab('all');
+  else renderDevice();
+};
 el('saveTerm').onclick = () => {
-  const url = URL.createObjectURL(new Blob([el('consoleText').textContent], { type: 'text/plain' }));
+  const url = URL.createObjectURL(new Blob([term.text], { type: 'text/plain' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = 'gather-terminal.log';
@@ -788,7 +1085,12 @@ async function githubAction(body) {
   return false;
 }
 function referenceLink(ref) {
-  const a = piece('a', (ref.kind === 'pull' ? 'PR ' : 'Issue ') + '#' + ref.number + ' · ' + ref.title, 'ref');
+  const a = piece('a', '', 'ref ' + (ref.kind === 'pull' ? 'pull' : 'issue'));
+  const text = piece('span', ref.title || '');
+  text.append(
+    piece('small', (ref.kind === 'pull' ? 'PR #' : 'Issue #') + ref.number + (ref.state ? ' · ' + ref.state : '')),
+  );
+  a.append(icon(ref.kind === 'pull' ? 'pr' : 'issue'), text);
   a.href = github + '/' + ref.kind + '/' + ref.number;
   a.target = '_blank';
   a.rel = 'noreferrer';
@@ -1036,7 +1338,7 @@ el('overview').onclick = () => {
   drawDetail();
 };
 function drawDetail() {
-  el('overview').hidden = view === 'overview';
+  el('overview').hidden = true;
   for (const id of ['sessions', 'checks', 'github', 'files'])
     el(id + 'View').hidden = view !== 'overview' && view !== id && !(id === 'sessions' && view === 'pending');
   const frame = workspace.frames.find((f) => f.id === selected);
@@ -1085,16 +1387,12 @@ function drawDetail() {
     row.href = '/?session#' + item.key;
     row.target = '_blank';
     row.rel = 'noreferrer';
-    const time = new Date(item.expires - 3600000).toLocaleTimeString();
+    const started = clock(item.expires - 3600000);
     const header = piece('div', '', 'line');
-    header.append(
-      piece('strong', item.links?.[0]?.title || item.step || 'Support session · ' + time),
-      piece(
-        'span',
-        item.pending ? 'Review pending' : item.joined ? 'Joined' : 'Invited',
-        'badge ' + (item.joined ? 'open' : ''),
-      ),
-    );
+    const state = item.pending ? 'Review pending' : item.joined ? 'Live' : 'Invited';
+    const badge = piece('span', '', 'badge ' + (item.pending ? 'pending' : item.joined ? 'live' : ''));
+    badge.append(piece('span', '', 'dot' + (item.pending ? ' pending' : item.joined ? '' : ' off')), state);
+    header.append(piece('strong', item.links?.[0]?.title || item.step || 'Support session · ' + started), badge);
     row.append(
       header,
       piece(
@@ -1102,13 +1400,11 @@ function drawDetail() {
         [
           item.step,
           item.percent != null ? item.percent + '%' : '',
-          ...(item.transports || []),
-          item.agent ? 'AI connected' : '',
-          item.files ? item.files + ' files' : '',
-          ...(item.links || []).map((l) => '#' + l.number),
+          ...(item.transports || []).map((t) => transports[t] || t),
+          item.files ? item.files + (item.files === 1 ? ' file' : ' files') : '',
         ]
           .filter(Boolean)
-          .join(' · ') || 'Expires ' + new Date(item.expires).toLocaleTimeString(),
+          .join(' · ') || 'Started ' + started + ' · Ends ' + clock(item.expires),
       ),
     );
     if (item.percent != null) {
@@ -1117,7 +1413,14 @@ function drawDetail() {
       meter.value = item.percent;
       row.append(meter);
     }
-    row.append(piece('span', 'Open session →', 'enter'));
+    const foot = piece('div', '', 'foot');
+    const tags = piece('div', '', 'row');
+    if (item.agent) tags.append(piece('span', 'Gather AI', 'badge live'));
+    for (const l of item.links || []) tags.append(piece('span', '#' + l.number, 'badge'));
+    const enter = piece('span', 'Open session', 'enter');
+    enter.append(icon('arrow'));
+    foot.append(tags, enter);
+    row.append(foot);
     directory.append(row);
   }
   const work = el('frameWork');
@@ -1141,10 +1444,11 @@ function drawDetail() {
   const metrics = el('metrics');
   metrics.replaceChildren();
   for (const [id, label, n] of [
+    ['overview', 'Overview', null],
     ['sessions', 'Sessions', sessions.length],
     ['pending', 'Pending', sessions.filter((s) => s.pending).length],
     ['checks', 'Checks', el('checks').querySelectorAll('.checkrow').length],
-    ['github', 'GitHub links', refs.size],
+    ['github', 'GitHub', refs.size],
     ['files', 'Artifacts', files.querySelectorAll('a').length],
   ]) {
     const tile = button(
@@ -1158,7 +1462,8 @@ function drawDetail() {
     );
     tile.dataset.view = id;
     tile.setAttribute('aria-pressed', String(view === id));
-    tile.append(piece('strong', n), piece('small', label));
+    tile.append(piece('span', label));
+    if (n !== null) tile.append(piece('strong', n));
     metrics.append(tile);
   }
   if (!directory.childElementCount)
@@ -1210,6 +1515,7 @@ async function load() {
     }
     if (!workspace.frames.some((f) => f.id === selected)) selected = workspace.frames[0].id;
     el('account').textContent = workspace.local ? 'Local workspace' : '@' + workspace.login;
+    el('crumb').textContent = 'Frames';
     el('logout').hidden = workspace.local;
     el('verifyGitHub').hidden = !!workspace.local;
     el('total').textContent = workspace.frames.length;

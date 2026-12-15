@@ -400,6 +400,18 @@ const probe = {
   explanation: 'Check which model is connected.',
   commands: ['getvar product'],
 };
+test('a device-controls request resolves when the owner opens controls and is refused once they are open', timeout, async () => {
+  const { m, o } = await room();
+  m.send({ op: 'ask', check: 'device', reason: 'Turn on device controls for a read-only check.' });
+  const { request } = await o.until((d) => d.request);
+  assert.equal(request.title, 'Enable device controls');
+  assert.equal(await device(o, 'attach'), true);
+  const done = await m.until((d) => !d.request && d.events.at(-1)?.requestId === request.id);
+  assert.equal(done.events.at(-1).status, 'Device controls enabled');
+  m.send({ op: 'ask', check: 'device', reason: 'Turn on device controls again.' });
+  await m.until((d) => d.error);
+  m.send({ op: 'end' });
+});
 test('standalone control belongs to one owner tab and never replays a claim', timeout, async () => {
   const { m, o, owner, credential } = await room(),
     other = await open(owner);

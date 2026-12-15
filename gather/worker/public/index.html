@@ -3,66 +3,157 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
+  <meta name="color-scheme" content="dark" />
   <title>Gather · Glassworks</title>
+  <link rel="icon" href="/mark.svg" />
   <link rel="stylesheet" href="/style.css" />
-  <header>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-chat" viewBox="0 0 24 24">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24">
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </symbol>
+    <symbol id="i-note" viewBox="0 0 24 24">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+    </symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24">
+      <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+      <path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z" />
+    </symbol>
+    <symbol id="i-file" viewBox="0 0 24 24">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+    </symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24">
+      <path d="M12 22v-5M9 8V2m6 6V2" />
+      <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z" />
+    </symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8" /></symbol>
+    <symbol id="i-pr" viewBox="0 0 24 24">
+      <circle cx="6" cy="6" r="3" />
+      <circle cx="18" cy="18" r="3" />
+      <path d="M6 9v12M13 6h3a2 2 0 0 1 2 2v7" />
+    </symbol>
+    <symbol id="i-issue" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="1.5" />
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m7 7-7-7 7-7" /></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9" /></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      <path d="m9 12 2 2 4-4" />
+    </symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24">
+      <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+      <path d="M21 3v5h-5" />
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="M4 7h16M4 12h10M4 17h7" />
+      <path d="m15 17 2 2 4-4" />
+    </symbol>
+    <symbol id="i-box" viewBox="0 0 24 24">
+      <path d="M21 8 12 3 3 8v8l9 5 9-5z" />
+      <path d="m3 8 9 5 9-5M12 13v8" />
+    </symbol>
+    <symbol id="i-github" viewBox="0 0 24 24">
+      <path
+        fill="currentColor"
+        stroke="none"
+        d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"
+      />
+    </symbol>
+  </svg>
+  <header class="top">
     <h1><img src="/mark.svg" alt="" />Gather</h1>
+    <span class="tag">Beta</span>
+    <span id="crumb" class="crumb"></span>
     <div class="identity">
       <span id="account"></span>
       <form id="logout" hidden method="post" action="/auth/logout"><button class="quiet">Sign out</button></form>
     </div>
   </header>
   <main>
-    <section id="signin" hidden>
-      <h2>Support for Glassworks panels</h2>
-      <p>Open your private invitation to join a maintainer. You don’t need a GitHub account to get help.</p>
-      <a href="/auth/login">Sign in as a maintainer</a>
+    <section id="signin" class="hero" hidden>
+      <span class="eyebrow"
+        ><svg class="i"><use href="#i-shield" /></svg>Glassworks support</span
+      >
+      <h2>Live help for Glassworks panels</h2>
+      <p>
+        Maintainers sign in with GitHub to open support sessions. Panel owners don’t need an account. Open the private
+        invitation your maintainer sent you.
+      </p>
+      <a href="/auth/login" class="button"
+        ><svg class="i"><use href="#i-github" /></svg>Sign in with GitHub</a
+      >
     </section>
     <section id="start" hidden>
-      <aside>
+      <aside class="catalog">
         <div class="line">
           <h3>Frames</h3>
-          <span id="total"></span>
+          <span id="total" class="count"></span>
         </div>
-        <input id="filter" type="search" placeholder="Find a frame" aria-label="Find a frame" />
+        <label class="search">
+          <svg class="i"><use href="#i-search" /></svg>
+          <input id="filter" type="search" placeholder="Find a frame" aria-label="Find a frame" />
+        </label>
         <nav id="frames" aria-label="Frame catalog"></nav>
       </aside>
       <div class="detail">
         <div class="frameHead">
-          <img id="panelArt" alt="" hidden />
-          <div>
-            <div class="line">
-              <div>
-                <span id="stage"></span>
-                <h2 id="name"></h2>
-              </div>
-              <button id="create">＋ New session</button>
+          <div class="art"><img id="panelArt" alt="" hidden /></div>
+          <div class="headText">
+            <div class="titleRow">
+              <h2 id="name"></h2>
+              <span id="stage"></span>
             </div>
-            <a id="source" class="quiet" rel="noreferrer" target="_blank">View on GitHub ↗</a>
+            <a id="source" class="ref-line" rel="noreferrer" target="_blank">View on GitHub ↗</a>
             <p id="description"></p>
             <div id="specs"></div>
           </div>
+          <button id="create" class="cta">
+            <svg class="i"><use href="#i-plus" /></svg>New session
+          </button>
         </div>
         <nav id="metrics" aria-label="Frame views"></nav>
         <button type="button" id="overview" class="quiet" hidden>← Frame overview</button>
         <div class="desk">
-          <div>
-            <div id="sessionsView">
+          <div class="col">
+            <div id="sessionsView" class="panel">
               <div class="heading">
                 <h3>Active sessions</h3>
-                <button class="quiet" id="refresh">Refresh</button>
+                <button class="quiet" id="refresh">
+                  <svg class="i"><use href="#i-refresh" /></svg>Refresh
+                </button>
               </div>
               <div id="directory"></div>
               <p id="mode"></p>
             </div>
-            <div id="checksView">
+            <div id="checksView" class="panel">
               <div class="heading"><h3>Read-only checks</h3></div>
               <div id="checks"></div>
             </div>
           </div>
-          <div>
-            <div id="githubView">
-              <div class="heading"><h3>Repository</h3></div>
+          <div class="col">
+            <div id="githubView" class="panel">
+              <div class="heading">
+                <h3>
+                  <svg class="i"><use href="#i-github" /></svg>Repository
+                </h3>
+              </div>
               <div id="frameWork"></div>
               <div class="links">
                 <a class="quiet" id="issues" target="_blank" rel="noreferrer">Issues ↗</a
@@ -72,7 +163,7 @@
               <button class="quiet" id="verifyGitHub" hidden>Check GitHub access</button>
               <small role="status" id="gitStatus"></small>
             </div>
-            <div id="filesView">
+            <div id="filesView" class="panel">
               <div class="heading"><h3>Artifacts</h3></div>
               <div id="frameFiles"></div>
             </div>
@@ -80,190 +171,289 @@
         </div>
       </div>
     </section>
-    <section id="invitation" hidden>
+    <section id="invitation" class="hero" hidden>
+      <span class="eyebrow"><span class="dot"></span>Glassworks live support</span>
       <h2 id="welcome">Join live support</h2>
       <p>
-        Gather connects you with a Glassworks maintainer. Joining shares your messages in this session. Joining never
-        grants device access.
+        A Glassworks maintainer is ready to help with your panel. Joining opens a chat. It never gives anyone access to
+        your device.
       </p>
-      <p>
-        Use sample data only. An AI assistant can join only with your consent. The room expires in one hour. Ending it
-        removes the shared history.
-      </p>
-      <button id="join">Join chat</button> <button id="decline" class="secondary">No thanks</button>
+      <ul class="facts">
+        <li>
+          <svg class="i"><use href="#i-shield" /></svg>You approve every device step, one at a time.
+        </li>
+        <li>
+          <svg class="i"><use href="#i-lock" /></svg>Gather AI can join only if you allow it.
+        </li>
+        <li>
+          <svg class="i"><use href="#i-clock" /></svg>The session ends within an hour. Ending it deletes the shared
+          history. Use sample data only.
+        </li>
+      </ul>
+      <div class="row">
+        <button id="join">Join chat</button> <button id="decline" class="secondary">No thanks</button>
+      </div>
     </section>
     <section id="room" hidden>
-      <div class="line">
-        <h2 id="roomName"></h2>
+      <div class="roombar">
+        <a id="back" class="iconbtn" href="/" aria-label="Back to frames" hidden
+          ><svg class="i"><use href="#i-back" /></svg
+        ></a>
+        <div class="roomtitle">
+          <h2 id="roomName"></h2>
+          <p id="status" role="status"></p>
+        </div>
+        <div class="connection">
+          <span id="step"></span>
+          <a target="_blank" rel="noreferrer" id="kiln" hidden>Open Kiln demo ↗</a>
+        </div>
         <button id="end" class="secondary">End session</button>
       </div>
-      <p id="status" role="status"></p>
       <div id="invite" hidden>
-        <p>Only give this link to the intended owner. Anyone with the link can join as the owner.</p>
-        <a target="_blank" rel="noreferrer" id="openOwner">Open owner tab ↗</a>
-        <button id="copy" class="secondary">Copy invitation</button>
+        <div class="invitecard">
+          <span class="eyebrow"><span class="dot pending"></span>Waiting for the owner</span>
+          <h3>Invite the panel owner</h3>
+          <p>
+            Send this private link straight to the owner. Anyone with the link can join as the owner, and it works only
+            once.
+          </p>
+          <div class="row">
+            <a target="_blank" rel="noreferrer" id="openOwner" class="button">Open owner tab ↗</a>
+            <button id="copy" class="secondary">Copy invitation</button>
+          </div>
+          <ul class="facts">
+            <li>
+              <svg class="i"><use href="#i-shield" /></svg>The owner approves every device step.
+            </li>
+            <li>
+              <svg class="i"><use href="#i-lock" /></svg>Gather AI joins only after both of you approve.
+            </li>
+            <li>
+              <svg class="i"><use href="#i-clock" /></svg>The session and its files expire after one hour.
+            </li>
+          </ul>
+        </div>
       </div>
       <div id="connected" hidden>
         <div class="roomgrid">
-          <aside>
-            <h4>Conversations</h4>
+          <aside class="rail">
             <nav id="channels" aria-label="Conversations">
-              <button data-tab="all">Everyone</button>
-              <button data-tab="direct" id="dm">Private text</button>
-              <button data-tab="notes" id="notes">Team notes</button>
+              <h4>Conversations</h4>
+              <button data-tab="all">
+                <svg class="i"><use href="#i-chat" /></svg><span>Everyone</span>
+              </button>
+              <button data-tab="direct" id="dm">
+                <svg class="i"><use href="#i-lock" /></svg><span id="dmLabel">Private text</span>
+              </button>
+              <button data-tab="notes" id="notes">
+                <svg class="i"><use href="#i-note" /></svg><span>Team notes</span>
+              </button>
               <h4>Session</h4>
-              <button data-tab="requests">Requests <span id="requestCount"></span></button>
-              <button data-tab="files">Files <span id="fileCount"></span></button>
-              <button data-tab="device">Device <span id="deviceCount"></span></button
-              ><button data-tab="terminal" id="terminalTab">Terminal</button><button data-tab="github">GitHub</button
-              ><button data-tab="activity">Activity</button>
+              <button data-tab="requests">
+                <svg class="i"><use href="#i-inbox" /></svg><span>Requests</span
+                ><span class="count" id="requestCount"></span>
+              </button>
+              <button data-tab="files">
+                <svg class="i"><use href="#i-file" /></svg><span>Files</span><span class="count" id="fileCount"></span>
+              </button>
+              <button data-tab="device">
+                <svg class="i"><use href="#i-plug" /></svg><span>Device</span
+                ><span class="count" id="deviceCount"></span>
+              </button>
+              <button data-tab="terminal" id="terminalTab">
+                <svg class="i"><use href="#i-terminal" /></svg><span>Terminal</span
+                ><span class="live" id="termLive" hidden>Live</span>
+              </button>
+              <button data-tab="github">
+                <svg class="i"><use href="#i-pr" /></svg><span>GitHub</span>
+              </button>
+              <button data-tab="activity">
+                <svg class="i"><use href="#i-clock" /></svg><span>Activity</span>
+              </button>
             </nav>
-            <div id="agentPanel" hidden></div>
-            <div class="connection">
-              <strong id="step"></strong>
-              <a target="_blank" rel="noreferrer" id="kiln" hidden>Open Kiln demo ↗</a>
+            <div class="people">
+              <h4>People</h4>
+              <div id="roster"></div>
+              <div id="agentPanel" hidden></div>
             </div>
           </aside>
           <div class="thread">
-            <div class="line">
-              <h3 id="subject"></h3>
-              <button id="ask" class="secondary" hidden>＋ Request</button>
-            </div>
-            <p id="audience"></p>
-            <form id="composeRequest" hidden>
-              <label
-                >Request<select id="kind">
-                  <option value="physical">Physical step</option>
-                  <option value="photo">Photo</option>
-                  <option value="screenshot">Screenshot</option>
-                  <option value="boot">Stock boot.img</option>
-                </select></label
-              >
-              <label
-                >Explain what you need and why<textarea id="reason" rows="2" required maxlength="300"></textarea>
-              </label>
-              <div class="line">
-                <button>Send request</button><button type="button" id="dismiss" class="quiet">Cancel</button>
+            <div class="threadhead">
+              <div>
+                <h3 id="subject"></h3>
+                <p id="audience"></p>
               </div>
-            </form>
-            <div id="actions" hidden>
-              <button class="secondary" id="screen">Ask about screen</button>
-              <button class="secondary" id="startup">Check Android startup</button>
+              <button id="ask" class="secondary" hidden>
+                <svg class="i"><use href="#i-plus" /></svg>Request
+              </button>
             </div>
-            <div id="devicePanel" hidden>
-              <p id="pilotNotice" hidden>
-                Hosted sessions support diagnostic reads only. Storage writes and arbitrary shell commands are disabled.
-              </p>
-              <div id="deviceState"></div>
-              <div id="hardware" hidden>
-                <p>
-                  Select a transport in desktop Chrome or Edge. This shares connection state, never USB identifiers.
-                  Commands can change the panel. Inspect them before approving. Results and binary reads go to the
-                  maintainer and any paired AI. Release your devices before opening Kiln.
+            <div class="scroll" id="scroller">
+              <div id="devicePanel" hidden>
+                <p id="pilotNotice" class="notice" hidden>
+                  Hosted sessions support diagnostic reads only. Storage writes and free-form shell commands are off.
                 </p>
-                <button id="attach">Enable device controls</button>
-                <button id="release" class="secondary" hidden>Disconnect devices</button>
-                <div id="deviceMount"></div>
-              </div>
-              <form id="propose" hidden>
-                <div class="line">
-                  <label
-                    >Transport<select id="transport">
-                      <option value="adb">ADB</option>
-                      <option value="serial">Serial</option>
-                      <option value="fastboot">Fastboot</option>
-                      <option value="fel">Allwinner FEL</option>
-                      <option value="rockusb">RockUSB</option>
-                    </select></label
-                  >
-                  <label
-                    >Impact<select id="impact">
-                      <option value="read-only">Read only</option>
-                      <option value="ram-only">Changes device state</option>
-                      <option value="write">Verified write</option>
-                    </select></label
-                  >
+                <div id="deviceState"></div>
+                <div id="hardware" hidden>
+                  <p class="hint">
+                    Use desktop Chrome or Edge. Gather shares connection state, never USB identifiers. Every command
+                    still needs your approval. Results and file reads go to the maintainer and any paired AI. Disconnect
+                    here before opening Kiln.
+                  </p>
+                  <div class="row">
+                    <button id="attach">Enable device controls</button>
+                    <button id="release" class="secondary" hidden>Disconnect devices</button>
+                  </div>
+                  <div id="deviceMount"></div>
                 </div>
-                <button id="probe" type="button" class="secondary">Use a basic diagnostic</button>
-                <label
-                  >Purpose<input id="taskTitle" required maxlength="96" placeholder="Check Android startup"
-                /></label>
-                <label
-                  >What should the owner expect?<textarea
-                    id="explain"
-                    rows="2"
-                    required
-                    minlength="8"
-                    maxlength="500"
-                  ></textarea>
-                </label>
-                <label
-                  >Commands · one per line<textarea
-                    id="commands"
-                    rows="3"
-                    autocomplete="off"
-                    required
-                    spellcheck="false"
-                    maxlength="4000"
-                  ></textarea>
-                </label>
-                <details>
-                  <summary>Command settings</summary>
-                  <div class="line">
-                    <label>Prompt<input id="promptText" value="u-boot=>" maxlength="80" /></label>
-                    <label>Timeout (s)<input type="number" id="timeout" min="1" max="600" value="20" /></label>
-                    <label>Pace (ms)<input type="number" id="pace" min="0" max="50" value="4" /></label>
+                <button id="askDevice" class="secondary" hidden>Ask the owner to enable device controls</button>
+                <form id="propose" hidden>
+                  <div class="formhead">
+                    <h4>Propose a step</h4>
+                    <button id="probe" type="button" class="quiet">Use a basic diagnostic</button>
                   </div>
-                  <div id="staging">
-                    <p>
-                      Use Ctrl+C on its own line for a serial interrupt. Use one read-blob or pull-blob command per
-                      backup. Verified writes require a completed backup on the same connection and separate consent.
-                    </p>
-                    <label>Stage a file for this session · 64 MiB max<input type="file" id="stageFile" /></label>
-                    <button type="button" class="secondary" id="stageUpload">Upload to room</button>
-                    <div id="staged"></div>
+                  <div class="grid2">
+                    <label
+                      >Transport<select id="transport">
+                        <option value="adb">ADB</option>
+                        <option value="serial">Serial</option>
+                        <option value="fastboot">Fastboot</option>
+                        <option value="fel">Allwinner FEL</option>
+                        <option value="rockusb">RockUSB</option>
+                      </select></label
+                    >
+                    <label
+                      >Impact<select id="impact">
+                        <option value="read-only">Read only</option>
+                        <option value="ram-only">Changes device state</option>
+                        <option value="write">Verified write</option>
+                      </select></label
+                    >
                   </div>
-                </details>
-                <button id="proposeButton">Request approval</button>
-              </form>
-              <div id="commandStatus"></div>
-              <div id="lastOutput"></div>
-            </div>
-            <div id="terminal" hidden>
-              <div class="line">
-                <span id="terminalStatus"></span><button class="quiet" id="saveTerm">Save redacted log</button>
+                  <label
+                    >Purpose<input id="taskTitle" required maxlength="96" placeholder="Check Android startup"
+                  /></label>
+                  <label
+                    >What should the owner expect?<textarea
+                      id="explain"
+                      rows="2"
+                      required
+                      minlength="8"
+                      maxlength="500"
+                    ></textarea>
+                  </label>
+                  <label
+                    >Commands · one per line<textarea
+                      id="commands"
+                      rows="3"
+                      autocomplete="off"
+                      required
+                      spellcheck="false"
+                      maxlength="4000"
+                    ></textarea>
+                  </label>
+                  <details>
+                    <summary>Command settings</summary>
+                    <div class="grid3">
+                      <label>Prompt<input id="promptText" value="u-boot=>" maxlength="80" /></label>
+                      <label>Timeout (s)<input type="number" id="timeout" min="1" max="600" value="20" /></label>
+                      <label>Pace (ms)<input type="number" id="pace" min="0" max="50" value="4" /></label>
+                    </div>
+                    <div id="staging">
+                      <p class="hint">
+                        Use Ctrl+C on its own line for a serial interrupt. Use one read-blob or pull-blob command per
+                        backup. Verified writes require a completed backup on the same connection and separate consent.
+                      </p>
+                      <label>Stage a file for this session · 64 MiB max<input type="file" id="stageFile" /></label>
+                      <button type="button" class="secondary" id="stageUpload">Upload to room</button>
+                      <div id="staged"></div>
+                    </div>
+                  </details>
+                  <div class="row"><button id="proposeButton">Send for approval</button></div>
+                </form>
+                <div id="commandStatus"></div>
+                <div id="lastOutput"></div>
               </div>
-              <pre id="consoleText" tabindex="0"></pre>
+              <div id="terminal" class="term" hidden>
+                <div class="termbar">
+                  <span id="terminalStatus" class="termstate"></span>
+                  <span id="termLines" class="termcount"></span>
+                  <div class="termtools">
+                    <button class="quiet" id="followTerm" aria-pressed="true" title="Keep the newest output in view">
+                      Follow
+                    </button>
+                    <button class="quiet" id="clearTerm" title="Clear this view">Clear</button>
+                    <button class="quiet" id="saveTerm" title="Save the redacted output">Save log</button>
+                    <button class="quiet" id="dockTerm">Hide</button>
+                  </div>
+                </div>
+                <div class="termwrap">
+                  <pre id="consoleText" tabindex="0" aria-label="Shared terminal output"></pre>
+                  <button id="jumpTerm" class="chip jump" hidden>New output ↓</button>
+                </div>
+              </div>
+              <div id="githubPanel" hidden>
+                <form id="linkForm">
+                  <input
+                    id="ref"
+                    placeholder="#2410 or a Glassworks issue or PR URL"
+                    required
+                    maxlength="150"
+                  /><button>Link</button>
+                </form>
+                <div id="linked"></div>
+              </div>
+              <ol id="feed" role="log" aria-label="Session history"></ol>
+              <div id="inlineDevice"></div>
+              <div id="review" hidden></div>
+              <div id="thinking" hidden role="status">
+                <span class="avatar ai"><img src="/mark.svg" alt="" /></span>Gather AI is thinking<span class="dots"
+                  ><i></i><i></i><i></i
+                ></span>
+              </div>
             </div>
-            <div id="githubPanel" hidden>
-              <form id="linkForm">
-                <input id="ref" placeholder="#2410 or Glassworks URL" required maxlength="150" /><button>
-                  Link issue or PR
-                </button>
+            <div class="composer">
+              <form id="composeRequest" hidden>
+                <div class="formhead">
+                  <h4>Ask the owner</h4>
+                  <button type="button" id="dismiss" class="quiet">Cancel</button>
+                </div>
+                <label
+                  >Request<select id="kind">
+                    <option value="physical">Physical step</option>
+                    <option value="device">Enable device controls</option>
+                    <option value="photo">Photo</option>
+                    <option value="screenshot">Screenshot</option>
+                    <option value="boot">Stock boot.img</option>
+                  </select></label
+                >
+                <label
+                  >Explain what you need and why<textarea id="reason" rows="2" required maxlength="300"></textarea>
+                </label>
+                <div class="row"><button>Send request</button></div>
               </form>
-              <div id="linked"></div>
+              <div id="actions" hidden>
+                <button class="chip" id="screen">Ask about screen</button>
+                <button class="chip" id="startup">Check Android startup</button>
+              </div>
+              <form id="chat">
+                <input
+                  id="message"
+                  aria-label="Message"
+                  placeholder="Message everyone"
+                  required
+                  maxlength="500"
+                  autocomplete="off"
+                />
+                <button id="send">Send</button>
+              </form>
+              <div id="feedback" role="status"></div>
             </div>
-            <ol id="feed" role="log" aria-label="Session history"></ol>
-            <div id="inlineDevice"></div>
-            <div id="review" hidden></div>
-            <div id="thinking" hidden role="status">Gather AI is thinking<span>…</span></div>
-            <form id="chat">
-              <input
-                id="message"
-                aria-label="Message"
-                placeholder="Message everyone"
-                required
-                maxlength="500"
-                autocomplete="off"
-              />
-              <button id="send">Send</button>
-            </form>
-            <div id="feedback" role="status"></div>
           </div>
+          <aside id="dock" class="dock" aria-label="Live output" hidden></aside>
         </div>
       </div>
     </section>
-    <a id="home" href="/" class="quiet" hidden>← Back to frames</a>
+    <a id="home" href="/" class="quiet homelink" hidden>← Back to frames</a>
     <p id="error" role="alert"></p>
   </main>
   <script src="/app.js" type="module"></script>

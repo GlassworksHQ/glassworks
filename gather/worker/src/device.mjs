@@ -146,6 +146,14 @@ export async function deviceMessage(room, role, connection, b, bucket, record) {
   if (b.action === 'attach' && owner && !d) {
     room.device = { connection, epoch: crypto.randomUUID(), connected: [], available: [], autoUntil: 0, live: false };
     record(room, 'device', { title: 'Owner opened device controls' });
+    if (room.request?.check === 'device') {
+      record(room, 'result', {
+        requestId: room.request.id,
+        title: room.request.title,
+        status: 'Device controls enabled',
+      });
+      delete room.request;
+    }
     return true;
   }
   if (!d) return false;

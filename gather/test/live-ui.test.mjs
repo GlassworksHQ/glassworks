@@ -96,6 +96,7 @@ test(
     assert.match(m.el('feed').textContent, /Session use only/);
     m.el('feed').querySelector('button').click();
     await wait(() => o.el('review').textContent.includes('Allow private archiving'));
+    await wait(() => m.el('requestCount').textContent === '1');
     o.el('review').querySelector('button').click();
     await wait(() => !m.el('requestCount').textContent);
     m.select('files');
