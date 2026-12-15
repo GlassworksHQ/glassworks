@@ -506,6 +506,14 @@ class KioskPrefs(
         get() = sp.getInt("idle_off_sec", 120)
         set(v) = sp.edit().putInt("idle_off_sec", v).apply()
 
+    // Kept only while it's true: a panel whose screen nobody turned off has no key for it.
+    override var screenOffByRequest: Boolean
+        get() = sp.getBoolean("screen_off_by_request", false)
+        set(v) {
+            if (v == screenOffByRequest) return
+            if (v) sp.edit().putBoolean("screen_off_by_request", true).apply() else sp.edit().remove("screen_off_by_request").apply()
+        }
+
     override var wakeOnApproach: Boolean
         get() = sp.getBoolean("wake_on_approach", true)
         set(v) = sp.edit().putBoolean("wake_on_approach", v).apply()

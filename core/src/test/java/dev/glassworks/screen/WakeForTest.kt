@@ -36,6 +36,7 @@ class WakeForTest {
         override val presenceRangeM = 0f
         override val minBrightness = 0.1f
         override var maxBrightness = 1f
+        override var screenOffByRequest = false
     }
 
     private class Button : ScreenButtonSource {
@@ -44,8 +45,8 @@ class WakeForTest {
         override fun stop() { press = null }
     }
 
-    private fun policy(sleepMode: SleepMode = SleepMode.LOCK, button: ScreenButtonSource? = null) = ScreenPolicy(
-        null, null, admin = Application::class.java, settings = { Settings() },
+    private fun policy(sleepMode: SleepMode = SleepMode.LOCK, button: ScreenButtonSource? = null, settings: Settings = Settings()) = ScreenPolicy(
+        null, null, admin = Application::class.java, settings = { settings },
         logTag = "Test.Screen", wakeLockTag = "test:wake", sleepMode = sleepMode, screenButton = button,
     ).also { it.start(context) }
 
@@ -60,6 +61,32 @@ class WakeForTest {
         assertFalse("Home Assistant turned it off", screen.wakeFor("shard:a"))
         screen.wake("touch")
         assertFalse(screen.offByRequest)
+        assertTrue(screen.wakeFor("shard:a"))
+    }
+
+    @Test fun aSleepHomeAssistantAskedForOutlivesARestartOfTheAppWhileTheScreenStaysDark() {
+        val kept = Settings()
+        val before = policy(settings = kept)
+        before.sleep("home assistant")
+        assertTrue(kept.screenOffByRequest)
+        before.stop()
+        // The app restarts with the display still dark: the new policy still refuses.
+        shadowOf(context.getSystemService(android.os.PowerManager::class.java)).setIsInteractive(false)
+        val after = policy(settings = kept)
+        assertTrue(after.offByRequest)
+        assertFalse(after.wakeFor("shard:a"))
+        // Something else wakes it (a touch): gone, here and for the next start.
+        after.wake("touch")
+        assertFalse(kept.screenOffByRequest)
+        assertTrue(after.wakeFor("shard:a"))
+    }
+
+    @Test fun aKeptSleepIsDroppedWhenTheAppStartsWithTheScreenLit() {
+        val kept = Settings().apply { screenOffByRequest = true }
+        shadowOf(context.getSystemService(android.os.PowerManager::class.java)).setIsInteractive(true)
+        val screen = policy(settings = kept)
+        assertFalse(screen.offByRequest)
+        assertFalse(kept.screenOffByRequest)
         assertTrue(screen.wakeFor("shard:a"))
     }
 

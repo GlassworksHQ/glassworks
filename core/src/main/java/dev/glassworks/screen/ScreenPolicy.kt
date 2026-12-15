@@ -252,6 +252,10 @@ class ScreenPolicy(
         adminComponent = ComponentName(ctx, admin)
         lastActivity = SystemClock.elapsedRealtime()
         screenOn = pm.isInteractive && !blackout
+        // A screen someone turned off before the app restarted is still theirs while it stays dark.
+        if (prefs.screenOffByRequest) {
+            if (pm.isInteractive && !blackout) prefs.screenOffByRequest = false else offByRequest = true
+        }
         watchSystemBrightness()
         // The light sensor reports only on change, so auto brightness off can't wait for a reading.
         updateBrightness()
@@ -513,7 +517,12 @@ class ScreenPolicy(
      * Whether the screen is off because someone turned it off (Home Assistant, an intent, the screen key), not the idle
      * timeout: nothing but a [wake] lights it again. Main thread.
      */
-    var offByRequest = false; private set
+    var offByRequest = false
+        private set(v) {
+            field = v
+            // Kept across a restart of the app: a sleep Home Assistant asked for outlives it (#2489).
+            if (::prefs.isInitialized) prefs.screenOffByRequest = v
+        }
 
     /** The [wakeFor]s that keep the screen on, by reason: when each ends on its own, on [SystemClock.elapsedRealtime]. */
     private val wakes = HashMap<String, Long>()
