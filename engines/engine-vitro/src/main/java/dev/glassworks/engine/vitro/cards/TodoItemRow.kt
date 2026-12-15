@@ -12,6 +12,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.HaCheckbox
 import kotlin.math.roundToInt
 
 /** Both the section title and the item contents are centered before GeckoView snaps to pixels. */
@@ -87,8 +88,10 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        val box = getChildAt(0)
-        box.offsetTopAndBottom((middle - box.height / 2f).roundToInt() - box.top)
+        val box = getChildAt(0) as HaCheckbox
+        val top = middle - box.height / 2f
+        box.offsetTopAndBottom(top.roundToInt() - box.top)
+        box.topRemainder = top - box.top
         lines { text, baseline ->
             bounds.setEmpty()
             offsetDescendantRectToMyCoords(text, bounds)
