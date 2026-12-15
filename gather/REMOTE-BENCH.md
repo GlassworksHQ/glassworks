@@ -4,7 +4,7 @@
 
 | Capability | Gather Live now | Work before parity |
 | --- | --- | --- |
-| Separate owner and maintainer authority | Local session capabilities, separate single-use Kiln connection, one-hour expiry | GitHub role checks, invite rotation and revocation, restricted transport scopes, server-enforced owner and AI audiences |
+| Separate owner and maintainer authority | Creator-scoped frame directory, GitHub App role checks tested with a stub, single-use owner and Kiln invitations, one-hour expiry | Verify production roles and revocation, restricted transport scopes, server-enforced owner and AI audiences |
 | Owner consent and progress only | Explicit consent, session stop, demo step, state and percentage, no command scope for progress only | Same-tab Kiln consent recovery, phase and step counts, USB events, allowlisted technical milestones, diagnostics and redacted JSON export |
 | Kiln request queue | One outstanding request, physical reply or decline, fixed read-only startup check and explicit owner approval | Later and cancel controls, multiple requests, deadlines, richer step context, review cards, one-click checks and grouped approved reads |
 | Read-only Kiln adapters | Simulator only, no USB picker | Reuse Kiln’s active ADB shell or explicitly pick a temporary device. Cover ADB, Fastboot, FEL and RockUSB and preserve the allowlist and busy checks on both ends |

@@ -1,40 +1,75 @@
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
 
+import { auth, hosted, local, principal } from './auth.mjs';
+import { catalog } from './catalog.mjs';
+export { Login, Workspace } from './auth.mjs';
+
 const demo = 'http://127.0.0.1:5174';
-const origins = new Set(['http://127.0.0.1:8792', 'http://localhost:8792']);
+
 const random = (bytes) =>
   Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
 const deny = () => new Response(null, { status: 404 });
 const clean = (value, limit) => (typeof value === 'string' ? redact(value).trim().slice(0, limit) : '');
 
-// No public bootstrap. A local dev flag and matching browser origins are both required.
+const directory = (env, creator) => env.WORKSPACES.get(env.WORKSPACES.idFromName(creator));
+const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 export default {
   async fetch(req, env) {
     const url = new URL(req.url),
       origin = req.headers.get('Origin');
-    if (env.LOCAL_DEMO !== '1' || !origins.has(url.origin)) return deny();
+    const isLocal = local(url, env);
+    if (!isLocal && !hosted(url, env)) return deny();
+    if (!isLocal && url.pathname !== '/auth/logout') {
+      const key = req.headers.get('CF-Connecting-IP') || 'unknown';
+      if (!(await env.ENTRY_LIMIT.limit({ key })).success) return json({ error: 'Please retry later' }, 429);
+    }
+    if (url.pathname.startsWith('/auth/')) return auth(req, env);
     const create = url.pathname === '/rooms' && req.method === 'POST';
-    if (create) {
-      if (origin !== url.origin || req.headers.get('Content-Type') !== 'application/json') return deny();
-    } else if (
+    const workspace = url.pathname === '/workspace' && req.method === 'GET';
+    if (create || workspace) {
+      if (create && (origin !== url.origin || req.headers.get('Content-Type') !== 'application/json')) return deny();
+      const user = await principal(req, env);
+      if (!user) return json({ error: 'Sign in required' }, 401);
+      let data;
+      try {
+        data = await catalog(isLocal);
+      } catch {
+        return json({ error: 'Catalog unavailable' }, 503);
+      }
+      if (workspace)
+        return json({ ...data, login: user.login, local: isLocal, rooms: await directory(env, user.id).list() });
+      if (Number(req.headers.get('Content-Length')) > 1024) return deny();
+      const input = await req.json().catch(() => null);
+      const frame = data.frames.find((f) => f.id === (input?.frame ?? (isLocal ? 'aqara-s1-plus' : null)));
+      if (!input || !frame) return json({ error: 'Unknown frame' }, 400);
+      const id = random(12);
+      return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(req.url, {
+        method: 'POST',
+        body: JSON.stringify({ id, frame, login: user.login, creator: user.id, local: isLocal }),
+      });
+    }
+    if (
       req.method !== 'GET' ||
       url.pathname !== '/events' ||
       req.headers.get('Upgrade') !== 'websocket' ||
-      (origin !== url.origin && origin !== demo)
+      (origin !== url.origin && !(isLocal && origin === demo))
     )
       return deny();
-    // Never put a capability in a request URL. The first 24 hex digits route to a room.
-    const match = /^gather,\s*([a-f0-9]{64})$/.exec(req.headers.get('Sec-WebSocket-Protocol') || '');
-    if (!create && !match) return deny();
-    const id = create ? random(12) : match[1].slice(0, 24);
-    const headers = create ? new Headers() : new Headers(req.headers);
-    headers.set('X-Room', id);
-    headers.set('X-Key', create ? '' : match[1]);
-    return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(req.url, { method: req.method, headers });
+    const match = /^gather,\s*([0-9a-f]{64})$/.exec(req.headers.get('Sec-WebSocket-Protocol') || '');
+    if (!match) return deny();
+    const id = match[1].slice(0, 24);
+    const headers = new Headers({ Upgrade: 'websocket', 'X-Key': match[1], Origin: origin });
+    if (origin !== demo) {
+      const user = await principal(req, env);
+      if (user) {
+        headers.set('X-Creator', user.id);
+        headers.set('X-Until', String(user.until));
+      }
+    }
+    return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(req.url, { method: 'GET', headers });
   },
 };
-
 const checks = { screen: 'Check the display', startup: 'Check Android startup' };
 function record(room, type, fields = {}) {
   room.events.push({ seq: ++room.seq, at: Date.now(), type, ...fields });
@@ -53,16 +88,21 @@ export class Room extends DurableObject {
       const room = await store.get('room');
       if (req.method === 'POST') {
         if (room) return deny();
-        const id = req.headers.get('X-Room');
+        const { id, frame, creator, login, local } = await req.json();
         const keys = { maintainer: id + random(20), owner: id + random(20) };
         const expires = Date.now() + 3600000;
         await store.setAlarm(expires);
-        await store.put('room', { keys, expires, events: [], seq: 0, joined: false, id });
+        await store.put('room', { keys, expires, events: [], seq: 0, joined: false, id, frame, creator, login, local });
+        await directory(this.env, creator).add({ key: keys.maintainer, frame: frame.id, expires });
         return Response.json({ key: keys.maintainer }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
       }
       if (!room || room.expires <= Date.now()) return deny();
       const role = Object.keys(room.keys).find((k) => room.keys[k] === req.headers.get('X-Key'));
       if (!role || (role === 'kiln') !== (req.headers.get('Origin') === demo)) return deny();
+      const until = Number(req.headers.get('X-Until'));
+      if (role === 'maintainer' && (room.creator !== req.headers.get('X-Creator') || !(until > Date.now())))
+        return deny();
+      if (this.ctx.getWebSockets(role).length >= 4) return deny();
       const pair = new WebSocketPair();
       const connection = crypto.randomUUID();
       if (role === 'kiln') {
@@ -71,7 +111,7 @@ export class Room extends DurableObject {
         delete room.keys.kiln; // single use, also on disconnect
       }
       this.ctx.acceptWebSocket(pair[1], [role]);
-      pair[1].serializeAttachment({ role, connection });
+      pair[1].serializeAttachment({ role, connection, until, admitted: room.joined });
       if (role === 'kiln') await this.commit(room);
       else this.send(pair[1], room, role);
       return new Response(null, { status: 101, webSocket: pair[0], headers: { 'Sec-WebSocket-Protocol': 'gather' } });
@@ -80,10 +120,29 @@ export class Room extends DurableObject {
 
   webSocketMessage(ws, message) {
     return this.ctx.blockConcurrencyWhile(async () => {
-      const { role, connection } = ws.deserializeAttachment();
+      const attachment = ws.deserializeAttachment();
+      const { role, connection, until } = attachment;
+      if (Date.now() - (attachment.since ?? 0) >= 10000) {
+        attachment.since = Date.now();
+        attachment.count = 0;
+      }
+      attachment.count = (attachment.count ?? 0) + 1;
+      if (role !== 'kiln' && attachment.count > 30) {
+        ws.close(4008, 'Slow down');
+        return;
+      }
+      ws.serializeAttachment(attachment);
+      if (role === 'maintainer' && until <= Date.now()) {
+        ws.close(4001, 'Reauthenticate');
+        return;
+      }
       const room = await this.ctx.storage.get('room');
       if (!room || room.expires <= Date.now()) {
         ws.close(4000, 'Session ended');
+        return;
+      }
+      if (role === 'owner' && room.joined && !ws.deserializeAttachment().admitted) {
+        ws.close(4000, 'Invitation already used');
         return;
       }
       if (typeof message !== 'string' || message.length > 4096) return this.reject(ws);
@@ -107,7 +166,10 @@ export class Room extends DurableObject {
       if (b.op === 'end') return this.erase();
       if (role === 'owner' && b.op === 'join' && !room.joined) {
         room.joined = true;
-        room.keys.kiln = room.id + random(20);
+        // An invitation grants one join. Only the accepting socket gets the replacement key.
+        room.keys.owner = room.id + random(20);
+        ws.serializeAttachment({ ...ws.deserializeAttachment(), admitted: true });
+        if (room.local && room.frame.id === 'aqara-s1-plus') room.keys.kiln = room.id + random(20);
         record(room, 'joined');
       } else if (!room.joined) return this.reject(ws);
       else if (b.op === 'chat' && clean(b.text, 500)) {
@@ -174,6 +236,10 @@ export class Room extends DurableObject {
   }
   send(ws, room, role) {
     if (ws.readyState !== 1) return;
+    if (role === 'maintainer' && ws.deserializeAttachment().until <= Date.now()) {
+      ws.close(4001, 'Reauthenticate');
+      return;
+    }
     // Kiln never receives the room transcript, invite or other participants' credentials.
     if (role === 'kiln') {
       ws.send(JSON.stringify({ pending: room.pending ?? null }));
@@ -181,13 +247,26 @@ export class Room extends DurableObject {
     }
     const data = {
       role,
+      frame: room.frame,
+      login: room.login,
+      local: room.local,
       joined: room.joined,
       expires: room.expires,
       events: room.events,
       progress: room.progress,
       pending: !!room.pending,
     };
-    if (role === 'maintainer') data.invite = room.keys.owner;
+    if (role === 'maintainer') {
+      data.reauthorize = ws.deserializeAttachment().until;
+      if (!room.joined) data.invite = room.keys.owner;
+    }
+    if (role === 'owner' && room.joined) {
+      if (!ws.deserializeAttachment().admitted) {
+        ws.close(4000, 'Invitation already used');
+        return;
+      }
+      data.resume = room.keys.owner;
+    }
     if (role === 'owner' && room.keys.kiln) data.kiln = demo + '/aqara-s1-plus?demo=app#gather=' + room.keys.kiln;
     ws.send(JSON.stringify(data));
   }
@@ -222,8 +301,10 @@ export class Room extends DurableObject {
     return this.webSocketClose(ws);
   }
   async erase() {
+    const room = await this.ctx.storage.get('room');
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.deleteAlarm();
+    if (room) this.ctx.waitUntil(directory(this.env, room.creator).remove(room.id));
     for (const ws of this.ctx.getWebSockets()) {
       if (ws.readyState === 1) {
         ws.send(JSON.stringify({ ended: true }));

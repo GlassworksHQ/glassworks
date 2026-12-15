@@ -3,42 +3,74 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
-  <title>Gather · Local support</title>
+  <title>Gather · Glassworks</title>
   <link rel="stylesheet" href="/style.css" />
   <header>
     <h1><img src="/mark.svg" alt="" />Gather</h1>
-    <span>Live · Local demo</span>
+    <div class="identity">
+      <span id="account"></span>
+      <form id="logout" hidden method="post" action="/auth/logout"><button class="quiet">Sign out</button></form>
+    </div>
   </header>
   <main>
+    <section id="signin" hidden>
+      <h2>Support for Glassworks panels</h2>
+      <p>Open your private invitation to join a maintainer. You don’t need a GitHub account to get help.</p>
+      <a href="/auth/login">Sign in as a maintainer</a>
+    </section>
     <section id="start" hidden>
-      <h2>Gather Live</h2>
-      <p>
-        Chat with a panel owner, follow their install in Kiln and request a check. This local demo uses a simulated
-        device and two browser tabs. No AI or hardware is connected.
-      </p>
-      <div class="bar">
-        <div><strong>Aqara S1 Plus</strong><br /><small>Kiln simulator · One hour</small></div>
-        <button id="create">New session</button>
+      <aside>
+        <div class="line">
+          <h3>Frames</h3>
+          <span id="total"></span>
+        </div>
+        <input id="filter" type="search" placeholder="Find a frame" aria-label="Find a frame" />
+        <nav id="frames" aria-label="Frame catalog"></nav>
+      </aside>
+      <div class="detail">
+        <div class="line">
+          <div>
+            <span id="stage"></span>
+            <h2 id="name"></h2>
+          </div>
+          <button id="create">＋ New session</button>
+        </div>
+        <a id="source" class="quiet" rel="noreferrer" target="_blank">View on GitHub ↗</a>
+        <div class="heading">
+          <h3>Active sessions</h3>
+          <button class="quiet" id="refresh">Refresh</button>
+        </div>
+        <div id="directory"></div>
+        <p id="mode"></p>
+        <div class="heading"><h3>Repository</h3></div>
+        <div class="links">
+          <a class="quiet" id="issues" target="_blank" rel="noreferrer">Issues ↗</a
+          ><a class="quiet" id="pulls" target="_blank" rel="noreferrer">Pull requests ↗</a>
+        </div>
       </div>
     </section>
     <section id="invitation" hidden>
-      <h2>Join live support</h2>
+      <h2 id="welcome">Join live support</h2>
       <p>
-        Gather connects you with a Glassworks maintainer. Joining shares your messages in this session. Your panel stays
-        disconnected until you open Kiln and choose what to share there.
+        Gather connects you with a Glassworks maintainer. Joining shares your messages in this session. Joining never
+        grants device access.
       </p>
-      <p>Use sample data only. The local demo has no AI participant. Ending the session removes its history.</p>
+      <p>
+        Use sample data only. There is no AI participant. The room expires in one hour. Ending it removes the shared
+        history.
+      </p>
       <button id="join">Join chat</button> <button id="decline" class="secondary">No thanks</button>
     </section>
     <section id="room" hidden>
       <div class="line">
-        <h2>Aqara S1 Plus</h2>
+        <h2 id="roomName"></h2>
         <button id="end" class="secondary">End session</button>
       </div>
       <p id="status" role="status"></p>
       <div id="invite" hidden>
-        <p>Open the private owner link in a second tab on this computer.</p>
+        <p>Only give this link to the intended owner. Anyone with the link can join as the owner.</p>
         <a target="_blank" rel="noreferrer" id="openOwner">Open owner tab ↗</a>
+        <button id="copy" class="secondary">Copy invitation</button>
       </div>
       <div id="connected" hidden>
         <div class="bar">
@@ -62,6 +94,7 @@
         </form>
       </div>
     </section>
+    <a id="home" href="/" class="quiet" hidden>← Back to frames</a>
     <p id="error" role="alert"></p>
   </main>
   <script src="/app.js" type="module"></script>

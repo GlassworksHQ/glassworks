@@ -11,7 +11,9 @@ const mf = new Miniflare({
   scriptPath: config.main,
   compatibilityDate: config.compatibility_date,
   bindings: { LOCAL_DEMO: '1' },
-  durableObjects: { ROOMS: { className: 'Room', useSQLite: true } },
+  durableObjects: Object.fromEntries(
+    config.durable_objects.bindings.map((b) => [b.name, { className: b.class_name, useSQLite: true }]),
+  ),
   modulesRules: [{ type: 'ESModule', include: ['**/*.mjs'] }],
   modulesRoot: '../../',
 });
@@ -191,4 +193,22 @@ test('separate rooms, decline and filtered physical replies', timeout, async () 
   );
   m.send({ op: 'end' });
   other.m.send({ op: 'end' });
+});
+
+test('accepting an invitation rotates the key and only the accepting socket can resume', timeout, async () => {
+  const { key } = await (await create()).json();
+  const m = await open(key);
+  const { invite } = await m.next();
+  const o = await open(invite);
+  const duplicate = await open(invite);
+  assert.equal((await duplicate.next()).joined, false);
+  await o.next();
+  o.send({ op: 'join' });
+  const admitted = await o.next();
+  assert.ok(admitted.resume && admitted.resume !== invite);
+  assert.equal((await m.next()).invite, undefined);
+  assert.equal((await upgrade(invite)).status, 404);
+  const reconnect = await open(admitted.resume);
+  assert.equal((await reconnect.next()).joined, true);
+  m.send({ op: 'end' });
 });

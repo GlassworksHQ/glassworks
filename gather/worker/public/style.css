@@ -161,3 +161,144 @@ li.progress {
     font-size: 19px;
   }
 }
+main {
+  max-width: 1100px;
+  margin: 24px auto;
+}
+#room,
+#signin,
+#invitation {
+  max-width: 800px;
+  margin: auto;
+}
+#start {
+  display: grid;
+  grid-template-columns: minmax(244px, 28%) 1fr;
+  padding: 0;
+  overflow: hidden;
+  background: #0d131c;
+  min-height: 550px;
+}
+#start aside {
+  background: #101821;
+  border-right: 1px solid #23303e;
+  padding: 20px;
+}
+#total,
+.count {
+  color: #86dfcd;
+  background: #1a3135;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 560;
+  letter-spacing: -0.025em;
+}
+h4,
+#stage {
+  font:
+    11px ui-monospace,
+    monospace;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+h4 {
+  margin: 20px 8px 6px;
+}
+.alpha {
+  color: #c8aeff;
+}
+.beta {
+  color: #f8c383;
+}
+.stable {
+  color: #7fd5be;
+}
+#filter {
+  width: 100%;
+  margin-top: 15px;
+  font-size: 13px;
+}
+.frame {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px;
+  color: #b7c8d9;
+  background: transparent;
+  font-weight: 460;
+  text-align: left;
+}
+.frame:hover {
+  background: #182635;
+}
+.frame[aria-pressed='true'] {
+  background: #183237;
+  color: #b4fbeb;
+}
+.detail {
+  padding: 30px;
+  min-width: 0;
+}
+.detail h2 {
+  font-size: clamp(21px, 3vw, 28px);
+}
+.quiet {
+  padding: 6px 0;
+  font-size: 13px;
+  color: #a4b8ce;
+  background: none;
+}
+.quiet:hover {
+  color: #83e9d2;
+}
+.heading,
+.links,
+.identity,
+.session {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.heading {
+  justify-content: space-between;
+  border-bottom: 1px solid #27313e;
+  padding: 10px 0;
+  margin: 22px 0 6px;
+}
+.session {
+  padding: 14px 0;
+  justify-content: space-between;
+  color: #a1eddb;
+  background: none;
+  border-bottom: 1px solid #27313e;
+  border-radius: 0;
+}
+.empty {
+  padding: 20px 0;
+  color: #dde6ee;
+  font-size: 14px;
+}
+#mode {
+  font-size: 13px;
+  margin-top: 5px;
+}
+@media (max-width: 650px) {
+  #start {
+    grid-template-columns: 1fr;
+  }
+  #frames {
+    max-height: 190px;
+    overflow: auto;
+  }
+  #start aside,
+  .detail {
+    padding: 15px;
+  }
+}
