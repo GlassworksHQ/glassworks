@@ -2,7 +2,8 @@
  "case": "m-tile-vertical-cover-open-position",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7694b10f5ffba019aebd09e7bc0ac970abae48efd8764c95bb55aef63aca9e1b",
+ "pngSha256": "1b4e520bfaa28ce7bc576896136b437cafb922766518a0b160f18f4b90193dbb",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Office Blind",
-   "x": 85.81,
+   "x": 84.89,
    "y": 62.59,
-   "w": 74.38,
+   "w": 76.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Open",
-   "x": 91.34,
+   "x": 90.98,
    "y": 88.8,
-   "w": 29.56,
+   "w": 29.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 124.27,
+   "x": 123.98,
    "y": 88.8,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "40%",
-   "x": 131.19,
+   "x": 130.8,
    "y": 88.8,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -156,9 +157,29 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

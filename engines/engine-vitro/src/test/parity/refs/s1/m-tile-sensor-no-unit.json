@@ -2,7 +2,8 @@
  "case": "m-tile-sensor-no-unit",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "969064f290fc45540e6182a8a92a4b8156ec81c353a05548322f6fcde607e938",
+ "pngSha256": "e1d01d11cfd0d4125c9b99f3e063d261d456e6fdbcee36f51b649ed457d6e036",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room Temperature",
    "x": 56,
    "y": 12.61,
-   "w": 163.11,
+   "w": 167.31,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Washing",
    "x": 56,
    "y": 32,
-   "w": 48.84,
+   "w": 50.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -116,5 +117,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

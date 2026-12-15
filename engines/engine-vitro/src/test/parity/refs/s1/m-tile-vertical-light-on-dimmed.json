@@ -2,7 +2,8 @@
  "case": "m-tile-vertical-light-on-dimmed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "255ac3cc22da3fad1b1283bd13a1b9b5c94aef598bcef4084f3308dcd22e6e49",
+ "pngSha256": "e190f7379ad03c1eb064da880c8d714d330624a63d931ca6f9babb74aad98e52",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Kitchen Pendant",
-   "x": 70.73,
+   "x": 69.25,
    "y": 62.59,
-   "w": 104.53,
+   "w": 107.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "65%",
-   "x": 111.27,
+   "x": 110.89,
    "y": 88.8,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
