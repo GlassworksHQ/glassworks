@@ -2,7 +2,8 @@
  "case": "m-tile-sensor-unknown",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4312f98160533011b776814f331b9d4d191acfe90545eb02435791bd40b34611",
+ "pngSha256": "fb52f6c4c09f5d9f2cdfbe92d25a81664cc100f7717ca1d2abc3f7db0dfa3b72",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room Temperature",
    "x": 56,
    "y": 12.61,
-   "w": 163.11,
+   "w": 167.31,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Unknown",
    "x": 56,
    "y": 32,
-   "w": 52.39,
+   "w": 53.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -119,9 +120,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

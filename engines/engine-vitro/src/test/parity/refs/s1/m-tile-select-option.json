@@ -2,7 +2,8 @@
  "case": "m-tile-select-option",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e532abbaa26b489629f356dbb5a3ef83c0249534566dc3042ab824aa419122c3",
+ "pngSha256": "ac83ad17d9678cbaaf9387ed4b6ecaca9d75c0ae6b77230b7e1225a1dba91f9d",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Heat Pump Mode",
    "x": 56,
    "y": 12.61,
-   "w": 110.5,
+   "w": 111.41,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Eco",
    "x": 56,
    "y": 32,
-   "w": 21.05,
+   "w": 21.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -113,5 +114,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
