@@ -28,6 +28,8 @@ class ShardsPage(
     private val host: ShardHost,
     /** Whether a key is one of Glassworks' own ([OfficialShards]); a test passes its own. */
     private val official: (ShardKey) -> Boolean = OfficialShards::isOfficial,
+    /** "Add a shard": the official shards this panel can install (#2483); none in a test that leaves it out. */
+    private val catalog: CatalogPage? = null,
     /** Restarts the app once the answer has gone out (the Overview's Restart app). */
     private val restart: () -> Unit,
 ) {
@@ -35,11 +37,13 @@ class ShardsPage(
         val store = host.store
         val shards = store.ids().mapNotNull { id -> store.installed(id) }
         val paused = host.paused
+        val offered = catalog?.items().orEmpty()
         val items = listOfNotNull(
             SettingsItem.Note { "${settingsText("settings.shards.beta")} $TRUST" },
             paused?.let { why -> SettingsItem.Status({ pausedNotice(why) }, ok = { false }, problem = { true }) },
-            if (shards.isEmpty()) SettingsItem.Note { settingsText("settings.shards.none") } else null,
-        ) + shards.map(::shard)
+            // "Install one on the Manage page" only when the page itself offers none.
+            if (shards.isEmpty() && offered.isEmpty()) SettingsItem.Note { settingsText("settings.shards.none") } else null,
+        ) + shards.map(::shard) + offered
         return SettingsSection(ID, settingsText("settings.shards.title"), items)
     }
 

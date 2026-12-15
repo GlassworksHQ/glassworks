@@ -26,6 +26,22 @@ class ShardDebugHookTest {
         assertTrue(File(core, "src/debug/AndroidManifest.xml").readText().contains("android.permission.DUMP"))
     }
 
+    @Test fun `a release build's catalog is only the one it ships, and nothing it compiles names the test catalog`() {
+        val core = RepoFiles.file("core")
+        val debug = File(core, "src/debug/java/dev/glassworks/shards/DebugCatalog.kt").readText()
+        val release = File(core, "src/release/java/dev/glassworks/shards/DebugCatalog.kt").readText()
+        assertTrue("the debug build reads the test catalog", debug.contains("\"catalog-override.json\""))
+        assertTrue("the release build's debugCatalog has nothing to read", release.contains("OfficialCatalog? = null") && !release.contains("File("))
+        val found = RepoFiles.modules.flatMap { module ->
+            File(module, "src").listFiles().orEmpty()
+                .filter { it.isDirectory && it.name !in setOf("debug", "test", "androidTest") && !it.name.startsWith("test") }
+                .flatMap { set -> set.walkTopDown().filter { it.isFile && (it.extension in setOf("kt", "java", "xml")) }.toList() }
+                .filter { it.readText().contains("catalog-override") || it.readText().contains("shards-test/") }
+                .map { RepoFiles.rel(it) }
+        }
+        assertEquals("a release build could read a test catalog", emptyList<String>(), found)
+    }
+
     @Test fun `nothing a release build compiles names it`() {
         val found = RepoFiles.modules.flatMap { module ->
             File(module, "src").listFiles().orEmpty()

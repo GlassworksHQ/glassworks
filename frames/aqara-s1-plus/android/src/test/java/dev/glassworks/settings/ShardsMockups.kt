@@ -17,7 +17,11 @@ import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.shard.format.ShardManifest
 import dev.glassworks.shard.format.ShardPackageWriter
+import dev.glassworks.shard.format.ShardPanel
 import dev.glassworks.shard.format.ShardSigningKey
+import dev.glassworks.shards.CatalogInstaller
+import dev.glassworks.shards.CatalogPage
+import dev.glassworks.shards.OfficialCatalog
 import dev.glassworks.shards.ShardHost
 import dev.glassworks.shards.ShardLinks
 import dev.glassworks.shards.ShardSentinel
@@ -38,7 +42,8 @@ import java.nio.file.Files
 /**
  * The Shards page (#940): the panel's menu at the S1's 1440x720, and the Manage page's list and install screen as HTML
  * to render at phone to desktop widths. One installed shard the sentinel paused, one update waiting on the install
- * screen. Illustrative values only; the key is made for the run. Skipped unless asked:
+ * screen, and "Add a shard" (#2483) with the official Photos to install and Intercom to update (panel) or install
+ * (Manage). Illustrative values only; the key is made for the run. Skipped unless asked:
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*ShardsMockups*' -Ps1MockupDir=<dir> [-Ps1MockupLang=de]
  */
 @RunWith(RobolectricTestRunner::class)
@@ -48,25 +53,46 @@ class ShardsMockups {
     private val app = RuntimeEnvironment.getApplication()
     private val work = Files.createTempDirectory("shards-mockups").toFile()
     private val key = ShardSigningKey.generate()
+    /** Stands in for Glassworks' own key: the catalog's shards are signed with it, and only they read "From Glassworks". */
+    private val glassworks = ShardSigningKey.generate()
     private val host by lazy { ShardHost(app, AppBuild("1.2.0", 10200, debug = false)) }
     private val suffix get() = Mockup.lang ?: "en"
 
     @Before fun font() = Mockup.interFromSources()
 
-    private fun gwp(id: String, name: String, version: String, publisher: String, uses: List<String>): ByteArray {
+    private fun gwp(id: String, name: String, version: String, publisher: String, uses: List<String>, signer: ShardSigningKey = key): ByteArray {
         val dex = File(work, "$id-$version.dex").apply { writeText("dex\n035\u0000 $id") }
         val m = ShardManifest(id, name, version, publisher, "com.example.$id.Main", 1, "1.2.0", 26, emptyList(), uses)
-        return File(work, "$id-$version.gwp").also { ShardPackageWriter.write(it, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(work, "icon.svg").apply { writeText("<svg/>") }, "words/en.json" to File(work, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), key) }.readBytes()
+        return File(work, "$id-$version.gwp").also { ShardPackageWriter.write(it, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(work, "icon.svg").apply { writeText("<svg/>") }, "words/en.json" to File(work, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), signer) }.readBytes()
     }
 
     /** A doorbell shard on, a photo frame paused by the sentinel. */
     private fun installed() {
         val doorbell = host.store.stage(gwp("doorbell", "Doorbell", "1.0.0", "Example Labs", listOf("network", "speaker")).inputStream())
         host.store.install(doorbell, link = "https://example.com/doorbell.gwp")
-        host.store.install(gwp("photos", "Photo frame", "0.3.1", "Example Labs", listOf("network")).inputStream())
+        host.store.install(gwp("frame", "Photo frame", "0.3.1", "Example Labs", listOf("network")).inputStream())
         host.turnOn("doorbell")
         app.getSharedPreferences(ShardHost.SENTINEL, Context.MODE_PRIVATE).edit()
-            .putString("paused", ShardSentinel.PAUSE_CRASH).putString("off.photos", ShardSentinel.PAUSE_CRASH).commit()
+            .putString("paused", ShardSentinel.PAUSE_CRASH).putString("off.frame", ShardSentinel.PAUSE_CRASH).commit()
+    }
+
+    /**
+     * "Add a shard" over a test catalog in the official one's words: Photos released at 1.1.0, Intercom at 0.2.0, both
+     * signed with the run's key. [intercomInstalled]: an older Intercom is installed, so it offers the update.
+     */
+    private fun catalog(intercomInstalled: Boolean): CatalogPage {
+        if (intercomInstalled) host.store.install(gwp("intercom", "Intercom", "0.1.0", "Glassworks", listOf("network", "microphone", "speaker"), glassworks).inputStream())
+        fun entry(id: String, name: String, version: String, uses: List<String>, requires: List<String>, description: String) = org.json.JSONObject()
+            .put("id", id).put("name", name).put("description", description).put("version", version).put("publisher", "Glassworks")
+            .put("apiVersion", 1).put("minApp", "1.2.0").put("minSdk", 26).put("abis", org.json.JSONArray(emptyList<String>())).put("uses", org.json.JSONArray(uses)).put("requires", org.json.JSONArray(requires))
+            .put("key", glassworks.publicKey.fingerprint).put("license", "MIT").put("source", "https://github.com/GlassworksHQ/glassworks/tree/main/shards/$id")
+            .put("gwp", org.json.JSONObject().put("url", OfficialCatalog.url(id, version)).put("sha256", "0".repeat(64)).put("size", 1))
+        val text = org.json.JSONObject().put("format", 1).put("shards", org.json.JSONArray(listOf(
+            entry("photos", "Photos", "1.1.0", listOf("network"), emptyList(), "A full-screen clock over photos."),
+            entry("intercom", "Intercom", "0.2.0", listOf("network", "microphone", "speaker"), listOf("microphone", "speaker"), "Turns the panel into an intercom."),
+        ))).toString()
+        val installer = CatalogInstaller(host.store, { _, _, _ -> error("no downloads in a mock-up") }, File(work, "downloads"), { 8L shl 30 }, {}, {})
+        return CatalogPage(OfficialCatalog.parse(text, official = { true }), host.store, installer, ShardPanel(1, "1.2.0", 34, "armeabi-v7a")) { true }
     }
 
     /** The doorbell's own settings, as step 5 adds a running shard's (ShardPane.section): under Shards, after All shards. */
@@ -86,12 +112,13 @@ class ShardsMockups {
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
             hardware = hardware,
         )
-        val shards = ShardsPage(host) {}.section()
+        val shards = ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = catalog(intercomInstalled = true)).section()
         o.show(KioskSettingsOverlay.Model(settingsOrder(core.sections() + (SettingsPlace.SHARDS to shards), emptyList()) + doorbellSettings(), "1.2.0", emptySet()))
         o.previewSection(ShardsPage.ID)
         Mockup.idle()
         Mockup.save("shards-panel-$suffix", o)
         Mockup.save("shards-panel-tall-$suffix", o, h = 1500)
+        Mockup.save("shards-panel-catalog-$suffix", o, h = 2900)
     }
 
     @Test fun manage() {
@@ -103,7 +130,8 @@ class ShardsMockups {
         val updates = ShardUpdates(host.store, links, { app.getSharedPreferences("mockup-updates", Context.MODE_PRIVATE) }, background = { it() }, now = { f.now })
         val shards = ManageShards(host, links, updates, freeSpace = { 8L shl 30 }, restart = {}, now = { f.now })
         f = ManageFixture(shards = shards)
-        f.statusFn = { f.status.copy(sections = f.status.sections + ShardsPage(host) {}.section() + doorbellSettings()) }
+        val page = catalog(intercomInstalled = false)
+        f.statusFn = { f.status.copy(sections = f.status.sections + ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = page).section() + doorbellSettings()) }
         val b = f.Browser().also { it.signInWithHa() }
         File(out, "shards-list-$suffix.html").writeBytes(b.get("/shards").body)
         // The update the doorbell's link has, on the install screen.

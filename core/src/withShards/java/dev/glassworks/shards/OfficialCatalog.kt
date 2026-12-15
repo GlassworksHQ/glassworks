@@ -114,11 +114,13 @@ class OfficialCatalog(val entries: List<Entry>) {
 
         /**
          * [text] read as a catalog. [official] says whether a key fingerprint is Glassworks' own: an entry signed with
-         * any other key is refused. Throws [Refused].
+         * any other key is refused. [packageUrl] says whether an entry's package may be at a URL: its own release's,
+         * [url], unless a debug build's test catalog says otherwise ([debugCatalog]). Throws [Refused].
          */
         fun parse(
             text: String,
             official: (String) -> Boolean = { fp -> OfficialShards.keys.any { it.fingerprint == fp } },
+            packageUrl: (id: String, version: String, url: String) -> Boolean = { id, version, url -> url == url(id, version) },
         ): OfficialCatalog {
             val o = try {
                 JSONObject(text)
@@ -130,13 +132,13 @@ class OfficialCatalog(val entries: List<Entry>) {
             if (format != FORMAT) throw Refused("format $format, but this panel reads format $FORMAT")
             val list = o.opt("shards") as? JSONArray ?: throw Refused("shards must be a list")
             val entries = (0 until list.length()).map { i ->
-                entry(list.opt(i) as? JSONObject ?: throw Refused("entry $i isn't an object"), official)
+                entry(list.opt(i) as? JSONObject ?: throw Refused("entry $i isn't an object"), official, packageUrl)
             }
             if (entries.map { it.id }.toSet().size != entries.size) throw Refused("an id is listed twice")
             return OfficialCatalog(entries)
         }
 
-        private fun entry(o: JSONObject, official: (String) -> Boolean): Entry {
+        private fun entry(o: JSONObject, official: (String) -> Boolean, packageUrl: (String, String, String) -> Boolean): Entry {
             val where = (o.opt("id") as? String)?.take(40) ?: "entry"
             fun formatError(what: String): Nothing = throw Refused("$where: $what")
             o.keys().asSequence().firstOrNull { it !in FIELDS }?.let { formatError("an unknown field \"${it.take(40)}\"") }
@@ -162,8 +164,7 @@ class OfficialCatalog(val entries: List<Entry>) {
                 JSONObject.NULL -> null
                 is JSONObject -> {
                     if (g.keys().asSequence().toSet() != GWP_FIELDS) formatError("gwp must be null or {url, sha256, size}")
-                    val url = g.opt("url") as? String
-                    if (url != url(id, version)) formatError("gwp.url must be ${url(id, version)}")
+                    val url = (g.opt("url") as? String)?.takeIf { packageUrl(id, version, it) } ?: formatError("gwp.url must be ${url(id, version)}")
                     val sha = (g.opt("sha256") as? String)?.takeIf(SHA256::matches) ?: formatError("gwp.sha256 must be 64 lowercase hex digits")
                     val size = (g.opt("size") as? Number)?.takeIf { it is Int || it is Long }?.toLong()
                         ?.takeIf { it in 1..dev.glassworks.shard.format.ShardPackage.MAX_ZIP } ?: formatError("gwp.size must be a package's size")
