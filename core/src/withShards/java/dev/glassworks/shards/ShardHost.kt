@@ -25,7 +25,7 @@ class ShardHost(
     private val makeSentinel: (ShardStore) -> ShardSentinel = { store ->
         val app = context.applicationContext ?: context
         ShardSentinel(
-            app.getSharedPreferences(SENTINEL, Context.MODE_PRIVATE),
+            ShardFiles.open(app, SENTINEL),
             turnOff = { id -> store.setEnabled(id, false) },
             clock = android.os.SystemClock::elapsedRealtime,
             wallClock = System::currentTimeMillis,
@@ -53,7 +53,7 @@ class ShardHost(
     val store: ShardStore by lazy {
         ShardStore(
             File(context.filesDir, ROOT),
-            context.getSharedPreferences(STATE, Context.MODE_PRIVATE),
+            ShardFiles.open(context, STATE),
             panel,
             deletePrefs = { id ->
                 // Both, whatever the first gives: a secrets file is never left for want of trying.
@@ -114,8 +114,8 @@ class ShardHost(
             val removed = if (id in loaded) store.removeAtNextStart(id) else store.remove(id).also { if (it) sentinel.forget(id) }
             if (!removed) done = false
         }
-        if (!context.getSharedPreferences(SENTINEL, Context.MODE_PRIVATE).edit().clear().commit()) done = false
-        if (!context.getSharedPreferences(ShardUpdates.PREFS, Context.MODE_PRIVATE).edit().clear().commit()) done = false
+        if (!ShardFiles.open(context, SENTINEL).edit().clear().commit()) done = false
+        if (!ShardFiles.open(context, ShardUpdates.PREFS).edit().clear().commit()) done = false
         return done
     }
 
@@ -148,9 +148,9 @@ class ShardHost(
                 ShardPane(
                     loaded,
                     ShardCatalog.load(id, File(installed.dir, "words")),
-                    context.getSharedPreferences(prefsName(id), Context.MODE_PRIVATE),
+                    ShardFiles.open(context, prefsName(id)),
                     dataDir(id),
-                    ShardSecrets(id, context.getSharedPreferences(secretsName(id), Context.MODE_PRIVATE), sealer),
+                    ShardSecrets(id, ShardFiles.open(context, secretsName(id)), sealer),
                     services,
                 )
             } catch (e: java.io.IOException) {
@@ -172,7 +172,7 @@ class ShardHost(
      * `Context.deleteSharedPreferences` would do both, but it's API 24 and the legacy build runs on 23.
      */
     private fun deletePrefs(name: String): Boolean {
-        val cleared = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        val cleared = ShardFiles.open(context, name).edit().clear().commit()
         val file = File(File(context.applicationInfo.dataDir, "shared_prefs"), "$name.xml")
         return cleared && (file.delete() || !file.exists())
     }
@@ -185,7 +185,7 @@ class ShardHost(
      * preferences file opens on the first check, never at start.
      */
     fun updates(links: ShardLinks, background: (() -> Unit) -> Unit): ShardUpdates =
-        ShardUpdates(store, links, { context.getSharedPreferences(ShardUpdates.PREFS, Context.MODE_PRIVATE) }, background,
+        ShardUpdates(store, links, { ShardFiles.open(context, ShardUpdates.PREFS) }, background,
             freeSpace = { File(context.filesDir, ROOT).let { if (it.exists()) it.usableSpace else context.filesDir.usableSpace } })
 
     /** Shard [id]'s own folder for its files ([dev.glassworks.shard.ShardContext.files]), removed with it. */

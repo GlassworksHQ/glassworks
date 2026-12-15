@@ -32,7 +32,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
     private var sentinel: ShardSentinel? = null
 
     private fun state(context: Context): BuiltInShardsPage.State = synchronized(this) {
-        state ?: BuiltInShardsPage.State(app(context).getSharedPreferences(STATE, Context.MODE_PRIVATE)).also { state = it }
+        state ?: BuiltInShardsPage.State(ShardFiles.open(app(context), STATE)).also { state = it }
     }
 
     private fun sentinel(context: Context): ShardSentinel = synchronized(this) {
@@ -40,7 +40,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
             val app = app(context)
             val state = state(app)
             ShardSentinel(
-                app.getSharedPreferences(SENTINEL, Context.MODE_PRIVATE),
+                ShardFiles.open(app, SENTINEL),
                 turnOff = { id -> state.set(id, false) },
                 clock = android.os.SystemClock::elapsedRealtime,
                 wallClock = System::currentTimeMillis,
@@ -76,9 +76,9 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
                 ShardPane(
                     RunningShard(id, b.make(), BuiltIns::class.java.classLoader!!, null, b.name, b.uses),
                     ShardCatalog.resources(id, b.words),
-                    app.getSharedPreferences(ShardFiles.prefsName(id), Context.MODE_PRIVATE),
+                    ShardFiles.open(app, ShardFiles.prefsName(id)),
                     dataDir(app, id),
-                    ShardSecrets(id, app.getSharedPreferences(ShardFiles.secretsName(id), Context.MODE_PRIVATE), sealer),
+                    ShardSecrets(id, ShardFiles.open(app, ShardFiles.secretsName(id)), sealer),
                     services,
                 )
             } catch (e: RuntimeException) {
@@ -135,7 +135,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
 
         /** Deletes preferences file [name]: emptied first, then the file, as the GitHub builds' store does. */
         fun deletePrefs(app: Context, name: String): Boolean {
-            val cleared = app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+            val cleared = ShardFiles.open(app, name).edit().clear().commit()
             val file = File(File(app.applicationInfo.dataDir, "shared_prefs"), "$name.xml")
             return cleared && (file.delete() || !file.exists())
         }

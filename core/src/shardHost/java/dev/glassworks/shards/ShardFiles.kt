@@ -4,6 +4,8 @@
 
 package dev.glassworks.shards
 
+import android.content.Context
+import android.content.SharedPreferences
 import dev.glassworks.shard.Shard
 import java.io.File
 
@@ -25,6 +27,14 @@ class RunningShard(
 
 /** Names the host and the store share: where shards live, and their preferences files. */
 object ShardFiles {
+    /**
+     * Opens preferences file [name]: the one way the shards' code opens one (KeystoreSecretsTest), in the GitHub builds
+     * and the Google Play build alike. None is a file with the panel's own secrets (SecretFiles.SECRETS): the store's
+     * state, the crash sentinel, the update checks, which built-in shards are on, each shard's settings, and its secrets
+     * file, whose every value [ShardSecrets] seals with the Keystore.
+     */
+    fun open(context: Context, name: String): SharedPreferences = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+
     /** The shards' folder under the app's files: `files/shards/<id>/`. */
     const val ROOT = "shards"
 
