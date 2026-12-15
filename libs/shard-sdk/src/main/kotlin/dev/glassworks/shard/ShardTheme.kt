@@ -6,7 +6,10 @@ import android.content.Context
 import android.graphics.Typeface
 import android.widget.TextView
 
-/** The panel's style for a shard's own views. Main thread. Colours are Android ARGB values. */
+/**
+ * The panel's style for a shard's own views. Main thread. Colours are Android ARGB values. The panel and
+ * shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
+ */
 public interface ShardTheme {
     /** Body type. */
     public val regular: Typeface

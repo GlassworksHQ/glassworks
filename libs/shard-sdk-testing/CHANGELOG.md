@@ -9,3 +9,4 @@ a minor version may change the API. Releases are cut from `libs/shard-sdk-testin
 
 ### Added
 - **Test fakes for shards (developer preview).** `FakeShardContext`, with an in-memory fake for every host the panel gives a shard: preferences, secrets, words, the speaker and microphone claims, volume, overlays, the screensaver, Home Assistant media, settings, the peer directory and the theme. Each records what the shard did. `runShard` starts and stops a shard and fails if it kept a claim or an overlay, and helpers send the panel's events, press settings buttons and button entities. A check fails the build while an SDK interface the panel implements lacks a fake, or a fake lacks one of its members (#2405). Not published yet.
+- **`FakeShardStatus`**, the status line (#2492): `history` keeps each line as the panel would show it (one line, cut to 80 characters), and `current` is the one showing.

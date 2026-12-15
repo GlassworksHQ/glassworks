@@ -107,6 +107,21 @@ class PhotosShardTest {
 
     @After fun stop() = shard.stop()
 
+    @Test fun `the status line says where the photos come from, and how Immich's connection is going`() {
+        val ha = FakeShardContext(RuntimeEnvironment.getApplication(), id = "photos")
+        PhotosShard(immich) { worker }.also { it.start(ha); main.idle(); it.stop() }
+        assertEquals("OK: photos.statusHa", ha.status.history.first().toString())
+
+        albums["photos.example.com"] = "Trips"
+        startImmich()
+        assertEquals("WORKING: photos.connecting", context.status.current.toString())
+        answer()
+        assertTrue(context.status.current.toString(), context.status.current.toString().startsWith("OK: photos.connected"))
+        set(PhotoKeys.IMMICH_URL, "https://nowhere.example.com")
+        answer()
+        assertTrue(context.status.current.toString(), context.status.current.toString().startsWith("PROBLEM: photos.err"))
+    }
+
     @Test fun `an answer for an address changed since never reaches the settings`() {
         albums["old.example.com"] = "Old"
         albums["new.example.com"] = "New"

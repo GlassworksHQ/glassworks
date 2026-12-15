@@ -6,7 +6,10 @@ import android.content.Context
 import android.view.View
 import java.io.OutputStream
 
-/** Offers an idle screen. The owner chooses one provider on the panel or Manage. */
+/**
+ * Offers an idle screen. The owner chooses one provider on the panel or Manage. The panel and shard-sdk-testing
+ * implement it; later SDKs may add members, abstract ones included.
+ */
 public interface ScreensaverHost {
     /**
      * Register [screensaver] once, during [Shard.start]. Core calls it on the main thread only when it's selected and
@@ -45,6 +48,7 @@ public class HomeAssistantImage(public val id: String, public val title: String)
  * Read-only access to Home Assistant's media, for screensavers. Core authenticates, browses and downloads from Home
  * Assistant. No sign-in, tokens or download URLs cross into the shard. Requires network in the manifest.
  * Both calls are for a worker thread while visible. Core allows twelve operations per minute per shard.
+ * The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  */
 public interface HomeAssistantMedia {
     /**

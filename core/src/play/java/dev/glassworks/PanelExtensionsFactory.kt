@@ -91,7 +91,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
     override fun started(context: Context, id: String) {}
 
     override fun page(context: Context, restart: () -> Unit) =
-        BuiltInShardsPage(state(context), { sentinel(context) }, restart).section()
+        BuiltInShardsPage(state(context), { sentinel(context) }, ::statusOf, restart).section()
 
     override fun clear(context: Context): Boolean {
         val app = app(context)

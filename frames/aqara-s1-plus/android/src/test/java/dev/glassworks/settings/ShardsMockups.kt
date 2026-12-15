@@ -95,6 +95,12 @@ class ShardsMockups {
         return CatalogPage(OfficialCatalog.parse(text, official = { true }), host.store, installer, ShardPanel(1, "1.2.0", 34, "armeabi-v7a")) { true }
     }
 
+    /** Status lines (#2492): the doorbell's fine, the photo frame can't reach its server. Illustrative words. */
+    private val statuses = mapOf(
+        "doorbell" to dev.glassworks.shards.ShardStatusLine.Line("Connected to 2 panels", dev.glassworks.shard.ShardStatus.State.OK),
+        "frame" to dev.glassworks.shards.ShardStatusLine.Line("Couldn't reach Immich", dev.glassworks.shard.ShardStatus.State.PROBLEM),
+    )
+
     /** The doorbell's own settings, as step 5 adds a running shard's (ShardPane.section): under Shards, after All shards. */
     private fun doorbellSettings() = dev.glassworks.pane.SettingsSection("shard_doorbell", "Doorbell", listOf(
         SettingsItem.Switch("Chime", "Plays the doorbell's sound on the panel", { true }) { _, d -> d(null) },
@@ -112,7 +118,7 @@ class ShardsMockups {
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
             hardware = hardware,
         )
-        val shards = ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = catalog(intercomInstalled = true)).section()
+        val shards = ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = catalog(intercomInstalled = true), status = statuses::get).section()
         o.show(KioskSettingsOverlay.Model(settingsOrder(core.sections() + (SettingsPlace.SHARDS to shards), emptyList()) + doorbellSettings(), "1.2.0", emptySet()))
         o.previewSection(ShardsPage.ID)
         Mockup.idle()
@@ -131,7 +137,7 @@ class ShardsMockups {
         val shards = ManageShards(host, links, updates, freeSpace = { 8L shl 30 }, restart = {}, now = { f.now })
         f = ManageFixture(shards = shards)
         val page = catalog(intercomInstalled = false)
-        f.statusFn = { f.status.copy(sections = f.status.sections + ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = page).section() + doorbellSettings()) }
+        f.statusFn = { f.status.copy(sections = f.status.sections + ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = page, status = statuses::get).section() + doorbellSettings()) }
         val b = f.Browser().also { it.signInWithHa() }
         File(out, "shards-list-$suffix.html").writeBytes(b.get("/shards").body)
         // The update the doorbell's link has, on the install screen.

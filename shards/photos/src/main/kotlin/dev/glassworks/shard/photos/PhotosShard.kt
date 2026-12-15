@@ -122,6 +122,8 @@ class PhotosShard internal constructor(
 
     private fun settings() {
         shard.settings.show(photoSettings(shard.words, source(), status))
+        val (line, state) = photoStatus(shard.words, source(), status)
+        shard.status.show(line, state)
     }
 
     private companion object {

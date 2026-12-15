@@ -3,7 +3,7 @@
 package dev.glassworks.shard
 
 /**
- * The shard's section in the panel's settings, which the Manage page shows too. The panel implements it.
+ * The shard's section in the panel's settings, which the Manage page shows too. The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  *
  * A section is data, not views, so a browser can draw it: a list of [Setting]s. The panel draws them, saves each
  * value in [ShardContext.prefs] under its key (a Boolean, String or Float), and sends [ShardEvent.SettingChanged]. A

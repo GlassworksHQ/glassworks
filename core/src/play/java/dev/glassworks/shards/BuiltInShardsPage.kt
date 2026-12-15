@@ -24,6 +24,8 @@ class BuiltInShardsPage(
     private val state: State,
     /** The crash sentinel: why one is off, and the pause notice. Made only when the page needs it. */
     private val sentinel: () -> ShardSentinel,
+    /** A running shard's status line, by its id (#2492); none in a test that leaves it out. */
+    private val status: (String) -> ShardStatusLine.Line? = { null },
     /** Restarts the app once the answer has gone out. */
     private val restart: () -> Unit,
 ) {
@@ -46,7 +48,8 @@ class BuiltInShardsPage(
 
     private fun shard(b: BuiltInShards.BuiltIn): SettingsItem {
         val id = b.id
-        return SettingsItem.Group(settingsText("settings.shards.nameVersion", "name" to b.name, "version" to b.version), listOf(
+        return SettingsItem.Group(settingsText("settings.shards.nameVersion", "name" to b.name, "version" to b.version), listOfNotNull(
+            ShardLines.status { status(id) },
             SettingsItem.Note { T("play.shards.description.${id}").takeUnless { it == "play.shards.description." + id }.orEmpty() },
             SettingsItem.Info(title = { settingsText("settings.shards.publisher") }, detail = { T("play.shards.from") }),
             SettingsItem.Info(title = { settingsText("settings.shards.uses") }, detail = { ShardLines.uses(b.uses) }),

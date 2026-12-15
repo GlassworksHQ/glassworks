@@ -33,7 +33,7 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
     override fun run(context: Context, services: ShardServices): List<ShardPane> = host(context).panes(services)
     override fun started(context: Context, id: String) = host(context).store.markStarted(id)
     override fun page(context: Context, restart: () -> Unit) =
-        ShardsPage(host(context), restart = restart, catalog = catalogPage(context, restart)).section()
+        ShardsPage(host(context), restart = restart, catalog = catalogPage(context, restart), status = ::statusOf).section()
     override fun clear(context: Context) = host(context).removeAll()
 
     /** "Add a shard" (#2483): the official shards from the catalog this app ships, or a debug build's test catalog. */

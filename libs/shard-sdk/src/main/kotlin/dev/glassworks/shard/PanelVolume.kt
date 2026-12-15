@@ -4,7 +4,7 @@ package dev.glassworks.shard
 
 /**
  * The panel's master volume ([ShardContext.volume]): the one level for everything the panel plays, the same one the
- * panel's Sound page, the Manage page and Home Assistant's speaker entity set. The panel implements it.
+ * panel's Sound page, the Manage page and Home Assistant's speaker entity set. The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  *
  * Changing it changes the panel's volume for everyone, not only your shard's sound: offer it where a person asked
  * for it (a call's volume buttons), never on your own. [ShardEvent.VolumeGain] tells you each change, from here or

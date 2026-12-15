@@ -15,7 +15,8 @@ import java.io.File
  * keeps shards simple and stable across Glassworks releases. It isn't a security boundary: a shard runs with the same
  * access as Glassworks itself.
  *
- * Later SDKs may add members here. A shard only calls them, so that never breaks one built against this SDK.
+ * Only the panel and shard-sdk-testing implement it, and later SDKs may add members here, abstract ones included. A shard
+ * only calls them, so that never breaks one built against this SDK; don't implement this interface yourself.
  */
 public interface ShardContext {
     /** The SDK `apiVersion` this panel implements: at least the one in the shard's manifest. */
@@ -75,6 +76,9 @@ public interface ShardContext {
 
     /** The shard's section in the panel's settings and on the Manage page. */
     public val settings: SettingsHost
+
+    /** The shard's one status line on the Shards page, on the panel and on Manage. Cleared when the shard stops. */
+    public val status: ShardStatus
 
     /**
      * An entity object id in this shard's namespace: `shard_<id>_<name>`. [name] is lowercase letters, digits and

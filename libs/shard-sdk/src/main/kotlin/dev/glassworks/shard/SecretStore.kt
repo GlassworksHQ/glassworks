@@ -3,7 +3,7 @@
 package dev.glassworks.shard
 
 /**
- * The shard's secrets: passwords, tokens and keys, by key ([ShardContext.secrets]). The panel implements it.
+ * The shard's secrets: passwords, tokens and keys, by key ([ShardContext.secrets]). The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  *
  * The panel seals each value with its Android Keystore key before it touches storage, so a copy of the panel's files
  * holds no secret, and it keeps them apart from [ShardContext.prefs]. They're removed with the shard. A

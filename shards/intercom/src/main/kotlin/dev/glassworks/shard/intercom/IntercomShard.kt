@@ -18,6 +18,7 @@ import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
+import dev.glassworks.shard.ShardStatus
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -438,13 +439,16 @@ class IntercomShard(
     private fun showSettings() {
         val w = shard.words
         val p = panels
-        val line = when (val s = status) {
-            Status.NotSetUp -> if (p != null) w("intercom.status.panels_only") else w("intercom.status.not_set_up")
-            Status.Registering -> w("intercom.status.registering")
-            Status.Registered -> w("intercom.status.registered")
-            is Status.Failed -> w("intercom.status.failed", "why" to s.why.take(80))
-            Status.Unavailable -> w("intercom.status.unavailable")
+        val (line, state) = when (val s = status) {
+            Status.NotSetUp -> if (p != null) w("intercom.status.panels_only") to ShardStatus.State.OK
+                else w("intercom.status.not_set_up") to ShardStatus.State.PROBLEM
+            Status.Registering -> w("intercom.status.registering") to ShardStatus.State.WORKING
+            Status.Registered -> w("intercom.status.registered") to ShardStatus.State.OK
+            is Status.Failed -> w("intercom.status.failed", "why" to s.why.take(80)) to ShardStatus.State.PROBLEM
+            Status.Unavailable -> w("intercom.status.unavailable") to ShardStatus.State.PROBLEM
         }
+        // The same line, on the Shards page (#2492).
+        shard.status.show(line, state)
         val pairingNow = pairingLine
         shard.settings.show(p?.rows(pairingNow?.text, pairingNow?.askingHere == true).orEmpty() + listOf(
             Setting.Note(w("intercom.server.heading")),

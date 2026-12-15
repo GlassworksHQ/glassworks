@@ -11,6 +11,7 @@ package dev.glassworks.shard
  * ```
  *
  * A key the language lacks falls back to English; a key English lacks comes back as the key itself.
+ * The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  */
 public interface Words {
     /** The language the words are in now, like `en` or `pt-BR`. */

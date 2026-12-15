@@ -78,10 +78,12 @@ What a shard gets, from `ShardContext`:
 | `theme` | Panel typefaces, colors, dimensions, and title, body and button views for custom content |
 | `overlays` | Views over the dashboard, below voice, timers and setup |
 | `settings` | A settings section on the panel and the Manage page, each setting optionally a `CONFIG` entity |
+| `status` | One status line under the shard's name on the Shards page (`ShardStatus`: `OK`, `WORKING`, `PROBLEM`), at most 80 characters, cleared when it stops |
 
 The panel tells a shard what happens through `ShardEvent`s: the speaker or the microphone held by something else
 (`ClaimHeld`), the volume, the language, a setting changed, Home Assistant connected. These are the SDK's own events, kept stable while the panel's
-internals change. Ignore the ones you don't know.
+internals change. Ignore the ones you don't know: `ShardEvent` and `Setting` are open, and later SDKs add subclasses, so
+keep an `else` branch in every `when` over them.
 
 ## API versions
 
@@ -96,8 +98,9 @@ The SDK only ever adds:
   never hits `AbstractMethodError`. It has no Kotlin compatibility bridges, which Android 10 would verify again at every
   start. The shard plugin compiles your shard in the same mode.
 - **`Screensaver`** (which you implement) gains members only with a body, as `Shard` does.
-- **`ShardContext`, `Claim`, `OverlayHost`, `ScreensaverHost`, `SettingsHost`, `HomeAssistantMedia`, `PanelVolume`
-  and `Words`** (which the panel implements) may gain any member: a shard only calls them.
+- **`ShardContext`, `Claim`, `OverlayHost`, `ScreensaverHost`, `SettingsHost`, `HomeAssistantMedia`, `PanelVolume`,
+  `ShardStatus` and `Words`** (which the panel and shard-sdk-testing implement) may gain any member, abstract ones
+  included: a shard only calls them. Don't implement them yourself; test with shard-sdk-testing's fakes.
 - **Classes** keep every constructor they ever had, with the same parameters in the same order. A new parameter goes
   at the end, in a new constructor, and the old constructor stays as an explicit secondary one that passes the new
   parameter's default. Kotlin's default arguments alone don't do that: they change the constructor's JVM signature.

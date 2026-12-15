@@ -25,5 +25,6 @@
   "photos.errKey": "Immich godtog inte den här API-nyckeln.",
   "photos.errPermission": "API-nyckeln saknar en behörighet. Ge den {permissions}.",
   "photos.errOther": "Immich skickade ett svar som Photos inte kan använda.",
-  "photos.missingImmich": "Det går inte att läsa in foton från Immich"
+  "photos.missingImmich": "Det går inte att läsa in foton från Immich",
+  "photos.statusHa": "Foton från Home Assistant (My media)"
 }
