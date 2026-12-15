@@ -1,3 +1,26 @@
+public final class dev/glassworks/shard/testing/FakeCameraFrame : dev/glassworks/shard/CameraFrame {
+	public static final field Companion Ldev/glassworks/shard/testing/FakeCameraFrame$Companion;
+	public fun <init> (IILjava/util/List;IJ)V
+	public synthetic fun <init> (IILjava/util/List;IJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getHeight ()I
+	public fun getPlanes ()Ljava/util/List;
+	public fun getRotationDegrees ()I
+	public fun getTimestampNanos ()J
+	public fun getWidth ()I
+}
+
+public final class dev/glassworks/shard/testing/FakeCameraFrame$Companion {
+	public final fun gray (IIB)Ldev/glassworks/shard/testing/FakeCameraFrame;
+	public static synthetic fun gray$default (Ldev/glassworks/shard/testing/FakeCameraFrame$Companion;IIBILjava/lang/Object;)Ldev/glassworks/shard/testing/FakeCameraFrame;
+}
+
+public final class dev/glassworks/shard/testing/FakeCameraPlane : dev/glassworks/shard/CameraPlane {
+	public fun <init> (Ljava/nio/ByteBuffer;II)V
+	public fun getBuffer ()Ljava/nio/ByteBuffer;
+	public fun getPixelStride ()I
+	public fun getRowStride ()I
+}
+
 public final class dev/glassworks/shard/testing/FakeClaim : dev/glassworks/shard/Claim {
 	public fun <init> ()V
 	public final fun getAvailable ()Z
@@ -124,6 +147,21 @@ public final class dev/glassworks/shard/testing/FakeShardAssets : dev/glassworks
 	public fun open (Ljava/lang/String;)Ljava/io/InputStream;
 }
 
+public final class dev/glassworks/shard/testing/FakeShardCamera : dev/glassworks/shard/ShardCamera {
+	public fun <init> ()V
+	public fun analyze (FLdev/glassworks/shard/CameraAnalyzer;)V
+	public final fun getAnalyzer ()Ldev/glassworks/shard/CameraAnalyzer;
+	public final fun getAvailable ()Z
+	public final fun getMaxFps ()F
+	public final fun getTakes ()I
+	public fun isAvailable ()Z
+	public fun isHeld ()Z
+	public final fun push (Ldev/glassworks/shard/CameraFrame;)Z
+	public fun release ()V
+	public final fun setAvailable (Z)V
+	public fun take ()Z
+}
+
 public final class dev/glassworks/shard/testing/FakeShardContext : dev/glassworks/shard/ShardContext {
 	public fun <init> (Landroid/content/Context;Ljava/lang/String;Ljava/io/File;Ldev/glassworks/shard/testing/FakeShardAssets;)V
 	public synthetic fun <init> (Landroid/content/Context;Ljava/lang/String;Ljava/io/File;Ldev/glassworks/shard/testing/FakeShardAssets;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -132,6 +170,8 @@ public final class dev/glassworks/shard/testing/FakeShardContext : dev/glasswork
 	public fun getAppContext ()Landroid/content/Context;
 	public synthetic fun getAssets ()Ldev/glassworks/shard/ShardAssets;
 	public fun getAssets ()Ldev/glassworks/shard/testing/FakeShardAssets;
+	public synthetic fun getCamera ()Ldev/glassworks/shard/ShardCamera;
+	public fun getCamera ()Ldev/glassworks/shard/testing/FakeShardCamera;
 	public fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
 	public final fun getEntitiesChangedCount ()I
 	public fun getFiles ()Ljava/io/File;
@@ -213,6 +253,8 @@ public final class dev/glassworks/shard/testing/FakeWords : dev/glassworks/shard
 }
 
 public final class dev/glassworks/shard/testing/PanelRunKt {
+	public static final fun cameraFrame (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/CameraFrame;)V
+	public static synthetic fun cameraFrame$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/CameraFrame;ILjava/lang/Object;)V
 	public static final fun keyPressed (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;Ldev/glassworks/shard/KeyPress;)V
 	public static synthetic fun keyPressed$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;Ldev/glassworks/shard/KeyPress;ILjava/lang/Object;)V
 	public static final fun nowPlaying (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/PlaybackState;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
