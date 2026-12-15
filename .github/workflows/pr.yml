@@ -1492,7 +1492,8 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: npm ci
+      # No dependency needs an install script here (only fsevents, macOS-only, has one).
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Kiln's assembled boot overlays
         working-directory: kiln/apps/kiln
         env:
