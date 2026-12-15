@@ -83,11 +83,36 @@ class MoreInfoTallSheetTest {
         layout(0, 0, w, h)
     }
 
-    private fun splitCamera(width: Int, height: Int): MoreInfoSheet {
+    private fun setDecorSize(width: Int, height: Int) {
         val decor = activity.window.decorView
         decor.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
         decor.layout(0, 0, width, height)
+    }
+
+    private fun splitCamera(width: Int, height: Int): MoreInfoSheet {
+        setDecorSize(width, height)
         return sheet(EntityState("camera.porch", "streaming", mapOf("supported_features" to 2)))
+    }
+
+    @Test @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    fun aLightFitsASmallerFirstMeasureWithoutASecondPass() {
+        setDecorSize(1280, 800)
+        val s = sheet(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("brightness"))))
+        // ha-adaptive-dialog keeps the open-time dialog. Its small-window CSS fills the available area.
+        assertEquals(400, s.surface.width)
+        assertEquals(0, s.surface.left)
+        assertEquals(0, s.surface.top)
+        assertEquals(800, s.surface.height)
+        assertEquals(4, s.headerChromeView.paddingLeft)
+    }
+
+    @Test @Config(qualifiers = "w400dp-h480dp-port-mdpi")
+    fun aSmallerFirstMeasureDoesNotCancelTheLightSheetEntrance() {
+        setDecorSize(600, 800)
+        val s = sheet(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("brightness"))))
+        assertEquals(4, s.headerChromeView.paddingLeft)
+        assertTrue(s.surface.translationY > 0f)
+        assertNotNull((s.surface as dev.glassworks.engine.vitro.cards.DialogSurface).handleBounds())
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
