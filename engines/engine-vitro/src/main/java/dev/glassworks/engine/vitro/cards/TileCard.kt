@@ -254,6 +254,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // cancel around the center, but rounding its edges first can move the state down a pixel.
     private fun snapTileState(container: View) {
         if (verticalInfo || titleView.visibility != VISIBLE || stateView.visibility != VISIBLE || missingWarning != null) return
+        // GeckoCutText already centers tall web fonts inside the line box at draw time.
+        if (stateView is GeckoCutText && stateView.lineBoxShiftPx != 0) return
         val labels = stateView.parent as View
         val row = labels.parent as View
         val dp = ctx.dp

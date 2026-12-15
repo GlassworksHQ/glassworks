@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.GeckoSnap
@@ -17,6 +18,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumn
@@ -96,11 +98,16 @@ class SectionsViewChromeTest {
 
     // #2566: the exposed dashboard behind dialog-code-text, without opening the dialog.
     private fun checkFrontDoor(width: Int, height: Int, columns: Int, left: Int) {
+        checkFrontDoor(width, height, columns, left, dark = true, edge = left)
+        checkFrontDoor(width, height, columns, left, dark = false, edge = left + 1)
+    }
+
+    private fun checkFrontDoor(width: Int, height: Int, columns: Int, left: Int, dark: Boolean, edge: Int) {
         val theme = ThemeCatalog.ThemeDefinition(mapOf(
             "ha-view-sections-column-min-width" to "150px",
             "ha-view-sections-column-max-width" to "150px",
             "ha-view-sections-column-gap" to "24px",
-        ))
+        ), hasLight = true, hasDark = true)
         store.putLocal(EntityState("lock.front_door", "locked", mapOf("friendly_name" to "Front Door")))
         val doorConfig = tile("lock.front_door").put("grid_options", JSONObject().put("columns", "full"))
             .put("features", cards(JSONObject().put("type", "lock-commands")))
@@ -109,20 +116,32 @@ class SectionsViewChromeTest {
         val vv = render(view, w = width, h = height) {
             it.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
             it.setThemes(ThemeCatalog(themes = mapOf("Grid" to theme)))
+            it.setUserTheme("Grid", dark)
         }
+        assertEquals(dark, vv.darkMode)
         val door = vv.find<TileCardView>()
         val xy = IntArray(2)
         door.getLocationInWindow(xy)
         // The dashboard toolbar is outside the sections wrapper.
-        val y = GeckoSnap.topIn(door, vv.find<SectionsViewLayout>())
+        val sections = vv.find<SectionsViewLayout>()
+        val y = GeckoSnap.topIn(door, sections)
         assertEquals(listOf(columns, left, 36, 1008), listOf(vv.grid().columns, xy[0], y, door.width))
+        // First pixel brighter than the dashboard at y60. The light border is darker than the page.
+        val strip = Bitmap.createBitmap(left + 4, 61, Bitmap.Config.ARGB_8888)
+        vv.draw(Canvas(strip).apply { translate(0f, -GeckoSnap.topIn(sections, vv).toFloat()) })
+        fun red(x: Int) = Color.red(strip.getPixel(x, 60))
+        assertEquals(edge, (left - 2 until strip.width).first { red(it) > red(left - 3) })
+        strip.recycle()
         val texts = all(door).filterIsInstance<android.widget.TextView>()
         fun baseline(word: String): Int {
             val line = texts.first { it.text.toString() == word }
             return GeckoSnap.topIn(line, door) + line.baseline
         }
         // At y=36 GeckoView paints Front Door at baseline 82 and Locked at 108.
+        val locked = texts.first { it.text.toString() == "Locked" } as GeckoCutText
+        assertEquals(0, locked.lineBoxShiftPx)
         assertEquals(listOf(46, 72), listOf(baseline("Front Door"), baseline("Locked")))
+        assertEquals(108, y + baseline("Locked"))
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
