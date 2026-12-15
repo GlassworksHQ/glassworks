@@ -5,6 +5,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, YourTurn } from './screens';
 import type { Session } from './session';
@@ -68,6 +69,12 @@ export function Wizard({ session, frame, base }: { session: Session; frame: Kiln
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} />}
       <YourTurn s={s} session={session} asks={frame.asks} />
+      <WrongFrameDialog
+        detected={s.wrongFrame}
+        expectedName={frame.name}
+        onSwitch={() => { session.close(); }}
+        onDismiss={() => { session.dismissWrongFrame(); }}
+      />
       <p className="visually-hidden" aria-live="polite">{announce(s, frame)}</p>
     </Shell>
   );
