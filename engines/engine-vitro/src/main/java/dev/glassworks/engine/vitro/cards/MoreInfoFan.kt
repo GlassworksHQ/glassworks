@@ -163,7 +163,7 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
             controls.addView(v, lp)
         }
         when {
-            !speed -> add(toggle, LayoutParams(ctx.px(130f), h))
+            !speed -> add(toggle, LayoutParams(MATCH_PARENT, h))
             buttonsStyle -> add(speeds, LayoutParams(ctx.px(130f), h))
             else -> add(slider, LayoutParams(ctx.px(130f), h))
         }

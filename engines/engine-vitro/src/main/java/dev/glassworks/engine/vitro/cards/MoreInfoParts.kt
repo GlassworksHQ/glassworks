@@ -222,7 +222,7 @@ internal class HaControlButton(
     radiusDp: Float,
     iconDp: Float = 20f,
 ) : FrameLayout(ctx.context) {
-    private val iconView = MdiIconView(ctx.context)
+    val iconView = MdiIconView(ctx.context)
     private var iconName = icon
 
     private val fill = GradientDrawable().apply { cornerRadius = radiusDp * ctx.dp }
