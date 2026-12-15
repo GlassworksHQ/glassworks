@@ -386,8 +386,13 @@ class HaCodeDialogTest {
     }
 
     @Test @Config(sdk = [34], qualifiers = "w720dp-h1280dp-port-hdpi")
-    fun visibleNavigationBarLetsTheResizedWindowAccountForTheKeyboardOnce() {
-        activity.applicationInfo.targetSdkVersion = 35
+    fun visibleNavigationBarLetsTheResizedWindowAccountForTheKeyboardOnce() = checkResizedWindow(target = 35)
+
+    @Test @Config(sdk = [35], qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun olderTargetsStillUseTheResizedWindowOnAndroid15() = checkResizedWindow(target = 34)
+
+    private fun checkResizedWindow(target: Int) {
+        activity.applicationInfo.targetSdkVersion = target
         activity.hostBarVisibility(status = false, navigation = true)
         val v = codeDialog("text")
         val available = v.height - 454
@@ -440,6 +445,7 @@ class HaCodeDialogTest {
         val imeTop = h - keyboardHeight
         try {
             keyboard(keyboardHeight)
+            if (barsVisible) assertEquals(imeTop, v.panel.top + v.footerChromeView!!.bottom)
             checkAbove(imeTop)
             assertTrue(v.codeInput.isFocused)
         } finally {

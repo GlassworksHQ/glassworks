@@ -220,8 +220,12 @@ open class PlatformApi(
     }
 
     /** Copy the owner's hidden bars. True only if the dialog now handles its own insets. */
-    fun matchSystemBarsWithInsets(window: Window, owner: Window): Boolean =
-        hasWindowInsetsController && Api30.hideSystemBars(window, owner)
+    fun matchSystemBarsWithInsets(window: Window, owner: Window): Boolean {
+        if (!hasWindowInsetsController) return false
+        val immersive = Api30.hideSystemBars(window, owner)
+        // Android 15 enforces edge-to-edge for non-floating dialogs targeting 35+, even with visible bars.
+        return immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
+    }
 
     /** Bottom space occupied by the soft keyboard in these insets. Older releases need the visible window frame. */
     fun imeBottom(insets: WindowInsets): Int = if (hasWindowInsetsController) Api30.imeBottom(insets) else 0
