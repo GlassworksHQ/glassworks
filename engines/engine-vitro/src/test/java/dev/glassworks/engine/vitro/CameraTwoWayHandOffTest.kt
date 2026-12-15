@@ -244,6 +244,23 @@ class CameraTwoWayHandOffTest {
         assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top - 5))
     }
 
+    @Test @Config(sdk = [29], qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun keyboardFocusLeavesTheBadgeFillAndCornersAlone() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.setBackgroundColor(0xff37495e.toInt())
+        val x = button.left + 5
+        val y = button.top + button.height / 2
+        assertEquals(0xff1e2834.toInt(), frame.pixels().getPixel(x, y))
+        assertTrue(button.requestFocusFromTouch())
+        assertTrue(button.isFocused)
+        val focused = frame.pixels()
+        assertEquals("45% black over the picture", 0xff1e2834.toInt(), focused.getPixel(x, y))
+        assertEquals("outside the pill", 0xff37495e.toInt(), focused.getPixel(button.left, button.top))
+        assertFalse("only the white outline should indicate focus", button.defaultFocusHighlightEnabled)
+    }
+
     @Test @Config(qualifiers = "hdpi")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun focusedBadgeInvalidatesTheNewOutlineWhenAnUpgradeAppears() {
