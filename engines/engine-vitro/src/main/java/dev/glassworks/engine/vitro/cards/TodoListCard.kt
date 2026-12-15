@@ -580,6 +580,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             }
             dueView = time
             val clock = MdiIconView(ctx.context).apply { setIcon("mdi:clock", color) }
+            if (row is TodoItemRow) row.clock = clock
             if (wraps) {
                 // `.due { display: flex; align-items: center }`: the clock (`ha-svg-icon`, 14 px wide, `flex-shrink: 1`) and
                 // the time share the column, so in a narrow card the clock gives up width too and the time keeps more of

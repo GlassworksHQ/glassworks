@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.text.SpannableString
 import android.text.Spanned
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.HaCheckbox
@@ -51,6 +52,7 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
     lateinit var summary: TextView
     var description: TextView? = null
     var due: TextView? = null
+    var clock: View? = null
     private val bounds = Rect()
     private val strike = if (completed) Paint() else null
 
@@ -62,9 +64,9 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
         for (text in column) total += text.lineCount * text.textSize * 1.6f
         var y = middle - total / 2
         for (text in column) {
-            val baseline = y + above(text)
+            val top = y
             y += text.lineCount * text.textSize * 1.6f
-            visit(text, baseline)
+            visit(text, top)
         }
     }
 
@@ -72,9 +74,10 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
         // wrapRows has just measured the breaks. Give the second measure the fractional
         // first baseline too, so e.g. 640.65 + 28.8 snaps to 669, not 641 + 29.
         if (summary.lineCount == 0) return
-        lines { text, baseline ->
+        lines { text, top ->
             if (text.lineCount > 1) {
                 val split = above(text)
+                val baseline = top + split
                 val height = text.textSize * 1.6f
                 val run = CssLineBoxSpan.Run(0, 0, split, height - split)
                 val first = split.roundToInt() + (baseline - baseline.roundToInt())
@@ -92,11 +95,20 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
         val top = middle - box.height / 2f
         box.offsetTopAndBottom(top.roundToInt() - box.top)
         box.topRemainder = top - box.top
-        lines { text, baseline ->
-            bounds.setEmpty()
-            offsetDescendantRectToMyCoords(text, bounds)
-            text.offsetTopAndBottom(baseline.roundToInt() - bounds.top - text.baseline)
+        lines { text, lineTop ->
+            place(text, (lineTop + above(text)).roundToInt() - text.baseline)
+            // Flex centers the clock on the entire time block, including any wrapped lines.
+            if (text === due) clock?.let {
+                val timeHeight = text.lineCount * text.textSize * 1.6f
+                place(it, (lineTop + (timeHeight - it.height) / 2f).roundToInt())
+            }
         }
+    }
+
+    private fun place(view: View, y: Int) {
+        bounds.setEmpty()
+        offsetDescendantRectToMyCoords(view, bounds)
+        view.offsetTopAndBottom(y - bounds.top)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
