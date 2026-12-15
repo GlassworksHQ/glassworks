@@ -2,8 +2,12 @@
 # Off-device shell tests for frames/lululemon-mirror-1.1/tools/root/.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# GW_TEST_SCRIPTS=<dir>: take the scripts under test from Kiln's assembled boot overlay (overlay.d/sbin, written by
+# kiln/apps/kiln/test/frame-updates-contract.test.ts with GW_BOOT_OVERLAY_OUT) instead of the source tree, as CI's root
+# job does: a script the boot image lacks then fails here, as it would on a fresh install.
 ROOT_DIR="$(cd "$HERE/.." && pwd)"
 FRAME_AGENT_DIR="$(cd "$ROOT_DIR/../../../.." && pwd)/frame-agent"
+if [ -n "${GW_TEST_SCRIPTS:-}" ]; then ROOT_DIR=$GW_TEST_SCRIPTS FRAME_AGENT_DIR=$GW_TEST_SCRIPTS; fi
 SH=${SH:-sh}
 PASS=0; FAIL=0
 
