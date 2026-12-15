@@ -226,6 +226,9 @@ open class PlatformApi(
         return true
     }
 
+    /** Bottom space occupied by the soft keyboard in these insets. Older releases need the visible window frame. */
+    fun imeBottom(insets: WindowInsets): Int = if (hasWindowInsetsController) Api30.imeBottom(insets) else 0
+
     /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
     val hasWindowMetrics: Boolean get() = apiLevel >= 30
 
@@ -485,6 +488,9 @@ open class PlatformApi(
     // Their arguments and results are types Android 10 has.
 
     private object Api30 {
+        fun imeBottom(insets: WindowInsets): Int =
+            if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
+
         fun hideSystemBars(window: Window, owner: Window? = null) {
             // Keep the SDK check next to the calls so legacy NewApi lint can verify the boundary too.
             if (Build.VERSION.SDK_INT < 30) return
