@@ -81,6 +81,19 @@ class WakeForTest {
         assertTrue(after.wakeFor("shard:a"))
     }
 
+    @Test fun homeAssistantTurningTheScreenBackOnClearsTheKeptSleepSoWakesWorkAgain() {
+        val kept = Settings()
+        val screen = policy(settings = kept)
+        screen.sleep("home assistant")
+        assertTrue(kept.screenOffByRequest)
+        assertFalse(screen.wakeFor("shard:a"))
+        // Home Assistant lets the screen come back: nothing keeps refusing, now or after a restart.
+        screen.wake("home assistant")
+        assertFalse(screen.offByRequest)
+        assertFalse(kept.screenOffByRequest)
+        assertTrue(screen.wakeFor("shard:a"))
+    }
+
     @Test fun aKeptSleepIsDroppedWhenTheAppStartsWithTheScreenLit() {
         val kept = Settings().apply { screenOffByRequest = true }
         shadowOf(context.getSystemService(android.os.PowerManager::class.java)).setIsInteractive(true)
