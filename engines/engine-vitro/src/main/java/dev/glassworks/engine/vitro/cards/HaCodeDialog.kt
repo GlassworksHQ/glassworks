@@ -332,7 +332,7 @@ internal class EnterCodeView(
     /**
      * `ha-input` (material): 56 px in `--ha-color-form-background` with 4 px top corners and a 1 px bottom line in
      * `--ha-color-border-neutral-loud` (2 px in the primary color while focused). Its label sits 20 px down at 14 px,
-     * and rises to 12 px, 12 px down, once there's a value or focus; the value is masked. [numeric] adds the show/hide
+     * and rises to 10 px, 12 px down, once there's a value or focus; the value is masked. [numeric] adds the show/hide
      * button at the end.
      */
     private fun codeField(): View {
