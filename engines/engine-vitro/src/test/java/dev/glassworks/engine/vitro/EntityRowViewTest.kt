@@ -9,11 +9,13 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -23,8 +25,10 @@ import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -280,6 +284,57 @@ class EntityRowViewTest {
         val t = all(card).filterIsInstance<EntityRowView>().single().drawnTexts().first()
         assertEquals(null, t.exact)
         assertEquals("Kitchen Pendant", shownLetters(t))
+    }
+
+    private fun pictureUrl(): String {
+        val url = FakeHaServer.BASE + "/local/restart-picture.png"
+        val picture = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
+        VitroImageCache.putBitmap(url, picture, VitroImageCache.generation)
+        return url
+    }
+
+    private fun pictureRows(row: View): List<Int> {
+        val drawn = pixels(row)
+        val ink = drawn.indices.filter { drawn[it] == Color.MAGENTA }
+        assertEquals("40 CSS px wide", 60, ink.map { it % row.width }.distinct().size)
+        return ink.map { it / row.width }.distinct()
+    }
+
+    private fun timestampPicture(flat: Boolean): View {
+        EntityRowView.enabled = flat
+        put("button.restart", java.time.Instant.ofEpochMilli(NOW - 3_600_000L).toString(),
+            "friendly_name" to "Restart", "entity_picture" to pictureUrl())
+        val json = """{"type":"entities","entities":[{"type":"simple-entity","entity":"button.restart","time_format":"relative"}]}"""
+        val (card, _) = render(json, widthPx = 225)
+        showWindow(activity.window.decorView)
+        idle()
+        return if (flat) all(card).filterIsInstance<EntityRowView>().single()
+            else all(card).filterIsInstance<EntityRowLayout>().single()
+    }
+
+    // The 60 px picture in a 100.8 px row starts at 20.4 (20). Subtracting 12 from the snapped SVG's 33 gives 21.
+    @Test fun flatTimestampPictureSnapsToTheBadge() {
+        assertEquals((20 until 80).toList(), pictureRows(timestampPicture(flat = true)))
+    }
+
+    @Test fun layoutTimestampPictureSnapsToTheBadge() {
+        assertEquals((20 until 80).toList(), pictureRows(timestampPicture(flat = false)))
+    }
+
+    @Test fun unplacedPictureStaysCenteredAroundTheIcon() {
+        val row = EntityRowLayout(activity, endPadPx = 12, fontScale = 1f, badgeInsetAu = 0).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(12, 0, 12, 0)
+            addView(MdiIconView(activity), 36, 36)
+            setPicture(ctx(), pictureUrl(), square = false)
+        }
+        idle()
+        // Only LinearLayout has run. No fractional column has called placeAt yet.
+        row.measure(View.MeasureSpec.makeMeasureSpec(225, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(101, View.MeasureSpec.EXACTLY))
+        row.layout(0, 0, 225, 101)
+        assertEquals(32, row.getChildAt(0).top)
+        assertEquals((20 until 80).toList(), pictureRows(row))
     }
 
     @Test

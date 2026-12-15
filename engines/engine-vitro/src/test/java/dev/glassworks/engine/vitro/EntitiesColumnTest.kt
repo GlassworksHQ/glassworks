@@ -15,6 +15,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.FractionalColumn
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.SpecialRows
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -226,6 +227,21 @@ class EntitiesColumnTest {
         assertEquals(36.25f, SpecialRows.haIconLinePx(roboto, dp), 0.001f)
         val inter = Paint().apply { typeface = Inter.typeface(activity, Inter.REGULAR, 14f); textSize = 14f * dp }
         assertEquals(36.575f, SpecialRows.haIconLinePx(inter, dp), 0.001f)
+    }
+
+    @Test fun badgeInsetCentersTheLineAndIncludesTheSvgOffset() {
+        val paint = Paint().apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
+        fun check(dp: Float, scale: Float, line: Float, offset: Float) {
+            paint.textSize = 14f * dp * scale
+            val lineAu = GeckoSnap.au(line, dp)
+            assertEquals(lineAu, SpecialRows.haIconLineAu(paint, dp))
+            val expected = (GeckoSnap.au(40f * dp, dp) - lineAu) / 2 + GeckoSnap.au(offset, dp)
+            assertEquals(expected, SpecialRows.badgeIconInsetAu(paint, dp))
+        }
+        // GeckoView at panel density puts the SVG 0.25 px below the line top. With a smaller
+        // strut the SVG determines both line edges.
+        check(dp = 1.5f, scale = 1f, line = 36.25f, offset = .25f)
+        check(dp = 1f, scale = .75f, line = 24f, offset = 0f)
     }
 
     @Test fun aNumbersFieldKeepsItsWidthAndRunsOutOfItsBoxsStartOverTheName() {
