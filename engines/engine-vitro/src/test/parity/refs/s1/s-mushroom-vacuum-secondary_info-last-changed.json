@@ -2,7 +2,8 @@
  "case": "s-mushroom-vacuum-secondary_info-last-changed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6f0790a21025aec9f8da8f7f3456756fbe049abc8acc4c1bffafb370da1bc11f",
+ "pngSha256": "79d383fc50192c6e9cde7e101cf6d4f726f776b80ce3d274aaebbff5177319b5",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Ground Floor Robot",
    "x": 56,
    "y": 12,
-   "w": 123.77,
+   "w": 125.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "3 hours ago",
    "x": 56,
    "y": 31,
-   "w": 67.5,
+   "w": 69.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -122,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
