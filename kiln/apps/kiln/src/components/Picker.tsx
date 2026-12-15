@@ -21,6 +21,7 @@ import { ROUTES, canonical, fromHash, status } from '../wizard/routes';
 import { FrameCard } from './FrameCard';
 import { LastRun } from './LastRun';
 import { Mark } from './Mark';
+import { AdbKeyControl } from './AdbKeyDialog';
 import { ReportProblem } from '../report/ProblemDialog';
 import { browserLine } from '../report/problem';
 import p from './Picker.module.css';
@@ -406,7 +407,7 @@ export function Picker() {
               </Dialog.Portal>
             </Dialog.Root>
           )}
-          <div className="report-under"><ReportProblem where={() => 'Choose your device'} browser={() => browserLine()} /></div>
+          <div className="report-under"><ReportProblem where={() => 'Choose your device'} browser={() => browserLine()} /><AdbKeyControl /></div>
         </section>
       </main>
     </div>

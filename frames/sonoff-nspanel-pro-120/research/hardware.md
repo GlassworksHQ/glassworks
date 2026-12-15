@@ -696,6 +696,30 @@ A second `NSPANEL PRO 120 V1.2` unit running stock **4.5.3** (`V 4.5 - 453 - 453
 | Temporary loader unlock & rollback on 4.5.3 | Live run on the 4.5.3 unit verified Copy A temporary-loader flash, auto-Loader reconnect without a second pad bridge, read-wall lift, and clean stock Copy A restore + boot back to stock 4.5.3 (stopped before writing `boot` due to `recipe.ts` `checkLayout` missing `minSectors`) | verified |
 | Live Kiln install & post-boot on 4.5.3 | Fixed `recipe.ts` `checkLayout` to honor `minSectors`; full `boot` patch + post-boot radio/proximity verification on 4.5.3 pending | untested |
 
+## Screen mode on stock 4.5.3 with Glassworks 0.4.0
+
+**Verified on the reporting unit.** The [follow-up on #2410](https://github.com/GlassworksHQ/glassworks/issues/2410#issuecomment-7720859352)
+confirmed that the frame update from 0.2.0 to 0.3.0 kept HOME, the dashboard and the time zone after restart.
+Presence mode still slept after 120 seconds. Changing to Always in Home Assistant left an already sleeping
+NSPanel asleep, as it did on the Shelly Wall Display XL. After wake, the NSPanel turned off after about
+five minutes. The Shelly remained on for over ten minutes.
+
+The tester checked the Android settings on the NSPanel.
+
+```text
+settings get system screen_off_timeout       300000
+settings get global stay_on_while_plugged_in  0
+```
+
+With a longer system timeout the screen stayed lit for the full 6 minutes 40 seconds observed.
+The earlier observation just past the 120-second idle time was too short to test the Android timeout.
+
+**Hardware retest pending.** Keep the original system timeout. From idle sleep, switch to Always,
+then watch the screen light entity for over ten minutes without touching the panel. Repeat after
+a system wake. Check that explicit Off stays off on approach and that switching back to presence
+restores the configured idle timeout. Tracked in [#2470](https://github.com/GlassworksHQ/glassworks/issues/2470)
+and [#2471](https://github.com/GlassworksHQ/glassworks/issues/2471).
+
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?

@@ -162,6 +162,26 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
       expect(u.flashed).toEqual(['boot', 'vbmeta']);
     });
   });
+  it('calls onUnparsedBackup and does not save for Undo if isPatched throws on a read backup', async () => {
+    const raw: { id: string; parts: string[] }[] = [];
+    const saved: BackupMeta[] = [];
+    const uboot = new FakeUboot();
+    const flow = new InstallFlow(recipe({
+      backup: { ...plan, isPatched: async () => { throw new Error('unrecognized boot layout'); } },
+    }), {
+      asset: async () => new Uint8Array(0), hasAsset: async () => false,
+      backups: { save: async (m) => { saved.push(m); }, original: async () => undefined },
+      onUnparsedBackup: (id, files) => raw.push({ id, parts: files.map((f) => f.part) }),
+      key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
+      devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
+    }, { log: () => {}, progress: () => {}, partition: () => {}, ask: (_, action) => action() });
+    await expect(flow.install(new Fastboot(uboot))).rejects.toThrow('unrecognized boot layout');
+    expect(saved).toHaveLength(0);
+    expect(uboot.flashed).toEqual([]);
+    expect(raw).toHaveLength(1);
+    expect(raw[0]!.id).toMatch(/^test-backup-diagnostic-\d{8}-\d{6}$/);
+    expect(raw[0]!.parts).toEqual(['boot', 'vbmeta']);
+  });
 });
 
 describe('InstallFlow.connectAdb', () => {

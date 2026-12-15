@@ -5,7 +5,7 @@
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
-import { fmtSize, type AppPhase, type AppResult, type AppSettings, type Devices } from '@glassworks/kiln-core';
+import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices } from '@glassworks/kiln-core';
 import { openSignInWindow } from '@glassworks/setup-channel';
 import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
@@ -13,8 +13,9 @@ import { explain } from '../wizard/explain';
 import { AskBridge, flowUi } from '../wizard/flowUi';
 import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
+import { detectWrongFrame } from './detectFrame';
 
-function describeBackup(b: SavedBackup) {
+export function describeBackup(b: SavedBackup) {
   const total = b.files.reduce((n, f) => n + f.size, 0);
   return {
     name: `${b.id}.zip`,
@@ -152,6 +153,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   // Unlike the tab record used by Done, this is set only after this install saves its files.
   protected savedThisRun?: SavedBackup;
+  // In-memory raw partition reads kept when `isPatched` throws before `backups.save` (never stored for Undo).
+  protected rawDump?: { id: string; files: BackupFile[] };
+
+  retryConnection() {
+    this.rawDump = undefined;
+    this.dispatch({ type: 'go', screen: 'connect' });
+  }
 
   protected fail(at: number, e: unknown, installed = false) {
     console.error(e);
@@ -161,6 +169,14 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const failure = explain(e, at, written, installed, this.s.changed, this.pickAt());
     if (this.s.flow === 'install' && this.savedThisRun && this.savedThisRun === this.s.backup) {
       failure.backup = describeBackup(this.savedThisRun);
+    } else if (this.s.flow === 'install' && this.rawDump) {
+      const total = this.rawDump.files.reduce((n, f) => n + f.data.length, 0);
+      failure.backup = {
+        name: `${this.rawDump.id}.zip`,
+        info: `${this.rawDump.files.length} partitions · ${fmtSize(total)} · diagnostic dump`,
+        hint: 'This ZIP cannot be used for Undo. It may contain private device data. Keep it private. Leaving this screen discards the diagnostic copy.',
+        diagnostic: true,
+      };
     }
     this.dispatch({ type: 'fail', failure });
   }
@@ -239,20 +255,50 @@ export class StandardSession implements SetupSteps, WifiSteps {
     // the browser's list, cancelled when the session closes (the registry replaced it): nothing waits for a click then
     const asking = new AbortController();
     this.asking = asking;
+    // Each await can outlive this session or a newer connection request.
+    const current = () => !this.closed && this.asking === asking;
     try {
       const key = await this.keyReady;
-      if (this.closed) return false;
+      if (!current()) return false;
       const p = (await this.sd.devices.knownAdb(key).catch(() => undefined))
-        ?? (this.closed ? undefined : await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal));
-      // closed meanwhile: a connection that came late is let go, not kept by a session nobody looks at
-      if (this.closed) { void (p as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {}); return false; }
+        ?? (current() ? await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal) : undefined);
+      if (!p) return false;
+      if (!current()) { await p.close?.(); return false; }
+      let wrong;
+      try {
+        wrong = await detectWrongFrame(p, this.standard.id);
+      } catch (error) {
+        await p.close?.();
+        throw error;
+      }
+      if (wrong || !current()) {
+        await p.close?.();
+        if (wrong && current()) {
+          this.ui.log(`Detected ${wrong.name}. Stopped before changing anything.`);
+          this.dispatch({ type: 'wrong-frame', detected: wrong });
+        }
+        return false;
+      }
       this.panel = p;
       return true;
     } catch (e) {
-      if (!this.closed) this.fail(3, e, true);
+      if (current()) this.fail(3, e, true);
       return false;
     } finally {
       if (this.asking === asking) this.asking = undefined;
+    }
+  }
+
+  /** Dismisses the wrong-frame popup without switching frames. */
+  dismissWrongFrame(): void {
+    if (!this.s.wrongFrame) return;
+    this.dispatch({ type: 'wrong-frame', detected: undefined });
+    if (this.s.screen === 'setup' && this.s.setup.phase === 'waiting') {
+      const fix = `Connect ${this.standard.the} you selected, then choose Try again.`;
+      this.dispatch({ type: 'fail', failure: {
+        at: 3, wrote: false, title: 'Setup paused', body: fix, happened: 'Nothing was changed.',
+        fix, raw: '', tips: [],
+      } });
     }
   }
 

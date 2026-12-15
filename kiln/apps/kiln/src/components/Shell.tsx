@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Mark } from './Mark';
 import { Stack } from './Stack';
+import { AdbKeyControl } from './AdbKeyDialog';
 import { FlowAction, GoControl, LinkContext, LockGlyph, NavContext, type Go, type NavValue } from './Nav';
 import { useBench, type BenchDetails } from '../report/Bench';
 import type { Diagnostic } from '../report/diagnostics';
@@ -205,7 +206,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
           </div>
           <Rail steps={steps} />
           <RailFoot steps={steps} lock={lock} actions={actions} />
-          <div className="rail-report">{report}</div>
+          <div className="rail-report">{report}<AdbKeyControl /></div>
           <div className="rail-stack"><Stack level={level} error={error} /></div>
         </nav>
         {/* a phone: the step, its place, and the whole rail one tap away */}
@@ -239,7 +240,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
               {actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => a.run()}>{a.label}</FlowAction>)}
             </div>
           )}
-          <div className="report-under phone-only">{reportUnder}</div>
+          <div className="report-under phone-only">{reportUnder}<AdbKeyControl /></div>
         </main>
       </div>
     </div>

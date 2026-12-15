@@ -115,6 +115,7 @@ export async function readBackupZip(zip: Blob): Promise<{ id: string; files: Map
     const data = buf.subarray(o + 30 + nlen + xlen, o + 30 + nlen + xlen + size);
     const [dir, base, extra] = name.split('/');
     if (!dir || extra !== undefined || (id && dir !== id)) throw new Error('Expected a single backup folder.');
+    if (/-diagnostic-\d{8}-\d{6}$/.test(dir)) throw new Error('This diagnostic ZIP cannot be used for Undo.');
     id = dir;
     if (base === 'SHA256SUMS') {
       if (sums) throw new Error('Duplicate SHA256SUMS in backup.');
