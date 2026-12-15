@@ -2,7 +2,8 @@
  "case": "mushroom-template-cut-in-stack",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "b0ddc3ec8e3b3e3780201891bfd9473094543cf66055bbd3a5d9490183749d2c",
+ "pngSha256": "9d32d87cf3dabba4d628a2ced04b4de7b27bfb05e12793c945168199e084089d",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Armed · night, every door and window",
    "x": 56,
    "y": 12.61,
-   "w": 238.81,
+   "w": 239.61,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "Recording",
    "x": 56,
    "y": 32,
-   "w": 57.47,
+   "w": 57.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,5 +76,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
