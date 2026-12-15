@@ -1485,16 +1485,39 @@ jobs:
       - name: Shared frame-agent tests
         run: frame-agent/test/run.sh
 
+      # The frames' suites below take their scripts from the boot overlay Kiln really assembles (GW_TEST_SCRIPTS), as
+      # a fresh install gets them with no frame bundle: a script missing from Kiln's boot image fails here.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # No dependency needs an install script here (only fsevents, macOS-only, has one).
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Kiln's assembled boot overlays
+        working-directory: kiln/apps/kiln
+        env:
+          GW_BOOT_OVERLAY_OUT: ${{ runner.temp }}/overlays
+        run: npx vitest run test/frame-updates-contract.test.ts
+
       - name: Shelly Wall Display XL root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-xl
         run: frames/shelly-wall-display-xl/tools/root/test/run.sh
 
       - name: lululemon Studio Mirror 1.1 root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/lululemon-mirror-1.1
         run: frames/lululemon-mirror-1.1/tools/root/test/run.sh
 
       - name: SONOFF NSPanel Pro 120 root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/sonoff-nspanel-pro-120
         run: frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
 
       - name: SONOFF NSPanel Pro 120 radio tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/sonoff-nspanel-pro-120
         run: frames/sonoff-nspanel-pro-120/tools/root/test/radio.sh
 
       - name: Build and test the NSPanel Pro 120 serial bridge (host + aarch64)
