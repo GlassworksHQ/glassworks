@@ -82,8 +82,6 @@ describes the device's look in millimetres"). Kiln's picker reads it, and glassw
 | `legacy` | Optional. One line on the card for a frame that runs the legacy build (Android 6–7, #198): `Legacy: frozen engine, your Home Assistant only` on the Mirror. Generic Android says which devices get it |
 | `unverified` | Optional. `true` when any of it comes from writeups rather than a real device |
 | `credits` | Optional. The outside work the frame stands on, and who made it ([below](#credits)) |
-| `facts` | Optional [panel observations](#panel-observations) for a full or device frame |
-| `run` | A tested device’s [recorded run](#a-tested-devices-run) |
 | `tested` | A tested device only, and every one has it: who tested it and on what ([below](#who-tested-it)) |
 | `release` | Optional. What the Release workflow ships for it: the app lines its devices run and its own frame release ([below](#release)) |
 
@@ -132,7 +130,7 @@ picker and glassworks.dev's cards show it under the summary, and the frame's pag
 
 The card's line: *Tested by the community on LineageOS*, *Tested by Glassworks on stock Android*. `testedProblems()`
 ([`packages/frame-card`](../packages/frame-card/README.md)) checks it; glassworks.dev's build and Kiln's
-`frame-designs.test.ts` run it. A device the community tested may have no `run` ([below](#a-tested-devices-run)).
+`frame-designs.test.ts` run it.
 
 People report a device they tried with the **Device report** issue form
 (`.github/ISSUE_TEMPLATE/device-report.yml`): its model, Android, stock or custom OS, the ABI, which Kiln flow,
@@ -306,53 +304,6 @@ checks the ones marked with a test. The rest need a person or a real panel.
 | The first release of its app line and of its frame gets a dry run before the real one ([releasing.md](../docs/releasing.md#dry-run)) | a person |
 | Setup asks the agent for what needs root (time zone), and the Device page has update channel, silent updates, frame version and frame update | a person |
 | Install, first boot, a reboot, a frame update and Undo, on every stock firmware seen, recorded in `research/` ([hard rule 4](../AGENTS.md)) | a real panel |
-
-## Panel observations
-
-Use `facts` in `design/frame.json` to record observations from full and device frames. Omit
-anything that hasn't been checked. The site validates these records at build time. Device pages
-show feature support, installation details and Clarity reports independently of these observations.
-
-| Field | What to record |
-|---|---|
-| `install` | Steps on the device's screen, such as `usb-debugging` or `home-pick`. Use `[]` if no taps were needed. |
-| `silentUpdates` | The panel's *Silent updates* sensor value, word for word. |
-| `hardware` | Hardware that doesn't work yet. Use `[]` only after checking everything. |
-| `kiosk` | Observations for `onlyHome`, `noVendorUi`, `survivesReboot` and `sleepsAndWakes`. |
-| `setup` | Paths tested with `screen`, `hotspot`, `bluetooth` or `computer`. |
-| `branding` | Whether the Glassworks boot animation and the vendor logo appear, as `bootAnimation` and `vendorLogo`. |
-| `panelRuns` | Whether the frame's panel runs are complete. |
-
-Use `facts.unverified` for observations based on code or notes. Use `facts.notes` for details
-and to explain any entries in `facts.na`. The [frame-card package](../packages/frame-card/README.md)
-defines the accepted fields and checks their values.
-
-### A tested device's run
-
-A tested device has no frame code, so its facts come from one recorded run on a real unit, like
-Clarity's: Kiln's `--plan` and `--install` results
-([`run-node.ts`](generic-android/installer/run-node.ts)), what the panel reports after, and what the
-person saw. It goes in `run`, and a tested device has no `facts`.
-
-| Field | What | Becomes |
-|---|---|---|
-| `on` | The day it ran, `YYYY-MM-DD`. Without it, the values are expectations | Date of the panel run |
-| `app` | The app's version, or the test build, that ran (`test build 9755076`) | |
-| `plan` | From `--plan`: `model`, `android` (the version's name), `sdk`, `abi`, `app` (the package). Nothing else: no serial, fingerprint or address, and `factProblems()` refuses any other key, here and in each part of `install`, `panel` and `seen` | |
-| `install.grants` | From `--install`: `microphone`, `camera`, `secure-settings`, `overlay`, `device-admin`, each `granted`, `not-asked` or `refused` | A refused microphone or camera is missing hardware, unless `seen.hardware` is recorded (below) |
-| `install.silentUpdates` | `silentUpdates.state` in the JSON `--install` prints | |
-| `install.home` | `{ how, state }`: `set-home-activity` or `chooser`, `set` or `unconfirmed` | Kiosk's `onlyHome` (`set`), unless `seen.kiosk` says. USB debugging is always a tap on the device, and the chooser is one more |
-| `install.setupPage` | Kiln handed off to the app's setup page | |
-| `panel.silentUpdates` | Optional until someone reads it: the panel's *Silent updates* sensor afterwards, word for word | Silent update status |
-| `seen` | What the person saw that neither reports: `hardware`, `kiosk`, `setup`, `notes` | The same items. What they saw last supersedes what Kiln saw at install. `seen.hardware` replaces the install's refusals: a grant given by hand after the install and seen working is `[]`, and a refusal that stayed is written there. `seen.kiosk.onlyHome` replaces the one from `install.home`, e.g. after someone taps Always on Android's chooser |
-
-A community-tested device can use its linked report in place of a `run`. When you test a device,
-record the date and observed values and remove the frame's `unverified` flag. Omit any fields
-that the run didn't cover.
-
-`keyProblems()` refuses any top-level key that isn't a `frame.json` field above, so a `serial` can't
-sit beside `run` either. The site's build and Kiln's `frame-designs.test.ts` run it with
-`factProblems()`.
 
 ## What came from glassworks.dev
 

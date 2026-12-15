@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ABIS, PANE_IDS, RATING_KEYS, creditProblems, engineProblems, factProblems, framePanes, geometry, isCapability, isPaneAlias, keyProblems, kindProblems, testedProblems, type FrameDesign } from '@glassworks/frame-card';
+import { ABIS, PANE_IDS, RATING_KEYS, creditProblems, engineProblems, framePanes, geometry, isCapability, isPaneAlias, keyProblems, kindProblems, testedProblems, type FrameDesign } from '@glassworks/frame-card';
 import { CLARITY, FRAMES, MEASURED, RENDERS, VITRO_CLARITY, VITRO_MEASURED } from '../src/frames/catalog';
 
 const frames = fileURLToPath(new URL('../../../../frames', import.meta.url));
@@ -53,7 +53,6 @@ describe('frame designs', () => {
     expect(creditProblems(f), 'credits (frames/README.md#credits)').toEqual([]);
     expect(kindProblems(f, folders.map(read)), 'kind (frames/README.md)').toEqual([]);
     expect(testedProblems(f), 'tested (frames/README.md#who-tested-it)').toEqual([]);
-    expect(factProblems(f), 'facts and run (frames/README.md#panel-observations)').toEqual([]);
     expect(keyProblems(f), 'fields (frames/README.md#designframejson)').toEqual([]);
     expect(engineProblems(f), 'engines (frames/README.md#engines)').toEqual([]);
     // it rates only panes that exist (by id or an old alias); every other pane is worked out, with a reason (#231)

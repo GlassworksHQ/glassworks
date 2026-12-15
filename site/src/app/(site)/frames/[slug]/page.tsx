@@ -259,8 +259,7 @@ async function Device({ params }: { params: Params }) {
               </div>
             ))}
           </dl>
-          {/* a tested device's dated run on a real unit is the install these ratings describe */}
-          {((!live && !d.run?.on) || d.unverified) && <p className={s.expected}>Expected—we haven&rsquo;t run this on hardware yet.</p>}
+          {((!live && !d.tested) || d.unverified) && <p className={s.expected}>Expected—we haven&rsquo;t run this on hardware yet.</p>}
         </section>
       </section>
 
