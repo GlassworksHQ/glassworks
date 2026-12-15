@@ -17,10 +17,15 @@ export const APK_ABI = 'arm64-v8a';
 // `com.coolkit.nspanelpro.ui.activity.MainActivity` (4.5.3). Accept any valid activity class under the stock package.
 export const STOCK_PACKAGE = 'com.eWeLinkControlPanel';
 export const STOCK_HOME = `${STOCK_PACKAGE}/.MainActivity`;
-const STOCK_COMPONENT = /^com\.eWeLinkControlPanel\/\.?[A-Za-z_][A-Za-z0-9_$]*(?:\.[A-Za-z_][A-Za-z0-9_$]*)*$/;
+const IDENT = /^[A-Za-z_][A-Za-z0-9_$]*$/;
 
 export function isStockHome(component: string): boolean {
-  return STOCK_COMPONENT.test(component);
+  const slash = component.indexOf('/');
+  if (slash === -1 || component.indexOf('/', slash + 1) !== -1) return false;
+  if (component.slice(0, slash) !== STOCK_PACKAGE) return false;
+  const raw = component.slice(slash + 1);
+  const cls = raw.startsWith('.') ? raw.slice(1) : raw;
+  return cls.length > 0 && cls.split('.').every((seg) => IDENT.test(seg));
 }
 
 function launcher(component: string) {

@@ -21,7 +21,7 @@ it('verifies the APK before granting admin, resumes without reinstalling, and re
   expect(p.home).toBe(STOCK_HOME);
   expect(p.visible).toBe(STOCK_HOME);
   expect(p.admin || p.installed).toBe(false);
-  expect(p.calls.indexOf(`cmd package set-home-activity ${STOCK_HOME}`)).toBeLessThan(p.calls.indexOf(`pm uninstall ${app.package}`));
+  expect(p.calls.indexOf(`cmd package set-home-activity '${STOCK_HOME}'`)).toBeLessThan(p.calls.indexOf(`pm uninstall ${app.package}`));
   expect((await undo(p)).app).toBe('removed');
   expect(p.calls.join('\n')).not.toMatch(/set-device-owner|disable-user|reboot|vendor_storage|setprop/);
 });
@@ -192,7 +192,7 @@ it('stops before granting admin when installed bytes differ', async () => {
 it('puts stock back after a failed HOME switch and leaves Undo available', async () => {
   const p = new SimPanel();
   const run = p.run.bind(p);
-  p.run = async (cmd) => cmd === `cmd package set-home-activity ${app.home}` ? { out: '', code: 0 } : run(cmd);
+  p.run = async (cmd) => cmd === `cmd package set-home-activity '${app.home}'` ? { out: '', code: 0 } : run(cmd);
   await expect(install(p)).rejects.toThrow(/eWeLink is back/);
   expect(p.visible).toBe(STOCK_HOME);
   await undo(p);
@@ -222,8 +222,8 @@ it('supports stock 4.5.3 HOME activity through install, rollback, and undo (#241
   expect(p.home).toBe(stock453);
   expect(p.visible).toBe(stock453);
   expect(p.installed).toBe(false);
-  expect(p.calls).toContain(`cmd package set-home-activity ${stock453}`);
-  expect(p.calls.indexOf(`cmd package set-home-activity ${stock453}`)).toBeLessThan(p.calls.indexOf(`pm uninstall ${app.package}`));
+  expect(p.calls).toContain(`cmd package set-home-activity '${stock453}'`);
+  expect(p.calls.indexOf(`cmd package set-home-activity '${stock453}'`)).toBeLessThan(p.calls.indexOf(`pm uninstall ${app.package}`));
 
   // Rollback on a failed HOME switch restores the 4.5.3 stock activity too.
   const q = new SimPanel();
@@ -232,10 +232,21 @@ it('supports stock 4.5.3 HOME activity through install, rollback, and undo (#241
   q.home = stock453;
   q.visible = stock453;
   const run = q.run.bind(q);
-  q.run = async (cmd) => cmd === `cmd package set-home-activity ${app.home}` ? { out: '', code: 0 } : run(cmd);
+  q.run = async (cmd) => cmd === `cmd package set-home-activity '${app.home}'` ? { out: '', code: 0 } : run(cmd);
   await expect(install(q)).rejects.toThrow(/eWeLink is back/);
   expect(q.home).toBe(stock453);
   expect(q.visible).toBe(stock453);
+
+  // Quotes the resolved component so `$` inner-class names cannot expand in the shell during Undo.
+  const dollarHome = 'com.eWeLinkControlPanel/com.coolkit.Main$Inner';
+  const d = new SimPanel();
+  d.stockHome = dollarHome;
+  d.home = dollarHome;
+  d.visible = dollarHome;
+  await install(d);
+  await undo(d);
+  expect(d.calls).toContain(`cmd package set-home-activity '${dollarHome}'`);
+  expect(d.home).toBe(dollarHome);
 });
 
 it('refuses before writing if eWeLink HOME activity cannot be resolved for Undo', async () => {

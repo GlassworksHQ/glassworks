@@ -140,7 +140,11 @@ export class SimPanel implements PanelShell {
     if (rm) { delete this.files[rm[1]!]; return ok(); }
     if (cmd === `dpm set-active-admin ${a.admin}`) { this.admin = true; return ok(); }
     if (cmd === `am start -n ${a.activity} --ez remove_admin true`) { this.admin = false; return ok(); }
-    if (cmd.startsWith('cmd package set-home-activity ')) { this.home = cmd.split(' ').at(-1)!; return ok(); }
+    if (cmd.startsWith('cmd package set-home-activity ')) {
+      const arg = cmd.slice('cmd package set-home-activity '.length);
+      this.home = arg.startsWith("'") && arg.endsWith("'") ? arg.slice(1, -1) : arg;
+      return ok();
+    }
     if (cmd === `am start -W -n ${a.home}`) { this.visible = a.home; return ok(); }
     if (cmd.startsWith('am start -W -a android.intent.action.MAIN')) { this.visible = this.home; return ok(); }
     if (cmd === 'dumpsys activity activities') return ok(`mResumedActivity: ActivityRecord{demo u0 ${this.visible} t1}`);

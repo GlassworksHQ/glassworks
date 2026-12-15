@@ -155,7 +155,7 @@ async function stockHome(p: PanelShell): Promise<string> {
 
 async function home(p: PanelShell, to: 'stock' | 'glassworks', sleep: typeof wait) {
   const component = to === 'stock' ? await stockHome(p) : app.home;
-  await read(p, `cmd package set-home-activity ${component}`);
+  await read(p, `cmd package set-home-activity '${component}'`);
   if ((await checkAndroid(p)).home !== to) throw new Error('Android did not keep the selected home screen.');
   await read(p, 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME');
   await foreground(p, to === 'stock' ? stock : pkg, sleep);
