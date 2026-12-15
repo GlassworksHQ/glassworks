@@ -32,6 +32,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 /** HA 20261125.1 dialog-camera-stream-info, measured with WebRTC in use and HLS unsupported. */
@@ -52,11 +53,11 @@ class CameraStreamInfoTest {
         return CameraStreamInfo(ctx, CameraStatus(WEB_RTC, false), listOf(WEB_RTC))
     }
 
-    private fun layout(dialog: Dialog): ViewGroup {
+    private fun layout(dialog: Dialog, width: Int = 960, height: Int = 480): ViewGroup {
         val root = dialog.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
         fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
-        root.measure(exact(960), exact(480))
-        root.layout(0, 0, 960, 480)
+        root.measure(exact(width), exact(height))
+        root.layout(0, 0, width, height)
         return root
     }
 
@@ -102,6 +103,33 @@ class CameraStreamInfoTest {
         assertEquals(68 + panel.textView("Home Assistant starts").height + 8 + row.height + 24 + 50 + 24, panel.height)
         assertEquals(4, (panel.getChildAt(0) as ViewGroup).getChildAt(0).left)
         dialog.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactProtocolKeepsTheFractionOfTheHeadlineAcrossTwoDescriptionLines() {
+        checkProtocol(1440, 720, lines = 2, top = 305)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun narrowProtocolKeepsTheThirdLineAndSheetPosition() {
+        checkProtocol(1080, 1920, lines = 3, top = 1448)
+    }
+
+    private fun checkProtocol(width: Int, height: Int, lines: Int, top: Int) {
+        for (dark in listOf(false, true)) {
+            val dialog = open(dark)
+            val panel = layout(dialog, width, height).getChildAt(0) as DialogSurface
+            val description = panel.textView("Real-time video")
+            assertEquals(lines, description.lineCount)
+            // ha-row-item stacks the 14 px headline and 12 px supporting text at line-height 1.6.
+            val column = description.parent as View
+            assertEquals(Math.round((14 + 12 * lines) * 1.6f * 1.5f), column.height)
+            assertEquals(column.height, description.bottom)
+            assertEquals(top, panel.top)
+            dialog.dismiss()
+        }
     }
 
     @Test fun currentTagUsesTheSuccessQuietPaletteAndTheRowsLineHeight() {
