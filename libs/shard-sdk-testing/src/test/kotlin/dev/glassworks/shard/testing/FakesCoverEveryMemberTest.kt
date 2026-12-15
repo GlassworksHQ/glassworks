@@ -13,7 +13,7 @@ import java.io.File
  */
 class FakesCoverEveryMemberTest {
     /** The ones a shard implements itself, which need no fake. */
-    private val implementedByShards = setOf("dev.glassworks.shard.Shard", "dev.glassworks.shard.Screensaver")
+    private val implementedByShards = setOf("dev.glassworks.shard.Shard", "dev.glassworks.shard.Screensaver", "dev.glassworks.shard.CameraAnalyzer")
 
     private val interfaces: List<String> =
         File(System.getProperty("glassworks.sdkApiDump") ?: "../shard-sdk/api/shard-sdk.api").readLines()

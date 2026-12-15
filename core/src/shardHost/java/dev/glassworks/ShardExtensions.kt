@@ -13,6 +13,7 @@ import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.shards.HaPeers
 import dev.glassworks.shards.IdleDisplay
+import dev.glassworks.shards.ShardCameraClaim
 import dev.glassworks.shards.ShardMicrophone
 import dev.glassworks.shards.ShardOverlays
 import dev.glassworks.shards.ShardPane
@@ -65,6 +66,10 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         }
     }
 
+    // A shard that's on and declares the camera can use it only with Android's permission (#2493).
+    override fun permissions(): List<String> =
+        if (active.any { it.usesCamera }) listOf(android.Manifest.permission.CAMERA) else emptyList()
+
     override fun voiceChanged(state: String) {
         panel?.voiceChanged(state)
     }
@@ -88,6 +93,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 overlays = overlays,
                 microphone = ShardMicrophone(voice).also { microphone = it },
                 panel = panel(app),
+                camera = ShardCameraClaim { dev.glassworks.pane.SharedCamera.current },
                 started = { id -> started(app, id) },
                 volume = ShardVolume(runtime.volume(app)),
                 peers = { id -> HaPeers(id) },

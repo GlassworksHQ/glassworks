@@ -59,6 +59,9 @@ public class FakeShardContext(
     /** The microphone claim. */
     override val microphone: FakeClaim = FakeClaim()
 
+    /** The camera claim, and the frames a test gives the shard ([FakeShardCamera.push], [cameraFrame]). */
+    override val camera: FakeShardCamera = FakeShardCamera()
+
     /** The panel theme; [FakeShardTheme]'s dark palette with system fonts until a test sets another. */
     override var theme: ShardTheme = FakeShardTheme(appContext)
 

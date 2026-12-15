@@ -30,6 +30,9 @@ interface PanelExtensions {
      */
     fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit = {}, page: Page? = null): Layer
 
+    /** Android permissions the running extensions need, asked for with the panes' (`permissionsToAsk`). None by default. */
+    fun permissions(): List<String> = emptyList()
+
     /** What the voice assistant does now changed ([Glassworks.voiceState]'s words). Any thread. */
     fun voiceChanged(state: String) {}
 

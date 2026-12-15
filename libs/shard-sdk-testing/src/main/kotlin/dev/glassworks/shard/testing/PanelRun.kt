@@ -2,6 +2,7 @@
 
 package dev.glassworks.shard.testing
 
+import dev.glassworks.shard.CameraFrame
 import dev.glassworks.shard.KeyPress
 import dev.glassworks.shard.PanelEventKind
 import dev.glassworks.shard.PlaybackState
@@ -54,4 +55,14 @@ private fun FakeShardContext.deliver(shard: Shard, kind: PanelEventKind, event: 
         throw AssertionError("the shard doesn't listen for $kind (context.panel.listen), so the panel wouldn't send $event")
     }
     shard.onEvent(event)
+}
+
+/**
+ * The camera sends [frame]: [shard]'s analyzer gets it, as the panel gives it. Fails when the shard doesn't hold the
+ * camera with an analyzer set, as the panel would send it nothing.
+ */
+public fun FakeShardContext.cameraFrame(shard: Shard, frame: CameraFrame = FakeCameraFrame.gray(64, 48)) {
+    if (!camera.push(frame)) {
+        throw AssertionError("the shard ${shard.javaClass.simpleName} doesn't hold the camera with an analyzer, so the panel wouldn't send it a frame")
+    }
 }

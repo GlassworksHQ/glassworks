@@ -1529,7 +1529,8 @@ open class MainActivity : Activity() {
     private fun requestRuntimePermissions() {
         if (askingPermissions) return
         val wanted = glassworks.paneDefinitions(this).permissionsToAsk(
-            touch = touchScreen, declared = declaredPermissions, granted = ::granted, app = listOfNotNull(Platform.notificationPermission),
+            touch = touchScreen, declared = declaredPermissions, granted = ::granted,
+            app = listOfNotNull(Platform.notificationPermission) + runtime.extensions?.permissions().orEmpty(),
         ) - answeredPermissions
         if (wanted.isEmpty()) return
         askingPermissions = true

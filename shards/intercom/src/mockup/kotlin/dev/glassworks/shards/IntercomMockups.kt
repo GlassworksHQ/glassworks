@@ -106,6 +106,7 @@ class IntercomMockups {
         override val device: DeviceIdentity get() = error("unused")
         override val speaker: Claim get() = error("unused")
         override val microphone: Claim get() = error("unused")
+        override val camera: dev.glassworks.shard.ShardCamera get() = error("unused")
         override val overlays: OverlayHost get() = host
         override val volume: PanelVolume get() = Level
         override val panel: dev.glassworks.shard.PanelControls get() = NoPanel

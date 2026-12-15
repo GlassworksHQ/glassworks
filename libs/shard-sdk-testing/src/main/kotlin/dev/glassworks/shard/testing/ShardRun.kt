@@ -11,7 +11,7 @@ import dev.glassworks.shard.ShardEvent
 
 /**
  * Starts [shard] on this context, runs [block], stops it, and checks it let go of what it took, as the panel expects: the
- * speaker and the microphone released, no overlay still up, and its screensaver hidden. Fails with an [AssertionError]
+ * speaker, the microphone and the camera released, no overlay still up, and its screensaver hidden. Fails with an [AssertionError]
  * naming what it kept. [block] runs whatever the test does with the running shard.
  */
 @Suppress("TooGenericExceptionCaught") // every failure is kept and the first rethrown, with the rest suppressed under it
@@ -33,6 +33,7 @@ public fun <S : Shard> FakeShardContext.runShard(shard: S, block: (S) -> Unit = 
     val kept = buildList {
         if (speaker.isHeld) add("the speaker")
         if (microphone.isHeld) add("the microphone")
+        if (camera.isHeld) add("the camera")
         overlays.current?.let { add("an overlay (${it.title ?: "a view"})") }
     }
     if (kept.isNotEmpty()) throw AssertionError("after stop, the shard still held ${kept.joinToString()}")
@@ -73,6 +74,7 @@ public fun FakeShardContext.claimHeld(shard: Shard, claim: Claim.Kind, held: Boo
     when (claim) {
         Claim.Kind.SPEAKER -> speaker.available = !held
         Claim.Kind.MICROPHONE -> microphone.available = !held
+        Claim.Kind.CAMERA -> camera.available = !held
     }
     shard.onEvent(ShardEvent.ClaimHeld(claim, held))
 }
