@@ -136,16 +136,17 @@ internal class RecorderFilterView(
         val fieldHeight = ctx.px(40f)
         val iconSize = ctx.px(18f)
         val clearWidth = ctx.px(24f)
-        val topRemainder = (fieldHeight - iconSize) % 2
         field.addView(icon("mdi:magnify"), LayoutParams(iconSize, iconSize).apply {
-            topMargin = topRemainder
+            topMargin = (fieldHeight - iconSize) % 2
             marginEnd = ctx.px(4f)
         })
         // ha-input gives its clear button the semantic text token, distinct from secondary-text-color.
         val clear = icon("mdi:close", inputSecondaryColor()).apply {
             contentDescription = HaText.ui("ui.common.clear")
             glyphPx = 18f * ctx.dp
-            setPadding((clearWidth - iconSize) % 2, topRemainder, 0, 0)
+            // The clear glyph keeps its fractional size. Round the inset, not the glyph.
+            fun remainder(slot: Int) = (slot - glyphPx).toInt() % 2
+            setPadding(remainder(clearWidth), remainder(fieldHeight), 0, 0)
             visibility = if (restored.search.isEmpty()) GONE else VISIBLE
             setOnClickListener {
                 search.text.clear()
