@@ -2,7 +2,8 @@
  "case": "tile-toggle",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "1ffd034d94896c76008fdc948d72e43a7454be93f23d3781e351ce61fb904d19",
+ "pngSha256": "1f6e2db6686fb0bb7d0179bebe2992e73cd853f6d582448dafed73d8290116c8",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Vacation mode",
-   "x": 75.22,
+   "x": 74.34,
    "y": 67.59,
-   "w": 95.56,
+   "w": 97.31,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Off",
-   "x": 114.09,
+   "x": 114.39,
    "y": 93.8,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -110,5 +111,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

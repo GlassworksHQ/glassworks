@@ -2,7 +2,8 @@
  "case": "tile-light-off-light-theme",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "d74b65dacdb3bc4632d1347dc4a2cc43d56eb99f9c96104024467aa52267013a",
+ "pngSha256": "9ce9017393ab078b6db77ee7bcdfff033df62e805b8b297a94d128d0c0e9f86b",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Reading",
    "x": 56,
    "y": 38.61,
-   "w": 51.73,
+   "w": 53.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Off",
    "x": 56,
    "y": 58,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -177,5 +178,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
