@@ -2,7 +2,8 @@
  "case": "x-census-mushroom-template-cardmod-color-vertical",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0c89420a084bd84cfcc5526a4539a0e0509ec7568278b2de0a4c142993ce1669",
+ "pngSha256": "ac253baca2909a33afcc5dc714db501ad8e9a7bfc816c349486bdff9e8284a57",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Lounge",
-   "x": 99.41,
+   "x": 98.69,
    "y": 62.8,
-   "w": 47.17,
+   "w": 48.61,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.42 °C",
-   "x": 98.7,
+   "x": 98.39,
    "y": 88.8,
-   "w": 48.58,
+   "w": 49.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -129,9 +130,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

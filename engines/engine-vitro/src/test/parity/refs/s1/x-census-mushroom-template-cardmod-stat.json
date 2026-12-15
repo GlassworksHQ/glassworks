@@ -2,7 +2,8 @@
  "case": "x-census-mushroom-template-cardmod-stat",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d4eeb2820de3236c46c435640d0a2a03551a69334ca2c9af2dd4d42b16ef35aa",
+ "pngSha256": "bd9f878fe7ae7cdc535df902a9f386d28cfa0609c4498aba560845503c94b1f7",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "1234.5 W",
    "x": 26,
    "y": 28.61,
-   "w": 60.31,
+   "w": 59.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Solar",
    "x": 26,
    "y": 48,
-   "w": 29.47,
+   "w": 30,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -123,9 +124,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
