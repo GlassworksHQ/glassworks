@@ -86,7 +86,13 @@ internal class CameraBadgeBackdrop(private val poster: View, private val stream:
                 val target = video.fit(ceil(view.width / step).toInt(), ceil(view.height / step).toInt())
                 video = target
                 target.eraseColor(Color.TRANSPARENT)
-                view.getBitmap(target)?.let {
+                val frame = try {
+                    view.getBitmap(target)
+                } catch (_: IllegalStateException) {
+                    // The output can disappear between isAvailable and the actual buffer read.
+                    null
+                }
+                frame?.let {
                     scale(view.width.toFloat() / it.width, view.height.toFloat() / it.height)
                     drawBitmap(it, 0f, 0f, texturePaint)
                 }
