@@ -2,7 +2,8 @@
  "case": "mushroom-alarm-armed-home",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "9d3a123661d92a28e261d4265a35dc6fd4c8fb02b66a539885f526b15724bdb8",
+ "pngSha256": "2a103d073f7c5cd92662e6f63e1a3d276d0fee981d14a85b0a1b2a66a09c6a30",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Alarm",
    "x": 56,
    "y": 17,
-   "w": 38.08,
+   "w": 38.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "Armed home",
    "x": 56,
    "y": 36,
-   "w": 72.84,
+   "w": 74,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -131,5 +132,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

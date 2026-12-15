@@ -120,6 +120,11 @@ class VitroIslandServer(
         fun onDisconnected(send: (JSONObject) -> Unit)
     }
 
+    /** The iframe wrapper has no state bridge. It only reports that Gecko may have made it active. */
+    internal interface IframeSlot : SlotHandler {
+        fun onPageVisible()
+    }
+
     private val slots = ConcurrentHashMap<String, SlotHandler>()
 
     /**
@@ -302,6 +307,10 @@ class VitroIslandServer(
             if (!inside) return refused(req, path)
             val id = path.removePrefix("/__vitro/island/")
             val slot = slots[id] ?: return HttpResponse.text(404, "Unknown island slot")
+            if (req.method == "POST" && slot is IframeSlot) {
+                slot.onPageVisible()
+                return HttpResponse.text(204, "")
+            }
             return HttpResponse.html(200, slot.html)
         }
         if (path.startsWith("/__vitro/icon/")) {
