@@ -29,7 +29,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -273,7 +272,7 @@ internal class EnterCodeView(
                 topMargin = ctx.px(12f)
             })
         }
-        val scroll = ScrollView(ctx.context).apply {
+        val scroll = CodeScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
