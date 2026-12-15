@@ -60,6 +60,14 @@ In `com.mirror.services`, `ServicesApp.onCreate()` calls `kioskController.extern
 
 On live hardware, check `dumpsys device_policy` first. A clean Glassworks bring-up needs to disable or clear Device Owner on `com.mirror.services` and disable the entire Mirror suite (`co.mirror.elevator`, `com.mirror.services`, `com.mirror.watchdog`, `com.mirror.launcher`, `com.mirror.mirrorupdater`, `co.mirror.datacap`, `co.mirror.mirrorAp`, `co.mirror.otaupdater`) rather than only hiding `com.mirror.launcher`.
 
+### `co.mirror.elevator` persistent crash-loop under `pm disable-user` (verified live, 2026-12-14)
+
+Verified on a live Mirror 1.1 panel running Android 10 (`mirror_v1_1`, Glassworks frame 1.1.6):
+
+- Because `co.mirror.elevator` (`/vendor/priv-app/co.mirror.elevator/`) sets `android:persistent="true"`, `ActivityManager` still starts it at boot even when `pm disable-user --user 0 co.mirror.elevator` sets `enabled=3` (`DISABLED_USER`).
+- `PackageManager` withholds `ContentProvider`s (including `FirebaseInitProvider`) for disabled packages, so `co.mirror.elevator` crashes immediately in `onCreate()` with `java.lang.IllegalStateException: Default FirebaseApp is not initialized in this process co.mirror.elevator`, and `ActivityManager` logs `Re-adding persistent process` roughly 13–14 times per second indefinitely (driving `logd` to ~87–92% of one CPU core).
+- **Fix:** `glassworks_agent.sh` stages a Magisk systemless whiteout module (`glassworks_mirror11_debloat`) with a 0-byte `system/vendor/priv-app/co.mirror.elevator/.replace` sentinel. At `post-fs-data`, Magisk masks `/vendor/priv-app/co.mirror.elevator/` before `PackageManagerService` scans `/vendor/priv-app/`, keeping `vendor` and `dm-verity` byte-identical stock and leaving Undo 100% reversible (stock `boot` has no Magisk). Set `persist.glassworks.mirror_elevator=keep` and reboot to remove the whiteout without undoing Glassworks.
+
 ## ADB posture and `adb_keys`
 
 **Read via disassembly of `/system/bin/adbd` + `/system/lib64/libadbd.so` and `jadx` of `services.jar` / `framework.jar`:**
