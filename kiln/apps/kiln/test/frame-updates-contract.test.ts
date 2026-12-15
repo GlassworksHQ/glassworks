@@ -400,7 +400,6 @@ describe('cross-layer frame-update contract', () => {
       boot: recipe.bootOverlay!,
       bundle: bundleEntries(join(REPO, script), readFileSync(join(REPO, script), 'utf8'), REPO),
       read: (rel) => existsSync(join(REPO, rel)) ? new Uint8Array(readFileSync(join(REPO, rel))) : undefined,
-      rcText: readFileSync(join(FRAMES_DIR, id, 'tools/root/glassworks.rc'), 'utf8'),
       bootStamp: /^BOOT_FRAME_VERSION=(\S+)$/m.exec(frameSh)?.[1],
       released: changelog && existsSync(join(REPO, changelog)) ? newestRelease(readFileSync(join(REPO, changelog), 'utf8')) : undefined,
       bundleOnly: BUNDLE_ONLY[id],
@@ -521,10 +520,11 @@ describe('cross-layer frame-update contract', () => {
         { dest: 'bin/glassworks_serial_bridge' },
       ],
       read: (rel) => enc.encode(rel.replace(/\.sh$/, '')),
-      rcText: rc,
       bootStamp: '0.3.0',
       released: '0.3.0',
     };
+
+    const withRc = (text: string) => base.boot.map((f) => f.path === 'overlay.d/glassworks.rc' ? { ...f, data: enc.encode(text) } : f);
 
     it('nothing when both carry the same files and the stamp matches the release', () => {
       expect(payloadParityProblems(base)).toEqual([]);
@@ -546,6 +546,15 @@ describe('cross-layer frame-update contract', () => {
       expect(payloadParityProblems({ ...base, bootStamp: '0.2.1', released: '1.1.5' }).join('\n')).toMatch(/BOOT_FRAME_VERSION 0\.2\.1 is below the newest frame release 1\.1\.5/);
     });
 
+    it('a boot stamp above the newest release, which hides the releases up to it', () => {
+      expect(payloadParityProblems({ ...base, bootStamp: '1.2.0', released: '1.1.5' }).join('\n')).toMatch(/BOOT_FRAME_VERSION 1\.2\.0 is above the newest frame release 1\.1\.5/);
+    });
+
+    it('a boot image without its rc', () => {
+      const boot = base.boot.filter((f) => f.path !== 'overlay.d/glassworks.rc');
+      expect(payloadParityProblems({ ...base, boot }).join('\n')).toMatch(/has no overlay\.d\/glassworks\.rc/);
+    });
+
     it('a stamp at the release on a frame with bundle-only files, which then never gets offered', () => {
       const bundle = [...base.bundle, { dest: 'sisdk/' }];
       expect(payloadParityProblems({ ...base, bundle, bundleOnly: { 'sisdk/': 'release-built' } }).join('\n')).toMatch(/is not below the newest frame release/);
@@ -561,22 +570,36 @@ describe('cross-layer frame-update contract', () => {
         '    copy ${MAGISKTMP}/glassworks_serial_bridge /dev/glassworks_boot/glassworks_serial_bridge',
         'service glassworks_agent /system/bin/sh /dev/glassworks_boot/glassworks_loader.sh run agent',
       ].join('\n');
-      expect(payloadParityProblems({ ...base, rcText: devRc }).join('\n')).toMatch(/never copies glassworks_radio\.sh there/);
+      const problems = payloadParityProblems({ ...base, boot: withRc(devRc) }).join('\n');
+      expect(problems).toMatch(/never copies glassworks_radio\.sh there/);
+      // the verifier is boot-only, but bundle installs on the NSPanel run it from /dev/glassworks_boot
+      expect(problems).toMatch(/never copies glassworks_verify there/);
       const noCopies = devRc.split('\n').filter((l) => !l.includes(' copy ')).join('\n');
-      expect(payloadParityProblems({ ...base, rcText: noCopies }).join('\n')).toMatch(/never copies glassworks_loader\.sh there/);
+      expect(payloadParityProblems({ ...base, boot: withRc(noCopies) }).join('\n')).toMatch(/never copies glassworks_loader\.sh there/);
+      const renamed = devRc.replace('${MAGISKTMP}/glassworks_frame.sh', '${MAGISKTMP}/glassworks_agent.sh');
+      expect(payloadParityProblems({ ...base, boot: withRc(renamed) }).join('\n')).toMatch(/copies glassworks_agent\.sh to \/dev\/glassworks_boot\/glassworks_frame\.sh: a copy keeps its name/);
     });
 
-    it('bundle entries leave out commented-out arguments', () => {
+    it('a bundle file at a path its consumer does not open (the serial bridge outside bin/)', () => {
+      const bundle = base.bundle.map((e) => e.dest === 'bin/glassworks_serial_bridge' ? { dest: 'glassworks_serial_bridge' } : e);
+      expect(payloadParityProblems({ ...base, bundle }).join('\n')).toMatch(/boot image carries overlay\.d\/sbin\/glassworks_serial_bridge, which the frame bundle doesn't \(want bin\/glassworks_serial_bridge/);
+    });
+
+    it('bundle entries are only the arguments make-bundle.py gets', () => {
       const script = [
-        'HERE="$(cd "$(dirname "$0")" && pwd)"',
-        'python3 make-bundle.py \\',
-        '  --file "services/agent.sh=$REPO/agent.sh:0755" \\',
-        '  # --file "services/radio.sh=$REPO/radio.sh:0755" \\',
+        '# make-bundle.py --file "services/old.sh=$REPO/old.sh" (a comment naming the tool)',
+        'EXTRA=(--file "ot-ctl=$REPO/ot-ctl:0700")',
+        'UNUSED=(--dir "bootwriter=$REPO/bootwriter")',
+        'python3 make-bundle.py --frame x \\',
+        '  --file "services/agent.sh=$REPO/agent.sh:0755" ${EXTRA[@]+"${EXTRA[@]}"} \\',
         '  --dir "sisdk=$REPO/sisdk"  # release-built',
+        '  # --file "services/radio.sh=$REPO/radio.sh:0755"',
+        'echo --file "bin/x=$REPO/x"',
       ].join('\n');
       expect(bundleEntries('/repo/frames/x/tools/root/frame-bundle.sh', script, '/repo')).toEqual([
         { dest: 'services/agent.sh', src: 'agent.sh' },
         { dest: 'sisdk/', src: 'sisdk' },
+        { dest: 'ot-ctl', src: 'ot-ctl' },
       ]);
     });
   });

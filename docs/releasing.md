@@ -662,8 +662,9 @@ release lines and `stage-assets.mjs` all skip it, and `FrameUpdateTest` checks t
   only warns.
 
 - **A signed frame's boot stamp.** Kiln builds the boot image from main, so on a frame whose boot image carries every
-  file its bundle does, `BOOT_FRAME_VERSION` in `tools/root/glassworks_frame.sh` must be at least the newest release.
-  Bump it in the change that cuts the section, or fresh installs are offered that release over newer files.
+  file its bundle does, `BOOT_FRAME_VERSION` in `tools/root/glassworks_frame.sh` must equal the newest release.
+  Bump it in the change that cuts the section, or fresh installs are offered that release over newer files (and a
+  stamp above it hides releases up to the stamp).
   `kiln/apps/kiln/test/frame-updates-contract.test.ts` fails until you do. A frame whose bundle carries files its
   boot image leaves out on purpose (`BUNDLE_ONLY` in `kiln/apps/kiln/test/frame-payload.ts`, the S1) keeps its stamp
   below, so fresh installs are still offered the bundle.

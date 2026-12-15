@@ -45,14 +45,20 @@ export const BUNDLE_ONLY: Record<string, Record<string, string>> = {
 
 const SBIN = `${FRAME_AGENT_OVERLAY.sbin}/`;
 
-/** Where a boot image file lives in a bundle: the loader's services/<slot>.sh, bootanimation.zip, or the same name. */
+/** Bundle files whose consumers open them under bin/ (glassworks_radio.sh: $RBUNDLE/bin/glassworks_serial_bridge). */
+const IN_BIN = new Set(['glassworks_serial_bridge']);
+
+/**
+ * Where a boot image file lives in a bundle, at the path its consumer opens: the loader's services/<slot>.sh,
+ * bootanimation.zip, bin/ for the IN_BIN binaries, else the same name at the bundle root.
+ */
 export function bundlePathsFor(bootPath: string): string[] {
   if (!bootPath.startsWith(SBIN)) return [];
   const name = bootPath.slice(SBIN.length);
   const slot = /^glassworks_([A-Za-z0-9_-]+)\.sh$/.exec(name);
   if (slot) return [`services/${slot[1]}.sh`];
   if (bootPath === FRAME_AGENT_OVERLAY.bootAnimation) return ['bootanimation.zip'];
-  return [name, `bin/${name}`];
+  return [IN_BIN.has(name) ? `bin/${name}` : name];
 }
 
 /** The `--file`/`--dir` entries of a frame-bundle.sh, sources resolved against the script's own simple assignments. */
@@ -67,9 +73,23 @@ export function bundleEntries(scriptPath: string, scriptText: string, repo: stri
     const value = expand(m[2]!, vars);
     if (value !== undefined) vars.set(m[1]!, resolve(value));
   }
+  // Only the arguments make-bundle.py gets: its call, line by line while each ends in a backslash (a comment line ends
+  // the command, as in the shell), plus the arrays the call expands with ${NAME[@]}.
+  const lines = scriptText.split('\n');
+  const start = lines.findIndex((l) => l.includes('make-bundle.py') && !/^\s*#/.test(l));
+  const call: string[] = [];
+  for (let k = start; start >= 0 && k < lines.length; k++) {
+    const line = lines[k]!;
+    if (k > start && /^\s*#/.test(line)) break;
+    call.push(line.replace(/(^|\s)#.*$/, '$1'));
+    if (!/\\\s*$/.test(line)) break;
+  }
+  let live = call.join('\n');
+  const expanded = new Set([...live.matchAll(/\$\{([A-Z_][A-Z0-9_]*)\[@\]/g)].map((m) => m[1]!));
+  for (const a of scriptText.matchAll(/^\s*([A-Z_][A-Z0-9_]*)=\((.*)\)\s*$/gm)) {
+    if (expanded.has(a[1]!)) live += `\n${a[2]}`;
+  }
   const out: BundleEntry[] = [];
-  // A commented-out argument is not in the bundle.
-  const live = scriptText.replace(/(^|\s)#.*$/gm, '$1');
   for (const m of live.matchAll(/--(file|dir)\s+"([^"=]+)=([^"]+)"/g)) {
     const dir = m[1] === 'dir';
     const raw = dir ? m[3]! : m[3]!.replace(/:0[0-7]{3}$/, '');
@@ -98,8 +118,6 @@ export interface ParityInput {
   bundle: BundleEntry[];
   /** Repo-relative file reader, for comparing a bundle source with the boot image's copy. */
   read: (rel: string) => Uint8Array | undefined;
-  /** tools/root/glassworks.rc. */
-  rcText: string;
   /** BOOT_FRAME_VERSION from tools/root/glassworks_frame.sh. */
   bootStamp?: string;
   /** The newest released version in release.frame.changelog (FRAME-CHANGELOG.md), if any. */
@@ -142,30 +160,38 @@ export function payloadParityProblems(i: ParityInput): string[] {
   }
 
   // Frames whose services run from a copy in /dev/glassworks_boot (Magisk mounts a fresh /sbin, NSPanel): every file
-  // they use must be copied there at post-fs-data, and every copy must have a source in the boot image.
-  const copies = [...i.rcText.matchAll(/^\s*copy\s+\$\{MAGISKTMP\}\/(\S+)\s+\/dev\/glassworks_boot\/(\S+)\s*$/gm)];
-  if (i.rcText.includes('/dev/glassworks_boot/')) {
+  // the boot image carries must be copied there at post-fs-data under its own name, keys and verifier included,
+  // except Magisk's busybox (copied to /data/adb/magisk) and the boot animation. The rc is the one Kiln writes.
+  const rcFile = i.boot.find((f) => f.path === FRAME_AGENT_OVERLAY.rc);
+  if (!rcFile) out.push(`${i.id}: the boot image has no ${FRAME_AGENT_OVERLAY.rc}`);
+  const rcText = rcFile ? new TextDecoder().decode(rcFile.data) : '';
+  const copies = [...rcText.matchAll(/^\s*copy\s+\$\{MAGISKTMP\}\/(\S+)\s+\/dev\/glassworks_boot\/(\S+)\s*$/gm)];
+  if (rcText.includes('/dev/glassworks_boot/')) {
     const copied = new Set(copies.map((m) => m[2]!));
     const inBoot = new Set(i.boot.map((f) => f.path));
     for (const m of copies) {
+      if (m[1] !== m[2]) out.push(`${i.id}: glassworks.rc copies ${m[1]} to /dev/glassworks_boot/${m[2]}: a copy keeps its name`);
       if (!inBoot.has(`${SBIN}${m[1]}`)) out.push(`${i.id}: glassworks.rc copies ${m[1]}, which the boot image doesn't carry`);
     }
-    const used = new Set(runtime.filter((p) => p !== FRAME_AGENT_OVERLAY.bootAnimation).map((p) => p.slice(SBIN.length)));
-    for (const m of i.rcText.matchAll(/\/dev\/glassworks_boot\/(\S+)/g)) used.add(m[1]!);
+    const notCopied = new Set([FRAME_AGENT_OVERLAY.magiskBusybox, FRAME_AGENT_OVERLAY.bootAnimation]);
+    const used = new Set(i.boot.filter((f) => f.path.startsWith(SBIN) && !notCopied.has(f.path)).map((f) => f.path.slice(SBIN.length)));
+    for (const m of rcText.matchAll(/\/dev\/glassworks_boot\/(\S+)/g)) used.add(m[1]!);
     for (const name of used) {
       if (!copied.has(name)) out.push(`${i.id}: services run from /dev/glassworks_boot, but glassworks.rc never copies ${name} there`);
     }
   }
 
   // The boot stamp is the frame version a fresh install reports, and the app offers any newer released bundle. When
-  // the boot image carries everything the bundle does, Kiln's copy (built from main) is at least the newest release:
-  // a lower stamp offers an older bundle over newer files. When the bundle carries more, it must still be offered.
+  // the boot image carries everything the bundle does, the stamp is the newest release: lower offers an older bundle
+  // over newer files, higher hides releases up to it. When the bundle carries more, it must still be offered.
   if (i.bootStamp && i.released) {
     const cmp = compareSemver(i.bootStamp, i.released);
     if (Object.keys(bundleOnly).length) {
       if (cmp >= 0) out.push(`${i.id}: BOOT_FRAME_VERSION ${i.bootStamp} is not below the newest frame release ${i.released}, so fresh installs are never offered the bundle-only files (${Object.keys(bundleOnly).join(', ')})`);
     } else if (cmp < 0) {
       out.push(`${i.id}: BOOT_FRAME_VERSION ${i.bootStamp} is below the newest frame release ${i.released}: fresh installs get that release offered as an update though Kiln's boot image is at least as new. Set it to ${i.released} (a frame release PR bumps it with the changelog)`);
+    } else if (cmp > 0) {
+      out.push(`${i.id}: BOOT_FRAME_VERSION ${i.bootStamp} is above the newest frame release ${i.released}: fresh installs would never be offered the releases up to it. Set it to ${i.released}`);
     }
   }
   return out;
