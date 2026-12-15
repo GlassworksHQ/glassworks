@@ -45,11 +45,16 @@ private fun backdrop(vars: Map<String, String>, wide: Boolean): Int {
     return Color.argb((opacity * 255).roundToInt(), channel(Color.red(tint)), channel(Color.green(tint)), channel(Color.blue(tint)))
 }
 
-// Only dimming can be expressed as source-over black. Other filters leave just the tint.
+// Keep dimming even when a theme also requests blur. Vitro doesn't draw blur or capture the dashboard.
 private fun brightnessFactor(filter: String): Float {
-    if (!filter.startsWith("brightness(") || !filter.endsWith(')')) return 1f
-    val value = filter.substringAfter('(').dropLast(1).trim()
-    val amount = value.removeSuffix("%").toFloatOrNull() ?: return 1f
-    val factor = if (value.endsWith('%')) amount / 100f else amount
-    return if (factor in 0f..1f) factor else 1f
+    var brightness = 1f
+    for (token in ButtonCardCss.splitTopLevel(filter)) {
+        if (!token.startsWith("brightness(", ignoreCase = true)) continue
+        if (!token.endsWith(')')) return 1f
+        val value = token.substringAfter('(').dropLast(1).trim()
+        val amount = value.removeSuffix("%").toFloatOrNull()?.takeIf { it.isFinite() } ?: return 1f
+        val factor = if (value.endsWith('%')) amount / 100f else amount
+        brightness *= factor.coerceIn(0f, 1f)
+    }
+    return brightness
 }
