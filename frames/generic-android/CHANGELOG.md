@@ -37,6 +37,7 @@ line of each version is what Home Assistant shows on the update card. A change o
   screen off yourself.
 - **More Info in Vitro no longer drops back to the dashboard** while Home Assistant is still opening the dialog.
 - **Vitro keeps More Info and its controls on screen** when you rotate the device or resize the window.
+- **Vitro keeps the light’s brightness slider, power button and timestamp aligned with Home Assistant when the window changes size.**
 - **Vitro dims the dashboard like Home Assistant when you open More Info.** The backdrop follows your theme and fades smoothly when you close the sheet or dialog.
 - **Vitro aligns the vacuum’s Clean areas dialog with Home Assistant.** The area cards and Start cleaning button now fit the same height at 1.5× density.
 - **Vitro shows the camera menu in More Info.** Choosing Download snapshot explains that Glassworks can't save
