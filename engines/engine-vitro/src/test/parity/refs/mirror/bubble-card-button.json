@@ -2,7 +2,8 @@
  "case": "bubble-card-button",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "b0273689ba73728b01ec309294e371c0854e8bb6d0f61ca1b6db2dd76164cd58",
+ "pngSha256": "13199c4387955d245ba8fb0e297f6a7a4b0c0a30d11a4dcefed800df9973b25a",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Living room lamp",
    "x": 60,
    "y": 20,
-   "w": 101.14,
+   "w": 98,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -159,5 +160,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
