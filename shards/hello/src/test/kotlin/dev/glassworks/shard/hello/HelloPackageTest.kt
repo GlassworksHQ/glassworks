@@ -27,6 +27,8 @@ class HelloPackageTest {
         assertEquals(main, shard.manifest.main)
         assertEquals(26, shard.manifest.minSdk)
         assertEquals(listOf("de", "en"), shard.languages)
+        // Its one asset, as src/main/shard/assets has it.
+        assertEquals(listOf("assets/wave.png"), shard.assets.map { it.path })
         // No native code, so every panel can install it.
         assertEquals(emptyList<String>(), shard.manifest.abis)
         assertNull(shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 27, abi = "armeabi-v7a")))

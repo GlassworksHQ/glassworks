@@ -124,6 +124,7 @@ What goes in the package:
 | Native libraries (`src/main/jniLibs/<abi>/lib*.so`, an NDK build, or a dependency's) | `lib/<abi>/` |
 | `src/main/shard/words/<lang>.json` | `words/<lang>.json` |
 | `src/main/shard/icon.svg` | `icon.svg` |
+| `src/main/shard/assets/` (optional) | `assets/` |
 | `shard { }`, `minSdk`, and the ABIs found | `manifest.json` |
 | Your key | `SIGNATURE` |
 
@@ -131,8 +132,12 @@ Some rules the plugin enforces:
 
 - **Android 8 and later.** `minSdk` must be 26 or more. The legacy Android 6–7 build of Glassworks doesn't load
   shards.
-- **No Android resources or assets.** A panel can't load another APK's resources, so build your views in code, and put
-  your text in words. A module with anything in `res/` or `assets/` is refused.
+- **No Android resources or assets.** A panel can't load another APK's resources, so build your views in code, put
+  your text in words, and put files you read at run time in `src/main/shard/assets`. A module with anything in `res/`
+  or `src/main/assets/` is refused.
+- **Assets: 16 MB, plain names.** Each path's folders and name are letters, digits, `.`, `_` and `-`, none starting
+  with `.` or `-` (so no `.DS_Store`), at most 8 deep and 200 characters, and no two may differ only in case. Links
+  are refused. A panel refuses a package that breaks these too.
 - **The panel provides three things, and only three:** the SDK, `esphome-api` and Kotlin's standard library. Your
   shard shares them with the panel, so the plugin leaves them out of your dex, along with anything that reaches you
   only through them. Depend on the SDK with `compileOnly`. Everything else the panel uses is private to it and can
@@ -186,6 +191,9 @@ app stops.
   follow the panes' rule and leave it disabled by default unless people will want to automate it.
   Draw the section again on `ShardEvent.LanguageChanged` with labels from `context.words`. Keep keys and
   option values stable. Home Assistant gets the option values, and both settings pages show the labels.
+- **Assets** are the files you ship to read at run time: images, sounds, data. `context.assets.open("images/wave.png")`
+  opens one (close it when you're done) and `context.assets.list("images")` lists a folder. They're read-only and the
+  same on every panel; keep what changes in `context.files`.
 - **Secrets** (passwords, tokens, keys) go in `context.secrets`, never in `context.prefs`: the panel seals each one
   with its Keystore key and removes them with the shard. For a key or a token on its own, use
   `Setting.Password("api_key", "API key")`: the panel and Manage ask only for the secret and keep it in `secrets` under
@@ -307,8 +315,8 @@ The [SDK's README](../libs/shard-sdk/README.md) has the whole surface.
 ## Testing your shard
 
 Test your shard's code on your computer with [`shard-sdk-testing`](../libs/shard-sdk-testing/README.md), released with
-the SDK at the same version. Its `FakeShardContext` is a whole panel in memory: preferences, secrets, words, the
-speaker and microphone claims, volume, overlays, the screensaver, Home Assistant media, settings, peers and the theme. Each fake
+the SDK at the same version. Its `FakeShardContext` is a whole panel in memory: preferences, secrets, words, assets (read from your
+`src/main/shard/assets`), the speaker and microphone claims, volume, overlays, the screensaver, Home Assistant media, settings, peers and the theme. Each fake
 records what your shard did, so a test can check it. Don't write your own `ShardContext`: the panel's side of the SDK
 gains members with each release, which would break it, while this one is updated with the SDK.
 

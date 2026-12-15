@@ -46,6 +46,7 @@ What each fake records or lets a test set:
 | Fake | |
 |---|---|
 | `FakePreferences` (`prefs`) | Shared preferences in memory; listeners hear each change; `values` to set or read straight |
+| `FakeShardAssets` (`assets`) | Reads the module's `src/main/shard/assets`, or another `root`, with the panel's path rules; `opened` |
 | `FakeSecretStore` (`secrets`) | `values`; `canSeal = false` makes `put` refuse, as a panel whose key store is out does |
 | `FakeWords` (`words`) | `messages` by key, `{name}` arguments filled in; any other key comes back as itself and its arguments |
 | `FakeClaim` (`speaker`, `microphone`) | `isHeld`, `takes`; `available = false` makes `take` refuse |

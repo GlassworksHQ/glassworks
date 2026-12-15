@@ -55,6 +55,12 @@ public abstract class ShardExtension {
     public abstract val words: DirectoryProperty
 
     /**
+     * The folder of files it reads at run time (`ShardContext.assets`), packed as the package's `assets/`, up to 16 MB in
+     * all. By default `src/main/shard/assets`; optional.
+     */
+    public abstract val assets: DirectoryProperty
+
+    /**
      * The key file that signs it. By default the Gradle property `glassworks.shard.key`, else the environment variable
      * `GLASSWORKS_SHARD_KEY`, else `~/.gradle/glassworks/shard-signing.key` (in the Gradle user home), which the
      * plugin makes on first use. Keep it out of every repository, and back it up: updates must be signed with the

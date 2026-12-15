@@ -101,6 +101,7 @@ class IntercomMockups {
         override val prefs: SharedPreferences get() = app.getSharedPreferences("intercom-mockup", 0)
         override val files: File get() = app.filesDir
         override val secrets: SecretStore get() = error("unused")
+        override val assets: dev.glassworks.shard.ShardAssets get() = error("unused")
         override val words: Words get() = this@IntercomMockups.words
         override val device: DeviceIdentity get() = error("unused")
         override val speaker: Claim get() = error("unused")

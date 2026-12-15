@@ -23,8 +23,9 @@ import java.io.File
  * `packageShard` task alone.
  *
  * What it does: runs D8 on the module's classes and its runtime dependencies, collects their native libraries per ABI,
- * adds the icon and words, writes the manifest from the [ShardExtension] (`shard { }`), and signs it all. A shard has
- * no Android resources or assets (a panel can't load another APK's), so a module with any is refused.
+ * adds the icon, words and assets (`src/main/shard/assets`), writes the manifest from the [ShardExtension]
+ * (`shard { }`), and signs it all. A shard has no Android resources or assets (a panel can't load another APK's), so a
+ * module with any is refused.
  *
  * What it leaves out of the dex: what the panel provides to every shard, the SDK, esphome-api and Kotlin's standard
  * library ([PROVIDED]), and what reaches the shard only through them. Anything the shard declares itself is packed,
@@ -40,6 +41,7 @@ public class ShardPlugin : Plugin<Project> {
         ext.uses.convention(emptyList())
         ext.icon.convention(project.layout.projectDirectory.file("src/main/shard/icon.svg"))
         ext.words.convention(project.layout.projectDirectory.dir("src/main/shard/words"))
+        ext.assets.convention(project.layout.projectDirectory.dir("src/main/shard/assets"))
         val defaultKey = File(project.gradle.gradleUserHomeDir, DEFAULT_KEY)
         ext.signingKey.convention(
             project.layout.file(
@@ -115,6 +117,8 @@ public class ShardPlugin : Plugin<Project> {
                 t.uses.set(ext.uses)
                 t.icon.from(ext.icon)
                 t.words.from(ext.words.map { dir -> project.fileTree(dir) { it.include("*.json") } })
+                t.assetsDir.set(ext.assets)
+                t.assets.from(ext.assets.map { dir -> project.fileTree(dir) })
                 t.signingKey.set(ext.signingKey)
                 t.signingKeyPath.set(ext.signingKey.map { it.asFile.absolutePath })
                 // The key's public half, so a key replaced at the same path builds the package again.

@@ -70,6 +70,7 @@ What a shard gets, from `ShardContext`:
 |---|---|
 | `appContext`, `prefs`, `files` | The application context, and the shard's own preferences and folder, removed with it |
 | `words` | Its words in the panel's language, from `words/<lang>.json` |
+| `assets` | Files it ships to read at run time, from `src/main/shard/assets`: `list(dir)` and `open(path)` |
 | `device` | The panel's ESPHome device, as Home Assistant knows it |
 | `entities()`, `entitiesChanged()`, `publishStates()`, `sendEvent()` | Entities on the panel's device, in the shard's namespace `shard_<id>_` (`objectId()`) |
 | `speaker`, `microphone` | Claims on the shared speaker and microphone, the way voice and video take them |
@@ -101,8 +102,9 @@ The SDK only ever adds:
   start. The shard plugin compiles your shard in the same mode.
 - **`Screensaver`** (which you implement) gains members only with a body, as `Shard` does.
 - **`ShardContext`, `Claim`, `OverlayHost`, `ScreensaverHost`, `SettingsHost`, `HomeAssistantMedia`, `PanelVolume`,
-  `ShardStatus` and `Words`** (which the panel and shard-sdk-testing implement) may gain any member, abstract ones
-  included: a shard only calls them. Don't implement them yourself; test with shard-sdk-testing's fakes.
+  `PanelControls`, `ShardStatus`, `ShardAssets` and `Words`** (which the panel and shard-sdk-testing implement) may
+  gain any member, abstract ones included: a shard only calls them. Don't implement them yourself; test with
+  shard-sdk-testing's fakes.
 - **Classes** keep every constructor they ever had, with the same parameters in the same order. A new parameter goes
   at the end, in a new constructor, and the old constructor stays as an explicit secondary one that passes the new
   parameter's default. Kotlin's default arguments alone don't do that: they change the constructor's JVM signature.

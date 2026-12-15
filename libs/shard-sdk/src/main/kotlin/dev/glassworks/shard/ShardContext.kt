@@ -37,6 +37,9 @@ public interface ShardContext {
     /** The shard's secrets, sealed with the panel's key and kept out of [prefs]. Removed with the shard. */
     public val secrets: SecretStore
 
+    /** The files the shard ships to read at run time, its package's `assets/` ([ShardAssets]). */
+    public val assets: ShardAssets
+
     /** The shard's words, in the panel's language now ([ShardEvent.LanguageChanged] says when that changes). */
     public val words: Words
 

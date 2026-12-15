@@ -3,6 +3,8 @@ public abstract class dev/glassworks/shard/gradle/PackageShard : org/gradle/api/
 	public final fun build ()V
 	public abstract fun getAar ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getAssets ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getAssetsDir ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getBootClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getBuildRoot ()Lorg/gradle/api/provider/Property;
 	public abstract fun getCompileClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
@@ -30,6 +32,7 @@ public abstract class dev/glassworks/shard/gradle/PackageShard : org/gradle/api/
 public abstract class dev/glassworks/shard/gradle/ShardExtension {
 	public fun <init> ()V
 	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getAssets ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getIcon ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getId ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMain ()Lorg/gradle/api/provider/Property;

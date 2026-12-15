@@ -2,6 +2,8 @@
 
 package dev.glassworks.shard.hello
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import dev.glassworks.esphome.ApiEntity
@@ -16,7 +18,8 @@ import dev.glassworks.shard.ShardEvent
 
 /**
  * The hello shard, the template for shard authors. Home Assistant gets a "Wave" button on the panel's device; pressing
- * it shows the owner's greeting over the dashboard for a few seconds. The greeting is the shard's one setting.
+ * it shows the owner's greeting over the dashboard for a few seconds, beside the shard's own picture (an asset,
+ * `src/main/shard/assets/wave.png`). The greeting is the shard's one setting.
  */
 class HelloShard : Shard {
     private lateinit var shard: ShardContext
@@ -82,9 +85,13 @@ class HelloShard : Shard {
     private fun showGreeting() {
         waves++
         val greeting = shard.prefs.getString(GREETING, null) ?: shard.words("hello.greeting.default")
-        overlay = showGreetingCard(shard.appContext, shard.theme, shard.words, shard.overlays, greeting)
+        overlay = showGreetingCard(shard.appContext, shard.theme, shard.words, shard.overlays, greeting, wave())
         showSettings()
     }
+
+    /** The picture the shard ships in its assets; none if it doesn't read, and the card goes on without it. */
+    private fun wave(): Bitmap? =
+        runCatching { shard.assets.open("wave.png").use(BitmapFactory::decodeStream) }.getOrNull()
 
     private companion object {
         const val GREETING = "greeting"

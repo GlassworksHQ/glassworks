@@ -86,11 +86,11 @@ class ShardPaneTest {
         override fun onEvent(event: ShardEvent) { events += event }
     }
 
-    private fun pane(shard: Shard, id: String = "hello", uses: List<String> = emptyList(), panel: ShardServices = services, sealer: dev.glassworks.secrets.SecretStore = this.sealer): ShardPane {
+    private fun pane(shard: Shard, id: String = "hello", uses: List<String> = emptyList(), panel: ShardServices = services, sealer: dev.glassworks.secrets.SecretStore = this.sealer, assets: dev.glassworks.shard.ShardAssets = ShardAssetFiles.NONE): ShardPane {
         val files = Files.createTempDirectory("shard-data").toFile()
         val words = ShardCatalog(id, mapOf("en" to mapOf("hello.title" to "Hello"), "de" to mapOf("hello.title" to "Hallo")))
         return ShardPane(
-            RunningShard(id, shard, javaClass.classLoader!!, null, "Hello", uses), words,
+            RunningShard(id, shard, javaClass.classLoader!!, null, "Hello", uses, assets), words,
             app.getSharedPreferences("shard_$id", Context.MODE_PRIVATE), File(files, "data"),
             ShardSecrets(id, app.getSharedPreferences(ShardHost.secretsName(id), Context.MODE_PRIVATE), sealer), panel,
         )
@@ -106,6 +106,18 @@ class ShardPaneTest {
         assertEquals(dev.glassworks.shard.ShardStatus.State.OK, p.statusLine?.state)
         p.stop()
         assertNull(p.statusLine)
+    }
+
+    @Test fun `a shard reads its own assets`() {
+        val root = Files.createTempDirectory("shard-assets").toFile()
+        File(root, "wave.png").writeBytes(byteArrayOf(7))
+        val shard = TestShard()
+        val p = pane(shard, assets = ShardAssetFiles.Folder(root))
+        p.start()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("wave.png"), shard.ctx.assets.list(""))
+        assertEquals(listOf<Byte>(7), shard.ctx.assets.open("wave.png").use { it.readBytes().toList() })
+        p.stop()
     }
 
     @Test fun `the full idle delay starts when an interruption ends even before the first view`() {

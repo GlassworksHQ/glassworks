@@ -74,7 +74,7 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
             // (OutOfMemoryError and the like) aren't caught: they're the panel's, not the shard's.
             throw LoadError("${m.id}'s main, ${m.main}, didn't load: ${e.javaClass.simpleName}: ${e.message}", e)
         }
-        return RunningShard(m.id, shard, loader, nativeDir, m.name, m.uses)
+        return RunningShard(m.id, shard, loader, nativeDir, m.name, m.uses, ShardAssetFiles.Folder(File(installed.dir, "assets")))
     }
 
     private companion object {
