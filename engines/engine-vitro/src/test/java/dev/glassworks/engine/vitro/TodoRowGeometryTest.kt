@@ -1,0 +1,88 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.panels.SourceCheckbox
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The six shopping-list rows in #2450, measured on the 324 CSS px GeckoView card at 1.5x. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1080dp-h720dp-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TodoRowGeometryTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private fun card(dark: Boolean): TodoListCardView {
+        val session = testSession(haConfig = { JSONObject().put("version", "2026.12.0") })
+        val ctx = testContext(activity, theme = testTheme(dark), session = session)
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores","hide_create":true}"""))
+        return TodoListCardView(ctx, config).apply {
+            setItemsForTest(listOf("Replace", "Descale", "Test", "Clean the dryer filter", "Water", "Wipe").mapIndexed { i, title ->
+                TodoItem(i.toString(), title, i >= 3, due = if (i < 5) "2030-01-15" else null)
+            })
+            measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+    }
+
+    private fun descendants(view: View): Sequence<View> = sequence {
+        yield(view)
+        if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
+    }
+
+    private fun top(view: View): Int = generateSequence(view) { it.parent as? View }.sumOf { it.top }
+
+    private fun bitmap(view: View): Bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also {
+        view.draw(Canvas(it))
+    }
+
+    @Test fun itemsUseTheSameCheckboxAsTheSourcesListInBothThemes() {
+        for (dark in listOf(false, true)) {
+            val boxes = descendants(card(dark)).filter { it.width == 30 && it.height == 30 }.toList()
+            assertEquals(6, boxes.size)
+            for (checked in listOf(false, true)) {
+                val expected = SourceCheckbox(testContext(activity, theme = testTheme(dark)), checked, false)
+                expected.layout(0, 0, 30, 30)
+                assertTrue("checked=$checked dark=$dark", bitmap(expected).sameAs(bitmap(boxes[if (checked) 3 else 0])))
+            }
+        }
+    }
+
+    @Test fun controlsAndLinesSnapFromTheirFractionalPositions() {
+        val views = descendants(card(true)).toList()
+        val labels = views.filterIsInstance<TextView>().filter { it.height > 0 && it.text.isNotEmpty() }
+        val baselines = labels.map { top(it) + it.baseline }
+        // 81.6 CSS px per row. The due lines and summaries do not all round in the same direction.
+        assertEquals(listOf(135, 165, 258, 288, 380, 410, 602, 633, 725, 755, 835),
+            baselines.filterIndexed { i, _ -> i != 0 && i != 7 })
+        assertEquals(listOf(128, 250, 372, 595, 717, 813), views.filter { it.width == 30 && it.height == 30 }.map(::top))
+    }
+
+    @Test fun completedSummaryHasOneSolidStrikeAtTheGeckoPosition() {
+        val list = card(true)
+        val image = bitmap(list)
+        val ink = testTheme(true).primaryTextColor
+        val lines = (582..606).filter { y -> (110..250).all { x -> image.getPixel(x, y) == ink } }
+        assertEquals(listOf(597), lines)
+    }
+}
