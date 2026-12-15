@@ -30,6 +30,9 @@ internal open class TodoRow(context: Context) : LinearLayout(context) {
         requestLayout()
     }
 
+    // A new line count needs a fresh span even if the menu keeps the row the same height.
+    protected fun invalidateSnap() { center = Float.NaN }
+
     protected open fun onCenterChanged() {}
 
     // The span is relative to the rounded top of the text block, not its first baseline.
@@ -60,6 +63,7 @@ internal class TodoHeaderRow(context: Context) : TodoRow(context) {
         val count = title.lineCount.coerceAtLeast(1)
         if (count == lines) return false
         lines = count
+        invalidateSnap()
         return true
     }
 

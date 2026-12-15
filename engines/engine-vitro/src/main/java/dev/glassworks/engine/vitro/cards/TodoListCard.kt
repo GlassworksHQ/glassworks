@@ -658,8 +658,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             var changed = false
             for (i in css.indices) {
                 val row = box.getChildAt(i) as? TodoItemRow ?: continue
-                if (row.description == null && row.due == null) continue
-                val h = itemHeight(lines(row.summary), lines(row.description) + lines(row.due))
+                if (row.summary.maxLines == 1) continue
+                val h = multilineHeight(lines(row.summary), lines(row.description) + lines(row.due))
                 if (abs(css[i] - h) <= 0.01f) continue
                 css[i] = h
                 changed = true
@@ -693,13 +693,13 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val extra = (if (item.due != null) 1 else 0) + (if (item.description != null) 1 else 0)
         if (!modern) return if (isMultiline(item)) 16f + 21f * (1 + extra) else 40f
         // `ha-row-item`: 12 px above and below; a multiline row's column has 8 px more on each side.
-        return itemHeight(1, extra)
+        if (!isMultiline(item)) return 24f + maxOf(20f, 14f * 1.6f * ctx.theme.fontScale)
+        return multilineHeight(1, extra)
     }
 
-    private fun itemHeight(summaryLines: Int, extraLines: Int): Float {
-        val text = (14f * summaryLines + 12f * extraLines) * 1.6f * ctx.theme.fontScale
-        return if (extraLines == 0) 24f + maxOf(20f, text) else 40f + text
-    }
+    // The column keeps its padding even when a supplied date has no displayable time.
+    private fun multilineHeight(summaryLines: Int, extraLines: Int): Float =
+        40f + (14f * summaryLines + 12f * extraLines) * 1.6f * ctx.theme.fontScale
 
     /**
      * HA's due line: "Today" for a date due today, else the relative time ("In 2 days", "Last week"), and whether
