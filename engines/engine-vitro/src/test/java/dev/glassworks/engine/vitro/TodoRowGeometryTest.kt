@@ -98,6 +98,12 @@ class TodoRowGeometryTest {
         assertEquals(listOf(128, 250, 372, 595, 717, 813), views.filter { it.width == 30 && it.height == 30 }.map(::top))
     }
 
+    @Test fun dueClocksAreCenteredOnTheExactTimeBlock() {
+        val clocks = descendants(card(true)).filter { it.width == 21 && it.height == 21 }
+        // A 21 px clock centered on a 28.8 px line. The last origin is 738.52 px.
+        assertEquals(listOf(149, 271, 394, 616, 739), clocks.map(::top).toList())
+    }
+
     @Test fun wrappedSummaryLinesDoNotEachGainAPixel() {
         // Force the same four lines as the 150 CSS px crop independently of host line breaking.
         val first = "Replace\nthe\nhallway\nbulb"
