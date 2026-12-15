@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Added
+- **Download this browser's ADB key from Kiln:** an *ADB key* link in Kiln lets you copy or download `adbkey.pub` and download the PKCS#8 PEM `adbkey` (for `~/.android/adbkey` or `ADB_VENDOR_KEYS`) without rendering private key material on screen.
+
 ### Changed
 - **Kiln Undo on devices without a `/data` factory reset (Shelly Wall Display XL, SONOFF NSPanel Pro 120, and lululemon Studio Mirror 1.1) now uses a single restore flow** with a *Panel won't start? Restore boot only* rescue skip on the *Remove Glassworks* step, instead of showing a second radio option that doesn't wipe `/data`.
 - **Kiln offers a backup download as soon as it saves the partitions.** If it cannot read the boot image format, the Stopped screen offers a private diagnostic ZIP that Undo will refuse.
@@ -21,6 +24,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Fixed
 - **Vitro’s camera stream badge is easier to read.** A subtler border frames the badge, and a white outline shows when it has keyboard focus.
+- **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
 - **Kiln checks for a different panel before Setup changes anything.** When Kiln recognizes a different model, it offers to switch to that panel's setup.
 - **Kiln boot patching on 4-byte-aligned v0 ramdisks:** `openBoot` now handles 1, 2, or 3 trailing zero alignment bytes (instead of only 2) during Install and Undo, while keeping full gzip CRC and length verification.
 - **Vitro's More Info History tab header matches Home Assistant's:** shows the back arrow (`‹`) instead of Close (`×`), hides the History icon while you're already on the History tab, and returns to Controls when you tap Back or press Back.

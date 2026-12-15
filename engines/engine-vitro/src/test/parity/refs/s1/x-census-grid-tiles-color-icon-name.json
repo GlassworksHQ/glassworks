@@ -2,7 +2,8 @@
  "case": "x-census-grid-tiles-color-icon-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6da841017f00136f2594330c99ae9c400691cfeb427582d9ecfeee05219be616",
+ "pngSha256": "908b1680e95c8db0d143e62caee8efde11be77d07c3dcb5b4fad53edae272b9e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Lounge",
    "x": 56,
    "y": 12.61,
-   "w": 47.17,
+   "w": 48.61,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "21.4 °C",
    "x": 56,
    "y": 32,
-   "w": 41.44,
+   "w": 41.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Humidity",
    "x": 310,
    "y": 12.61,
-   "w": 57.23,
+   "w": 58.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -77,7 +78,7 @@
    "text": "72%",
    "x": 310,
    "y": 32,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "Workshop",
    "x": 56,
    "y": 76.61,
-   "w": 63.97,
+   "w": 63.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -103,7 +104,7 @@
    "text": "1,235 W",
    "x": 56,
    "y": 96,
-   "w": 45.73,
+   "w": 46.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -116,7 +117,7 @@
    "text": "Plant sensor",
    "x": 310,
    "y": 76.61,
-   "w": 79.88,
+   "w": 81.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -129,7 +130,7 @@
    "text": "12%",
    "x": 310,
    "y": 96,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -278,9 +279,32 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -89,6 +89,7 @@ it('passes wizard preferences to Android and reports setup steps', async () => {
   await code.recipe.setUp(p, { ...options, sleep }, { asset: async () => p.apk, hasAsset: async () => true, step });
   expect(p.calls).toContain('date +%s');
   expect(p.calls).toContain("service call alarm 3 s16 'Europe/London'");
+  expect(p.calls).toContain("setprop persist.glassworks.timezone 'Europe/London'");
   expect(p.calls).toContain("settings put system system_locales 'en-GB'");
   expect(p.calls).toContain('settings put system time_12_24 12');
   expect(p.calls.some(c => c.endsWith("--es set_locale 'en-GB'"))).toBe(true);
