@@ -951,7 +951,8 @@ class VitroEngine(
                 }
                 currentUrl = target
                 if (v == null) openInFallback(target, wholeDashboard(visit.reason))
-                else openInFallback(target, VitroDrawing.frontend(v, visit.reason), v.index)
+                else openInFallback(target, VitroDrawing.frontend(v, visit.reason), v.index,
+                    viewReason = if (visit.action == null && visit.dialog == null) visit.reason else null)
             }
             // One chronological history for back: a tab tap goes in it like a load does.
             vitroView.onTabNavigation = { currentUrl?.let(::remember) }
@@ -1430,9 +1431,9 @@ class VitroEngine(
          * engine's too (its lockdown allows the dashboard's origin), so the page's WebSocket and its external auth are
          * Home Assistant's own, and its frontend extras (an integration's panel or script) load where HA serves them.
          */
-        private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1) {
+        private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1, viewReason: String? = null) {
             recorder.frontend(url, newDocument = true)
-            Log.i(logTag, "Routing non-dashboard URL to fallback engine: ${forLog(url)}")
+            Log.i(logTag, fallbackLog(url, viewReason))
             fallbackLocation = url
             frontendDrawn = why
             frontendIndex = viewIndex
