@@ -104,7 +104,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
         }
         val knowledge = CameraKnowledge.of(ctx.store)
-        val badge = CameraStreamBadge(ctx) { knowledge.capabilities(entityId) }
+        val badge = CameraStreamBadge(ctx, CameraBadgeBackdrop(image, streamHost, ctx.dp)) { knowledge.capabilities(entityId) }
         streamHost.setOnGuardedClick { badge.toggle() }
         VitroAccess.notAControl(streamHost)
         val ratios = ctx.context.getSharedPreferences("vitro-camera-ratios", Context.MODE_PRIVATE)
