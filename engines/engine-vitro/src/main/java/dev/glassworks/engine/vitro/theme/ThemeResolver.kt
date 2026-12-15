@@ -332,6 +332,8 @@ data class ThemeCatalog(
  */
 object ThemeResolver {
     private val RGBA_PATTERN = Regex("""rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)""", RegexOption.IGNORE_CASE)
+    // Comma-separated CSS rgb() requires all three channels to use the same units.
+    private val RGB_PERCENT_PATTERN = Regex("""rgba?\(\s*([+-]?[\d.]+)%\s*,\s*([+-]?[\d.]+)%\s*,\s*([+-]?[\d.]+)%(?:\s*,\s*([\d.]+%?))?\s*\)""")
     private val HSLA_PATTERN = Regex("""hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*([\d.]+%?))?\s*\)""", RegexOption.IGNORE_CASE)
     private val URL_PATTERN = Regex("""url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)
     private val LINEAR_GRADIENT_PATTERN = Regex("""linear-gradient\(\s*(?:([\d.]+)deg\s*,)?\s*(.+)\)""", RegexOption.IGNORE_CASE)
@@ -890,12 +892,15 @@ object ThemeResolver {
                 else -> null
             }
         }
-        RGBA_PATTERN.matchEntire(s)?.let { m ->
-            val r = m.groupValues[1].toDoubleOrNull()?.roundToInt()?.coerceIn(0, 255) ?: return null
-            val g = m.groupValues[2].toDoubleOrNull()?.roundToInt()?.coerceIn(0, 255) ?: return null
-            val b = m.groupValues[3].toDoubleOrNull()?.roundToInt()?.coerceIn(0, 255) ?: return null
-            val a = parseAlpha(m.groupValues.getOrNull(4))
-            return argb(a, r, g, b)
+        if (s.startsWith("rgb")) {
+            val numeric = RGBA_PATTERN.matchEntire(s)
+            val m = numeric ?: RGB_PERCENT_PATTERN.matchEntire(s) ?: return null
+            fun channel(index: Int): Int? {
+                val value = m.groupValues[index].toDoubleOrNull() ?: return null
+                val scaled = if (numeric == null) value * 255.0 / 100.0 else value
+                return scaled.roundToInt().coerceIn(0, 255)
+            }
+            return argb(parseAlpha(m.groupValues[4]), channel(1) ?: return null, channel(2) ?: return null, channel(3) ?: return null)
         }
         HSLA_PATTERN.matchEntire(s)?.let { m ->
             val h = ((m.groupValues[1].toDoubleOrNull() ?: return null) % 360.0 + 360.0) % 360.0

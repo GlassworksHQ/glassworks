@@ -314,6 +314,13 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun parseColorReadsPercentageRgbChannelsAndRejectsMixedCommaUnits() {
+        assertEquals(argb(0xFF0000FF), ThemeResolver.parseColor("rgb(0%, 0%, 100%)"))
+        assertEquals(argb(0x808040FF), ThemeResolver.parseColor("rgba(50%, 25%, 120%, 50%)"))
+        assertNull(ThemeResolver.parseColor("rgb(0%, 0, 100%)"))
+    }
+
+    @Test
     fun parseColorReadsRgbAndRgba() {
         assertEquals(argb(0xFFFF8000), ThemeResolver.parseColor("rgb(255, 128, 0)"))
         assertEquals(argb(0x80000000), ThemeResolver.parseColor("rgba(0, 0, 0, 0.5)"))
