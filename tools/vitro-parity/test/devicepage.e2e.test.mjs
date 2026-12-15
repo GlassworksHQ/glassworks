@@ -7,6 +7,21 @@ import { topLevelViewCards } from '../lib/slots.mjs';
 
 const run = process.env.GW_VITRO_DEVICEPAGE_E2E === '1';
 
+test('the web probe rejects a reused document or a service worker before recording another batch', { skip: !run }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const probe = (id) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ referenceBatch: id })})`);
+  await probe('b001');
+  await probe('b001');
+  await assert.rejects(probe('b002'), /reused.*document/i);
+  await page.reload();
+  await probe('b002');
+  await page.evaluate(() => Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} } }));
+  await assert.rejects(probe('b002'), /service worker/i);
+});
+
 test('visible text: ellipsis, clamp and clip as the browser draws them', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

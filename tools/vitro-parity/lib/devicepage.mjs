@@ -2330,6 +2330,14 @@ export function apexSettle(opts) {
  */
 export function probeSource(topLevelViewCards) {
   return `async (opts) => {
+    // DeviceParityRun opens a new GeckoPage per web batch. Never stamp an old module map as a new reference.
+    if (opts?.referenceBatch) {
+      if (navigator.serviceWorker?.controller) throw new Error('A service worker controls the HA reference document');
+      if (document.__gwReferenceBatch && document.__gwReferenceBatch !== opts.referenceBatch) {
+        throw new Error('Reused HA document across reference batches');
+      }
+      document.__gwReferenceBatch = opts.referenceBatch;
+    }
     const m = await (${masonrySettle})(opts);
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);
