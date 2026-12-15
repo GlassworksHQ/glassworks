@@ -74,6 +74,7 @@ What a shard gets, from `ShardContext`:
 | `device` | The panel's ESPHome device, as Home Assistant knows it |
 | `entities()`, `entitiesChanged()`, `publishStates()`, `sendEvent()` | Entities on the panel's device, in the shard's namespace `shard_<id>_` (`objectId()`) |
 | `speaker`, `microphone` | Claims on the shared speaker and microphone, the way voice and video take them |
+| `camera` | A claim on the panel's camera, with its YUV frames for an analyzer, on a panel that has one |
 | `volume` | The panel's master volume: read it, set it, `stepUp()` and `stepDown()` |
 | `screensaver` | Register a `Screensaver`: an idle view, a cleanup callback, and `HomeAssistantMedia` to read Home Assistant's pictures while visible |
 | `theme` | Panel typefaces, colors, dimensions, and title, body and button views for custom content |
