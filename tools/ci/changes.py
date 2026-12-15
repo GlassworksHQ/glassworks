@@ -39,7 +39,7 @@ ANDROID_CODE = ('libs', 'core', 'pane-api', 'engines', 'panes', 'build-logic',
 MODULES = '{' + ','.join(ANDROID) + '}'
 
 # What the release APKs take in from outside the modules: the licence assets and the notices check.
-APK_INPUTS = ('THIRD-PARTY-NOTICES.md', 'LICENSE', 'LICENSES')
+APK_INPUTS = ('THIRD-PARTY-NOTICES.md', 'LICENSE', 'LICENSES', 'shards/catalog.json')
 
 # What the unit tests read from the repo beyond the modules: Test.readsRepoFiles in
 # build-logic/src/main/kotlin/glassworks.android.gradle.kts, plus debloat.sh (BootRestTest).

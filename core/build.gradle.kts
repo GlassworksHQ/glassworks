@@ -39,7 +39,32 @@ if (providers.gradleProperty("intercomMockups").isPresent) {
     )
 }
 
+// The official shard catalog (#2483): shards/catalog.json, as a Java resource of the builds with shards
+// (dev.glassworks.shards.OfficialCatalog.RESOURCE). tools/release/check_shard_catalog.py checks the same file.
+abstract class ShardCatalogResource : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val catalog: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = output.get().dir("dev/glassworks/shards").asFile
+        dir.deleteRecursively()
+        dir.mkdirs()
+        catalog.get().asFile.copyTo(File(dir, "catalog.json"))
+    }
+}
+
+val shardCatalogResource = tasks.register<ShardCatalogResource>("shardCatalogResource") {
+    catalog.set(rootProject.layout.projectDirectory.file("shards/catalog.json"))
+}
+
 androidComponents {
+    onVariants(selector().withBuildType("debug")) { it.sources.resources?.addGeneratedSourceDirectory(shardCatalogResource, ShardCatalogResource::output) }
+    onVariants(selector().withBuildType("release")) { it.sources.resources?.addGeneratedSourceDirectory(shardCatalogResource, ShardCatalogResource::output) }
     beforeVariants(selector().withBuildType("play")) { variant ->
         variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
     }

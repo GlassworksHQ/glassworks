@@ -121,6 +121,12 @@ jobs:
               >> "$GITHUB_STEP_SUMMARY"
           done
 
+      # The official shard catalog (#2483) ships in every app: each released shard's .gwp must be the bytes and the
+      # key the catalog pins, and no shard release may be the repo's latest (docs/releasing.md, "3e. Official shards").
+      # Before the builds, so an app is never built with a catalog its releases don't match.
+      - name: The official shard catalog against the shard releases
+        run: python3 tools/release/check_shard_catalog.py --release
+
   inputs:
     needs: plan
     if: needs.plan.outputs.sign == 'true'
