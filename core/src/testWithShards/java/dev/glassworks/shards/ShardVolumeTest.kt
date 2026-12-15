@@ -59,10 +59,21 @@ class ShardVolumeTest {
         assertEquals(0.7f, volume.level, 0.001f)
     }
 
-    @Test fun onAFixedVolumeDeviceItStepsByATenth() {
+    @Test fun onAFixedVolumeDeviceItStepsByAFifteenth() {
         val fixed = Stream(fixed = true)
         val v = ShardVolume(MasterVolume(fixed, Store(level = 0.5f)) { _, _ -> })
         v.stepUp()
-        assertEquals(0.6f, v.level, 0.001f)
+        assertEquals(0.5f + 1f / 15, v.level, 0.001f)
+    }
+
+    @Test fun onA100StepStreamTheCardsStepsAreAFifteenthNotOnePercent() {
+        val xl = Stream(max = 100, index = 50)
+        val v = ShardVolume(MasterVolume(xl, Store(level = 0.5f)) { _, _ -> })
+        v.stepUp()
+        assertEquals(57, xl.index)
+        v.stepDown()
+        v.stepDown()
+        assertEquals(43, xl.index)
+        assertEquals(0.43f, v.level, 0.001f)
     }
 }
