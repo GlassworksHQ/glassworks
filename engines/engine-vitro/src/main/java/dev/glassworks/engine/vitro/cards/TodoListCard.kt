@@ -87,9 +87,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val addRow: LinearLayout
     private val plus: View
 
-    /** Each wrapping row ([itemRow]) and its texts, for [wrapRows]; declared before `init`, which renders the first rows. */
-    private val rowTexts = HashMap<View, RowTexts>()
-
     /**
      * hui-todo-list-card's `unavailable`: the list is unavailable or unknown, and every control on it is disabled (the
      * add field and its button, each row and its checkbox, drawn at half opacity) until it's back.
@@ -476,7 +473,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun renderItems() {
         activeBox.removeAllViews()
         completedBox.removeAllViews()
-        rowTexts.clear()
         val active = items.filter { !it.completed }
         val done = items.filter { it.completed }
         active.forEach { activeBox.addView(itemRow(it), LinearLayout.LayoutParams(MATCH_PARENT, rowHeight(it))) }
@@ -553,7 +549,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         if (wraps) {
             text.maxLines = Int.MAX_VALUE
             text.ellipsize = null
-            lineBox(ctx, text, 14f, 1.6f)
+            lineBox(ctx, text, 14f, 1.6f, cumulative = true)
         }
         val lineLp = { sizeCss: Float -> LinearLayout.LayoutParams(MATCH_PARENT, if (wraps) WRAP_CONTENT else linePx(sizeCss)) }
         val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -565,7 +561,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 maxLines = if (wraps) 3 else 1
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
-                if (wraps) lineBox(ctx, this, 12f, 1.6f)
+                if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true)
             }
             column.addView(descView, lineLp(12f))
         }
@@ -577,7 +573,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val color = if (overdue && !item.completed) ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: WARNING else ctx.theme.secondaryTextColor
             val time = extLabel(ctx, 12f, color).apply {
                 this.text = label
-                if (wraps) lineBox(ctx, this, 12f, 1.6f) else maxLines = 1
+                if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true) else maxLines = 1
             }
             dueView = time
             val clock = MdiIconView(ctx.context).apply { setIcon("mdi:clock", color) }
@@ -600,7 +596,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         if (row is TodoItemRow) {
             row.description = descView
             row.due = dueView
-            rowTexts[row] = RowTexts(text, descView, dueView)
         }
         return row
     }
@@ -640,23 +635,20 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
     }
 
-    /** A wrapping row's texts ([itemRow]), whose lines [wrapRows] counts once they're measured. */
-    private class RowTexts(val summary: TextView, val description: TextView?, val due: TextView?)
-
     /**
      * Each wrapping row's height from the lines its texts take at the card's width, as HA's rows grow with their wrapped
      * lines: 24 + 16 px around a 22.4 px line per summary line and 19.2 px per description or due line. Run after a
      * measure, when the texts have their layouts; true when a row's height changed (the card measures again).
      */
     private fun wrapRows(): Boolean {
-        if (rowTexts.isEmpty()) return false
+        if (!modern) return false
         fun lines(tv: TextView?): Int = if (tv == null) 0 else (tv.layout?.lineCount ?: 1).coerceAtLeast(1)
         fun update(box: LinearLayout, css: FloatArray): Boolean {
             var changed = false
             for (i in css.indices) {
-                val row = box.getChildAt(i) ?: continue
-                val t = rowTexts[row] ?: continue
-                val h = 40f + 14f * 1.6f * lines(t.summary) + 12f * 1.6f * (lines(t.description) + lines(t.due))
+                val row = box.getChildAt(i) as? TodoItemRow ?: continue
+                if (row.description == null && row.due == null) continue
+                val h = 40f + 14f * 1.6f * lines(row.summary) + 12f * 1.6f * (lines(row.description) + lines(row.due))
                 if (abs(css[i] - h) <= 0.01f) continue
                 css[i] = h
                 changed = true
