@@ -30,12 +30,14 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /** dialog-camera-stream-info.ts (20261125.1) snapshots the player status at the tap. The player stays mounted. */
 internal class CameraStreamInfo(
@@ -257,6 +259,14 @@ internal class CameraStreamInfo(
                 color("ha-color-on-success-quiet", 0xff00883c, 0xff5dc36f),
                 color("ha-color-fill-success-quiet-resting", 0xffe3f9e3, 0xff031608))
                 else tag(HaText.ui("ui.dialogs.camera_stream_info.connecting"), secondary, neutral)
+            // The row fixes the end edge. Gecko snaps the other edge to the nearest pixel,
+            // while TextView rounds the run up. Let that last fraction use the end padding
+            // so the normal text layout can still fit the whole label on one line.
+            val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
+            val run = GeckoTextCut.cachedAdvances(end.text, end.paint, au).sum() / au.toFloat()
+            val snapped = run.roundToInt()
+            end.width = end.paddingStart + snapped + end.paddingEnd
+            if (snapped < run) end.setPaddingRelative(end.paddingStart, end.paddingTop, end.paddingEnd - 1, end.paddingBottom)
             addView(end, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(16f) })
         }
     }
