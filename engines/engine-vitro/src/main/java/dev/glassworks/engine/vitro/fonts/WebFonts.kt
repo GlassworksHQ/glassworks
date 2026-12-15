@@ -62,11 +62,11 @@ object WebFonts {
 
     /** Reads a URL, at most [maxBytes]; null on any failure or past the cap. Tests swap it for fixtures. */
     fun interface Fetcher {
-        fun fetch(url: String, maxBytes: Int): Fetched?
+        fun fetch(url: String, maxBytes: Int, validators: Map<String, String>): Fetched?
     }
 
     /** What a [Fetcher] read: the bytes and the URL they came from in the end (after redirects). */
-    class Fetched(val bytes: ByteArray, val url: String)
+    class Fetched(val bytes: ByteArray, val url: String, val validators: Map<String, String> = emptyMap())
 
     const val MAX_SHEETS = 8
     const val MAX_CSS_BYTES = 512 * 1024
@@ -99,7 +99,7 @@ object WebFonts {
     private sealed class Face {
         object Loading : Face()
         object Failed : Face()
-        class Ready(val file: File, val base: Typeface) : Face()
+        class Ready(val file: File, val base: Typeface, var cachedSource: String? = null) : Face()
     }
 
     private var cssUrls: List<String> = emptyList()
@@ -163,7 +163,7 @@ object WebFonts {
                 val tf = if (file.isFile) loadTypeface(file) else null
                 if (tf != null) {
                     pin(file, gen)
-                    ready[key] = Face.Ready(file, tf)
+                    ready[key] = Face.Ready(file, tf, url)
                 }
             }
             ({
@@ -258,7 +258,13 @@ object WebFonts {
             }
             Face.Loading -> Lookup.Loading
             Face.Failed -> Lookup.Absent
-            is Face.Ready -> Lookup.Ready(variant(state, id, face, weight, italic))
+            is Face.Ready -> {
+                state.cachedSource?.let { url ->
+                    state.cachedSource = null
+                    revalidate(state, url)
+                }
+                Lookup.Ready(variant(state, id, face, weight, italic))
+            }
         }
     }
 
@@ -411,11 +417,11 @@ object WebFonts {
             if (dir != null && file.isFile) {
                 file.setLastModified(System.currentTimeMillis())
                 pin(file, gen)
-                loadTypeface(file)?.let { return Face.Ready(file, it) }
+                loadTypeface(file)?.let { return Face.Ready(file, it, url) }
                 pinned -= file
             }
-            val bytes = fetch(url, MAX_FONT_BYTES)?.bytes ?: continue
-            val sfnt = Sfnt.toSfnt(bytes, MAX_FONT_BYTES)
+            val response = fetch(url, MAX_FONT_BYTES) ?: continue
+            val sfnt = Sfnt.toSfnt(response.bytes, MAX_FONT_BYTES)
             if (sfnt == null) {
                 Log.w(TAG, "Web font source isn't TrueType, OpenType or WOFF: trying the next")
                 continue
@@ -427,9 +433,53 @@ object WebFonts {
                 false
             }
             if (!saved) continue
-            loadTypeface(file)?.let { return Face.Ready(file, it) }
+            loadTypeface(file)?.let {
+                if (dir != null) saveValidators(file, response)
+                return Face.Ready(file, it)
+            }
         }
         return null
+    }
+
+    /** A warm face draws immediately. Check it once on first use, leaving it alone on 304 or failure. */
+    private fun revalidate(face: Face.Ready, url: String) {
+        val gen = generation
+        submit({
+            val replacement = refresh(face.file, url, gen)
+            ({
+                if (gen == generation && replacement != null && loads.values.any { it === face }) {
+                    for (entry in loads.entries) {
+                        if ((entry.value as? Face.Ready)?.file == face.file) entry.setValue(replacement)
+                    }
+                    variants.clear()
+                    notifyChanged()
+                }
+            })
+        }, onError = {})
+    }
+
+    private fun refresh(file: File, url: String, gen: Int): Face.Ready? {
+        if (gen != liveGeneration) return null
+        val validators = FontValidators.read(file) ?: return null
+        val response = fetcher.fetch(url, MAX_FONT_BYTES, validators) ?: return null
+        if (gen != liveGeneration) return null
+        val sfnt = Sfnt.toSfnt(response.bytes, MAX_FONT_BYTES) ?: return null
+        // Check the new bytes with Android before replacing a file the current view still uses.
+        var typeface: Typeface? = null
+        val dir = file.parentFile ?: return null
+        val saved = publish(dir, file, sfnt, gen) { tmp ->
+            typeface = loadTypeface(tmp)
+            typeface != null && gen == liveGeneration
+        }
+        if (!saved) return null
+        saveValidators(file, response)
+        return Face.Ready(file, checkNotNull(typeface))
+    }
+
+    private fun saveValidators(file: File, response: Fetched) {
+        val bytes = FontValidators.encode(response.validators) ?: return
+        val dir = file.parentFile ?: return
+        runCatching { publish(dir, FontValidators.metadata(file), bytes) }
     }
 
     /**
@@ -437,7 +487,9 @@ object WebFonts {
      * longest ago go first, never a [pinned] one. False when it can't fit: the font then draws in its fallback, like
      * one past any other cap. [pinFor] pins [file] once written, for that generation's job. Loader thread only.
      */
-    private fun publish(dir: File, file: File, bytes: ByteArray, pinFor: Int? = null): Boolean {
+    private fun publish(
+        dir: File, file: File, bytes: ByteArray, pinFor: Int? = null, validate: ((File) -> Boolean)? = null,
+    ): Boolean {
         dir.mkdirs()
         val others = dir.listFiles()?.filter { it.isFile && it != file && !it.name.endsWith(".part") }.orEmpty()
         var total = others.sumOf { it.length() } + bytes.size
@@ -451,6 +503,18 @@ object WebFonts {
         if (total > MAX_DISK_BYTES) return false
         val tmp = File(file.path + ".part")
         tmp.writeBytes(bytes)
+        if (validate?.invoke(tmp) == false) {
+            tmp.delete()
+            return false
+        }
+        // A crash between the two writes must never pair new bytes with the old validator.
+        if (pinFor != null) {
+            val previous = FontValidators.metadata(file)
+            if (previous.exists() && !previous.delete()) {
+                tmp.delete()
+                return false
+            }
+        }
         if (!tmp.renameTo(file)) {
             tmp.delete()
             return false
@@ -542,7 +606,7 @@ object WebFonts {
     private fun fetch(url: String, maxBytes: Int): Fetched? {
         if (url.startsWith("data:", ignoreCase = true)) return decodeDataUri(url, maxBytes)?.let { Fetched(it, url) }
         val t0 = System.nanoTime()
-        return fetcher.fetch(url, maxBytes).also {
+        return fetcher.fetch(url, maxBytes, emptyMap()).also {
             // No part of the URL: a query or a path can hold something private.
             note("fetch: ${it?.bytes?.size ?: "failed"} in ${(System.nanoTime() - t0) / 1_000_000} ms")
         }
@@ -645,11 +709,13 @@ object WebFonts {
      * A plain GET, as the browser's `<link>` and `@font-face` requests are: no Home Assistant token (HA serves
      * `/local/` and `/hacsfiles/` without one, and a third-party host must never see it), and no cookies.
      */
-    private fun httpFetch(url: String, maxBytes: Int): Fetched? = try {
+    private fun httpFetch(url: String, maxBytes: Int, validators: Map<String, String>): Fetched? = try {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 20_000
-            instanceFollowRedirects = true
+            // A validator belongs to one URL. Never forward it through a redirect.
+            instanceFollowRedirects = validators.isEmpty()
+            validators.forEach { (name, value) -> setRequestProperty(name, value) }
             setRequestProperty("User-Agent", USER_AGENT)
         }
         // The timeouts bound each wait; this bounds the whole request, so a slow trickle can't hold the one loader
@@ -670,7 +736,9 @@ object WebFonts {
                     if (out.size() > maxBytes || System.nanoTime() > deadline) return null
                 }
                 // conn.url is where the redirects ended.
-                Fetched(out.toByteArray(), conn.url.toString())
+                val finalUrl = conn.url.toString()
+                val next = if (url == finalUrl) FontValidators.headers(conn) else emptyMap()
+                Fetched(out.toByteArray(), finalUrl, next)
             }
         } finally {
             cutOff.cancel(false)

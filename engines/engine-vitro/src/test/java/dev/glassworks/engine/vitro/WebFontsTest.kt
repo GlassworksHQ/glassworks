@@ -73,7 +73,7 @@ class WebFontsTest {
     fun setUp() {
         cache = Files.createTempDirectory("vitro-fonts").toFile()
         WebFonts.reset()
-        WebFonts.fetcher = WebFonts.Fetcher { url, max ->
+        WebFonts.fetcher = WebFonts.Fetcher { url, max, _ ->
             fetched += url
             served[url]?.takeIf { it.size <= max }?.let { WebFonts.Fetched(it, redirects[url] ?: url) }
         }
@@ -188,7 +188,7 @@ class WebFontsTest {
         font("p.ttf", "pacifico.ttf")
         val list = "Pacifico, sans-serif"
         // Reading the sheets throws: nothing is left waiting, and the family is skipped for the next.
-        WebFonts.fetcher = WebFonts.Fetcher { _, _ -> throw IllegalStateException("network") }
+        WebFonts.fetcher = WebFonts.Fetcher { _, _, _ -> throw IllegalStateException("network") }
         configure("fonts.css")
         VitroFonts.typeface(activity, 400, 14f, fontFamily = list)
         drain()
@@ -196,7 +196,7 @@ class WebFontsTest {
         assertSame(VitroFonts.system(400), VitroFonts.typeface(activity, 400, 14f, fontFamily = list))
         // Loading the face throws: it's failed, not loading forever, and the redraw still comes.
         WebFonts.reset()
-        WebFonts.fetcher = WebFonts.Fetcher { url, max ->
+        WebFonts.fetcher = WebFonts.Fetcher { url, max, _ ->
             if (url.endsWith(".ttf")) throw IllegalStateException("network")
             served[url]?.takeIf { it.size <= max }?.let { WebFonts.Fetched(it, redirects[url] ?: url) }
         }
@@ -497,11 +497,13 @@ class WebFontsTest {
             repeat(3) { i ->
                 restart()
                 assertEquals("preload is offline", i + 1, requests.size)
+                val previous = notified
                 assertEquals(original, width(face()), 0f)
                 face()
                 drain()
                 assertEquals(i + 2, requests.size)
                 assertEquals("\"one\"" to date, requests.last())
+                assertEquals("only a valid change redraws", if (i == 2) 1 else 0, notified - previous)
                 if (i < 2) assertEquals(original, width(face()), 0f)
             }
             val updated = width(face())
