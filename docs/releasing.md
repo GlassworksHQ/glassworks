@@ -289,6 +289,11 @@ release, the S1 frame bundle included, can be tried on `main` before any section
 the signing job signs only commits on `main`, and `radio-signing` admits nothing else. On a `test-build/**` branch
 only the generic lines can run (`what: generic-android`).
 
+**A new app line or frame release gets a dry run before its first real one.** Name it in `what`, read its row of the
+plan, and check its artifacts. The NSPanel's first app release (#2186) and the Mirror 1.1's first frame release
+(#2296, #2298) each stopped the real run on something a dry run reaches. `tools/release/test/test_frame_ids.py` runs
+every frame id and line name through the release path's checks in CI, but not the build.
+
 ### What the jobs do
 
 1. **`plan`** (no secrets): stops unless the person who pressed the button is an admin, and, for a real release,
