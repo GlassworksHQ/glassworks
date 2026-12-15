@@ -2,8 +2,9 @@
  "case": "mushroom-template-badge-default",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "5941bf550cec54c26c6e41d3e07517abea94b171162cf9f8247cb095b51870b0",
- "haVersion": "2026.11.0",
+ "pngSha256": "a23f3ee496b101a928b8f4b726b1e377b37caebf0fb3301252107e473046d67d",
+ "captureEnv": 3,
+ "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Mail",
    "x": 56,
    "y": 12.61,
-   "w": 27.39,
+   "w": 28.41,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "2 letters",
    "x": 56,
    "y": 32,
-   "w": 47.03,
+   "w": 46.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -76,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

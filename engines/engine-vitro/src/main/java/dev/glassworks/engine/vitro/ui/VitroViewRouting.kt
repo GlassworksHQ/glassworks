@@ -188,11 +188,11 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // Before anything is selected or built: the page leaves for HA's frontend, and this view stays as it was. No
     // build follows, so no island a rebuild gave up waits for one.
     onWebView?.let { show ->
-        fallbackReason(viewCfg)?.let { reason ->
+        fallbackDecision(viewCfg)?.let { decision ->
             scheduler.cancelBuild(dropPartial = true)
             closePooledIslands()
             webViewIndex = index
-            show(viewCfg, reason)
+            show(viewCfg, decision)
             return
         }
     }

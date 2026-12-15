@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { decidedAtRunTime, findCulprits, handoverLine, LOG_READS, SplitBudget, unsettledEntries } from '../lib/culprits.mjs';
 import { ISLAND_WIDTHS, WIDTHS } from '../lib/batches.mjs';
@@ -31,6 +32,15 @@ test("a screen's hand-over line is its own: b070 isn't b070a", () => {
   assert.equal(handoverLine('', 'b070'), null);
   // The latest line wins, and one "with its dialog" still counts.
   assert.match(handoverLine(`${line('b070', '`a-b`')}\n${line('b070', '`c-d`')} with its dialog`, 'b070'), /c-d/);
+});
+
+test('the view hand-off logged by VitroEngine identifies the island without bisecting', async () => {
+  // WebFallbackTest checks this message against the actual engine log.
+  const message = readFileSync(new URL('./frontend-handoff.txt', import.meta.url), 'utf8').trim();
+  const island = { id: 'dial', card: { type: 'custom:better-thermostat-normal-climate-card' } };
+  const { result, reads } = await run([island, tile('lamp')], [message]);
+  assert.deepEqual(result, { named: ['dial'], how: 'log' });
+  assert.equal(reads.length, 1);
 });
 
 test('the log names the culprit on the first read: no retry, no guess', async () => {
