@@ -106,6 +106,22 @@ class MoreInfoFanTest {
     }
 
     @Test
+    @Config(qualifiers = "w1000dp-h800dp-land-mdpi")
+    fun aShorterWindowBeforeFirstLayoutAlsoShrinksTheFanControl() {
+        store.putLocal(EntityState(ID, "on", mapOf(
+            "supported_features" to 1, "percentage_step" to 20, "percentage" to 60,
+        )))
+        val sheet = MoreInfoSheet(ctx()) {}
+        sheet.show(ID)
+        // Same width, shorter window. Neither the decor nor display metrics have caught up.
+        val exact = View.MeasureSpec.EXACTLY
+        sheet.measure(View.MeasureSpec.makeMeasureSpec(1000, exact), View.MeasureSpec.makeMeasureSpec(480, exact))
+        sheet.layout(0, 0, 1000, 480)
+        assertEquals(216, all(sheet).filterIsInstance<FanSpeedSelect>().single().layoutParams.height)
+        assertEquals(480, sheet.surface.height)
+    }
+
+    @Test
     @Config(qualifiers = "w960dp-h456dp-land-hdpi")
     fun speedHeightUsesTheFullViewportWhenConfigurationExcludesTheStatusBar() {
         // The fullscreen emulator draws 480 CSS px but Android's configuration deducts 24.
