@@ -3,8 +3,10 @@
 FRAME_ID=shelly-wall-display-xl
 # 0.2.0: first XL boot image shipping glassworks_verify and glassworks_bundle.keys (#1432).
 # 0.2.1: frame_boot clears every Stargate owner file Owners reads and guards dpm (#2291).
+# 1.1.5: never below the newest released frame bundle (FRAME-CHANGELOG.md). Kiln builds this boot image from main,
+# which is at least as new as that bundle, so a lower stamp made the app offer the older bundle as an update.
 # ShellyXlFrame.MIN_OTA_FRAME_VERSION treats earlier 0.1.0 boot stamps as needing a fresh Kiln boot patch.
-BOOT_FRAME_VERSION=0.2.1
+BOOT_FRAME_VERSION=1.1.5
 PKG=dev.glassworks.shelly_xl
 ACTIVITY=$PKG/dev.glassworks.shellyxl.Launcher
 # The XL keeps its boot animation on /odm (read from the stock odm image, 2026-11-30).

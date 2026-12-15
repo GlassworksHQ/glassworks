@@ -28,7 +28,7 @@ The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 G
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.
 
-**Alpha in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on a real unit running stock 3.7.0; Zigbee coordinator mode will follow as an OTA frame and app update.
+**Alpha in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on a real unit running stock 3.7.0. Zigbee coordinator mode (alpha) ships in the boot image and frame updates.
 
 ## Status
 
@@ -37,8 +37,8 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | Hardware research and bench backup | Done on one unit (2026-12-11): Loader through the board's `UBOOT` pad, U-Boot's 32 MiB read guard patched in one copy, the whole eMMC read |
 | Frame design (this folder) | `frame.json`, render; alpha status in Kiln |
 | Boot splash and animation | Verified on stock 3.7.0 ([preview](../../branding/sonoff-nspanel-pro-120/preview.webp)) |
-| App, panes, frame agent | Verified on stock 3.7.0: signed ARM64 app, frame agent (`0.2.0` boot image with hybrid OTA bundle verifier), SSH closed, ADB hardened, Bluetooth proxy, touch, `Glassworks_NNNN` hotspot overlay |
-| Zigbee radio | Planned as an OTA frame + app update (EFR32MG21 EZSP v8, 115200 8N1 XON/XOFF on `/dev/ttyS5`; stock `zgateway` stays untouched for now) |
+| App, panes, frame agent | Verified on stock 3.7.0: signed ARM64 app, frame agent (`0.3.0` boot image with hybrid OTA bundle verifier), SSH closed, ADB hardened, Bluetooth proxy, touch, `Glassworks_NNNN` hotspot overlay |
+| Zigbee radio | Alpha: Zigbee coordinator mode over TCP for ZHA (EFR32MG21 EZSP v8, 115200 8N1 XON/XOFF on `/dev/ttyS5`); Off leaves SONOFF's stock `zgateway` untouched |
 | Kiln install and Undo | Verified on stock 3.7.0: one `UBOOT` pad bridge on install, warm `adb reboot bootloader` on Undo |
 
 ## Hardware
