@@ -752,6 +752,21 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
 class CorpusTest(unittest.TestCase):
     cases = A.load_cases(A.ROOT)
 
+    def test_island_cards_use_the_island_renderer_but_still_follow_routing_changes(self):
+        mushroom = "custom:mushroom-template-card"
+        islands = {"x-census-mushroom-template-cardmod-horizontal-stripe",
+                   "x-census-mushroom-template-cardmod-nav-vertical"}
+        cases = {key: self.cases[key] for key in islands | {"mushroom-template-color"}}
+        self.assertEqual(A.cases_for_types(cases, {mushroom}), {"mushroom-template-color": [mushroom]})
+        self.assertEqual(A.cases_for_types(cases, {A.ISLAND}), {key: ["an island"] for key in islands})
+        routing = A.choose([("M", A.NATIVE_OPTIONS)], cases, native_options=lambda: {mushroom})
+        self.assertEqual(set(routing.affected), set(cases))
+
+    def test_an_island_child_does_not_hide_the_native_container(self):
+        cases = {key: self.cases[key] for key in ("mod-card-panel-shape", "x-census-vertical-stack-markdown-mushroom-cardmod")}
+        hit = A.cases_for_types(cases, {"vertical-stack", A.ISLAND})
+        self.assertEqual(hit, {key: ["vertical-stack", "an island"] for key in cases})
+
     def test_the_smoke_set_is_in_the_corpus_and_drawn_on_the_device(self):
         for c in A.SMOKE:
             self.assertIn(c, self.cases)

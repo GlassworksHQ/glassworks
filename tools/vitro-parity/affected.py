@@ -770,10 +770,14 @@ def drawn(case):
     return not (case.get("route") == "frontend" or case.get("compare") == "route" or case.get("device") is False)
 
 
-def cases_for_types(cases, types):
+def cases_for_types(cases, types, *, routing=False):
     out = {}
     for cid, c in cases.items():
-        hit = sorted(types & types_of(c))
+        # A single card routed to an island never calls its native renderer. A routing rule can
+        # change that decision, and mixed views and stacks can still draw native cards.
+        configured = types_of(c)
+        island_card = c.get("route") == "island" and "card" in c and len(configured) == 1
+        hit = [] if island_card and not routing else sorted(types & configured)
         if ISLAND in types and in_islands(c):
             hit = hit + ["an island"]
         if MORE_INFO in types and c.get("more_info"):
@@ -873,7 +877,7 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
             if types is None:
                 sel.everything("`native-options.json`: the options every card shares changed (`common`, `view`, or a def they name)")
                 continue
-            hit = cases_for_types(cases, set(types))
+            hit = cases_for_types(cases, set(types), routing=True)
             sel.reasons.append(f"`native-options.json`: {', '.join(sorted(types)) or 'no card'}'s entries: {len(hit)} case(s)")
             for cid, ts in hit.items():
                 sel.add(cid, "its native options changed (" + ", ".join(ts) + ")")
