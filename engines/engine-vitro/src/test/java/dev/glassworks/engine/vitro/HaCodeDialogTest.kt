@@ -370,6 +370,61 @@ class HaCodeDialogTest {
         assertEquals(21f, v.codeLabel().textSize, 0f)
     }
 
+    @Test @Config(sdk = [29], qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun fullscreenTextSheetKeepsTheFieldAndActionsAboveTheKeyboard() = checkKeyboard(454)
+
+    @Test @Config(sdk = [29], qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun fullscreenTextDialogKeepsTheFieldAndActionsAboveTheKeyboard() = checkKeyboard(432)
+
+    @Test @Config(sdk = [30], qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun fullscreenTextSheetUsesImeInsetsOnAndroid11() = checkKeyboard(454, useInsets = true)
+
+    private fun checkKeyboard(keyboardHeight: Int, useInsets: Boolean = false) {
+        activity.window.addFlags(FLAG_FULLSCREEN)
+        val v = codeDialog("text")
+        val screen = shadowOf(v.display)
+        val h = v.height
+        val w = v.width
+        val original = v.panel.bottom
+        fun layout(height: Int) {
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            v.measure(exact(w), exact(height))
+            v.layout(0, 0, w, height)
+        }
+        fun checkAbove(imeTop: Int) {
+            for (control in listOf(v.codeInput, v.cancelButton!!, v.submitButton!!, v.footerChromeView!!)) {
+                val bounds = android.graphics.Rect()
+                control.getDrawingRect(bounds)
+                v.offsetDescendantRectToMyCoords(control, bounds)
+                assertTrue("$bounds must fit above the keyboard at $imeTop", bounds.top >= 0 && bounds.bottom <= imeTop)
+            }
+        }
+
+        fun keyboard(bottom: Int) {
+            if (useInsets) {
+                val insets = android.view.WindowInsets.Builder()
+                    .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, bottom))
+                    .build()
+                v.dispatchApplyWindowInsets(insets)
+            } else {
+                // Fullscreen ignores adjustResize. ShadowView takes the visible frame from the display.
+                screen.setHeight(h - bottom)
+                v.viewTreeObserver.dispatchOnGlobalLayout()
+            }
+            layout(h)
+        }
+
+        val imeTop = h - keyboardHeight
+        try {
+            keyboard(keyboardHeight)
+            checkAbove(imeTop)
+            assertTrue(v.codeInput.isFocused)
+        } finally {
+            keyboard(0)
+        }
+        assertEquals("restore after IME dismissal", original, v.panel.bottom)
+    }
+
     @Test @Config(sdk = [29])
     fun codeDialogKeepsTheImmersivePanelWindow() {
         activity.window.addFlags(FLAG_FULLSCREEN)
