@@ -42,6 +42,17 @@ describe("docs render header extraction", () => {
     expect(rendered.html).toContain("https://kiln.glassworks.dev/android/tablet");
   });
 
+  it("highlights fenced code on demand and falls back to text for an unknown language", async () => {
+    const { html } = await render(
+      "~~~js\nconst answer = 42\n~~~\n\n~~~unknown-example-language\nplain example\n~~~",
+      identity,
+    );
+    expect(html).toContain('data-lang="js"');
+    expect(html).toMatch(/<span style="[^"]*--shiki-light[^"]*">const<\/span>/);
+    expect(html).toContain("plain example");
+    expect(html).not.toContain('data-lang="unknown-example-language"');
+  });
+
   it("links every frame README to its verified glassworks.dev frame page and Kiln route without polluting tagline", async () => {
     for (const f of frames) {
       const readme = path.join(REPO, "frames", f.id, "README.md");

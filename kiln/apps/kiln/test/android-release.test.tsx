@@ -168,7 +168,7 @@ describe('the release\'s APK for the device\'s ABI (issue 700)', () => {
     expect(s.state.screen).toBe('error');
     expect(s.state.error).toBe('This tablet runs x86_64, x86, and Glassworks for Android is built for arm64-v8a and armeabi-v7a only. Nothing was changed.');
     expect(asked.filter((u) => u.includes(NAME_32))).toEqual([]);
-    expect(tablet.cmds.filter((c) => !c.startsWith('getprop'))).toEqual([]);
+    expect(tablet.cmds.filter((c) => !c.startsWith('getprop') && c !== 'pm list packages')).toEqual([]);
   });
 
   it('a release with no build for this device\'s ABI: an error with Try again, nothing written', async () => {
@@ -176,7 +176,7 @@ describe('the release\'s APK for the device\'s ABI (issue 700)', () => {
     const { s } = await run(tablet, { 'arm64-v8a': APK });
     expect(s.state.screen).toBe('error');
     expect(s.state.error).toBe('Glassworks for Android 0.2.0 has no armeabi-v7a build, which this tablet needs. Nothing was changed.');
-    expect(tablet.cmds.filter((c) => !c.startsWith('getprop'))).toEqual([]);
+    expect(tablet.cmds.filter((c) => !c.startsWith('getprop') && c !== 'pm list packages')).toEqual([]);
   });
 
   it('the 32-bit build comes from the release the first screen used, even when a newer one lands in between', async () => {
@@ -217,7 +217,7 @@ describe('the release\'s APK for the device\'s ABI (issue 700)', () => {
     await s.connect();
     expect(s.state.screen).toBe('error');
     expect(s.state.error).toBe('The tablet didn\'t answer `getprop ro.product.cpu.abilist` in 0 s');
-    expect(tablet.cmds.filter((c) => !c.startsWith('getprop'))).toEqual([]);
+    expect(tablet.cmds.filter((c) => !c.startsWith('getprop') && c !== 'pm list packages')).toEqual([]);
   });
 
   it('?demo=done-32bit: the release flow on that tablet, through to Done', async () => {

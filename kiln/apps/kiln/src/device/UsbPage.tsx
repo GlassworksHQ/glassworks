@@ -26,6 +26,7 @@ import { Browser } from '../wizard/screens';
 import type { Entry } from '../wizard/registry';
 import { appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import { Foot } from '../components/Nav';
 import { Hands, Note, Problem, Progress, type ProgressRow } from '../components/Kit';
 import { SilentUpdates } from '../components/SilentUpdates';
@@ -513,7 +514,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   );
 }
 
-function Failed({ s, session }: { s: UsbState; session: UsbSession }) {
+function Failed({ s, session, popupOpen }: { s: UsbState; session: UsbSession; popupOpen?: boolean }) {
   if (s.own) {
     const article = /^[aeiou]/i.test(s.own.name) ? 'an' : 'a';
     return (
@@ -521,7 +522,7 @@ function Failed({ s, session }: { s: UsbState; session: UsbSession }) {
         <h2 id="h">This is {article} {s.own.name}</h2>
         <p className="lede">It has its own dedicated installer in Kiln. Installing Glassworks for Android here would replace its built-in app, so Kiln stopped before changing anything.</p>
         <Foot back={null}>
-          <Link className="btn ember" href={s.own.route}>Go to the {s.own.name}</Link>
+          <Link className={popupOpen ? 'btn ghost' : 'btn ember'} href={s.own.route}>Go to the {s.own.name}</Link>
         </Foot>
         <Log s={s} />
       </section>
@@ -565,6 +566,11 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
     if (window.location.pathname.replace(/\/+$/, '') !== want) window.history.replaceState(null, '', `${want}${window.location.search}`);
   }, [base, route]);
   const chip = useBrowserChip();
+  const [dismissedOwn, setDismissedOwn] = useState(false);
+  useEffect(() => { if (!s.own) setDismissedOwn(false); }, [s.own]);
+  const ownDetected = s.own && !dismissedOwn
+    ? { id: s.own.frame, name: s.own.name, route: s.own.route.replace(/\/set-up$/, ''), hasGlassworks: s.own.route.endsWith('/set-up') }
+    : undefined;
   const turn = rail(s).some((x) => x.mark === 'turn');
   useEffect(() => { document.title = `${turn ? 'Your turn · ' : ''}${dev.name} · Kiln`; }, [turn, dev]);
   const p = { s, session };
@@ -580,7 +586,13 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
           : s.screen === 'allow' ? <Allow {...p} />
           : s.screen === 'working' ? <Working s={s} />
           : s.screen === 'done' ? <Done {...p} />
-          : <Failed {...p} />}
+          : <Failed {...p} popupOpen={!!ownDetected} />}
+        <WrongFrameDialog
+          detected={ownDetected}
+          expectedName={dev.name}
+          onSwitch={() => { setDismissedOwn(true); session.close(); }}
+          onDismiss={() => { setDismissedOwn(true); }}
+        />
       </Shell>
     </UsbFrameContext.Provider>
   );

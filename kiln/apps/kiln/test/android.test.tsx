@@ -183,6 +183,9 @@ describe('the screens', () => {
 
   it('an S1 with debugging on: refused before anything is written, and sent to its own page', async () => {
     const s = await show('own-frame', 'This is an Aqara S1 Plus');
+    expect(screen.getByText('Switch to Aqara S1 Plus').getAttribute('href')).toBe('/aqara-s1-plus');
+    expect(embers()).toEqual(['Switch to Aqara S1 Plus']);
+    fireEvent.click(screen.getByText('Cancel'));
     expect(screen.getByText('Go to the Aqara S1 Plus').getAttribute('href')).toBe('/aqara-s1-plus');
     expect(embers()).toEqual(['Go to the Aqara S1 Plus']);
     expect(s.state.log.join('\n')).toMatch(/Nothing was changed\./);
@@ -325,7 +328,7 @@ describe('the session', () => {
     await s.connect();
     expect(s.state.screen).toBe('error');
     expect(s.state.error).toMatch(/Nothing was changed\.$/);
-    expect(tablet.cmds.filter((c) => !/^(getprop|dumpsys package)/.test(c))).toEqual([]);
+    expect(tablet.cmds.filter((c) => !/^(getprop|dumpsys package)/.test(c) && c !== 'pm list packages')).toEqual([]);
   });
 
   /** A tablet whose USB link can go: every command after `pull` throws, as a WebUSB transfer does once the cable is out. */
