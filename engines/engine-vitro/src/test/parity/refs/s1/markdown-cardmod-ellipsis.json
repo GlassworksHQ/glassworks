@@ -2,7 +2,8 @@
  "case": "markdown-cardmod-ellipsis",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3c1964dd88b080a9dd195294aeb84d06017054244628e761bfd42dd185f69948",
+ "pngSha256": "93b6db82c984de4cd1534f31c582bf6abb9614ef32b04721535bc3eefb804aae",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Shopping: Milk · Eggs · Bread · Butter · Cheese · Apples · Pears · Coffee · Rice · Pasta · Tomatoes · Basil · Olive oil · Lemons",
    "x": 4,
    "y": 5,
-   "w": 754.5,
+   "w": 743,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Now playing: Short",
    "x": 4,
    "y": 31.39,
-   "w": 116.83,
+   "w": 117,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Up next: A very long song title from an even longer album name, live",
    "x": 4,
    "y": 53.78,
-   "w": 418.73,
+   "w": 413,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -89,5 +90,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,7 +2,8 @@
  "case": "entity-filter",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "68fbfa59ed44e66422e4aec66d69cf786014e67ab7a9804284f0bda33447376f",
+ "pngSha256": "64614eb6faf54ab6077b7209c6307969648e716d206e49e31625301594801293",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Lights off",
    "x": 17,
    "y": 21,
-   "w": 99.06,
+   "w": 98.13,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Bedroom Strip Accent",
    "x": 73,
    "y": 77.59,
-   "w": 136.17,
+   "w": 135,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Reading Lamp Reading",
    "x": 73,
    "y": 125.59,
-   "w": 143.27,
+   "w": 144,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Porch Ceiling Light",
    "x": 73,
    "y": 173.59,
-   "w": 116.69,
+   "w": 116,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -293,5 +294,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

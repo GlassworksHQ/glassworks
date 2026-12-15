@@ -46,6 +46,8 @@ export const ASSETS: Partial<Record<AssetName, Uint8Array>> = {
   'ns-rc': ROOT_FILES.rc,
   'ns-frame-sh': ROOT_FILES.frameSh,
   'ns-agent-sh': ROOT_FILES.agentSh,
+  'ns-radio-sh': ROOT_FILES.radioSh,
+  'ns-serial-bridge': ROOT_FILES.serialBridge,
   'loader-sh': ROOT_FILES.loaderSh,
   'agent-lib-sh': ROOT_FILES.agentLibSh,
   'update-sh': ROOT_FILES.updateSh,

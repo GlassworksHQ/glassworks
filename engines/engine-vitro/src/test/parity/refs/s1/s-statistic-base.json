@@ -2,7 +2,8 @@
  "case": "s-statistic-base",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e596a502ea4a529a5a32c5a62dd26993f33397ae3294f3bf1086e5ff1bd050c0",
+ "pngSha256": "125c31cb931ba8ce21d24f56618a34a2f60bed62e4da4ed3bd5c2e1e279f4974",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Average today",
    "x": 17,
    "y": 19,
-   "w": 101.91,
+   "w": 105,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "21.5",
    "x": 17,
    "y": 69.41,
-   "w": 54.55,
+   "w": 55,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 75.55,
+   "x": 76,
    "y": 80.41,
-   "w": 16.39,
+   "w": 16,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -124,12 +125,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "recorder/get_statistics_metadata",

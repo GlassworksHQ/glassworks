@@ -18,10 +18,10 @@ export const DEMO_FILL: Partial<ReportFields> = {
   didnt: 'Nothing so far.',
 };
 
-/** A stand-in for the route: always on (or off), and a sent report is a made-up issue. */
+/** A stand-in for the route: always on (or off), and a sent report is a made-up issue, at an address shaped as GitHub gives one. */
 export const demoTransport = (off: boolean): ReportTransport => ({
   open: async () => (off ? 'off' : { token: 'demo' }),
-  send: () => new Promise((r) => setTimeout(() => r({ url: 'https://github.com/GlassworksHQ/glassworks/issues', number: 1234 }), 700)),
+  send: () => new Promise((r) => setTimeout(() => r({ url: 'https://github.com/GlassworksHQ/glassworks/issues/1234', number: 1234 }), 700)),
 });
 
 /** The stage the address asks for, in a build with demos; undefined otherwise. */

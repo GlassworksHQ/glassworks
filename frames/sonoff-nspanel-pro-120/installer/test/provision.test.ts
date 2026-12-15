@@ -21,7 +21,7 @@ it('verifies the APK before granting admin, resumes without reinstalling, and re
   expect(p.home).toBe(STOCK_HOME);
   expect(p.visible).toBe(STOCK_HOME);
   expect(p.admin || p.installed).toBe(false);
-  expect(p.calls.indexOf(`cmd package set-home-activity ${STOCK_HOME}`)).toBeLessThan(p.calls.indexOf(`pm uninstall ${app.package}`));
+  expect(p.calls.indexOf(`cmd package set-home-activity '${STOCK_HOME}'`)).toBeLessThan(p.calls.indexOf(`pm uninstall ${app.package}`));
   expect((await undo(p)).app).toBe('removed');
   expect(p.calls.join('\n')).not.toMatch(/set-device-owner|disable-user|reboot|vendor_storage|setprop/);
 });
@@ -64,7 +64,7 @@ it('Undo turns Location back off even when the app never got installed', async (
 });
 
 it.each([['ro.glassworks.frame.id', 'other'], ['init.svc.glassworks_agent', 'stopped'],
-  ['sys.glassworks.agent.version', '2'], ['ro.adb.secure', '0'], ['service.adb.tcp.port', '5555'], ['persist.adb.tcp.port', '1234'],
+  ['sys.glassworks.agent.version', '0'], ['sys.glassworks.agent.version', ''], ['ro.adb.secure', '0'], ['service.adb.tcp.port', '5555'], ['persist.adb.tcp.port', '1234'],
   ['sys.boot_completed', '0'], ['ro.product.cpu.abilist', 'armeabi-v7a'], ['ro.product.version', 'NSPanel86P_3.7.0']])(
   'rejects unsafe or incompatible %s before writing', async (key, value) => {
     const p = new SimPanel();
@@ -73,6 +73,13 @@ it.each([['ro.glassworks.frame.id', 'other'], ['init.svc.glassworks_agent', 'sto
     await expect(install(p)).rejects.toThrow();
     expect(push).not.toHaveBeenCalled();
   });
+
+it('accepts contract v2 agent (e.g. when a signed frame bundle is already loaded)', async () => {
+  const p = new SimPanel();
+  p.props['sys.glassworks.agent.version'] = '2';
+  await install(p);
+  expect(p.installed).toBe(true);
+});
 
 it('passes wizard preferences to Android and reports setup steps', async () => {
   const p = new SimPanel();
@@ -185,7 +192,7 @@ it('stops before granting admin when installed bytes differ', async () => {
 it('puts stock back after a failed HOME switch and leaves Undo available', async () => {
   const p = new SimPanel();
   const run = p.run.bind(p);
-  p.run = async (cmd) => cmd === `cmd package set-home-activity ${app.home}` ? { out: '', code: 0 } : run(cmd);
+  p.run = async (cmd) => cmd === `cmd package set-home-activity '${app.home}'` ? { out: '', code: 0 } : run(cmd);
   await expect(install(p)).rejects.toThrow(/eWeLink is back/);
   expect(p.visible).toBe(STOCK_HOME);
   await undo(p);
@@ -199,6 +206,55 @@ it('never removes the app when eWeLink cannot resume', async () => {
   p.run = async (cmd) => cmd === 'dumpsys activity activities' ? { out: '', code: 0 } : run(cmd);
   await expect(undo(p)).rejects.toThrow(/launcher/);
   expect(p.installed).toBe(true);
+});
+
+it('supports stock 4.5.3 HOME activity through install, rollback, and undo (#2410)', async () => {
+  const stock453 = 'com.eWeLinkControlPanel/com.coolkit.nspanelpro.ui.activity.MainActivity';
+  const p = new SimPanel();
+  p.props['ro.product.version'] = 'NSPanel120P_4.5.3';
+  p.props['sys.glassworks.agent.version'] = '2';
+  p.stockHome = stock453;
+  p.home = stock453;
+  p.visible = stock453;
+  await install(p);
+  expect(p.home).toBe(app.home);
+  await undo(p);
+  expect(p.home).toBe(stock453);
+  expect(p.visible).toBe(stock453);
+  expect(p.installed).toBe(false);
+  expect(p.calls).toContain(`cmd package set-home-activity '${stock453}'`);
+  expect(p.calls.indexOf(`cmd package set-home-activity '${stock453}'`)).toBeLessThan(p.calls.indexOf(`pm uninstall ${app.package}`));
+
+  // Rollback on a failed HOME switch restores the 4.5.3 stock activity too.
+  const q = new SimPanel();
+  q.props['ro.product.version'] = 'NSPanel120P_4.5.3';
+  q.stockHome = stock453;
+  q.home = stock453;
+  q.visible = stock453;
+  const run = q.run.bind(q);
+  q.run = async (cmd) => cmd === `cmd package set-home-activity '${app.home}'` ? { out: '', code: 0 } : run(cmd);
+  await expect(install(q)).rejects.toThrow(/eWeLink is back/);
+  expect(q.home).toBe(stock453);
+  expect(q.visible).toBe(stock453);
+
+  // Quotes the resolved component so `$` inner-class names cannot expand in the shell during Undo.
+  const dollarHome = 'com.eWeLinkControlPanel/com.coolkit.Main$Inner';
+  const d = new SimPanel();
+  d.stockHome = dollarHome;
+  d.home = dollarHome;
+  d.visible = dollarHome;
+  await install(d);
+  await undo(d);
+  expect(d.calls).toContain(`cmd package set-home-activity '${dollarHome}'`);
+  expect(d.home).toBe(dollarHome);
+});
+
+it('refuses before writing if eWeLink HOME activity cannot be resolved for Undo', async () => {
+  const p = new SimPanel();
+  p.stockHome = 'No activity found';
+  const push = vi.spyOn(p, 'push');
+  await expect(install(p)).rejects.toThrow(/Could not resolve eWeLink home activity/);
+  expect(push).not.toHaveBeenCalled();
 });
 
 it.runIf(process.env.NSPANEL_APK)('uses the real local APK in a complete simulated install and undo', async () => {

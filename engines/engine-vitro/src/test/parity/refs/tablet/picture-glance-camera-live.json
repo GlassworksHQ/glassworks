@@ -2,7 +2,8 @@
  "case": "picture-glance-camera-live",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "0efba987aed81a131af697342c4c8e59f4f83aa1630843ea302a1732dfa2c278",
+ "pngSha256": "2ec4aa2b6c2f1d45d651d657ddf0c0ee00ffdb3c67d680a30938fd916efd99bd",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Driveway",
    "x": 17,
    "y": 247.13,
-   "w": 64.78,
+   "w": 66,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -162,6 +163,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "camera/capabilities",

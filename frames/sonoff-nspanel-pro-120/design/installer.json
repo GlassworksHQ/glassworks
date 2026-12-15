@@ -45,6 +45,8 @@
             "ns-rc",
             "ns-frame-sh",
             "ns-agent-sh",
+            "ns-radio-sh",
+            "ns-serial-bridge",
             "loader-sh",
             "agent-lib-sh",
             "update-sh",

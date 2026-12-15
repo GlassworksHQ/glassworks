@@ -2,7 +2,8 @@
  "case": "x-census-picture-entity-camera-no-state",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e72b16d6ca82a20ee4aab30ac38a44d85b9a0a13894151c9f56fb77521b053c1",
+ "pngSha256": "57458310f647a8f576c0abdde557c489ca6da5549bb3dd8c674d21889b328f47",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Porch Camera",
-   "x": 199.52,
+   "x": 200,
    "y": 247.13,
-   "w": 100.95,
+   "w": 100,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -98,5 +99,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -12,7 +12,9 @@
 # glassworks_loader.sh runs this file from the signed frame bundle (services/agent.sh) or the boot image's copy,
 # passing GW_BOOT, GW_BUNDLE, GW_SOURCE, GW_DEV.
 # shellcheck disable=SC2034  # CONTRACT, DIR, PUB_DIR, APP_DATA, RBUNDLE, DEV and ZR_VENDOR_DATA are read by sourced libs
-CONTRACT=2
+# Contract v1 (without glassworks_radio.sh) or v2 (with glassworks_radio.sh from a signed frame bundle or boot image).
+CONTRACT=1
+HAS_RADIO=0
 BOOT=${GW_BOOT:-${0%/*}}
 RBUNDLE=${GW_BUNDLE:-}
 DEV=${GW_DEV:+${0%/*}}
@@ -59,21 +61,24 @@ else
   exit 1
 fi
 
+# Load glassworks_radio.sh from dev, the active signed frame bundle, or the boot image. If absent, stay at CONTRACT=1
+# so TZ/BT/hotspot/ADB/updates still work instead of crash-looping.
 if [ -n "${GW_RADIO_LIB:-}" ] && [ -f "$GW_RADIO_LIB" ]; then
   # shellcheck disable=SC1090
   . "$GW_RADIO_LIB"
+  HAS_RADIO=1; CONTRACT=2
 elif [ -n "$DEV" ] && [ -f "$DEV/glassworks_radio.sh" ]; then
   # shellcheck disable=SC1090
   . "$DEV/glassworks_radio.sh"
+  HAS_RADIO=1; CONTRACT=2
 elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/services/radio.sh" ]; then
   # shellcheck disable=SC1090
   . "$RBUNDLE/services/radio.sh"
+  HAS_RADIO=1; CONTRACT=2
 elif [ -f "$BOOT/glassworks_radio.sh" ]; then
   # shellcheck disable=SC1090
   . "$BOOT/glassworks_radio.sh"
-else
-  log -t glassworks_agent "missing glassworks_radio.sh" 2>/dev/null
-  exit 1
+  HAS_RADIO=1; CONTRACT=2
 fi
 
 [ "$(getprop ro.glassworks.frame.id)" = sonoff-nspanel-pro-120 ] || exit 1
@@ -83,7 +88,7 @@ gw_announce_agent
 # tests: one pass of each check, then exit (no background loops, no iptables)
 if [ -n "$GWA_ONCE" ]; then
   tz_check
-  zr_check
+  if [ "$HAS_RADIO" = 1 ]; then zr_check; fi
   ov_apply
   adb_harden
   adb_restore
@@ -94,10 +99,10 @@ if [ -n "$GWA_ONCE" ]; then
   exit 0
 fi
 
-trap 'zr_stop; loops_stop; exit 0' TERM INT
+trap 'if [ "$HAS_RADIO" = 1 ]; then zr_stop; fi; loops_stop; exit 0' TERM INT
 tz_start
 portal_start
-zr_start
+if [ "$HAS_RADIO" = 1 ]; then zr_start; fi
 ov_apply
 adb_harden
 adb_restore
@@ -109,6 +114,6 @@ while true; do
   adb_dialog_close
   adb_list
   bt_publish
-  if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { zr_stop; loops_stop; exit 0; }; fi
+  if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { if [ "$HAS_RADIO" = 1 ]; then zr_stop; fi; loops_stop; exit 0; }; fi
   adb_sleep ${GWA_SLEEP:-5}
 done

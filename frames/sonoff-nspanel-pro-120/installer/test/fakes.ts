@@ -10,7 +10,7 @@ import type { RockUsbLayout } from '@glassworks/kiln-core';
 import { sha256Hex } from '@glassworks/kiln-core';
 import { RockUsbDevice, inspectLoaderImage } from '@glassworks/rockusb';
 import { FakeRockUsbDevice, buildGpt, buildLoaderImage, type FakeFaults } from '@glassworks/rockusb/fakes';
-import { NSPANEL_APP as a, STOCK_HOME } from '../src/app';
+import { NSPANEL_APP as a, STOCK_HOME, STOCK_PACKAGE } from '../src/app';
 import { SIM_LAYOUT, TOTAL_SECTORS } from '../src/stock';
 import { loaderFrom } from '../src/uboot';
 
@@ -72,6 +72,9 @@ export const ROOT_FILES = {
   rc: encText('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n    disabled\nservice glassworks_firstboot /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run firstboot\n    oneshot\n    disabled\n'),
   frameSh: encText('FRAME_ID=sonoff-nspanel-pro-120\nBOOT_FRAME_VERSION=0.1.0\nPKG=dev.glassworks.nspanel_pro_120\n'),
   agentSh: encText('#!/system/bin/sh\necho agent\n'),
+  radioSh: encText('# radio helper\n'),
+  /** A made-up arm64 ELF standing in for glassworks_serial_bridge-aarch64 (the overlay checks the machine only). */
+  serialBridge: elf(EM_AARCH64, encText('serial-bridge')),
   loaderSh: encText('#!/system/bin/sh\necho loader\n'),
   agentLibSh: encText('# shared agent lib\n'),
   updateSh: encText('#!/system/bin/sh\necho update\n'),
@@ -83,6 +86,7 @@ export const ROOT_FILES = {
 
 /** The adb shell the tests and the contract keep their app state in. */
 export class SimPanel implements PanelShell {
+  stockHome = STOCK_HOME;
   home = STOCK_HOME;
   visible = STOCK_HOME;
   admin = false;
@@ -112,6 +116,7 @@ export class SimPanel implements PanelShell {
     if (cmd === 'am get-current-user') return ok('0');
     if (cmd === 'pm list packages -e com.eWeLinkControlPanel') return ok('package:com.eWeLinkControlPanel');
     if (cmd === `pm list packages ${a.package}`) return ok(this.installed ? `package:${a.package}` : '');
+    if (cmd === `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${STOCK_PACKAGE}`) return ok(this.stockHome);
     if (cmd.startsWith('cmd package resolve-activity')) return ok(this.home);
     if (cmd === 'dumpsys device_policy') return ok('Current Device Policy Manager state:\n  Enabled Device Admins (User 0, provisioningState: 0):\n' + (this.admin ? a.admin : ''));
     if (cmd.startsWith('pm install ')) { this.installed = true; return ok('Success'); }
@@ -135,7 +140,11 @@ export class SimPanel implements PanelShell {
     if (rm) { delete this.files[rm[1]!]; return ok(); }
     if (cmd === `dpm set-active-admin ${a.admin}`) { this.admin = true; return ok(); }
     if (cmd === `am start -n ${a.activity} --ez remove_admin true`) { this.admin = false; return ok(); }
-    if (cmd.startsWith('cmd package set-home-activity ')) { this.home = cmd.split(' ').at(-1)!; return ok(); }
+    if (cmd.startsWith('cmd package set-home-activity ')) {
+      const arg = cmd.slice('cmd package set-home-activity '.length);
+      this.home = arg.startsWith("'") && arg.endsWith("'") ? arg.slice(1, -1) : arg;
+      return ok();
+    }
     if (cmd === `am start -W -n ${a.home}`) { this.visible = a.home; return ok(); }
     if (cmd.startsWith('am start -W -a android.intent.action.MAIN')) { this.visible = this.home; return ok(); }
     if (cmd === 'dumpsys activity activities') return ok(`mResumedActivity: ActivityRecord{demo u0 ${this.visible} t1}`);

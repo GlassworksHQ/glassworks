@@ -44,9 +44,9 @@ describe('a problem report', () => {
     expect(sent.body).toContain('(removed)');
     expect(sent.body).toContain('`@someone`');
     expect(sent.body).toContain('`#12`');
-    // the contact: as typed, in a code span (never an @mention), and said to be unchecked
-    expect(sent.body).toContain('they left this contact: `@octocat` (Kiln doesn\'t check it)');
-    expect(sent.body).not.toMatch(/[^`]@octocat/);
+    // the contact: as typed, in a code block at the end (never an @mention)
+    expect(sent.body.endsWith('They left the following contact info on Kiln:\n\n```\n@octocat\n```\n')).toBe(true);
+    expect(sent.body.split('@octocat')).toHaveLength(2);
     expect(sent.body).not.toMatch(/Pwned/);
   });
 
@@ -145,15 +145,17 @@ describe('the contact', () => {
     expect(problemProblems(cleanProblem({ ...PROBLEM, contact: long })).contact).toMatch(/Keep this under 120 characters/);
   });
 
-  it('goes in one code span, so GitHub neither links, mails nor notifies it', () => {
-    const { body } = issueOf(clean({ ...FIELDS, contact: '@octocat <b>hi</b> name@example.com `x`' }));
-    expect(body).toContain("they left this contact: `@octocat <b>hi</b> name@example.com 'x'` (Kiln doesn't check it).");
+  it('goes in a code block, so GitHub neither links, mails nor notifies anything in it', () => {
+    const { body } = issueOf(clean({ ...FIELDS, contact: 'i am @alex on Discord <b>hi</b> name@example.com ```x```' }));
+    expect(body).toContain("They left the following contact info on Kiln:\n\n```\ni am @alex on Discord <b>hi</b> name@example.com '''x'''\n```\n");
+    expect(body.match(/```/g)).toHaveLength(2);
   });
 
-  it('a device report carries it the same way, and says "without a GitHub account" only of how it was sent', () => {
-    const { body } = issueOf(clean({ ...FIELDS, contact: 'octocat' }));
-    expect(body).toMatch(/_Sent from Kiln, without a GitHub account\. To follow up, they left this contact: `octocat` \(Kiln doesn't check it\)\._/);
-    expect(issueOf(clean(FIELDS)).body).not.toContain('contact');
+  it('a device report carries it the same way, after "Sent from Kiln, without a GitHub account"', () => {
+    const { body } = issueOf(clean({ ...FIELDS, contact: 'GitHub: @octocat' }));
+    expect(body.endsWith('---\n\n_Sent from Kiln, without a GitHub account._\n\nThey left the following contact info on Kiln:\n\n```\nGitHub: @octocat\n```\n')).toBe(true);
+    expect(issueOf(clean(FIELDS)).body).not.toContain('contact info');
+    expect(issueOf(clean(FIELDS)).body.endsWith('_Sent from Kiln, without a GitHub account._\n')).toBe(true);
   });
 });
 

@@ -2,7 +2,8 @@
  "case": "t-weather-forecast-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e4a4973212f05d84bf2e5e8f9bdd8e1f7267177b959ce34bee8f4a57828958f9",
+ "pngSha256": "8a396794537b730f8cfcc83971e12596a525d0c7bb7fb25ff8c71d264d2a7673",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Entity not found",
    "x": 48,
    "y": 19.95,
-   "w": 99.88,
+   "w": 101,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -157,6 +158,23 @@
   "enabled": 0
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",

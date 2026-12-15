@@ -18,6 +18,9 @@ on post-fs-data
     copy ${MAGISKTMP}/glassworks_frame.sh /dev/glassworks_boot/glassworks_frame.sh
     copy ${MAGISKTMP}/glassworks_agent_lib.sh /dev/glassworks_boot/glassworks_agent_lib.sh
     copy ${MAGISKTMP}/glassworks_agent.sh /dev/glassworks_boot/glassworks_agent.sh
+    copy ${MAGISKTMP}/glassworks_radio.sh /dev/glassworks_boot/glassworks_radio.sh
+    copy ${MAGISKTMP}/glassworks_serial_bridge /dev/glassworks_boot/glassworks_serial_bridge
+    chmod 0700 /dev/glassworks_boot/glassworks_serial_bridge
     copy ${MAGISKTMP}/glassworks_firstboot.sh /dev/glassworks_boot/glassworks_firstboot.sh
     copy ${MAGISKTMP}/glassworks_update.sh /dev/glassworks_boot/glassworks_update.sh
     copy ${MAGISKTMP}/glassworks_adb_keys /dev/glassworks_boot/glassworks_adb_keys

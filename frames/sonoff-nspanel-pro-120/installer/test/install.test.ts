@@ -120,7 +120,8 @@ describe('the install', async () => {
         'overlay.d/glassworks.rc', 'overlay.d/sbin/glassworks_frame.sh', 'overlay.d/sbin/glassworks_loader.sh',
         'overlay.d/sbin/glassworks_agent_lib.sh', 'overlay.d/sbin/glassworks_agent.sh', 'overlay.d/sbin/glassworks_update.sh',
         'overlay.d/sbin/glassworks_firstboot.sh', 'overlay.d/sbin/magisk-busybox', 'overlay.d/sbin/glassworks_verify',
-        'overlay.d/sbin/glassworks_bundle.keys', 'overlay.d/sbin/glassworks_adb_keys', 'overlay.d/sbin/hotspot-name.apk',
+        'overlay.d/sbin/glassworks_bundle.keys', 'overlay.d/sbin/glassworks_adb_keys',
+        'overlay.d/sbin/glassworks_radio.sh', 'overlay.d/sbin/glassworks_serial_bridge', 'overlay.d/sbin/hotspot-name.apk',
       ],
     }]);
     expect(await isMagiskPatched(x.part('boot'), 0)).toBe(true);
@@ -147,7 +148,7 @@ describe('the install', async () => {
     expect(a.installed).toBe(true);
     expect(a.home).toBe(NSPANEL_APP.home);
     expect(a.calls.some((c) => /pm uninstall|pm disable-user/.test(c))).toBe(false);
-    expect(a.calls).toContain(`cmd package set-home-activity ${NSPANEL_APP.home}`);
+    expect(a.calls).toContain(`cmd package set-home-activity '${NSPANEL_APP.home}'`);
   });
 
   it('undo: unlocks again, puts the stock boot and loader back, each read back, Copy B untouched', async () => {
@@ -243,5 +244,20 @@ describe('the backup undo refuses', () => {
     expect(equal(x.part('boot'), before)).toBe(true);
     expect(equal(x.copyA(), x.stock)).toBe(true);
     expect(equal(x.copyB(), x.stock)).toBe(true);
+  });
+});
+
+describe('eMMC userdata size variants (#2410)', () => {
+  it('installs end-to-end when userdata is larger than the minSectors floor (6,961,119 and 7,288,768 sectors)', async () => {
+    const { buildGpt } = await import('@glassworks/rockusb/fakes');
+    for (const sectors of [6_961_119, 7_288_768]) {
+      const gpt = buildGpt(Object.entries(SIM_LAYOUT.parts).map(([name, p]) =>
+        ({ name, startLba: p.startLba, sectors: name === 'userdata' ? sectors : p.sectors })));
+      const x = await fakeNspanel({ gpt });
+      const run = await install(x);
+      expect(run.r.logs.some((l) => l.includes('partition sizes OK (NSPanel Pro 120)'))).toBe(true);
+      expect(await isMagiskPatched(x.part('boot'), 0)).toBe(true);
+      expect(equal(x.copyA(), x.stock)).toBe(true);
+    }
   });
 });

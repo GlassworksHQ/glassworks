@@ -2,7 +2,8 @@
  "case": "s-statistics-graph-stat_types-mean",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "00527f0fe26678d1e2a87aec24d34cb9691a624a48b703925cb35714b6d0ef6f",
+ "pngSha256": "d6c51aede50d3a3a3dd274cfecec3f1616b3ccbbd23213c0bfd74e8312e47f5d",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living room (mean)",
-   "x": 214.58,
+   "x": 213.5,
    "y": 274.8,
-   "w": 103.84,
+   "w": 106,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -106,12 +107,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "recorder/get_statistics_metadata",
