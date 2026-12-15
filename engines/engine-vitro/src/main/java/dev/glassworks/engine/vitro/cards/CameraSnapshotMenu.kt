@@ -14,6 +14,7 @@ import android.widget.PopupWindow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -86,7 +87,9 @@ internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val
                 ?: JSONObject()
         }
 
-        fun unsupported(language: String): String = notices.optString(language,
-            notices.optString(language.substringBefore('-'), notices.optString("en", "Not supported on Glassworks")))
+        fun unsupported(language: String): String = notices.text(language)
+            ?: notices.text(language.substringBefore('-'))
+            ?: notices.text("en")
+            ?: "Not supported on Glassworks"
     }
 }
