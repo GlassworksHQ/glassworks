@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -68,9 +69,23 @@ class TodoRowGeometryTest {
             for (checked in listOf(false, true)) {
                 val expected = HaCheckbox(testContext(activity, theme = testTheme(dark)), checked, false)
                 expected.layout(0, 0, 30, 30)
-                assertTrue("checked=$checked dark=$dark", bitmap(expected).sameAs(bitmap(boxes[if (checked) 3 else 0])))
+                assertTrue("checked=$checked dark=$dark", bitmap(expected).sameAs(bitmap(boxes[if (checked) 4 else 0])))
             }
         }
+    }
+
+    @Test fun checkedMarksSnapToTheRowBeforeItsBoxIsRounded() {
+        // The first completed box starts at 594.82 device px. Its 21 px icon starts
+        // at 599.32, which rounds to 599, one pixel above round(595 + 4.5).
+        val boxes = descendants(card(true)).filter { it.width == 30 && it.height == 30 }.toList()
+        val marks = boxes.takeLast(3).map { box ->
+            val image = bitmap(box)
+            val ink = (0 until image.height).filter { y ->
+                (0 until image.width).any { x -> Color.red(image.getPixel(x, y)) > 120 }
+            }
+            ink.first()..ink.last()
+        }
+        assertEquals(listOf(7..22, 8..23, 8..23), marks)
     }
 
     @Test fun controlsAndLinesSnapFromTheirFractionalPositions() {
