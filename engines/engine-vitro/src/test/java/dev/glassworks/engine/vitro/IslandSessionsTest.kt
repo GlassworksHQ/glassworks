@@ -1022,6 +1022,45 @@ class IslandSessionsTest {
         assertTrue("a late $event paused a visible iframe", page.active)
     }
 
+    @Test @Config(qualifiers = "hdpi")
+    fun anIframeUsesDensityForBothScrollMargins() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val frame = IframeCardView(context(EntityStore(), islands, false, pages),
+            LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"https://example.com/"}""")))
+        val port = viewport(frame)
+        val page = pages.single()
+        port.move(y = frame.bottom + 287)
+        assertTrue("less than 192 dp away", page.active)
+        port.move(y = frame.bottom + 289)
+        assertFalse(page.active)
+        port.move(y = frame.bottom + 193)
+        assertFalse(page.active)
+        port.move(y = frame.bottom + 191)
+        assertTrue("less than 128 dp away", page.active)
+    }
+
+    @Test fun anIframeRetriesADroppedResumeOnceUnlessHiddenAgain() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val frame = IframeCardView(context(EntityStore(), islands, false, pages),
+            LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"https://example.com/"}""")))
+        val port = viewport(frame)
+        val page = pages.single()
+        port.move(y = frame.bottom + 2000)
+        port.move()
+        assertTrue("wake immediately", page.active)
+        page.setActive(false) // The first wake did not reach the browser during load.
+        page.actives.clear()
+        idleFor(WebIslandCardView.SHOW_RETRY_MS * 3)
+        assertEquals("retry the dropped resume once", listOf(true), page.actives.toList())
+        port.move(y = frame.bottom + 2000)
+        port.move()
+        frame.setShown(false)
+        idleFor(WebIslandCardView.SHOW_RETRY_MS * 2)
+        assertFalse("the retry cannot override a host pause", page.active)
+    }
+
     @Test @Config(qualifiers = "mdpi")
     fun aNestedHorizontalClipPausesTheIframeAndScrollingCannotOverrideTheHost() {
         val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
@@ -1052,7 +1091,7 @@ class IslandSessionsTest {
         val ctx = context(EntityStore(), islands, false, pages)
         val config = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[$cardJson,$cardJson]}"""))
         val swipe = SwipeCardView(ctx, config) { FrameLayout(activity).apply { addView(WebIslandCardView(ctx, it)) } }
-        viewport(swipe)
+        val port = viewport(swipe)
         idleFor(300)
         assertEquals(listOf(false), pages[1].actives.toList())
         fun drag(action: Int, x: Float) {
@@ -1066,7 +1105,20 @@ class IslandSessionsTest {
         // A finger wavering at the snap point clips the neighbouring page on alternate moves.
         repeat(6) { drag(android.view.MotionEvent.ACTION_MOVE, 290f - it % 2) }
         assertEquals("no flapping at the snap point", listOf(false, true), pages[1].actives.toList())
+        // A layout or scroll elsewhere in the window must respect the same grace period.
+        drag(android.view.MotionEvent.ACTION_MOVE, 290f)
+        swipe.forceLayout()
+        swipe.layout(0, 0, swipe.width, swipe.height)
+        swipe.viewTreeObserver.dispatchOnGlobalLayout()
+        port.move()
+        idleFor(60)
+        assertTrue("still warm after a global layout and scroll", pages[1].active)
+        drag(android.view.MotionEvent.ACTION_MOVE, 289f)
+        idleFor(120)
+        assertEquals("the returning slide cancels the pause", listOf(false, true), pages[1].actives.toList())
         drag(android.view.MotionEvent.ACTION_MOVE, -10f)
+        swipe.viewTreeObserver.dispatchOnGlobalLayout()
+        assertTrue("no inline pause", pages[0].active)
         idleFor(300)
         assertEquals(listOf(false), pages[0].actives.toList())
     }
