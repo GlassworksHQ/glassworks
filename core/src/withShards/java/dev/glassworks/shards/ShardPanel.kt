@@ -29,8 +29,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * check a flag first. Every event is delivered on the main thread, in order.
  *
  * A control moves only the panel's own screen, never Home Assistant's state. Each one is refused while something the
- * person or Home Assistant put in front matters more ([covered], another shard's urgent card), counted against the
- * shard's limit a minute, and logged with the shard's id.
+ * person or Home Assistant put in front matters more ([covered], another shard's urgent card). What the panel did
+ * counts against the shard's limit a minute, and the log names the shard behind each one.
  */
 class ShardPanel(
     private val screen: Screen,
@@ -171,10 +171,12 @@ class ShardPanel(
                 val refusal = when {
                     closed -> Refusal.STOPPED
                     covered() || urgentFromAnother(id) -> Refusal.IN_FRONT
-                    !admit(key, control.limit) -> Refusal.OVER_LIMIT
+                    !underLimit(key, control.limit) -> Refusal.OVER_LIMIT
                     else -> null
                 }
                 done = refusal == null && act()
+                // Only what the panel did counts against the limit: a refusal moved nothing.
+                if (done) admissions.getOrPut(key) { ArrayDeque() }.addLast(clock())
                 val outcome = refusal ?: if (done) null else Refusal.CANNOT_NOW
                 // The log names the shard behind each control, and each refusal once until it changes or one succeeds.
                 if (outcome == null) {
@@ -270,13 +272,12 @@ class ShardPanel(
         listening.values.filter { kind in it.kinds }.forEach { it.deliver(event) }
     }
 
-    private fun admit(key: String, limit: Int): Boolean {
-        val times = admissions.getOrPut(key) { ArrayDeque() }
+    /** Whether [key] did fewer than [limit] things in the last minute. */
+    private fun underLimit(key: String, limit: Int): Boolean {
+        val times = admissions[key] ?: return true
         val now = clock()
         while (times.isNotEmpty() && now - times.first() >= MINUTE) times.removeFirst()
-        if (times.size >= limit) return false
-        times.addLast(now)
-        return true
+        return times.size < limit
     }
 
     /** [block] on the main thread: now when called there, else posted and waited for, up to [MAIN_WAIT_MS]. */
