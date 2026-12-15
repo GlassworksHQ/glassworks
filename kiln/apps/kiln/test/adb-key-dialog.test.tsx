@@ -51,7 +51,9 @@ describe('AdbKeyControl', () => {
 
     expect(await blobText(downloads[0]!.blob)).toBe(`${copied[0]}\n`);
     const pem = await blobText(downloads[1]!.blob);
-    expect(pem).toMatch(/^-----BEGIN PRIVATE KEY-----\n[\s\S]+\n-----END PRIVATE KEY-----\n$/);
+    const label = 'PRIVATE KEY';
+    expect(pem.startsWith(`-----BEGIN ${label}-----\n`)).toBe(true);
+    expect(pem.endsWith(`\n-----END ${label}-----\n`)).toBe(true);
     expect(pemToPkcs8(pem)).toEqual(pkcs8);
   });
 

@@ -13,7 +13,7 @@ function saveBlob(name: string, blob: Blob) {
   a.href = url;
   a.download = name;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  setTimeout(() => { URL.revokeObjectURL(url); }, 60_000);
 }
 
 const KeyGlyph = () => (
@@ -65,7 +65,7 @@ function AdbKeySheet({ storage, download = saveBlob, copyText = copy }: AdbKeyCo
   async function onCopy(pub: string) {
     if (await copyText(pub)) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => { setCopied(false); }, 2000);
     }
   }
 
@@ -108,7 +108,7 @@ function AdbKeySheet({ storage, download = saveBlob, copyText = copy }: AdbKeyCo
               <button
                 type="button"
                 className="btn ghost sm"
-                onClick={() => download('adbkey.pub', new Blob([`${view.key.publicKey}\n`], { type: 'text/plain' }))}
+                onClick={() => { download('adbkey.pub', new Blob([`${view.key.publicKey}\n`], { type: 'text/plain' })); }}
               >
                 Download adbkey.pub
               </button>
@@ -118,13 +118,13 @@ function AdbKeySheet({ storage, download = saveBlob, copyText = copy }: AdbKeyCo
           <div className={s.section}>
             <span className={s.sectionTitle}>Private key (adbkey)</span>
             <p className={s.warn}>
-              Keep <code>adbkey</code> private — anyone with this file can connect over ADB to panels authorized by this browser. Place it at <code>~/.android/adbkey</code> or point <code>ADB_VENDOR_KEYS</code> at it to use command-line <code>adb</code> with the same key.
+              Keep <code>adbkey</code> private. Anyone with this file can connect over ADB to panels that trust this browser. Store it securely and never include it in a support report.
             </p>
             <div className={s.actions}>
               <button
                 type="button"
                 className="btn ghost sm"
-                onClick={() => download('adbkey', new Blob([view.key.privateKeyPem], { type: 'application/x-pem-file' }))}
+                onClick={() => { download('adbkey', new Blob([view.key.privateKeyPem], { type: 'application/x-pem-file' })); }}
               >
                 Download adbkey
               </button>

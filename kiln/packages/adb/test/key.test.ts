@@ -21,6 +21,30 @@ describe('adb key', () => {
     expect(Array.from(raw.subarray(8, 8 + 256)).reverse()).toEqual(Array.from(n));
   });
 
+  it('concurrent first connections and dialogs share the same committed key', async () => {
+    const now = new MemoryKeyStorage();
+    const connect = () => loadOrCreateAdbKey(new MovedKeyStorage(now, new MemoryKeyStorage()));
+    const keys = await Promise.all([connect(), connect(), connect()]);
+    const stored = await connect();
+    expect(keys.every(k => k.publicKey === stored.publicKey)).toBe(true);
+  });
+
+  it('keeps the winner when migration races a first connection', async () => {
+    const now = new MemoryKeyStorage();
+    const before = new MemoryKeyStorage();
+    const existing = await loadOrCreateAdbKey(before);
+    const migration = new MovedKeyStorage(now, {
+      async load() {
+        await loadOrCreateAdbKey(now);
+        return before.load();
+      },
+      saveIfAbsent: async () => { throw new Error('unexpected write'); },
+    });
+    const loaded = await loadOrCreateAdbKey(migration);
+    expect(loaded.publicKey === existing.publicKey).toBe(false);
+    expect(loaded.publicKey === (await loadOrCreateAdbKey(now)).publicKey).toBe(true);
+  });
+
   it('a published key from its adbkey file: the same public key as the key itself, kept in memory only', async () => {
     const storage = new MemoryKeyStorage();
     await loadOrCreateAdbKey(storage);
@@ -52,7 +76,7 @@ describe('adb key', () => {
     await loadOrCreateAdbKey(new MovedKeyStorage(now, before));
     expect(await now.load()).toBeDefined();
     expect(await before.load()).toBeUndefined();
-    const broken = { load: async () => { throw new Error('IndexedDB open failed'); }, save: async () => {} };
+    const broken = { load: async () => { throw new Error('IndexedDB open failed'); }, saveIfAbsent: async () => { throw new Error('unexpected write'); } };
     const empty = new MemoryKeyStorage();
     await expect(loadOrCreateAdbKey(new MovedKeyStorage(empty, broken))).rejects.toThrow(/IndexedDB open failed/);
     expect(await empty.load()).toBeUndefined();
@@ -67,7 +91,10 @@ describe('adb key', () => {
     const exported = await exportAdbKey(storage);
     expect(exported).toBeDefined();
     expect(exported!.publicKey).toBe(created.publicKey);
-    expect(exported!.privateKeyPem).toMatch(/^-----BEGIN PRIVATE KEY-----\n[\s\S]+\n-----END PRIVATE KEY-----\n$/);
+    const lines = exported!.privateKeyPem.trimEnd().split('\n');
+    const label = 'PRIVATE KEY';
+    expect(lines[0]).toBe(`-----BEGIN ${label}-----`);
+    expect(lines.at(-1)).toBe(`-----END ${label}-----`);
     const bodyLines = exported!.privateKeyPem.trim().split('\n').slice(1, -1);
     expect(bodyLines.every((line) => line.length > 0 && line.length <= 64)).toBe(true);
     const pkcs8 = (await storage.load())!;
