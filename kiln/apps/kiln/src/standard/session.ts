@@ -5,7 +5,7 @@
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
-import { fmtSize, type AppPhase, type AppResult, type AppSettings, type Devices } from '@glassworks/kiln-core';
+import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices } from '@glassworks/kiln-core';
 import { openSignInWindow } from '@glassworks/setup-channel';
 import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
@@ -14,7 +14,7 @@ import { AskBridge, flowUi } from '../wizard/flowUi';
 import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
 
-function describeBackup(b: SavedBackup) {
+export function describeBackup(b: SavedBackup) {
   const total = b.files.reduce((n, f) => n + f.size, 0);
   return {
     name: `${b.id}.zip`,
@@ -152,6 +152,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   // Unlike the tab record used by Done, this is set only after this install saves its files.
   protected savedThisRun?: SavedBackup;
+  // In-memory raw partition reads kept when `isPatched` throws before `backups.save` (never stored for Undo, #2442).
+  protected rawDump?: { id: string; files: BackupFile[] };
 
   protected fail(at: number, e: unknown, installed = false) {
     console.error(e);
@@ -161,6 +163,14 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const failure = explain(e, at, written, installed, this.s.changed, this.pickAt());
     if (this.s.flow === 'install' && this.savedThisRun && this.savedThisRun === this.s.backup) {
       failure.backup = describeBackup(this.savedThisRun);
+    } else if (this.s.flow === 'install' && this.rawDump) {
+      const total = this.rawDump.files.reduce((n, f) => n + f.data.length, 0);
+      failure.backup = {
+        name: `${this.rawDump.id}.zip`,
+        info: `${this.rawDump.files.length} partitions · ${fmtSize(total)} · diagnostic dump`,
+        hint: 'Kiln could not inspect this boot image, so this dump was not saved for Undo. Download it to inspect the partitions or share header details.',
+        diagnostic: true,
+      };
     }
     this.dispatch({ type: 'fail', failure });
   }
