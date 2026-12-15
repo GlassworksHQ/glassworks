@@ -171,6 +171,6 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "Verified on a real NSPanel Pro 120 running stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks_NNNN hotspot overlay). Zigbee coordinator mode is planned as an OTA update. The research and bench log are in research/hardware.md.",
+  "ratingsNote": "Verified on a real NSPanel Pro 120 running stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks_NNNN hotspot overlay). Zigbee coordinator mode is in alpha. The research and bench log are in research/hardware.md.",
   "recovery": "recovery.json"
 }
