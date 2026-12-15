@@ -379,8 +379,15 @@ class HaCodeDialogTest {
     @Test @Config(sdk = [30], qualifiers = "w720dp-h1280dp-port-hdpi")
     fun fullscreenTextSheetUsesImeInsetsOnAndroid11() = checkKeyboard(454, useInsets = true)
 
+    @Test @Config(sdk = [35], qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun edgeToEdgeTextSheetAvoidsTheKeyboardEvenWithVisibleBars() {
+        activity.applicationInfo.targetSdkVersion = 35
+        checkKeyboard(454, useInsets = true, barsVisible = true)
+    }
+
     @Test @Config(sdk = [34], qualifiers = "w720dp-h1280dp-port-hdpi")
     fun visibleNavigationBarLetsTheResizedWindowAccountForTheKeyboardOnce() {
+        activity.applicationInfo.targetSdkVersion = 35
         activity.hostBarVisibility(status = false, navigation = true)
         val v = codeDialog("text")
         val available = v.height - 454
@@ -397,8 +404,8 @@ class HaCodeDialogTest {
         .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, bottom))
         .build()
 
-    private fun checkKeyboard(keyboardHeight: Int, useInsets: Boolean = false) {
-        if (useInsets) activity.hostBarVisibility(status = false, navigation = false)
+    private fun checkKeyboard(keyboardHeight: Int, useInsets: Boolean = false, barsVisible: Boolean = false) {
+        if (useInsets) activity.hostBarVisibility(status = barsVisible, navigation = barsVisible)
         else activity.window.addFlags(FLAG_FULLSCREEN)
         val v = codeDialog("text")
         val screen = shadowOf(v.display)
