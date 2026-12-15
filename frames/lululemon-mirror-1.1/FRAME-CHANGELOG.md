@@ -9,8 +9,12 @@ Assistant's Frame update card shows. Boot images from frame 0.1.0 on carry the v
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-15
+
+**Stops stock `co.mirror.elevator` from crash-looping after Glassworks disables it, eliminating idle `logd` CPU burn on Mirror 1.1.**
+
 ### Fixed
-- **Stops `co.mirror.elevator` from crash-looping after Glassworks disables it:** stages a reversible Magisk systemless whiteout (`glassworks_mirror11_debloat`) over `/vendor/priv-app/co.mirror.elevator/` so Android 10 no longer restarts the persistent stock package ~13–14 times a second or burns CPU in `logd`.
+- **Stops `co.mirror.elevator` from crash-looping after Glassworks disables it:** stages a reversible Magisk systemless whiteout (`glassworks_mirror11_debloat`) over `/vendor/priv-app/co.mirror.elevator/` so Android 10 no longer restarts the persistent stock package ~13–14 times a second or burns CPU in `logd`. Exposes `sys.glassworks.debloat.status` (`hidden`, `hidden after a restart`, or `off`) and supports `persist.glassworks.mirror_elevator=keep` as a live opt-out.
 
 ## [1.1.6] - 2026-12-13
 
