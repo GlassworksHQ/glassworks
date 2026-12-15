@@ -963,7 +963,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             val islandTexts = HashMap<View, String>()
             val bmp: Bitmap = when {
                 islands -> try {
-                    val (shot, why) = ParityIslands.shoot(view, frame.density, case.dark, relayout = { settle(view, ref, w, h) }, bitmapAfter = ::draw, texts = islandTexts, nowMs = ref?.now)
+                    val (shot, why) = ParityIslands.shoot(
+                        view, frame.density, case.dark, ref,
+                        relayout = { settle(view, ref, w, h) }, bitmapAfter = ::draw, texts = islandTexts,
+                    )
                     shot ?: error("${case.id}: islands: $why")
                 } finally {
                     islandServer?.stop()
