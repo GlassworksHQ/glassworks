@@ -269,13 +269,15 @@ async function main() {
   const startView = (b) => warmup(b.id, byId.get(b.cases[0]).warmup_card);
   const postHome = () => {
     const screens = [...views.values()];
-    const dashboard = { title: 'Vitro device parity', ...dashboardTemplates, views: screens.map((b) => b.view) };
+    const dashboardViews = screens.map((b) => b.view);
     for (const b of screens) {
       const start = startView(b);
-      if (start) dashboard.views.push(start.view);
+      if (start) dashboardViews.push(start.view);
     }
-    dashboard.views = dashboard.views.map((view) => fixtureFrames(view, fakePort));
-    return fake.post('/vitro-parity/home', { ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard });
+    return fake.post('/vitro-parity/home', {
+      ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'),
+      dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: dashboardViews.map((view) => fixtureFrames(view, fakePort)) },
+    });
   };
   const res = await postHome();
   const nowEpoch = Math.round(res.now);
