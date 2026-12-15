@@ -52,6 +52,8 @@ class ShardServices(
     val panel: ShardPanel? = null,
     /** The panel's camera for shards ([ShardCameraClaim]); none by default (tests, frames without a camera). */
     val camera: ShardCameraClaim = ShardCameraClaim { null },
+    /** Home Assistant's entities, for an entity picker setting ([ShardEntityList]); none in tests and previews. */
+    val entities: ShardEntityList = ShardEntityList.NONE,
 )
 
 /** Controls for a panel without a screen of its own (tests, previews): it hears nothing and says no to each. */
@@ -180,6 +182,7 @@ class ShardPane(
         speaker.release()
         checked = emptyList()
         settingItems = emptyList()
+        buttonLines.clear()
         services.entitiesChanged()
     }
 
@@ -201,6 +204,7 @@ class ShardPane(
             session.overlays.stop()
             speaker.release()
             status.stop()
+            buttonLines.clear()
         }
     }
 
@@ -263,7 +267,7 @@ class ShardPane(
     /** The shard's entities and its settings' entities again, checked; a shard that breaks a rule stops here. */
     private fun recheck() {
         val own = guard("entities") { shard.entities() } ?: emptyList()
-        val all = own + ShardEntities.forSettings(loaded.id, settingItems, prefs) { key -> deliver(ShardEvent.SettingChanged(key)) }
+        val all = own + ShardEntities.forSettings(loaded.id, settingItems.flat(), prefs) { key -> deliver(ShardEvent.SettingChanged(key)) }
         try {
             checked = ShardEntities.check(loaded.id, all)
         } catch (e: ShardEntities.Refused) {
@@ -411,24 +415,48 @@ class ShardPane(
         val items = settingItems
         if (!running || refused != null || items.isEmpty()) return null
         return shardSection(id, loaded.name, items, prefs, secrets, current = { key ->
-            if (running) settingItems.firstOrNull { it.settingKey() == key } else null
-        }, pressed = { key -> deliver(ShardEvent.ButtonPressed(key)) }) { key ->
+            if (running) settingItems.flat().firstOrNull { it.settingKey() == key } else null
+        }, pressed = { key -> buttonLines.remove(key); deliver(ShardEvent.ButtonPressed(key)) },
+            entities = services.entities, buttonLine = { key -> buttonLines[key] }) { key ->
             deliver(ShardEvent.SettingChanged(key))
             services.publishStates()
         }
     }
 
+    /** What each button's row says while its work runs and after (SettingsHost.progress and finished), by its key. */
+    private val buttonLines = java.util.concurrent.ConcurrentHashMap<String, ShardButtonLine>()
+
     private val settingsHost = object : SettingsHost {
         override fun show(items: List<Setting>) {
-            val before = ShardEntities.definitions(settingItems)
-            val keys = items.mapNotNull { it.settingKey() }
+            val before = ShardEntities.definitions(settingItems.flat())
+            val keys = items.flat().mapNotNull { it.settingKey() }
             if (keys.distinct().size != keys.size) throw IllegalArgumentException("Duplicate shard setting key")
+            // A ShownWhen follows a setting shown before it, never one of its own or a later one.
+            items.forEachIndexed { n, s ->
+                if (s is Setting.ShownWhen && items.take(n).flat().none { it.settingKey() == s.key }) {
+                    throw IllegalArgumentException("ShownWhen follows ${s.key}, which no setting before it has")
+                }
+            }
             settingItems = items.toList()
+            // An entity picker's list is read now, in the background, so it's there by the time someone opens the page.
+            if (items.flat().any { it is Setting.EntityPicker }) services.entities.now()
+            // A button that's gone takes its line with it.
+            buttonLines.keys.retainAll(keys.toSet())
             // Any change to what the entities say (a title, the options, the bounds, on by default), not only their
             // ids: Home Assistant learns it when the device lists its entities again.
-            if (ShardEntities.definitions(settingItems) != before && running) {
+            if (ShardEntities.definitions(settingItems.flat()) != before && running) {
                 recheck()
                 services.entitiesChanged()
+            }
+        }
+
+        override fun progress(key: String, fraction: Float?) {
+            if (running && settingItems.flat().any { it is Setting.Button && it.key == key }) buttonLines[key] = ShardButtonLine(fraction, null, true)
+        }
+
+        override fun finished(key: String, result: String, ok: Boolean) {
+            if (running && settingItems.flat().any { it is Setting.Button && it.key == key }) {
+                buttonLines[key] = ShardButtonLine(null, ShardStatusLine.clean(result), ok)
             }
         }
     }

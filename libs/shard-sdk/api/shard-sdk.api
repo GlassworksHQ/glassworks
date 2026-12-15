@@ -148,6 +148,8 @@ public abstract interface class dev/glassworks/shard/SecretStore {
 }
 
 public abstract class dev/glassworks/shard/Setting {
+	public static final field Companion Ldev/glassworks/shard/Setting$Companion;
+	public static final fun list (Landroid/content/SharedPreferences;Ljava/lang/String;)Ljava/util/List;
 }
 
 public final class dev/glassworks/shard/Setting$Button : dev/glassworks/shard/Setting {
@@ -165,6 +167,27 @@ public final class dev/glassworks/shard/Setting$Choice : dev/glassworks/shard/Se
 	public final fun getEntity ()Ldev/glassworks/shard/SettingEntity;
 	public final fun getKey ()Ljava/lang/String;
 	public final fun getOptions ()Ljava/util/List;
+	public final fun getTitle ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/Setting$Color : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+	public final fun getDefault ()I
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/Setting$Companion {
+	public final fun list (Landroid/content/SharedPreferences;Ljava/lang/String;)Ljava/util/List;
+}
+
+public final class dev/glassworks/shard/Setting$EntityPicker : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)V
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getDomains ()Ljava/util/List;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getMultiple ()Z
 	public final fun getTitle ()Ljava/lang/String;
 }
 
@@ -198,6 +221,13 @@ public final class dev/glassworks/shard/Setting$Password : dev/glassworks/shard/
 	public final fun getTitle ()Ljava/lang/String;
 }
 
+public final class dev/glassworks/shard/Setting$ShownWhen : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getSettings ()Ljava/util/List;
+	public final fun getValues ()Ljava/util/List;
+}
+
 public final class dev/glassworks/shard/Setting$SignIn : dev/glassworks/shard/Setting {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getKey ()Ljava/lang/String;
@@ -222,6 +252,23 @@ public final class dev/glassworks/shard/Setting$Text : dev/glassworks/shard/Sett
 	public final fun getTitle ()Ljava/lang/String;
 }
 
+public final class dev/glassworks/shard/Setting$TextList : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)V
+	public final fun getDefault ()Ljava/util/List;
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getMaxItems ()I
+	public final fun getTitle ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/Setting$TimeOfDay : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+	public final fun getDefault ()I
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+}
+
 public final class dev/glassworks/shard/SettingEntity : java/lang/Enum {
 	public static final field DISABLED_BY_DEFAULT Ldev/glassworks/shard/SettingEntity;
 	public static final field ENABLED Ldev/glassworks/shard/SettingEntity;
@@ -232,6 +279,8 @@ public final class dev/glassworks/shard/SettingEntity : java/lang/Enum {
 }
 
 public abstract interface class dev/glassworks/shard/SettingsHost {
+	public fun finished (Ljava/lang/String;Ljava/lang/String;Z)V
+	public fun progress (Ljava/lang/String;Ljava/lang/Float;)V
 	public abstract fun show (Ljava/util/List;)V
 }
 

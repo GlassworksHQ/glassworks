@@ -25,3 +25,8 @@ dev/glassworks/shard/ShardEvent$SettingChanged (Ljava/lang/String;)V
 dev/glassworks/shard/ShardEvent$ViewChanged (Ljava/lang/String;)V
 dev/glassworks/shard/ShardEvent$VoiceChanged (Ldev/glassworks/shard/VoiceState;)V
 dev/glassworks/shard/ShardEvent$VolumeGain (FF)V
+dev/glassworks/shard/Setting$Color (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+dev/glassworks/shard/Setting$EntityPicker (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)V
+dev/glassworks/shard/Setting$ShownWhen (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
+dev/glassworks/shard/Setting$TextList (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)V
+dev/glassworks/shard/Setting$TimeOfDay (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V

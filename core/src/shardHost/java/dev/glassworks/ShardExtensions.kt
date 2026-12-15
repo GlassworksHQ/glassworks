@@ -102,6 +102,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 started = { id -> started(app, id) },
                 volume = ShardVolume(runtime.volume(app)),
                 peers = { id -> HaPeers(id) },
+                entities = entityList,
             ),
         ).also { active = it }
     }
@@ -109,6 +110,9 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
     override fun forget(stopped: List<Pane>) {
         if (active === stopped) active = emptyList()
     }
+
+    /** Home Assistant's entities for the shards' entity pickers, read only when a settings page asks. */
+    private val entityList by lazy { dev.glassworks.shards.ShardEntityList.signedIn() }
 
     /** Shard [id]'s status line now (#2492), for the Shards page: none unless it's running. */
     protected fun statusOf(id: String) = active.firstOrNull { it.shardId == id }?.statusLine

@@ -79,7 +79,7 @@ What a shard gets, from `ShardContext`:
 | `screensaver` | Register a `Screensaver`: an idle view, a cleanup callback, and `HomeAssistantMedia` to read Home Assistant's pictures while visible |
 | `theme` | Panel typefaces, colors, dimensions, and title, body and button views for custom content |
 | `overlays` | Views over the dashboard, below voice, timers and setup |
-| `settings` | A settings section on the panel and the Manage page, each setting optionally a `CONFIG` entity |
+| `settings` | A settings section on the panel and the Manage page: switches, text, choices, numbers, sign-ins, buttons, entity pickers, text lists, colors and times of day, some shown only when another setting says so; each of the first four optionally a `CONFIG` entity. `progress` and `finished` put a button's work on its row |
 | `status` | One status line under the shard's name on the Shards page (`ShardStatus`: `OK`, `WORKING`, `PROBLEM`), at most 80 characters, cleared when it stops |
 | `panel` | The panel's own UI: `listen` for its screen, presence, voice, keys, dashboard view and player, and wake the screen, show a dashboard view or start a voice turn |
 

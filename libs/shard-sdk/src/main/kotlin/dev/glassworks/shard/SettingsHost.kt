@@ -2,6 +2,8 @@
 
 package dev.glassworks.shard
 
+import android.content.SharedPreferences
+
 /**
  * The shard's section in the panel's settings, which the Manage page shows too. The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  *
@@ -12,6 +14,20 @@ package dev.glassworks.shard
 public interface SettingsHost {
     /** Sets the section to [items], in order, replacing what it showed. Any thread. */
     public fun show(items: List<Setting>)
+
+    /**
+     * How far the work a [Setting.Button] started has got, shown on its row until [finished]: [fraction] from 0 to 1,
+     * or null when there's no telling ("Working…"). [key] is the button's. Any thread. The panel shows it; a host that
+     * doesn't ignores it.
+     */
+    public fun progress(key: String, fraction: Float?) {}
+
+    /**
+     * The work a [Setting.Button] started is done: [result] is one line on its row saying how it went, in the shard's
+     * own words, [ok] false when it failed (the row shows it as a problem). It stays until the button is pressed again
+     * or the section is shown again without it. Any thread.
+     */
+    public fun finished(key: String, result: String, ok: Boolean) {}
 }
 
 /**
@@ -202,8 +218,136 @@ public abstract class Setting internal constructor() {
      * @property text What it says.
      */
     public class Note(public val text: String) : Setting()
+
+    /**
+     * One or more of Home Assistant's entities, picked from a list the panel reads from Home Assistant. With [multiple]
+     * false its value is one entity id, a String; with [multiple] true it's a list of them, read with [list]. Until the
+     * owner picks, there's none.
+     *
+     * @property key Its key in [ShardContext.prefs].
+     * @property title What it's called.
+     * @property detail One line under the title, or "".
+     * @property domains The domains to offer, like `light` or `media_player`; empty for every entity.
+     * @property multiple Whether the owner may pick more than one.
+     */
+    public class EntityPicker(
+        public val key: String,
+        public val title: String,
+        public val detail: String,
+        public val domains: List<String>,
+        public val multiple: Boolean,
+    ) : Setting() {
+        init {
+            checkKey(key)
+            require(domains.all { DOMAIN.matches(it) }) { "a domain is lowercase letters, digits and underscores: $domains" }
+        }
+    }
+
+    /**
+     * A list of short texts the owner adds to and removes from: names, addresses, words. Its value is a list, read with
+     * [list]; the owner can't add the same text twice, or an empty one.
+     *
+     * @property key Its key in [ShardContext.prefs].
+     * @property title What it's called.
+     * @property detail One line under the title, or "".
+     * @property default The list until the owner changes it.
+     * @property maxItems The most it may hold, from 1 to 100.
+     */
+    public class TextList(
+        public val key: String,
+        public val title: String,
+        public val detail: String,
+        public val default: List<String>,
+        public val maxItems: Int,
+    ) : Setting() {
+        init {
+            checkKey(key)
+            require(maxItems in 1..100) { "maxItems is from 1 to 100" }
+            require(default.size <= maxItems) { "the default holds at most maxItems" }
+        }
+    }
+
+    /**
+     * A color, picked or typed as `#rrggbb`. Its value is an Int, `0xRRGGBB` (no alpha).
+     *
+     * @property key Its key in [ShardContext.prefs].
+     * @property title What it's called.
+     * @property detail One line under the title, or "".
+     * @property default Its value until the owner sets it, `0xRRGGBB`.
+     */
+    public class Color(
+        public val key: String,
+        public val title: String,
+        public val detail: String,
+        public val default: Int,
+    ) : Setting() {
+        init {
+            checkKey(key)
+            require(default in 0..0xFFFFFF) { "a color is 0xRRGGBB, with no alpha" }
+        }
+    }
+
+    /**
+     * A time of day, picked in 15-minute steps. Its value is an Int, minutes after midnight, from 0 to 1439.
+     *
+     * @property key Its key in [ShardContext.prefs].
+     * @property title What it's called.
+     * @property detail One line under the title, or "".
+     * @property default Its value until the owner sets it, in minutes after midnight.
+     */
+    public class TimeOfDay(
+        public val key: String,
+        public val title: String,
+        public val detail: String,
+        public val default: Int,
+    ) : Setting() {
+        init {
+            checkKey(key)
+            require(default in 0 until 24 * 60) { "a time of day is 0 to 1439 minutes after midnight" }
+        }
+    }
+
+    /**
+     * [settings], shown only while the setting under [key] has one of [values]: a [Switch]'s `"true"` or `"false"`, a
+     * [Choice]'s option value, a [Text]'s text. Hidden, they keep their values. They're part of the section, so their keys
+     * are unique in it with the rest; [key] is an earlier setting's.
+     *
+     * @property key The key of the setting it follows.
+     * @property values The values that show [settings].
+     * @property settings What it shows; no [ShownWhen] among them.
+     */
+    public class ShownWhen(
+        public val key: String,
+        public val values: List<String>,
+        public val settings: List<Setting>,
+    ) : Setting() {
+        init {
+            checkKey(key)
+            require(values.isNotEmpty()) { "at least one value shows the settings" }
+            require(settings.none { it is ShownWhen }) { "a ShownWhen holds no other ShownWhen" }
+        }
+    }
+
+    /** Reading list values. */
+    public companion object {
+        /**
+         * The list under [key] in [prefs], as an [EntityPicker] with `multiple` or a [TextList] saves it: a JSON array of
+         * strings. Empty when there's none, or when what's there isn't such an array; it never throws. A [TextList]'s
+         * default isn't saved: use it when [prefs] has no [key].
+         */
+        @JvmStatic
+        public fun list(prefs: SharedPreferences, key: String): List<String> {
+            val raw = try {
+                prefs.getString(key, null)
+            } catch (e: ClassCastException) {
+                null
+            } ?: return emptyList()
+            return StringArray.parse(raw).orEmpty()
+        }
+    }
 }
 
 private val KEY = Regex("^[a-z][a-z0-9_]{0,31}$")
+private val DOMAIN = Regex("^[a-z0-9_]{1,64}$")
 
 private fun checkKey(key: String) = require(KEY.matches(key)) { "a setting key is 1 to 32 lowercase letters, digits and underscores, starting with a letter: $key" }
