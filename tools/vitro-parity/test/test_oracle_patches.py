@@ -74,6 +74,24 @@ class OracleTest(unittest.TestCase):
             self.assertIn(b"requires frontend test" if key == "#123" else b"unknown oracle patch", body)
             self.assertEqual(home.CASE["id"], "stock")
 
+    def test_the_stamp_tracks_the_definition_and_the_cases_own_release(self):
+        import oracle_patches
+        fx = {"oracle_patch": "#123"}
+        patches = home.ORACLES
+        ref = json.loads(self.select("patched", **fx)[1])
+        canonical = json.dumps(dict(issue="#123", **patches["#123"]), sort_keys=True, separators=(",", ":"))
+        self.assertEqual(ref.get("oraclePatch"), "#123")
+        self.assertEqual(ref.get("oraclePatchSha256"), hashlib.sha256(canonical.encode()).hexdigest())
+        self.assertNotIn("oraclePatchSha256", json.loads(self.select("stock")[1]))
+        patches["#123"] = dict(reversed(list(patches["#123"].items())))
+        self.assertTrue(oracle_patches.fresh(patches, fx, "test", ref))
+        self.assertFalse(oracle_patches.fresh(patches, fx, "new", ref))
+        self.assertFalse(oracle_patches.fresh(patches, {}, "test", ref))
+        self.assertFalse(oracle_patches.fresh({}, fx, "test", ref))
+        self.assertFalse(oracle_patches.fresh(patches, fx, "test", {"oraclePatch": "#123"}))
+        self.chunks[LATEST]["after"] = "= 3"
+        self.assertFalse(oracle_patches.fresh(patches, fx, "test", ref))
+
     def test_validates_even_the_unused_build_and_requires_one_exact_site(self):
         self.select("stock")
         file = self.root / LEGACY[1:]

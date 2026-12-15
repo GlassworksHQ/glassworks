@@ -346,8 +346,15 @@ export function buildSharedRef({ fake, haVersion, haConfig, themes }) {
   };
 }
 
+/** Carry the digest returned by the fake that prepared the frontend, never a fixture-supplied digest. */
+export function oracleStamp(oraclePatch, oraclePatchSha256) {
+  if (oraclePatch === undefined) return {};
+  if (!SHA256_RE.test(oraclePatchSha256)) throw new Error(`Missing frontend patch digest for ${oraclePatch}`);
+  return { oraclePatch, oraclePatchSha256 };
+}
+
 /** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
-export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV, oraclePatch }) {
+export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV, oraclePatch, oraclePatchSha256 }) {
   if (oraclePatch !== undefined && !fake) throw new Error('Frontend patches require the fake HA');
   const { case: caseId, frame, ...rest } = fields;
   return {
@@ -355,7 +362,7 @@ export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_E
     ...(frame !== undefined ? { frame } : {}),
     source: refSource(fake),
     pngSha256: sha256Hex(png),
-    ...(oraclePatch !== undefined ? { oraclePatch } : {}),
+    ...oracleStamp(oraclePatch, oraclePatchSha256),
     captureEnv,
     ...rest,
   };

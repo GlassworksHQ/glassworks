@@ -25,7 +25,7 @@ The mapping uses branch source paths, HA element names, file names and source di
 
 ## 2. Prepare the candidate
 
-Check each [reference patch](../tools/vitro-parity/oracle-patches/README.md) against the candidate. If HA fixed the bug, remove the patch and its `fixture.oracle_patch` declarations and recapture those cases on stock HA. Otherwise review the new source and update the patch, its pin and its chunk hashes before recapturing.
+Check each [reference patch](../tools/vitro-parity/oracle-patches/README.md) against the release each case will use. Cases with an explicit `ha` keep their own pin even during a full refresh. Remove `fixture.oracle_patch` and recapture on stock HA only for cases moving to a release with the fix. Keep the definition and declarations for older affected cases. Delete a definition only after its last user moves off it. If a fix is still needed, review the candidate source and chunk hashes and recapture with the matching definition. Check the patch ID and digest on each release's references.
 
 Use the [parity harness setup](../tools/vitro-parity/README.md) on a host that passes the capture environment check. Keep reports outside the commit. In `frontend_pin.py`, add the candidate to `RELEASES` with the frontend wheel SHA-256 and matching HA core version. Check core’s dependency on that exact frontend build. Add core’s wheel URL directory and SHA-256 to `hacore.py` under `WHEELS`. Use the published PyPI digests and verify the downloads. Keep the old entries. For a patch in the same month give the candidate a distinct release key while comparing. Leave Clarity’s independent pin alone.
 

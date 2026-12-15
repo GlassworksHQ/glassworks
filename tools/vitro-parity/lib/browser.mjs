@@ -43,6 +43,21 @@ export function launchForCapture() {
   return launch({ args: captureArgs() });
 }
 
+export function newCaptureContext(browser, options) {
+  return browser.newContext({ ...options, serviceWorkers: 'block' });
+}
+
+export async function openCaptureDocument(page, url, fake) {
+  const options = { waitUntil: 'load', timeout: 45000 };
+  const response = await page.goto(url, options);
+  if (!fake) return;
+  // Playwright returns null for fragment-only navigation. The document still owns its old module map.
+  if (!response) await page.reload(options);
+  if (await page.evaluate(() => !!navigator.serviceWorker?.controller)) {
+    throw new Error('A service worker controls the HA reference document');
+  }
+}
+
 /**
  * What decides whether the browser [page] belongs to draws as a panel: the room a `scrollbar-gutter: stable` box
  * gives its scrollbar (CSS px), and the advance of "国" at 12 px in the generic sans (zrender's line height).

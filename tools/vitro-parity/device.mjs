@@ -34,6 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
+import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
@@ -419,7 +420,8 @@ async function main() {
         const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
         const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome && !b.toast, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
+        const referenceBatch = stage === 'web' ? current?.id : undefined;
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome && !b.toast, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -532,10 +534,11 @@ async function main() {
         }
         // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
         // screen: HA's page adds each as its loadLovelaceResources does, and Vitro loads the fonts they declare.
-        await fake.post('/vitro-parity/case', {
+        const selected = await fake.post('/vitro-parity/case', {
           id: b.batch, fixture: fixtureForEngine(batch, b.engine), resources: batch.resources || [],
           ...(batch.chrome_dashboard ? { dashboard: batch.chrome_dashboard } : {}),
         });
+        if (b.engine === 'web') batch.oraclePatchSha256 = selected.oraclePatchSha256;
         // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date there before its first
         // script, asking the fake (GET /api/vitro-parity/held), and DeviceParityRun holds Vitro's own clock (VitroClock)
         // at the same instant, which Vitro writes into each of its island pages too (WebIslandCardView.heldClockScript).
@@ -586,8 +589,10 @@ async function main() {
         mkdirSync(dir, { recursive: true });
         if (r.png) writeFileSync(join(dir, `${r.engine}.png`), Buffer.from(r.png, 'base64'));
         delete r.png;
-        const patch = views.get(r.batch)?.fixture?.oracle_patch;
-        if (r.engine === 'web' && patch !== undefined) r.oraclePatch = patch;
+        if (r.engine === 'web') {
+          const batch = views.get(r.batch);
+          Object.assign(r, oracleStamp(batch.fixture?.oracle_patch, batch.oraclePatchSha256));
+        }
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
         console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
         if (r.blank) {

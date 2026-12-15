@@ -56,7 +56,7 @@ import { masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { installCaptureFonts, ROBOTO_FACES } from './lib/panel-fonts.mjs';
 import { interBytes } from './lib/inter.mjs';
-import { checkCaptureEnv, launchForCapture } from './lib/browser.mjs';
+import { checkCaptureEnv, launchForCapture, newCaptureContext, openCaptureDocument } from './lib/browser.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { slotTexts } from './lib/texts.mjs';
 
@@ -720,7 +720,7 @@ function interFace() {
 }
 
 async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts, captureEnv) {
-  const ctx = await browser.newContext({
+  const ctx = await newCaptureContext(browser, {
     viewport: { width: frame.width, height: frame.height }, deviceScaleFactor: frame.density,
     // A touch frame's browser has a coarse pointer, which HA's chart legend styles for (40 px rows).
     hasTouch: frame.input === 'touch',
@@ -1106,7 +1106,7 @@ function profileLocale(c) {
 /** Points the fake HA at one case: its states, registries and data come from the case's `fixture` from now on. */
 async function fakeCase(c) {
   if (!c.fixture || typeof c.fixture !== 'object') throw new Error('no `fixture` in the case: the fake HA has nothing to serve it (see the README, "Fixtures")');
-  await fakePost('/vitro-parity/case', { id: c.id, fixture: c.fixture });
+  return fakePost('/vitro-parity/case', { id: c.id, fixture: c.fixture });
 }
 
 const round = (v) => Math.round(v * 100) / 100;
@@ -1240,11 +1240,8 @@ async function capture() {
           const path = c.panel ?? (c.card || c.view_config ? `/${HARNESS}/${c.id}` : `/${c.dashboard}/${c.view}`);
           const resources = fixtureResources(c);
           // The fake HA serves this case's fixture from now on; its page loads afresh (new states, new registries).
-          if (fakeMode) {
-            await fakeCase(c);
-            await loadRegistries();
-            loaded = false;
-          }
+          const selected = fakeMode ? await fakeCase(c) : null;
+          if (fakeMode) await loadRegistries();
           // Each fake panel mounts with its own four recorder preferences, including an empty set.
           // Use an inert same-origin document before HA's decorators read storage.
           if (fakeMode && c.panel) {
@@ -1262,8 +1259,8 @@ async function capture() {
           // declares (a font) stays in the page it was added to.
           // A More Info case too: its dialog stays open on the page, so it starts from a fresh one and leaves it.
           // A panel case too: HA's panel reads its URL as it starts, and the next case starts from the harness again.
-          if (!loaded || c.dashboard || resources.length || c.more_info || c.panel) {
-            await page.goto(creds.origin + path, { waitUntil: 'load', timeout: 45000 });
+          if (fakeMode || !loaded || c.dashboard || resources.length || c.more_info || c.panel) {
+            await openCaptureDocument(page, creds.origin + path, fakeMode);
             loaded = !c.dashboard && !resources.length && !c.more_info && !c.panel;
           } else {
             await page.evaluate((p) => { history.pushState(null, '', p); window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } })); scrollTo(0, 0); }, path);
@@ -1474,6 +1471,7 @@ async function capture() {
           const pageAdmin = await page.evaluate(() => document.querySelector('home-assistant')?.hass?.user?.is_admin === true);
           const ref = buildCaseRef({
             oraclePatch: c.fixture?.oracle_patch,
+            oraclePatchSha256: selected?.oraclePatchSha256,
             captureEnv,
             fake: fakeMode,
             png,

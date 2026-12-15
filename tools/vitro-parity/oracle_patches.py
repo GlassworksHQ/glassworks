@@ -27,8 +27,8 @@ def load(directory):
     return patches
 
 
-def prepare(patches, fixture, version, frontend_root):
-    """Check every declared build before publishing any of the replacements."""
+def identity(patches, fixture, version):
+    """The fake stamps the exact definition it serves, independent of JSON formatting or key order."""
     if "oracle_patch" not in fixture:
         return {}
     issue = fixture["oracle_patch"]
@@ -37,9 +37,27 @@ def prepare(patches, fixture, version, frontend_root):
     spec = patches[issue]
     if spec["version"] != version:
         raise ValueError(f"{issue} requires frontend {spec['version']}. Check the new pin for the upstream fix.")
+    canonical = json.dumps({"issue": issue, **spec}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {"oraclePatch": issue, "oraclePatchSha256": hashlib.sha256(canonical.encode()).hexdigest()}
+
+
+def fresh(patches, fixture, version, ref):
+    try:
+        expected = identity(patches, fixture, version)
+    except ValueError:
+        return False
+    return expected == {key: ref[key] for key in ("oraclePatch", "oraclePatchSha256") if key in ref}
+
+
+def prepare(patches, fixture, version, frontend_root):
+    """Check every declared build before publishing any of the replacements."""
+    stamp = identity(patches, fixture, version)
+    if not stamp:
+        return {}, {}
+    issue = stamp["oraclePatch"]
     root = Path(frontend_root())
     chunks = {}
-    for path, edit in spec["chunks"].items():
+    for path, edit in patches[issue]["chunks"].items():
         source = (root / path[1:]).read_bytes()
         if hashlib.sha256(source).hexdigest() != edit["sha256"]:
             raise ValueError(f"{issue}: unexpected SHA-256 for {path}")
@@ -47,4 +65,4 @@ def prepare(patches, fixture, version, frontend_root):
         if source.count(before) != 1:
             raise ValueError(f"{issue}: expected source must occur exactly once in {path}")
         chunks[path] = source.replace(before, edit["after"].encode())
-    return chunks
+    return stamp, chunks

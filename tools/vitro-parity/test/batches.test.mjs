@@ -20,7 +20,10 @@ test('a frontend patch is isolated to its own reference screen', () => {
   for (const b of batches) {
     const c = cases.find((candidate) => candidate.id === b.cases[0]);
     assert.equal(b.fixture.oracle_patch, c.fixture.oracle_patch);
-    assert.equal(batchManifest(b, [c]).oraclePatch, c.fixture.oracle_patch);
+    if (b.fixture.oracle_patch) b.oraclePatchSha256 = 'a'.repeat(64);
+    const manifest = batchManifest(b, [c]);
+    assert.equal(manifest.oraclePatch, c.fixture.oracle_patch);
+    assert.equal(manifest.oraclePatchSha256, b.oraclePatchSha256);
   }
   const b = batches.find((batch) => batch.fixture.oracle_patch === '#123');
   assert.deepEqual(fixtureForEngine(b, 'vitro'), cases[0].fixture);

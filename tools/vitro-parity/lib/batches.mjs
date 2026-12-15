@@ -31,6 +31,7 @@
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
 import { within } from './localestrings.mjs';
+import { oracleStamp } from './args.mjs';
 
 /**
  * The screen every batch is drawn on, in CSS px at [density] (`wm size`, `wm density`). The width holds [GRID]'s six
@@ -557,7 +558,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
   return {
     id: batch.id,
     cases: batch.cases,
-    ...(batch.fixture?.oracle_patch !== undefined ? { oraclePatch: batch.fixture.oracle_patch } : {}),
+    ...oracleStamp(batch.fixture?.oracle_patch, batch.oraclePatchSha256),
     sections: batchSections(cases),
     view: batch.view,
     canvas: batch.canvas || CANVAS,

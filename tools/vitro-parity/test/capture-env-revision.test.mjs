@@ -26,7 +26,10 @@ test('revision 2 is the environment #1869 made: overlay scrollbars and a CJK fon
 test('only references captured from the patched fake name the frontend fix', () => {
   const opts = { fake: true, png: PNG, fields: { case: 'c' } };
   assert.ok(!Object.hasOwn(buildCaseRef(opts), 'oraclePatch'));
-  assert.equal(buildCaseRef({ ...opts, oraclePatch: '#123' }).oraclePatch, '#123');
+  const ref = buildCaseRef({ ...opts, oraclePatch: '#123', oraclePatchSha256: 'a'.repeat(64) });
+  assert.equal(ref.oraclePatch, '#123');
+  assert.equal(ref.oraclePatchSha256, 'a'.repeat(64));
+  assert.throws(() => buildCaseRef({ ...opts, oraclePatch: '#123' }), /digest/);
   assert.throws(() => buildCaseRef({ ...opts, fake: false, oraclePatch: '#123' }), /fake HA/);
 });
 

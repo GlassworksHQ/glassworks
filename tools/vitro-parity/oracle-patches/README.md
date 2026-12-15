@@ -21,4 +21,6 @@ Include the matching `/frontend_es5/` edit when the fix affects both builds. The
 
 Set `"oracle_patch": "#123"` inside each affected case's `fixture`. Cases without it use stock HA. A device batch can share only one patch. Vitro itself always gets stock HA, including its islands. Recapture the cases and check `oraclePatch` in the host reference JSON and the device's `web.json` and `batch.json`. Keep WebSocket matching exact.
 
-At each [pin bump](../../../docs/vitro-frontend-pin.md), check upstream and retire fixes that have landed.
+The fake stamps `oraclePatchSha256` alongside the issue ID. It hashes the full definition as compact UTF-8 JSON with sorted keys. Editing a fix requires a fresh capture even if its issue number stays the same.
+
+At each [pin bump](../../../docs/vitro-frontend-pin.md), retire a fix only for releases that include it. Keep older affected cases on their matching definition.
