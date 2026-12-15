@@ -82,6 +82,29 @@ internal class HaButton(
         setState(enabled = true, loading = false)
     }
 
+    /**
+     * Align a confirmation footer's inline labels from the end. Android rounds each wrap-content
+     * width up and can inset a centered run by another pixel. Carry the spare fraction into the
+     * preceding button, keeping the pill, touch target and Android's text layout intact.
+     */
+    fun alignFooterLabel(endRemainder: Float): Float {
+        val line = label.layout
+        if (line == null || line.lineCount != 1 || line.getEllipsisCount(0) != 0) {
+            label.translationX = 0f
+            return endRemainder
+        }
+        val first = line.getPrimaryHorizontal(0)
+        val last = line.getPrimaryHorizontal(line.getLineEnd(0))
+        val spare = label.width - kotlin.math.abs(last - first)
+        if (spare < 0f || spare >= 1f) {
+            label.translationX = 0f
+            return endRemainder
+        }
+        val target = if (layoutDirection == LAYOUT_DIRECTION_RTL) -endRemainder else endRemainder + spare
+        label.translationX = target - minOf(first, last)
+        return endRemainder + spare
+    }
+
     fun setLabel(text: String) {
         label.text = text
         // Wrapped lines on `line-height: 1`, 14 px each.

@@ -413,6 +413,12 @@ internal class ConfirmView(
             val cap = (offered - ctx.px(80f)).coerceAtLeast(0)
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
         }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            val remainder = confirmButton.alignFooterLabel(0f)
+            dismissButton.alignFooterLabel(remainder)
+        }
     }
 
     init {
