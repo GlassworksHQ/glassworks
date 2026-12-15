@@ -132,9 +132,19 @@ public final class dev/glassworks/shard/testing/FakeSecretStore : dev/glassworks
 
 public final class dev/glassworks/shard/testing/FakeSettingsHost : dev/glassworks/shard/SettingsHost {
 	public fun <init> ()V
+	public fun finished (Ljava/lang/String;Ljava/lang/String;Z)V
 	public final fun getCurrent ()Ljava/util/List;
+	public final fun getLines ()Ljava/util/Map;
 	public final fun getSections ()Ljava/util/List;
+	public fun progress (Ljava/lang/String;Ljava/lang/Float;)V
 	public fun show (Ljava/util/List;)V
+}
+
+public final class dev/glassworks/shard/testing/FakeSettingsHost$Line {
+	public fun <init> (Ljava/lang/Float;Ljava/lang/String;Z)V
+	public final fun getFraction ()Ljava/lang/Float;
+	public final fun getOk ()Z
+	public final fun getResult ()Ljava/lang/String;
 }
 
 public final class dev/glassworks/shard/testing/FakeShardAssets : dev/glassworks/shard/ShardAssets {

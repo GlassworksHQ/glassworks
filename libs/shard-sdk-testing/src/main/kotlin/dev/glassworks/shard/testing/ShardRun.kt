@@ -63,7 +63,9 @@ public fun FakeShardContext.settingChanged(shard: Shard, key: String, value: Any
         is Int -> edit.putInt(key, value)
         is Long -> edit.putLong(key, value)
         is Float -> edit.putFloat(key, value)
-        else -> throw IllegalArgumentException("a setting's value is a String, Boolean, Int, Long or Float: $value")
+        // A list, saved as the panel saves an EntityPicker's or a TextList's: a JSON array, read with Setting.list.
+        is List<*> -> edit.putString(key, jsonArray(value.map { it as? String ?: throw IllegalArgumentException("a list setting holds Strings: $value") }))
+        else -> throw IllegalArgumentException("a setting's value is a String, Boolean, Int, Long, Float or List<String>: $value")
     }
     edit.commit()
     shard.onEvent(ShardEvent.SettingChanged(key))
@@ -104,4 +106,18 @@ public fun FakeShardContext.pressSettingsButton(shard: Shard, key: String) {
         throw AssertionError("no settings button \"$key\" in the section showing now")
     }
     shard.onEvent(ShardEvent.ButtonPressed(key))
+}
+
+/** [items] as a JSON array of strings, as the panel saves a list setting. */
+internal fun jsonArray(items: List<String>): String = items.joinToString(",", "[", "]") { s ->
+    buildString {
+        append('"')
+        for (c in s) when {
+            c == '"' -> append("\\\"")
+            c == '\\' -> append("\\\\")
+            c < ' ' -> append("\\u%04x".format(c.code))
+            else -> append(c)
+        }
+        append('"')
+    }
 }

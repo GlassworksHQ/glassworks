@@ -194,6 +194,19 @@ app stops.
 - **Assets** are the files you ship to read at run time: images, sounds, data. `context.assets.open("images/wave.png")`
   opens one (close it when you're done) and `context.assets.list("images")` lists a folder. They're read-only and the
   same on every panel; keep what changes in `context.files`.
+- **Richer settings.** Beyond switches, text, choices and numbers:
+  - `Setting.EntityPicker` picks one of Home Assistant's entities (a String, its id) or, with `multiple`, several.
+  - `Setting.TextList` is a list of short texts the owner adds to and removes from.
+  - `Setting.Color` saves `0xRRGGBB` as an Int, and `Setting.TimeOfDay` saves minutes after midnight as an Int,
+    picked in 15-minute steps.
+  - Read a list with `Setting.list(context.prefs, key)`. It's empty for a missing or malformed value and never
+    throws. The panel saves a list only once the owner changes it, so until then a `TextList` has its default:
+    `if (prefs.contains("greetings")) Setting.list(prefs, "greetings") else defaultGreetings`.
+  - `Setting.ShownWhen(key, values, settings)` shows `settings` only while an earlier setting has one of `values`, a
+    switch's `"true"` or `"false"` or a choice's value.
+  - A `Setting.Button` that starts slow work can say how it's going on its row: `context.settings.progress(key, 0.4f)`,
+    then `finished(key, "Both lights answered", ok = true)`.
+  - These kinds are never entities.
 - **Secrets** (passwords, tokens, keys) go in `context.secrets`, never in `context.prefs`: the panel seals each one
   with its Keystore key and removes them with the shard. For a key or a token on its own, use
   `Setting.Password("api_key", "API key")`: the panel and Manage ask only for the secret and keep it in `secrets` under

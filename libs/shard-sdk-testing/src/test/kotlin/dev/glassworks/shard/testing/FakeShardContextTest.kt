@@ -325,4 +325,25 @@ class FakeShardContextTest {
     @Test fun `assets default to the module's own folder`() {
         assertEquals(java.io.File("src/main/shard/assets"), FakeShardContext(app).assets.root)
     }
+
+    @Test fun `a list setting is saved as the panel saves it, and a button's progress is recorded`() {
+        val context = FakeShardContext(app)
+        val shard = object : Shard {
+            val heard = ArrayList<String>()
+            override fun start(context: ShardContext) {}
+            override fun stop() {}
+            override fun entities(): List<ApiEntity> = emptyList()
+            override fun onEvent(event: ShardEvent) { if (event is ShardEvent.SettingChanged) heard += event.key }
+        }
+        context.settingChanged(shard, "lights", listOf("light.porch", "say \"hi\""))
+        assertEquals(listOf("light.porch", "say \"hi\""), Setting.list(context.prefs, "lights"))
+        assertEquals(listOf("lights"), shard.heard)
+        context.settings.progress("test", 0.5f)
+        assertEquals(0.5f, context.settings.lines.getValue("test").fraction)
+        context.settings.finished("test", "Done", ok = false)
+        val line = context.settings.lines.getValue("test")
+        assertEquals("Done", line.result)
+        assertFalse(line.ok)
+        assertNull(line.fraction)
+    }
 }

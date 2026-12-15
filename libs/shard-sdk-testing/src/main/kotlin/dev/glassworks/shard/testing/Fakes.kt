@@ -277,6 +277,28 @@ public class FakeSettingsHost : SettingsHost {
     override fun show(items: List<Setting>) {
         sections += items
     }
+
+    /**
+     * A button's progress or result, as its row shows it.
+     *
+     * @property fraction How far it's got, 0 to 1, or null for "working" with no telling; null once it's finished.
+     * @property result The line it finished with, or null while it works.
+     * @property ok False when it finished with a problem.
+     */
+    public class Line(public val fraction: Float?, public val result: String?, public val ok: Boolean)
+
+    /** What each button's row says now, by its key ([progress], [finished]). */
+    public val lines: MutableMap<String, Line> = java.util.concurrent.ConcurrentHashMap()
+
+    /** Records the progress in [lines]. */
+    override fun progress(key: String, fraction: Float?) {
+        lines[key] = Line(fraction, null, true)
+    }
+
+    /** Records the result in [lines]. */
+    override fun finished(key: String, result: String, ok: Boolean) {
+        lines[key] = Line(null, result, ok)
+    }
 }
 
 /**

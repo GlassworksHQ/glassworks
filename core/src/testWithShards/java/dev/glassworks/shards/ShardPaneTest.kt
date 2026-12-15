@@ -343,6 +343,51 @@ class ShardPaneTest {
         assertEquals("call_ab12", (s.events.single { it is ShardEvent.ButtonPressed } as ShardEvent.ButtonPressed).key)
     }
 
+    @Test fun `a button's progress and result show on its row, and pressing it again clears them`() {
+        val s = object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                context.settings.show(listOf(dev.glassworks.shard.Setting.Button("test", "Try it", "Turns the lights on", "Try")))
+            }
+        }
+        val p = pane(s)
+        p.start()
+        fun row() = SettingsChange.find(p.section()!!, "test") as SettingsItem.Action
+        s.ctx.settings.progress("test", 0.25f)
+        assertEquals("Working… 25%", row().detail())
+        s.ctx.settings.finished("test", "Both lights\nanswered", ok = true)
+        assertEquals("Both lights answered", row().detail())
+        s.ctx.settings.finished("nothing", "Ignored", ok = true)
+        row().run {}
+        assertEquals("Turns the lights on", row().detail())
+        s.ctx.settings.finished("test", "No answer", ok = false)
+        assertEquals("Didn't work: No answer", row().detail())
+        p.stop()
+        s.ctx.settings.progress("test", null)
+        assertNull("a stopped shard has no rows", p.section())
+    }
+
+    @Test fun `a ShownWhen's settings count toward the section's keys, and it follows an earlier setting`() {
+        val s = TestShard()
+        val p = pane(s)
+        p.start()
+        val on = dev.glassworks.shard.Setting.Switch("on_at_night", "At night", "", false, dev.glassworks.shard.SettingEntity.NONE)
+        val from = dev.glassworks.shard.Setting.TimeOfDay("from", "From", "", 0)
+        s.ctx.settings.show(listOf(on, dev.glassworks.shard.Setting.ShownWhen("on_at_night", listOf("true"), listOf(from))))
+        for (bad in listOf(
+            listOf(on, dev.glassworks.shard.Setting.ShownWhen("on_at_night", listOf("true"), listOf(on))),
+            listOf(dev.glassworks.shard.Setting.ShownWhen("on_at_night", listOf("true"), listOf(from)), on),
+        )) {
+            try {
+                s.ctx.settings.show(bad)
+                org.junit.Assert.fail("shown")
+            } catch (expected: IllegalArgumentException) {
+            }
+        }
+        assertEquals(listOf("At night"), p.section()!!.items.map { SettingsChange.titleOf(it) })
+        p.stop()
+    }
+
     @Test fun `the shard's peer directory is its own kind on the other panels`() {
         val s = TestShard()
         val asked = ArrayList<String>()

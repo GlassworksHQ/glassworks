@@ -54,7 +54,7 @@ What each fake records or lets a test set:
 | `FakeOverlayHost` (`overlays`) | `shown` and `current`; a new overlay replaces the last, which hears `onDismissed` once |
 | `FakeScreensaverHost` (`screensaver`) | `registered`; `show(context, media)` and `hide()` as the panel does when it's idle |
 | `FakeHomeAssistantMedia` | Images a test `add`s, by folder; `calls`; `reachable = false` makes `copy` fail |
-| `FakeSettingsHost` (`settings`) | `sections` and `current` |
+| `FakeSettingsHost` (`settings`) | `sections` and `current`; `lines`, each button's `progress` and `finished` |
 | `FakePeerDirectory` (`peers`) | `values`, the peer values other panels publish; `reachable = false` makes `list` throw; `asks` |
 | `FakeShardTheme` (`theme`) | The panel's dark palette with system fonts |
 | `FakeShardCamera` (`camera`) | `available`, `takes`, `analyzer` and `maxFps`; `push(frame)` gives the analyzer a frame, and `FakeCameraFrame.gray(w, h)` makes one |
