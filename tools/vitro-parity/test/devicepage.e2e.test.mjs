@@ -764,6 +764,12 @@ test('moreInfo: compact sheet clips group members across a nested ha-card as it 
     assert.deepEqual(await labels(36), [], 'inside viewport but below the scroll clip except for a sliver');
     assert.deepEqual(await labels(48), ['Desk'], 'partly visible label with its middle inside');
     assert.deepEqual(await labels(150), ['Desk', 'Shelf'], 'same members scrolled into view');
+    await page.evaluate(() => {
+      const drawer = document.querySelector('ha-more-info-dialog').shadowRoot.querySelector('wa-drawer');
+      const sheet = drawer.shadowRoot.querySelector('dialog');
+      sheet.style.height = sheet.firstElementChild.style.height = '600px';
+    });
+    assert.deepEqual(await labels(0), ['Study'], 'even a scroll container past the viewport cannot expose these labels');
   } finally {
     await browser.close();
   }
