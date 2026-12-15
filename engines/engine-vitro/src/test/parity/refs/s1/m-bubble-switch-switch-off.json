@@ -2,7 +2,8 @@
  "case": "m-bubble-switch-switch-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f6d87dddb0c24545f25cdfe37f18f4a777b63fad67a1385b1e5dc2aaffbf997d",
+ "pngSha256": "8d6ac40b7c3f707b85af8781274dcb045ca6de5b93b4b529fe280a30c467a9b4",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Patio Heater",
    "x": 60,
    "y": 20,
-   "w": 73.06,
+   "w": 71,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -99,5 +100,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

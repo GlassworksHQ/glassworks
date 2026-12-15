@@ -2,7 +2,8 @@
  "case": "m-bubble-switch-light-on-color",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "536c6eea748bc9684130dc86bde0cfb265736f567f2089de90191f0d88c0f316",
+ "pngSha256": "f338fc32cd824a7c79c274ef422e8868c65428ba087fa8a378d94418a8b61407",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 60,
    "y": 20,
-   "w": 96.28,
+   "w": 93,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -160,5 +161,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
