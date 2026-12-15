@@ -24,6 +24,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   the video's shape, fits above Start talking on short screens, and the state and timestamp row under it is gone.
 
 ### Fixed
+- **Vitro centers the brightness slider and its white handle in a light’s More Info view.** The timestamp also stays centered when the window changes size.
 - **Vitro keeps the light’s brightness slider, power button and timestamp aligned with Home Assistant when the window changes size.**
 - **Vitro keeps the camera menu clear of the screen edge.** The menu button and focused action are highlighted while the menu is open.
 - **Vitro shows the camera menu in More Info.** Choose Download snapshot to see that Glassworks doesn’t support saving snapshots.

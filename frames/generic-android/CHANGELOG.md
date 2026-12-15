@@ -15,6 +15,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Vitro pauses off-screen browser cards as you scroll.** They resume as you approach them, with the latest Home Assistant state.
 
 ### Fixed
+- **Vitro centers the brightness slider and its white handle in a light’s More Info view.** The timestamp also stays centered when the window changes size.
 - **Vitro keeps the light’s brightness slider, power button and timestamp aligned with Home Assistant when the window changes size.**
 - **Vitro keeps the camera menu clear of the screen edge.** The menu button and focused action are highlighted while the menu is open.
 - **Vitro shows the camera menu in More Info.** Choose Download snapshot to see that Glassworks doesn’t support saving snapshots.
