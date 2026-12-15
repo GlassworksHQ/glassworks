@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.device
 
+import org.json.JSONObject
+
 /**
  * When the device parity run (DeviceParityRun, src/androidTest) captures a screen: its rule, apart so a unit test on
  * the computer checks it too (src/deviceParity is in both source sets).
@@ -57,6 +59,10 @@ object ScreenReadiness {
         timeoutMs: Long,
         mjpegPending: Boolean = false,
     ): Boolean = dialogOpen && (mjpegPending || (dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)))
+
+    /** A screenshot can only show the stream if the frame was ready around the capture. */
+    fun mjpegPending(before: JSONObject?, after: JSONObject?): Boolean =
+        after?.optBoolean("mjpegPending") == true
 
     /**
      * Specific abort reason when a requested More Info tab's dialog never opened (absent for >= [DIALOG_MISSING_MS]

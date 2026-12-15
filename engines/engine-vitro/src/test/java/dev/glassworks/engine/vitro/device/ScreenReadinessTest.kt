@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.device
 
 import dev.glassworks.engine.vitro.device.ScreenReadiness.ready
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,6 +19,16 @@ class ScreenReadinessTest {
             assertTrue(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, mjpegPending = true))
             assertFalse(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, mjpegPending = false))
         }
+    }
+
+    @Test
+    fun aStreamRestartEitherSideOfTheScreenshotMakesTheCapturePending() {
+        val ready = JSONObject().put("mjpegPending", false)
+        val waiting = JSONObject().put("mjpegPending", true)
+        assertTrue(ScreenReadiness.mjpegPending(waiting, ready))
+        assertTrue(ScreenReadiness.mjpegPending(ready, waiting))
+        assertFalse(ScreenReadiness.mjpegPending(ready, ready))
+        assertFalse(ScreenReadiness.mjpegPending(JSONObject(), JSONObject()))
     }
 
     @Test

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { batchManifest, planBatches } from '../lib/batches.mjs';
 import { moreInfoDialog, pageProbe } from '../lib/devicepage.mjs';
@@ -294,6 +295,29 @@ test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
     assert.equal(out.slots.length, 1);
     assert.equal(out.slots[0].tab, 'history');
   });
+});
+
+test('the generated porch camera gets a stream only in the device dialog fixture (#2365)', async () => {
+  const url = new URL('../../../engines/engine-vitro/src/test/parity/corpus/x-census-picture-entity-camera.json', import.meta.url);
+  const porch = { id: 'porch', ...JSON.parse(readFileSync(url, 'utf8')) };
+  const entity = porch.card.entity;
+  const original = structuredClone(porch.fixture);
+  const plan = (c) => planBatches([c], { heightOf: () => 200 })[0].fixture.states[entity].attributes;
+  const sheet = { ...porch, more_info: entity };
+  const attributes = plan(sheet);
+  assert.ok(attributes.access_token, 'the fake must supply the input to computeMJPEGStreamUrl');
+  await withDialogProbe(async (dialog) => {
+    const hass = { states: { [entity]: { attributes } }, hassUrl: (path) => 'https://homeassistant.local' + path };
+    document.querySelector = (sel) => sel === 'home-assistant' ? { hass } : null;
+    assert.equal((await pageProbe({ moreInfo: entity, dialog: { el: dialog } })).mjpegPending, true);
+  });
+  assert.deepEqual(porch.fixture, original);
+  assert.deepEqual(plan(porch), original.states[entity].attributes);
+  porch.fixture.states[entity].attributes.supported_features = 2;
+  assert.equal(plan(sheet).access_token, undefined, 'STREAM camera');
+  porch.fixture.states[entity].attributes.supported_features = 0;
+  porch.fixture.states[entity].attributes.access_token = 'rotated';
+  assert.equal(plan(sheet).access_token, 'rotated');
 });
 
 test('camera More Info waits even before the dialog mounts (#2365)', async () => {
