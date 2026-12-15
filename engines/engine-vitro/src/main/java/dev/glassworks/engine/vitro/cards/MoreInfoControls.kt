@@ -115,16 +115,18 @@ internal class StateCardRow(context: Context, private val badge: View, private v
     }
 }
 
-/** Preserve the panel's immersive window when a dialog opens over it. */
+/** Copy the panel's immersive mode. True when the dialog must account for the keyboard itself. */
 @Suppress("DEPRECATION")
-internal fun Window.keepPanelFullscreen(context: Context) {
+internal fun Window.keepPanelFullscreen(context: Context): Boolean {
     var host = context
     while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
-    (host as? android.app.Activity)?.window?.let { owner ->
-        if (dev.glassworks.platform.Platform.matchSystemBarsWithInsets(this, owner)) return
-        setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        decorView.systemUiVisibility = owner.decorView.systemUiVisibility
+    val owner = (host as? android.app.Activity)?.window ?: return false
+    if (dev.glassworks.platform.Platform.hasWindowInsetsController) {
+        return dev.glassworks.platform.Platform.matchSystemBarsWithInsets(this, owner)
     }
+    setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    decorView.systemUiVisibility = owner.decorView.systemUiVisibility
+    return attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0
 }
 
 /**

@@ -133,8 +133,8 @@ internal object HaCodeDialog {
             dialog.setOnDismissListener { content.forgetCode() }
             dialog.setOnCancelListener { settle(null) }
             dialog.window?.let { w ->
-                w.keepPanelFullscreen(ctx.context)
-                if (!content.numeric) content.avoidKeyboard(w.attributes.flags)
+                val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
+                if (drawsBehindKeyboard && !content.numeric) content.avoidKeyboard()
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -300,13 +300,13 @@ internal class EnterCodeView(
     }
 
     /** Keep the footer in the usable window while the text field has the soft keyboard open. */
-    fun avoidKeyboard(windowFlags: Int) {
+    fun avoidKeyboard() {
         if (Platform.hasWindowInsetsController) {
             setOnApplyWindowInsetsListener { _, insets ->
                 setPadding(0, 0, 0, Platform.imeBottom(insets))
                 insets
             }
-        } else if (windowFlags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0) {
+        } else {
             // Fullscreen ignores adjustResize and may pan the focused field, leaving the actions
             // behind the keyboard. Use the visible height, independent of the pan offset.
             val visible = Rect()
