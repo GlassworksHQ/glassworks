@@ -106,7 +106,12 @@ internal class TwoLineLabels(
  * padding. A name too narrow for its first letter and the ellipsis is drawn whole across its box and the 8 px
  * [endPadPx] after it, clipped, with no ellipsis, as GeckoView draws it ([EntityRowView.squeezes]).
  */
-internal class EntityRowLayout(context: Context, private val endPadPx: Int, private val fontScale: Float = 1f) : LinearLayout(context), FractionalHeight {
+internal class EntityRowLayout(
+    context: Context,
+    private val endPadPx: Int,
+    private val fontScale: Float,
+    private val badgeInsetAu: Int,
+) : LinearLayout(context), FractionalHeight {
     var name: TextView? = null
 
     /** The toggle's touch target, a little larger than it ([SwitchTouchTarget]). */
@@ -144,7 +149,11 @@ internal class EntityRowLayout(context: Context, private val endPadPx: Int, priv
         // The state badge's icon and the toggle at the px nearest their unrounded tops, as [EntityRowView] puts its own.
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            if ((c is MdiIconView || c is HaSwitchView) && c.visibility != GONE && c.height > 0) {
+            if (c is MdiIconView && c.visibility != GONE && c.height > 0) {
+                val badge = e + (box - GeckoSnap.au(40f * dp, dp)) / 2
+                pictureTop = GeckoSnap.snap(badge, dp)
+                c.offsetTopAndBottom(GeckoSnap.snap(badge + badgeInsetAu, dp) - c.top)
+            } else if (c is HaSwitchView && c.visibility != GONE && c.height > 0) {
                 c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
             }
             for (tv in EntityRowSupport.affixTextViews(c)) if (tv.visibility == VISIBLE && tv.layout != null) tv.baselineAt(centered(tv) - c.top)
@@ -188,6 +197,7 @@ internal class EntityRowLayout(context: Context, private val endPadPx: Int, priv
         }
 
     private var badgePicture: EntityRowSupport.RowBadgePicture? = null
+    private var pictureTop = 0
 
     fun setPicture(ctx: VitroCardContext, url: String?, square: Boolean) {
         if (url == null && badgePicture == null) return
@@ -205,7 +215,7 @@ internal class EntityRowLayout(context: Context, private val endPadPx: Int, priv
                     val dp = resources.displayMetrics.density
                     val size = Math.round(40f * dp)
                     val pad = (size - icon.width) / 2
-                    pic.draw(canvas, icon.left - pad, icon.top - pad, size)
+                    pic.draw(canvas, icon.left - pad, pictureTop, size)
                 }
             }
         }

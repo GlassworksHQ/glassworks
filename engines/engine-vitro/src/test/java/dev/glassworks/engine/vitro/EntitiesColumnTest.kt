@@ -339,9 +339,8 @@ class EntitiesColumnTest {
         assertEquals("the script's Run", 144, baselineIn(col, run))
         val state = all(c).filterIsInstance<TextView>().first { it.text.toString().startsWith("12.4") && it.parent !in labels }
         assertEquals("the sensor's state", 461, baselineIn(col, state))
-        // The state badge's 24 px icon and the 20 px toggle, centered in the 67.2 px row at the px nearest their
-        // unrounded tops (15.6 and 18.6 px in): centering in the whole-px row put the icon a px high in the first,
-        // second, sixth and seventh rows and the first toggle a px high.
+        // The inline SVG starts 15.725 px into a 67.2 px row (its 36.25 px line centered, then 0.25 px down).
+        // In the fifth row that puts it at 356.525, which snaps to 357. The toggle still starts 18.6 px in.
         fun topIn(v: View): Int {
             var y = v.top
             var p = v.parent as View
@@ -349,7 +348,7 @@ class EntitiesColumnTest {
             return y
         }
         val icons = all(c).filter { it.javaClass.simpleName == "EntityRowLayout" }.map { r -> (r as ViewGroup).getChildAt(0) }
-        assertEquals(listOf(40, 119, 198, 277, 356, 436, 515), icons.map(::topIn))
+        assertEquals(listOf(40, 119, 198, 277, 357, 436, 515), icons.map(::topIn))
         assertEquals(listOf(43, 201, 280, 359, 518), all(c).filterIsInstance<dev.glassworks.engine.vitro.cards.HaSwitchView>().map(::topIn))
     }
 

@@ -290,7 +290,9 @@ class EntityRowViewTest {
         val row = all(card).filterIsInstance<EntityRowView>().single()
         assertEquals("1 hour ago", row.stateText.toString())
         assertEquals(3, row.drawnTexts().last().layout.lineCount)
-        assertEquals("GeckoView at 150 CSS px and 1.5×", 33, row.iconBounds().top)
+        // GeckoView at 1.5×: row y=1270, badge y=1290.4, 36.25 px line y=1302.275, SVG y=1302.525.
+        // Centering just the 36 px SVG would put it 32.4 px into the row, one device pixel too high.
+        assertEquals(33, row.iconBounds().top)
         val (wide, _) = render(json, widthPx = 486)
         val single = all(wide).filterIsInstance<EntityRowView>().single()
         assertEquals(1, single.drawnTexts().last().layout.lineCount)
