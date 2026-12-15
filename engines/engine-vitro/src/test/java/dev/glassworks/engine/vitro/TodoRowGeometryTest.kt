@@ -109,13 +109,16 @@ class TodoRowGeometryTest {
 
     @Test fun scaledWrappedDescriptionUsesTheFractionalBlockOrigin() {
         val list = card(true, scale = 1.3f)
-        list.setItemsForTest(listOf(TodoItem("a", "A\nB\nC", false, description = "First\nSecond")))
+        list.setItemsForTest(listOf(
+            TodoItem("a", "Previous", false),
+            TodoItem("b", "A\nB\nC", false, description = "First\nSecond"),
+        ))
         relayout(list)
         val block = descendants(list).filterIsInstance<TextView>().single { it.text.toString() == "First\nSecond" }
-        // 13 px list origin + 88.998 header + 30 inset + 3 × 43.68 summary lines.
-        // Round the description top and its baselines independently.
-        assertEquals(263, top(block))
-        assertEquals(listOf(290, 327), (0..1).map {
+        // 13 px origin + 88.998 header + 79.68 previous + 30 inset + 3 × 43.68 summary.
+        // Round the description top (342.718) and its baselines independently.
+        assertEquals(343, top(block))
+        assertEquals(listOf(369, 407), (0..1).map {
             top(block) + block.baseline + block.layout.getLineBaseline(it) - block.layout.getLineBaseline(0)
         })
     }
@@ -201,6 +204,23 @@ class TodoRowGeometryTest {
             }
         }
         assertEquals(listOf(641, 669, 781, 862, 895), baselines)
+    }
+
+    @Test fun fallbackGlyphsKeepTheSameOnePixelStrikeAsLatin() {
+        val list = card(true)
+        val ink = testTheme(true).primaryTextColor
+        for (labels in listOf(listOf("HH HH HH", "清洁 滤网 清洁"), listOf("清洁 滤网 清洁", "HH HH HH"))) {
+            val names = labels + "HH 清洁 HH"
+            list.setItemsForTest((names + names).mapIndexed { i, name -> TodoItem(i.toString(), name, i >= 3) })
+            relayout(list, 486)
+            val image = bitmap(list)
+            // GeckoView at 1.5×, 324 CSS px. Swapping the scripts changed the text bounds
+            // but left the decoration five device pixels above each baseline.
+            for (strike in listOf(427, 497, 566)) {
+                val solid = (strike - 4..strike + 4).filter { y -> (103..174).all { x -> image.getPixel(x, y) == ink } }
+                assertEquals(listOf(strike), solid)
+            }
+        }
     }
 
     @Test fun completedSummaryHasOneSolidStrikeAtTheGeckoPosition() {
