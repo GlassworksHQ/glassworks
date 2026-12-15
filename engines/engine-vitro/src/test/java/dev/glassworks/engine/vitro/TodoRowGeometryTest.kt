@@ -11,8 +11,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.TodoHeaderRow
 import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoItemRow
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -35,11 +38,11 @@ import org.robolectric.annotation.GraphicsMode
 class TodoRowGeometryTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private fun card(dark: Boolean, first: String = "Replace"): TodoListCardView {
+    private fun card(dark: Boolean, first: String = "Replace", scale: Float = 1f, version: String = "2026.12.0"): TodoListCardView {
         val store = EntityStore()
         store.putLocal(EntityState("todo.chores", "3", mapOf("supported_features" to 4)))
-        val session = testSession(store = store, haConfig = { JSONObject().put("version", "2026.12.0") })
-        val ctx = testContext(activity, theme = testTheme(dark), session = session)
+        val session = testSession(store = store, haConfig = { JSONObject().put("version", version) })
+        val ctx = testContext(activity, theme = testTheme(dark).copy(fontScale = scale), session = session)
         val config = LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores","hide_create":true}"""))
         return TodoListCardView(ctx, config).apply {
             activity.setContentView(this)
@@ -60,6 +63,71 @@ class TodoRowGeometryTest {
 
     private fun bitmap(view: View): Bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also {
         view.draw(Canvas(it))
+    }
+
+    private fun relayout(list: TodoListCardView, width: Int = 960) {
+        list.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        list.layout(0, 0, list.measuredWidth, list.measuredHeight)
+    }
+
+    private fun assertScaledRows(scale: Float) {
+        val list = card(true, scale = scale)
+        relayout(list)
+        val rows = descendants(list).filterIsInstance<TodoItemRow>().toList()
+        // The 12 + 8 px insets stay fixed. The summary and time scale together.
+        val pitch = (40f + (14f + 12f) * 1.6f * scale) * 1.5f
+        assertEquals(pitch * 2, (top(rows[2]) - top(rows[0])).toFloat(), 1f)
+        val row = rows.first()
+        assertEquals(21f * scale, row.summary.textSize, 0.01f)
+        val due = requireNotNull(row.due)
+        assertEquals(18f * scale, due.textSize, 0.01f)
+        assertEquals(30f, (top(row.summary) - top(row)).toFloat(), 1f)
+        assertEquals(30f, (top(row) + row.height - top(due) - due.height).toFloat(), 1f)
+        assertEquals(68.46f * scale, (top(row) - 13).toFloat(), 1f)
+    }
+
+    @Test fun oneAndAHalfSizeDatesIncreaseTheRowPitch() = assertScaledRows(1.5f)
+    @Test fun doubleSizeItemsKeepTheirVerticalInsets() = assertScaledRows(2f)
+
+    @Test fun sectionTitleGrowsAndShrinksWithTheNumberOfLines() {
+        val list = card(true)
+        val header = descendants(list).filterIsInstance<TodoHeaderRow>().first()
+        val title = header.getChildAt(0) as TextView
+        title.text = "Unchecked\nitems\nremaining"
+        relayout(list)
+        assertEquals(3, title.lineCount)
+        assertEquals(136, header.height) // (2 × .83em + 3 × 1.6em) × 21 px
+        assertEquals(listOf(54, 88, 121), (0..2).map {
+            top(title) + title.baseline + title.layout.getLineBaseline(it) - title.layout.getLineBaseline(0)
+        })
+        val row = descendants(list).filterIsInstance<TodoItemRow>().first()
+        assertEquals(top(header) + header.height, top(row))
+        title.text = "Active"
+        relayout(list)
+        assertEquals(68, header.height)
+    }
+
+    @Test fun scaledWrappedDescriptionUsesTheFractionalBlockOrigin() {
+        val list = card(true, scale = 1.3f)
+        list.setItemsForTest(listOf(TodoItem("a", "A\nB\nC", false, description = "First\nSecond")))
+        relayout(list)
+        val block = descendants(list).filterIsInstance<TextView>().single { it.text.toString() == "First\nSecond" }
+        // 13 px list origin + 88.998 header + 30 inset + 3 × 43.68 summary lines.
+        // Round the description top and its baselines independently.
+        assertEquals(263, top(block))
+        assertEquals(listOf(290, 327), (0..1).map {
+            top(block) + block.baseline + block.layout.getLineBaseline(it) - block.layout.getLineBaseline(0)
+        })
+    }
+
+    @Test fun novemberKeepsTheLegacyBoxAndAndroidStrike() {
+        val list = card(true, version = "2026.11.3")
+        val views = descendants(list).toList()
+        val boxes = views.filter { it.width == 30 && it.height == 30 }
+        assertEquals(6, boxes.size)
+        assertTrue(boxes.all { it is FrameLayout })
+        val label = views.filterIsInstance<TextView>().single { it.text.toString() == "Clean the dryer filter" }
+        assertTrue(label.paint.isStrikeThruText)
     }
 
     @Test fun itemsUseTheSameCheckboxAsTheSourcesListInBothThemes() {
