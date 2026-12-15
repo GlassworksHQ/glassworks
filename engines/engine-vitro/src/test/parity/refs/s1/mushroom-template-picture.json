@@ -2,7 +2,8 @@
  "case": "mushroom-template-picture",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4d292db1be496acbbeeafd6dc8caa857aabafb35ba4703fe969c819f6e716256",
+ "pngSha256": "665cb6786ddc1b245c0e043b182573d55292df0b46da336e35c5b9375249a472",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Water the plants",
    "x": 70,
    "y": 20.61,
-   "w": 103.97,
+   "w": 106.61,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Due today",
    "x": 70,
    "y": 40,
-   "w": 56.95,
+   "w": 58.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -76,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

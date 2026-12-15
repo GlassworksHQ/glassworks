@@ -6,6 +6,11 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.KeyEvent
 import android.view.View
 import android.widget.PopupWindow
 import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
@@ -26,6 +31,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 
 @RunWith(RobolectricTestRunner::class)
@@ -42,11 +48,11 @@ class MoreInfoCameraMenuTest {
         idleMainLooper()
     }
 
-    private fun open(admin: Boolean, initial: String): MoreInfoSheet {
+    private fun open(admin: Boolean, initial: String, dark: Boolean = false): MoreInfoSheet {
         state(initial)
         val ctx = VitroCardContext(
             context = activity, store = store, haBase = FakeHaServer.BASE,
-            theme = ThemeResolver.resolve(ThemeCatalog(), false), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
             haUser = { JSONObject().put("is_admin", admin) },
             accessToken = { requests++; null }, callService = { _, _, _, _ -> requests++ },
             callWs = { _, _ -> requests++ }, navigate = { requests++ }, openMoreInfo = {},
@@ -71,6 +77,149 @@ class MoreInfoCameraMenuTest {
         sheet.headerChromeView.control("Menu").performClick()
         idleMainLooper()
         return shadowOf(activity.application).latestPopupWindow.also { assertTrue(it.isShowing) }
+    }
+
+    private fun View.xOnScreen() = IntArray(2).also { getLocationOnScreen(it) }[0]
+    private fun View.yOnScreen() = IntArray(2).also { getLocationOnScreen(it) }[1]
+
+    private fun View.menuSurface() = generateSequence(parent as? View) { it.parent as? View }
+        .first { it.background is GradientDrawable }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun compactMenuKeepsTheTenCssPixelWindowInset() {
+        val sheet = open(false, "streaming")
+        val popup = menu(sheet)
+        val surface = popup.contentView.control("Download snapshot").menuSurface()
+        assertEquals(sheet.rootView.width - 15, surface.xOnScreen() + surface.width)
+        popup.dismiss()
+    }
+
+    @Test @Config(qualifiers = "ldrtl-w720dp-h1280dp-port-hdpi")
+    fun rtlMenuShiftsInFromTheLeftEdge() {
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        val sheet = open(false, "streaming")
+        sheet.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        idleMainLooper()
+        val popup = menu(sheet)
+        val surface = popup.contentView.control("Download snapshot").menuSurface()
+        assertEquals(15, surface.xOnScreen())
+        popup.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-hdpi")
+    fun insetPopupKeepsItsSurfaceDirectlyBelowTheTrigger() {
+        val sheet = open(false, "streaming")
+        val anchor = sheet.headerChromeView.control("Menu")
+        val popup = menu(sheet)
+        val layer = popup.contentView
+        // A status bar and side inset shift the popup window but leave the sheet's window in place.
+        popup.update(30, 54, layer.width - 60, layer.height - 54)
+        idleMainLooper()
+        assertEquals(54, layer.yOnScreen() - sheet.rootView.yOnScreen())
+        assertEquals(30, layer.xOnScreen() - sheet.rootView.xOnScreen())
+        val surface = layer.control("Download snapshot").menuSurface()
+        assertEquals(anchor.yOnScreen() + anchor.height, surface.yOnScreen())
+        assertEquals(anchor.xOnScreen() + anchor.width, surface.xOnScreen() + surface.width)
+        popup.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-hdpi")
+    fun resizingWithTheMenuOpenFollowsTheTriggerAndKeepsTheWindowInset() {
+        val sheet = open(false, "streaming")
+        val anchor = sheet.headerChromeView.control("Menu")
+        val popup = menu(sheet)
+        val layer = popup.contentView
+        val surface = layer.control("Download snapshot").menuSurface()
+        fun resize(view: View, width: Int, height: Int) {
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, width, height)
+        }
+        // The centered dialog fills the new 400 CSS px split. Its button is just 4 CSS px from the edge.
+        resize(sheet, 600, 1000)
+        resize(layer, 600, 1000)
+        assertEquals(6, sheet.width - anchor.width - (anchor.xOnScreen() - sheet.xOnScreen()))
+        assertEquals(585, surface.xOnScreen() + surface.width - layer.xOnScreen())
+        assertEquals(anchor.yOnScreen() + anchor.height, surface.yOnScreen())
+        resize(sheet, 1800, 1200)
+        resize(layer, 1800, 1200)
+        assertEquals(anchor.xOnScreen() + anchor.width, surface.xOnScreen() + surface.width)
+        assertEquals(anchor.yOnScreen() + anchor.height, surface.yOnScreen())
+        popup.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-hdpi")
+    fun movingTheTriggerAfterPopupLayoutRepositionsTheMenu() {
+        val sheet = open(false, "streaming")
+        val anchor = sheet.headerChromeView.control("Menu")
+        val popup = menu(sheet)
+        val surface = popup.contentView.control("Download snapshot").menuSurface()
+        // The parent window may lay out the header after the popup has already reached its final size.
+        anchor.offsetLeftAndRight(-30)
+        sheet.viewTreeObserver.dispatchOnGlobalLayout()
+        idleMainLooper()
+        assertEquals(anchor.xOnScreen() + anchor.width, surface.xOnScreen() + surface.width)
+        popup.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-hdpi")
+    fun floatingDialogAlignsWithTheButtonInsteadOfTheScreenEdge() {
+        val sheet = open(false, "streaming")
+        val anchor = sheet.headerChromeView.control("Menu")
+        val popup = menu(sheet)
+        val surface = popup.contentView.control("Download snapshot").menuSurface()
+        assertEquals(anchor.xOnScreen() + anchor.width, surface.xOnScreen() + surface.width)
+        popup.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun openingSelectsTheTriggerAndOutlinesTheFocusedActionUntilEscape() {
+        val sheet = open(false, "streaming")
+        val anchor = sheet.headerChromeView.control("Menu")
+        val previous = anchor.background
+        val popup = menu(sheet)
+        val item = popup.contentView.control("Download snapshot")
+        assertTrue(anchor.isSelected)
+        assertTrue(item.isFocused)
+        val surface = item.menuSurface()
+        val bitmap = Bitmap.createBitmap(surface.width, surface.height, Bitmap.Config.ARGB_8888)
+        surface.draw(Canvas(bitmap))
+        assertEquals(0xff989898.toInt(), bitmap.getPixel(5, surface.height / 2))
+        assertEquals(0xffe6e6e6.toInt(), bitmap.getPixel(10, surface.height / 2))
+        bitmap.recycle()
+        popup.contentView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+        popup.contentView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+        assertFalse(popup.isShowing)
+        assertFalse(anchor.isSelected)
+        assertEquals(previous, anchor.background)
+        assertFalse(sheet.isDismissed)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun snapshotPopupMatchesTheTriggerTintAndFocusArcInBothThemes() {
+        for (dark in listOf(false, true)) {
+            val sheet = open(false, "streaming", dark)
+            val anchor = sheet.headerChromeView.control("Menu")
+            val popup = menu(sheet)
+            val item = popup.contentView.control("Download snapshot")
+            val rows = item.parent as View
+            val trigger = Bitmap.createBitmap(anchor.width, anchor.height, Bitmap.Config.ARGB_8888)
+            trigger.eraseColor(if (dark) 0xff1c1c1c.toInt() else Color.WHITE)
+            anchor.draw(Canvas(trigger))
+            assertEquals(if (dark) 0xff303030.toInt() else 0xffe7e7e7.toInt(),
+                trigger.getPixel(anchor.width / 4, anchor.height / 2))
+            trigger.recycle()
+            val pixels = Bitmap.createBitmap(rows.width, rows.height, Bitmap.Config.ARGB_8888)
+            rows.draw(Canvas(pixels))
+            // Sample just inside and outside the 9 device px outer focus arc at 1.5×.
+            assertTrue(Color.alpha(pixels.getPixel(item.left, item.top - 1)) >= 204)
+            assertEquals(0, Color.alpha(pixels.getPixel(item.left - 2, item.top - 2)))
+            pixels.recycle()
+            popup.dismiss()
+            sheet.dismiss()
+        }
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp")

@@ -182,7 +182,12 @@ RULES = {
         # ... but the device run's comparison and gate are JVM tests the job runs on its shards: the report, the known
         # list's rules, the gates it scores with and the neighbours' spill it masks (NeighbourSpill).
         'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff,IslandFrames}.kt')),
-    'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/lululemon-mirror-1.1/tools/root', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge')),
+    'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/lululemon-mirror-1.1/tools/root', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge',
+                         # the suites run from Kiln's assembled boot overlay
+                         'frames/*/installer/src/overlay.ts', 'frames/*/installer/src/recipe.ts', 'kiln/scripts/stage-assets.mjs',
+                         'kiln/packages/bootpatch/src/frame-agent.ts', 'kiln/apps/kiln/test/frame-updates-contract.test.ts',
+                         # the contract test's stamp check reads the newest frame release, so a release cut alone runs it
+                         'frames/*/FRAME-CHANGELOG.md')),
     'size': Rule('size', when=ANDROID_CODE + APK_INPUTS + (
         'frame-agent', 'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',
         'kiln/assets.lock.json')),

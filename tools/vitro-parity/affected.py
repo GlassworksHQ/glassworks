@@ -506,9 +506,10 @@ MADE_UP_TYPES = {
 }
 
 
-def card_types(module_pairs, changed):
+def card_types(module_pairs, changed, *, kotlin_routes=None):
     """The card types the [changed] declarations reach, or None for everything, with why: (types, why).
     [module_pairs]: the module at the base and at the head (a declaration's users at either count).
+    [kotlin_routes] collects types whose spec may change routing, even for a case currently drawn in an island.
 
     It climbs from each changed declaration to the declarations that name it. A card view a spec's `build` makes adds
     its card types, and the climb goes on through its other users (a card that builds a tile). A card spec adds its
@@ -584,6 +585,12 @@ def card_types(module_pairs, changed):
     if view_decl is None:
         return None, "VitroView wasn't found"
     roots.setdefault("WebIslandCardView", set()).add(ISLAND)
+    # Direct edits anywhere in a spec can affect its optionCheck. For dependencies, exclude only names
+    # confined to a simple build lambda in both revisions. Unrecognized or nested builds keep coverage.
+    simple_build = re.compile(r"^[ \t]+build\s*=\s*\{[^{}]*\}[ \t]*,?[ \t]*$", re.M)
+    outside_build = {k: set(IDENT_RE.findall(simple_build.sub("", code[k]))) for k in spec_types}
+    if kotlin_routes is not None:
+        kotlin_routes.update(spec_types[k] for k in changed if k in spec_types)
     types, parent, queue = set(), {k: None for k in changed}, sorted(changed)
 
     def sees(user_path, key):
@@ -643,6 +650,9 @@ def card_types(module_pairs, changed):
                 continue
             return None, f"{chain(key)}, and nothing in Vitro names `{name}`: an entry point"
         for u in sorted(who):
+            # Check every incoming edge, even if a renderer already put this spec in the queue.
+            if kotlin_routes is not None and u in spec_types and name in outside_build[u]:
+                kotlin_routes.add(spec_types[u])
             if u[0] == view_path and u[1] == view_decl:
                 if never_drawn(path):
                     if more_info_code(path):
@@ -679,6 +689,9 @@ def card_types(module_pairs, changed):
             if u not in parent:
                 parent[u] = key
                 queue.append(u)
+    if kotlin_routes is not None:
+        for t in set(kotlin_routes):
+            kotlin_routes.update(MADE_UP_TYPES.get(t) or ())
     return types, None
 
 
@@ -770,10 +783,16 @@ def drawn(case):
     return not (case.get("route") == "frontend" or case.get("compare") == "route" or case.get("device") is False)
 
 
-def cases_for_types(cases, types):
+def cases_for_types(cases, types, *, routing=False, kotlin_routes=()):
     out = {}
     for cid, c in cases.items():
-        hit = sorted(types & types_of(c))
+        # A single card routed to an island never calls its native renderer. A routing rule can
+        # change that decision, and mixed views and stacks can still draw native cards.
+        configured = types_of(c)
+        island_card = c.get("route") == "island" and "card" in c and len(configured) == 1
+        hit = sorted(types & configured)
+        if island_card and not routing and configured.isdisjoint(kotlin_routes):
+            hit = []
         if ISLAND in types and in_islands(c):
             hit = hit + ["an island"]
         if MORE_INFO in types and c.get("more_info"):
@@ -873,7 +892,7 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
             if types is None:
                 sel.everything("`native-options.json`: the options every card shares changed (`common`, `view`, or a def they name)")
                 continue
-            hit = cases_for_types(cases, set(types))
+            hit = cases_for_types(cases, set(types), routing=True)
             sel.reasons.append(f"`native-options.json`: {', '.join(sorted(types)) or 'no card'}'s entries: {len(hit)} case(s)")
             for cid, ts in hit.items():
                 sel.add(cid, "its native options changed (" + ", ".join(ts) + ")")
@@ -908,13 +927,14 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
                 return sel
             sel.reasons.append(f"`{p}`: read by " + ", ".join(sorted(f"`{n}`" for _, n in readers)))
             changed |= readers
-        types, why = card_types(modules, changed)
+        kotlin_routes = set()
+        types, why = card_types(modules, changed, kotlin_routes=kotlin_routes)
         if types is None:
             sel.everything(why)
         else:
             names = ", ".join(sorted(f"`{n}`" for _, n in changed)) or "nothing"
             shown = ", ".join(sorted({ISLAND: "every island", MORE_INFO: "every More Info case", PANEL: "every native panel case", TOAST: "every toast case"}.get(t, t) for t in types)) or "no card type"
-            hit = cases_for_types(cases, types)
+            hit = cases_for_types(cases, types, kotlin_routes=kotlin_routes)
             sel.reasons.append(f"Vitro's code: {names} reach {shown}: {len(hit)} case(s)")
             for cid, ts in hit.items():
                 sel.add(cid, "draws " + ", ".join(ts))

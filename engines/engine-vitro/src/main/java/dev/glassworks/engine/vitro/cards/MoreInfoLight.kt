@@ -50,6 +50,8 @@ internal object MoreInfoLightPresenter : MoreInfoPresenter {
 internal class MoreInfoLightView(private val host: MoreInfoHost, private val entityId: String) : LinearLayout(host.ctx.context) {
     private val ctx: VitroCardContext = host.ctx
     private val header = MoreInfoStateHeader(ctx)
+    private val aboveControls: View
+    private val belowControls: View
     private val controls = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -121,7 +123,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         orientation = VERTICAL
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.controls` (flex: 1): centred between the header and the effect menu ([MoreInfoFlex]).
-        MoreInfoFlex.addGap(this)
+        aboveControls = MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         host.onResize {
             val h = host.controlHeightPx
@@ -132,7 +134,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 view.layoutParams = lp
             }
         }
-        MoreInfoFlex.addGap(this)
+        belowControls = MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: the select container's `<div>` always follows, so 24 px under the controls.
         addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
         effectRow.addView(effect, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
@@ -159,6 +161,16 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("effect", v), null)
         }
         askEntry()
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // LinearLayout gives the last weighted gap the odd pixel. Gecko rounds a half-pixel top down the page.
+        val centerOffset = (belowControls.height - aboveControls.height) / 2f
+        val shift = Math.round(centerOffset)
+        controls.offsetTopAndBottom(shift)
+        // The brightness fill is translated from the unsnapped track, then snapped independently.
+        slider.trackTopRemainder = centerOffset - shift
     }
 
     /** HA's dialog reads the entity's registry entry (`config/entity_registry/get`): its favorite colors. */

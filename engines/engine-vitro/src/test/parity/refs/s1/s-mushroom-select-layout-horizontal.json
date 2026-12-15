@@ -2,7 +2,8 @@
  "case": "s-mushroom-select-layout-horizontal",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1aa3ba8d3c95149e23234c2ea426fce1c9bc3c940cfbc175ba5c9a95074f1fe5",
+ "pngSha256": "c40764c526a1f7d720a52490b36272fcdfd010249338cdfe22e1949b8070f777",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Heat Pump Mode",
    "x": 56,
    "y": 12,
-   "w": 110.5,
+   "w": 111.41,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Eco",
    "x": 56,
    "y": 31,
-   "w": 21.05,
+   "w": 21.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Eco",
    "x": 265,
    "y": 20,
-   "w": 23.89,
+   "w": 23.75,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -126,5 +127,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,7 +2,8 @@
  "case": "m-mushroom-entity-binary-sensor-door-open",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f67e4e23cb3078087af4f1e28188b55deb712148e49f12a12e2f463b71677194",
+ "pngSha256": "41708ccb1ad52e35989938a2a114bc64657a98cd9d9c1c64fbdf3ecc52d87bc3",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Back Door",
    "x": 56,
    "y": 12,
-   "w": 65.45,
+   "w": 64.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Open",
    "x": 56,
    "y": 31,
-   "w": 29.56,
+   "w": 29.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -116,10 +117,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

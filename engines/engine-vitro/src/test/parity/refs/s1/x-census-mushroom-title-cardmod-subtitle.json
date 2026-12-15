@@ -2,7 +2,8 @@
  "case": "x-census-mushroom-title-cardmod-subtitle",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d6664a7f43d35a1ca052a5250f5feafaefa832f8788e27f77e02deab49c944f9",
+ "pngSha256": "ad15e13665972654d7739c6872e936923e9b783837c910495a6383f0fe0d5954",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Good evening",
    "x": 0,
    "y": -3,
-   "w": 263.7,
+   "w": 263.55,
    "h": 52,
    "size": 44,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Sunny · 14.2 °C",
    "x": 0,
    "y": 56.19,
-   "w": 93.77,
+   "w": 94,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -167,5 +168,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

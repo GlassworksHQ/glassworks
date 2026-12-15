@@ -2,7 +2,8 @@
  "case": "s-mushroom-entity-primary_info-last-updated",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "aa016f3a072e5d82f8277ecd3282e6cd6b95e6b7cf7fce75bfd5483fa4ffd7cb",
+ "pngSha256": "3f1e4c0aad52290fd96ebce994e3cf7de6854333e2bf242784e81ab8979d1387",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "35 minutes ago",
    "x": 56,
    "y": 12,
-   "w": 98.48,
+   "w": 99.41,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "On",
    "x": 56,
    "y": 31,
-   "w": 15.67,
+   "w": 15.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
