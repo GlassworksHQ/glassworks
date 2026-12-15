@@ -50,6 +50,24 @@ class MoreInfoScriptGeometryTest {
 
     private fun View.label(text: String) = descendants(this).filterIsInstance<TextView>().single { it.text == text }
 
+    private fun View.runStart(text: String): Float {
+        val label = label(text)
+        return label.x + label.layout.getPrimaryHorizontal(0)
+    }
+
+    @Test fun idleAndNeverAreCenteredOnTheirFractionalAdvances() {
+        val panel = panel("single", 0)
+        // Both parents start at x=36. GeckoView keeps the line origins at 391.55 and 403.2.
+        assertEquals(355.55f, panel.runStart("Idle"), 0.05f)
+        assertEquals(367.20f, panel.runStart("Never"), 0.05f)
+    }
+
+    @Test fun theActionsKeepTheTextOriginBetweenPixels() {
+        val panel = panel()
+        assertEquals(167.125f, panel.runStart("Cancel all"), 0.05f)
+        assertEquals(194.75f, panel.runStart("Run"), 0.05f)
+    }
+
     @Test fun theQueueUsesTheFirstLineOfTheReservedSlot() {
         val panel = panel()
         val queue = panel.label("1 queued")
