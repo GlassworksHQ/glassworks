@@ -1,6 +1,5 @@
-// How complete Glassworks is on a frame (issue 423): eight items, each ticked, not ticked or n/a with a short reason,
-// and one word from the five that count. Worked out from frame.json (`facts`, or a tested device's `run`) at build
-// time, so it can't drift from the data. The rules are in frames/README.md#how-complete-it-is.
+// Validate each frame's observations (frames/README.md#panel-observations).
+// The original scoring helpers remain available to package consumers.
 import { ABIS, ships, type Abi, type FrameDesign } from './frame';
 import { CAPABILITIES, PANES, isCapability, paneSupport } from './panes';
 

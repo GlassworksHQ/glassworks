@@ -151,9 +151,9 @@ export interface FrameDesign {
   unverified?: boolean;
   /** the outside work the frame stands on: images, unlocks, tools, research (frames/README.md#credits) */
   credits?: FrameCredit[];
-  /** what its panels show, for the checklist (completeness.ts; frames/README.md#how-complete-it-is). Not on a tested device */
+  /** Panel observations for full and device frames (frames/README.md#panel-observations). */
   facts?: FrameFacts;
-  /** a tested device only: its run on a real unit, which its checklist comes from */
+  /** A tested device's run on a real unit. */
   run?: FrameRun;
   /** a tested device only, and every one has it: who tested it, on which Android, and where they wrote it up */
   tested?: FrameTested;
