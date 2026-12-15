@@ -66,9 +66,14 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         }
     }
 
-    // A shard that's on and declares the camera can use it only with Android's permission (#2493).
+    // A shard that's on and declares the camera can use it only with Android's permission (#2493); never asked for on a
+    // frame without a camera, where the claim is unavailable anyway.
     override fun permissions(): List<String> =
-        if (active.any { it.usesCamera }) listOf(android.Manifest.permission.CAMERA) else emptyList()
+        if (dev.glassworks.frame.Capability.CAMERA in runtime.frame.provides && active.any { it.usesCamera }) {
+            listOf(android.Manifest.permission.CAMERA)
+        } else {
+            emptyList()
+        }
 
     override fun voiceChanged(state: String) {
         panel?.voiceChanged(state)
