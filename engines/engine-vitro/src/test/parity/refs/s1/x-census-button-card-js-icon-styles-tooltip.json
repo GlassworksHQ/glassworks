@@ -2,7 +2,8 @@
  "case": "x-census-button-card-js-icon-styles-tooltip",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6b1e1e2ebcbf78d79b0c57d14dbd1ee2cde11dfcc5c55ab6c489ecfa2e92f28d",
+ "pngSha256": "0722a72a19943db8073c23bb10882c204b1d54f03723389d77d5dae2f40cd843",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -16,7 +17,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 278
+  "height": 280
  },
  "docSize": {
   "width": 960,
@@ -27,7 +28,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 261.19,
+   "h": 263.19,
    "type": "button-card"
   }
  ],
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Away",
-   "x": 229.86,
-   "y": 220.19,
-   "w": 40.27,
+   "x": 229.5,
+   "y": 221.19,
+   "w": 41,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -125,5 +126,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

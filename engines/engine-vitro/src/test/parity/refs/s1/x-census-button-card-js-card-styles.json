@@ -2,7 +2,8 @@
  "case": "x-census-button-card-js-card-styles",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "dcb6457e45479b205bd06a9fd32a96de0795d3fc32bc890bbb56c843c51334f0",
+ "pngSha256": "50ca82ac24da604cd85728c22fb57c18ad438042a56311ab4ab4e97c58908505",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -16,7 +17,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 72
+  "height": 74
  },
  "docSize": {
   "width": 960,
@@ -27,7 +28,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 56,
+   "h": 58,
    "type": "button-card"
   }
  ],
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "20 min",
-   "x": 231.63,
-   "y": 21,
-   "w": 36.75,
+   "x": 231.5,
+   "y": 22,
+   "w": 37,
    "h": 14,
    "size": 11.9,
    "weight": 700,
@@ -106,5 +107,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
