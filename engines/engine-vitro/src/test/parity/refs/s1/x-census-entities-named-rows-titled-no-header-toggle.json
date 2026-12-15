@@ -2,7 +2,8 @@
  "case": "x-census-entities-named-rows-titled-no-header-toggle",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ed0b866e347a3517850cb19584534e748745fe181d6d2492638432e7735e8a2c",
+ "pngSha256": "aea317f2694a76b24554dfae125e4dcf6079af25271881898a55195ec9fd5af7",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Outlets",
    "x": 17,
    "y": 21,
-   "w": 74.31,
+   "w": 74.98,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Heater",
    "x": 73,
    "y": 77.59,
-   "w": 41.75,
+   "w": 42,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Fountain",
    "x": 73,
    "y": 125.59,
-   "w": 54.34,
+   "w": 56,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Lights",
    "x": 73,
    "y": 173.59,
-   "w": 38.3,
+   "w": 39,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -172,10 +173,30 @@
    "entity_component": {
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
+    "component.switch.entity_component.outlet.name": "Outlet",
     "component.switch.entity_component.outlet.state.off": "Off",
     "component.switch.entity_component.outlet.state.on": "On"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
