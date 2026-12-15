@@ -7,11 +7,15 @@ package dev.glassworks.engine.vitro.cards
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.Dialog
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -62,6 +66,18 @@ internal class CameraStreamBadge(
     private val ctx: VitroCardContext,
     private val supported: () -> List<CameraStreamKind>?,
 ) : LinearLayout(ctx.context) {
+    private val border = ctx.px(1f).coerceAtLeast(1)
+    private val pill = RectF()
+    private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x73000000 }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = border.toFloat()
+        color = 0x26ffffff
+    }
+    private val outline = GradientDrawable().apply {
+        cornerRadius = 999f
+        setStroke(ctx.px(2f), Color.WHITE)
+    }
     private val dot = View(context)
     private val label = caption()
     private val next = caption()
@@ -83,18 +99,14 @@ internal class CameraStreamBadge(
 
     init {
         gravity = Gravity.CENTER_VERTICAL
-        background = GradientDrawable().apply {
-            cornerRadius = 999f
-            setColor(0x73000000)
-            setStroke(ctx.px(1f), 0x26ffffff)
-        }
-        val inset = ctx.px(9f)
+        setWillNotDraw(false)
+        val inset = ctx.px(8f) + border
         setPadding(inset, 0, inset, 0)
         addView(dot, LayoutParams(ctx.px(8f), ctx.px(8f)))
         addView(label, spaced())
         upgrade.gravity = Gravity.CENTER_VERTICAL
         upgrade.alpha = .7f
-        upgrade.addView(View(context).apply { setBackgroundColor(0x4dffffff) }, ctx.px(1f), ctx.px(14f))
+        upgrade.addView(View(context).apply { setBackgroundColor(0x4dffffff) }, border, ctx.px(14f))
         upgrade.addView(HaSpinner(ctx, 10f, small = true).apply { color = Color.WHITE },
             LayoutParams(ctx.px(10f), ctx.px(10f)).apply { marginStart = ctx.px(4f) })
         upgrade.addView(next, spaced())
@@ -106,8 +118,36 @@ internal class CameraStreamBadge(
                 reveal()
             }
         }
-        onFocusChangeListener = OnFocusChangeListener { _, focused -> if (focused) reveal() }
+        onFocusChangeListener = OnFocusChangeListener { _, focused ->
+            if (focused) reveal()
+            updateOutline()
+        }
         render()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        pill.set(0f, 0f, width.toFloat(), height.toFloat())
+        val r = height / 2f
+        // CSS paints the background under the translucent border too. GradientDrawable
+        // insets its fill by half the stroke, making the hairline too bright.
+        canvas.drawRoundRect(pill, r, r, tint)
+        pill.inset(border / 2f, border / 2f)
+        canvas.drawRoundRect(pill, pill.height() / 2, pill.height() / 2, edge)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (changed) updateOutline()
+    }
+
+    private fun updateOutline() {
+        val layer = (parent as? ViewGroup)?.overlay ?: return
+        if (!isFocused) return layer.remove(outline)
+        val outside = ctx.px(2f) * 2 // 2px gap and 2px white outline, outside the button's clip.
+        outline.setBounds(left - outside, top - outside, right + outside, bottom + outside)
+        // setBounds invalidates the old area. The overlay ignores add() for a ring it already holds.
+        outline.invalidateSelf()
+        layer.add(outline)
     }
 
     // HA keeps the transparent badge in the focus order, but lets taps reach the picture underneath.
@@ -210,6 +250,7 @@ internal class CameraStreamBadge(
     }
 
     fun release() {
+        (parent as? ViewGroup)?.overlay?.remove(outline)
         accessibility?.removeAccessibilityStateChangeListener(accessibilityChanged)
         removeCallbacks(hide)
         pulse?.cancel()

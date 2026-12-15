@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { batchManifest, planBatches } from '../lib/batches.mjs';
 import { moreInfoDialog, pageProbe } from '../lib/devicepage.mjs';
@@ -244,7 +245,7 @@ test('moreInfoDialog refuses to click Settings when History button is absent (#2
   }
 });
 
-test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
+async function withDialogProbe(run) {
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const prevCS = globalThis.getComputedStyle;
@@ -274,9 +275,7 @@ test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
       createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
     };
 
-    const out = await pageProbe({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history', dialog: { el: dialogEl, mode: 'dialog', tab: 'history' } });
-    assert.equal(out.slots.length, 1);
-    assert.equal(out.slots[0].tab, 'history');
+    await run(dialogEl, body);
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
@@ -287,6 +286,105 @@ test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
     globalThis.scrollX = prevScrollX;
     globalThis.scrollY = prevScrollY;
     globalThis.customElements = prevCE;
+  }
+}
+
+test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
+  await withDialogProbe(async (dialogEl) => {
+    const out = await pageProbe({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history', dialog: { el: dialogEl, mode: 'dialog', tab: 'history' } });
+    assert.equal(out.slots.length, 1);
+    assert.equal(out.slots[0].tab, 'history');
+  });
+});
+
+test('the generated porch camera gets a stream only in the device dialog fixture (#2365)', async () => {
+  const url = new URL('../../../engines/engine-vitro/src/test/parity/corpus/x-census-picture-entity-camera.json', import.meta.url);
+  const porch = { id: 'porch', ...JSON.parse(readFileSync(url, 'utf8')) };
+  const entity = porch.card.entity;
+  const original = structuredClone(porch.fixture);
+  const plan = (c) => planBatches([c], { heightOf: () => 200 })[0].fixture.states[entity].attributes;
+  const sheet = { ...porch, more_info: entity };
+  const attributes = plan(sheet);
+  assert.ok(attributes.access_token, 'the fake must supply the input to computeMJPEGStreamUrl');
+  await withDialogProbe(async (dialog) => {
+    const hass = { states: { [entity]: { attributes } }, hassUrl: (path) => 'https://homeassistant.local' + path };
+    document.querySelector = (sel) => sel === 'home-assistant' ? { hass } : null;
+    assert.equal((await pageProbe({ moreInfo: entity, dialog: { el: dialog } })).mjpegPending, true);
+  });
+  assert.deepEqual(porch.fixture, original);
+  assert.deepEqual(plan(porch), original.states[entity].attributes);
+  porch.fixture.states[entity].attributes.supported_features = 2;
+  assert.equal(plan(sheet).access_token, undefined, 'STREAM camera');
+  porch.fixture.states[entity].attributes.supported_features = 0;
+  porch.fixture.states[entity].attributes.access_token = 'rotated';
+  assert.equal(plan(sheet).access_token, 'rotated');
+});
+
+test('camera More Info waits even before the dialog mounts (#2365)', async () => {
+  await withDialogProbe(async () => {
+    const entity = 'camera.porch';
+    const attributes = { supported_features: 0, access_token: 'fixture' };
+    const hass = { states: { [entity]: { attributes } }, hassUrl: (path) => 'https://homeassistant.local' + path };
+    document.querySelector = (sel) => sel === 'home-assistant' ? { hass } : null;
+    for (const passive of [false, true]) {
+      const result = await pageProbe({ moreInfo: entity, passive, dialog: null });
+      assert.equal(result.slots.length, 0);
+      assert.equal(result.mjpegPending, true, 'the dialog has not opened yet');
+    }
+  });
+});
+
+test('camera More Info waits for this stream image on every page, even for a reused URL (#2365)', async () => {
+  const entity = 'camera.porch';
+  const src = 'https://homeassistant.local/api/camera_proxy_stream/' + entity + '?token=fixture';
+  for (const [passive, dark, state] of [[false, true, 'idle'], [true, false, 'unavailable'], [false, false, 'unavailable'], [true, true, 'idle']]) {
+    await withDialogProbe(async (dialog, body) => {
+      const attributes = { supported_features: 0, access_token: 'fixture' };
+      const hass = { states: { [entity]: { state, attributes } }, themes: { darkMode: dark }, hassUrl: (path) => 'https://homeassistant.local' + path };
+      document.querySelector = (sel) => sel === 'home-assistant' ? { hass } : null;
+      const pending = async () => (await pageProbe({ moreInfo: entity, passive, dialog: { el: dialog } })).mjpegPending;
+      const player = (img) => makeEl('ha-mjpeg-player', {
+        props: { src }, shadow: { ...makeShadow(), querySelector: (sel) => sel === 'img#stream' ? img : null },
+      });
+      const decoded = { naturalWidth: 480, naturalHeight: 270, src, currentSrc: src, complete: false, classList: { contains: () => false } };
+      const background = player(decoded);
+      body.children.push(background);
+      background.parentNode = body;
+      assert.equal(await pending(), true, 'background stream cannot stand in for a missing player');
+      const img = { ...decoded, naturalWidth: 0, naturalHeight: 0 };
+      const live = player(img);
+      dialog.children.push(live);
+      live.parentNode = dialog;
+      assert.equal(await pending(), true, 'no first frame');
+      Object.assign(img, decoded);
+      img.currentSrc = src + '-previous';
+      assert.equal(await pending(), true, 'decoded pixels belong to the previous request');
+      img.src = img.currentSrc;
+      assert.equal(await pending(), true, 'player changed source before the image updated');
+      Object.assign(img, decoded);
+      img.classList = { contains: (name) => name === 'loading' };
+      assert.equal(await pending(), true, 'HA still covers the image');
+      img.classList = decoded.classList;
+      assert.equal(await pending(), false, 'a live MJPEG response never completes');
+      live.src = src + '-new';
+      assert.equal(await pending(), true, 'player requested another URL');
+      live.src = src;
+      attributes.access_token = 'rotated';
+      assert.equal(await pending(), true, 'the whole player still uses the previous token');
+      live.src = img.src = img.currentSrc = src.replace('fixture', 'rotated');
+      assert.equal(await pending(), false, 'new frame after rotation');
+      attributes.access_token = 'fixture';
+      live.src = img.src = img.currentSrc = 'https://homeassistant.local/api/camera_proxy/' + entity;
+      assert.equal(await pending(), true, 'poster is not the stream');
+      live.src = img.src = img.currentSrc = src;
+      img.naturalWidth = 0;
+      assert.equal(await pending(), true, 'same URL restarted');
+      attributes.supported_features = 2;
+      assert.equal(await pending(), false, 'STREAM camera');
+      attributes.supported_features = 0;
+      delete attributes.access_token;
+      assert.equal(await pending(), false, 'no MJPEG URL');
+    });
   }
 });
 

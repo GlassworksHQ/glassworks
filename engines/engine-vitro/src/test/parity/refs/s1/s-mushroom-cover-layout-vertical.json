@@ -2,7 +2,8 @@
  "case": "s-mushroom-cover-layout-vertical",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b80d950484b3ff9fb0deb08604d5879fb926a79392ba7e5975bf5e06e428fe39",
+ "pngSha256": "d3cd7262cdf13994b9569b64fafa608894d86464bae8ba8d40ac07449efcf84a",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Office Blind",
-   "x": 85.81,
+   "x": 84.89,
    "y": 67,
-   "w": 74.38,
+   "w": 76.2,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Open ⸱ 40%",
-   "x": 91.27,
+   "x": 90,
    "y": 86,
-   "w": 63.45,
+   "w": 66,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -130,9 +131,29 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

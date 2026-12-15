@@ -182,6 +182,15 @@ export async function pageProbe(opts, topLevelViewCards) {
   // dialog host holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
   // box. A card's spinner on the page under the dialog can't hold the dialog's readiness.
   let dialogPending = 0;
+  const hass = document.querySelector('home-assistant')?.hass;
+  // HA 20261125.1: ha-camera-stream uses MJPEG without STREAM (2). Like computeMJPEGStreamUrl,
+  // derive this poll's URL from the current attributes. Keep it in the page, out of the dump.
+  const camera = opts?.moreInfo?.startsWith('camera.') && !opts.moreInfoTab
+    ? hass?.states?.[opts.moreInfo]?.attributes : null;
+  const expectedMjpeg = camera?.access_token && !(camera.supported_features & 2)
+    ? hass.hassUrl(`/api/camera_proxy_stream/${opts.moreInfo}?token=${camera.access_token}`) : null;
+  // A missing dialog must not settle via the zero-slot fallback. fakehome serves unavailable cameras too.
+  let mjpegPending = !!expectedMjpeg;
   let dialogSwitchExhausted = false;
   const nowMono = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
   const askedDialog = dialogMode && typeof window !== 'undefined' && window.__gwMoreInfo && window.__gwMoreInfo.id === opts.moreInfo ? window.__gwMoreInfo : null;
@@ -202,6 +211,14 @@ export async function pageProbe(opts, topLevelViewCards) {
     });
     let owner = opts.dialog.el;
     for (let n = opts.dialog.el; n; n = upComposed(n)) if (n.localName === hostTag) { owner = n; break; }
+    if (expectedMjpeg) {
+      const player = all.find((e) => e.localName === 'ha-mjpeg-player' && inHost(e, owner));
+      const img = player?.shadowRoot?.querySelector('img#stream');
+      // Multipart streams never complete. Like ha-mjpeg-player._checkLoaded, require a decoded
+      // frame. The player's request, the image and its decoded response can change at different times.
+      mjpegPending = !(img?.naturalWidth > 0 && img.naturalHeight > 0 && !img.classList.contains('loading')
+        && img.currentSrc === img.src && img.src === player.src && img.src === expectedMjpeg);
+    }
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
       if (!inHost(e, owner)) return false;
@@ -838,9 +855,6 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   }));
   for (let i = texts.length - 1; i >= 0; i--) if (covered.has(i)) { texts.splice(i, 1); holders.splice(i, 1); }
-  // Whether HA draws the page dark (its hass's theme state): the run waits for the batch's mode, since HA can read
-  // the theme the page's storage held for the screen before (DeviceParityRun).
-  const hass = document.querySelector('home-assistant')?.hass;
   // Whether HA's number formatters agree with its own locale. HA builds them asynchronously each time its locale
   // changes (its profile's language and number format arrive after the page starts), from the locale at that moment,
   // and a page can keep formatters built for the locale before (CI: "3.4 °C" in a German profile whose other texts
@@ -1132,7 +1146,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     addReg('view-header', viewHeaderRect, true);
   }
   return {
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

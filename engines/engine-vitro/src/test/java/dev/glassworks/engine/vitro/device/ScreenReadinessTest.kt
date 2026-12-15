@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.device
 
 import dev.glassworks.engine.vitro.device.ScreenReadiness.ready
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,6 +13,24 @@ import org.junit.Test
 
 /** When the device parity run captures a screen (DeviceParityRun's rule), on made-up polls. */
 class ScreenReadinessTest {
+    @Test
+    fun aCameraWithNoDecodedFrameNeverSettlesOnTheSpinnerOrLateSlotFallback() {
+        for (elapsed in listOf(15_500L, 45_000L, 60_000L)) {
+            assertTrue(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, mjpegPending = true))
+            assertFalse(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, mjpegPending = false))
+        }
+    }
+
+    @Test
+    fun aStreamRestartEitherSideOfTheScreenshotMakesTheCapturePending() {
+        val ready = JSONObject().put("mjpegPending", false)
+        val waiting = JSONObject().put("mjpegPending", true)
+        assertTrue(ScreenReadiness.mjpegPending(waiting, ready))
+        assertTrue(ScreenReadiness.mjpegPending(ready, waiting))
+        assertFalse(ScreenReadiness.mjpegPending(ready, ready))
+        assertFalse(ScreenReadiness.mjpegPending(JSONObject(), JSONObject()))
+    }
+
     @Test
     fun aScreenWithItsSlotsIsReadyAtOnce() {
         assertTrue(ready(slots = 3, expect = 3, waitedMs = 500, loaded = false, otherSlots = null))

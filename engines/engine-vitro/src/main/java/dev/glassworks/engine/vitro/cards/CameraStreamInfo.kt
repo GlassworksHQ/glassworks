@@ -239,9 +239,17 @@ internal class CameraStreamInfo(
         }
         addView(icon(glyph).apply { background = pill(neutral) },
             LayoutParams(ctx.px(40f), ctx.px(40f)).apply { marginEnd = ctx.px(16f) })
-        addView(column().apply {
-            addView(headline(kind))
-            addView(text(description, 12f, line = 1.6f))
+        addView(FractionalColumn(context).apply {
+            // ha-row-item stacks both line boxes before rounding. A wrapped cloud tag can
+            // make the headline taller, in which case FractionalColumn keeps its measured height.
+            val line = 1.6f
+            val title = text(kind.protocol, 14f, primary, line = line)
+            val heading = if (kind == WEB_RTC) cloudHeadline(title) else title
+            val supporting = text(description, 12f, line = line)
+            addView(heading)
+            addView(supporting)
+            exactHeight(heading) { title.textSize * line * title.lineCount }
+            exactHeight(supporting) { supporting.textSize * line * supporting.lineCount }
         }, LayoutParams(0, WRAP_CONTENT, 1f))
         val active = !status.connecting && status.type == kind
         if (active || status.upgrading == kind) {
@@ -254,9 +262,7 @@ internal class CameraStreamInfo(
     }
 
     /** The cloud tag shares the WebRTC headline until the two no longer fit (HA's flex-wrap). */
-    private fun headline(kind: CameraStreamKind): View {
-        val title = text(kind.protocol, 14f, primary, line = 1.6f)
-        if (kind != WEB_RTC) return title
+    private fun cloudHeadline(title: View): View {
         return object : ViewGroup(context) {
             val gap = ctx.px(8f)
             var wrap = false
