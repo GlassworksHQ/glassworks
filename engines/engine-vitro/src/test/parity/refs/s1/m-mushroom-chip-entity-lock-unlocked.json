@@ -2,7 +2,8 @@
  "case": "m-mushroom-chip-entity-lock-unlocked",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a66892e50fd585d978620e92d515dd37cd8247428abbae6097d938360fcfb577",
+ "pngSha256": "efbd489654bc1c9cc261fda3c83fb36d0e712ad4c164cab22f100c6ea67fccd1",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Unlocked",
    "x": 33.39,
    "y": 11.59,
-   "w": 45.36,
+   "w": 46,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -112,5 +113,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

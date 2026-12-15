@@ -2,7 +2,8 @@
  "case": "m-mushroom-chip-weather-rainy",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "50de41c60879310148cce80e0fb6355160f6e295d64677cc1d1769e92b81d98d",
+ "pngSha256": "5f40a7e1ca5a8f7e22e3927e34ec8ceb2359202941514d41f688d6401d5fff17",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Rainy ⸱ 9.1 °C",
    "x": 33.39,
    "y": 11.59,
-   "w": 65.11,
+   "w": 68,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -150,5 +151,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
