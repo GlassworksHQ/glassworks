@@ -16,6 +16,12 @@ dev/glassworks/shard/Setting$Text (Ljava/lang/String;Ljava/lang/String;Ljava/lan
 dev/glassworks/shard/ShardEvent$ButtonPressed (Ljava/lang/String;)V
 dev/glassworks/shard/ShardEvent$ClaimHeld (Ldev/glassworks/shard/Claim$Kind;Z)V
 dev/glassworks/shard/ShardEvent$HomeAssistantConnected (Z)V
+dev/glassworks/shard/ShardEvent$KeyPressed (Ljava/lang/String;Ldev/glassworks/shard/KeyPress;)V
 dev/glassworks/shard/ShardEvent$LanguageChanged (Ljava/lang/String;)V
+dev/glassworks/shard/ShardEvent$NowPlaying (Ldev/glassworks/shard/PlaybackState;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+dev/glassworks/shard/ShardEvent$PresenceChanged (Z)V
+dev/glassworks/shard/ShardEvent$ScreenChanged (Z)V
 dev/glassworks/shard/ShardEvent$SettingChanged (Ljava/lang/String;)V
+dev/glassworks/shard/ShardEvent$ViewChanged (Ljava/lang/String;)V
+dev/glassworks/shard/ShardEvent$VoiceChanged (Ldev/glassworks/shard/VoiceState;)V
 dev/glassworks/shard/ShardEvent$VolumeGain (FF)V
