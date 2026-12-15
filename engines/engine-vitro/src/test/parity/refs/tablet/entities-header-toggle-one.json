@@ -2,7 +2,8 @@
  "case": "entities-header-toggle-one",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "f33fa0dcc4247a45beee7f8bdb60db211748e5fff066e25e37df7f984e1fe0ee",
+ "pngSha256": "56c81782a634a8188d1a8b4a9138d10c9925b51d271cf190597ade645fdcc1ef",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen",
    "x": 17,
    "y": 21,
-   "w": 78.44,
+   "w": 78.98,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Fridge Temperature",
    "x": 73,
    "y": 77.59,
-   "w": 121.09,
+   "w": 121,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "3.4 °C",
-   "x": 445.78,
+   "x": 446,
    "y": 77.59,
-   "w": 37.22,
+   "w": 37,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "Accent",
    "x": 73,
    "y": 125.59,
-   "w": 43.52,
+   "w": 43,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -243,11 +244,31 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
