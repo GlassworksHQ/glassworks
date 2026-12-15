@@ -73,6 +73,7 @@ class CodeTextGeometryTest {
             assertEquals(480, width)
             fun origin(button: View): Float {
                 val label = (button as ViewGroup).getChildAt(0) as TextView
+                assertEquals(android.view.Gravity.START, label.gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
                 return button.left + label.x + label.layout.getPrimaryHorizontal(0)
             }
             assertEquals(if (rtl) 49f else 366.35f, origin(view.submitButton!!), 0.06f)

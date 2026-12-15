@@ -180,6 +180,7 @@ internal class EnterCodeView(
 
     /** The masked field, as typed or keyed. */
     val codeInput: EditText = EditText(ctx.context)
+    private val codeLabel = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
     private val label = cssText(14f, labelColor())
     private var raisedLabel: Boolean? = null
     private val eye = MdiIconView(ctx.context)
@@ -383,7 +384,6 @@ internal class EnterCodeView(
             cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             setColor(formBackground())
         }
-        label.text = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
         label.maxLines = 1
         box.addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = ctx.px(16f) })
         codeInput.apply {
@@ -396,7 +396,7 @@ internal class EnterCodeView(
             setPaddingRelative(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 64f else 16f), ctx.px(6f))
             inputType = codeInputType()
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            contentDescription = label.text
+            contentDescription = codeLabel
             setOnEditorActionListener { _, action, event ->
                 val enter = action == EditorInfo.IME_ACTION_DONE || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
                 if (enter) onSubmit(code)
@@ -456,7 +456,7 @@ internal class EnterCodeView(
         raisedLabel = raised
         val size = if (raised) 10f else 14f
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(size))
-        label.text = label.text.toString()
+        label.text = codeLabel
         // wa-input-mixin sets --ha-line-height-condensed on both label states.
         lineBox(ctx, label, size, 1.2f, gecko = true)
         (label.layoutParams as LayoutParams).topMargin = ctx.px(if (raised) 12f else 20f)
