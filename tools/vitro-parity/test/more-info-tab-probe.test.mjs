@@ -244,7 +244,7 @@ test('moreInfoDialog refuses to click Settings when History button is absent (#2
   }
 });
 
-test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
+async function withDialogProbe(run) {
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const prevCS = globalThis.getComputedStyle;
@@ -274,9 +274,7 @@ test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
       createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
     };
 
-    const out = await pageProbe({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history', dialog: { el: dialogEl, mode: 'dialog', tab: 'history' } });
-    assert.equal(out.slots.length, 1);
-    assert.equal(out.slots[0].tab, 'history');
+    await run(dialogEl, body);
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
@@ -287,6 +285,57 @@ test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
     globalThis.scrollX = prevScrollX;
     globalThis.scrollY = prevScrollY;
     globalThis.customElements = prevCE;
+  }
+}
+
+test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
+  await withDialogProbe(async (dialogEl) => {
+    const out = await pageProbe({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history', dialog: { el: dialogEl, mode: 'dialog', tab: 'history' } });
+    assert.equal(out.slots.length, 1);
+    assert.equal(out.slots[0].tab, 'history');
+  });
+});
+
+test('camera More Info waits for this stream image on every page, even for a reused URL (#2365)', async () => {
+  const entity = 'camera.porch';
+  const src = 'https://homeassistant.local/api/camera_proxy_stream/' + entity;
+  for (const [passive, dark, state] of [[false, true, 'idle'], [true, false, 'unavailable'], [false, false, 'unavailable'], [true, true, 'idle']]) {
+    await withDialogProbe(async (dialog, body) => {
+      const attributes = { supported_features: 0, access_token: 'fixture' };
+      const hass = { states: { [entity]: { state, attributes } }, themes: { darkMode: dark } };
+      document.querySelector = (sel) => sel === 'home-assistant' ? { hass } : null;
+      const pending = async () => (await pageProbe({ moreInfo: entity, passive, dialog: { el: dialog } })).mjpegPending;
+      const player = (img) => makeEl('ha-mjpeg-player', {
+        props: { src }, shadow: { ...makeShadow(), querySelector: (sel) => sel === 'img#stream' ? img : null },
+      });
+      const decoded = { naturalWidth: 480, naturalHeight: 270, src, currentSrc: src, complete: false, classList: { contains: () => false } };
+      const background = player(decoded);
+      body.children.push(background);
+      background.parentNode = body;
+      assert.equal(await pending(), true, 'background stream cannot stand in for a missing player');
+      const img = { ...decoded, naturalWidth: 0, naturalHeight: 0 };
+      const live = player(img);
+      dialog.children.push(live);
+      live.parentNode = dialog;
+      assert.equal(await pending(), true, 'no first frame');
+      Object.assign(img, decoded);
+      img.currentSrc = src + '?previous';
+      assert.equal(await pending(), true, 'decoded pixels belong to the previous request');
+      img.src = img.currentSrc;
+      assert.equal(await pending(), true, 'player changed source before the image updated');
+      Object.assign(img, decoded);
+      img.classList = { contains: (name) => name === 'loading' };
+      assert.equal(await pending(), true, 'HA still covers the image');
+      img.classList = decoded.classList;
+      assert.equal(await pending(), false, 'a live MJPEG response never completes');
+      img.naturalWidth = 0;
+      assert.equal(await pending(), true, 'same URL restarted');
+      attributes.supported_features = 2;
+      assert.equal(await pending(), false, 'STREAM camera');
+      attributes.supported_features = 0;
+      delete attributes.access_token;
+      assert.equal(await pending(), false, 'no MJPEG URL');
+    });
   }
 });
 

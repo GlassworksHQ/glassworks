@@ -55,6 +55,7 @@ object ScreenReadiness {
         moreInfoTab: String?,
         waitedMs: Long,
         timeoutMs: Long,
+        mjpegPending: Boolean = false,
     ): Boolean = dialogOpen && dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)
 
     /**

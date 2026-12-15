@@ -13,6 +13,14 @@ import org.junit.Test
 /** When the device parity run captures a screen (DeviceParityRun's rule), on made-up polls. */
 class ScreenReadinessTest {
     @Test
+    fun aCameraWithNoDecodedFrameNeverSettlesOnTheSpinnerOrLateSlotFallback() {
+        for (elapsed in listOf(15_500L, 45_000L, 60_000L)) {
+            assertTrue(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, mjpegPending = true))
+            assertFalse(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, mjpegPending = false))
+        }
+    }
+
+    @Test
     fun aScreenWithItsSlotsIsReadyAtOnce() {
         assertTrue(ready(slots = 3, expect = 3, waitedMs = 500, loaded = false, otherSlots = null))
         assertFalse(ready(slots = 2, expect = 3, waitedMs = 5_000, loaded = true, otherSlots = null))
