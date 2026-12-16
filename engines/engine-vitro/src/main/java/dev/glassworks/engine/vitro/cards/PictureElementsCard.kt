@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -64,8 +65,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         floorplan.addView(imageView, FloorplanLayout.Params(fill = true))
         addView(floorplan, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        val image = config.raw.optString("image", "").ifEmpty { null }
-        val camera = config.raw.optString("camera_image", "").ifEmpty { null }
+        val image = config.raw.text("image")
+        val camera = config.raw.text("camera_image")
         when {
             image != null -> load(image)
             camera != null -> observe(camera) { s -> s?.entityPicture?.let(::load) }
@@ -296,7 +297,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 val style = o.optJSONObject("style")
                 out += PictureElement(
                     type = o.optString("type", ""),
-                    entity = o.optString("entity", "").ifEmpty { null },
+                    entity = o.text("entity"),
                     icon = o.optString("icon", "").ifEmpty { null },
                     title = o.optString("title", "").ifEmpty { null },
                     prefix = o.optString("prefix", ""),

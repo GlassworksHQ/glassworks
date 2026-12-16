@@ -72,8 +72,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL or Gravity.END
     }
+    private val cameraImage = config.raw.text("camera_image")
     /** Where the picture comes from: `camera_image` when set (the entity keeps the caption and actions), else the entity. */
-    private val pictureSource: String? = config.raw.optString("camera_image", "").ifEmpty { null } ?: config.entity
+    private val pictureSource: String? = cameraImage ?: config.entity
     private val liveEntityId: String? = pictureSource
         ?.takeIf { config.raw.optString("camera_view") == "live" || it.startsWith("camera.") }
     private val isLive = liveEntityId != null
@@ -220,7 +221,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val glance = config.type == "picture-glance"
         fun label(s: EntityState?): String? = if (glance) config.title else config.name(s)
         label(null)?.let { caption.text = it }
-        val eid = config.entity ?: config.raw.optString("camera_image", "").ifEmpty { null }
+        val eid = config.entity ?: cameraImage
         // Bumped by every picture change: only the newest request lands, even when the URL came back to an older one.
         var pictureGeneration = 0
         /** Shows [pic] (the source's `entity_picture`): only the newest request may land, and none clears the image. */

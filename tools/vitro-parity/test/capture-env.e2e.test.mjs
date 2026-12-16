@@ -74,16 +74,46 @@ function robotoDir() {
   return join(root, 'static/fonts/roboto');
 }
 
-test('island shots match the captured Roboto line across revisions in one worker', { skip }, async (t) => {
+function robotoFaces() {
+  const roboto = robotoDir();
+  return ROBOTO_FACES.map(([name, weight]) => ({
+    family: 'Roboto', weight,
+    data: readFileSync(join(roboto, `Roboto-${name}.woff2`)).toString('base64'),
+  }));
+}
+
+for (const [name, family, label, size] of [
+  ['ApexCharts ticks', 'Helvetica, Arial, sans-serif', '09:40:00 am', 12],
+  ['Calendar Card Pro popovers', '"Helvetica Neue", system-ui, sans-serif', 'Bins out', 15],
+]) {
+  test(`HA capture measures ${name} with Roboto`, { skip }, async (t) => {
+    const browser = await launchForCapture();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ deviceScaleFactor: 1.5 });
+    await page.addInitScript(installCaptureFonts, { faces: robotoFaces(), captureEnv: 3 });
+    await page.goto('data:text/html,' + encodeURIComponent(`<span>${label}</span>`));
+    const [actual, expected] = await page.evaluate(async ({ family, size }) => {
+      await document.fonts.ready;
+      const el = document.querySelector('span');
+      return [family, 'Roboto'].map((font) => {
+        el.style.font = `400 ${size}px ${font}`;
+        return el.getBoundingClientRect().width;
+      });
+    }, { family, size });
+    assert.equal(actual, expected);
+  });
+}
+
+test('island Roboto and Arial match captured Roboto across revisions in one worker', { skip }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'island-lines-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const roboto = robotoDir();
   const shot = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/js/island-shot.mjs', import.meta.url));
-  const html = '<!doctype html><body style="margin:0;font:16.8px Roboto"><div id="mount"><div>House Movie Time</div></div>';
-  const url = 'data:text/html,' + encodeURIComponent(html);
+  const url = (family) => 'data:text/html,' + encodeURIComponent(
+    `<!doctype html><body style="margin:0;font:16.8px Roboto"><div id="mount"><div>House Movie Time</div><div style="font-family:${family}">09:40:00 am</div></div>`);
   const jobs = [2, 3, undefined].map((captureEnv) => ({
     captureEnv, roboto,
-    islands: [{ name: 'title', url, width: 300, density: 1, png: join(dir, `${captureEnv}.png`) }],
+    islands: [{ name: 'title', url: url('Arial'), width: 300, density: 1, png: join(dir, `${captureEnv}.png`) }],
   }));
   execFileSync(process.execPath, [shot, '--worker'], {
     input: jobs.map((job) => JSON.stringify(job)).join('\n') + '\n', timeout: 60000,
@@ -94,7 +124,7 @@ test('island shots match the captured Roboto line across revisions in one worker
   for (const { captureEnv, islands } of jobs) {
     const page = await browser.newPage({ viewport: { width: 300, height: 100 } });
     await page.addInitScript(installCaptureFonts, { faces, captureEnv });
-    await page.goto(url);
+    await page.goto(url('Roboto'));
     const height = await page.locator('#mount').evaluate((el) => el.offsetHeight);
     const png = readFileSync(islands[0].png);
     assert.equal(png.readUInt32BE(20), height, `island line height at revision ${captureEnv}`);
@@ -105,12 +135,8 @@ test('island shots match the captured Roboto line across revisions in one worker
 });
 
 // HA's ha-marquee-text puts an inline block at vertical-align: middle in a normal line.
-test('revision 3 adds panel leading only to normal Roboto lines', { skip }, async () => {
-  const roboto = robotoDir();
-  const faces = ROBOTO_FACES.map(([name, weight]) => ({
-    family: 'Roboto', weight,
-    data: readFileSync(join(roboto, `Roboto-${name}.woff2`)).toString('base64'),
-  }));
+test('revision 3 adds panel leading to normal Roboto lines under every panel name', { skip }, async () => {
+  const faces = robotoFaces();
   faces.push({ family: 'Inter', weight: '100 900', data: interBytes().toString('base64') });
   const browser = await launchForCapture();
   try {
@@ -134,7 +160,17 @@ test('revision 3 adds panel leading only to normal Roboto lines', { skip }, asyn
             document.body.replaceChildren(line);
             return line.getBoundingClientRect().height;
           };
+          const popovers = {};
+          for (const family of ['Roboto', 'Arial', 'Helvetica', 'Tahoma', 'Verdana', 'Helvetica Neue']) {
+            const line = document.createElement('div');
+            line.style.font = `400 15px "${family}"`;
+            line.textContent = 'Bins out';
+            document.body.replaceChildren(line);
+            popovers[family] = line.getBoundingClientRect().height;
+          }
           return {
+            popovers,
+            families: [...new Set([...document.fonts].map((face) => face.family))],
             title: height('700 20px Roboto'), artist: height('400 16px Roboto'),
             explicit: height('500 16px/24px Roboto'), inter: height('400 16px Inter'),
           };
@@ -149,6 +185,11 @@ test('revision 3 adds panel leading only to normal Roboto lines', { skip }, asyn
       }
       assert.equal(panel.explicit, original.explicit);
       assert.equal(panel.inter, original.inter);
+      assert.ok(panel.popovers.Roboto > original.popovers.Roboto);
+      assert.deepEqual(original.families, ['Roboto', 'Inter']);
+      for (const [family, height] of Object.entries(panel.popovers)) {
+        assert.equal(height, panel.popovers.Roboto, `${family} at ${deviceScaleFactor}x`);
+      }
       await page.close();
     }
   } finally {
