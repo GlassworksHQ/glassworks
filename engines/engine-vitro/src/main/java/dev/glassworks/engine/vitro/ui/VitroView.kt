@@ -733,10 +733,7 @@ class VitroView(
         LiveCameraFeed.connectionRestored(store)
     }
 
-    /**
-     * Counts More Info requests: a script's fields lookup ([openMoreInfo]) acts only if no newer request came, nor a
-     * close or a new dashboard, meanwhile.
-     */
+    /** A new request, close or dashboard change invalidates pending script field lookups in [openMoreInfo]. */
     private var moreInfoRequest = 0
 
     internal fun backFromMoreInfo() = moreInfo?.exitCameraFullscreen() == true || closeMoreInfo()
