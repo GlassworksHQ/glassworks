@@ -14,7 +14,9 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
 import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
+import dev.glassworks.engine.vitro.cards.MushroomCoverCardView
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
+import dev.glassworks.engine.vitro.cards.MushroomPersonCardView
 import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.MushroomVacuumCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -177,6 +179,35 @@ class MushroomShellLayoutTest {
      * 54 px icon sits 23 px down (22.5 snapped) and the 63 px select at 100; the info is a px wider (device run:
      * s-mushroom-select-icon_type-none, and "Heat Pump …" where GeckoView keeps the space before its ellipsis).
      */
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun verticalSymbolsAndBadgesSnapIndependentlyOfTheDisc() {
+        put("person.robin", "home")
+        put("cover.office", "open", mapOf("current_position" to 40, "device_class" to "blind", "supported_features" to 15))
+        for ((track, x, badgeX) in listOf(Triple(150f, 94, 120), Triple(324f, 225, 251),
+            Triple(497.8f, 355, 381), Triple(672f, 486, 512))) {
+            for (entity in listOf("cover.office", "person.robin")) {
+                val config = card("""{"type":"custom:mushroom-${entity.substringBefore('.')}-card","entity":"$entity","layout":"vertical"}""")
+                val view = if (entity == "cover.office") MushroomCoverCardView(ctx(), config) else MushroomPersonCardView(ctx(), config)
+                view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+                place(view, Math.round(track * density()), 180)
+                val shape = view.iconView as ViewGroup
+                val symbol = shape.getChildAt(0)
+                assertEquals("disc top for $entity at $track", 29, topIn(view, shape))
+                assertEquals("symbol $entity at $track", x to 37, leftIn(view, symbol) to topIn(view, symbol))
+                if (entity == "person.robin") {
+                    val badge = (shape.parent as ViewGroup).getChildAt(1)
+                    assertEquals(View.VISIBLE, badge.visibility)
+                    assertEquals("badge at $track", badgeX to 24, leftIn(view, badge) to topIn(view, badge))
+                }
+                // With an even amount of free space, the centered symbol already lands on the right row.
+                place(view, Math.round(track * density()), 181)
+                assertEquals(38, topIn(view, symbol))
+            }
+        }
+    }
+
     @Test
     @Config(qualifiers = "hdpi")
     fun theCardsContentSnapsWhereGeckoViewSnapsIt() {
