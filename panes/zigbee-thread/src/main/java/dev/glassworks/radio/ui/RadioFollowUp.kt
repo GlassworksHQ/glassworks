@@ -156,7 +156,7 @@ object RadioFollowUp {
      * router network (any mode, Off included, to clean up), or, when the helper doesn't say, in both
      * Thread modes. Never when the helper says nothing is stored.
      */
-    fun showThreadLeave(f: Facts): Boolean = f.helper.v4 && when (f.threadStored) {
+    fun showThreadLeave(f: Facts): Boolean = f.helper.canLeaveThread && when (f.threadStored) {
         true -> true
         false -> false
         null -> f.mode == RadioMode.THREAD || f.mode == RadioMode.THREAD_ROUTER

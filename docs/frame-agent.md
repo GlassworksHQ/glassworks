@@ -178,7 +178,7 @@ app's side is `ShellyXlAgent`, with its contract driver `ShellyXlAgentContractTe
 The NSPanel Pro 120's agent ([frames/sonoff-nspanel-pro-120/tools/root](../frames/sonoff-nspanel-pro-120/tools/root))
 uses the shared frame-loader names on Android 8.1 (API 27) with its own app (`dev.glassworks.nspanel_pro_120`). It
 declares `time-zone`, `app-updates`, `bluetooth-address`, `hotspot-portal`, `hotspot-name`, `frame-bundle`,
-`radio-mode`, and `radio-firewall`, reports contract version `2` in `sys.glassworks.agent.version`, and is offered
+`radio-mode`, and `radio-firewall`, reports contract version `2` (or `3` with the radio bundle and a SONOFF rollback image on 4.x) in `sys.glassworks.agent.version`, and is offered
 when `ro.glassworks.frame.id` = `sonoff-nspanel-pro-120` and `init.svc.glassworks_agent` is `running`. No first-boot
 job changes HOME, device policy, or SONOFF's reboot counter; SONOFF's `rootservice` keeps
 [boot accounting](../frames/sonoff-nspanel-pro-120/research/hardware.md#launcher-and-boot-accounting-2026-12-11).
@@ -190,11 +190,13 @@ non-revoked installer keys in sync, enforces `ro.adb.secure=1` with port `5555` 
 Network ADB on port `5556` with timed or until-disabled leases. While Glassworks is HOME it keeps SONOFF's app
 (`com.eWeLinkControlPanel`) stopped, because that app downloads SONOFF's firmware updates by itself, and removes update
 packages it downloaded earlier (`sys.glassworks.vendor_app.status`; `persist.glassworks.vendor_app=running` opts out,
-except while Zigbee over TCP needs the UART on 4.x). It also ends SONOFF's `daemonsu`, which otherwise gives any app
+except while a radio role owns the UART or SONOFF firmware needs restoring on 4.x). It also ends SONOFF's `daemonsu`, which otherwise gives any app
 root without asking, once `rootservice` is done (`sys.glassworks.vendor_su.status`). Both stop at Undo: the stock boot
 has no agent ([research](../frames/sonoff-nspanel-pro-120/research/firmware-4x.md)). The app's side is `NsPanelAgent` and `NsPanelParts`,
 with its contract driver `NsPanelAgentContractTest`. USB & Network ADB key management and Zigbee coordinator mode still
 need real-panel verification (available over OTA in alpha).
+
+Contract 3 adds [the five radio roles](../frames/sonoff-nspanel-pro-120/docs/radio.md) to `radio-mode`. The frame already provides `silabs-radio`. It does not expose the S1's separate `radio-firmware` picker or stack downloads. The supervisor polls `persist.glassworks.radio_mode` so a new selection cannot restart an upload. It reports `sys.glassworks.radio.status` and accepts a single-use `<mode> backup`, `zigbee_router join` or `zigbee_router leave` through the verified app file `files/radio/mode-command`. Thread uses `files/radio/thread-dataset` and `files/radio/thread-leave` with status suffixes `thread_stored` and `thread_leave`. The same deny-by-default firewall covers coordinator TCP and border-router REST. Select Off and verify `ok off` before Undo or a downgrade.
 
 ## In the code
 

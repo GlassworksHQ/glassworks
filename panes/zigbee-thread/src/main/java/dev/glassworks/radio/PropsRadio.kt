@@ -26,6 +26,7 @@ class RadioNames(
     val vendorStopOrder: List<String>,
     /** Each vendor service's wanted state (true = running) in a mode, by the mode's id. */
     val vendorWanted: (modeId: String) -> Map<String, Boolean>,
+    val modeCommandFile: String? = null,
 ) {
     init {
         require(status.keys == RadioStatus.entries.toSet()) { "a name for every radio status" }
@@ -36,6 +37,7 @@ class RadioNames(
 
 /** A [RadioAgent] over Android's properties and init services, by [names] (the S1's: its `RadioHelper`). */
 class PropsRadio(private val props: SysProps, private val names: RadioNames) : RadioAgent {
+    override val modeCommandFile get() = names.modeCommandFile
     override val name: String get() = names.service
 
     override fun state() = props.get("init.svc.${names.service}")

@@ -30,7 +30,7 @@ class NsPanelFrame(
     override val namedBy = NamedBy.FRAME
     override val displayName = "SONOFF NSPanel Pro 120"
     override val hardware = Hardware("SONOFF", "NSPanel Pro 120", "Rockchip RK3326-S")
-    // frame.json's `provides`: on-board EFR32MG21 EZSP v8 radio, microphones, speaker, BLE.
+    // frame.json's `provides`: on-board EFR32MG21 radio, microphones, speaker, BLE.
     override val provides = setOf(Capability.MICROPHONE, Capability.SPEAKER, Capability.BLUETOOTH_LE, Capability.SILABS_RADIO)
     override val orientation = Orientation.PORTRAIT_FIXED
     override val mayHaveBattery = false
@@ -71,8 +71,9 @@ class NsPanelFrame(
         /** First NSPanel boot image carrying `glassworks_verify` and `glassworks_bundle.keys` (glassworks_frame.sh). */
         val MIN_OTA_FRAME_VERSION = AppVersion(0, 2, 0)
 
-        /** Radio modes offered on the NSPanel Pro 120 (on-chip EFR32MG21 EZSP v8 coordinator over TCP, or Off). */
-        val RADIO_MODES: Set<RadioMode> = setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP)
+        /** Radio modes offered on the NSPanel Pro 120 (one protocol at a time). */
+        fun radioModes(contract: Int?): Set<RadioMode> =
+            if ((contract ?: 0) >= 3) RadioMode.entries.toSet() else setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP)
 
         // Both the square 86 and portrait 120 use the same Rockchip board name.
         private val product = Regex("""NSPanel120P_[0-9]+\.[0-9]+\.[0-9]+""")

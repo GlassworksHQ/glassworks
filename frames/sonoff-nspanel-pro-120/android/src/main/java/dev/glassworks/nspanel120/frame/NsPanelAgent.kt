@@ -169,6 +169,7 @@ class NsPanelAgent(
             // SONOFF's Zigbee stack is managed only by glassworks_radio.sh as root (guard_process.sh + zgateway).
             vendorStopOrder = emptyList(),
             vendorWanted = { emptyMap() },
+            modeCommandFile = "radio/mode-command",
         )
 
         private val MAC = Regex("[0-9A-F]{2}(?::[0-9A-F]{2}){5}")

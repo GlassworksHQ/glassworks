@@ -369,7 +369,16 @@ class RadioDefinition(
             save = ::saveAllow,
         )
         val allowedNow = SettingsItem.Note { allowedNow(running, readout.allowedNow()) }
-        val items = if (running) listOf(
+        val controls = if (running && hasThread && agent?.radio?.modeCommandFile != null) {
+            listOf(SettingsItem.Action(
+                "Coordinator backup",
+                { "Keep a fresh ZHA or Zigbee2MQTT backup before switching firmware. Your coordinator network should stay intact." },
+                "Confirm backup",
+                confirm = SettingsItem.Confirm("Continue the pending radio switch?", "I have a current ZHA or Zigbee2MQTT backup. Keep power connected during the switch.", "Confirm backup"),
+                needsCode = true,
+            ) { done -> readout.controller()?.confirmBackup(readout.mode()) { why -> main.post { done(why) } } ?: done(NOT_RUNNING) })
+        } else emptyList()
+        val items = if (running) controls + listOf(
             // The panel draws the roles and card itself; the Manage page draws their twin (#269).
             SettingsItem.Native(NATIVE_KEY, "Roles, pairing and Thread network", twin = { RadioTwin.items(this) }) { host -> RadioSettingsView(host, this) },
             SettingsItem.Group("Who may connect", listOf(allow, allowedNow)),
