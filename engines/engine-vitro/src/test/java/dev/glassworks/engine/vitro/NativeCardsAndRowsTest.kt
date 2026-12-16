@@ -575,6 +575,30 @@ class NativeCardsAndRowsTest {
         assertEquals(listOf("Assist"), texts(ShortcutCardView(ctx(), card("""{"type": "shortcut", "tap_action": {"action": "assist"}}"""))))
     }
 
+    @Test fun aBlankShortcutLabelKeepsTheActionsNameForSightAndSpeech() {
+        val shortcut = ShortcutCardView(ctx(), card("""{"type":"shortcut","tap_action":{"action":"assist"},"label":null}"""))
+        assertEquals(listOf("Assist"), texts(shortcut))
+        assertEquals("Assist", shortcut.contentDescription)
+    }
+
+    @Test fun aBlankShortcutIconKeepsTheActionsIcon() {
+        val shortcut = ShortcutCardView(ctx(), card("""{"type":"shortcut","tap_action":{"action":"assist"},"icon":null}"""))
+        assertEquals(listOf("mdi:microphone"), icons(shortcut))
+    }
+
+    @Test fun aBlankShortcutDescriptionAddsNoSecondLine() {
+        val shortcut = ShortcutCardView(ctx(), card("""{"type":"shortcut","label":"Kitchen","description":null}"""))
+        assertEquals(listOf("Kitchen"), texts(shortcut))
+    }
+
+    @Test fun aBlankShortcutColorCannotSelectAThemeColorNamedNull() {
+        val base = ctx()
+        val theme = base.theme.copy(vars = base.theme.vars + ("null-color" to "#ff0000"))
+        val themed = VitroCardContext(base.session, base.scope.withTheme(theme))
+        val shortcut = ShortcutCardView(themed, card("""{"type":"shortcut","color":null}"""))
+        assertEquals(theme.primaryColor, all(shortcut).filterIsInstance<MdiIconView>().single().tintColor)
+    }
+
     @Test fun anAlertCardWashesTheCardWhileItsEntityAlerts() {
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "binary_sensor.door").put("ai", "hall"))))
         HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "hall").put("name", "Hall")))

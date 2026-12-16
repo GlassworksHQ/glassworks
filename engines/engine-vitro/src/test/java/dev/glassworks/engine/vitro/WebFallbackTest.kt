@@ -1705,6 +1705,18 @@ class WebFallbackTest {
 
     // ---- Shortcut defaults only HA's frontend knows ----
 
+    @Test fun aBlankShortcutLabelNeedsThePagesTitleEvenWithAnExplicitIcon() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[{"type":"shortcut","label":null,"icon":"mdi:home",
+            "tap_action":{"action":"navigate","navigation_path":"/lovelace/kitchen"}}]}"""))
+        assertEquals("a `shortcut` card that shows the page it opens by its title or icon", WebFallback.viewReason(view))
+    }
+
+    @Test fun aBlankShortcutIconNeedsTheServicesIconEvenWithAnExplicitLabel() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[{"type":"shortcut","icon":null,"label":"Lights out",
+            "tap_action":{"action":"perform-action","perform_action":"light.turn_off"}}]}"""))
+        assertEquals("a `shortcut` card that shows its action's name or icon", WebFallback.viewReason(view))
+    }
+
     @Test fun aShortcutNamedByThePageItOpensGoesToTheFallback() {
         fun reason(card: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}""")))
         assertEquals("a `shortcut` card that shows the page it opens by its title or icon",
