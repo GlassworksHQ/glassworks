@@ -154,6 +154,25 @@ class HaSliderRtlTest {
         assertEquals(false, filledAt(r, 10))
     }
 
+    @Test fun snappingTheHandleKeepsTheFillTrackAndTapInBothDirections() {
+        for (direction in listOf(ltr, rtl)) {
+            val s = slider(direction, 0.25f, haGeometry = true).also { it.showHandle = true }
+            fun draw() = Bitmap.createBitmap(200, 40, Bitmap.Config.ARGB_8888).also { s.draw(Canvas(it)) }
+            val before = draw()
+            s.tileEdges(-0.5f, -0.5f)
+            val after = draw()
+            // The unsnapped handle starts at 51.5 from the leading edge, before its half-pixel offset.
+            val white = (0 until 200).filter { after.getPixel(it, 20) == android.graphics.Color.WHITE }
+            assertEquals((if (direction == rtl) 144..147 else 51..54).toList(), white)
+            for (x in 0 until 200) assertEquals("above handle at $x", before.getPixel(x, 6), after.getPixel(x, 6))
+            before.recycle()
+            after.recycle()
+            sent.clear()
+            tap(s, 50f)
+            assertEquals(listOf(if (direction == rtl) 0.75f else 0.25f), sent)
+        }
+    }
+
     @Test fun aSliderWhoseDirectionChangesAfterAttachRedrawsMirrored() {
         val s = slider(ltr, 0.25f)
         assertEquals(true, filledAt(s, 10))

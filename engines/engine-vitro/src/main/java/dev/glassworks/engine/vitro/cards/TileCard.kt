@@ -338,7 +338,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 // view, but the handle inside it snaps independently from the original edges.
                 if (!verticalInfo) {
                     val start = if (layoutDirection == LAYOUT_DIRECTION_RTL) far - over else over - near
-                    (titleView.parent as View).translationX = start
+                    (titleView.parent as TileLabelColumn).startOffsetPx = start
                 }
                 for (i in 1 until column.childCount) {
                     val slider = column.getChildAt(i) as? HaHorizontalSliderView ?: continue
@@ -511,7 +511,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             }
         })
 
-        val labels = LinearLayout(ctx.context).apply {
+        val labels = TileLabelColumn(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
             titleView.maxLines = 1

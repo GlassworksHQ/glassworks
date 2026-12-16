@@ -6,9 +6,11 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.ButtonCardView
@@ -303,17 +305,49 @@ class TileSourcePortTest {
                 layoutTile(tile, 180, width)
                 val lines = all(tile).filterIsInstance<android.widget.TextView>()
                 assertEquals(2, lines.size)
-                for (line in lines) {
-                    var x = 0f
-                    var v: View = line
-                    while (v !== tile) {
-                        x += v.x
-                        v = v.parent as View
-                    }
-                    // GeckoView's text range starts at 85 2/3 CSS px in the tile at x=30.
-                    assertEquals("width $width, ${line.text}", 83.5f, x, 0.001f)
+                val starts = paintedStarts(tile, lines)
+                // GeckoView's text range starts at 85 2/3 CSS px in the tile at x=30.
+                assertEquals("width $width", listOf(83.5f, 83.5f), starts)
+                assertTrue("keep the outline fast path", (lines.first().parent as View).matrix.isIdentity)
+            }
+        }
+    }
+
+    private fun paintedStarts(root: View, lines: List<View>): List<Float> {
+        val starts = mutableListOf<Float>()
+        for (line in lines) {
+            // Sample the software canvas at each label, including any parent drawing offset.
+            line.foreground = object : ColorDrawable() {
+                override fun draw(canvas: Canvas) {
+                    val point = floatArrayOf(0f, 0f)
+                    canvas.matrix.mapPoints(point)
+                    starts.add(point[0])
                 }
             }
+        }
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        bitmap.recycle()
+        return starts
+    }
+
+    @Test @Config(qualifiers = "208dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tileLabelsUseTheRightEdgeRemainderInRtl() {
+        val app = activity.applicationInfo
+        val flags = app.flags
+        try {
+            app.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            val tile = lightTile(true, 421)
+            tile.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutTile(tile, 180, 421)
+            val lines = all(tile).filterIsInstance<android.widget.TextView>()
+            val starts = paintedStarts(lines.first().parent as View, lines)
+            // The right CSS edge extends 0.3 px past the column at 1.3x, opposite the LTR shift.
+            assertEquals(2, starts.size)
+            for (x in starts) assertEquals(0.3f, x, 0.001f)
+        } finally {
+            app.flags = flags
         }
     }
 
