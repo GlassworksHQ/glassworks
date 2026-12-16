@@ -99,6 +99,8 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
      */
     private fun groupExactBox(): DoubleArray? {
         val box = actionsExactBox() ?: return null
+        val track = (layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)?.exactWidthCss?.times(ctx.dp)
+        if (track != null && track.isFinite()) box[1] += track - Math.round(track)
         val shown = switchButtons.values.count { it.visibility != GONE }
         box[1] += shown * ((buttonPx - controlHeight * ctx.dp) + (actionsGap - 12.0 * ctx.dp))
         return box
