@@ -6,6 +6,9 @@ mkdir -p "$out"
 docker run --rm -i --platform linux/arm64 -v "$(cd "$out" && pwd):/out" alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -eu <<'BUILD'
 apk add --no-cache bash git cmake ninja musl-dev binutils linux-headers python3 file clang compiler-rt libc++-dev libc++-static llvm-libunwind-dev llvm-libunwind-static
 bash -eu <<'SCRIPT'
+# Clang uses this for OpenThread's __DATE__ and __TIME__ in the version string.
+# Match the GBL build timestamp (2026-12-15 00:00:00 UTC) even in standalone builds.
+export SOURCE_DATE_EPOCH=1797292800
 export CC=clang CXX=clang++
 W=/tmp
 SRC=$W/src
@@ -88,7 +91,7 @@ cat > "$W/otbr-android-paths.h" <<EOF
 #define OPENTHREAD_POSIX_CONFIG_PRODUCT_CONFIG_FILE "$OTBR_RUNTIME_DIR/openthread-product.conf"
 #endif
 EOF
-COMMON_FLAGS="-Wno-error=sign-compare -Wno-error=unused-command-line-argument -include $W/otbr-android-paths.h -I$W -ffunction-sections -fdata-sections"
+COMMON_FLAGS="-ffile-prefix-map=$W=. -Wno-error=sign-compare -Wno-error=unused-command-line-argument -include $W/otbr-android-paths.h -I$W -ffunction-sections -fdata-sections"
 BUILD=$W/build-otbr; [ "$PROFILE" = br ] && BUILD=$W/build-otbr-br
 OTBR_CMAKE_ARGS=(
   -G Ninja
@@ -96,7 +99,7 @@ OTBR_CMAKE_ARGS=(
   -DCMAKE_C_FLAGS="$COMMON_FLAGS"
   -DCMAKE_CXX_FLAGS="$COMMON_FLAGS -stdlib=libc++"
   -DCMAKE_CXX_STANDARD_LIBRARIES="-lc++ -lc++abi -lunwind"
-  -DCMAKE_EXE_LINKER_FLAGS="-static --rtlib=compiler-rt --unwindlib=libunwind -Wl,--gc-sections"
+  -DCMAKE_EXE_LINKER_FLAGS="-static --rtlib=compiler-rt --unwindlib=libunwind -Wl,--gc-sections,--build-id=sha1"
   -DBUILD_TESTING=OFF
   -DOTBR_VERSION="$OTBR_TAG-ns120"
   # compile-time vendor/model, otherwise otbr-agent refuses to start without --vendor-name/--model-name
