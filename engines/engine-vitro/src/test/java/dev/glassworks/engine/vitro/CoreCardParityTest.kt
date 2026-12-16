@@ -992,7 +992,7 @@ d", "card_size": null}"""))), 0.0)
 
     @Test
     fun entityHeaderAlignsTheInlineIconToTheFortyPixelLine() {
-        // GeckoView at 1.5x: the Back Door path starts 16 device px inside the icon, at y=42.
+        // GeckoView at 1.5x: the Back Door ink starts at y=30, four pixels inside the icon box.
         put("binary_sensor.door", "on", "friendly_name" to "Back Door", "device_class" to "door")
         for (width in listOf(150, 324, 498, 672)) {
             val config = LovelaceParser.parseCard(JSONObject("""{"type":"entity","entity":"binary_sensor.door"}"""))
