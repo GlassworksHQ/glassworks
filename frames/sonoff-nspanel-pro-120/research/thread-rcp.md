@@ -5,11 +5,11 @@ evidence: read
 
 # Can the NSPanel Pro 120 run a Thread radio and return to Zigbee?
 
-**Status (2026-12-15): untested.** Yes in principle. A [separate 120 bench report](https://robolegion.com/sonoff-nspanel-pro-120-zigbee-radio/) describes running an OpenThread RCP and getting back into Gecko (read). We built two candidates offline. Neither has run on our panel. **No write until we can recover a silent radio and read back flash independently.**
+**Status (2026-12-15): untested.** Yes in principle. A [separate 120 bench report](https://robolegion.com/sonoff-nspanel-pro-120-zigbee-radio/) describes running an OpenThread RCP and getting back into Gecko (read). We built two candidates offline. Neither has run on our panel. The stock EZSP → Gecko 2.5.2 → EZSP round trip passed three times on a panel without any writes (step 4). **No write until we can recover a silent radio and read back flash independently.**
 
 Device under study (read): SONOFF NSPanel Pro 120, SM-044 / EFR32MG21 on RK3326 UART5, Android 8.1, stock 4.5.3.
 Tools (verified offline): radare2 6.2.2, Python, Docker 29.4.0 on Apple silicon, universal-silabs-flasher (USF) 1.3.0.
-No panel, debugger, ADB or serial connection was used here. “Read” includes other people's bench results. “Verified” below applies only to local files and builds.
+Steps 1–3 used no panel, debugger, ADB or serial connection. Step 4 is a no-write rehearsal on one panel over ADB. “Read” includes other people's bench results. “Verified offline” applies only to local files and builds.
 
 ## Question
 
@@ -135,6 +135,39 @@ for mode in none hw; do
 done
 shasum -a 256 artifacts/*.gbl
 ```
+
+### 4. Rehearse the stock software round trip on a panel (2026-12-15, verified, no flash writes)
+
+**Verified on one 120, stock 4.5.3, Glassworks 0.4.0 installed via Kiln, radio pane Off.** With the maintainer's OK we ran bench step 3, item 2 only, so no strap and no SWD. Nothing was uploaded, and the radio's flash wasn't written.
+
+Preconditions on the panel, as root: radio mode `off`, `sys.glassworks.radio.status` = `ok off`, `com.eWeLinkControlPanel` force-stopped, no process holding `/dev/ttyS5` (checked through `/proc/*/fd`). Transport: the frame's installed bridge at `/dev/glassworks_boot/glassworks_serial_bridge --device /dev/ttyS5 --baud 115200 --flow none --port 16638 --bind 127.0.0.1`, plus `adb forward --no-rebind tcp:16638 tcp:16638`. On the Mac: `bench.py` from step 3 with USF 1.3.0.
+
+```text
+$ python bench.py ezsp 115200
+ApplicationType.EZSP '8.0.2.0 build 397' (8.0.2.0.397)
+$ python bench.py ezsp 115200 enter
+Gecko detected 115200
+$ python bench.py menu
+Gecko '2.5.2' run requested False
+$ python bench.py run
+Gecko '2.5.2' run requested True
+$ python bench.py ezsp 115200
+ApplicationType.EZSP '8.0.2.0 build 397' (8.0.2.0.397)
+```
+
+- **Repeatability:** we repeated the enter → run → EZSP cycle twice more with the same output, three round trips in all.
+- **Line settings:** stock EZSP answered over `--flow none`, even though the 3.7.0 host used XON/XOFF.
+- **Bootloader:** the standalone Gecko Bootloader is **2.5.2**, matching version word `0x2502`. It answers at 115200 8N1 with no flow control. This is the transport an RCP upload and a SONOFF rollback would both use.
+- **Tokens and network:** with bellows we read manufacturing tokens `MFG_STRING`, `MFG_BOARD_NAME`, `MFG_MANUF_ID`, `MFG_PHY_CONFIG`, `MFG_CUSTOM_VERSION` and `MFG_ASH_CONFIG`. All were erased (`0xFF`), so they don't identify the part suffix, flash size or PA supply. `networkState` was `NO_NETWORK`.
+- **Teardown:** we stopped the bridge and removed the forward. Afterwards the tty had no owner, the app was still stopped and the radio pane was still `ok off`.
+
+**What this proves:** the stock-side entry into the bootloader and the exit back to the app both work over the panel's own UART path. **What it doesn't:**
+- The PD02 strap.
+- That an RCP would answer Spinel RESET 3. A silent RCP can't be reached this way.
+- The chip variant.
+- Whether Gecko 2.5.2's GPIO activation is enabled. The bootloader lives in the first 16 KiB, which the GBL doesn't contain.
+
+The maintainer has no SWD probe and doesn't plan to get one, so step 2's read-back gate can't be met on this unit. Any write would rest on the RCP booting and answering on the first try. A silent result would take the radio down, though not Android.
 
 ## Result
 
