@@ -126,10 +126,16 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         shiftY = (exacts.top(this, card) - actual).coerceIn(-2f, 2f)
         // The grid's columns run from inline-start: mirrored under RTL.
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        // All three text columns share the same font. Snap their baseline once from the
+        // fractional row center, before subtracting TextView's already rounded baseline.
+        val baseline = labels.firstOrNull()?.let {
+            GeckoSnap.centeredBaseline(GeckoSnap.au(shiftY, ctx.dp), GeckoSnap.au(rowH.toFloat(), ctx.dp),
+                GeckoSnap.au(it.textSize, ctx.dp), it.paint, ctx.dp)
+        } ?: 0
         for (i in labels.indices) {
             val top = shiftY + i * rowH
             fun place(v: View, x: Int, w: Int = v.measuredWidth, h: Int = v.measuredHeight) {
-                val y = (top + (rowH - h) / 2f).roundToInt()
+                val y = if (v is TextView) baseline + i * rowH - v.baseline else (top + (rowH - h) / 2f).roundToInt()
                 val left = if (rtl) width - x - w else x
                 v.layout(left, y, left + w, y + h)
             }
