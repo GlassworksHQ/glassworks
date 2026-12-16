@@ -198,7 +198,6 @@ internal class SidebarMenu(context: Context, private val onHold: () -> Unit) : F
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
-    private var keyHeld = false
     // The cancel also ends this layout's own touch target: the rest of the gesture reaches no child.
     private val hold = Runnable {
         val now = SystemClock.uptimeMillis()
@@ -251,20 +250,12 @@ internal class SidebarMenu(context: Context, private val onHold: () -> Unit) : F
             if (code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER && code != KeyEvent.KEYCODE_NUMPAD_ENTER) {
                 return@setOnKeyListener false
             }
-            when {
-                event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 -> { keyHeld = false; false }
-                // The first repeat past the long-press timeout carries FLAG_LONG_PRESS.
-                event.action == KeyEvent.ACTION_DOWN && event.flags and KeyEvent.FLAG_LONG_PRESS != 0 && !keyHeld -> {
-                    keyHeld = true
-                    view.isPressed = false
-                    onHold()
-                    true
-                }
-                event.action == KeyEvent.ACTION_DOWN -> keyHeld
-                // After a hold the release isn't a click: the button would also toggle the dock.
-                event.action == KeyEvent.ACTION_UP && keyHeld -> { keyHeld = false; true }
-                else -> false
-            }
+            // Only the first repeat past the long-press timeout carries FLAG_LONG_PRESS. The press ends with it, so the
+            // release isn't a click: the button would also toggle the dock.
+            if (event.action != KeyEvent.ACTION_DOWN || event.flags and KeyEvent.FLAG_LONG_PRESS == 0) return@setOnKeyListener false
+            view.isPressed = false
+            onHold()
+            true
         }
     }
 

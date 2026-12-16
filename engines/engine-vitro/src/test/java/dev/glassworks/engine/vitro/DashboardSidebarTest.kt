@@ -414,8 +414,12 @@ class DashboardSidebarTest {
         val actions = mutableListOf<HeaderAction>()
         owner.sidebar.frontendAction = { actions += it }
         val menu = all(owner.sidebar).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarMenu>().single()
-        press(menu, all(menu).first { it.contentDescription == HeaderAction.SIDEBAR.label }, 1500)
+        val button = all(menu).first { it.contentDescription == HeaderAction.SIDEBAR.label }
+        press(menu, button, 1500)
         assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        // Robolectric's long-press timeout is the hold's 500 ms, so a long click would lose the race here; on a device
+        // it's 400 ms and would fire first. The button never takes one.
+        assertFalse(button.isLongClickable)
     }
 
     @Test @Config(qualifiers = "w324dp-h640dp-mdpi")
@@ -831,7 +835,9 @@ class DashboardSidebarTest {
                 val box = spec.getJSONArray("box")
                 assertEquals("case $i", box.getInt(2), vv.sidebar.getChildAt(0).width)
                 val rows = spec.getJSONArray("rows")
-                val items = all(vv.sidebar).filter { it.contentDescription != null && it.contentDescription != "Sidebar toggle" }.toList()
+                // The rows: not the menu's toggle, nor the drawer's header (an accessibility node for its hold, #2197).
+                val items = all(vv.sidebar).filter { it.contentDescription != null && it.contentDescription != "Sidebar toggle" &&
+                    it !is dev.glassworks.engine.vitro.ui.SidebarMenu }.toList()
                 assertEquals("case $i", rows.length(), items.size)
                 for ((n, item) in items.withIndex()) {
                     val row = rows.getJSONArray(n)
