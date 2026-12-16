@@ -21,8 +21,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
@@ -1339,30 +1337,5 @@ class VitroClarity internal constructor(
 
         /** For the followed entities' states to land (the page batches its resubscription for 150 ms). */
         private const val FOLLOW_MS = 1_000.0
-    }
-}
-
-/** How Clarity's harness reaches the fake Home Assistant: a GET, its status and (on 200) its body. */
-fun interface ClarityHttp {
-    fun get(url: String, timeoutMs: Int): Pair<Int, String?>
-
-    companion object {
-        /**
-         * HTTP to the fake on the loopback. No redirect is followed (CWE-918): whatever else answered on the port can't
-         * send the harness, its nonce or its reads to another host; a 3xx is any other non-200, with no body read.
-         */
-        val Loopback = ClarityHttp { url, timeoutMs ->
-            val conn = URL(url).openConnection() as HttpURLConnection
-            try {
-                conn.connectTimeout = timeoutMs
-                conn.readTimeout = timeoutMs
-                conn.useCaches = false
-                conn.instanceFollowRedirects = false
-                val code = conn.responseCode
-                code to (if (code == 200) conn.inputStream.bufferedReader().readText() else null)
-            } finally {
-                conn.disconnect()
-            }
-        }
     }
 }
