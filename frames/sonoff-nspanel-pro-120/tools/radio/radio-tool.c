@@ -228,7 +228,60 @@ static int transaction(const char *op) {
     }
     return 1;
 }
+// Only plain GBL3 application images. Reject every other tag (including
+// bootloader, secure element and compressed writes) before opening the UART.
+static uint32_t le32(const byte *p) {
+    return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+static int valid_ncp(void) {
+    static byte image[0xc0000];
+    size_t size = fread(image, 1, sizeof image, stdin);
+    if (!feof(stdin) || ferror(stdin) || size < 16 ||
+        le32(image) != 0x03a617eb || le32(image + 4) != 8 ||
+        le32(image + 8) != 0x03000000 || le32(image + 12) != 0) return 0;
+    uint32_t end = 0x4000;
+    int application = 0;
+    for (size_t pos = 16; size - pos >= 8;) {
+        uint32_t tag = le32(image + pos), len = le32(image + pos + 4);
+        pos += 8;
+        if (len > size - pos) return 0;
+        const byte *data = image + pos;
+        pos += len;
+        switch (tag) {
+        case 0xf40a0af4: // APPLICATION
+            if (application || len != 28) return 0;
+            application = 1;
+            break;
+        case 0xf60808f6: // METADATA
+            break;
+        case 0xfd0303fd: // ERASEPROG
+        case 0xfe0101fe: { // PROGRAM
+            if (!application || len <= 4 || len % 4) return 0;
+            uint32_t addr = le32(data);
+            // Keep the bootloader below 16 KiB and SONOFF NVM3 at 0xb6000 intact.
+            if (addr % 4 || addr < end || (end == 0x4000 && addr != end) ||
+                addr >= 0xb6000 || len - 4 > 0xb6000 - addr) return 0;
+            end = addr + len - 4;
+            break;
+        }
+        case 0xfc0404fc: { // END, including the stored CRC32
+            if (len != 4 || end == 0x4000 || size - pos != (4 - pos % 4) % 4) return 0;
+            for (size_t i = pos; i < size; i++) if (image[i] != 0xff) return 0;
+            uint32_t sum = UINT32_MAX;
+            for (size_t i = 0; i < pos; i++) {
+                sum ^= image[i];
+                for (int bit = 0; bit < 8; bit++)
+                    sum = (sum >> 1) ^ ((sum & 1) ? 0xedb88320u : 0);
+            }
+            return ~sum == 0x2144df1c;
+        }
+        default: return 0;
+        }
+    }
+    return 0;
+}
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "validate-ncp")) return !valid_ncp();
     if (argc != 3) return 2;
     alarm(!strcmp(argv[2], "upload") ? 180 : 12);
     uart = open(argv[1], O_RDWR | O_NOCTTY | O_NONBLOCK);

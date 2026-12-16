@@ -18,6 +18,9 @@ repo=$tmp/builder
 git clone -q https://github.com/NabuCasa/silabs-firmware-builder "$repo"
 git -C "$repo" checkout -q --detach dc4bdba54a8ed1bdcb255e0e19dd7577a12317c7
 cp "$here/ns120_none.yaml" "$here/ns120_router.yaml" "$repo/"
+# config_file paths are relative to the manifest and replace the same project path.
+mkdir -p "$repo/config/zcl"
+cp "$here/config/zcl/zcl_config.zap" "$repo/config/zcl/"
 # Disable default NVM3 initialization, including in the watchdog build.
 sed 's/^$/ /' >"$repo/src/openthread_rcp/sdk_patches/ns120_no_nvm.patch" <<'PATCH'
 diff --git a/platform_core/platform/emdrv/nvm3/src/nvm3_default_common_linker.c b/platform_core/platform/emdrv/nvm3/src/nvm3_default_common_linker.c

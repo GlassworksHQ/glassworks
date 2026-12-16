@@ -28,7 +28,7 @@ The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 G
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.
 
-**Alpha in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on a real unit running stock 3.7.0. Zigbee coordinator mode (alpha) ships in the boot image. The signed frame bundle adds experimental [radio roles](docs/radio.md) on stock 4.5.3.
+**Alpha in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on a real unit running stock 3.7.0. Zigbee coordinator mode (alpha) ships in the boot image. The signed frame bundle adds experimental [radio roles](docs/radio.md) on stock 4.x with SONOFF’s rollback GBL.
 
 ## Status
 
@@ -39,8 +39,8 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | Boot splash and animation | Verified on stock 3.7.0 ([preview](../../branding/sonoff-nspanel-pro-120/preview.webp)) |
 | App, panes, frame agent | Verified on stock 3.7.0: signed ARM64 app, frame agent (`0.3.0` boot image with hybrid OTA bundle verifier), SSH closed, ADB hardened, Bluetooth proxy, touch, `Glassworks_NNNN` hotspot overlay |
 | Zigbee coordinator | Alpha: Zigbee coordinator mode over TCP for ZHA (EFR32MG21, EZSP v8 on 3.7.0 and v14 on 4.x, 115200 8N1 on `/dev/ttyS5`). On 3.x, Off leaves SONOFF's `zgateway` untouched; on 4.x SONOFF's Zigbee stack runs inside SONOFF's app, which the frame agent keeps stopped |
-| Zigbee router | Experimental on 4.5.3. The firmware round trip preserved a test coordinator network. Joining a real mesh through the new host is untested. |
-| Thread border router and repeater | Experimental on 4.5.3. The RCP boots and returns to Zigbee. Thread traffic and Android forwarding still need panel tests. [Radio roles and recovery](docs/radio.md) |
+| Zigbee router | Experimental on 4.x. The router joined ZHA and the firmware round trip preserved a test coordinator network. Integrated switching still needs a panel test. |
+| Thread border router and repeater | Experimental on 4.x. Both roles passed component tests on one VLAN. Forwarding through the panel still needs an isolated test. [Radio roles and recovery](docs/radio.md) |
 | Kiln install and Undo | Verified on stock 3.7.0: one `UBOOT` pad bridge on install, warm `adb reboot bootloader` on Undo |
 
 ## Hardware

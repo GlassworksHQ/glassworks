@@ -14,7 +14,7 @@
 # glassworks_loader.sh runs this file from the signed frame bundle (services/agent.sh) or the boot image's copy,
 # passing GW_BOOT, GW_BUNDLE, GW_SOURCE, GW_DEV.
 # shellcheck disable=SC2034  # CONTRACT, DIR, PUB_DIR, APP_DATA, RBUNDLE, DEV and ZR_VENDOR_DATA are read by sourced libs
-# Contract v1 without radio, v2 with coordinator, v3 with mode firmware on stock 4.5.3.
+# Contract v1 without radio, v2 with coordinator, v3 with mode firmware and a SONOFF rollback image.
 CONTRACT=1
 HAS_RADIO=0
 BOOT=${GW_BOOT:-${0%/*}}
@@ -80,7 +80,7 @@ elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/services/radio.sh" ]; then
   if [ -f "$RBUNDLE/services/modes.sh" ]; then
     # shellcheck disable=SC1090
     . "$RBUNDLE/services/modes.sh"
-    if zr_in_app && [ "$(getprop ro.product.version)" = NSPanel120P_4.5.3 ]; then CONTRACT=3; fi
+    if zr_in_app && zr_ncp_source; then CONTRACT=3; fi
   fi
 elif [ -f "$BOOT/glassworks_radio.sh" ]; then
   # shellcheck disable=SC1090

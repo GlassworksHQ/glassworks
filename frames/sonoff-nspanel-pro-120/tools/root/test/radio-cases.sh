@@ -302,10 +302,16 @@ mkdir -p "$RBUNDLE/radio" "$RBUNDLE/bin"
 . "$T/glassworks_modes.sh"
 ZR_TTY=$T/mock-uart
 touch "$ZR_TTY"
-ZR_NCP=$T/stock
-printf ncp > "$ZR_NCP"
+ZR_OEM=$T/oem
+mkdir -p "$ZR_OEM" "$ZR_DIR"
+T_stock=$ZR_OEM/ncp-uart-hw_nspanelpro86-120_other.gbl
+# Native tests exercise the real GBL parser. Use the symbolic image understood by the mock UART.
+cat > "$ZR_BIN/radio-tool" <<'MOCK'
+#!/bin/sh
+[ "$1" = validate-ncp ] && [ "$(cat)" = ncp ]
+MOCK
+chmod +x "$ZR_BIN/radio-tool"
 printf rcp > "$RBUNDLE/radio/rcp.gbl"
-ZR_NCP_SHA=$(shasum -a 256 "$ZR_NCP" | cut -d' ' -f1)
 ZR_RCP_SHA=$(shasum -a 256 "$RBUNDLE/radio/rcp.gbl" | cut -d' ' -f1)
 sha256sum() { shasum -a 256 "$1"; }
 T_flash=$T/state/flash
@@ -331,14 +337,17 @@ zr_tool() {
 sleep() { :; }
 ZR_LAST_MODE=thread; mode thread
 : > "$T_flash"
+check "no OEM firmware blocks switching" eval '! zr_prepare_ncp'
+check "missing firmware explains rollback" eq "$WHY" "SONOFF radio firmware missing. Router and Thread need it to switch back"
+printf altered > "$T_stock"
+check "bad rollback blocks even a good target" eval '! zr_prepare_ncp'
+check "no probe or write" test ! -s "$T_flash"
+printf ncp > "$T_stock"
+check "valid OEM image is frozen" zr_prepare_ncp
 printf altered > "$RBUNDLE/radio/rcp.gbl"
 check "bad destination blocked" eval '! zr_switch rcp'
 check "nothing touched" test ! -s "$T_flash"
 printf rcp > "$RBUNDLE/radio/rcp.gbl"
-printf altered > "$ZR_NCP"
-check "bad rollback blocks even a good target" eval '! zr_switch rcp'
-check "no probe or write" test ! -s "$T_flash"
-printf ncp > "$ZR_NCP"
 T_empty=no
 zr_switch rcp; T_result=$?
 check "network present or unknown requires confirmation" eq "$T_result" 2
@@ -357,6 +366,11 @@ ZR_CMD=""; ZR_PENDING=""
 : > "$T_flash"
 check "RCP to RCP needs no flash" zr_switch rcp
 check "only probe" eq "$(cat "$T_flash")" probe
+rm "$T_stock" "$ZR_RUN/ncp.gbl"
+check "rollback survives OEM removal and loss of RAM" zr_prepare_ncp
+printf altered > "$ZR_RUN/ncp.gbl"
+check "upload refuses changed RAM" eval '! zr_upload ncp'
+check "restore original frozen bytes" zr_prepare_ncp
 check "back to NCP" zr_switch ncp
 check "rollback verified" test ! -e "$ZR_MARK"
 T_empty=yes T_fail=rcp
@@ -380,10 +394,11 @@ T_fail=none
 printf router > "$RBUNDLE/radio/router.gbl"
 ZR_ROUTER_SHA=$(shasum -a 256 "$RBUNDLE/radio/router.gbl" | cut -d' ' -f1)
 mode zigbee_router
-setprop ro.product.version NSPanel120P_3.7.0
+touch "$ZR_HOST_BIN"
 zr_check
-check "old firmware cannot be upgraded by accident" status_is "error zigbee_router: requires stock 4.5.3"
-setprop ro.product.version NSPanel120P_4.5.3
+check "old firmware cannot be upgraded by accident" status_is "error zigbee_router: router and Thread require stock without zgateway"
+rm "$ZR_HOST_BIN"
+setprop ro.product.version NSPanel120P_4.2.0
 zr_check
 check "router status follows CLI" status_is "ok zigbee_router: not joined"
 for T_action in join leave; do
@@ -414,4 +429,23 @@ check "BR settings untouched" test -d "$ZR_DIR/thread"
 check "no stale network" eq "$(prop sys.glassworks.radio.thread_stored)" no
 mode off; zr_check
 check "Off after Thread" eq "$T_app" ncp
+echo "--- ot-ctl takes the dataset only on stdin and withdraws services before exit"
+cat > "$ZR_BIN/ot-ctl" <<'MOCK'
+#!/bin/sh
+if [ "$#" = 0 ]; then
+  read -r line
+  [ "$line" = "dataset set active placeholder" ] || exit 1
+  printf '> %s\r\n' "$(cat "$T/state/reply")"
+else
+  echo "$*" >> "$T/state/ot-commands"
+fi
+MOCK
+echo placeholder > "$ZR_DIR/thread-dataset"
+echo 'Error 7: InvalidArgs' > "$T/state/reply"
+check "dataset rejection is not success" eval '! zr_ot_dataset'
+echo Done > "$T/state/reply"
+check "interactive Done confirms dataset" zr_ot_dataset
+sleep 60 & OTBR_PID=$!
+zr_ot_stop
+check "withdraw before shutdown" eq "$(paste -sd ',' - < "$T/state/ot-commands")" "srp server disable,br disable,thread stop"
 echo "NSPanel Pro 120 radio tests passed ($n checks)"

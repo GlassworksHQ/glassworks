@@ -1,9 +1,9 @@
 # Sourced only from a signed frame bundle. Boot-only installs keep the original two modes.
 # Each upload uses a fresh digest-checked snapshot in root-only RAM. No app-supplied path or hash.
-ZR_NCP=/oem/firmware/ncp-uart-hw_nspanelpro86-120_v8.0.2.0.gbl
-ZR_NCP_SHA=0ee98695d91a824e36a68d29153fe592fffa081af9c7177a6f30a7bb8d00388e
+ZR_OEM=${GWR_OEM:-/oem/firmware}
+ZR_ROLLBACK=$ZR_DIR/rollback
 ZR_RCP_SHA=366863af322badb52d5735638491d940aa07b6859eaba57031cadbe561cf94fe
-ZR_ROUTER_SHA=a334794f92acaf00991cfbe3cbaa8c6c0ad62cbe58fc7faa3cee67ce6ce4d6c1
+ZR_ROUTER_SHA=5e7d1c8f614517c4a8031e623205e754cca6054383f99e2bf29891364542ce77
 ZR_BIN=$RBUNDLE/bin
 ZR_ACTIVE="" ZR_FAILED="" ZR_PENDING="" ZR_CMD="" OTBR_PID="" JOINED="" JFAILS=0 TSTORED="" DS_FAILED=""
 ZR_MARK=$ZR_DIR/nonstock
@@ -15,6 +15,40 @@ zr_tool() { "$ZR_BIN/radio-tool" "$ZR_TTY" "$1"; }
 zr_digest() {
   digest_=$(sha256sum "$1") || return 1
   [ "${digest_%% *}" = "$2" ]
+}
+
+# Resolve only the OEM path, or the original snapshot once published. Never
+# silently replace a damaged snapshot or guess between multiple OEM releases.
+zr_ncp_source() {
+  if [ -d "$ZR_ROLLBACK" ]; then
+    ZR_NCP=$ZR_ROLLBACK/ncp.gbl
+  else
+    [ ! -e "$ZR_MARK" ] || { WHY="original SONOFF rollback copy missing"; return 1; }
+    set -- "$ZR_OEM"/ncp-uart-hw_nspanelpro86-120_*.gbl
+    [ "$#" = 1 ] || { WHY="multiple SONOFF radio images, cannot choose rollback"; return 1; }
+    ZR_NCP=$1
+  fi
+  WHY="SONOFF radio firmware missing. Router and Thread need it to switch back"
+  [ -f "$ZR_NCP" ] && [ ! -L "$ZR_NCP" ]
+}
+
+zr_prepare_ncp() {
+  zr_ncp_source || return 1
+  WHY="invalid SONOFF rollback image"
+  if [ ! -d "$ZR_ROLLBACK" ]; then
+    stage_=$ZR_ROLLBACK.tmp
+    mkdir -p "$stage_" && chmod 700 "$stage_" &&
+      cp "$ZR_NCP" "$stage_/ncp.gbl" &&
+      "$ZR_BIN/radio-tool" validate-ncp < "$stage_/ncp.gbl" || return 1
+    hash_=$(sha256sum "$ZR_NCP") || return 1
+    hash_=${hash_%% *}
+    [ "${#hash_}" = 64 ] && zr_digest "$stage_/ncp.gbl" "$hash_" &&
+      echo "$hash_" > "$stage_/sha256" && mv "$stage_" "$ZR_ROLLBACK" && sync || return 1
+  fi
+  ZR_NCP=$ZR_ROLLBACK/ncp.gbl
+  ZR_NCP_SHA=$(cat "$ZR_ROLLBACK/sha256") || return 1
+  # shellcheck disable=SC2153  # ZR_RUN is the private RAM directory from glassworks_radio.sh.
+  zr_image ncp && "$ZR_BIN/radio-tool" validate-ncp < "$ZR_RUN/ncp.gbl"
 }
 
 zr_image() {
@@ -64,8 +98,9 @@ zr_recover() {
 }
 
 zr_switch() {
-  WHY="missing or incorrect SONOFF rollback image"
-  zr_image ncp || return 1
+  # zr_prepare_ncp validated the snapshot before we claimed the UART.
+  WHY="incorrect SONOFF rollback snapshot"
+  zr_digest "$ZR_RUN/ncp.gbl" "$ZR_NCP_SHA" || return 1
   WHY="missing or incorrect $1 image"
   [ "$1" = ncp ] || zr_image "$1" || return 1
   zr_say applying "$ZR_LAST_MODE" "checking radio firmware"
@@ -117,6 +152,11 @@ zr_command() {
 
 zr_ot_stop() {
   if alive "$OTBR_PID"; then
+    # Withdraw services while the backbone and mDNS publisher are still up.
+    # The previous role may be unknown after a restart. Unsupported commands are harmless.
+    zr_ot srp server disable >/dev/null
+    zr_ot br disable >/dev/null
+    zr_ot thread stop >/dev/null
     kill "$OTBR_PID" 2>/dev/null
     zr_wait_gone "$OTBR_PID" 40 || kill -KILL "$OTBR_PID" 2>/dev/null
     wait "$OTBR_PID" 2>/dev/null || true
@@ -219,8 +259,8 @@ zr_modes() {
     *) zr_say error "$ZR_LAST_MODE" "unsupported radio mode"; return ;;
   esac
   if [ -n "$ZR_FAILED" ]; then zr_say error "$ZR_LAST_MODE" "$ZR_FAILED"; return; fi
-  if ! zr_in_app || [ "$(getprop ro.product.version)" != NSPanel120P_4.5.3 ]; then
-    zr_say error "$ZR_LAST_MODE" "requires stock 4.5.3"; return
+  if ! zr_in_app; then
+    zr_say error "$ZR_LAST_MODE" "router and Thread require stock without zgateway"; return
   fi
   if [ "$target_" = rcp ] && { [ ! -c "$ZR_TUN" ] || [ ! -x "$ZR_BIN/otbr-agent" ] || [ ! -x "$ZR_BIN/ot-ctl" ]; }; then
     zr_say error "$ZR_LAST_MODE" "missing TUN or OpenThread tools"; return
@@ -231,6 +271,7 @@ zr_modes() {
     zr_say applying "$ZR_LAST_MODE" "confirm ZHA/Z2M backup in Settings"; return 0
   fi
   if [ -z "$ZR_ACTIVE" ]; then
+    if ! zr_prepare_ncp; then zr_say error "$ZR_LAST_MODE" "$WHY"; return; fi
     if ! zr_vendor_stop; then zr_say error "$ZR_LAST_MODE" "SONOFF did not stop"; return; fi
     [ -f "$ZR_RUN/tty.mode" ] || stat -c %a "$ZR_TTY" > "$ZR_RUN/tty.mode"
     if [ ! -s "$ZR_RUN/tty.mode" ] || ! chmod 600 "$ZR_TTY"; then zr_say error "$ZR_LAST_MODE" "cannot reserve UART"; return; fi
@@ -309,7 +350,6 @@ thread_leave() {
   lt_=$TAKE_MTIME
   if [ "$ZR_LAST_MODE" = thread_router ] && alive "$OTBR_PID"; then
     timeout 10 "$ZR_BIN/ot-ctl" detach >/dev/null 2>&1   # tell the network we're going (best effort)
-    zr_ot thread stop >/dev/null 2>&1; zr_ot ifconfig down >/dev/null 2>&1
     zr_ot_stop
   fi
   had_=""; [ -e "$ZR_DIR/thread-dataset" ] && had_=1
@@ -335,11 +375,18 @@ thread_leave() {
 # Failed joins count across loops (JFAILS; the main loop's FAILS restarts with every pass whose processes are up). After 21 in a
 # row with one dataset it stops trying that one and says so; a new dataset, Leave or a restart tries again.
 JFAILS=0
+# Interactive ot-ctl exits on stdin EOF, even with a reply pending. Keep the pipe
+# open briefly and require an explicit Done. The validated file ends in a newline.
+zr_ot_dataset() {
+  { printf 'dataset set active '; cat "$ZR_DIR/thread-dataset"; sleep 1; } |
+    zr_ot | tr -d '\r' | grep -Eq '^(> )?Done$'
+}
+
 thread_router_join() {
   [ -n "$JOINED" ] && return 0
   [ -s "$ZR_DIR/thread-dataset" ] || return 0
   [ $JFAILS -gt 20 ] && { zr_say error thread_router "joining failed $JFAILS times (dataset rejected?): send a new one"; return 1; }
-  if zr_ot dataset set active "$(cat "$ZR_DIR/thread-dataset")" >/dev/null && zr_ot ifconfig up >/dev/null &&
+  if zr_ot_dataset && zr_ot ifconfig up >/dev/null &&
      zr_ot thread start >/dev/null; then
     JOINED=1; JFAILS=0
   else

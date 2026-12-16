@@ -178,7 +178,7 @@ app's side is `ShellyXlAgent`, with its contract driver `ShellyXlAgentContractTe
 The NSPanel Pro 120's agent ([frames/sonoff-nspanel-pro-120/tools/root](../frames/sonoff-nspanel-pro-120/tools/root))
 uses the shared frame-loader names on Android 8.1 (API 27) with its own app (`dev.glassworks.nspanel_pro_120`). It
 declares `time-zone`, `app-updates`, `bluetooth-address`, `hotspot-portal`, `hotspot-name`, `frame-bundle`,
-`radio-mode`, and `radio-firewall`, reports contract version `2` (or `3` with the radio bundle on stock 4.5.3) in `sys.glassworks.agent.version`, and is offered
+`radio-mode`, and `radio-firewall`, reports contract version `2` (or `3` with the radio bundle and a SONOFF rollback image on 4.x) in `sys.glassworks.agent.version`, and is offered
 when `ro.glassworks.frame.id` = `sonoff-nspanel-pro-120` and `init.svc.glassworks_agent` is `running`. No first-boot
 job changes HOME, device policy, or SONOFF's reboot counter; SONOFF's `rootservice` keeps
 [boot accounting](../frames/sonoff-nspanel-pro-120/research/hardware.md#launcher-and-boot-accounting-2026-12-11).

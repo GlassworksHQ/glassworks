@@ -2,6 +2,7 @@
 import binascii
 import pathlib
 import socket
+import struct
 import subprocess
 import tempfile
 
@@ -97,12 +98,36 @@ with tempfile.TemporaryDirectory() as tmp:
 #include "radio-tool.c"
 #undef main
 int main(int argc, char **argv) {
+    if (argc == 2) return unused_main(argc, argv);
     if (argc != 3) return 2;
     uart = atoi(argv[1]);
     alarm(6);
     return !transaction(argv[2]);
 }
 ''', check=True)
+    def tag(kind, payload):
+        return struct.pack("<II", kind, len(payload)) + payload
+
+    def gbl(addr=0x4000, extra=b""):
+        data = tag(0x03a617eb, struct.pack("<II", 0x03000000, 0))
+        data += tag(0xf40a0af4, bytes(28)) + tag(0xfd0303fd, struct.pack("<I", addr) + bytes(32))
+        data += extra + struct.pack("<II", 0xfc0404fc, 4)
+        return data + struct.pack("<I", binascii.crc32(data))
+
+    def valid(data):
+        return subprocess.run([binary, "validate-ncp"], input=data).returncode == 0
+
+    assert valid(gbl())
+    assert not valid(gbl()[:-1] + bytes([gbl()[-1] ^ 1]))
+    assert not valid(gbl()[:-4]) and not valid(gbl() + b"trailing")
+    for addr in (0, 0x3ffc, 0x4004, 0xfffffff0):
+        assert not valid(gbl(addr))
+    for kind in (0xf50909f5, 0x5ea617eb, 0xffffffff):
+        assert not valid(gbl(extra=tag(kind, bytes(16))))
+    for addr in (0x4000, 0xb5ffc, 0xffffffff):
+        assert not valid(gbl(extra=tag(0xfd0303fd, struct.pack("<I", addr) + bytes(8))))
+    print("GBL validation OK")
+
     for op in (empty, enter_rcp, state, upload):
         with tempfile.TemporaryFile() as stream:
             stream.write(b"x" * (256 * 128 + 1))

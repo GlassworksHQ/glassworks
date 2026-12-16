@@ -1,8 +1,8 @@
 # Zigbee and Thread on the SONOFF NSPanel Pro 120
 
-**Experimental on stock 4.5.3.** Choose one role in Settings → Radio or the Home Assistant **Radio mode** select. A role change can reprogram the radio. Keep power connected until **Radio status** finishes. Before switching away from a coordinator, save a current ZHA or Zigbee2MQTT backup. If asked, confirm it on the panel under **Coordinator backup**. The automatic loopback backup alone does not authorize a switch.
+**Experimental.** Choose one role in Settings → Radio or the Home Assistant **Radio mode** select. A role change can reprogram the radio. Keep power connected until **Radio status** finishes. Before switching away from a coordinator, save a current ZHA or Zigbee2MQTT backup. If asked, confirm it on the panel under **Coordinator backup**. The automatic loopback backup alone does not authorize a switch.
 
-The signed frame bundle adds the new roles. Earlier agents and stock 3.x retain Off and Zigbee coordinator. See the [S1 rationale](../../aqara-s1-plus/docs/radio.md) for avoiding multi-PAN. This frame has one UART owner and one protocol at a time.
+The signed frame bundle needs SONOFF's NCP GBL in `/oem/firmware/` to switch back. Stock 4.x has it. Stock 3.x lacks it and uses a separate `zgateway` process, so 3.x and earlier agents retain Off and Zigbee coordinator only. Panel testing used 4.5.3. See the [S1 rationale](../../aqara-s1-plus/docs/radio.md) for avoiding multi-PAN. This frame has one UART owner and one protocol at a time.
 
 ![Role picker with the signed frame bundle](radio-after.png)
 
@@ -18,6 +18,8 @@ The signed frame bundle adds the new roles. Earlier agents and stock 3.x retain 
 
 The router stores Thread settings separately from the border router. **Leave Thread network** deletes the router's dataset and settings. Off keeps them. The panel never publishes the dataset. HA and the border router need IPv6 and multicast on the same LAN. The existing radio firewall applies to EZSP and the border router's REST API. REST can reveal network credentials. Keep the default HA-only policy.
 
+**Keep all border routers for one Thread network on the same infrastructure link (the same VLAN).** On separate VLANs, both routers advertised the same on-link prefix derived from the extended PAN ID. The panel sent replies out the wrong link and every probe failed. An mDNS reflector made the service visible across VLANs but could not fix the return route.
+
 ## Hardware and firmware
 
 The 120's SM-044 module connects USART0 to `/dev/ttyS5`, TX PD01, RX PD00, CTS PC03, RTS PC04. The tested transfers use 115200 8N1 without flow control. Stock 3.x used XON/XOFF. See [hardware](../research/hardware.md) and [stock 4.x](../research/firmware-4x.md).
@@ -26,13 +28,15 @@ The 120's SM-044 module connects USART0 to `/dev/ttyS5`, TX PD01, RX PD00, CTS P
 |---|---|---|
 | SONOFF EZSP v14, 8.0.2 build 397 | `0ee98695d91a824e36a68d29153fe592fffa081af9c7177a6f30a7bb8d00388e` | Device only, `/oem/firmware/ncp-uart-hw_nspanelpro86-120_v8.0.2.0.gbl` |
 | OpenThread 3.1.1.1 GitHub-fb274efe6 | `366863af322badb52d5735638491d940aa07b6859eaba57031cadbe561cf94fe` | [RCP manifest](../tools/radio/ns120_none.yaml), 97,388 bytes |
-| EmberZNet router 9.1.1 GA build 0 | `a334794f92acaf00991cfbe3cbaa8c6c0ad62cbe58fc7faa3cee67ce6ce4d6c1` | [Router manifest](../tools/radio/ns120_router.yaml), 313,292 bytes |
+| EmberZNet router 9.1.1 GA build 0 | `5e7d1c8f614517c4a8031e623205e754cca6054383f99e2bf29891364542ce77` | [Router manifest](../tools/radio/ns120_router.yaml), 313,292 bytes |
 
 **Read offline.** The NCP's NVM3 configuration points to 32 KiB at `[0xb6000,0xbe000)`, consistent with the 768 KiB EFR32MG21A020F768IM32. Both Glassworks manifests deliberately target F512 to cap the application at the first 512 KiB. Router code begins at 0x4238 and ends below 0x50700. Its 32 KiB NVM3 store occupies `[0x76000,0x7e000)`. The upstream router's startup reset therefore operates on its own store, separate from SONOFF's. The RCP disables default NVM3 initialization and NVM-backed bootloader fault handling. Returning to coordinator mode should find the original network intact.
 
 ## Switching and recovery
 
-The [supervisor](../tools/root/glassworks_modes.sh) stops the previous host, stops SONOFF's app, checks UART ownership and restricts the port. It snapshots the rollback and requested images into private RAM and checks both hashes. It probes the application before writing. Moving between Thread roles reuses the RCP.
+On the first switch, the [supervisor](../tools/root/glassworks_modes.sh) requires one `/oem/firmware/ncp-uart-hw_nspanelpro86-120_*.gbl`. The [native validator](../tools/radio/radio-tool.c) checks a plain GBL3 application, its end CRC and ordered program ranges from `0x4000` to below `0xb6000`. It rejects bootloader, secure element and unsupported tags. The NCP digest above identifies the bench image. Each panel keeps its own verified copy and SHA-256 in the root-only radio directory. Recovery uses that copy even if the OEM file changes or disappears.
+
+The supervisor stops the previous host, stops SONOFF's app, checks UART ownership and restricts the port. It stages the rollback and requested images in private RAM and rechecks the corresponding hash immediately before each upload. It probes the application before writing. Moving between Thread roles reuses the RCP.
 
 Leaving the NCP requires a fresh, mode-specific backup confirmation or an explicit empty-network result. After an ASH reset, `networkState` alone can be misleading. The helper requires `networkInit` to report not joined and then `networkState` to report no network. Uncertain state prompts for confirmation. The app's single-use confirmation expires after two minutes.
 
@@ -55,10 +59,17 @@ bootloader reboot   Gecko menu (twice)
 
 The maintainer formed a temporary coordinator network with bellows and zigpy and compared a private fingerprint of network identifiers, key, channel and type before and after the router round trip. The router reported state 00. The restored NCP matched the original fingerprint. After `leaveNetwork`, `networkState` reported NO_NETWORK. Stale tokens can remain until the next form. Teardown confirmed EZSP 8.0.2 build 397, UART unowned, SONOFF app stopped and `ok off`.
 
-**Read, untested on a joined router.** The host sends `plugin network-steering start 0` and `network leave`. It reads only the node type and network state from `info`. It discards identifiers and keys.
+### Real Home Assistant component tests
+
+[Verified by the maintainer](https://github.com/GlassworksHQ/glassworks/pull/2661#issuecomment-7759059185) on stock 4.5.3 with Glassworks 0.4.0 and Home Assistant 2026.12.2. The maintainer switched firmware from a Mac over the serial bridge and ran the static OpenThread tools manually as root.
+
+- **Coordinator.** Over TCP, bellows and zigpy formed a temporary network, opened joining for 60 seconds, scanned energy, backed up the network and recovered it after restart. HA already had a ZHA coordinator, so this test used ZHA's stack directly.
+- **Zigbee router.** With ZHA permit open, `plugin network-steering start 0` joined the real network. ZHA interviewed the router and exposed Identify. The maintainer ran `network leave` and removed it from ZHA. A follow-up panel test of the renamed build showed **Glassworks NSPanel Pro 120 router** in ZHA.
+- **Thread router.** With auto-attach disabled and the dataset from HA's OTBR, `ifconfig up` and `thread start` produced a child, then a router after about 50 seconds. The router table populated.
+- **Thread border router.** On the same VLAN as HA's OTBR, `br state` reported running. The panel published a route, saw the peer border router and shared its favored on-link prefix. SRP, REST and `_meshcop._udp` discovery worked. A Mac reached the panel's Thread address with no packet loss. This did not isolate forwarding through the panel. A reflector retained stale records after SIGTERM, so the supervisor now requests SRP and border routing shutdown and stops Thread before terminating the agent.
 
 ## Builds and checks
 
-Run `tools/radio/build.sh OUT` from the frame directory. The [builder](../tools/radio/build.sh) pins Nabu Casa's source and image, Simplicity SDK 2026.6.1, GCC 14.2.1.20241119 and the build timestamp. The unmodified router project retains router_nvram_reset, eui64_unique, beacon_filter and bootloader_cli. Its generated HFXO configuration is 38.4 MHz with CTUNE 140 fallback. The [arm64 OTBR build](../tools/radio/build-otbr.sh) follows S1's pinned REST profile and uses `spinel+hdlc+uart:///dev/ttyS5?uart-baudrate=115200` without CPC. The signed frame bundle includes both application images. The NCP stays on the panel.
+Run `tools/radio/build.sh OUT` from the frame directory. The [builder](../tools/radio/build.sh) pins Nabu Casa's source and image, Simplicity SDK 2026.6.1, GCC 14.2.1.20241119 and the build timestamp. The [ZAP override](../tools/radio/config/zcl/zcl_config.zap) changes only the Basic cluster manufacturer and model. The router retains router_nvram_reset, eui64_unique, beacon_filter and bootloader_cli. Its generated HFXO configuration is 38.4 MHz with CTUNE 140 fallback. The [arm64 OTBR build](../tools/radio/build-otbr.sh) follows S1's pinned REST profile and uses `spinel+hdlc+uart:///dev/ttyS5?uart-baudrate=115200` without CPC. The signed frame bundle includes both application images. The NCP stays on the panel.
 
-**Untested on Android 8.1.** Verify the integrated switch and rollback, coordinator backup with a joined v14 network, real router join and leave, and both Thread roles before merge. Check `/dev/tun`, IPv6 forwarding, Wi-Fi RA acceptance, netd's actual route tables and policy priorities, multicast discovery, bidirectional traffic, Wi-Fi reconnect, reboot, firewall denial from another host, and cleanup on Off. The agent discovers tables on each pass and saves the previous forwarding and RA settings. Android 8.1 kernel and netd behavior may differ from the S1.
+**Still untested on the panel.** The integrated supervisor run is owed at the next Kiln install. Exercise switching and recovery, joined v14 coordinator backup, UART ownership, reboot and Off. Isolate forwarding through this border router and check netd rules, Wi-Fi reconnect, firewall denial from another host, mDNS goodbyes and restoration of forwarding and RA settings.

@@ -361,15 +361,18 @@ agent
 test "$(getprop sys.glassworks.vendor_su.status)" = off
 ! kill -0 "$(cat "$STATE/su.pid")" 2>/dev/null
 unset GWA_VA_OTA GWR_HOST_BIN
-# A signed bundle advertises the mode supervisor only on the tested 4.5.3 baseline.
-mkdir -p "$tmp/modes/services"
+# Contract 3 depends on a rollback candidate and no zgateway, independent of version.
+mkdir -p "$tmp/modes/services" "$tmp/oem"
 cp "$tmp/glassworks_radio.sh" "$tmp/modes/services/radio.sh"
 cp "$here/glassworks_modes.sh" "$tmp/modes/services/modes.sh"
-for release in 3.7.0 4.5.3; do
-  setprop ro.product.version "NSPanel120P_$release"
-  GW_BOOT="$tmp" GW_BUNDLE="$tmp/modes" GWR_HOST_BIN="$tmp/no-zgateway" "$GW_SH" "$tmp/glassworks_agent.sh"
+setprop ro.product.version NSPanel120P_4.2.0
+for scenario in missing zgateway available; do
   expected=2
-  if [ "$release" = 4.5.3 ]; then expected=3; fi
+  case $scenario in
+    zgateway) touch "$tmp/oem/ncp-uart-hw_nspanelpro86-120_other.gbl" "$tmp/zgateway" ;;
+    available) rm "$tmp/zgateway"; expected=3 ;;
+  esac
+  GW_BOOT="$tmp" GW_BUNDLE="$tmp/modes" GWR_HOST_BIN="$tmp/zgateway" GWR_OEM="$tmp/oem" "$GW_SH" "$tmp/glassworks_agent.sh"
   test "$(getprop sys.glassworks.agent.version)" = "$expected"
 done
 setprop ro.product.version NSPanel120P_3.7.0

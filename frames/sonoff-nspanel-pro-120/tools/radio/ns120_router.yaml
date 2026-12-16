@@ -9,6 +9,11 @@ gbl:
   fw_type: zigbee_router
   baudrate: 115200
 
+config_file:
+  - path: config/zcl/zcl_config.zap
+    file_id: zap_configuration_file_id
+    directory: zcl
+
 configuration:
   SL_IOSTREAM_USART_VCOM_FLOW_CONTROL_TYPE: usartHwFlowControlNone
   SL_IOSTREAM_USART_VCOM_BAUDRATE: 115200
