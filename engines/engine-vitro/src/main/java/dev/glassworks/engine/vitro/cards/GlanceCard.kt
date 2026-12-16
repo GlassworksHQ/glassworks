@@ -94,6 +94,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
                     setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
+                    // Its icon wider than its box draws over its 4 px padding too (#2206).
+                    clipToPadding = false
                     isClickable = true
                     applyHaRipple(this, 8f * ctx.dp, ctx.theme.dark)
                 }

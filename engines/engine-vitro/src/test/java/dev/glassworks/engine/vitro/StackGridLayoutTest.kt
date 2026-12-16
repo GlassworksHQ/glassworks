@@ -161,8 +161,15 @@ class StackGridLayoutTest {
             return (0 until 2).map { stack.getChildAt(it) }.map { it.left - stack.paddingLeft to it.right - stack.paddingLeft }
         }
         assertEquals(listOf(0 to 72, 80 to 151), place(rtl = false))
-        // Mirrored: the first card is the rightmost, [79.5, 151), and its left edge rounds to 80.
-        assertEquals(listOf(80 to 151, 0 to 72), place(rtl = true))
+        // Mirrored: the first card is the rightmost, [79.5, 151), and its left edge rounds to 80. (An app that doesn't
+        // say it supports RTL never lays out right to left.)
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            assertEquals(listOf(80 to 151, 0 to 72), place(rtl = true))
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
     }
 
     @Test
