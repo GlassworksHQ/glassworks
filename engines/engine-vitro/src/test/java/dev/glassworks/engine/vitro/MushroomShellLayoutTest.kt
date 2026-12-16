@@ -320,9 +320,12 @@ class MushroomShellLayoutTest {
             val width = Math.round(track * density())
             place(view, width, 180)
             val menu = all(view).filterIsInstance<HaSelectMenuBox>().single()
-            // The card laid out again without its rows being asked to: the menu keeps its end.
+            // The card asks for layout on its own (a padding or theme change does): its parent measures and lays it
+            // out again at the same size. The rows' measures come from the cache and their bounds don't change, so
+            // they aren't laid out again and the menu keeps the end the first pass gave it. Shortened from that end
+            // rather than from its measured width, it would lose another pixel (728 at 497.8).
             view.requestLayout()
-            view.layout(0, 0, width, 180)
+            place(view, width, 180)
             val left = leftIn(view, menu)
             val right = left + menu.width
             // The drawn fill on the menu's middle scanline: its last column differs from the card past it.
