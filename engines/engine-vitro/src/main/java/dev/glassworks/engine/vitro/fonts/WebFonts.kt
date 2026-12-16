@@ -350,9 +350,7 @@ object WebFonts {
     }
 
     private fun releaseFaces(keys: Collection<String>) {
-        val dropped = keys.mapNotNull { (loads.remove(it) as? Face.Ready)?.file }
-        val used = loads.values.filterIsInstance<Face.Ready>().map { it.file }.toSet()
-        synchronized(pinned) { dropped.filter { it !in used }.forEach { pinned -= it } }
+        for (key in keys) (loads.remove(key) as? Face.Ready)?.let { unpin(it.file, generation) }
     }
 
     /**
@@ -473,7 +471,11 @@ object WebFonts {
         val dir = cacheDir
         fun settle(result: Face) {
             // A sheet that changed meanwhile may have dropped this face: it stays dropped.
-            if (gen != generation || loads[key] !== Face.Loading) return
+            if (gen != generation) return
+            if (loads[key] !== Face.Loading) {
+                if (result is Face.Ready) unpin(result.file, gen)
+                return
+            }
             loads[key] = result
             for ((request, group) in subsets) if (key in group.sources) assemble(request, group)
             // One redraw for the fonts asked together: the last of them to arrive calls it.
@@ -491,10 +493,21 @@ object WebFonts {
      * The font files this server's faces use, added on the loader's thread as soon as one is loaded or written (a
      * face whose result hasn't reached the main thread yet included): never evicted to make room for another.
      */
-    private val pinned: MutableSet<File> = java.util.Collections.synchronizedSet(HashSet())
+    // Two source lists can select the same file before either result reaches the main thread.
+    private val pinned = HashMap<File, Int>()
 
     /** Pins [file] for the job of generation [gen], unless the loader was reset since it started. */
-    private fun pin(file: File, gen: Int) = synchronized(pinned) { if (gen == liveGeneration) pinned += file }
+    private fun pin(file: File, gen: Int) = synchronized(pinned) {
+        if (gen == liveGeneration) pinned[file] = (pinned[file] ?: 0) + 1
+    }
+
+    private fun unpin(file: File, gen: Int) {
+        synchronized(pinned) {
+            if (gen != liveGeneration) return
+            val count = pinned[file] ?: return
+            if (count == 1) pinned.remove(file) else pinned[file] = count - 1
+        }
+    }
 
     /**
      * The first of [urls] that loads, as the browser tries a face's sources in order: from disk, else fetched, made
@@ -510,7 +523,7 @@ object WebFonts {
                 file.setLastModified(System.currentTimeMillis())
                 pin(file, gen)
                 loadTypeface(file)?.let { return Face.Ready(file, it, url) }
-                pinned -= file
+                unpin(file, gen)
             }
             val response = fetch(url, MAX_FONT_BYTES) ?: continue
             val sfnt = Sfnt.toSfnt(response.bytes, MAX_FONT_BYTES)
@@ -529,6 +542,7 @@ object WebFonts {
                 if (dir != null) saveValidators(file, response, sfnt, gen)
                 return Face.Ready(file, it)
             }
+            unpin(file, gen)
         }
         return null
     }
@@ -616,7 +630,7 @@ object WebFonts {
             return false
         }
         val keep = synchronized(pinned) {
-            if (gen == liveGeneration && (owner == null || checks[owner.file] === owner)) pinned.toSet() else null
+            if (gen == liveGeneration && (owner == null || checks[owner.file] === owner)) pinned.keys.toSet() else null
         }
         if (keep == null || !FontDiskBudget.makeRoom(dir, file, bytes.size, keep)) {
             tmp.delete()
