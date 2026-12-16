@@ -80,8 +80,9 @@ internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, wei
  * While every word fits, it is the TextView it was, breaking greedily ([cssWrap]) at the same spaces CSS does. Once one doesn't, it shows the
  * lines GeckoView breaks ([GeckoWrap.breakLines], in app units), start-aligned, and measures itself as wide as the widest
  * of them, past the width its parent offers, so its own content box doesn't cut the word (its parent, as HA's card, may).
- * [getText] then answers those lines; TalkBack reads the whole text from the content description. Right to left, or in a
- * script Gecko breaks between characters, it stays Android's.
+ * [getText] then answers those lines; TalkBack reads the whole text from the content description, unless the caller set
+ * one of its own, which it never replaces or clears (#2680). Right to left, or in a script Gecko breaks between
+ * characters, it stays Android's.
  */
 internal open class CssBlockText(context: Context) : TextView(context), dev.glassworks.engine.vitro.ui.PicksLigatures {
     /** Its optional ligatures, picked by its text (VitroFonts.kt, cssLigatures). */
@@ -102,6 +103,30 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
     private var lined = false
     private var widest = 0
 
+    /** The description the caller set (null: none), and whether this view is setting its own. */
+    private var callerDescription: CharSequence? = null
+    private var describing = false
+
+    override fun setContentDescription(contentDescription: CharSequence?) {
+        if (!describing) {
+            callerDescription = contentDescription
+            // The caller cleared its own while the lines show: TalkBack reads the whole text from this view's again.
+            if (contentDescription == null && lined) return describe(whole.toString())
+        }
+        super.setContentDescription(contentDescription)
+    }
+
+    /** This view's own description ([text], or none), only while the caller hasn't set one. */
+    private fun describe(text: CharSequence?) {
+        if (callerDescription != null) return
+        describing = true
+        try {
+            contentDescription = text
+        } finally {
+            describing = false
+        }
+    }
+
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
         ligatureRule?.pick(text)
@@ -111,7 +136,7 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
             if (lined) {
                 lined = false
                 widest = 0
-                contentDescription = null
+                describe(null)
             }
         }
     }
@@ -176,7 +201,7 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         lined = true
         // One px over the widest line, so Android never breaks it again.
         widest = kotlin.math.ceil(w).toInt() + 1
-        contentDescription = whole.toString()
+        describe(whole.toString())
     }
 
     private fun showWhole() {
@@ -191,6 +216,6 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         } finally {
             setting = false
         }
-        contentDescription = null
+        describe(null)
     }
 }
