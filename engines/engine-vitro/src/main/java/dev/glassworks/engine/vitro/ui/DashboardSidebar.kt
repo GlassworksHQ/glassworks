@@ -102,7 +102,9 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     /** ha-drawer.ts and SwipeGestureRecognizer. Let vertical scrolling and ordinary taps go to the rows. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && motion.outsideDock(event.x)) return false
-        if (!open && inset == 0) return false
+        // Like wa-drawer, keep the modal scrim intercepting taps until layout hides it.
+        // Back clears open before the animator starts. Never dispatch to the exiting rows.
+        if (!open && inset == 0) return visibility == VISIBLE
         if (open && childCount > 0) when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 startX = event.x
