@@ -5,24 +5,36 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.View
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import kotlin.math.roundToInt
 
 /** Mushroom cards without controls reuse a tile's views, but the vertical state item
  * has a 10 px gap followed by 20 and 16 px lines (shared/state-item.ts and state-info.ts). */
 internal fun TileCardView.snapMushroomTileIcon(icon: View, badge: View?, title: View, state: View) {
-    if (title.visibility != View.VISIBLE || state.visibility != View.VISIBLE) return
+    val primary = if (title.visibility == View.VISIBLE) 20 else 0
+    val secondary = if (state.visibility == View.VISIBLE) 16 else 0
+    // An empty name takes no line, but only disabling both infos removes the slot and its gap.
+    val gap = if (primary + secondary == 0 && MushroomAppearance.of(config.raw).noInfo) 0 else 10
     val dp = cardContext.dp
     val row = (title.parent as View).parent as View
-    val top = GeckoSnap.topIn(row, this) + (row.height - (36 + 10 + 20 + 16) * dp) / 2f
+    val top = GeckoSnap.topIn(row, this) + (row.height - (36 + gap + primary + secondary) * dp) / 2f
     snapMushroomIcon(icon, badge, dp, top)
 }
 
 /** Snap each child from the CSS box before rounding the disc. At hdpi its top can
  * be 28.5 px, with the 0.667em symbol at 37.49 and the badge at 24. */
-internal fun View.snapMushroomIcon(icon: View, badge: View?, dp: Float, top: Float) {
+internal fun CardSurface.snapMushroomIcon(icon: View, badge: View?, dp: Float, top: Float) {
     val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(dp)
-    val center = (track?.takeIf { it.isFinite() && it.roundToInt() == width } ?: width.toFloat()) / 2f
+    val box = track?.takeIf { it.isFinite() && it.roundToInt() == width } ?: width.toFloat()
+    // As in ButtonCardGrid, carry the difference between the two inset remainders.
+    // CardSurface keeps the border in paddingLeft/Right and truncates CSS padding with ctx.px.
+    val correction = activeCardMod.paddingInsets?.let {
+        val left = it.left * dp
+        val right = it.right * dp
+        (left - left.toInt()) - (right - right.toInt())
+    } ?: 0f
+    val center = (box + paddingLeft - paddingRight + correction) / 2f
     val radius = 18f * dp
     fun place(child: View, x: Float, y: Float) {
         if (child.visibility != View.VISIBLE) return
