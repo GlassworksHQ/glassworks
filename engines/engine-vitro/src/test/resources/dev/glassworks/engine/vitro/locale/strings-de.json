@@ -441,5 +441,6 @@
  "ui.panel.lovelace.warning.attribute_not_numeric": "Attribut {attribute} ist nicht numerisch",
  "ui.panel.lovelace.warning.entity_non_numeric": "Entität ist nicht-numerisch: {entity}",
  "ui.panel.lovelace.warning.entity_unavailable": "Entität ist derzeit nicht verfügbar: {entity}",
+ "ui.sidebar.edit_sidebar": "Seitenleiste bearbeiten",
  "ui.sidebar.sidebar_toggle": "Seitenleiste umschalten"
 }

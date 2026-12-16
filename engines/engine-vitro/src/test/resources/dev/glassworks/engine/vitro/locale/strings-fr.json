@@ -441,5 +441,6 @@
  "ui.panel.lovelace.warning.attribute_not_numeric": "L'attribut {attribute} n'est pas numérique",
  "ui.panel.lovelace.warning.entity_non_numeric": "L'entité n'est pas numérique : {entity}",
  "ui.panel.lovelace.warning.entity_unavailable": "L'entité est actuellement indisponible : {entity}",
+ "ui.sidebar.edit_sidebar": "Modifier la barre latérale",
  "ui.sidebar.sidebar_toggle": "Basculer la barre latérale"
 }
