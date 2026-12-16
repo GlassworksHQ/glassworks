@@ -21,6 +21,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ContainedCard
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -214,6 +216,27 @@ class ButtonCardViewTest {
      * (`width:24px;;`). HA 2026.12 with button-card v7.1.1 (`x-census-button-card-nav-icon-styles`, 500 CSS px): no
      * padding, a 48 px icon cell and a 24 px icon, so the card is 48 plus its 1 px borders.
      */
+    @Test
+    @Config(sdk = [29], qualifiers = "hdpi")
+    fun theCenteredIconCellUsesTheFractionalSectionWidth() {
+        // GeckoView, x-census-button-card-nav-icon-styles. Both 150 and 497.8 have odd device widths,
+        // but only the former puts the left edge of the cell exactly on the half pixel.
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card","icon":"mdi:home-floor-1",
+            "styles":{"icon":[{"width":"24px"}],"img_cell":[{"width":"48px"},{"height":"48px"}],
+            "card":[{"padding":"0"}]}}"""))
+        for ((track, x) in listOf(150f to 95, 324f to 225, 497.8f to 355, 672f to 486)) {
+            val ctx = ctx()
+            val card = CustomButtonCardView(ctx, config)
+            val slot = ContainedCard(ctx, config.type, card) { error("unexpected fallback") }
+            slot.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+            layout(slot, Math.round(track * 1.5f))
+            val glyph = icon(card)
+            val cell = glyph.parent as View
+            assertEquals("cell at $track", x - 18, box(card, cell).left)
+            assertEquals(Rect(x, 1, x + 36, 73), box(card, glyph))
+        }
+    }
+
     @Test
     fun stylesThatEndInASemicolonApply() {
         val card = button("""{"type": "custom:button-card", "icon": "mdi:home-floor-1",
