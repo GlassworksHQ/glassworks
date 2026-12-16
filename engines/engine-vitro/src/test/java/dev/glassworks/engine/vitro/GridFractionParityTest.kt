@@ -14,7 +14,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -103,6 +105,31 @@ class GridFractionParityTest {
      * Where a `TextView` draws its first line's left edge, as the layout's own line start inside the view.
      */
     private fun TextView.lineStart(): Float = layout.getLineLeft(0) + compoundPaddingLeft
+
+    // ha-entity-toggle.ts:172–175 (20261125.1) sets a 38 × 20 track and a 14 px thumb. At 1.5×,
+    // Gecko snaps the 4.5 px inset from the grid edge, which is 746.7 px at w498 (#2650).
+    @Test
+    fun entitySwitchSnapsBothEndsFromTheGridEdge() {
+        for ((index, width) in listOf(225, 486, 747, 1008).withIndex()) {
+            store.putLocal(EntityState("light.porch", "off", emptyMap()))
+            store.putLocal(EntityState("light.hall", "on", emptyMap()))
+            val rows = EntitiesCardView(ctx(), card("""{"type":"entities","entities":["light.porch","light.hall"]}"""))
+            // auto-entities wraps the card in a full-width frame.
+            inSection(android.widget.FrameLayout(activity).apply { addView(rows) }, width, index + 1)
+            val switches = all(rows).filterIsInstance<HaSwitchView>()
+            assertEquals(2, switches.size)
+            for ((i, switch) in switches.withIndex()) {
+                val bmp = draw(switch)
+                assertEquals(57 to 30, bmp.width to bmp.height)
+                val left = (if (width == 747) 4 else 5) + i * 27
+                // Ignore the 1 px track border, which also has a blue channel above 100.
+                val columns = (1 until bmp.width - 1).filter { (bmp.getPixel(it, 15) and 255) > 100 }
+                assertEquals("thumb at width $width, on=${switch.isOn}", (left until left + 21).toList(), columns)
+                val lines = (1 until bmp.height - 1).filter { (bmp.getPixel(left + 10, it) and 255) > 100 }
+                assertEquals("vertical inset at width $width", (5..25).toList(), lines)
+            }
+        }
+    }
 
     private fun doorButton(): ButtonCardView {
         store.putLocal(EntityState("binary_sensor.binary_sensor_door_open", "on", mapOf("friendly_name" to "Back Door", "device_class" to "door")))
