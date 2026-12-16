@@ -542,6 +542,40 @@ class DashboardHeaderTest {
     }
 
     @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun tabScrollArrowsMatchTheWebAwesomeInkAndFadeAtBothEnds() {
+        for (dark in listOf(false, true)) dashboard(tabs, dark) {
+            val surface = if (dark) 28 else 255
+            for (width in listOf(225, 486, 747)) {
+                measureAt(width)
+                val strip = ParityViews.all(header).filterIsInstance<HorizontalScrollView>().single()
+                for (right in listOf(true, false)) {
+                    strip.scrollTo(if (right) 0 else strip.getChildAt(0).width, 0)
+                    val name = if (right) "Next" else "Previous"
+                    val button = ParityViews.all(header).single { it.isShown && it.contentDescription == name }
+                    assertEquals(32, button.width)
+                    val image = Bitmap.createBitmap(button.width, button.height, Bitmap.Config.ARGB_8888)
+                    image.eraseColor(Color.rgb(surface, surface, surface))
+                    button.draw(Canvas(image))
+                    // GeckoView at 498 CSS px (#2172) has a solid tip at x659 and caps at y33 and y51.
+                    fun ink(x: Int, y: Int) = kotlin.math.abs(surface - Color.red(image.getPixel(if (right) x else 31 - x, y)))
+                    assertTrue("$name tip at $width", ink(22, 42) > 165)
+                    assertTrue("$name caps at $width", ink(13, 33) > 55 && ink(13, 51) > 55)
+                    assertEquals(0, ink(13, 42))
+                    assertEquals(0, ink(13, 32))
+                    assertEquals(0, ink(13, 52))
+                    // The fade covers the divider too. Over a uniform surface it must add no dark band.
+                    for (x in 0..31) assertTrue(ink(x, 83) <= 1)
+                    image.eraseColor(Color.TRANSPARENT)
+                    button.draw(Canvas(image))
+                    fun alpha(x: Int) = Color.alpha(image.getPixel(if (right) x else 31 - x, 83))
+                    assertTrue(alpha(0) < 10 && alpha(15) in 116..130 && alpha(31) > 245)
+                }
+            }
+        }
+    }
+
+    @Test
     fun rtlOverflowStartsOnTheRightWithNextOnTheLeft() = dashboard(tabs) {
         val info = context.applicationInfo
         info.flags = info.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
