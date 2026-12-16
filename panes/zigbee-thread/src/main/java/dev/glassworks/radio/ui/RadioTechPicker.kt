@@ -44,7 +44,7 @@ class RadioTechPicker(
 
     private class Tech(val name: String, val line: String, val hue: Int, val glyph: RoleStyle.Glyph, val roles: List<Pair<RadioMode, String>>)
 
-    private val techs = listOf(
+    private fun techs(supportedModes: Set<RadioMode>) = listOf(
         Tech("Zigbee", if (RadioMode.ZIGBEE_ROUTER in supportedModes) "For ZHA or Zigbee2MQTT" else "For ZHA (EZSP over TCP)", RoleStyle.ZIGBEE, RoleStyle.Glyph.HUB,
             listOf(RadioMode.ZIGBEE_TCP to "Coordinator", RadioMode.ZIGBEE_ROUTER to "Repeater").filter { it.first in supportedModes }),
         Tech("Thread", "For Matter over Thread", RoleStyle.THREAD, RoleStyle.Glyph.GLOBE,
@@ -123,9 +123,17 @@ class RadioTechPicker(
         }
     }
 
-    private val cards = techs.map { Card(it) }
+    private var offered: Set<RadioMode>? = null
+    private var cards = emptyList<Card>()
 
-    init {
+    init { updateModes(supportedModes) }
+
+    /** The picker survives menu openings. Rebuild just its cards when the frame agent comes up. */
+    internal fun updateModes(modes: Set<RadioMode>) {
+        if (modes == offered) return
+        offered = modes
+        removeAllViews()
+        cards = techs(modes).map { Card(it) }
         orientation = HORIZONTAL
         cards.forEachIndexed { i, c -> addView(c.frame, LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = g.px(12f) }) }
         rebind()

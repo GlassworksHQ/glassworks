@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.auth.ThreadJoin
 import dev.glassworks.ui.Mockup
@@ -72,7 +73,7 @@ class ThreadJoinOverlayMockups {
         val qr = bounds(o, qr(o))
         val text = bounds(o, body(o))
         assertTrue("the QR code $qr above the text $text", qr.bottom <= text.top)
-        assertTrue("the QR code is square and at least 150 dp: $qr", qr.width() == qr.height() && qr.width() >= 150 * 3 / 2 - 36)
+        assertTrue("the QR code is square and at least 150 dp: $qr", qr.width() == qr.height() && qr.width() >= 150 * o.resources.displayMetrics.density)
         assertTrue("the QR code is centred: $qr", kotlin.math.abs((qr.left + qr.right) / 2 - w / 2) <= 2)
     }
 
@@ -84,6 +85,18 @@ class ThreadJoinOverlayMockups {
         val qr = bounds(o, qr(o))
         val text = bounds(o, body(o))
         assertTrue("the QR code $qr left of the text $text", qr.right <= text.left)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h360dp-port-mdpi")
+    fun shortScreenCanScrollToClose() {
+        val o = overlay(ThreadJoin.State.NeedsAdmin(now + 60_000, "not an administrator"), 320, 360)
+        val scroll = views(o).filterIsInstance<ScrollView>().single()
+        val close = views(o).filterIsInstance<TextView>().single { it.text == "Close" }
+        val code = bounds(o, qr(o))
+        assertTrue("QR code fits before scrolling", code.width() > 0 && Rect(0, 0, 320, 360).contains(code))
+        scroll.scrollTo(0, scroll.getChildAt(0).height)
+        assertTrue("Close is reachable", Rect(0, 0, 320, 360).contains(bounds(o, close)))
     }
 
     private fun shots(prefix: String, w: Int, h: Int) {

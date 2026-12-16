@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.auth.ThreadJoin
 import dev.glassworks.ui.QrCode
@@ -58,6 +59,8 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
 
     /** The QR code and the text: side by side, or stacked on a narrow screen ([arrange]). */
     private val card = LinearLayout(context)
+    // A short screen or large system text may need more height than the window provides.
+    private val viewport = ScrollView(context).apply { addView(card, LayoutParams(-1, -2)) }
 
     /** The size [arrange] last laid the card out for, in px. */
     private var arrangedFor = 0 to 0
@@ -80,12 +83,9 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
             addView(qrTile, LinearLayout.LayoutParams(px(QR_DP), px(QR_DP)))
             addView(column, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        addView(card, LayoutParams(px(CARD_DP), -2, Gravity.CENTER))
+        addView(viewport, LayoutParams(px(CARD_DP), -2, Gravity.CENTER))
         visibility = View.GONE
     }
-
-    /** Whether the QR code sits above the text: the screen is narrower than [STACK_BELOW_DP]. */
-    internal val stacked: Boolean get() = card.orientation == LinearLayout.VERTICAL
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         arrange(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
@@ -101,17 +101,17 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
         if (width <= 0 || (width to height) == arrangedFor) return
         arrangedFor = width to height
         val narrow = width < px(STACK_BELOW_DP)
-        val cardLp = card.layoutParams as LayoutParams
+        val cardLp = viewport.layoutParams as LayoutParams
+        cardLp.width = minOf(px(CARD_DP), width - 2 * px(GUTTER_DP)).coerceAtLeast(1)
         val qrLp = qrTile.layoutParams as LinearLayout.LayoutParams
         val columnLp = (card.getChildAt(1).layoutParams as LinearLayout.LayoutParams)
         if (narrow) {
             card.orientation = LinearLayout.VERTICAL
             card.gravity = Gravity.CENTER_HORIZONTAL
             card.setPadding(px(24f), px(24f), px(24f), px(24f))
-            cardLp.width = width - 2 * px(GUTTER_DP)
             val inner = cardLp.width - card.paddingLeft - card.paddingRight
             val tallest = if (height > 0) height / 3 else inner
-            val qr = minOf(px(QR_DP), inner, tallest).coerceAtLeast(px(MIN_QR_DP))
+            val qr = minOf(px(QR_DP), inner, tallest).coerceAtLeast(1)
             qrLp.width = qr; qrLp.height = qr
             qrLp.marginEnd = 0; qrLp.bottomMargin = px(22f)
             columnLp.width = -1; columnLp.weight = 0f
@@ -119,7 +119,6 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
             card.orientation = LinearLayout.HORIZONTAL
             card.gravity = Gravity.CENTER_VERTICAL
             card.setPadding(px(30f), px(26f), px(30f), px(26f))
-            cardLp.width = minOf(px(CARD_DP), width - 2 * px(GUTTER_DP))
             qrLp.width = px(QR_DP); qrLp.height = px(QR_DP)
             qrLp.marginEnd = px(30f); qrLp.bottomMargin = 0
             columnLp.width = 0; columnLp.weight = 1f
@@ -163,6 +162,7 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
             }
         }
         if (!isShowing) {
+            viewport.scrollTo(0, 0)
             isShowing = true
             animate().cancel()
             alpha = 0f
@@ -189,9 +189,8 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
         const val STACK_BELOW_DP = 600f
         /** The card's widest, side by side. */
         const val CARD_DP = 820f
-        /** The QR tile's side at its largest, and the smallest it shrinks to on a very short screen. */
+        /** Maximum side length of the QR tile. */
         const val QR_DP = 210f
-        const val MIN_QR_DP = 150f
         /** The screen edge around the card. */
         const val GUTTER_DP = 16f
         val S2 = Color.argb((0.08f * 255).toInt(), 255, 255, 255)

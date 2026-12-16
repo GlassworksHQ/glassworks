@@ -184,7 +184,7 @@ class RadioDefinition(
      * answers the step; on leaves the mode to the radio's own sub-step under Panes.
      */
     override val setupChoice get() = PaneChoice(
-        title = if (RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes) "Zigbee / Thread radio" else "Zigbee radio",
+        title = radioHeading,
         detail = "For your devices",
         on = { readout.mode() != RadioMode.OFF },
         // Off on Panes also lets go of the radio's own step, half answered or not.
@@ -205,7 +205,7 @@ class RadioDefinition(
     private fun keepOrSet(id: String, source: String): String? {
         val r = readout.controller()
         val mode = readout.mode()
-        if (r != null && !r.requestPending && mode.id == id &&
+        if (r != null && !r.modeChangePending && mode.id == id &&
             RadioStep.classify(mode, true, r.statusText()) in setOf(RadioStep.Result.OK, RadioStep.Result.APPLYING)
         ) { stepDone = true; return null }
         return setModeFrom(id, source)
@@ -426,7 +426,7 @@ class RadioDefinition(
         choosing = on && readout.mode() == RadioMode.OFF
         // A role picked a moment ago may still be queued on the radio thread with the mode still Off:
         // send Off anyway, so it runs after that request instead of the radio starting after "Off".
-        val pending = readout.controller()?.requestPending == true
+        val pending = readout.controller()?.modeChangePending == true
         if (on || (readout.mode() == RadioMode.OFF && !pending)) done(null)
         else Thread({ done(setModeFrom(RadioMode.OFF.id, "settings menu")) }, "s1-radio-off").apply { isDaemon = true; start() }
     }

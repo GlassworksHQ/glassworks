@@ -95,6 +95,25 @@ class RadioSectionView(
 
     private val offLeave = s.button(Action.THREAD_LEAVE.label, accent = false).apply { danger(this); setOnClickListener { handle(Request.Act(Action.THREAD_LEAVE)) } }
     private val offNote = s.text(14f, SetupStyle.FA, SetupStyle.REGULAR).apply { gravity = Gravity.CENTER }
+    private var legendModes: Set<RadioMode>? = null
+    private val legendRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    internal fun updateModes(modes: Set<RadioMode>) {
+        tiles.updateModes(modes)
+        if (legendModes == modes) return
+        legendModes = modes
+        legendRow.removeAllViews()
+        val hasZigbee = RadioMode.ZIGBEE_TCP in modes || RadioMode.ZIGBEE_ROUTER in modes
+        val hasThread = RadioMode.THREAD in modes || RadioMode.THREAD_ROUTER in modes
+        if (hasZigbee) legendRow.addView(legend(RoleStyle.ZIGBEE, "Zigbee"), LinearLayout.LayoutParams(-2, -2).apply { if (hasThread) marginEnd = s.px(22f) })
+        if (hasThread) legendRow.addView(legend(RoleStyle.THREAD, "Thread"))
+    }
+
+    init { updateModes(supportedModes) }
+
     private val offBlock = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -102,14 +121,7 @@ class RadioSectionView(
         addView(s.text(26f, SetupStyle.TX, SetupStyle.REGULAR).apply { text = "The radio is off"; gravity = Gravity.CENTER })
         addView(s.text(17f, SetupStyle.MU, SetupStyle.REGULAR).apply { text = "Turn it on at the top right, then pick what it does."; gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(4f) })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val hasZigbee = RadioMode.ZIGBEE_TCP in supportedModes || RadioMode.ZIGBEE_ROUTER in supportedModes
-            val hasThread = RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes
-            if (hasZigbee) addView(legend(RoleStyle.ZIGBEE, "Zigbee"), LinearLayout.LayoutParams(-2, -2).apply { if (hasThread) marginEnd = s.px(22f) })
-            if (hasThread) addView(legend(RoleStyle.THREAD, "Thread"))
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(14f) })
+        addView(legendRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(14f) })
         addView(offNote, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(16f) })
         addView(offLeave, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(10f) })
     }

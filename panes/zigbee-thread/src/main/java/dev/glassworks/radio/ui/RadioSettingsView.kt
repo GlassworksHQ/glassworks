@@ -31,6 +31,7 @@ class RadioSettingsView(private val host: SettingsItem.NativeHost, private val d
     override fun refresh() {
         def.readout.controller()?.refreshSoon()
         if (def.readout.mode() != dev.glassworks.radio.RadioMode.OFF) def.choosing = false
+        section.updateModes(def.supportedModes)
         section.choosing = def.choosing
         def.readout.facts()?.let(section::bind)
     }

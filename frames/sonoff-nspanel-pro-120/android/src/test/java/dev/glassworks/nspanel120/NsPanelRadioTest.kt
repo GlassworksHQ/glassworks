@@ -1,5 +1,6 @@
 package dev.glassworks.nspanel120
 
+import android.view.View
 import dev.glassworks.frame.FrameRelease
 import dev.glassworks.nspanel120.frame.NsPanelAgent
 import dev.glassworks.nspanel120.frame.NsPanelFrame
@@ -8,11 +9,14 @@ import dev.glassworks.radio.RadioController
 import dev.glassworks.radio.RadioDefinition
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.RadioPane
+import dev.glassworks.radio.RadioPrefs
 import dev.glassworks.radio.RunningRadio
+import dev.glassworks.radio.ui.RadioSettingsView
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.ProtoMessage
 import dev.glassworks.esphome.SelectEntity
 import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -181,6 +185,48 @@ class NsPanelRadioTest {
         assertEquals("thread_router", map[NsPanelAgent.RADIO_MODE_PROP])
     }
 
+    @Test fun agentAppearingDuringConstructionDoesNotLoseTheStoredMode() {
+        val map = props()
+        val agent = NsPanelAgent(read = { map[it].orEmpty() }, write = { k, v -> map[k] = v })
+        var first = true
+        var changes = 0
+        val ctrl = RadioController(
+            agent, load = { "thread" }, store = { error("refresh must not rewrite the preference") }, inline = true,
+            supportedModes = {
+                val version = if (first) null else agent.version()
+                first = false
+                NsPanelFrame.radioModes(version)
+            },
+            modesChanged = { changes++ },
+        )
+        assertEquals(RadioMode.OFF, ctrl.mode)
+        ctrl.refresh()
+        assertEquals(RadioMode.THREAD, ctrl.mode)
+        assertEquals("thread", map[NsPanelAgent.RADIO_MODE_PROP])
+        assertEquals(1, changes)
+    }
+
+    @Test fun choosingOffInSetupCancelsTheStoredRoleBeforeTheAgentStarts() {
+        val map = props()
+        map[NsPanelAgent.SERVICE] = ""
+        map[NsPanelAgent.RADIO_MODE_PROP] = "thread"
+        val agent = NsPanelAgent(read = { map[it].orEmpty() }, write = { k, v -> map[k] = v })
+        val prefs = RadioPrefs(RuntimeEnvironment.getApplication().getSharedPreferences("radio-off", 0))
+        prefs.mode = "thread"
+        val modes = { NsPanelFrame.radioModes(agent.version()) }
+        val ctrl = RadioController(agent, load = { prefs.mode }, store = { prefs.mode = it }, inline = true, supportedModes = modes)
+        val def = RadioDefinition.app(prefs, { false }, agent, { null }, modes) { null }
+        def.running.controller = ctrl
+        ctrl.start()
+        assertEquals(RadioMode.OFF, ctrl.mode)
+        assertEquals(null, def.setupChoice.apply(false))
+        assertEquals("off", prefs.mode)
+        map[NsPanelAgent.SERVICE] = "running"
+        ctrl.refresh()
+        assertEquals(RadioMode.OFF, ctrl.mode)
+        assertEquals("off", map[NsPanelAgent.RADIO_MODE_PROP])
+    }
+
     /** #2819: a definition made before the agent started offers the agent's roles once it runs (picker, setup channel). */
     @Test fun theDefinitionsRolesFollowTheAgent() {
         val map = props()
@@ -195,15 +241,24 @@ class NsPanelRadioTest {
         )
         val app = RuntimeEnvironment.getApplication()
         val def = RadioDefinition.app(
-            dev.glassworks.radio.RadioPrefs(app.getSharedPreferences("nspanel-def-radio", 0)),
+            RadioPrefs(app.getSharedPreferences("nspanel-def-radio", 0)),
             setUpBefore = { false }, agent = agent, panelIp = { "192.0.2.50" },
             supportedModes = { NsPanelFrame.radioModes(agent.version()) },
         ) { null }
         assertEquals(setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP), def.supportedModes)
         assertEquals("Zigbee radio", def.setupChoice.title)
+        val settings = RadioSettingsView(object : SettingsItem.NativeHost {
+            override val context = app
+            override fun addLayer(layer: View) {}
+            override fun reveal(field: View) {}
+            override fun hideKeyboard() {}
+        }, def)
+        assertEquals(1, settings.section.tiles.childCount)
         map[NsPanelAgent.SERVICE] = "running"
         assertEquals(RadioMode.entries.toSet(), def.supportedModes)
         assertEquals("Zigbee / Thread radio", def.setupChoice.title)
+        settings.refresh()
+        assertEquals("the same picker now has a Thread card", 2, settings.section.tiles.childCount)
         val opts = def.step.channelState()!!.getJSONArray("options")
         assertEquals(5, opts.length())
     }
@@ -232,7 +287,10 @@ class NsPanelRadioTest {
             sendEvent = { _, _ -> },
             build = AppBuild("0.2.0", 200, debug = true),
         )
+        map[NsPanelAgent.SERVICE] = ""
         val pane = RadioPane(ctx, RunningRadio(), { "192.0.2.50" }, agent, supportedModes = { NsPanelFrame.radioModes(agent.version()) })
+        assertFalse(pane.entities().any { it.objectId == "thread_join" })
+        map[NsPanelAgent.SERVICE] = "running"
         assertEquals(
             listOf("radio_mode", "radio_status", "radio_allowed_clients", "radio_connected", "radio_helper",
                 "zigbee_router_join", "zigbee_router_leave", "thread_leave", "thread_join_ha", "thread_join", "thread_dataset"),
