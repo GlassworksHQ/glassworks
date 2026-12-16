@@ -801,6 +801,7 @@ class DeviceParityRun {
                     if (engine == "vitro") missed = if (drawn) 0 else missed + 1
                     val s = screenshot()
                     val after = dump(freeze = true)
+                    ScreenReadiness.recordAxisChange(before, after)
                     val rects = after?.let { rectKey(it) }
                     pairPending = ScreenReadiness.mjpegPending(before, after)
                     val consistent = drawn && !pairPending && before != null && rects != null && rectKey(before) == rects
@@ -861,6 +862,7 @@ class DeviceParityRun {
                 val drawn = if (unframed) awaitFrame(page.view, UNFRAMED_WAIT_MS) else fresh()
                 val s = screenshot()
                 val after = dump(freeze = true)
+                ScreenReadiness.recordAxisChange(before, after)
                 val rects = after?.let { rectKey(it) }
                 val consistent = drawn && before != null && rects != null && rectKey(before) == rects &&
                     !ScreenReadiness.mjpegPending(before, after)
