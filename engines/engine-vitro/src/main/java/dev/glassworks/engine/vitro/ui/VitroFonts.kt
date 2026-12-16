@@ -118,7 +118,7 @@ object VitroFonts {
             // A browser always has a font for a generic, so the list ends there: cursive is Android's own cursive
             // family, and the generics Android has nothing for (fantasy, emoji, math, ...) its sans-serif.
             if (f.generic) return builtIn(context, f.known ?: genericFace(f.name), weight, sizeSp, italic)
-            when (val web = WebFonts.lookup(f.name, weight, italic, generic)) {
+            when (val web = WebFonts.lookup(f.name, weight, italic, generic, sizeSp)) {
                 is WebFonts.Lookup.Ready -> return web.typeface
                 // A family Vitro has draws its own face while the sheets are read, in case one declares it too.
                 WebFonts.Lookup.Loading -> if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)

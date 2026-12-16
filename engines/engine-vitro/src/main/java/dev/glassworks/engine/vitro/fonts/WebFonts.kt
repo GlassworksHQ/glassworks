@@ -12,6 +12,7 @@ import android.util.Log
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.platform.Platform
+import dev.glassworks.platform.SubsetFont
 import dev.glassworks.platform.subsetTypeface
 import dev.glassworks.web.HaPageData
 import java.io.ByteArrayOutputStream
@@ -107,7 +108,7 @@ object WebFonts {
     private sealed class Face {
         object Loading : Face()
         object Failed : Face()
-        class Ready(val file: File, val base: Typeface, val cachedSource: String? = null) : Face()
+        class Ready(val file: File, val base: Typeface, val axes: Sfnt.Axes, val cachedSource: String? = null) : Face()
     }
 
     // Source lists can differ yet resolve to the same file. One check owns that file until
@@ -132,7 +133,7 @@ object WebFonts {
     /** Faces requested on their own or needed as the single-file fallback for a split family. */
     private val primaryFaces = HashSet<String>()
     private val variants = HashMap<String, Typeface>()
-    private data class Request(val family: String, val weight: Int, val italic: Boolean, val generic: String)
+    private data class Request(val family: String, val weight: Int, val italic: Boolean, val generic: String, val size: Float)
     private val waiting = HashMap<String, MutableSet<Request>>()
     private class Subsets(val sources: Map<String, FontFace>) {
         // Null until every file is ready, Loading while the worker builds the family.
@@ -184,10 +185,10 @@ object WebFonts {
                 // which loadFace finds out, in order.
                 val url = face.supportedUrls.first()
                 val file = fontFile(dir, url)
-                val tf = if (file.isFile) loadTypeface(file) else null
+                val tf = if (file.isFile) loadTypeface(file, url) else null
                 if (tf != null) {
                     pin(file, gen)
-                    ready[key] = Face.Ready(file, tf, url)
+                    ready[key] = tf
                 }
             }
             ({
@@ -255,11 +256,12 @@ object WebFonts {
      * no sheet read so far declares starts reading the sheets (a sheet may declare even "Roboto" or "Inter", which then
      * wins over the built-in one, as a page's `@font-face` wins over an installed font).
      */
-    fun lookup(family: String, weight: Int, italic: Boolean, generic: String = "sans-serif"): Lookup {
+    fun lookup(family: String, weight: Int, italic: Boolean, generic: String = "sans-serif", sizeSp: Float = 14f): Lookup {
         if (cssUrls.isEmpty()) return Lookup.Absent
         val key = family.lowercase()
-        val request = Request(key, weight, italic, generic)
-        subsets[request]?.let { group ->
+        val request = Request(key, weight, italic, generic, sizeSp)
+        val existing = if (subsets.isEmpty()) null else subsets[request.copy(size = 0f)] ?: subsets[request]
+        existing?.let { group ->
             if (group.result !== Lookup.Absent) return group.result ?: Lookup.Loading
         }
         val declared = faces[key]?.filter { it.source != null }.orEmpty()
@@ -280,7 +282,7 @@ object WebFonts {
         // Drawn from sheets read off disk: read them again once this run, in case they changed.
         if (sheets == Sheets.CACHED) startSheets()
         val face = match(candidates(declared, Platform.hasTypefaceBuilder), weight, italic) ?: return Lookup.Absent
-        if (Platform.hasFontBuilder && declared.size > 1 && face.unicodeRanges.isNotEmpty() && request !in subsets) {
+        if (Platform.hasFontBuilder && declared.size > 1 && face.unicodeRanges.isNotEmpty() && existing == null) {
             splitFace(request, face, declared)?.let { return it }
         }
         val id = faceKey(face) ?: return Lookup.Absent
@@ -328,16 +330,23 @@ object WebFonts {
         if (group.result != null || group.sources.keys.any { loads[it] === Face.Loading }) return
         val files = group.sources.map { (id, face) ->
             val state = loads[id] as? Face.Ready ?: return abandon(group)
-            face to state.file
+            SubsetFont(face, state.file, state.axes)
+        }
+        // Coalesce even simultaneous sizes once we know the files have no optical-size axis.
+        val key = if (files.any { it.axes.opticalSize }) request else request.copy(size = 0f)
+        if (key != request) {
+            subsets.remove(request)
+            if (key in subsets) return
+            subsets[key] = group
         }
         group.result = Lookup.Loading
         fun finish(typeface: Typeface?) {
-            if (subsets[request] !== group) return
+            if (subsets[key] !== group) return
             if (typeface == null) abandon(group) else group.result = Lookup.Ready(typeface)
             notifyChanged()
         }
         submit({
-            val typeface = subsetTypeface(files, request.weight, request.italic, request.generic)
+            val typeface = subsetTypeface(files, request.weight, request.italic, request.generic, request.size)
             ({ finish(typeface) })
         }, onError = { finish(null) })
     }
@@ -459,7 +468,7 @@ object WebFonts {
         for ((family, wanted) in asked) {
             if (family !in faces) continue
             for (request in wanted) {
-                if (lookup(family, request.weight, request.italic, request.generic) is Lookup.Ready) ready = true
+                if (lookup(family, request.weight, request.italic, request.generic, request.size) is Lookup.Ready) ready = true
             }
         }
         if (ready) notifyChanged()
@@ -477,7 +486,7 @@ object WebFonts {
                 return
             }
             loads[key] = result
-            for ((request, group) in subsets) if (key in group.sources) assemble(request, group)
+            for ((request, group) in subsets.toList()) if (key in group.sources) assemble(request, group)
             // One redraw for the fonts asked together: the last of them to arrive calls it.
             if (loads.values.none { it === Face.Loading } && subsets.values.none { it.result === Lookup.Loading }) {
                 notifyChanged()
@@ -522,7 +531,7 @@ object WebFonts {
             if (dir != null && file.isFile) {
                 file.setLastModified(System.currentTimeMillis())
                 pin(file, gen)
-                loadTypeface(file)?.let { return Face.Ready(file, it, url) }
+                loadTypeface(file, url)?.let { return it }
                 unpin(file, gen)
             }
             val response = fetch(url, MAX_FONT_BYTES) ?: continue
@@ -540,7 +549,7 @@ object WebFonts {
             if (!saved) continue
             loadTypeface(file)?.let {
                 if (dir != null) saveValidators(file, response, sfnt, gen)
-                return Face.Ready(file, it)
+                return it
             }
             unpin(file, gen)
         }
@@ -595,16 +604,16 @@ object WebFonts {
         if (gen != liveGeneration) return null
         val sfnt = Sfnt.toSfnt(response.bytes, MAX_FONT_BYTES) ?: return null
         // Check the new bytes with Android before replacing a file the current view still uses.
-        var typeface: Typeface? = null
+        var typeface: Face.Ready? = null
         val file = check.file
         val saved = publish(file, sfnt, gen, font = true, owner = check) { tmp ->
-            typeface = loadTypeface(tmp)
+            typeface = loadTypeface(tmp, target = file)
             // The single writer serializes this comparison with refills and the rename.
             typeface != null && gen == liveGeneration && snapshot.matches(file)
         }
         if (!saved) return null
         saveValidators(file, response, sfnt, gen, check)
-        return Face.Ready(file, checkNotNull(typeface))
+        return checkNotNull(typeface)
     }
 
     private fun saveValidators(file: File, response: Fetched, sfnt: ByteArray, gen: Int, owner: Check? = null) {
@@ -656,7 +665,7 @@ object WebFonts {
      * [file] as a Typeface, or null (and the file deleted) when it isn't one. Android 10 answers a file it can't load
      * with [Typeface.DEFAULT] instead of throwing: that's a failure too, so the next source gets its turn.
      */
-    private fun loadTypeface(file: File): Typeface? {
+    private fun loadTypeface(file: File, cachedSource: String? = null, target: File = file): Face.Ready? {
         val tf = try {
             Typeface.createFromFile(file)
         } catch (_: Exception) {
@@ -667,10 +676,11 @@ object WebFonts {
             return null
         }
         // Its lines laid out as GeckoView lays them out with its own metrics (CssLineBoxSpan.registerWebFace).
-        runCatching { Sfnt.metrics(file.readBytes()) }.getOrNull()?.let { m ->
+        val metrics = runCatching { Sfnt.metrics(file.readBytes()) }.getOrNull()
+        metrics?.let { m ->
             CssLineBoxSpan.registerWebFace(m.unitsPerEm, m.hheaAscent, m.hheaDescent, m.typoAscent, m.typoDescent, m.typoLineGap, m.useTypo, tf)
         }
-        return tf
+        return Face.Ready(target, tf, metrics?.axes ?: Sfnt.Axes(), cachedSource)
     }
 
     /**

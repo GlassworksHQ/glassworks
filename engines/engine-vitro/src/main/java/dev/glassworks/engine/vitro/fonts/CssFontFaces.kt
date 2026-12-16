@@ -39,6 +39,8 @@ data class FontFace(
     val sources: List<FontSource>,
     /** `unicode-range` as inclusive code point ranges; empty means every character. */
     val unicodeRanges: List<IntRange> = emptyList(),
+    /** Omitted descriptors match as normal but let a variable file use the requested weight. */
+    val autoWeight: Boolean = false,
 ) {
     val variable: Boolean get() = weightMin < weightMax
 
@@ -169,6 +171,7 @@ object CssFontFaces {
             italic = style.startsWith("italic") || style.startsWith("oblique"),
             sources = sources,
             unicodeRanges = decls["unicode-range"]?.let(::parseUnicodeRanges).orEmpty(),
+            autoWeight = decls["font-weight"].let { it == null || it.trim().equals("auto", ignoreCase = true) },
         )
     }
 
