@@ -755,9 +755,11 @@ class VitroIslandServer(
             return "$scheme://$host:${if (url.port < 0) url.defaultPort else url.port}"
         }
 
-        /** A refusal can include a configured URL. Keep only a recognized proxy prefix. */
-        private fun firstSegment(path: String): String =
-            (PROXIED_PREFIXES.firstOrNull { path.startsWith(it) } ?: "/") + "…"
+        /** Keep only a proxy prefix or the browser favicon that IslandEndToEndTest distinguishes from a card. */
+        private fun firstSegment(path: String): String {
+            if (path == "/favicon.ico") return path
+            return (PROXIED_PREFIXES.firstOrNull { path.startsWith(it) } ?: "/") + "…"
+        }
 
         /** The capability's random bytes: 128 bits, as 32 hex digits in [capPath]. */
         private const val CAPABILITY_BYTES = 16
