@@ -1048,7 +1048,11 @@ class WebFontsTest {
             @font-face {font-family: B;src:url(latin.ttf);unicode-range:U+0-FF}
         """.trimIndent())
         fun lookup(name: String) = WebFonts.lookup(name, 400, false)
-        fun ready(name: String) = (lookup(name) as WebFonts.Lookup.Ready).typeface
+        fun ready(name: String): Typeface {
+            val result = lookup(name)
+            assertTrue("Expected $name to be ready, got $result", result is WebFonts.Lookup.Ready)
+            return (result as WebFonts.Lookup.Ready).typeface
+        }
         sheet("extra.ttf")
         font("latin.ttf", "comic-neue-400.ttf")
         font("extra.ttf", "pacifico.ttf")
