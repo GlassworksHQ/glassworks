@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.CompatWarmup
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
-import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.logCardType
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -51,17 +50,11 @@ internal class ViewRouteLog {
 
 /** Use only structural positions, engine-known types and fixed codes. Even a fallback reason can contain private data. */
 internal fun configRoute(view: ViewConfig, scripts: IslandScripts, budget: Int, origin: String?): String {
-    view.webFallback?.let { decision ->
-        val type = decision.cardType ?: return "frontend rule=view-config"
-        val rule = when {
-            type == "iframe" -> "ha-iframe"
-            type !in VitroSupport.CORE_CARD_TYPES && !type.startsWith("custom:") -> "unsupported-card"
-            else -> "card-options"
-        }
-        return "frontend rule=$rule ${decision.position} type=${logCardType(type)}"
-    }
-    WebFallback.haIframeRoot(view, origin)?.let {
-        return "frontend rule=ha-iframe ${CompatChecker.position(it)} type=iframe"
+    val decision = view.webFallback ?: WebFallback.haIframeDecision(view, origin)
+    if (decision != null) {
+        val route = "frontend rule=${decision.rule.code}"
+        val type = decision.cardType ?: return route
+        return "$route ${decision.position} type=${logCardType(type)}"
     }
     val roots = CardRouter.viewRoots(view)
     var islands = 0
