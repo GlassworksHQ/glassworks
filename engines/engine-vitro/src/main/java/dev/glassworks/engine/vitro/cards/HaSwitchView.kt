@@ -21,7 +21,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * `ha-switch` as `ha-entity-toggle` sizes it (frontend 20261028.5, the webawesome switch): a 38 x 20 track with a
+ * `ha-switch` as `ha-entity-toggle` sizes it (frontend 20261125.1, the webawesome switch): a 38 x 20 track with a
  * 1 px border and a 14 px thumb, `(38 - 20) / 2` px either side of center. Its colors are `ha-switch.ts`'s, each
  * `--ha-switch-*` variable first, then the `--ha-color-*` token it falls back to (a theme can set either), then HA's own
  * value for the mode:
@@ -35,7 +35,8 @@ import kotlin.math.roundToInt
  * The thumb casts `--ha-box-shadow-s`. Before, the switch drew `--primary-color` for the thumb and border and an 18 %
  * wash of it for the track, which on the device run's toggle rows was a darker thumb on a lighter track than HA's.
  */
-internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.context) {
+internal class HaSwitchView(private val ctx: VitroCardContext, private val endAlignedCard: View? = null) : View(ctx.context) {
+    private var rightTrimPx = 0f
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     /**
      * The track's 1 css px border, which Gecko floors to whole device px (1 at 1.5): a crisp 1 px ring, not the 1.5 px
@@ -102,6 +103,18 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
         setMeasuredDimension(ctx.px(38f), ctx.px(20f))
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        // The Entities row and header end at the card's right edge in LTR. Resolve the grid fraction
+        // through full-width wrappers (e.g. auto-entities) at layout, never on a slide frame.
+        val trim = if (endAlignedCard != null && layoutDirection == LAYOUT_DIRECTION_LTR) {
+            IslandGeometry.exactTrimCss(endAlignedCard, ctx.dp) * ctx.dp
+        } else 0f
+        if (rightTrimPx != trim) {
+            rightTrimPx = trim
+            invalidate()
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
@@ -128,14 +141,13 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
             canvas.drawPath(ring, stroke)
         }
         val thumbR = ctx.dp * 7f
-        // The thumb's box, which Gecko snaps to whole device px as it settles (half up: 4.5 to 5, 31.5 to 32 at 1.5), so
-        // its edge is crisp where a centered circle blends half a pixel into the next row and column. Mid-slide it
-        // moves by fractions, as the transform it animates does.
+        // Gecko snaps the settled thumb from the unsnapped track origin. At 1.5× a 497.8 CSS px
+        // grid cell ends 0.3 device px short, so the 4.5 px inset rounds to 4 there. Keep slides fractional.
         val room = (h - 2f * thumbR) / 2f
         val left = HaMotion.lerp(room, w - room - 2f * thumbR, p)
         val top = room
         val snapped = p <= 0f || p >= 1f
-        val cx = (if (snapped) floor(left + 0.5f) else left) + thumbR
+        val cx = (if (snapped) floor(left - rightTrimPx + 0.5f) else left) + thumbR
         val cy = (if (snapped) floor(top + 0.5f) else top) + thumbR
         // `--ha-box-shadow-s`: `0 1px 2px` and `0 1px 3px` of black (0.4 and 0.5 dark, 0.08 and 0.12 light) under the
         // thumb, each a disc blurred by a Gaussian of half its blur length: at distance d from the disc's center the
