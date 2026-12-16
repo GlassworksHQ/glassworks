@@ -83,6 +83,12 @@ class DashboardHeaderTest {
     private fun VitroView.label(s: String) = ParityViews.all(this).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == s }
 
     @Test
+    fun tabAdvanceUsesTheSingleLineDisplayedTitle() = dashboard("""{"title":"Living\nRoom"},{"title":"Living Room"}""") {
+        measureAt(498)
+        assertEquals(label("Living Room").width, label("Living\nRoom").width)
+    }
+
+    @Test
     fun singleViewTitleAndFullScreenSwitch() {
         dashboard("""{"title":"Living room"},{"title":"Garage","subview":true}""") {
             measureAt(498)
