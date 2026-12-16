@@ -196,7 +196,8 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
                 ?.let(ThemeResolver::parseFontWeight) ?: 500
             val label = text(style, style.headerSize(false), weight).apply { text = it }
             row.addView(label)
-            advance += Layout.getDesiredWidth(label.text, label.paint)
+            val line = label.transformationMethod?.getTransformation(label.text, label) ?: label.text
+            advance += Layout.getDesiredWidth(line, label.paint)
         }
         val indicator = ThemeResolver.parseColor(style.vars["app-header-selection-bar-color"]) ?: style.headerText()
         return HeaderTab(context, advance).apply {

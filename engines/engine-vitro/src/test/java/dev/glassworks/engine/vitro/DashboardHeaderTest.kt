@@ -219,7 +219,7 @@ class DashboardHeaderTest {
     @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
     fun tabStripCarriesTheFractionPastHiddenTabsInBothDirections() {
         // Five 66.13 px runs. The fourth visible label takes the accumulated pixel.
-        val views = (0..5).joinToString { if (it == 1) """{"title":"Hidden","visible":false}""" else """{"title":"Rooms"}""" }
+        val views = (0..5).joinToString { """{"title":"Rooms","visible":${it != 1}}""" }
         for (rtl in listOf(false, true)) dashboard(views) {
             val info = context.applicationInfo
             info.flags = info.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
