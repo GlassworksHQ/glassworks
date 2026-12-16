@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { decidedAtRunTime, findCulprits, handoverLine, LOG_READS, SplitBudget, unsettledEntries } from '../lib/culprits.mjs';
-import { ISLAND_WIDTHS, WIDTHS } from '../lib/batches.mjs';
+import { halves, ISLAND_WIDTHS, WIDTHS } from '../lib/batches.mjs';
 
 const auto = (id) => ({ id, card: { type: 'custom:auto-entities', card: { type: 'entities' }, filter: { include: [{ domain: 'cover' }] } } });
 const tile = (id) => ({ id, card: { type: 'tile', entity: 'sensor.t' } });
@@ -34,13 +34,40 @@ test("a screen's hand-over line is its own: b070 isn't b070a", () => {
   assert.match(handoverLine(`${line('b070', '`a-b`')}\n${line('b070', '`c-d`')} with its dialog`, 'b070'), /c-d/);
 });
 
-test('the view hand-off logged by VitroEngine identifies the island without bisecting', async () => {
-  // WebFallbackTest checks this message against the actual engine log.
-  const message = readFileSync(new URL('./frontend-handoff.txt', import.meta.url), 'utf8').trim();
-  const island = { id: 'dial', card: { type: 'custom:better-thermostat-normal-climate-card' } };
-  const { result, reads } = await run([island, tile('lamp')], [message]);
-  assert.deepEqual(result, { named: ['dial'], how: 'log' });
-  assert.equal(reads.length, 1);
+// WebFallbackTest checks this message against the actual engine log.
+const redacted = readFileSync(new URL('./frontend-handoff.txt', import.meta.url), 'utf8').trim();
+const island = { id: 'dial', card: { type: 'custom:better-thermostat-normal-climate-card' } };
+
+test('one log read recognizes a redacted hand-off without guessing a card', async () => {
+  assert.ok(redacted.includes('`custom:other`'));
+  assert.ok(!redacted.includes(island.card.type));
+  const { result, reads } = await run([island, tile('lamp')], [redacted]);
+  assert.deepEqual(result, { named: [], how: 'none' });
+  assert.deepEqual(reads, [LOG_READS[0]]);
+});
+
+test('a redacted island hand-off isolates the failing case by bisection', async () => {
+  // The device hands off b070 and its left half. On the last draw only the second singleton hands off.
+  const handoffs = new Set(['b070', 'b070a', 'b070ab']);
+  const queue = [{ id: 'b070', cases: [tile('lamp'), island, tile('fan')] }];
+  const budget = new SplitBudget({ steps: 2 });
+  const frontend = {};
+  const screensRead = [];
+  while (queue.length) {
+    const { id, cases } = queue.shift();
+    if (!handoffs.has(id)) continue;
+    if (cases.length === 1) {
+      frontend[cases[0].id] = id;
+      continue;
+    }
+    const { result, reads } = await run(cases, [redacted.replace('b070', id)], { id });
+    assert.deepEqual(result, { named: [], how: 'none' });
+    screensRead.push(...reads.map(() => id));
+    assert.ok(budget.take('b070'));
+    halves(cases).forEach((part, i) => queue.push({ id: id + 'ab'[i], cases: part }));
+  }
+  assert.deepEqual(frontend, { dial: 'b070ab' });
+  assert.deepEqual(screensRead, ['b070', 'b070a']);
 });
 
 test('the log names the culprit on the first read: no retry, no guess', async () => {

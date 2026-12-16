@@ -2737,7 +2737,8 @@ class VitroFallbackReturnTest {
     @Test fun aDashboardWhoseConfigFailsToReadIsVitrosAgainOnReload() {
         // A12: an error other than config_not_found is asked again; once the retries are spent HA's frontend shows its
         // error, but only for now: Reload dashboard (or the next connection) gives it back to Vitro.
-        server.configError = "error"
+        server.configError = "private_dashboard"
+        org.robolectric.shadows.ShadowLog.clear()
         val fb = RecordingEngine()
         val e = engine(fb).also { it.configRetryMs = longArrayOf(20, 20) }
         val page = page(e)
@@ -2745,6 +2746,9 @@ class VitroFallbackReturnTest {
         awaitMain("fallback") { fb.opens.isNotEmpty() && fb.fallbackPage().view.visibility == View.VISIBLE }
         val fp = fb.fallbackPage()
         assertEquals("the first ask and two retries", 3, server.commands("lovelace/config").size)
+        val warning = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
+            .single { "didn't give the dashboard config" in it.msg }
+        assertEquals("Home Assistant didn't give the dashboard config for …: other", warning.msg)
         // HA's frontend says where it is: no hand-back to a dashboard whose config just failed.
         fb.fallbackOpen().host.onLocationChange(living)
         idle()

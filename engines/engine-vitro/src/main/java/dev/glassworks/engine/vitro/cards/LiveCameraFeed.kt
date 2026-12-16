@@ -960,7 +960,7 @@ internal class LiveCameraFeed(
      */
     private fun log(kind: CameraStreamKind, reason: String) {
         if (!logged.add(kind)) return
-        runCatching { Log.i(TAG, "$entityId: ${kind.name.lowercase()} fell back (${codeOf(reason)})") }
+        runCatching { Log.i(TAG, "camera.…: ${kind.name.lowercase()} fell back (${codeOf(reason)})") }
     }
 
     /** Runs a player's [block]; a throw is that player failing, logged once, never the card's crash. */

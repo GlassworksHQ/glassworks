@@ -433,7 +433,7 @@ A card goes to the island only when the island can draw it. The island runs the 
 
 The checker reports every card Vitro builds in a view, whether it renders natively or in an island, and the exact reason for each island:
 
-- **Logcat:** each time Vitro builds a view, it logs one `Island <where>: <why>` line per fallback under the `Glassworks.Vitro` tag.
+- **Logcat:** each time Vitro builds a view, it logs one `Island <number>: <type>` line per fallback under the `Glassworks.Vitro` tag. The view and its islands are numbered from one. Unrecognized types appear as `custom:other` or `unknown`. The full paths and reasons stay in the checker report.
 - To check unopened views, enable debug logging with `adb shell setprop log.tag.Glassworks.Vitro DEBUG`, then reload the dashboard.
   In `adb logcat -s Glassworks.Vitro:D`, look for `Config view`. Each line uses the view's one-based index in the
   dashboard, including hidden views and subviews. For example, `Config view 3 frontend rule=unsupported-card section 2 › card 2 type=unknown`

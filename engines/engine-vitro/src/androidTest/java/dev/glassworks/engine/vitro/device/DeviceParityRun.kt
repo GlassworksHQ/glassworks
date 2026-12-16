@@ -20,7 +20,9 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.fallbackLog
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.panels.RecorderPanelView
@@ -158,6 +160,11 @@ class DeviceParityRun {
             testDashboard = { null },
             logTag = "$TAG.Vitro",
         )
+        vitro.logParityScreens = control.isNotBlank()
+        // Check the runner's engine before drawing. Don't emit a fake handoff that culprits.mjs could read.
+        val screen = "/vitro-harness/b070"
+        val handoffLine = fallbackLog("$origin$screen", WebFallback.Decision("probe"), parity = vitro.logParityScreens)
+        check(handoffLine.endsWith(screen)) { "Missing parity screen ID in Vitro's frontend handoff" }
 
         val intent = Intent(instrumentation.targetContext, ParityActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val activity = instrumentation.startActivitySync(intent) as ParityActivity
