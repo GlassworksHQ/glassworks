@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.KeypadGrid
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -240,6 +241,26 @@ class HaCodeDialogTest {
         val view = HaCodeDialog.lastView!!
         assertTrue(view.wide)
         assertTrue(view.autofocus)
+    }
+
+    @Config(qualifiers = "w1080dp-h720dp")
+    @Test fun parityKeepsTheFocusedCodeFieldStillAcrossCaptures() {
+        val input = codeDialog("text").codeInput
+        assertTrue(input.requestFocus())
+        assertTrue(input.isCursorVisible)
+        // The dialog has its own window, separate from the page the capture starts at.
+        assertFalse(input.rootView === activity.window.decorView)
+        fun capture(selection: Int) {
+            VitroDump.holdStill(activity.window.decorView, "code-text")
+            assertFalse(input.isCursorVisible)
+            assertTrue(input.isFocused)
+            assertEquals(selection, input.selectionStart)
+        }
+        capture(0)
+        input.setText("abc")
+        input.setSelection(1)
+        input.isCursorVisible = true
+        capture(1)
     }
 
     private fun codeDialog(format: String): EnterCodeView {

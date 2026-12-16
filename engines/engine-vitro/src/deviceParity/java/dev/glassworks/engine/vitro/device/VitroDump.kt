@@ -12,6 +12,7 @@ import android.text.Layout
 import android.text.TextPaint
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.Space
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
@@ -26,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarStackLayout
@@ -42,6 +44,29 @@ import kotlin.math.min
  * tests, which an androidTest APK can't import), repeated here; keep the two in step.
  */
 object VitroDump {
+    /** The action dialog has a separate window. Freeze and await the frame on the same live decor. */
+    internal fun actionDialogRoot(kind: String?): View? = when (kind) {
+        "confirm" -> dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown
+        "code-number", "code-text" -> dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown
+        else -> null
+    }?.takeIf { it.isShowing }?.window?.decorView
+
+    /** Freeze endless animations on the main thread immediately before each capture. */
+    internal fun holdStill(page: View, dialogKind: String? = null) {
+        freezeTree(page)
+        actionDialogRoot(dialogKind)?.let(::freezeTree)
+    }
+
+    private fun freezeTree(v: View) {
+        if (v is HoldsStill) v.holdStill()
+        if (v is EditText) {
+            // Redraw without the blinking caret, preserving focus and selection (#2220).
+            v.isCursorVisible = false
+            v.invalidate()
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) freezeTree(v.getChildAt(i))
+    }
+
     fun all(v: View): Sequence<View> = sequence {
         yield(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))

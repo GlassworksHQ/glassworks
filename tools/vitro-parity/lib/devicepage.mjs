@@ -1840,9 +1840,11 @@ export function panelState(opts) {
     );
     const overlayReady = comboVisible && (rowCount > 0 || hasEmpty);
     if (overlayReady) {
+      const sf = combo.shadowRoot.querySelector('ha-input-search');
+      const input = sf && sf.shadowRoot && find(sf.shadowRoot, 'input');
+      // The caret blinks even with an empty query. Keep the focused field and its styling (#2220).
+      if (opts.freeze && input?.style) input.style.caretColor = 'transparent';
       if (opts.panelSearch && window.__gwPanelSearched !== opts.panelSearch) {
-        const sf = combo.shadowRoot.querySelector('ha-input-search');
-        const input = sf && sf.shadowRoot && find(sf.shadowRoot, 'input');
         if (sf) {
           if (typeof sf.focus === 'function') sf.focus();
           sf.value = opts.panelSearch;

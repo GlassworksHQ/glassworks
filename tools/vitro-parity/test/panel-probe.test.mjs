@@ -72,7 +72,7 @@ function setupPanel({
   globalThis.document = new Node([ha, panel]);
   globalThis.window = { innerWidth: 800, innerHeight: 600 };
   globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
-  return { btn, tp, ha, filterInt, panel };
+  return { btn, tp, ha, filterInt, panel, combo };
 }
 
 test('Activity opens Causes once, waits for its list and never requires a search field', () => {
@@ -400,6 +400,26 @@ test('Activity waits for an unupgraded row and keeps a rejected render pending',
   assert.equal(row.hass, ha.hass);
   await assert.rejects(row.updateComplete, /render failed/);
   assert.ok(probe() > 0);
+});
+
+test('capture hides the Add target caret without blurring or changing the search', () => {
+  for (const query of ['', 'office']) {
+    const { combo } = setupPanel({ rows: 1 });
+    const input = new El('input', { props: {
+      style: {}, value: query, blur() { assert.fail('picker lost focus'); },
+    } });
+    const field = new El('ha-input-search', { shadow: [new El('ha-input', { shadow: [input] })] });
+    combo.shadowRoot.children.push(field);
+    const opts = { panel: '/history', panelAction: 'add_target', panelSearch: query };
+    panelState(opts);
+    assert.equal(input.style.caretColor, undefined);
+    window.__gwPanelSearchedAt = performance.now() - 1000;
+    const capture = panelState({ ...opts, freeze: true });
+    assert.equal(input.style.caretColor, 'transparent');
+    assert.equal(input.value, query);
+    assert.equal(capture.pickerOpen, true);
+    assert.equal(capture.pending, 0);
+  }
 });
 
 test('zero-result search keeps picker open without staying pending or re-clicking Add target', () => {
