@@ -26,8 +26,16 @@ export class ScreenGuard {
     this.#refused.delete(`${batch} ${engine}`);
   }
 
+  /**
+   * The refusals of kept screens: one begun at a refused size and then split (an overflow, a hand-off to HA's
+   * frontend, no frame) is judged by its parts, which begin under their own ids and set the size again.
+   */
+  #refusals() {
+    return [...this.#refused.values()].filter((r) => this.#kept.has(r.batch));
+  }
+
   #refusedBatches() {
-    return new Set([...this.#refused.values()].map((r) => r.batch));
+    return new Set(this.#refusals().map((r) => r.batch));
   }
 
   /**
@@ -59,7 +67,7 @@ export class ScreenGuard {
 
   /** Whether the run has a refused canvas or an empty planned screen. */
   get failed() {
-    return this.#refused.size > 0 || this.#empty().length > 0;
+    return this.#refusals().length > 0 || this.#empty().length > 0;
   }
 
   /**
@@ -71,7 +79,7 @@ export class ScreenGuard {
     const add = (batch, why) => {
       for (const id of casesOf[batch] || []) if (!existing[id] && !out[id]) out[id] = { why, batch, log: '' };
     };
-    for (const r of this.#refused.values()) add(r.batch, `its screen ${r.batch} drew on a ${r.actual} display in ${r.engine}: wm size ${r.want} never took`);
+    for (const r of this.#refusals()) add(r.batch, `its screen ${r.batch} drew on a ${r.actual} display in ${r.engine}: wm size ${r.want} never took`);
     for (const d of this.#empty()) add(d.batch, `its screen ${d.batch} captured no slots in ${d.engine}, where ${d.expect} were planned`);
     return out;
   }
@@ -79,7 +87,7 @@ export class ScreenGuard {
   /** One `::error` line per screen and cause, for CI and the console. */
   errors() {
     const lines = [];
-    for (const r of this.#refused.values()) lines.push(`::error title=Vitro device parity::${r.batch} ${r.engine}: wm size ${r.want} never took (the display stayed ${r.actual})`);
+    for (const r of this.#refusals()) lines.push(`::error title=Vitro device parity::${r.batch} ${r.engine}: wm size ${r.want} never took (the display stayed ${r.actual})`);
     for (const d of this.#empty()) lines.push(`::error title=Vitro device parity::${d.batch}: ${d.engine} captured no slots (${d.expect} planned)`);
     return lines;
   }

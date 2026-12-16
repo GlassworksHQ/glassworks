@@ -105,5 +105,26 @@ test('a redraw whose canvas size took clears the refusal of the attempt it repla
   // A side whose redraw still didn't take keeps its refusal, whatever the other side's did.
   guard.refused('b009', 'web', '1620x8100', '1620x2160');
   guard.sized('b009', 'vitro');
+  guard.kept('b009', { frontend: false });
   assert.deepEqual(guard.errors(), ['::error title=Vitro device parity::b009 web: wm size 1620x8100 never took (the display stayed 1620x2160)']);
+});
+
+// A screen begun at a refused size can still be split after its draw (overflow, a hand-off to HA's frontend, no frame):
+// its parts begin under their own ids and set the size again. The parent is judged by them, its refusal with it.
+test('a refused screen that is split is judged by its parts, which sized fine', () => {
+  const guard = new ScreenGuard();
+  guard.refused('b570', 'web', '1620x8100', '1620x2160');
+  guard.refused('b570', 'vitro', '1620x8100', '1620x2160');
+  guard.drew('b570', 'web', 48, 48);
+  guard.drew('b570', 'vitro', 0, 48);
+  for (const part of ['b570a', 'b570b']) {
+    guard.sized(part, 'web');
+    guard.sized(part, 'vitro');
+    guard.drew(part, 'web', 4, 4);
+    guard.drew(part, 'vitro', 4, 4);
+    guard.kept(part, { frontend: false });
+  }
+  assert.equal(guard.failed, false);
+  assert.deepEqual(guard.failures({ b570: ['x', 'y'], b570a: ['x'], b570b: ['y'] }), {});
+  assert.deepEqual(guard.errors(), []);
 });
