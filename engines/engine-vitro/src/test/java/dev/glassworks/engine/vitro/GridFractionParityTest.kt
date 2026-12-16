@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -72,7 +73,8 @@ class GridFractionParityTest {
      * gaps (HA's 8 px at 1.5x), as the sections view builds a section.
      */
     private fun <T : View> inSection(card: T, widthPx: Int, columnSpan: Int, height: Int = 0): T {
-        val grid = HaGridLayout(activity, 12 * columnSpan, 12, 12, stretch = true)
+        val gap = (8 * dp).toInt()
+        val grid = HaGridLayout(activity, 12 * columnSpan, gap, gap, stretch = true)
         grid.addView(card, HaGridLayout.LayoutParams(12 * columnSpan, if (height > 0) height else null))
         // A root that holds the grid at its own width: the activity's own layout pass would give it the whole screen.
         val root = android.widget.FrameLayout(activity)
@@ -106,29 +108,62 @@ class GridFractionParityTest {
      */
     private fun TextView.lineStart(): Float = layout.getLineLeft(0) + compoundPaddingLeft
 
+    private fun rowSwitches(width: Int, span: Int, rtl: Boolean): List<HaSwitchView> {
+        if (rtl) activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        store.putLocal(EntityState("light.porch", "off", emptyMap()))
+        store.putLocal(EntityState("light.hall", "on", emptyMap()))
+        val rows = EntitiesCardView(ctx(), card("""{"type":"entities","entities":["light.porch","light.hall"]}"""))
+        // auto-entities wraps the card in a full-width frame.
+        val wrapper = android.widget.FrameLayout(activity)
+        wrapper.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        wrapper.addView(rows)
+        inSection(wrapper, width, span)
+        val switches = all(rows).filterIsInstance<HaSwitchView>()
+        assertEquals(2, switches.size)
+        for (switch in switches) assertEquals(wrapper.layoutDirection, switch.layoutDirection)
+        return switches
+    }
+
     // ha-entity-toggle.ts:172–175 (20261125.1) sets a 38 × 20 track and a 14 px thumb. At 1.5×,
-    // Gecko snaps the 4.5 px inset from the grid edge, which is 746.7 px at w498 (#2650).
+    // the 746.7 px cell ends 0.3 px early in LTR and starts 0.3 px late in RTL. Web Awesome
+    // reverses the thumb translation in :dir(rtl).
     @Test
     fun entitySwitchSnapsBothEndsFromTheGridEdge() {
         for ((index, width) in listOf(225, 486, 747, 1008).withIndex()) {
-            store.putLocal(EntityState("light.porch", "off", emptyMap()))
-            store.putLocal(EntityState("light.hall", "on", emptyMap()))
-            val rows = EntitiesCardView(ctx(), card("""{"type":"entities","entities":["light.porch","light.hall"]}"""))
-            // auto-entities wraps the card in a full-width frame.
-            inSection(android.widget.FrameLayout(activity).apply { addView(rows) }, width, index + 1)
-            val switches = all(rows).filterIsInstance<HaSwitchView>()
-            assertEquals(2, switches.size)
-            for ((i, switch) in switches.withIndex()) {
+            for (rtl in listOf(false, true)) for (switch in rowSwitches(width, index + 1, rtl)) {
                 val bmp = draw(switch)
                 assertEquals(57 to 30, bmp.width to bmp.height)
-                val left = (if (width == 747) 4 else 5) + i * 27
+                val left = (if (!rtl && width == 747) 4 else 5) + (if (switch.isOn != rtl) 27 else 0)
                 // Ignore the 1 px track border, which also has a blue channel above 100.
                 val columns = (1 until bmp.width - 1).filter { (bmp.getPixel(it, 15) and 255) > 100 }
-                assertEquals("thumb at width $width, on=${switch.isOn}", (left until left + 21).toList(), columns)
+                assertEquals("thumb at width $width, rtl=$rtl, on=${switch.isOn}", (left until left + 21).toList(), columns)
                 val lines = (1 until bmp.height - 1).filter { (bmp.getPixel(left + 10, it) and 255) > 100 }
                 assertEquals("vertical inset at width $width", (5..25).toList(), lines)
             }
         }
+    }
+
+    private fun thumbStarts(width: Int, rtl: Boolean): List<Int> =
+        rowSwitches(width, 3, rtl).map { switch ->
+            val bmp = draw(switch)
+            (dp.toInt() until bmp.width).first { (bmp.getPixel(it, bmp.height / 2) and 255) > 100 }
+        }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-280dpi")
+    fun entitySwitchAccountsForTheFractionAtTheLeftEdgeInRtl() {
+        // At 1.75× Gecko lays out the 492 CSS px cell from x0.35 to 861. The off/on
+        // thumb boxes start at 37.10 and 5.60. Without the fraction the latter starts at 5.25.
+        assertEquals(listOf(37, 6), thumbStarts(861, rtl = true))
+        assertEquals(listOf(37, 5), thumbStarts(868, rtl = true))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-420dpi")
+    fun entitySwitchAccountsForTheMeasuredTrackWidth() {
+        // At 2.625× Gecko paints at x1210 and x1257 in a 496 CSS px row before padding.
+        // Android measures 99 px for the track (99.75 before truncation), so its origin is 1203.
+        assertEquals(listOf(7, 54), thumbStarts(1302, rtl = false))
     }
 
     private fun doorButton(): ButtonCardView {
