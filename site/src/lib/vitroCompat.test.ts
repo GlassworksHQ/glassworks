@@ -588,6 +588,13 @@ describe("auditDashboard and the cards built from a configuration", () => {
   });
 
   it("says an auto-entities view is native if the rows it matches at run time are, as the engine's report does", () => {
+    const fixed = auditDashboard(JSON.stringify({ views: [{ cards: [{
+      type: "custom:auto-entities", card_param: "cards",
+      card: { type: "grid", cards: [{ type: "tile", entity: "light.porch" }, { type: "custom:acme-card" }] },
+      filter: { include: [{ domain: "light", options: { type: "tile" } }] },
+    }] }] }));
+    expect(fixed.triggers.map((t) => t.type)).toEqual(["custom:acme-card"]);
+    expect(fixed.warnings.join()).not.toContain(MATCHED_ROWS_NOTE);
     const plain = auditDashboard(
       JSON.stringify({ views: [{ cards: [{ type: "custom:auto-entities", filter: { include: [{ domain: "light" }] } }] }] }),
     );

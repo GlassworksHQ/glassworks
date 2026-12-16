@@ -933,8 +933,8 @@ object CardRouter {
     /**
      * Every card [card]'s config produces, one level down, each with an index for report paths: a container's or a
      * conditional's cards ([builtChildren]), and auto-entities' `card:` (an `entities` card by default) as
-     * `AutoEntitiesCardView` builds it, with its `card_param` field (`entities` by default) replaced. Under
-     * `card_param: cards`, that field holds one card per top-level `entities:` entry and include rule's `options` (a
+     * `AutoEntitiesCardView` builds it. An explicit inner list wins. Otherwise, under `card_param: cards`,
+     * the field holds one card per top-level `entities:` entry and include rule's `options` (a
      * `tile` by default), so the inner card's own verdict sees them. With [perEntity] those generated cards are listed
      * here too, for routing. The report leaves [perEntity] off and doesn't walk into the inner card's generated
      * cards ([generatesCards]), because which of them exist depends on live states.
@@ -944,19 +944,16 @@ object CardRouter {
         if (card.type != "custom:auto-entities") return out
         val inner = card.raw.optJSONObject("card")?.let { JSONObject(it.toString()) } ?: JSONObject()
         if (!inner.has("type")) inner.put("type", "entities")
-        val param = AutoEntitiesConfig.cardParam(card.raw)
-        // auto-entities replaces this field with what it matched, so what the config wrote there never shows.
-        inner.remove(param)
-        val generated = if (param == "cards") generatedCards(card) else emptyList()
-        if (param == "cards") inner.put("cards", JSONArray().apply { generated.forEach { put(JSONObject(it.toString())) } })
+        val generated = if (generatesCards(card)) generatedCards(card) else null
+        if (generated != null) inner.put("cards", JSONArray().apply { generated.forEach { put(JSONObject(it.toString())) } })
         out += IndexedValue(out.size, LovelaceParser.parseCard(inner))
-        if (perEntity) generated.forEach { out += IndexedValue(out.size, LovelaceParser.parseCard(it)) }
+        if (perEntity) generated?.forEach { out += IndexedValue(out.size, LovelaceParser.parseCard(it)) }
         return out
     }
 
     /** True when [card] is auto-entities building one card per entity: its inner card's cards are all generated. */
     fun generatesCards(card: CardConfig): Boolean =
-        card.type == "custom:auto-entities" && AutoEntitiesConfig.cardParam(card.raw) == "cards"
+        card.type == "custom:auto-entities" && AutoEntitiesConfig.generatedParam(card.raw) == "cards"
 
     /** The cards auto-entities builds per entity, one per `entities:` entry and include rule (no entity filled in). */
     private fun generatedCards(card: CardConfig): List<JSONObject> {

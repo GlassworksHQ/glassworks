@@ -890,9 +890,7 @@ class CompatCheckerTest {
             listOf("View 1 › card 1 (custom:auto-entities)", "View 1 › card 1 (custom:auto-entities) › card 1 (custom:acme-card)"),
             CompatChecker.check(view).entries.map { it.path },
         )
-        // `card_param: cards`: the inner card is checked with the cards auto-entities puts in it, and what the config
-        // wrote in that field is replaced, so it doesn't count. The explicit `entities:` entries are listed (they are
-        // built whatever the states); the cards a filter matches and the replaced ones aren't.
+        // Without an inner cards list, the report lists the explicit outer entries. Filter matches depend on state.
         val generated = LovelaceParser.parseView(
             0,
             JSONObject(
@@ -936,14 +934,15 @@ class CompatCheckerTest {
             ),
             CompatChecker.check(conditional).entries.map { it.path },
         )
-        val replaced = card(
+        // An explicit inner cards list wins over the outer entries (auto-entities main.ts:167–171).
+        val fixed = card(
             """{"type": "custom:auto-entities", "card_param": "cards", "entities": [{"entity": "light.a", "type": "custom:mushroom-entity-card"}],
                 "card": {"type": "custom:layout-card", "layout_type": "masonry", "cards": [{"type": "custom:acme-card"}]}}""",
         )
-        val types = CardRouter.producedCards(replaced).flatMap { (_, c) -> listOf(c.type) + c.childCards.map { it.type } }
-        assertFalse(types.toString(), "custom:acme-card" in types)
-        assertTrue(types.toString(), "custom:mushroom-entity-card" in types)
-        assertTrue(CompatChecker.check(LovelaceParser.parseView(0, JSONObject("""{"cards": [${replaced.raw}]}"""))).islands.isEmpty())
+        val types = CardRouter.producedCards(fixed).flatMap { (_, c) -> listOf(c.type) + c.childCards.map { it.type } }
+        assertEquals(listOf("custom:layout-card", "custom:acme-card"), types)
+        val fixedView = LovelaceParser.parseView(0, JSONObject("""{"cards": [${fixed.raw}]}"""))
+        assertEquals("custom:acme-card", CompatChecker.check(fixedView).islands.single().verdict.type)
         // Custom cards all the way down: the island runs them all.
         assertIsland(
             """{"type": "custom:auto-entities", "card": {"type": "custom:layout-card"}, "card_param": "cards",

@@ -149,6 +149,20 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(out, "")
                 self.assertIn(auditor.AUTO_GENERATED_DASHBOARD_ERROR, err)
 
+    def test_auto_entities_inner_lists_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]
+        for case in cases:
+            card = case["card"]
+            if card.get("type") != "custom:auto-entities" or card.get("card_param", "entities") not in card.get("card", {}):
+                continue
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
+                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
+
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]

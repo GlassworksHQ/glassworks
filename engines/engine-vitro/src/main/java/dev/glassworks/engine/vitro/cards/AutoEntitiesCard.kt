@@ -208,14 +208,13 @@ object AutoEntitiesFilter {
     }
 
     /**
-     * The card auto-entities builds for [matches]: its `card:` (an `entities` card by default) with its `card_param`
-     * field (`entities` by default) holding one row per match, or under `card_param: cards` one card per match (a
-     * `tile` by default) from its rule's `options`.
+     * The configured inner card wins. When its destination field is absent, each match supplies one row
+     * (`entities` by default) or, under `card_param: cards`, a card built from the rule's `options`.
      */
     fun innerCard(raw: JSONObject, matches: List<Match>): CardConfig {
         val base = raw.optJSONObject("card")?.let { JSONObject(it.toString()) } ?: JSONObject()
         if (!base.has("type")) base.put("type", "entities")
-        val param = AutoEntitiesConfig.cardParam(raw)
+        val param = AutoEntitiesConfig.generatedParam(raw) ?: return LovelaceParser.parseCard(base)
         val items = JSONArray()
         for (m in matches) {
             if (param == "cards") {
@@ -279,9 +278,9 @@ object AutoEntitiesFilter {
 
 /**
  * Native `custom:auto-entities`: filters every entity in the store with `filter.include` / `filter.exclude`,
- * orders them with `sort`, and hands the result to its `card:` (default `entities`) under `card_param`
- * (default `entities`; `cards` makes one card per entity from the rule's `options`). It re-filters as states change
- * and rebuilds the inner card only when the matched list does. `show_empty: false` hides it when nothing matches.
+ * orders them with `sort`, and fills the inner card's destination field if absent. It re-filters as states change
+ * and rebuilds the inner card only when its contents or visibility change. `show_empty: false` still uses the filter result
+ * when the inner card supplies its own list.
  */
 class AutoEntitiesCardView(
     private val ctx: VitroCardContext,
@@ -296,7 +295,7 @@ class AutoEntitiesCardView(
     private val pending = AtomicBoolean(false)
     private var unsubscribe: (() -> Unit)? = null
 
-    /** The entity ids the inner card shows now, in order. */
+    /** The current filter results, even when the inner card supplies its own list. */
     var matchedEntities: List<String> = emptyList()
         private set
 
@@ -340,17 +339,22 @@ class AutoEntitiesCardView(
     }
 
     /**
-     * Re-runs the filter now and rebuilds the inner card if the matches changed. A match Vitro doesn't draw natively
+     * Re-runs the filter and updates the inner card if needed. A match Vitro doesn't draw natively
      * (the strict rule a config is checked by, [WebFallback.matchedReason]) is reported ([VitroCardContext.matchedNeedFrontend]):
      * the view goes to HA's frontend, as a view whose config holds such a row does. Until it's gone (a view with no
      * page stays), the card draws what it matched as it can.
      */
     fun refresh() {
         val matches = AutoEntitiesFilter.evaluate(config.raw, ctx.store.ordered(), ctx.store::get)
-        val sig = matches.joinToString("\n") { it.entityId + "|" + (it.options?.toString() ?: "") }
+        matchedEntities = matches.map { it.entityId }
+        val hidden = matches.isEmpty() && !config.raw.optBoolean("show_empty", true)
+        val sig = when {
+            hidden -> "hidden"
+            AutoEntitiesConfig.generatedParam(config.raw) == null -> "fixed"
+            else -> matches.joinToString("\n") { it.entityId + "|" + (it.options?.toString() ?: "") }
+        }
         if (sig == signature) return
         signature = sig
-        matchedEntities = matches.map { it.entityId }
         val replaced = if (childCount > 0) getChildAt(0) else null
         removeAllViews()
         // Built before the card was ever attached, it was never detached: its islands close and what it listens to
@@ -359,7 +363,7 @@ class AutoEntitiesCardView(
             releaseIslandsIn(it)
             releaseBuildListeners(it)
         }
-        if (matches.isEmpty() && !config.raw.optBoolean("show_empty", true)) {
+        if (hidden) {
             visibility = GONE
             return
         }

@@ -1243,6 +1243,13 @@ def as_list(value) -> list:
     return value if isinstance(value, list) else []
 
 
+def generated_param(card: dict) -> str | None:
+    """Auto-Entities v1.16.1 main.ts:167–171 spreads the inner config over the generated field."""
+    raw = card.get("card_param")
+    param = raw if isinstance(raw, str) and raw else ("entities" if raw in (None, "") else json.dumps(raw))
+    return None if isinstance(card.get("card"), dict) and param in card["card"] else param
+
+
 def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, int, dict]]:
     """The cards a card builds one level down (CardRouter.producedCards): a report label, the index, the card."""
     out = []
@@ -1256,18 +1263,13 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
         out = [(f"{ctype}[0]", 0, card["card"])]
     if ctype != "custom:auto-entities":
         return out
-    # As the runtime builds it: a copy, `type: entities` when it names none, without the field `card_param` fills.
     # Only top-level keys change, so a shallow copy keeps the config (and its YAML aliases) as written.
     inner = dict(card["card"]) if isinstance(card.get("card"), dict) else {}
     inner.setdefault("type", "entities")
-    # As the engine reads it (optString): missing or empty is `entities`, anything else as text.
-    raw_param = card.get("card_param")
-    param = raw_param if isinstance(raw_param, str) and raw_param else (
-        "entities" if raw_param in (None, "") else json.dumps(raw_param))
-    inner.pop(param, None)
+    param = generated_param(card)
     # Its explicit `entities:` entries are always among them: the strict rule checks them as the inner card's own, as
     # the engine's WebFallback does. Under `cards`, each is a card.
-    if param != "cards" and isinstance(card.get("entities"), list):
+    if param and param != "cards" and isinstance(card.get("entities"), list):
         inner = _Inner(inner)
         inner[param] = card["entities"]
     generated = []
@@ -1452,11 +1454,12 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         return
 
     children = produced_cards(card, ctype, False)
-    if ctype == "custom:auto-entities":
+    param = generated_param(card) if ctype == "custom:auto-entities" else None
+    if param:
         # The cards a filter rule's `options` build aren't listed (they depend on live states), but the engine routes
         # them, so one Vitro can't draw sends the view to HA's frontend or itself to an island.
         # The explicit entries come first, and the inner card's walk below lists them.
-        entries = sum(isinstance(e, (str, dict)) for e in as_list(card.get("entities"))) if card.get("card_param") == "cards" else 0
+        entries = sum(isinstance(e, (str, dict)) for e in as_list(card.get("entities"))) if param == "cards" else 0
         # Every generated card at any depth: one that needs HA's frontend decides, whatever comes before it.
         found: list[str] = []
         for label, _, gen in produced_cards(card, ctype, True)[len(children) + entries:]:
@@ -1489,7 +1492,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if not (ctype in CONTAINER_TYPES and children):
         counts["tier1" if ctype in NATIVE_CORE_TYPES else "tier2"] += 1
     # Under `card_param: cards`, the inner card's first cards are the explicit `entities:` entries (none without a list).
-    holds = len(as_list(card.get("entities"))) if ctype == "custom:auto-entities" and card.get("card_param") == "cards" else -1
+    holds = len(as_list(card.get("entities"))) if param == "cards" else -1
     for label, _, child in children:
         walk_card(child, f"{loc}.{label}", counts, triggers, warnings, holds)
 

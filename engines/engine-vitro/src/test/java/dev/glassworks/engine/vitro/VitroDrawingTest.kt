@@ -409,6 +409,18 @@ class VitroDrawingTest {
         assertEquals("frontend rule=ha-iframe card 1 type=iframe", route("""{"type":"iframe","url":"/local/page"}"""))
     }
 
+    @Test fun debugPlanUsesExplicitAutoEntitiesRowsWithABlankCardParam() {
+        fun route(inner: String, outer: String): String {
+            val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[{
+                "type":"custom:auto-entities","card_param":null,"entities":["$outer"],
+                "card":{"type":"entities","entities":["$inner"]},"filter":{"include":[{"domain":"light"}]}
+            }]}"""))
+            return configRoute(view, IslandScripts.ANY, 3, "https://homeassistant.local")
+        }
+        assertEquals("frontend rule=card-options card 1 type=entities", route("cover.garage", "light.porch"))
+        assertEquals("native islands=0", route("light.porch", "cover.garage"))
+    }
+
     @Test fun debugPlanHandlesOriginAndBudgetAndNeverPrintsArbitraryConfig() {
         fun route(raw: String, budget: Int = 3) =
             configRoute(LovelaceParser.parseView(0, JSONObject(raw)), IslandScripts.ANY, budget, "https://homeassistant.local")
