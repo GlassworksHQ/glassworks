@@ -33,6 +33,8 @@ object RadioFollowUp {
         val panelIp: String?,
         /** Whether this frame offers the S1's Aqara vs Silicon Labs zigbeed stack choice. */
         val stackChoiceSupported: Boolean = true,
+        /** The mode before the last switch (RadioController.switchedFrom): where Cancel on the backup question goes back to. */
+        val switchedFrom: RadioMode? = null,
     )
 
     /** The role buttons, with the HA button each one mirrors. */
@@ -49,6 +51,11 @@ object RadioFollowUp {
         data class Act(val action: Action) : Request()
         data class Stack(val stack: ZigbeeStack) : Request()
         data class Mode(val mode: RadioMode) : Request()
+        /**
+         * The agent waits for the owner to confirm a Zigbee backup before it replaces the radio's firmware for [to]
+         * ([backupWaiting]): confirming lets the switch go on; Cancel switches back to [back].
+         */
+        data class Backup(val to: RadioMode, val back: RadioMode) : Request()
     }
 
     /**
@@ -351,6 +358,40 @@ object RadioFollowUp {
         }
     }
 
+    /**
+     * The agent holds a switch to the mode in effect until the owner confirms a ZHA or Zigbee2MQTT backup
+     * (`applying <mode>: confirm ZHA/Z2M backup in Settings`, RadioController.confirmBackup).
+     */
+    fun backupWaiting(f: Facts): Boolean =
+        f.mode != RadioMode.OFF && f.status.trim().startsWith("applying ${f.mode.label}: $BACKUP_WAIT")
+
+    /** The agent's words for [backupWaiting]. */
+    const val BACKUP_WAIT = "confirm ZHA/Z2M backup"
+
+    /**
+     * The backup question for [f] ([backupWaiting]): Cancel goes back to the mode before the switch, or, when this
+     * process didn't see the switch, to the Zigbee coordinator, the role the stock Zigbee firmware runs (the agent
+     * only asks while that firmware holds a network).
+     */
+    fun backupRequest(f: Facts): Request.Backup =
+        Request.Backup(f.mode, f.switchedFrom?.takeIf { it != f.mode } ?: RadioMode.ZIGBEE_TCP)
+
+    /**
+     * A switch to [target] the radio accepted is over (#2823): its agent reports [target] running or failed. Until then
+     * the card shows it starting, never the old role: the agent's status names the old mode (with "(wanted …)") for a
+     * few seconds after the switch.
+     */
+    fun switchSettled(target: RadioMode, status: String): Boolean {
+        val s = status.trim()
+        if (s.startsWith("error:")) return true // the panel's own (no agent): final as soon as it's there
+        if (s.contains("(wanted ")) return false // the agent still runs the old mode
+        return when (RadioStep.classify(target, true, s)) {
+            RadioStep.Result.OK, RadioStep.Result.REFUSED -> true
+            RadioStep.Result.ERROR -> s.startsWith("error ${target.label}")
+            RadioStep.Result.APPLYING -> false
+        }
+    }
+
     /** The confirmation [r] needs, or null when it runs at once. */
     fun ask(r: Request, f: Facts?): Ask? = when (r) {
         is Request.Act -> when (r.action) {
@@ -375,6 +416,13 @@ object RadioFollowUp {
                 from = f?.mode, to = r.mode,
             )
         }
+        is Request.Backup -> Ask(
+            r, "Do you have a Zigbee backup?",
+            "Switching to ${RadioStep.shortName(r.to)} replaces the radio's firmware. Your Zigbee network should stay intact, " +
+                "but make a fresh backup in ZHA or Zigbee2MQTT first, and keep the panel powered. " +
+                "Cancel goes back to ${RadioStep.shortName(r.back)}.",
+            "Continue", from = r.back, to = r.to,
+        )
     }
 
     /** What a mode switch costs, in plain words. */
@@ -410,6 +458,11 @@ object RadioFollowUp {
      * [tick] with the status for requests that have no answer of their own (Join/Leave).
      */
     class Flow(private val clock: () -> Long = System::currentTimeMillis) {
+        companion object {
+            /** A switch whose agent never says it is applying it stops showing as starting after this. */
+            const val SWITCH_LOST_MS = 60_000L
+        }
+
         var asking: Ask? = null
             private set
         var running: Request? = null
@@ -419,6 +472,14 @@ object RadioFollowUp {
             private set
         private var since = 0L
         private var before = ""
+
+        /**
+         * A mode switch the radio took and hasn't finished (#2823): from its answer until the agent reports that mode
+         * running or failed ([settle]). The card shows it starting, and the picker keeps it lit.
+         */
+        var switching: RadioMode? = null
+            private set
+        private var switchSince = 0L
 
         fun press(r: Request, f: Facts?): Request? {
             if (running != null) return null
@@ -443,8 +504,22 @@ object RadioFollowUp {
 
         /** The request's own answer: null message = accepted (the status line tells the rest). */
         fun finish(message: String?) {
+            val r = running
             running = null
             result = message
+            if (r is Request.Mode && message == null) { switching = r.mode; switchSince = clock() }
+        }
+
+        /**
+         * Ends [switching] with the radio as it is now ([f]): once its agent reports the mode running or failed
+         * ([switchSettled]), once another mode is in effect (a later request from anywhere), or when the agent hasn't
+         * even started on it after [SWITCH_LOST_MS].
+         */
+        fun settle(f: Facts) {
+            val m = switching ?: return
+            val s = f.status.trim()
+            val lost = clock() - switchSince > SWITCH_LOST_MS && !s.startsWith("applying ${m.label}")
+            if (f.mode != m || switchSettled(m, s) || lost) switching = null
         }
 
         /** Requests without an answer of their own end when the status says so (or after a while). */

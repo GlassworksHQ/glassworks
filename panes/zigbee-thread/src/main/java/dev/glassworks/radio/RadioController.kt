@@ -157,6 +157,9 @@ class RadioController(
 
     @Volatile var mode: RadioMode = RadioMode.parse(load()).takeIf { it in supportedModes } ?: RadioMode.OFF
         private set
+    /** The mode before the last switch in this process, null before any: where a cancelled backup question goes back to. */
+    @Volatile var switchedFrom: RadioMode? = null
+        private set
     private val routerHost: RouterHost? by lazy { routerHostFactory?.invoke { refreshSoon() } }
     /** Local (no-helper) status. */
     @Volatile private var status = "starting"
@@ -631,6 +634,11 @@ class RadioController(
             onChange() // the select snaps back to the current mode
             done?.invoke(false)
             return
+        }
+        if (m != mode) {
+            switchedFrom = mode
+            // Every path that changes the mode (the select, the panel, Manage, setup) ends here: say which one.
+            log("mode ${mode.label} -> ${m.label} ($why)")
         }
         mode = m
         if (load() != m.id) store(m.id) // also normalizes labels/retired values stored by older builds

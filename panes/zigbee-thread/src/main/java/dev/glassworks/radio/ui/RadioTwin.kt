@@ -26,6 +26,8 @@ object RadioTwin {
     const val OFF_TITLE = "The radio is off"
     const val OFF_TEXT = "Turn it on at the top right, then pick what it does."
     const val PICK = "Pick a role"
+    const val BACKUP_TITLE = "Zigbee backup"
+    const val BACKUP_BUTTON = "Continue"
     /** What the radio's log says a request came from. */
     const val SOURCE = "Manage page"
 
@@ -56,6 +58,7 @@ object RadioTwin {
             state?.let { out += SettingsItem.Status({ it }, { ok }, { health == RadioFollowUp.Health.ERROR }) }
             c.badge?.let { b -> out += SettingsItem.Status({ b }, { b == "Dataset set" }) }
             if (c.stackChoice) out += stack(def, f, send)
+            if (RadioFollowUp.backupWaiting(f)) out += backup(def, f, send)
         }
         c.actions.forEach { a -> out += action(def, a, f, send) }
         c.note?.let { n -> out += SettingsItem.Note { n } }
@@ -76,6 +79,21 @@ object RadioTwin {
         val r = Request.Mode(m)
         if (!start(def, r)) return@Choice done(BUSY)
         sending(def, r) { send.send(r) { why -> def.twinGuard.finish(r); if (why == null) def.choosing = false; done(why) } }
+    }
+
+    /**
+     * The backup the agent waits for before it replaces the radio's firmware (#2821), only while it waits: the
+     * panel's question, with its words. Going back instead is picking the old role above.
+     */
+    private fun backup(def: RadioDefinition, f: RadioFollowUp.Facts, send: Send): SettingsItem.Action {
+        val r = RadioFollowUp.backupRequest(f)
+        return SettingsItem.Action(
+            BACKUP_TITLE, { "The switch to ${RadioStep.shortName(r.to)} waits until you confirm a fresh ZHA or Zigbee2MQTT backup." },
+            BACKUP_BUTTON, confirm = RadioFollowUp.ask(r, f)?.confirm(), needsCode = true,
+        ) { done ->
+            if (!start(def, r)) return@Action done(BUSY)
+            sending(def, r) { send.send(r) { why -> def.twinGuard.finish(r); done(why) } }
+        }
     }
 
     private fun roleOf(id: String, def: RadioDefinition) = RadioMode.fromId(id)?.takeIf { it != RadioMode.OFF && it in def.supportedModes }

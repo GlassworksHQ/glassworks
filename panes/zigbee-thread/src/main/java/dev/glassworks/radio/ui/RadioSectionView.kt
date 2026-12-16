@@ -47,8 +47,11 @@ class RadioSectionView(
     /** `Thread dataset` typed or pasted on the panel: null = handed over, else why not. */
     var onDataset: ((String) -> String?)? = null
     var onFieldFocus: ((View) -> Unit)? = null
-    /** Show [RadioFollowUp.Ask] and call back with the answer (true = go ahead). */
-    var onAsk: ((RadioFollowUp.Ask, (Boolean) -> Unit) -> Unit)? = null
+    /**
+     * Show [RadioFollowUp.Ask] and call back with the answer: true = go ahead, false = Cancel, null = closed without an
+     * answer (Back, the menu closed). Only Cancel on the backup question switches back.
+     */
+    var onAsk: ((RadioFollowUp.Ask, (Boolean?) -> Unit) -> Unit)? = null
 
     val flow = RadioFollowUp.Flow()
     private val s = SetupStyle(context)
@@ -60,6 +63,8 @@ class RadioSectionView(
     private var moreOpen = false
     private var datasetOpen = false
     private var datasetResult: Pair<Boolean, String>? = null
+    /** The backup question was put for the agent's current wait (#2821): not again until the wait ends. */
+    private var backupAsked = false
 
     // ------------------------------------------------------------------ the picker
 
@@ -72,11 +77,16 @@ class RadioSectionView(
     /** Design C (#63 round 2), as setup's radio step: Zigbee or Thread, then the role. Tapping another role asks to switch. */
     val tiles = RadioTechPicker(context, supportedModes).apply { onPick = { m -> tap(m) } }
 
+    /**
+     * The lit role: the one being asked about (it stays lit behind the dialog until Cancel, #2827), else the one
+     * starting, else the one in effect.
+     */
     private fun bindChips(f: RadioFollowUp.Facts) {
-        val running = (flow.running as? Request.Mode)?.mode
-        tiles.chosen = (running ?: f.mode).takeIf { it != RadioMode.OFF }
+        val asked = (flow.asking?.request as? Request.Mode)?.mode
+        val starting = (flow.running as? Request.Mode)?.mode ?: flow.switching
+        tiles.chosen = (asked ?: starting ?: f.mode).takeIf { it != RadioMode.OFF }
         tiles.isEnabled = flow.running == null
-        tiles.visibility = if (f.mode != RadioMode.OFF || choosing || running != null) View.VISIBLE else View.GONE
+        tiles.visibility = if (f.mode != RadioMode.OFF || choosing || starting != null || asked != null) View.VISIBLE else View.GONE
     }
 
     // ------------------------------------------------------------------ panel: header strip
@@ -136,12 +146,17 @@ class RadioSectionView(
     private val startTitle = s.text(20f, SetupStyle.TX, SetupStyle.REGULAR)
     private val startSub = s.text(15.5f, SetupStyle.MU, SetupStyle.REGULAR).apply { setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
     private val startBar = Indeterminate(context)
+    /** While the agent waits for the backup and its question isn't open (answered by Back): asks it again. */
+    private val startBackup = s.button(BACKUP_BUTTON, accent = true).apply { setOnClickListener { facts?.let { handle(RadioFollowUp.backupRequest(it)) } } }
+    private val startResult = s.text(14.5f, SetupStyle.MU, SetupStyle.REGULAR).apply { setLineSpacing(0f, 1.2f) }
     private val startBlock = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(s.px(20f), s.px(16f), s.px(20f), s.px(20f))
         addView(startTitle)
         addView(startSub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(4f) })
         addView(startBar, LinearLayout.LayoutParams(-1, s.px(6f)).apply { topMargin = s.px(16f) })
+        addView(startBackup, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(14f) })
+        addView(startResult, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(8f) })
     }
 
     private val refusedText = s.text(18f, SetupStyle.TX, SetupStyle.REGULAR).apply { setLineSpacing(0f, 1.25f) }
@@ -296,11 +311,25 @@ class RadioSectionView(
         val modeChanged = facts?.mode != f.mode
         facts = f
         flow.tick(f.status)
+        flow.settle(f)
         if (modeChanged) {
             if (selected == f.mode) selected = null
             moreOpen = false; datasetOpen = false; datasetResult = null; datasetEdit.setText("")
         }
+        askBackup(f)
         rebind()
+    }
+
+    /**
+     * The agent waits for a backup before it replaces the radio's firmware (#2821): ask once per wait, by itself, as
+     * soon as the status says so. Not while a request runs (a confirm on its way) or another question is open; after
+     * Cancel or Back, the card's button asks again.
+     */
+    private fun askBackup(f: RadioFollowUp.Facts) {
+        if (!RadioFollowUp.backupWaiting(f)) { backupAsked = false; return }
+        if (backupAsked || flow.running != null || flow.asking != null || onAsk == null) return
+        backupAsked = true
+        handle(RadioFollowUp.backupRequest(f))
     }
 
     /** Previews (RadioMockups): a tapped tile, an open disclosure, a refused switch. Public for the mock-ups. */
@@ -312,7 +341,8 @@ class RadioSectionView(
         val f = facts ?: return
         val health = RadioFollowUp.health(f)
         bindChips(f)
-        val runningMode = (flow.running as? Request.Mode)?.mode
+        // A switch shows as starting from its confirmation until the agent reports it running or failed (#2823).
+        val runningMode = (flow.running as? Request.Mode)?.mode ?: flow.switching
         val ref = refused
         val sel = selected?.takeIf { it != f.mode && runningMode == null }
         val view = when {
@@ -347,7 +377,7 @@ class RadioSectionView(
         headerText.setTextColor(hue)
         val (pillText, pillColor) = when (view) {
             Show.PREVIEW -> (if (RadioStep.OPTIONS.any { it.mode == role && it.experimental }) "Experimental" else "Off now") to SetupStyle.FA
-            Show.STARTING -> "Starting" to SetupStyle.AMBER
+            Show.STARTING -> (if (RadioFollowUp.backupWaiting(f) && role == f.mode) "Waiting" else "Starting") to SetupStyle.AMBER
             Show.REFUSED -> "Not started" to SetupStyle.ROSE
             else -> health.label to healthColor(health)
         }
@@ -387,11 +417,24 @@ class RadioSectionView(
     }
 
     private fun bindStarting(f: RadioFollowUp.Facts, m: RadioMode) {
-        val from = if ((flow.running as? Request.Mode) != null && f.mode != m) " from ${titleOf(f.mode)}" else ""
+        val switching = flow.running is Request.Mode || flow.switching != null
+        val from = if (switching && f.mode != m) " from ${titleOf(f.mode)}" else ""
         startTitle.text = if (m == RadioMode.OFF) "Turning the radio off…" else "Starting ${titleOf(m)}$from…"
         // "applying <mode>: waiting for zigbeed" -> "Waiting for zigbeed"
         val detail = f.status.substringAfter(": ", "").ifEmpty { "This takes about 10 seconds." }.replaceFirstChar { it.uppercase() }
-        startSub.text = if (flow.running != null) "The radio restarts. This takes about 10 seconds." else detail
+        // Until the agent works on this mode, its status still describes the old one: say what happens instead.
+        val agentOnIt = f.mode == m && f.status.trim().startsWith("applying ${m.label}")
+        val waiting = f.mode == m && RadioFollowUp.backupWaiting(f)
+        startSub.text = when {
+            waiting -> "Waiting for you: make a fresh backup in ZHA or Zigbee2MQTT, then continue."
+            flow.running != null || (switching && !agentOnIt) -> "The radio restarts. This takes about 10 seconds."
+            else -> detail
+        }
+        startBar.visibility = if (waiting) GONE else VISIBLE
+        startBackup.visibility = if (waiting && flow.running == null && flow.asking == null && onAsk != null) VISIBLE else GONE
+        val msg = if (flow.running is Request.Backup) "Continuing…" else flow.result
+        startResult.text = msg.orEmpty()
+        startResult.visibility = if (msg == null) GONE else VISIBLE
     }
 
     private fun bindRefused(f: RadioFollowUp.Facts, r: Pair<RadioMode, String>) {
@@ -485,20 +528,26 @@ class RadioSectionView(
 
     private fun tap(m: RadioMode) {
         val f = facts ?: return
-        if (flow.running != null || m == f.mode) return
+        if (flow.running != null || m == (flow.switching ?: f.mode)) { rebind(); return }
         refused = null
         selected = null
         handle(Request.Mode(m))
     }
 
     private fun handle(r: Request) {
-        val now = flow.press(r, facts)
+        // A switch on its way counts as the mode in effect: a request for the old one asks first, as any switch does.
+        val now = flow.press(r, facts?.let { f -> flow.switching?.takeIf { it != f.mode }?.let { f.copy(mode = it) } ?: f })
         if (now != null) { run(now); return }
         val a = flow.asking ?: return
         val ask = onAsk
         if (ask == null) { flow.cancel(); return }
         ask(a) { yes ->
-            if (yes) flow.confirm()?.let(::run) else flow.cancel()
+            when (yes) {
+                true -> flow.confirm()?.let(::run)
+                // Cancel on the backup question: back to the role before the switch, as if it was never confirmed.
+                false -> { flow.cancel(); (a.request as? Request.Backup)?.let { run(Request.Mode(it.back)) } }
+                null -> flow.cancel()
+            }
             rebind()
         }
     }
@@ -573,6 +622,8 @@ class RadioSectionView(
 
     private companion object {
         const val QR_DP = 136f
+        const val BACKUP_BUTTON = "Continue…"
+
         const val VISIBLE = android.view.View.VISIBLE
         const val GONE = android.view.View.GONE
     }
@@ -605,6 +656,7 @@ private class Indeterminate(context: Context) : android.view.View(context) {
 class RadioDialog(context: Context) : FrameLayout(context) {
     private val s = SetupStyle(context)
     private var answer: ((Boolean) -> Unit)? = null
+    private var dismissed: (() -> Unit)? = null
     private val title = s.text(23f, SetupStyle.TX, SetupStyle.MEDIUM)
     private val body = s.text(16f, SetupStyle.MU, SetupStyle.REGULAR).apply { setLineSpacing(0f, 1.3f) }
     private val yes = s.button("", accent = false).apply { setOnClickListener { close(true) } }
@@ -632,9 +684,14 @@ class RadioDialog(context: Context) : FrameLayout(context) {
 
     val isOpen: Boolean get() = visibility == VISIBLE
 
-    fun show(a: RadioFollowUp.Ask, onAnswer: (Boolean) -> Unit) {
-        answer?.invoke(false) // a previous one, unanswered: that's a no
+    /**
+     * Shows [a]; [onAnswer] gets the button pressed. Closed without one (Back, the menu closed, another question):
+     * [onDismiss], or a no when there is none.
+     */
+    fun show(a: RadioFollowUp.Ask, onDismiss: (() -> Unit)? = null, onAnswer: (Boolean) -> Unit) {
+        drop() // a previous one, unanswered
         answer = onAnswer
+        dismissed = onDismiss
         title.text = a.title
         body.text = a.body
         yes.text = a.button
@@ -646,11 +703,17 @@ class RadioDialog(context: Context) : FrameLayout(context) {
     }
 
     /** Closes without an answer being a yes (menu closed, Back). */
-    fun dismiss() { if (isOpen) close(false) }
+    fun dismiss() { if (isOpen) { visibility = GONE; drop() } }
+
+    private fun drop() {
+        val a = answer; val d = dismissed
+        answer = null; dismissed = null
+        if (d != null) d() else a?.invoke(false)
+    }
 
     private fun close(ok: Boolean) {
         visibility = GONE
-        val a = answer; answer = null
+        val a = answer; answer = null; dismissed = null
         a?.invoke(ok)
     }
 }

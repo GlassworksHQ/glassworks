@@ -77,7 +77,8 @@ class RadioMockups {
         val a = Robolectric.buildActivity(Activity::class.java).setup().get()
         val o = KioskSettingsOverlay(a)
         a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
-        val radio = radioDefinition(a, FixedReadout(f, allowedNow = if (f.mode == RadioMode.OFF) null else "192.0.2.20"))
+        val r = FixedReadout(f, allowedNow = if (f.mode == RadioMode.OFF) null else "192.0.2.20").also { readout = it }
+        val radio = radioDefinition(a, r)
         o.show(MenuFixture.model(a, radio, status = "screen on · presence near"))
         o.previewSection("radio")
         idle()
@@ -85,6 +86,17 @@ class RadioMockups {
         layout(o)
         o.previewScrollTo(target, alignBottom = bottom)
         return a to o
+    }
+
+    /** The last [menu]'s readout: a shot changes the radio's facts through it, as the radio thread would. */
+    private var readout: FixedReadout? = null
+
+    /** Taps the shown view with [text] or [description] (a role tile, a dialog's button). */
+    private fun press(root: View, text: String? = null, description: String? = null) {
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::all) } ?: emptyList())
+        all(root).first { it.isShown && (it.contentDescription == description || (text != null && (it as? android.widget.TextView)?.text?.toString() == text)) }
+            .performClick()
+        idle()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
@@ -155,6 +167,31 @@ class RadioMockups {
                 RadioMode.THREAD_ROUTER,
                 "Thread router (repeater) needs the root helper v2 or newer (installed: v1; update the panel's boot image). Still in Zigbee coordinator (TCP).",
             )
+            section(o)
+        }
+        // #2827: a tapped role stays lit behind its question, through the page's refreshes.
+        shot("17-asking-keeps-the-tapped-role", coordinator) { o ->
+            press(o, description = "Zigbee Repeater")
+            radio(o).refresh(); idle()
+            section(o)
+        }
+        // #2823: confirmed, the radio took it, its agent still reports the old mode: the card says it's starting.
+        shot("18-confirmed-switch-starting", coordinator) { o ->
+            radio(o).section.onRun = { _, done -> done(null) }
+            press(o, description = "Zigbee Repeater")
+            press(o, text = "Switch")
+            readout!!.facts = facts(RadioMode.ZIGBEE_ROUTER, coordinator.status + " (wanted ${RadioMode.ZIGBEE_ROUTER.label})")
+            radio(o).refresh(); idle()
+            section(o)
+        }
+        // #2821: the agent waits for a backup before it replaces the firmware: the question opens by itself.
+        val backupWait = facts(RadioMode.ZIGBEE_ROUTER, "applying ${RadioMode.ZIGBEE_ROUTER.label}: confirm ZHA/Z2M backup in Settings")
+            .copy(switchedFrom = RadioMode.ZIGBEE_TCP)
+        shot("19-backup-question", backupWait) { o -> radio(o).refresh(); idle(); section(o) }
+        shot("20-backup-waiting-after-back", backupWait) { o ->
+            radio(o).refresh(); idle()
+            radio(o).previewDialog.dismiss()
+            radio(o).refresh(); idle()
             section(o)
         }
         shot("16-error", facts(RadioMode.THREAD, "error Thread border router: otbr-agent not installed (/data/s1kiosk/radio or bundle)", stored = false)) { section(it) }
