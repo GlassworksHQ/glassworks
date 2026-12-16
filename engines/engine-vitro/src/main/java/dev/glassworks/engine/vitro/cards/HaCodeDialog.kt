@@ -29,7 +29,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -180,7 +179,9 @@ internal class EnterCodeView(
 
     /** The masked field, as typed or keyed. */
     val codeInput: EditText = EditText(ctx.context)
+    private val codeLabel = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
     private val label = cssText(14f, labelColor())
+    private var raisedLabel: Boolean? = null
     private val eye = MdiIconView(ctx.context)
     private var showing = false
 
@@ -273,7 +274,7 @@ internal class EnterCodeView(
                 topMargin = ctx.px(12f)
             })
         }
-        val scroll = ScrollView(ctx.context).apply {
+        val scroll = CodeScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
@@ -382,7 +383,6 @@ internal class EnterCodeView(
             cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             setColor(formBackground())
         }
-        label.text = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
         label.maxLines = 1
         box.addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = ctx.px(16f) })
         codeInput.apply {
@@ -395,7 +395,7 @@ internal class EnterCodeView(
             setPaddingRelative(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 64f else 16f), ctx.px(6f))
             inputType = codeInputType()
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            contentDescription = label.text
+            contentDescription = codeLabel
             setOnEditorActionListener { _, action, event ->
                 val enter = action == EditorInfo.IME_ACTION_DONE || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
                 if (enter) onSubmit(code)
@@ -450,8 +450,14 @@ internal class EnterCodeView(
 
     private fun placeLabel() {
         val raised = codeInput.isFocused || !codeInput.text.isNullOrEmpty()
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(if (raised) 10f else 14f))
         label.setTextColor(if (raised && codeInput.isFocused) theme.primaryColor else labelColor())
+        if (raisedLabel == raised) return
+        raisedLabel = raised
+        val size = if (raised) 10f else 14f
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(size))
+        label.text = codeLabel
+        // wa-input-mixin sets --ha-line-height-condensed on both label states.
+        lineBox(ctx, label, size, 1.2f, gecko = true)
         (label.layoutParams as LayoutParams).topMargin = ctx.px(if (raised) 12f else 20f)
         label.requestLayout()
     }
@@ -497,6 +503,10 @@ internal class EnterCodeView(
             b.addView(cssText(24f, theme.primaryTextColor, Inter.MEDIUM).apply {
                 text = digit
                 gravity = Gravity.CENTER
+                // Center the glyph box using Gecko's outward-rounded font metrics.
+                val fm = paint.fontMetrics
+                val (up, down) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, textSize)
+                lineBox(ctx, this, 24f, (up + down) / textSize, gecko = true)
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
         if (icon != null) {
@@ -534,18 +544,23 @@ internal class EnterCodeView(
 
     /** `ha-dialog-footer`: `12px 16px 16px`, the buttons at the end 12 px apart: Cancel (plain), then Submit. */
     private fun footer(submitText: String?): View {
-        val row = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
-        }
         val cancel = HaButton(ctx, accent = false).apply {
-            setLabel(HaText.ui("ui.common.cancel").ifEmpty { "Cancel" })
+            setFooterLabel(HaText.ui("ui.common.cancel").ifEmpty { "Cancel" })
             setOnClickListener { onCancel() }
         }
         val submit = HaButton(ctx, accent = true).apply {
-            setLabel(submitText?.ifEmpty { null } ?: HaText.ui("ui.common.submit").ifEmpty { "Submit" })
+            setFooterLabel(submitText?.ifEmpty { null } ?: HaText.ui("ui.common.submit").ifEmpty { "Submit" })
             setOnClickListener { onSubmit(code) }
+        }
+        val row = object : LinearLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                cancel.alignFooterLabel(submit.alignFooterLabel(0f))
+            }
+        }.apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
         }
         row.addView(cancel, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
         row.addView(submit, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { marginStart = ctx.px(12f) })

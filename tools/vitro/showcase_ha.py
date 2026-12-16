@@ -134,14 +134,14 @@ window.customCards.push({ type: "vitro-energy-ring-card", name: "Vitro energy ri
 """
 
 PANEL_CARD_JS = r"""// vitro-panel-card: a made-up full-screen custom card for the parity showcase: room cards from
-// hass.states, a toggle through hass.callService, a checklist through hass.callWS.
+// hass.states, a toggle through hass.callService, a live checklist through todo/item/subscribe.
 class VitroPanelCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._config = null;
     this._hass = null;
-    this._todoKey = null;
+    this._todo = null;
     this._items = [];
   }
   setConfig(config) {
@@ -171,11 +171,15 @@ class VitroPanelCard extends HTMLElement {
       <div class="todo"><h2>Checklist</h2><ul></ul></div>`;
     this.shadowRoot.querySelector("h1").textContent = config.title || "Studio control";
     this._renderRooms();
+    this._syncTodo();
+    this._renderTodo();
   }
+  connectedCallback() { this._syncTodo(); }
+  disconnectedCallback() { this._stopTodo(); }
   set hass(hass) {
     this._hass = hass;
     this._renderRooms();
-    this._loadTodo();
+    this._syncTodo();
   }
   getCardSize() { return 10; }
   _renderRooms() {
@@ -207,19 +211,37 @@ class VitroPanelCard extends HTMLElement {
       box.appendChild(el);
     }
   }
-  async _loadTodo() {
-    const id = this._config && this._config.todo_entity;
-    const st = id && this._hass && this._hass.states[id];
-    if (!st) return;
-    const key = st.state + ":" + st.last_updated;      // refetch when the list changed
-    if (key === this._todoKey) return;
-    this._todoKey = key;
+  _stopTodo() {
+    const old = this._todo;
+    if (!old) return;
+    this._todo = null;
+    this._items = [];
+    this._renderTodo();
+    old.stop?.();
+  }
+  async _syncTodo() {
+    const id = this._config?.todo_entity;
+    const connection = this._hass?.connection;
+    if (this._todo && this._todo.id === id && this._todo.connection === connection) return;
+    this._stopTodo();
+    if (!this.isConnected || !id || !connection) return;
+
+    // A rename changes neither the open count nor last_updated. Listen to the list itself.
+    const sub = { id, connection };
+    this._todo = sub;
     try {
-      const res = await this._hass.callWS({ type: "todo/item/list", entity_id: id });
-      this._items = res.items || [];
-    } catch (e) {
-      this._items = [];
+      const stop = await connection.subscribeMessage(({ items }) => {
+        if (this._todo !== sub) return;
+        this._items = items;
+        this._renderTodo();
+      }, { type: "todo/item/subscribe", entity_id: id });
+      if (this._todo === sub) sub.stop = stop;
+      else stop(); // Detached or switched lists while subscribeMessage was pending.
+    } catch {
+      if (this._todo === sub) this._stopTodo();
     }
+  }
+  _renderTodo() {
     const ul = this.shadowRoot.querySelector(".todo ul");
     ul.textContent = "";
     for (const item of this._items) {
@@ -987,16 +1009,33 @@ def forecast(now=None):
     return {"type": "daily", "forecast": out}
 
 
-def calendar_events(now=None):
-    """GET /api/calendars/<entity>: four made-up events, each one in the future of `now` (the next quarter hour is the base)."""
+def calendar_bound(value):
+    # The showcase uses UTC. parse_qs decodes a literal plus in a timezone offset as a space.
+    local, _, offset = value.rpartition(" ")
+    if ":" in local and re.fullmatch(r"[0-9]{2}:[0-9]{2}", offset):
+        value = f"{local}+{offset}"
+    date = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if date.tzinfo is None:
+        date = date.replace(tzinfo=datetime.timezone.utc)
+    return date.timestamp()
+
+
+def calendar_events(now=None, start=-math.inf, end=math.inf):
+    """Return events overlapping [start, end). The schedule starts from the next quarter hour after now."""
     now = time.time() if now is None else now
     base = now - now % 900 + 900
     plan = [(1, 1.0, "Design review", "Walk through the synthetic floorplan mockups."),
             (5, 0.5, "Lighting calibration", "Check every lamp against the test pattern."),
             (26, 1.5, "Studio planning", "Plan next week's made-up builds."),
             (50, 1.0, "Prototype demo", "Show the fixture ensemble to the test audience.")]
-    return [{"start": {"dateTime": _iso(base + h * 3600)}, "end": {"dateTime": _iso(base + (h + length) * 3600)},
-             "summary": summary, "description": text} for h, length, summary, text in plan]
+    events = []
+    for h, length, summary, text in plan:
+        event_start = base + h * 3600
+        event_end = event_start + length * 3600
+        if start < end and event_start < end and event_end > start:
+            events.append({"start": {"dateTime": _iso(event_start)}, "end": {"dateTime": _iso(event_end)},
+                           "summary": summary, "description": text})
+    return events
 
 
 # (minutes ago, entity, state, what happened): the last state of each entity matches the home's own start state
@@ -2128,8 +2167,15 @@ def _todo_subscribe(c, m):
     if eid not in c.hub.todos:
         return c.error(m["id"], "not_found", "Entity not found")
     c.result(m["id"])
-    c.todo_subs[m["id"]] = eid
-    c.event(m["id"], {"items": c.hub.todos[eid]})
+    # Join the same publication order as call_service. Copy under the home lock, then send without it.
+    with c.hub.lock:
+        items = copy.deepcopy(c.hub.todos[eid])
+        c.hub.publish_lock.acquire()
+    try:
+        c.event(m["id"], {"items": items})
+        c.todo_subs[m["id"]] = eid
+    finally:
+        c.hub.publish_lock.release()
 
 
 def _forecast(c, m):
@@ -2410,7 +2456,13 @@ class Handler(BaseHTTPRequestHandler):
             eid = path[len("/api/calendars/"):]
             if domain_of(eid) != "calendar" or eid not in self.hub.states:
                 return self.send_json({"message": "Entity not found."}, 404)
-            return self.send_json(calendar_events())
+            try:
+                start, end = (calendar_bound(q[key][0]) for key in ("start", "end"))
+            except (KeyError, ValueError, OverflowError):
+                return self.send_json({"message": "Invalid datetime"}, 400)
+            if start > end:
+                return self.send_json({"message": "Invalid interval"}, 400)
+            return self.send_json(calendar_events(self.server.calendar_clock(), start, end))
         if path.startswith("/api/camera_proxy_stream/"):
             return self.camera_stream(path[len("/api/camera_proxy_stream/"):])
         if path.startswith("/api/camera_proxy/"):
@@ -2558,6 +2610,7 @@ def serve(port=8091, hls=False, local_dir=None, extra_resources=(), log_path=Non
     """The server, bound to 127.0.0.1 (port 0: any free port; read it from `srv.server_address`). `srv.hub` is the home."""
     front = os.path.realpath(hafrontend.root())
     srv = Server(("127.0.0.1", port), Handler)
+    srv.calendar_clock = time.time
     srv.front = front
     srv.index = render_index(front, None)
     srv.local_dir = local_dir

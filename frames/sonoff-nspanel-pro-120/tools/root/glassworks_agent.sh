@@ -3,7 +3,9 @@
 # frame-agent/glassworks_agent_lib.sh core: time-zone, bluetooth-address, hotspot-portal, hotspot-name, USB ADB
 # hardening (TCP ADB closed, ro.adb.secure=1: stock 3.7.0 opens network ADB on 5555 and doesn't ask for keys), and
 # Zigbee coordinator mode over TCP (glassworks_radio.sh: radio-mode, radio-firewall). It never changes HOME or device
-# policy, and leaves SONOFF's Zigbee stack alone while radio_mode is off.
+# policy. While Glassworks is HOME it keeps SONOFF's app stopped (it downloads SONOFF's firmware updates by itself) and
+# ends SONOFF's daemonsu (unprompted root for any app); see va_check and vs_check below. With radio_mode off it leaves
+# SONOFF's 3.x Zigbee stack (zgateway) alone; on 4.x that stack lives in SONOFF's app.
 #
 # Manages USB & Network ADB keys for Manage's Security page using Android 8.1's UsbDebuggingManager
 # and IUsbManager.allowUsbDebugging (service call usb 17; no 7-day key timeout on Android 8.1).
@@ -81,6 +83,81 @@ elif [ -f "$BOOT/glassworks_radio.sh" ]; then
   HAS_RADIO=1; CONTRACT=2
 fi
 
+# --- SONOFF's app and daemonsu (research/hardware.md, "Stock 4.5.3 and the 4.10.0 update") -------------------------
+# SONOFF's app (com.eWeLinkControlPanel) downloads SONOFF's firmware updates by itself (about 315 MB for 4.5.3 ->
+# 4.10.0) and offers to install them. An update that installs over a Glassworks panel would at best fail on the
+# patched boot, and on stock 4.x the app also runs SONOFF's Zigbee stack. So while Glassworks is HOME, the agent keeps
+# the app stopped (am force-stop, which also drops its alarms and jobs) and clears update packages it downloaded
+# earlier. persist.glassworks.vendor_app=running leaves it alone, except while Zigbee over TCP needs the UART on 4.x.
+# Never while Glassworks isn't HOME: then SONOFF's app is the only launcher, and Undo hands HOME back to it before
+# restoring the stock boot. Nothing here survives Undo: the stock boot has no agent, and the app starts with HOME.
+VA_PKG=${GWA_VA_PKG:-com.eWeLinkControlPanel}
+VA_PROP=persist.glassworks.vendor_app
+VA_STATUS=sys.glassworks.vendor_app.status
+VA_OTA=${GWA_VA_OTA:-/data/data/$VA_PKG/files/ota}
+VA_ZGATEWAY=${GWR_HOST_BIN:-/vendor/bin/siliconlabs_host/zgateway}   # 3.x's Zigbee host; 4.x moved it into the app
+VA_HOME=dev.glassworks.nspanel_pro_120/
+VA_SHOWN=-; VA_STOPS=0; VA_ACTIVE=""; VA_OTA_DONE=""
+# Stock firmware runs SONOFF's SuperSU-style daemonsu as root, and /system/xbin/su then gives any app root without
+# asking (read on stock 4.5.3, 2026-12-15). rootsudaemon.sh (init's rootservice) starts it and also clears the
+# five-boot counter, so the agent leaves rootservice alone and ends daemonsu once rootservice is done.
+VS_STATUS=sys.glassworks.vendor_su.status
+VS_SHOWN=-
+
+gw_find() { # pattern: pids whose program (or script, when run by a shell) matches the shell pattern
+  ps -A -o pid= -o args= 2>/dev/null | while read -r p_ a_ b_ rest_; do
+    w_=${a_##*/}
+    case "$w_" in sh|mksh|bash|dash) w_=${b_##*/} ;; esac
+    # shellcheck disable=SC2254  # $1 is a pattern on purpose
+    case "$w_" in $1) [ "$p_" != "$$" ] && echo "$p_" ;; esac
+  done
+}
+
+va_say() { [ "$1" = "$VA_SHOWN" ] && return 0; VA_SHOWN=$1; setp $VA_STATUS "$1"; say "SONOFF's app: $1"; }
+va_home_ok() { # 0 when Glassworks is the HOME app
+  case "$(cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1)" in
+    "$VA_HOME"*) return 0 ;;
+  esac
+  return 1
+}
+va_wanted() { # 0 when the app should stay stopped
+  [ "$(getprop $VA_PROP)" != running ] && return 0
+  [ "$(getprop persist.glassworks.radio_mode)" = zigbee_tcp ] && [ ! -e "$VA_ZGATEWAY" ]
+}
+va_check() {
+  if ! va_home_ok; then VA_ACTIVE=""; va_say "running: Glassworks isn't the home screen"; return 0; fi
+  if ! va_wanted; then VA_ACTIVE=""; va_say running; return 0; fi
+  if [ -z "$VA_ACTIVE" ] || [ -n "$(gw_find "$VA_PKG")" ]; then
+    if ! am force-stop "$VA_PKG" >/dev/null 2>&1; then va_say "error: force-stop failed"; return 0; fi
+    VA_ACTIVE=1; VA_OTA_DONE=""
+    VA_STOPS=$((VA_STOPS+1))
+    [ "$VA_STOPS" = 1 ] || [ $((VA_STOPS % 50)) = 0 ] && say "SONOFF's app: stopped it ($VA_STOPS this boot)"
+  fi
+  if [ -z "$VA_OTA_DONE" ]; then
+    for f_ in "$VA_OTA"/*.apk "$VA_OTA"/*.zip "$VA_OTA"/*.tmp; do
+      [ -f "$f_" ] || continue
+      rm -f "$f_" || { va_say "error: update cleanup failed"; return 0; }
+      say "SONOFF's app: removed downloaded update ${f_##*/}"
+    done
+    VA_OTA_DONE=1
+  fi
+  va_say stopped
+}
+
+vs_say() { [ "$1" = "$VS_SHOWN" ] && return 0; VS_SHOWN=$1; setp $VS_STATUS "$1"; say "daemonsu: $1"; }
+vs_check() {
+  [ "$(getprop init.svc.rootservice)" = running ] && { vs_say "waiting for rootservice"; return 0; }
+  p_=$(gw_find 'daemonsu*')
+  if [ -n "$p_" ]; then
+    # shellcheck disable=SC2086  # one pid per word
+    kill -KILL $p_ 2>/dev/null
+    sleep 0.2
+    [ -n "$(gw_find 'daemonsu*')" ] && { vs_say "error: daemonsu still runs"; return 0; }
+    say "daemonsu: stopped SONOFF's root daemon"
+  fi
+  vs_say off
+}
+
 [ "$(getprop ro.glassworks.frame.id)" = sonoff-nspanel-pro-120 ] || exit 1
 gw_prepare_dir
 gw_announce_agent
@@ -96,6 +173,8 @@ if [ -n "$GWA_ONCE" ]; then
   adb_dialog_close
   adb_list
   bt_publish
+  va_check
+  vs_check
   exit 0
 fi
 
@@ -114,6 +193,8 @@ while true; do
   adb_dialog_close
   adb_list
   bt_publish
+  va_check
+  vs_check
   if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { if [ "$HAS_RADIO" = 1 ]; then zr_stop; fi; loops_stop; exit 0; }; fi
   adb_sleep ${GWA_SLEEP:-5}
 done

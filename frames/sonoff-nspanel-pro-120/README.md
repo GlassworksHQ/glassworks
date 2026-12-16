@@ -38,7 +38,7 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | Frame design (this folder) | `frame.json`, render; alpha status in Kiln |
 | Boot splash and animation | Verified on stock 3.7.0 ([preview](../../branding/sonoff-nspanel-pro-120/preview.webp)) |
 | App, panes, frame agent | Verified on stock 3.7.0: signed ARM64 app, frame agent (`0.3.0` boot image with hybrid OTA bundle verifier), SSH closed, ADB hardened, Bluetooth proxy, touch, `Glassworks_NNNN` hotspot overlay |
-| Zigbee radio | Alpha: Zigbee coordinator mode over TCP for ZHA (EFR32MG21 EZSP v8, 115200 8N1 XON/XOFF on `/dev/ttyS5`); Off leaves SONOFF's stock `zgateway` untouched |
+| Zigbee radio | Alpha: Zigbee coordinator mode over TCP for ZHA (EFR32MG21, EZSP v8 on 3.7.0 and v14 on 4.x, 115200 8N1 on `/dev/ttyS5`). On 3.x, Off leaves SONOFF's `zgateway` untouched; on 4.x SONOFF's Zigbee stack runs inside SONOFF's app, which the frame agent keeps stopped |
 | Kiln install and Undo | Verified on stock 3.7.0: one `UBOOT` pad bridge on install, warm `adb reboot bootloader` on Undo |
 
 ## Hardware
@@ -50,7 +50,7 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | SoC | Rockchip RK3326-S, 4× Cortex-A35, Mali-G31 |
 | Memory | 2 GB RAM, Samsung 8 GB eMMC 5.1 |
 | Screen | 4.7-inch, 750 × 1334, portrait |
-| Radios | Zigbee (SONOFF lists Zigbee 3.0; SM-044 module on UART5, [EZSP, read on stock 3.7.0](research/hardware.md#radio-probe-read-only-for-the-bench)), Wi-Fi and Bluetooth LE (RTL8723DS in the FCC photos, AIC8800 in the device tree: to confirm on the unit) |
+| Radios | Zigbee (SONOFF lists Zigbee 3.0; SM-044 module on UART5, EZSP: [v8 / EmberZNet 6.10.1 on stock 3.7.0](research/hardware.md#radio-probe-read-only-for-the-bench), [v14 / EmberZNet 8.0.2 on stock 4.5.3](research/firmware-4x.md)), Wi-Fi and Bluetooth LE (RTL8723DS in the FCC photos, AIC8800 in the device tree: to confirm on the unit) |
 | Sensors | Light and proximity (STK3A5x) |
 | Audio | 1 W speaker, two microphones |
 | USB | Internal micro-USB only, on the main board's edge |
@@ -137,3 +137,5 @@ Nothing in this plan uses the eWeLink developer agreement, which SONOFF's users 
 | Note | What's in it |
 |---|---|
 | [hardware.md](research/hardware.md) | What the panel is, the entry points ranked to keep SONOFF's updates, and the bench log: Loader through the `UBOOT` pad, the 32 MiB read wall, the legacy `LOADER` U-Boot read offline, and the Copy-A-only patch, verified on the unit |
+| [firmware-4x.md](research/firmware-4x.md) | Stock 4.5.3 and the 4.10.0 update: what SONOFF's app downloads by itself, why the update can't install over Glassworks, Zigbee on 4.x (EZSP v14), the radio firmware and pins, and Thread's preconditions |
+| [thread-rcp.md](research/thread-rcp.md) | Can the SM-044 run Thread and return to Zigbee? Stock pinout, two offline OpenThread RCP builds, Android OTBR and an untested recovery plan for 4.5.3 |

@@ -96,6 +96,16 @@ class CombosTest(unittest.TestCase):
             for name, t in case.get("button_card_templates", {}).items():
                 self.assertEqual(seen.setdefault(name, t), t, name)
 
+    def test_dense_statistics_columns_keep_the_one_pixel_stroke_from_the_census(self):
+        card = C.census_cases()["x-census-apexcharts-card-statistics-mean-column"]["card"]
+        column, line = (card["all_series_config"] | s for s in card["series"])
+        self.assertEqual(column["statistics"], {"type": "mean", "period": "5minute"})
+        self.assertEqual(column["type"], "column")
+        # ApexCharts clamps dense columns to 1 CSS px at both device widths. Equal inset edges
+        # make its corner calculation divide by zero and leave almost every path empty (#1431).
+        self.assertEqual(column["stroke_width"], 1, "keep the upstream zero-width path case in parity")
+        self.assertEqual(line["stroke_width"], 1)
+
     def test_the_census_apexcharts_shapes_draw_from_the_fixtures_series(self):
         rows = C.census_apexcharts()
         self.assertTrue(10 <= len(rows) <= 15, len(rows))

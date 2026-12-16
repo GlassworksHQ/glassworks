@@ -8,7 +8,7 @@ import { assetDestination } from './assets.mjs';
 // Touches: reads the file system for the corpus checks (isCommittedCorpus); writes only through writeCorpusFile(s).
 
 /** The options capture.mjs takes. Every one needs a value. */
-export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file', ha: 'release', 'capture-env': '2|3' };
+export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file', ha: 'release', 'capture-env': '2|3|4' };
 /** Its switches, which take none: where the capture's Home Assistant comes from (see capture.mjs). */
 export const FLAGS = { fakeha: 'the fake HA, from each case\'s fixture', 'real-ha': 'the HA in ha.json (a local corpus only)' };
 
@@ -38,8 +38,8 @@ export function parseArgs(argv) {
   }
   if (o.fakeha && o['real-ha']) throw new Error('--fakeha and --real-ha: one or the other');
   if ('capture-env' in o && cmd !== 'capture') throw new Error('--capture-env requires the capture command');
-  if ('capture-env' in o && !['2', '3'].includes(o['capture-env'])) throw new Error('--capture-env needs 2 or 3');
-  if (o['capture-env'] === '3' && !o.cases) throw new Error('--capture-env 3 needs --cases to opt in');
+  if ('capture-env' in o && !['2', '3', '4'].includes(o['capture-env'])) throw new Error('--capture-env needs 2, 3 or 4');
+  if (o['capture-env'] && o['capture-env'] !== '2' && !o.cases) throw new Error(`--capture-env ${o['capture-env']} needs --cases to opt in`);
   return o;
 }
 
@@ -250,10 +250,10 @@ export function refSource(fake) {
  * 1 (or none): taken before the capture checked its browser, so a Linux host may have drawn HA's page with classic
  * scrollbar gutters and without a CJK font. 2: lib/browser.mjs's launchForCapture and checkCaptureEnv, overlay
  * scrollbars and a CJK font, as a panel draws. 3: the same checks plus Android Roboto leading on normal lines.
- * Keep the default at 2 until the other cases have been checked against GeckoView.
+ * 4: keep revision 3's leading and aliases, and use fractional text advances (#2640).
  */
-export const CAPTURE_ENV = 3;
-export const DEFAULT_CAPTURE_ENV = 2;
+export const CAPTURE_ENV = 4;
+export const DEFAULT_CAPTURE_ENV = CAPTURE_ENV;
 
 /** The capture environment's revision a reference or refs/shared.json records: 1 if it records none. */
 export function refCaptureEnv(json) {
@@ -269,9 +269,7 @@ export function captureEnvNote(revisions, current = DEFAULT_CAPTURE_ENV) {
   const older = revisions.filter((r) => r < current).length;
   if (!older) return null;
   return `${older} committed reference${older === 1 ? ' is' : 's are'} still capture environment revision `
-    + `${current - 1} or older. ` + (current === DEFAULT_CAPTURE_ENV
-      ? 'A full --refresh re-captures them.'
-      : `Revision ${current} applies only to the selected cases.`);
+    + `${current - 1} or older. Use --cases and --capture-env to migrate existing cases.`;
 }
 
 /**
@@ -289,7 +287,7 @@ export function captureGroups({ cases, allFrames, revisionOf, args }) {
         .filter((rev) => rev !== null).map((rev) => rev === 1 ? 2 : rev));
       if (recorded.size > 1) throw new Error(`${c.id} has mixed revisions: select --cases ${c.id} and --capture-env`);
       if (recorded.size) [revision] = recorded;
-      if (![2, 3].includes(revision)) throw new Error(`${c.id}: unsupported capture environment ${revision}`);
+      if (![2, 3, 4].includes(revision)) throw new Error(`${c.id}: unsupported capture environment ${revision}`);
     }
     if (!groups.has(revision)) groups.set(revision, []);
     groups.get(revision).push(c);

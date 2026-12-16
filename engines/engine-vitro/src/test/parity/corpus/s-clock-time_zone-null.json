@@ -1,0 +1,21 @@
+{
+ "title": "card:clock: time_zone = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "time_zone",
+   "arm": "null"
+  }
+ ],
+ "card": {
+  "type": "clock",
+  "time_zone": null
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}
