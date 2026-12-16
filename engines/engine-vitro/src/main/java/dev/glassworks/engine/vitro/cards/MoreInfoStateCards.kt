@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -489,8 +490,12 @@ internal class NumberStateLabels(
         val (height, above) = normal ?: return
         // Center the unrounded stack first. The two baselines can round in opposite directions.
         val start = (rowHeight - nameHeight - height) / 2f - top
-        val fm = name.paint.fontMetrics
-        name.baselineAt((start + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, name.textSize, nameHeight)).roundToInt())
+        // GeckoCutText already centers tall fonts that overflow the condensed name line.
+        if (name !is GeckoCutText || name.lineBoxShiftPx == 0) {
+            val fm = name.paint.fontMetrics
+            val nameAbove = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, name.textSize, nameHeight)
+            name.baselineAt((start + nameAbove).roundToInt())
+        }
         time.baselineAt((start + nameHeight + above).roundToInt())
     }
 }
