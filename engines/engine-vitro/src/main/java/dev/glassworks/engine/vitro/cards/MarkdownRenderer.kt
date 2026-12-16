@@ -36,7 +36,7 @@ import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoUnderline
@@ -69,26 +69,7 @@ object MarkdownInline {
         return (a shl 24) or (color and 0x00FFFFFF)
     }
 
-    /** CSS colors as HA dashboards write them: `#hex`, `rgb()`, `hsl()` and the CSS / HA named colors. */
-    fun parseCssColor(raw: String): Int? {
-        val s = raw.trim().removeSuffix("!important").trim()
-        ThemeResolver.parseColor(s)?.let { return it }
-        CSS_NAMED[s.lowercase(Locale.ROOT)]?.let { return it }
-        return runCatching { android.graphics.Color.parseColor(s) }.getOrNull()
-    }
-
-    private val CSS_NAMED = mapOf(
-        "gold" to 0xFFFFD700.toInt(), "silver" to 0xFFC0C0C0.toInt(), "maroon" to 0xFF800000.toInt(),
-        "navy" to 0xFF000080.toInt(), "olive" to 0xFF808000.toInt(), "magenta" to 0xFFFF00FF.toInt(),
-        "fuchsia" to 0xFFFF00FF.toInt(), "aqua" to 0xFF00FFFF.toInt(), "brown" to 0xFFA52A2A.toInt(),
-        "darkgreen" to 0xFF006400.toInt(), "darkred" to 0xFF8B0000.toInt(), "darkorange" to 0xFFFF8C00.toInt(),
-        "lightblue" to 0xFFADD8E6.toInt(), "lightgreen" to 0xFF90EE90.toInt(), "lightgray" to 0xFFD3D3D3.toInt(),
-        "lightgrey" to 0xFFD3D3D3.toInt(), "darkgray" to 0xFFA9A9A9.toInt(), "darkgrey" to 0xFFA9A9A9.toInt(),
-        "violet" to 0xFFEE82EE.toInt(), "crimson" to 0xFFDC143C.toInt(), "tomato" to 0xFFFF6347.toInt(),
-        "dodgerblue" to 0xFF1E90FF.toInt(), "limegreen" to 0xFF32CD32.toInt(), "deepskyblue" to 0xFF00BFFF.toInt(),
-        "salmon" to 0xFFFA8072.toInt(), "coral" to 0xFFFF7F50.toInt(), "khaki" to 0xFFF0E68C.toInt(),
-        "gray" to 0xFF808080.toInt(), "grey" to 0xFF808080.toInt(),
-    )
+    fun parseCssColor(raw: String): Int? = CssColors.parse(raw.trim().removeSuffix("!important"))
 }
 
 /** CSS `letter-spacing` as a span: [em] of the text size, or [px] absolute (converted against the text size). */

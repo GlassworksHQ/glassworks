@@ -973,7 +973,7 @@ object ThemeResolver {
         fun prop(name: String): String? = if (name !in lowerCss) null else
             themeVarProp(name).find(css)?.groupValues?.get(1)?.trim()
 
-        val bg = prop("background-color")?.let(::parseColor) ?: prop("background")?.let(::parseColor)
+        val bg = prop("background-color")?.let(CssColors::parse) ?: prop("background")?.let(CssColors::parse)
         val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
         val blur = prop("backdrop-filter")?.let { bf ->
@@ -1009,9 +1009,9 @@ object ThemeResolver {
         val colorWin = winner("border-color", "border")
         val bc: Int? = when {
             colorWin == null -> null
-            colorWin.first == "border-color" -> parseColor(colorWin.second)
+            colorWin.first == "border-color" -> CssColors.parse(colorWin.second)
             noBorder(colorWin.second) -> null
-            else -> colorWin.second.split(WHITESPACE).lastOrNull()?.let(::parseColor)
+            else -> shorthandColor(colorWin.second)
         }
 
         return CardModStyle(bg, radius, bw, bc, opacity, blur, complex)
@@ -1019,16 +1019,15 @@ object ThemeResolver {
 
     /**
      * False for a border declaration CSS would drop as invalid before the cascade. Other properties, and values with
-     * `var()` (whose validity is known only after substitution), pass. A name Vitro doesn't know as a color
-     * (`rebeccapurple`) passes beside a width or a style, so a valid border isn't lost to the short color table, but
-     * alone it's no border at all.
+     * `var()` (whose validity is known only after substitution), pass. An unknown identifier beside a width or style
+     * preserves the parts Vitro can draw.
      */
     private fun borderDeclValid(name: String, value: String): Boolean {
         if (value.isEmpty()) return false
         val lower = value.lowercase(Locale.ROOT)
         if ("var(" in lower || lower in CSS_WIDE_KEYWORDS) return true
         fun width(t: String) = t in BORDER_WIDTH_KEYWORDS || BORDER_LENGTH.matches(t) || t.startsWith("calc(")
-        fun color(t: String) = parseColor(t) != null || t == "currentcolor" || t == "transparent" ||
+        fun color(t: String) = CssColors.parse(t) != null || t == "currentcolor" || t == "transparent" ||
             COLOR_FUNCTION.containsMatchIn(t)
         val tokens = splitTopLevelSpaces(lower)
         return when (name) {
@@ -1056,6 +1055,9 @@ object ThemeResolver {
         if (token != null && UNITLESS_ZERO.matches(token)) return 0f
         return PX_NUMBER.find(token ?: value)?.groupValues?.get(1)?.toFloatOrNull()
     }
+
+    /** The three parts can appear in any order. Keep spaces inside color functions together. */
+    private fun shorthandColor(value: String): Int? = splitTopLevelSpaces(value).firstNotNullOfOrNull(CssColors::parse)
 
     private val UNITLESS_ZERO = Regex("""0*\.?0+""")
 
@@ -1163,7 +1165,7 @@ object ThemeResolver {
             ?.let { parseBackground(it, 0) as? ThemeBackground.LinearGradient }
         val layers = gradientText?.let(CssBackground::parse)
         // `background: none` (the dashboard's usual "bare card") is a transparent fill.
-        fun fill(v: String): Int? = if (v.trim().equals("none", ignoreCase = true)) 0 else parseColor(v)
+        fun fill(v: String): Int? = if (v.trim().equals("none", ignoreCase = true)) 0 else CssColors.parse(v)
         val color = winner("background-color", "background")
         val bg = when {
             color == null -> null
@@ -1192,9 +1194,9 @@ object ThemeResolver {
         val colorWin = winner("border-color", "border")
         val bc: Int? = when {
             colorWin == null -> null
-            colorWin.first == "border-color" -> parseColor(colorWin.second)
+            colorWin.first == "border-color" -> CssColors.parse(colorWin.second)
             noBorder(colorWin.second) -> null
-            else -> splitTopLevelSpaces(colorWin.second).lastOrNull()?.let(::parseColor)
+            else -> shorthandColor(colorWin.second)
         }
 
         val paddingInsets = parseEdgeInsets(
@@ -1261,7 +1263,7 @@ object ThemeResolver {
             fixedToViewport = position == "fixed",
             fixedCenterY = centerY,
             fixedCenterX = centerX,
-            textColor = prop("color")?.let(::parseColor),
+            textColor = prop("color")?.let(CssColors::parse),
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = custom,
             marginInsets = parseEdgeInsets(
@@ -1275,7 +1277,7 @@ object ThemeResolver {
             borderSides = parseBorderSides(
                 declList,
                 resolve = { resolveValue(it, scope, 0) },
-                currentColor = prop("color")?.let(::parseColor) ?: parseColor(resolveValue("var(--primary-text-color)", scope, 0)),
+                currentColor = prop("color")?.let(CssColors::parse) ?: parseColor(resolveValue("var(--primary-text-color)", scope, 0)),
             ),
         )
     }
@@ -1339,7 +1341,7 @@ object ThemeResolver {
                 win[part][side] = value
             }
         }
-        fun color(t: String): Int? = if (t == "currentcolor") currentColor else parseColor(t)
+        fun color(t: String): Int? = if (t == "currentcolor") currentColor else CssColors.parse(t)
         for ((index, decl) in decls.withIndex()) {
             val (name, raw) = decl
             if (name != "border" && name != "border-width" && name != "border-color" && name !in SIDE_BORDER_NAMES) continue
