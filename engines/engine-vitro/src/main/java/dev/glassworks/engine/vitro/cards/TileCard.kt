@@ -19,7 +19,6 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -188,7 +187,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private var fixedInfoTitle = false
 
     /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
-    private var tileContainer: View? = null
+    private var tileContainer: LinearLayout? = null
 
     /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
     private var mushroomColumn: View? = null
@@ -296,7 +295,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             clipToPadding = clipToPaddingBeforeIconSpill
         }
         // The tile's column (its features' and the info row's) clips nothing then either: the row is its child.
-        (tileContainer as? ViewGroup)?.clipChildren = !spills
+        tileContainer?.clipChildren = !spills
         // The view's layer budget: a card that spills has no hardware layer, one that doesn't any more may have one.
         layerHostSpillChanged()
     }
@@ -324,34 +323,30 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        mushroom?.row?.let { row ->
-            // Mushroom 5's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` (template-card.ts): the
-            // variable, not the border GeckoView draws (floored to whole device px, 1.5 -> 1 at density 1.5). The
-            // content runs half a px past each edge of the card (with `border: none`, 1.5 px), and GeckoView snaps its
-            // edges to the nearest px, half up, as ha-tile-container's below: a card whose height is its content's is
-            // that much shorter than its content (device parity run: 83 px for a 56 px row, 81 px with `border:
-            // none` in the S1's alarm row, where whole px gave 84 and 82).
-            val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
-            val near = kotlin.math.floor(over + 0.5f).toInt()
-            val far = -kotlin.math.floor(-over + 0.5f).toInt()
-            val lp = row.layoutParams as MarginLayoutParams
-            if (lp.topMargin != near || lp.leftMargin != near || lp.bottomMargin != far || lp.rightMargin != far) {
-                lp.setMargins(near, near, far, far)
-            }
-        }
-        tileContainer?.let { container ->
-            // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the
-            // variable, while GeckoView draws the border floored to whole device px (1.5 -> 1 at density 1.5). The
-            // container then runs half a px past each edge of the card, and GeckoView snaps its boxes' edges to the
-            // nearest px (half up): from 0 to one px past the far edge. A tile with features is a px taller inside
-            // than the card, so its info and features sit a px lower than they would from the card's edge, and the
-            // info and the features are a px wider (device parity run: tile-cover, tile-number at every width).
+        (tileContainer ?: mushroom?.row)?.let { container ->
+            // ha-tile-container.ts:118 and Mushroom 5's template-card.ts both subtract the CSS border
+            // from the painted (floored) border. At 1.5x the box extends half a pixel past each edge.
             val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
             val near = kotlin.math.floor(over + 0.5f).toInt()
             val far = -kotlin.math.floor(-over + 0.5f).toInt()
             val lp = container.layoutParams as MarginLayoutParams
             if (lp.topMargin != near || lp.leftMargin != near || lp.bottomMargin != far || lp.rightMargin != far) {
                 lp.setMargins(near, near, far, far)
+            }
+            tileContainer?.let { column ->
+                // Keep the whole text run at the CSS start edge. The feature track snaps to the
+                // view, but the handle inside it snaps independently from the original edges.
+                if (!verticalInfo) {
+                    val start = if (layoutDirection == LAYOUT_DIRECTION_RTL) far - over else over - near
+                    (titleView.parent as TileLabelColumn).startOffsetPx = start
+                }
+                for (i in 1 until column.childCount) {
+                    val slider = column.getChildAt(i) as? HaHorizontalSliderView ?: continue
+                    // featureLp truncates each 12 CSS px margin independently of the container.
+                    val margins = slider.layoutParams as MarginLayoutParams
+                    val inset = 12f * ctx.dp
+                    slider.tileEdges(over - near + (inset - margins.leftMargin), far - over - (inset - margins.rightMargin))
+                }
             }
         }
         inlineFeatures?.let { slot ->
@@ -516,7 +511,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             }
         })
 
-        val labels = LinearLayout(ctx.context).apply {
+        val labels = TileLabelColumn(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
             titleView.maxLines = 1

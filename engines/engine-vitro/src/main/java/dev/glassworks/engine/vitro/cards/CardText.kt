@@ -5,8 +5,10 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
+import android.graphics.Canvas
 import android.text.TextUtils
 import android.util.TypedValue
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -91,6 +93,20 @@ internal fun textView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int 
         cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         includeFontPadding = false
     }
+
+/** Keep both lines at the CSS origin without a View transform, which would force an outline clip on every tile. */
+internal class TileLabelColumn(context: Context) : LinearLayout(context) {
+    var startOffsetPx = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (startOffsetPx == 0f) return super.dispatchDraw(canvas)
+        val save = canvas.save()
+        canvas.translate(startOffsetPx, 0f)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(save)
+    }
+}
 
 /** [textView] as a [CutNameText]: a one-line text GeckoView cuts at its box when no letter fits before its ellipsis. */
 internal fun cutTextView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int): TextView =
