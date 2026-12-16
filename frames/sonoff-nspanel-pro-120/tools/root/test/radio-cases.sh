@@ -308,10 +308,12 @@ T_stock=$ZR_OEM/ncp-uart-hw_nspanelpro86-120_other.gbl
 # Native tests exercise the real GBL parser. Use the symbolic image understood by the mock UART.
 cat > "$ZR_BIN/radio-tool" <<'MOCK'
 #!/bin/sh
-[ "$1" = validate-ncp ] && [ "$(cat)" = ncp ]
+[ "$1" = validate-gbl ] || exit 1
+case "$(cat)" in ncp|rcp|router) exit 0 ;; *) exit 1 ;; esac
 MOCK
 chmod +x "$ZR_BIN/radio-tool"
 printf rcp > "$RBUNDLE/radio/rcp.gbl"
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
 ZR_RCP_SHA=$(shasum -a 256 "$RBUNDLE/radio/rcp.gbl" | cut -d' ' -f1)
 sha256sum() { shasum -a 256 "$1"; }
 T_flash=$T/state/flash
@@ -335,6 +337,7 @@ zr_tool() {
   esac
 }
 sleep() { :; }
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
 ZR_LAST_MODE=thread; mode thread
 : > "$T_flash"
 check "no OEM firmware blocks switching" eval '! zr_prepare_ncp'
@@ -345,9 +348,10 @@ check "no probe or write" test ! -s "$T_flash"
 printf ncp > "$T_stock"
 check "valid OEM image is frozen" zr_prepare_ncp
 printf altered > "$RBUNDLE/radio/rcp.gbl"
-check "bad destination blocked" eval '! zr_switch rcp'
+check "bad destination blocked" eval '! zr_image rcp'
 check "nothing touched" test ! -s "$T_flash"
 printf rcp > "$RBUNDLE/radio/rcp.gbl"
+check "stage validated RCP" zr_image rcp
 T_empty=no
 zr_switch rcp; T_result=$?
 check "network present or unknown requires confirmation" eq "$T_result" 2
@@ -362,6 +366,7 @@ check "fresh confirmation for pending mode" eq "$ZR_CMD" backup
 check "confirmed NCP to RCP" zr_switch rcp
 check "checked Gecko before and after XMODEM and probed after run" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-ncp menu upload bytes rcp menu run probe"
 check "persistent recovery marker" test -e "$ZR_MARK"
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
 ZR_CMD=""; ZR_PENDING=""
 : > "$T_flash"
 check "RCP to RCP needs no flash" zr_switch rcp
@@ -391,7 +396,8 @@ check "stock verified" eq "$T_app" ncp
 
 echo "--- mode loop: 3.x gate, standalone router commands, Off restores NCP"
 T_fail=none
-printf router > "$RBUNDLE/radio/router.gbl"
+printf invalid > "$RBUNDLE/radio/router.gbl"
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
 ZR_ROUTER_SHA=$(shasum -a 256 "$RBUNDLE/radio/router.gbl" | cut -d' ' -f1)
 mode zigbee_router
 touch "$ZR_HOST_BIN"
@@ -399,6 +405,20 @@ zr_check
 check "old firmware cannot be upgraded by accident" status_is "error zigbee_router: router and Thread require stock without zgateway"
 rm "$ZR_HOST_BIN"
 setprop ro.product.version NSPanel120P_4.2.0
+for T_fail_op in mkdir chmod; do
+  (
+    mkdir() { [ "$T_fail_op" != mkdir ] && command mkdir "$@"; }
+    chmod() { [ "$T_fail_op" != chmod ] && command chmod "$@"; }
+    ! zr_check
+  ) || exit 1
+  check "$T_fail_op failure blocks switching" status_is "error zigbee_router: radio storage unavailable"
+done
+zr_check
+check "hash match cannot bypass GBL validation" status_is "error zigbee_router: missing or incorrect router image"
+check "bad GBL leaves UART alone" test ! -e "$ZR_RUN/tty.mode"
+printf router > "$RBUNDLE/radio/router.gbl"
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+ZR_ROUTER_SHA=$(shasum -a 256 "$RBUNDLE/radio/router.gbl" | cut -d' ' -f1)
 zr_check
 check "router status follows CLI" status_is "ok zigbee_router: not joined"
 for T_action in join leave; do
@@ -414,6 +434,7 @@ check "Off status" status_is "ok off"
 check "Off releases UART" test ! -e "$ZR_RUN/tty.mode"
 
 echo "--- Thread router waits for handoff, Leave forgets only router settings"
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
 ZR_TUN=/dev/null
 touch "$ZR_BIN/otbr-agent" "$ZR_BIN/ot-ctl"
 chmod +x "$ZR_BIN/otbr-agent" "$ZR_BIN/ot-ctl"
@@ -438,6 +459,7 @@ if [ "$#" = 0 ]; then
   printf '> %s\r\n' "$(cat "$T/state/reply")"
 else
   echo "$*" >> "$T/state/ot-commands"
+  if [ "$*" = "$(cat "$T/state/reject" 2>/dev/null)" ]; then echo 'Error 7: InvalidArgs'; else echo Done; fi
 fi
 MOCK
 echo placeholder > "$ZR_DIR/thread-dataset"
@@ -445,7 +467,67 @@ echo 'Error 7: InvalidArgs' > "$T/state/reply"
 check "dataset rejection is not success" eval '! zr_ot_dataset'
 echo Done > "$T/state/reply"
 check "interactive Done confirms dataset" zr_ot_dataset
-sleep 60 & OTBR_PID=$!
-zr_ot_stop
-check "withdraw before shutdown" eq "$(paste -sd ',' - < "$T/state/ot-commands")" "srp server disable,br disable,thread stop"
+# sleep is mocked for firmware transfers. Use a real child to check termination.
+command sleep 60 & OTBR_PID=$!
+echo 'ifconfig down' > "$T/state/reject"
+check "CLI error with exit code zero blocks termination" eval '! zr_ot_stop'
+check "OTBR stays alive until withdrawal is confirmed" alive "$OTBR_PID"
+rm "$T/state/reject"
+: > "$T/state/ot-commands"
+check "retry shutdown on the next pass" zr_check
+check "withdraw before shutdown" eq "$(paste -sd ',' - < "$T/state/ot-commands")" "srp server disable,br disable,thread stop,ifconfig down"
+check "confirmed shutdown clears PID" eq "$OTBR_PID" ""
+
+echo "--- failed rule cleanup blocks Off and retries even without another mode change"
+ip() {
+  case "$*" in
+    "-6 rule del pref 14500 iif wlan0 lookup 42") [ "$T_rule" = remove ] ;;
+    "-6 rule show")
+      case "$T_rule" in
+        present) echo '14500: from all iif wlan0 lookup 42' ;;
+        unknown) return 1 ;;
+      esac ;;
+    *) return 1 ;;
+  esac
+}
+echo 42 > "$ZR_RUN/rule.14500"
+T_rule=present
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+ZR_LAST_MODE=thread
+check "failed deletion propagates" eval '! zr_check'
+check "failed deletion keeps record" test -s "$ZR_RUN/rule.14500"
+check "cleanup failure visible" status_is "error off: IPv6 rule cleanup failed, retrying"
+T_rule=unknown
+check "failed listing is not absence" eval '! zr_check'
+check "record survives failed listing" test -s "$ZR_RUN/rule.14500"
+T_rule=remove
+zr_check
+check "retry deletes record" test ! -e "$ZR_RUN/rule.14500"
+check "Off completes after cleanup" status_is "ok off"
+echo 42 > "$ZR_RUN/rule.14500"
+T_rule=absent
+check "already gone counts as success" zr_rule_off 14500 wlan0
+check "confirmed absent clears record" test ! -e "$ZR_RUN/rule.14500"
+
+echo "--- OTBR crash retries are bounded and do not block the loop"
+printf '#!/bin/sh\nexit 1\n' > "$ZR_BIN/otbr-agent"
+GWA_UPTIME=100
+mode thread_router; zr_check
+for T_delay in 5 15 60; do
+  check "started before crash" test -n "$OTBR_PID"
+  wait "$OTBR_PID" 2>/dev/null || true
+  zr_check
+  GWA_UPTIME=$((GWA_UPTIME + T_delay - 1))
+  zr_check
+  check "no restart before ${T_delay}s" eq "$OTBR_PID" ""
+  GWA_UPTIME=$((GWA_UPTIME + 1))
+  zr_check
+  check "restart at ${T_delay}s" test -n "$OTBR_PID"
+done
+wait "$OTBR_PID" 2>/dev/null || true
+zr_check; zr_check
+check "hold after third retry" status_is "error thread_router: otbr-agent exited after 3 retries"
+check "no fourth restart" eq "$OTBR_PID" ""
+mode off; zr_check
+check "mode change resets budget" eq "$OT_RETRIES" 0
 echo "NSPanel Pro 120 radio tests passed ($n checks)"

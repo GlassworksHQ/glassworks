@@ -24,11 +24,14 @@ static void send_bytes(const void *data, size_t n) {
     }
     if (isatty(uart) && tcdrain(uart)) exit(1);
 }
-static void command(const char *s) { send_bytes(s, strlen(s)); }
+// Concatenation requires a string literal. Send its exact bytes without the terminator.
+#define command(literal) send_bytes("" literal, sizeof("" literal) - 1)
 static int next(int ms) {
     struct pollfd f = {uart, POLLIN, 0};
     byte c;
-    return poll(&f, 1, ms) == 1 && read(uart, &c, 1) == 1 ? c : -1;
+    if (poll(&f, 1, ms) != 1) return -1;
+    // A single byte into a fresh scalar, never an offset into a shared buffer.
+    return read(uart, &c, sizeof c) == 1 ? c : -1; // Flawfinder: ignore
 }
 static int expect(const char *s, int ms) {
     size_t n = 0;
@@ -233,7 +236,7 @@ static int transaction(const char *op) {
 static uint32_t le32(const byte *p) {
     return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
-static int valid_ncp(void) {
+static int valid_gbl(void) {
     static byte image[0xc0000];
     size_t size = fread(image, 1, sizeof image, stdin);
     if (!feof(stdin) || ferror(stdin) || size < 16 ||
@@ -281,10 +284,12 @@ static int valid_ncp(void) {
     return 0;
 }
 int main(int argc, char **argv) {
-    if (argc == 2 && !strcmp(argv[1], "validate-ncp")) return !valid_ncp();
+    if (argc == 2 && !strcmp(argv[1], "validate-gbl")) return !valid_gbl();
     if (argc != 3) return 2;
     alarm(!strcmp(argv[2], "upload") ? 180 : 12);
-    uart = open(argv[1], O_RDWR | O_NOCTTY | O_NONBLOCK);
+    if (strcmp(argv[1], "/dev/ttyS5")) return 2;
+    // Fixed panel UART in root-owned /dev, with symlink traversal disabled.
+    uart = open("/dev/ttyS5", O_RDWR | O_NOCTTY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC); // Flawfinder: ignore
     struct termios t;
     if (uart < 0 || ioctl(uart, TIOCEXCL) || tcgetattr(uart, &t)) return 1;
     cfmakeraw(&t);

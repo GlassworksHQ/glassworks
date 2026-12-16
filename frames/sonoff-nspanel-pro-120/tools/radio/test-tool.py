@@ -3,7 +3,9 @@ import binascii
 import pathlib
 import socket
 import struct
-import subprocess
+
+# The offline test compiles and runs its own socket harness.
+import subprocess  # nosec B404
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -93,7 +95,8 @@ def upload():
 
 with tempfile.TemporaryDirectory() as tmp:
     binary = pathlib.Path(tmp) / "test-tool"
-    subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", HERE, "-x", "c", "-", "-o", binary],
+    # Fixed compiler arguments and local source, without a shell.
+    subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", HERE, "-x", "c", "-", "-o", binary],  # nosec B603
                    input=b'''#define main unused_main
 #include "radio-tool.c"
 #undef main
@@ -115,7 +118,9 @@ int main(int argc, char **argv) {
         return data + struct.pack("<I", binascii.crc32(data))
 
     def valid(data):
-        return subprocess.run([binary, "validate-ncp"], input=data).returncode == 0
+        # Only execute the harness built in this private directory. Test data goes to stdin.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
+        return subprocess.run([binary, "validate-gbl"], input=data).returncode == 0  # nosec B603
 
     assert valid(gbl())
     assert not valid(gbl()[:-1] + bytes([gbl()[-1] ^ 1]))
@@ -135,8 +140,10 @@ int main(int argc, char **argv) {
             host, device = socket.socketpair()
             with host, device:
                 host.settimeout(4)
-                proc = subprocess.Popen([binary, str(device.fileno()), op.__name__.replace("_", "-")],
-                                        stdin=stream, pass_fds=(device.fileno(),))
+                # The local harness receives only a socket descriptor and an operation from the fixed tuple above.
+                args = [binary, str(device.fileno()), op.__name__.replace("_", "-")]
+                # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
+                proc = subprocess.Popen(args, stdin=stream, pass_fds=(device.fileno(),))  # nosec B603
                 device.close()
                 op()
                 assert proc.wait(timeout=5) == 0

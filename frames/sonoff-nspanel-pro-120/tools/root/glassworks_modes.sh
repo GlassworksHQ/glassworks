@@ -6,6 +6,7 @@ ZR_RCP_SHA=366863af322badb52d5735638491d940aa07b6859eaba57031cadbe561cf94fe
 ZR_ROUTER_SHA=5e7d1c8f614517c4a8031e623205e754cca6054383f99e2bf29891364542ce77
 ZR_BIN=$RBUNDLE/bin
 ZR_ACTIVE="" ZR_FAILED="" ZR_PENDING="" ZR_CMD="" OTBR_PID="" JOINED="" JFAILS=0 TSTORED="" DS_FAILED=""
+ZR_CLEANUP="" OT_RETRIES=0 OT_RETRY_AT=0 OT_STARTED=0
 ZR_MARK=$ZR_DIR/nonstock
 ZR_V6=$ZR_PROC/sys/net/ipv6/conf
 ZR_TUN=/dev/tun
@@ -39,7 +40,7 @@ zr_prepare_ncp() {
     stage_=$ZR_ROLLBACK.tmp
     mkdir -p "$stage_" && chmod 700 "$stage_" &&
       cp "$ZR_NCP" "$stage_/ncp.gbl" &&
-      "$ZR_BIN/radio-tool" validate-ncp < "$stage_/ncp.gbl" || return 1
+      "$ZR_BIN/radio-tool" validate-gbl < "$stage_/ncp.gbl" || return 1
     hash_=$(sha256sum "$ZR_NCP") || return 1
     hash_=${hash_%% *}
     [ "${#hash_}" = 64 ] && zr_digest "$stage_/ncp.gbl" "$hash_" &&
@@ -47,8 +48,7 @@ zr_prepare_ncp() {
   fi
   ZR_NCP=$ZR_ROLLBACK/ncp.gbl
   ZR_NCP_SHA=$(cat "$ZR_ROLLBACK/sha256") || return 1
-  # shellcheck disable=SC2153  # ZR_RUN is the private RAM directory from glassworks_radio.sh.
-  zr_image ncp && "$ZR_BIN/radio-tool" validate-ncp < "$ZR_RUN/ncp.gbl"
+  zr_image ncp
 }
 
 zr_image() {
@@ -58,8 +58,10 @@ zr_image() {
     router) src_=$RBUNDLE/radio/router.gbl; sha_=$ZR_ROUTER_SHA ;;
     *) return 1 ;;
   esac
+  # shellcheck disable=SC2153  # ZR_RUN is the private RAM directory from glassworks_radio.sh.
   [ "${#sha_}" = 64 ] && [ -f "$src_" ] && [ ! -L "$src_" ] &&
-    cp "$src_" "$ZR_RUN/$1.gbl" && zr_digest "$ZR_RUN/$1.gbl" "$sha_"
+    cp "$src_" "$ZR_RUN/$1.gbl" && zr_digest "$ZR_RUN/$1.gbl" "$sha_" &&
+    "$ZR_BIN/radio-tool" validate-gbl < "$ZR_RUN/$1.gbl"
 }
 
 zr_enter() {
@@ -102,7 +104,12 @@ zr_switch() {
   WHY="incorrect SONOFF rollback snapshot"
   zr_digest "$ZR_RUN/ncp.gbl" "$ZR_NCP_SHA" || return 1
   WHY="missing or incorrect $1 image"
-  [ "$1" = ncp ] || zr_image "$1" || return 1
+  case "$1" in
+    ncp) ;;
+    rcp) zr_digest "$ZR_RUN/rcp.gbl" "$ZR_RCP_SHA" || return 1 ;;
+    router) zr_digest "$ZR_RUN/router.gbl" "$ZR_ROUTER_SHA" || return 1 ;;
+    *) return 1 ;;
+  esac
   zr_say applying "$ZR_LAST_MODE" "checking radio firmware"
   WHY="unrecognized radio, no write"
   before_=$(zr_tool probe) || return 1
@@ -150,13 +157,21 @@ zr_command() {
   esac
 }
 
+# ot-ctl can exit successfully on a CLI Error. Require the command's acknowledgement.
+zr_ot_done() {
+  response_=$(zr_ot "$@") || return 1
+  printf '%s\n' "$response_" | tr -d '\r' | grep -Eq '^(> )?Done$'
+}
+
 zr_ot_stop() {
-  if alive "$OTBR_PID"; then
-    # Withdraw services while the backbone and mDNS publisher are still up.
-    # The previous role may be unknown after a restart. Unsupported commands are harmless.
-    zr_ot srp server disable >/dev/null
-    zr_ot br disable >/dev/null
-    zr_ot thread stop >/dev/null
+  if ! zr_gone "$OTBR_PID"; then
+    # Keep the publisher, backbone and firewall alive until withdrawal succeeds.
+    if ! zr_ot_done srp server disable || ! zr_ot_done br disable ||
+       ! zr_ot_done thread stop || ! zr_ot_done ifconfig down; then
+      WHY="OpenThread shutdown not confirmed, retrying"
+      ZR_CLEANUP=1
+      return 1
+    fi
     kill "$OTBR_PID" 2>/dev/null
     zr_wait_gone "$OTBR_PID" 40 || kill -KILL "$OTBR_PID" 2>/dev/null
     wait "$OTBR_PID" 2>/dev/null || true
@@ -167,7 +182,12 @@ zr_ot_stop() {
 # Only undo the exact rules we added. netd can replace either interface on reconnect.
 zr_rule_off() {
   [ -s "$ZR_RUN/rule.$1" ] || return 0
-  ip -6 rule del pref "$1" iif "$2" lookup "$(cat "$ZR_RUN/rule.$1")" 2>/dev/null
+  old_table_=$(cat "$ZR_RUN/rule.$1") || return 1
+  if ! ip -6 rule del pref "$1" iif "$2" lookup "$old_table_" 2>/dev/null; then
+    # netd may already have removed it. A failed listing is not evidence of absence.
+    rules_=$(ip -6 rule show 2>/dev/null) || return 1
+    if printf '%s\n' "$rules_" | grep -q "^$1:"; then return 1; fi
+  fi
   rm -f "$ZR_RUN/rule.$1"
 }
 zr_rule() {
@@ -175,7 +195,7 @@ zr_rule() {
     sed -n 's/.* table \([0-9A-Za-z_]*\) .*/\1/p' | grep -v '^local$' | head -1)
   [ -n "$table_" ] || return 1
   if [ "$(cat "$ZR_RUN/rule.$1" 2>/dev/null)" = "$table_" ] && ip -6 rule show | grep -q "^$1:"; then return 0; fi
-  zr_rule_off "$1" "$2"
+  zr_rule_off "$1" "$2" || return 1
   ip -6 rule show | grep -q "^$1:" && return 1
   echo "$table_" > "$ZR_RUN/rule.$1" && ip -6 rule add pref "$1" iif "$2" lookup "$table_"
 }
@@ -188,7 +208,11 @@ zr_net_on() {
     zr_rule 14500 wlan0 wpan0 && zr_rule 14501 wpan0 wlan0
 }
 zr_net_off() {
-  zr_rule_off 14500 wlan0; zr_rule_off 14501 wpan0
+  if ! zr_rule_off 14500 wlan0 || ! zr_rule_off 14501 wpan0; then
+    WHY="IPv6 rule cleanup failed, retrying"
+    ZR_CLEANUP=1
+    return 1
+  fi
   for key_ in all/forwarding wlan0/accept_ra; do
     save_=$ZR_RUN/${key_#*/}
     [ -s "$save_" ] && cat "$save_" > "$ZR_V6/$key_" && rm -f "$save_"
@@ -196,7 +220,11 @@ zr_net_off() {
   return 0
 }
 zr_services_stop() {
-  zr_bridge_stop; zr_ot_stop; zr_net_off; zr_fw_off; zr_peer_show ""
+  zr_bridge_stop
+  zr_ot_stop || return 1
+  zr_net_off || return 1
+  zr_fw_off; zr_peer_show ""
+  OT_RETRIES=0; OT_RETRY_AT=0; ZR_CLEANUP=""
   ZR_PORT=6638; ZR_ACTIVE=""; ZR_PENDING=""; ZR_FAILED=""
 }
 
@@ -206,27 +234,45 @@ zr_thread() {
   if [ "$ZR_LAST_MODE" = thread ]; then
     # shellcheck disable=SC2034  # read by the shared firewall
     ZR_PORT=8081; zr_conf
-    zr_fw_apply || { zr_ot_stop; zr_net_off; zr_say error thread "$WHY"; return; }
+    if ! zr_fw_apply; then
+      zr_ot_stop && zr_net_off
+      zr_say error thread "$WHY"; return 1
+    fi
     set -- -B wlan0 --rest-listen-address 0.0.0.0 --rest-listen-port 8081
   else
-    take_app_dataset
+    take_app_dataset || { zr_say error "$ZR_LAST_MODE" "$WHY"; return 1; }
     if [ ! -s "$ZR_DIR/thread-dataset" ]; then
       zr_say ok thread_router "waiting for a Thread dataset"; return
     fi
     set -- --auto-attach=0 --rest-listen-address 127.0.0.1 --rest-listen-port 8081
   fi
-  if ! alive "$OTBR_PID"; then
+  now_=$(adb_uptime) || now_=$(date +%s)
+  if zr_gone "$OTBR_PID"; then
     if [ -n "$OTBR_PID" ]; then
-      ZR_FAILED="otbr-agent exited"; zr_net_off; zr_say error "$ZR_LAST_MODE" "$ZR_FAILED"; return
+      wait "$OTBR_PID" 2>/dev/null || true
+      OTBR_PID=""; JOINED=""; rm -f "$ZR_RUN/ot.pid"
+      zr_net_off || { zr_say error "$ZR_LAST_MODE" "$WHY"; return 1; }
+      case "$OT_RETRIES" in
+        0) delay_=5 ;;
+        1) delay_=15 ;;
+        2) delay_=60 ;;
+        *) ZR_FAILED="otbr-agent exited after 3 retries"; zr_say error "$ZR_LAST_MODE" "$ZR_FAILED"; return 1 ;;
+      esac
+      OT_RETRIES=$((OT_RETRIES + 1)); OT_RETRY_AT=$((now_ + delay_))
+    fi
+    if [ "$now_" -lt "$OT_RETRY_AT" ]; then
+      zr_say applying "$ZR_LAST_MODE" "otbr-agent exited, waiting for retry $OT_RETRIES of 3"; return 0
     fi
     mkdir -p "$ZR_DIR/run" "$ZR_DIR/$ZR_LAST_MODE" || { zr_say error "$ZR_LAST_MODE" "cannot create Thread storage"; return; }
     "$ZR_BIN/otbr-agent" -s -I wpan0 "$@" --data-path "$ZR_DIR/$ZR_LAST_MODE" \
       "spinel+hdlc+uart://$ZR_TTY?uart-baudrate=115200" </dev/null >/dev/null 2>&1 &
-    OTBR_PID=$!; echo "$OTBR_PID" > "$ZR_RUN/ot.pid"
+    OTBR_PID=$!; OT_STARTED=$now_; echo "$OTBR_PID" > "$ZR_RUN/ot.pid"
     zr_say applying "$ZR_LAST_MODE" "starting OpenThread"; return
   fi
   role_=$(zr_ot state | tr -d '\r' | head -1)
   case "$role_" in child|router|leader|detached|disabled) ;; *) zr_say error "$ZR_LAST_MODE" "ot-ctl not ready"; return ;; esac
+  # Replenish the budget only after a healthy minute, never on launch alone.
+  if [ $((now_ - OT_STARTED)) -ge 60 ]; then OT_RETRIES=0; fi
   if [ "$ZR_LAST_MODE" = thread ]; then
     if zr_net_on; then zr_say ok thread "REST :8081 ($role_)"
     else zr_say error thread "REST :8081 ($role_), IPv6 forwarding not ready"; fi
@@ -236,17 +282,20 @@ zr_thread() {
 }
 
 zr_modes() {
-  if [ "$1" = changed ]; then
+  if [ "$1" = changed ] || [ -n "$ZR_CLEANUP" ]; then
     if [ "$2" = - ]; then
       opid_=$(cat "$ZR_RUN/ot.pid" 2>/dev/null)
       case "$opid_" in ''|*[!0-9]*) ;; *)
         case "$(ps -o args= -p "$opid_" 2>/dev/null)" in *"/otbr-agent -s -I wpan0 "*) OTBR_PID=$opid_ ;; esac ;;
       esac
     fi
-    zr_services_stop
+    zr_services_stop || { zr_say error "$ZR_LAST_MODE" "$WHY"; return 1; }
     if [ ! -e "$ZR_MARK" ]; then zr_release_tty; fi
   fi
-  if [ -d "$ZR_DIR" ]; then thread_leave; thread_stored; fi
+  if [ -d "$ZR_DIR" ]; then
+    thread_leave || { zr_say error "$ZR_LAST_MODE" "$WHY"; return 1; }
+    thread_stored
+  fi
   case "$ZR_LAST_MODE" in
     off|zigbee_tcp)
       if [ ! -e "$ZR_MARK" ]; then
@@ -265,13 +314,19 @@ zr_modes() {
   if [ "$target_" = rcp ] && { [ ! -c "$ZR_TUN" ] || [ ! -x "$ZR_BIN/otbr-agent" ] || [ ! -x "$ZR_BIN/ot-ctl" ]; }; then
     zr_say error "$ZR_LAST_MODE" "missing TUN or OpenThread tools"; return
   fi
-  mkdir -p "$ZR_DIR" && chmod 700 "$ZR_DIR" || { zr_say error "$ZR_LAST_MODE" "radio storage unavailable"; return; }
+  if ! mkdir -p "$ZR_DIR" || ! chmod 700 "$ZR_DIR"; then
+    zr_say error "$ZR_LAST_MODE" "radio storage unavailable"
+    return 1
+  fi
   zr_command
   if [ -n "$ZR_PENDING" ] && [ "$ZR_CMD" != backup ]; then
     zr_say applying "$ZR_LAST_MODE" "confirm ZHA/Z2M backup in Settings"; return 0
   fi
   if [ -z "$ZR_ACTIVE" ]; then
     if ! zr_prepare_ncp; then zr_say error "$ZR_LAST_MODE" "$WHY"; return; fi
+    if [ "$target_" != ncp ] && ! zr_image "$target_"; then
+      zr_say error "$ZR_LAST_MODE" "missing or incorrect $target_ image"; return 1
+    fi
     if ! zr_vendor_stop; then zr_say error "$ZR_LAST_MODE" "SONOFF did not stop"; return; fi
     [ -f "$ZR_RUN/tty.mode" ] || stat -c %a "$ZR_TTY" > "$ZR_RUN/tty.mode"
     if [ ! -s "$ZR_RUN/tty.mode" ] || ! chmod 600 "$ZR_TTY"; then zr_say error "$ZR_LAST_MODE" "cannot reserve UART"; return; fi
@@ -350,7 +405,10 @@ thread_leave() {
   lt_=$TAKE_MTIME
   if [ "$ZR_LAST_MODE" = thread_router ] && alive "$OTBR_PID"; then
     timeout 10 "$ZR_BIN/ot-ctl" detach >/dev/null 2>&1   # tell the network we're going (best effort)
-    zr_ot_stop
+    if ! zr_ot_stop; then
+      setp sys.glassworks.radio.thread_leave "error $(date +%s): shutdown failed, try Leave again"
+      return 1
+    fi
   fi
   had_=""; [ -e "$ZR_DIR/thread-dataset" ] && had_=1
   rm -f "$ZR_DIR/thread-dataset" "$ZR_DIR/thread-dataset.tmp"
