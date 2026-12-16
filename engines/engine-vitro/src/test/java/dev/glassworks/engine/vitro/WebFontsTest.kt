@@ -61,6 +61,7 @@ class WebFontsTest {
     /** A URL the fake server answers from another one (where the redirects end). */
     private val redirects = HashMap<String, String>()
     private val queued = ArrayList<Runnable>()
+    private val checks = ArrayList<Runnable>()
     private val posted = ArrayList<Runnable>()
     private var notified = 0
     private val listener: () -> Unit = { notified++ }
@@ -68,6 +69,7 @@ class WebFontsTest {
 
     private val realFetcher = WebFonts.fetcher
     private val realExecutor = WebFonts.executor
+    private val realCheckExecutor = WebFonts.checkExecutor
     private val realPost = WebFonts.postToMain
 
     @Before
@@ -79,6 +81,7 @@ class WebFontsTest {
             served[url]?.takeIf { it.size <= max }?.let { WebFonts.Fetched(it, redirects[url] ?: url) }
         }
         WebFonts.executor = Executor { queued += it }
+        WebFonts.checkExecutor = Executor { checks += it }
         WebFonts.postToMain = { posted += it }
         WebFonts.addListener(listener)
         VitroFonts.family = VitroFonts.HA_DEFAULT
@@ -92,6 +95,7 @@ class WebFontsTest {
         WebFonts.reset()
         WebFonts.fetcher = realFetcher
         WebFonts.executor = realExecutor
+        WebFonts.checkExecutor = realCheckExecutor
         WebFonts.postToMain = realPost
         WebFonts.pending.set(0)
         cache.deleteRecursively()
@@ -99,6 +103,13 @@ class WebFontsTest {
 
     /** Runs the background work and then what it posts back, until nothing is left. */
     private fun drain() {
+        do {
+            checks.toList().also { checks.clear() }.forEach { it.run() }
+            drainLoader()
+        } while (checks.isNotEmpty())
+    }
+
+    private fun drainLoader() {
         while (queued.isNotEmpty() || posted.isNotEmpty()) {
             queued.toList().also { queued.clear() }.forEach { it.run() }
             posted.toList().also { posted.clear() }.forEach { it.run() }
@@ -482,7 +493,7 @@ class WebFontsTest {
         brand()
         WebFonts.lookup("New", 400, false)
         // Only let the loader run. A conditional check could be offline for its whole deadline.
-        drain()
+        drainLoader()
         assertTrue(WebFonts.lookup("New", 400, false) is WebFonts.Lookup.Ready)
         assertEquals(0, checks)
         drain()

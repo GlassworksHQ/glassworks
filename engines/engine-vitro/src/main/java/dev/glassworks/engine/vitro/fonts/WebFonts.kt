@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * with a WOFF or TTF source next to it uses that. Google Fonts serves TrueType to a plain `Mozilla/5.0` user agent,
  * so a Google Fonts stylesheet never gets to WOFF2.
  *
- * Main thread, except the work it hands to [executor].
+ * Main thread, except the work it hands to [executor] and [checkExecutor].
  */
 object WebFonts {
     sealed class Lookup {
@@ -66,7 +66,12 @@ object WebFonts {
     }
 
     /** What a [Fetcher] read: the bytes and the URL they came from in the end (after redirects). */
-    class Fetched(val bytes: ByteArray, val url: String, val validators: Map<String, String> = emptyMap())
+    class Fetched(
+        val bytes: ByteArray,
+        val url: String,
+        val validators: Map<String, String> = emptyMap(),
+        val notModified: Boolean = false,
+    )
 
     const val MAX_SHEETS = 8
     const val MAX_CSS_BYTES = 512 * 1024
@@ -79,8 +84,10 @@ object WebFonts {
     private const val TAG = "Glassworks.Vitro"
 
     var fetcher: Fetcher = Fetcher(::httpFetch)
-    var executor: Executor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "vitro-fonts").apply {
+    var executor: Executor = worker("vitro-fonts")
+    internal var checkExecutor: Executor = worker("vitro-font-checks")
+    private fun worker(name: String) = Executors.newSingleThreadExecutor { r ->
+        Thread(r, name).apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY
         }
@@ -99,7 +106,10 @@ object WebFonts {
     private sealed class Face {
         object Loading : Face()
         object Failed : Face()
-        class Ready(val file: File, val base: Typeface, var cachedSource: String? = null) : Face()
+        class Ready(val file: File, val base: Typeface, var cachedSource: String? = null) : Face() {
+            var retryAt = 0L
+            var backoff = 30_000L
+        }
     }
 
     private var cssUrls: List<String> = emptyList()
@@ -259,10 +269,7 @@ object WebFonts {
             Face.Loading -> Lookup.Loading
             Face.Failed -> Lookup.Absent
             is Face.Ready -> {
-                state.cachedSource?.let { url ->
-                    state.cachedSource = null
-                    revalidate(state, url)
-                }
+                checkCached(state)
                 Lookup.Ready(variant(state, id, face, weight, italic))
             }
         }
@@ -441,11 +448,35 @@ object WebFonts {
         return null
     }
 
-    /** A warm face draws immediately. Check it once on first use, leaving it alone on 304 or failure. */
-    private fun revalidate(face: Face.Ready, url: String) {
+    /** Only retry on use. A detached dashboard has no timer or network retry loop. */
+    private fun checkCached(face: Face.Ready) {
+        val url = face.cachedSource ?: return
+        if (android.os.SystemClock.elapsedRealtime() < face.retryAt) return
+        face.cachedSource = null
         val gen = generation
+        fun retry() {
+            if (gen != generation) return
+            face.retryAt = android.os.SystemClock.elapsedRealtime() + face.backoff
+            face.backoff = (face.backoff * 2).coerceAtMost(300_000L)
+            face.cachedSource = url
+        }
+        // A slow conditional request must never occupy the worker needed for a missing face.
         submit({
-            val replacement = refresh(face.file, url, gen)
+            val headers = if (gen == liveGeneration) FontValidators.read(face.file) else null
+            val response = headers?.let { fetcher.fetch(url, MAX_FONT_BYTES, it) }
+            ({
+                if (gen == generation && headers != null && loads.values.any { it === face }) {
+                    if (response == null) retry()
+                    else if (!response.notModified) replaceCached(face, response, gen)
+                }
+            })
+        }, onError = ::retry, worker = checkExecutor)
+    }
+
+    /** Validation, eviction and publication stay on the single loader alongside cold writes. */
+    private fun replaceCached(face: Face.Ready, response: Fetched, gen: Int) {
+        submit({
+            val replacement = refresh(face.file, response, gen)
             ({
                 if (gen == generation && replacement != null && loads.values.any { it === face }) {
                     for (entry in loads.entries) {
@@ -458,10 +489,7 @@ object WebFonts {
         }, onError = {})
     }
 
-    private fun refresh(file: File, url: String, gen: Int): Face.Ready? {
-        if (gen != liveGeneration) return null
-        val validators = FontValidators.read(file) ?: return null
-        val response = fetcher.fetch(url, MAX_FONT_BYTES, validators) ?: return null
+    private fun refresh(file: File, response: Fetched, gen: Int): Face.Ready? {
         if (gen != liveGeneration) return null
         val sfnt = Sfnt.toSfnt(response.bytes, MAX_FONT_BYTES) ?: return null
         // Check the new bytes with Android before replacing a file the current view still uses.
@@ -645,12 +673,12 @@ object WebFonts {
      * Runs [work] on [executor] and its result on the main thread. If [work] throws, [onError] runs there instead, so
      * the loader never stays in a state that waits for an answer that won't come.
      */
-    private fun submit(work: () -> (() -> Unit), onError: () -> Unit) {
+    private fun submit(work: () -> (() -> Unit), onError: () -> Unit, worker: Executor = executor) {
         pending.incrementAndGet()
         val queuedAt = System.nanoTime()
-        note("job queued on ${executor.javaClass.name}")
+        note("job queued on ${worker.javaClass.name}")
         try {
-            executor.execute {
+            worker.execute {
                 val startedAt = System.nanoTime()
                 note("job started after ${(startedAt - queuedAt) / 1_000_000} ms in the queue")
                 val done = try {
@@ -724,7 +752,10 @@ object WebFonts {
         val deadline = System.nanoTime() + REQUEST_DEADLINE_MS * 1_000_000L
         val cutOff = DEADLINES.schedule({ runCatching { conn.disconnect() } }, REQUEST_DEADLINE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         try {
-            if (conn.responseCode != 200) null
+            val status = conn.responseCode
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && validators.isNotEmpty()) {
+                Fetched(ByteArray(0), url, notModified = true)
+            } else if (status != HttpURLConnection.HTTP_OK) null
             else if (conn.contentLength > maxBytes) null
             else conn.inputStream.use { input ->
                 val out = ByteArrayOutputStream()
