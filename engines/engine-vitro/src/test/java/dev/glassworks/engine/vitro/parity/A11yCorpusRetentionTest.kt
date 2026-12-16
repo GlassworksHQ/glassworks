@@ -4,10 +4,14 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import android.app.Activity
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import dev.glassworks.engine.vitro.awaitImageLoads
+import dev.glassworks.engine.vitro.cards.LiveCameraFeed
+import dev.glassworks.engine.vitro.testContext
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -18,9 +22,12 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -107,7 +114,7 @@ class A11yCorpusRetentionTest {
         try {
             A11yWalk.case(root, frame, shared, case, onBeforeClose = {
                 // An unattached picture asks whenShown on the next turn. It isn't in the count yet.
-                ctx.loadImage(ParityCase.FIXTURE_PREFIX + "images/album.png?late", android.view.View(ctx.context)) {
+                ctx.loadImage(ParityCase.FIXTURE_PREFIX + "images/album.png?late", View(ctx.context)) {
                     delivered = true
                 }
             }) { view ->
@@ -118,6 +125,37 @@ class A11yCorpusRetentionTest {
         } finally {
             org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
             awaitImageLoads(before)
+        }
+    }
+
+    @Test
+    fun aCameraPollIsNotPartOfDrainingAnInFlightImage() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val renderer = ParityRenderer(activity, frame, root, shared)
+        val main = shadowOf(Looper.getMainLooper())
+        val ctx = testContext(activity)
+        var requests = 0
+        val feed = LiveCameraFeed(ctx, "camera.porch", { requests++; null }) {}
+        val before = VitroCardContext.pendingImageLoads.get()
+        try {
+            feed.start()
+            main.idle()
+            assertTrue(feed.isPolling)
+            main.idleFor(Duration.ofMillis(LiveCameraFeed.POLL_MS - 1))
+            assertEquals(1, requests)
+            VitroCardContext.pendingImageLoads.incrementAndGet()
+            ctx.main.post { VitroCardContext.pendingImageLoads.decrementAndGet() }
+            renderer.drainPending(View(activity))
+            assertEquals("delivering an image must not start the next snapshot", 1, requests)
+            main.idleFor(Duration.ofMillis(1))
+            assertEquals("the camera still polls on its own deadline", 2, requests)
+        } finally {
+            feed.stop()
+            main.idle()
+            awaitImageLoads(before)
+            controller.pause().stop().destroy()
         }
     }
 
