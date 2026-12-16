@@ -56,10 +56,8 @@ internal object FontVariants {
         variants[key]?.let { return it }
         var tf = base
         if (varies) {
-            tf = runCatching {
-                Typeface.Builder(file).setFontVariationSettings("'wght' $effective").setWeight(effective)
-                    .setItalic(face.italic).build()
-            }.getOrNull()?.takeUnless { it === Typeface.DEFAULT } ?: tf
+            tf = runCatching { Platform.typefaceAtWeight(file, effective, face.italic) }
+                .getOrNull()?.takeUnless { it === Typeface.DEFAULT } ?: tf
         }
         val style = (if (fakeBold) Typeface.BOLD else 0) or (if (fakeItalic) Typeface.ITALIC else 0)
         if (style != 0) tf = Typeface.create(tf, style)
