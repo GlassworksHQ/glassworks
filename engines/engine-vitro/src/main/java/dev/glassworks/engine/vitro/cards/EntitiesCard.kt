@@ -314,13 +314,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
 
         val cardStateColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         fun resolveRowTint(rowCfg: EntityRowConfig, s: EntityState?, control: EntityRowControls.Control?, mode: EntityRowSupport.RowMode, hasAttrAffix: Boolean): Int {
-            val colored = when (rowCfg.stateColor ?: cardStateColor) {
-                RowStateColor.STATE -> true
-                RowStateColor.NONE -> false
-                RowStateColor.UNSET -> s?.domain == "light"
+            return HaStateColor.badge(ctx, s, rowCfg.stateColor ?: cardStateColor) {
+                if (control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
             }
-            if (!colored) return if (s?.state == "unavailable") HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor else ctx.theme.stateIconColor
-            return if (control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
         }
 
         /** Renewing manager for nested `group.*` memberships (avoids dynamic [observe] CME and non-renewable drop). */

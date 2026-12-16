@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.cards.ShoppingListCardView
 import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.cards.SmallCardConfigs
 import dev.glassworks.engine.vitro.cards.StatisticCardView
+import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.ToggleGroupCardView
 import dev.glassworks.engine.vitro.cards.featureCssColor
@@ -648,6 +649,56 @@ class NativeCardsAndRowsTest {
         assertEquals(listOf(5f, 10f), shrink(listOf(10f, 20f), listOf(0f, 0f), 15f))
         assertEquals(listOf(9f, 11f), shrink(listOf(10f, 30f), listOf(9f, 0f), 20f))
         assertEquals(listOf(10f, 30f), shrink(listOf(10f, 30f), listOf(0f, 0f), 50f))
+    }
+
+    @Test fun aNullToggleGroupTitleLeavesTheStateAsTheOnlyLine() {
+        put("light.a", "off")
+        val v = ToggleGroupCardView(ctx(), card("""{"type":"toggle-group","entities":["light.a"],"title":null}"""))
+        assertEquals(listOf("All off"), texts(v))
+        assertTrue(all(v).any { it.contentDescription == "Turn all on" })
+        put("light.a", "on")
+        idle()
+        assertEquals(listOf("All on"), texts(v))
+        assertTrue(all(v).any { it.contentDescription == "Turn all off" })
+    }
+
+    @Test fun aNullToggleGroupMemberNeverBecomesAnEntityNamedNull() {
+        put("light.a", "on")
+        val config = card("""{"type":"toggle-group","entities":[{"entity":null},{"entity":"light.a"}]}""")
+        val view = ToggleGroupCardView(ctx(), config)
+        assertEquals(listOf("All on"), texts(view))
+        all(view).single { it.contentDescription == "Turn all off" }.performClick()
+        assertEquals("""["light.a"]""", calls.single().third!!.getJSONArray("entity_id").toString())
+    }
+
+    private fun graphRequest(period: Any? = null, unit: Any? = null): JSONObject {
+        ws.clear()
+        val raw = JSONObject("""{"type":"statistics-graph","entities":["sensor.temperature","sensor.other"]}""")
+            .put("period", period).put("unit", unit)
+        activity.setContentView(StatisticsGraphCardView(ctx(), LovelaceParser.parseCard(raw)))
+        idle()
+        return ws.single { it.getString("type") == "recorder/statistics_during_period" }
+    }
+
+    // HA sends null and "" unchanged. Core rejects both (#2440). The hourly fallback needs a patched reference (#2441).
+    @Test fun aNullStatisticsGraphPeriodIsSentAsHaSendsIt() {
+        assertTrue(graphRequest(period = JSONObject.NULL).get("period") === JSONObject.NULL)
+        assertEquals("hour", graphRequest().get("period"))
+        assertEquals("hour", graphRequest(period = "auto").get("period"))
+        assertEquals("day", graphRequest(period = "day").get("period"))
+        assertEquals("", graphRequest(period = "").get("period"))
+    }
+
+    @Test fun aNullStatisticsGraphUnitDoesNotSelectTheLiteralStringNull() {
+        val metadata = JSONArray("""[
+            {"statistic_id":"sensor.temperature","unit_class":"temperature","display_unit_of_measurement":"°C"},
+            {"statistic_id":"sensor.other","unit_class":"length","display_unit_of_measurement":"null"}
+        ]""")
+        put("sensor.other", "1", "unit_of_measurement" to "null")
+        wsAnswer = { Triple(true, metadata, null) }
+        val units = graphRequest(unit = JSONObject.NULL).getJSONObject("units")
+        assertEquals("°C", units.getString("temperature"))
+        assertFalse(units.has("length"))
     }
 
     @Test fun aToggleGroupTurnsItsEntitiesOnOrOffTogether() {

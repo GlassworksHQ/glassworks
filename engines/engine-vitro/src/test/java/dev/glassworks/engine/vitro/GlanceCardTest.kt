@@ -61,8 +61,8 @@ class GlanceCardTest {
         )
     }
 
-    private fun glance(extra: String = "", entities: String = """["light.kitchen", "switch.patio"]""", cssWidth: Int = 324): GlanceCardView {
-        val card = GlanceCardView(context(), LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": $entities $extra}""")))
+    private fun glance(extra: String = "", entities: String = """["light.kitchen", "switch.patio"]""", cssWidth: Int = 324, ctx: VitroCardContext = context()): GlanceCardView {
+        val card = GlanceCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": $entities $extra}""")))
         val dp = activity.resources.displayMetrics.density
         card.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
@@ -192,6 +192,60 @@ class GlanceCardTest {
         assertEquals(3, warning.left)
     }
 
+    private fun icons(card: View): List<MdiIconView> {
+        val icons = ArrayList<MdiIconView>()
+        fun collect(v: View) { if (v is MdiIconView) icons += v else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
+        collect(card)
+        return icons
+    }
+
+    @Test
+    fun aGlanceColorOnlyTintsActiveIconsOnTheCardOrEntity() {
+        val normal = context().theme.stateIconColor
+        val unavailable = context().theme.disabledTextColor
+        val red = 0xFFF44336.toInt()
+        val custom = 0xFF12AB34.toInt()
+        for ((color, expected) in listOf("red" to red, "#12ab34" to custom)) {
+            for (state in listOf("on", "off", "unavailable")) {
+                val ctx = context()
+                ctx.store.putLocal(EntityState("light.kitchen", state, emptyMap()))
+                ctx.store.putLocal(EntityState("switch.patio", state, emptyMap()))
+                val tint = when (state) {
+                    "on" -> expected
+                    "off" -> normal
+                    else -> unavailable
+                }
+                val card = glance(""", "color": "$color"""", ctx = ctx)
+                assertEquals("$color on card, $state", listOf(tint, tint), icons(card).map { it.tintColor })
+                val entities = """[{"entity":"light.kitchen","color":"$color"},{"entity":"switch.patio","color":"none"}]"""
+                val override = glance(""", "color": "amber"""", entities, ctx = ctx)
+                assertEquals("$color on entity, $state", listOf(tint, if (state == "unavailable") unavailable else normal),
+                    icons(override).map { it.tintColor })
+            }
+        }
+    }
+
+    @Test
+    fun anEmptyGlanceColorUsesTheLightOnlyDefaultEvenOverACardColor() {
+        val expected = listOf(0xFFFFC107.toInt(), context().theme.stateIconColor)
+        val card = glance(""", "color": """"")
+        assertEquals(expected, icons(card).map { it.tintColor })
+        val entities = """[{"entity":"light.kitchen","color":""},{"entity":"switch.patio","color":""}]"""
+        val override = glance(""", "color": "red"""", entities)
+        assertEquals(expected, icons(override).map { it.tintColor })
+    }
+
+    @Test
+    fun aNullGlanceColorLeavesStateColorToLightsUnlessAnEntityOverridesIt() {
+        val amber = 0xFFFFC107.toInt()
+        val normal = context().theme.stateIconColor
+        fun colors(card: View) = icons(card).map { it.tintColor }
+        assertEquals(listOf(amber, amber), colors(glance()))
+        assertEquals(listOf(amber, normal), colors(glance(""", "color": null""")))
+        val overrides = """[{"entity":"light.kitchen","color":"none"},{"entity":"switch.patio","color":"state"}]"""
+        assertEquals(listOf(normal, amber), colors(glance(""", "color": null""", overrides)))
+    }
+
     /**
      * The five `.entity` boxes of a 672 px card are 191.6 device px wide each (a fifth of 958), and GeckoView rounds
      * each icon's left edge to the nearest device px from its exact position: 103, 294, 486, 678 and 869 from the
@@ -202,9 +256,7 @@ class GlanceCardTest {
     fun anIconSitsWhereGeckoViewSnapsIt() {
         val five = """["light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
         val card = glance(entities = five, cssWidth = 672)
-        val icons = ArrayList<MdiIconView>()
-        fun collect(v: View) { if (v is MdiIconView) icons += v else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
-        collect(card)
+        val icons = icons(card)
         assertEquals(5, icons.size)
         assertEquals(1008, card.width)
         val border = card.contentInsetPx
