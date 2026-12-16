@@ -302,6 +302,16 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (!vertical || appearance.noContent) return
+        val slot = shape.parent as? View ?: return
+        val item = slot.parent as View
+        val header = item.parent as View
+        val below = container.height - header.height
+        snapMushroomIcon(shapeIcon, badge, ctx.dp, (height - below - item.height) / 2f)
+    }
+
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         val sp = mod.fontSizeSp ?: return
         val scaled = ctx.scaledSp(sp)

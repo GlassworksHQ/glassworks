@@ -15,8 +15,10 @@ import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
 import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
+import dev.glassworks.engine.vitro.cards.MushroomPersonCardView
 import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.MushroomVacuumCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -78,6 +80,109 @@ class MushroomShellLayoutTest {
     }
 
     private fun density() = activity.resources.displayMetrics.density
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun verticalSymbolsAndBadgesSnapIndependentlyOfTheDisc() {
+        put("person.robin", "home")
+        put("cover.office", "open", mapOf("current_position" to 40, "device_class" to "blind", "supported_features" to 15))
+        for ((track, x, badgeX) in listOf(Triple(150f, 94, 120), Triple(324f, 225, 251),
+            Triple(497.8f, 355, 381), Triple(672f, 486, 512))) {
+            for (entity in listOf("cover.office", "person.robin")) {
+                val config = card("""{"type":"custom:mushroom-${entity.substringBefore('.')}-card","entity":"$entity","layout":"vertical"}""")
+                val view = if (entity == "cover.office") TileCardView(ctx(), config) else MushroomPersonCardView(ctx(), config)
+                view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+                place(view, Math.round(track * density()), 180)
+                val shape = if (view is TileCardView) all(view).single { view.isIconView(it) } as ViewGroup
+                    else (view as MushroomPersonCardView).iconView as ViewGroup
+                val symbol = shape.getChildAt(0)
+                assertEquals("disc top for $entity at $track", 29, topIn(view, shape))
+                assertEquals("symbol $entity at $track", x to 37, leftIn(view, symbol) to topIn(view, symbol))
+                if (entity == "person.robin") {
+                    val badge = (shape.parent as ViewGroup).getChildAt(1)
+                    assertEquals(View.VISIBLE, badge.visibility)
+                    assertEquals("badge at $track", badgeX to 24, leftIn(view, badge) to topIn(view, badge))
+                }
+                // With an even amount of free space, the centered symbol already lands on the right row.
+                place(view, Math.round(track * density()), 181)
+                assertEquals(38, topIn(view, symbol))
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun anInvisibleBadgeKeepsItsLayoutMargin() {
+        put("person.robin", "home")
+        val view = MushroomPersonCardView(ctx(), card("""{"type":"custom:mushroom-person-card","entity":"person.robin","layout":"vertical"}"""))
+        val badge = (view.iconView.parent as ViewGroup).getChildAt(1)
+        badge.visibility = View.INVISIBLE
+        place(view, 486, 180)
+        assertEquals("invisible badge keeps its layout margin", -4, badge.top)
+    }
+
+    private fun verticalTile(options: String = ""): TileCardView {
+        put("cover.office", "unavailable")
+        return TileCardView(ctx(), card("""{"type":"custom:mushroom-cover-card","entity":"cover.office","layout":"vertical"$options}"""))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun tileCentersOnlyTheVisibleLinesAndSnapsTheUnavailableBadge() {
+        for ((options, symbolY, badgeY) in listOf(
+            Triple("", 37, 24),
+            Triple(""","hide_state":true""", 49, 36),
+            Triple(",\"name\":\"\"", 52, 39),
+            // An empty name has no line, but the enabled primary still creates an info slot and gap.
+            Triple(""","name":"","hide_state":true""", 64, 51),
+        )) {
+            val tile = verticalTile(options)
+            place(tile, 486, 180)
+            val disc = all(tile).single { tile.isIconView(it) } as ViewGroup
+            val badge = (disc.parent as ViewGroup).getChildAt(1)
+            assertEquals("symbol with $options", symbolY, topIn(tile, disc.getChildAt(0)))
+            assertEquals(View.VISIBLE, badge.visibility)
+            assertEquals("badge with $options", 251 to badgeY, leftIn(tile, badge) to topIn(tile, badge))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun iconOnlyShellCentersTheDiscWithoutAnInfoGap() {
+        put("person.robin", "home")
+        val view = MushroomPersonCardView(ctx(), card("""{"type":"custom:mushroom-person-card","entity":"person.robin",
+            "layout":"vertical","primary_info":"none","secondary_info":"none"}"""))
+        val disc = view.iconView as ViewGroup
+        place(view, 486, 180)
+        assertEquals(63, topIn(view, disc))
+        assertEquals(72, topIn(view, disc.getChildAt(0)))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun verticalTileAndShellCenterWithinFractionalPaddingEvenWithoutAUsableTrack() {
+        put("person.robin", "home")
+        for (track in listOf(null, 150f, 324f)) {
+            val tile = verticalTile()
+            val person = MushroomPersonCardView(ctx(), card("""{"type":"custom:mushroom-person-card","entity":"person.robin","layout":"vertical"}"""))
+            for (view in listOf(tile, person)) {
+                if (track != null) view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+                view.applyStyleCss("ha-card { padding: 0 2px 0 3px; }")
+                place(view, 486, 180)
+                val disc = if (view === tile) all(tile).single { tile.isIconView(it) } as ViewGroup else person.iconView as ViewGroup
+                val badge = (disc.parent as ViewGroup).getChildAt(1)
+                // (486 + 4.5 - 3) / 2 = 243.75. Rounding the padding first loses a column.
+                assertEquals("symbol at $track", 226, leftIn(view, disc.getChildAt(0)))
+                assertEquals("badge at $track", 251, leftIn(view, badge))
+                view.applyStyleCss("ha-card { padding: 0 3px 0 2px; }")
+                place(view, 486, 180)
+                assertEquals(224, leftIn(view, disc.getChildAt(0)))
+                assertEquals(250, leftIn(view, badge))
+            }
+        }
+    }
+
 
     /**
      * `layout: horizontal`: mushroom-card's halves are `flex: 1` with a 0 basis, and the actions keep their 10 px end
