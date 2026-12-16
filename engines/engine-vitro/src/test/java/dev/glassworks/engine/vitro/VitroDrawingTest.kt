@@ -399,6 +399,16 @@ class VitroDrawingTest {
         page.load("$base/wall-other/living")
     }
 
+    @Test fun debugPlanDistinguishesIframeOptionsFromHomeAssistantPages() {
+        fun route(options: String) = configRoute(
+            LovelaceParser.parseView(0, JSONObject("""{"cards":[{"type":"iframe",$options}]}""")),
+            IslandScripts.ANY, 3, "https://homeassistant.local",
+        )
+        assertEquals("frontend rule=card-options card 1 type=iframe",
+            route(""""url":"https://example.org/","hide_background":"false""""))
+        assertEquals("frontend rule=ha-iframe card 1 type=iframe", route(""""url":"/local/page""""))
+    }
+
     @Test fun debugPlanHandlesOriginAndBudgetAndNeverPrintsArbitraryConfig() {
         fun route(raw: String, budget: Int = 3) =
             configRoute(LovelaceParser.parseView(0, JSONObject(raw)), IslandScripts.ANY, budget, "https://homeassistant.local")
