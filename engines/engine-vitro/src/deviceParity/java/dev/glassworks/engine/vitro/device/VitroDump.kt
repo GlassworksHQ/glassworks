@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
@@ -293,12 +294,13 @@ object VitroDump {
             RunBox.cut(b.top, b.bottom, cssLine ?: lineHeight, d.paint.textSize).takeIf { (t, h) -> t != b.top || h != b.height() }
                 ?.let { (t, h) -> Rect(b.left, t, b.right, t + h) }
         }
-        // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length: not something anyone reads.
-        val shown = visible.toString().replace("\uFEFF", "").replace(Regex("[\\s\\u00A0]+"), " ").trim()
+        // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length, and a bidi control (a
+        // CssBlockText's direction mark, #2679) is zero width too: neither is something anyone reads.
+        val shown = readable(visible)
         if (shown.isEmpty()) return null
         return JSONObject()
             .put("slot", slotIndex)
-            .put("text", text.toString().replace("\uFEFF", "").replace(Regex("[\\s\\u00A0]+"), " ").trim())
+            .put("text", readable(text))
             .put("visible", shown)
             .put("lines", lines)
             .put("ellipsized", ellipsized)
@@ -309,6 +311,10 @@ object VitroDump {
             .put("color", String.format("#%08x", d.paint.color))
             .put("view", d.view.javaClass.simpleName)
     }
+
+    /** [text] as a reader reads it: no zero-width U+FEFF or bidi control, each run of white space one space. */
+    internal fun readable(text: CharSequence): String =
+        text.filterNot { it == '\uFEFF' || it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
 
     /**
      * The texts of one slot drawn twice on one spot, the copies underneath: a text goes when another with the same

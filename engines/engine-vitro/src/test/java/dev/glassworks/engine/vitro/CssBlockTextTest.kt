@@ -17,6 +17,8 @@ import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.View
 import dev.glassworks.engine.vitro.cards.CssBlockText
+import dev.glassworks.engine.vitro.cards.isBidiControl
+import dev.glassworks.engine.vitro.device.VitroDump
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -204,5 +206,12 @@ class CssBlockTextTest {
         } finally {
             info.flags = flags
         }
+    }
+
+    @Test
+    fun aBidiControlIsNoTextAReaderReads() {
+        assertTrue(listOf('\u200E', '\u200F', '\u061C', '\u202A', '\u202E', '\u2066', '\u2069').all { it.isBidiControl() })
+        assertTrue(listOf('a', ' ', '\u00A0', '\uFEFF', '\u200D', 'א').none { it.isBidiControl() })
+        assertEquals("התאורה בקומה", VitroDump.readable("\u200Eהתאורה \u00A0בקומה\uFEFF"))
     }
 }
