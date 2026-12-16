@@ -306,6 +306,32 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun calcWidthTracksTheContainingBlockOnEveryMeasure() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render("Text", into, renderer.defaultRootStyle(),
+            MdSheet.parse("ha-markdown-element p { width: calc(50% - 8px) }"))
+        val paragraph = into.getChildAt(0) as MdBox
+        for ((available, expected) in listOf(320 to 152, 200 to 92, 12 to 0, 320 to 152)) {
+            measure(into, available)
+            assertEquals("container width $available", expected, paragraph.width)
+        }
+    }
+
+    @Test
+    fun calcMaxWidthCombinesRelativeAndFixedTermsBeforeClamping() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render("Text", into, renderer.defaultRootStyle(),
+            MdSheet.parse("ha-markdown-element p { font-size: 16px; width: 180px; max-width: calc((100% - 2em) / 2 + 4px) }"))
+        val paragraph = into.getChildAt(0) as MdBox
+        for ((available, expected) in listOf(240 to 108, 500 to 180, 160 to 68)) {
+            measure(into, available)
+            assertEquals("container width $available", expected, paragraph.width)
+        }
+    }
+
+    @Test
     fun fixedTableLayoutSplitsPercentagesAfterSpacing() {
         val into = LinearLayout(activity)
         MarkdownRenderer(context()).render(
