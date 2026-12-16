@@ -124,7 +124,12 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         val fraction = if (track != null && track.isFinite() && Math.round(track) == width) track - width else 0f
         val overhang = ctx.theme.cardBorderWidthDp * ctx.dp - drawnBorderPx
         val shift = Math.round(fraction + overhang) - Math.round(overhang)
-        arrow.offsetLeftAndRight(dropdown.width - dropdown.paddingRight + shift - arrow.right)
+        // The dropdown fills to the host's end, so its box (and the fill, and its touch target) ends there too
+        // (#2786: [18, 729) in GeckoView at 497.8 CSS px, not 730). From its measured width, so a card laid out again
+        // without its rows doesn't shorten it twice; laid out again, its arrow sits at its new end.
+        val end = dropdown.left + dropdown.measuredWidth + shift
+        if (dropdown.right != end) dropdown.layout(dropdown.left, dropdown.top, end, dropdown.bottom)
+        arrow.offsetLeftAndRight(dropdown.width - dropdown.paddingRight - arrow.right)
 
         // GeckoView starts the value at 47.5 px at hdpi. Resolve a half-pixel tie toward
         // the start so the first ink of "Eco" lands at x=49. Only move the label's box.

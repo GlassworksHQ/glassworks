@@ -320,6 +320,9 @@ class MushroomShellLayoutTest {
             val width = Math.round(track * density())
             place(view, width, 180)
             val menu = all(view).filterIsInstance<HaSelectMenuBox>().single()
+            // The card laid out again without its rows being asked to: the menu keeps its end.
+            view.requestLayout()
+            view.layout(0, 0, width, 180)
             val left = leftIn(view, menu)
             val right = left + menu.width
             // The drawn fill on the menu's middle scanline: its last column differs from the card past it.
