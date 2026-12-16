@@ -382,6 +382,27 @@ The runner checks each request against the screen's current size, turned as it i
 `dumpsys window displays`), which is what `input tap` takes. `wm size` gives the panel's own size, unturned: the
 Pixel Tablet's `1600x2560` while it shows 2560 × 1600, against which a tap right of x 1600 would be refused.
 
+**Keeping the measured cards in view (2026-12-15).** Before live updates and again before taps,
+both engines scroll only as needed to fit the toggle and eight changing cards together. The clock
+can scroll away. If the group cannot fit, the live check still rejects the measurement.
+
+Protocol 1's 30-second camera window still runs alongside updates and taps when each player
+intersects that viewport. Only when that would time an off-screen player does the harness wait
+until after taps, scroll to the camera group and time playback there (`separate: true` on the
+stream). Live updates keep running. Both paths time the first picture from navigation and start
+swipes at the top. The harness checks each video, including each grid child, throughout the window.
+A video that goes off screen invalidates the window (`occluded`), including on the HLS copies.
+A visible stall still counts. Older results lack visibility evidence. Re-run a suspect off-screen
+sample with the updated harness, including an updated APK for Vitro. The report names each
+affected run and view in `graded.reference.narrow_camera_windows` and in the camera notes.
+
+The published S1, Shelly XL, Mirror and Pixel Tablet reports retain their grades. Every completed
+graded camera view recorded at least 12 first-screen cards (the main camera is card 11 and
+heavy’s grid is card 12). No published graded stream showed the off-screen pattern of a first
+picture followed by zero frames. Mirror web never got the first WebRTC picture on typical and
+lost the heavy page. These are different failures. Card counts are supporting evidence, not
+individual video bounds. The fallback changes only a window that would start off screen.
+
 ### Vitro
 
 Vitro, the experimental native renderer (**Settings → Labs → Vitro**), draws Home Assistant's dashboards with
@@ -414,7 +435,7 @@ detail, not graded.
 | Tap | Event Timing: from the event's timestamp to the next paint after its handlers, worst of 10, rounded to 8 ms, at least 16 ms | From the touch's own timestamp to the end of the first frame drawn after its handlers (the click included), worst of 10, rounded the same way (`method: vitro-frame`). A tap counts with both its down and its up timed; one whose up or frame hasn't come 2 s after the taps is given no time, and the run's tap is then not measured (`incomplete`) | Yes, by its definition |
 | Scroll | Six real swipes during the live updates, SurfaceFlinger and rAF | The same swipes, SurfaceFlinger and `Choreographer` frames, with the same room to flick (the view's content at least 4 screens high) | Yes |
 | More-info dialog | HA's dialog, from the tile's event to its show animation finished and the sensor's graph drawn | Vitro's own sheet, opened as a tile's tap opens it, to its enter animation finished and the sensor's graph drawn with its data (the fake answers Vitro's `history/history_during_period` with the same seeded points as HA's `history/stream`). Like HA's dialog, the sheet draws a sensor's statistics only when HA's config lists `recorder`; the fake's doesn't, so both draw its state history | Yes; the sheet is Vitro's (its animation is 240 ms, HA's is 300 ms) |
-| Cameras | From the navigation to each stream's first frame; over a fixed 30 s window from the view going live, beside the updates and the taps, the frames shown and the stalls (the WebRTC receiver's counts) | The same window, from each stream's own reports: its first picture on screen, and every picture it drew | Yes, by its definition: see below |
+| Cameras | From the navigation to each stream's first frame; over a fixed 30 s window alongside interactions (after taps if a player is off screen), the frames shown and the stalls (the WebRTC receiver's counts) | The same window, from each stream's own reports: its first picture on screen, and every picture it drew | Yes, by its definition: see below |
 
 **Cameras on Vitro.** Vitro plays a camera the way HA's frontend does: WebRTC first, then HLS, then MJPEG, each
 behind one interface (`CameraStream`). Every stream comes from a factory the engine wraps with
@@ -843,8 +864,7 @@ hls.js on MSE, and each stream gets the hardware H.264 decoder (below).
 **What is measured.** For each stream, by the harness, on the views with streams:
 - **First frame**: from the navigation to the stream's first presented frame
   (`requestVideoFrameCallback`, or `loadeddata` without it).
-- **Frames shown**: over the camera window, a fixed 30 s from the view going live (`CAMERA.windowMs`; the updates window and the taps run in it, with the cameras on screen, and the
-  swipes come after it), the frames the decoder presented against 15 fps × the time:
+- **Frames shown**: over the camera window, a fixed 30 s (`CAMERA.windowMs`) alongside updates and taps, or after taps if a player is off screen, always before swipes, the frames the decoder presented against 15 fps × the time:
   over WebRTC the receiver's `framesDecoded` (`getStats`: the frames the decoder handed to the
   renderer; its `framesDropped` are frames that never came out of the decoder, so they aren't
   subtracted, below), over HLS
@@ -1193,7 +1213,7 @@ so a slow view still gets every task tried:
 | Open the view (usable) | 300 s from opening (`GW_PERF_VIEW_DEADLINE_S`): the only per-view deadline |
 | Live updates | 1 s warm-up and a 4 s window |
 | Taps | 5 s a tap (`PHASES.tapEachMs`; at least 30 s): `adb shell input` took 2.4 to 4.7 s a tap on s1rtc4's heavy |
-| Cameras | a fixed 30 s from the view going live, beside the updates and the taps |
+| Cameras | a fixed 30 s alongside updates and taps, or after taps if a player is off screen |
 | Scroll | each swipe up to 4 s, after the cameras' window |
 
 The harness checks each budget on waits paced by animation frames: on s1rtc4's heavy a 30 s tap

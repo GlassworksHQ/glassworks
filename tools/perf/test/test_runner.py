@@ -2518,7 +2518,9 @@ class HaOverLan(unittest.TestCase):
         self.assertEqual([c for c in commands if c.startswith("shell am force-stop")], [])
 
     def test_auto_where_adb_reverse_works_keeps_it(self):
-        p, out, commands, rep = self.run_sh(91, "--ha-transport", "auto", "--skip-synthetic", "--skip-real-use")
+        # With reverse working the fake binds only to loopback. The simulated panel must poll it there.
+        p, out, commands, rep = self.run_sh(91, "--ha-transport", "auto", "--skip-synthetic", "--skip-real-use",
+                                            FAKE_HA_URL=f"http://127.0.0.1:{port(91)}")
         self.assertEqual(p.returncode, 0, p.stderr[-3000:])
         self.assertIn(f"reverse tcp:{port(91)} tcp:{port(91)}", commands)
         self.assertIn(f"reverse --remove tcp:{port(91)}", commands)
