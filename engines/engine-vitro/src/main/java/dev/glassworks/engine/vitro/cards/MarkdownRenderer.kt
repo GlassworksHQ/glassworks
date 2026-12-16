@@ -308,7 +308,7 @@ class MdImageView(
         val avail = MeasureSpec.getSize(widthMeasureSpec)
         val r = ratio()
         val hPx = cssHeight?.let { (it * dp).roundToInt() }
-        var w = cssWidth?.let { l -> if (l.percent && mode == MeasureSpec.UNSPECIFIED) null else (l.resolve(avail / dp) * dp).roundToInt() }
+        var w = cssWidth?.let { l -> if (l.relative && mode == MeasureSpec.UNSPECIFIED) null else (l.resolve(avail / dp) * dp).roundToInt() }
             ?: if (hPx != null && r != null) (hPx * r).roundToInt() else null
             ?: picture.svg?.intrinsicWidth?.let { (it * dp).roundToInt() }
             // The image's own width (an embedded picture past the budget is drawn from a smaller bitmap).
@@ -627,16 +627,16 @@ class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
         val avail = MeasureSpec.getSize(ws)
         val hPad = paddingLeft + paddingRight
         var w: Int? = cssWidth?.let { l ->
-            if (l.percent && mode == MeasureSpec.UNSPECIFIED) null else (l.resolve(avail / dp) * dp).roundToInt() + hPad
+            if (l.relative && mode == MeasureSpec.UNSPECIFIED) null else (l.resolve(avail / dp) * dp).roundToInt() + hPad
         }
         cssMaxWidth?.let { l ->
-            if (!(l.percent && mode == MeasureSpec.UNSPECIFIED)) {
+            if (!(l.relative && mode == MeasureSpec.UNSPECIFIED)) {
                 val mx = (l.resolve(avail / dp) * dp).roundToInt() + hPad
                 w = minOf(w ?: if (mode == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else avail, mx)
             }
         }
         w?.let { ws = MeasureSpec.makeMeasureSpec(if (mode == MeasureSpec.UNSPECIFIED) it else minOf(it, avail), MeasureSpec.EXACTLY) }
-        cssHeight?.takeIf { !it.percent }?.let { hs = MeasureSpec.makeMeasureSpec((it.value * dp).roundToInt() + paddingTop + paddingBottom, MeasureSpec.EXACTLY) }
+        cssHeight?.takeIf { !it.relative }?.let { hs = MeasureSpec.makeMeasureSpec((it.value * dp).roundToInt() + paddingTop + paddingBottom, MeasureSpec.EXACTLY) }
         super.onMeasure(ws, hs)
     }
 }
@@ -863,8 +863,9 @@ class MdTableView(
                     if (!firstRowOnly || ri == 0) {
                         cell.style.width?.let { w ->
                             val pad = padding(cell)
-                            if (w.percent) pct[c] = max(pct[c] ?: 0f, w.value)
-                            else px[c] = max(px[c] ?: 0f, w.value * dp + pad[0] + pad[2])
+                            // A mixed length-percentage on a cell gives no column hint in Gecko or Chromium.
+                            if (w.percentage == null) px[c] = max(px[c] ?: 0f, w.value * dp + pad[0] + pad[2])
+                            else if (w.value == 0f) pct[c] = max(pct[c] ?: 0f, w.percentage)
                         }
                     }
                 }
@@ -892,7 +893,7 @@ class MdTableView(
         }
 
         var tableW: Float = style.width?.let { w ->
-            if (w.percent && mode == MeasureSpec.UNSPECIFIED) null else w.resolve(avail / dp) * dp
+            if (w.relative && mode == MeasureSpec.UNSPECIFIED) null else w.resolve(avail / dp) * dp
         }?.coerceAtMost(avail.toFloat()) ?: minOf(avail.toFloat(), maxC.sum() + spacing)
         val inner = (tableW - spacing).coerceAtLeast(0f)
         val fromMins = !firstRowOnly && minC.any { it > 0f }
@@ -943,12 +944,12 @@ class MdTableView(
                 setCellPadding(cell.view, box[4], pad[1].roundToInt(), box[5], pad[3].roundToInt())
                 cell.view.measure(MeasureSpec.makeMeasureSpec(box[2], MeasureSpec.EXACTLY), unspecified)
                 h = max(h, pad[1] + contentHeight(cell) + pad[3])
-                cell.style.height?.takeIf { !it.percent }?.let { h = max(h, it.value * dp + pad[1] + pad[3]) }
+                cell.style.height?.takeIf { !it.relative }?.let { h = max(h, it.value * dp + pad[1] + pad[3]) }
             }
             rowExact[ri] = h
         }
         var totalExact = if (rows.isEmpty()) 0f else rowExact.sum() + sV * (rows.size + 1)
-        style.height?.takeIf { !it.percent }?.let { hh ->
+        style.height?.takeIf { !it.relative }?.let { hh ->
             val want = hh.value * dp
             if (rows.isEmpty()) totalExact = max(totalExact, want)
             if (want > totalExact && rows.isNotEmpty()) {
@@ -1239,7 +1240,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return when {
             s.display == "table" -> table(node)?.let { Built(it, m[0], m[2], m[3], m[1], shrinks = s.width == null) }
             node.tag == "img" -> blockImage(node)?.let {
-                val full = s.width?.let { w -> w.percent && w.value >= 100f } ?: false
+                val full = s.width?.let { w -> w.percentage != null && w.percentage >= 100f && w.value >= 0f } ?: false
                 Built(it, m[0], m[2], m[3], m[1], shrinks = !full)
             }
             node.tag == "hr" -> {
@@ -1275,7 +1276,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                     bottom = collapse(bottom, lp.bottomMargin / dp)
                     lp.bottomMargin = 0
                 }
-                val shrink = s.width != null && !s.width!!.percent && (m[3].isNaN() || m[1].isNaN())
+                val shrink = s.width != null && !s.width!!.relative && (m[3].isNaN() || m[1].isNaN())
                 Built(box, top, bottom, m[3], m[1], shrinks = shrink)
             }
         }
@@ -1423,7 +1424,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val s = node.style!!
         val src = node.attrs["src"]?.takeIf { it.isNotBlank() } ?: return null
         val picture = picture(src) ?: return null
-        val view = MdImageView(ctx.context, picture, s.width, s.height?.takeIf { !it.percent }?.value, s.borderRadius * dp, dp)
+        val view = MdImageView(ctx.context, picture, s.width, s.height?.takeIf { !it.relative }?.value, s.borderRadius * dp, dp)
         if (!picture.ready) load(src, picture, view) { view.requestLayout(); view.invalidate() }
         if (s.opacity < 1f) view.alpha = s.opacity
         // Its room, nothing drawn; still shown as far as loading goes, so the picture (and its size) arrives.
@@ -1547,7 +1548,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             "ha-icon" -> {
                 val icon = n.attrs["icon"]
                 if (!icon.isNullOrBlank()) {
-                    val size = (s.width?.takeIf { !it.percent }?.value ?: 24f)
+                    val size = (s.width?.takeIf { !it.relative }?.value ?: 24f)
                     val px = (size * dp).roundToInt().coerceAtLeast(1)
                     val parentStyle = n.parent?.style ?: s
                     val xh = parentStyle.fontSize * X_HEIGHT * dp
@@ -1564,8 +1565,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 val src = n.attrs["src"]?.takeIf { it.isNotBlank() }
                 val picture = src?.let { picture(it) }
                 val svg = picture?.svg
-                var w = s.width?.takeIf { !it.percent }?.value
-                var h = s.height?.takeIf { !it.percent }?.value
+                var w = s.width?.takeIf { !it.relative }?.value
+                var h = s.height?.takeIf { !it.relative }?.value
                 if (svg != null) {
                     val ratio = if (svg.intrinsicWidth != null && svg.intrinsicHeight != null && svg.intrinsicHeight > 0f) svg.intrinsicWidth / svg.intrinsicHeight else svg.ratio
                     if (w == null && h == null) { w = svg.intrinsicWidth ?: 300f; h = svg.intrinsicHeight ?: (w / ratio) }
