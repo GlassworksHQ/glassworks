@@ -6,6 +6,7 @@ Needs no network and no device: HA's real frontend is used only if it is already
 cache (tools/perf/hafrontend.py); otherwise a one-page stub stands in, as in Clarity's off-device tests.
 """
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 import os
@@ -125,6 +126,8 @@ class ShowcaseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.srv = S.serve(0)
+        cls.calendar_now = datetime.datetime(2026, 11, 13, 9, 15, tzinfo=datetime.timezone.utc).timestamp()
+        cls.srv.calendar_clock = lambda: cls.calendar_now
         cls.port = cls.srv.server_address[1]
         cls.hub = cls.srv.hub
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
@@ -209,17 +212,77 @@ class ShowcaseTest(unittest.TestCase):
         self.assertEqual(len({px(x, y) for x in range(0, w, 7) for y in range(0, h, 7)}) >= 6, True)    # walls, floor, furniture, labels
         self.assertEqual(png, http(self.port, "/local/vitro-demo/floorplan.png")[2])                     # the same bytes every time
 
+    def test_calendar_interval_includes_partial_events_but_not_touching_edges(self):
+        path = "/api/calendars/calendar.studio_schedule"
+        for start, end, expected in [
+            ("11:00", "11:30", ["Design review"]),
+            ("10:30", "11:00", ["Design review"]),
+            ("11:30", "14:30", []),
+            ("11:00", "11:00", []),
+            ("14:30", "15:00", ["Lighting calibration"]),
+        ]:
+            with self.subTest(start=start, end=end):
+                status, _, body = http(self.port, f"{path}?start=2026-11-13T{start}:00Z&end=2026-11-13T{end}:00Z")
+                self.assertEqual(status, 200)
+                self.assertEqual([e["summary"] for e in json.loads(body)], expected)
+
+    def test_calendar_bounds_respect_timezone_offsets(self):
+        path = "/api/calendars/calendar.studio_schedule"
+        for plus in ("+", "%2B"):
+            with self.subTest(plus=plus):
+                query = f"start=2026-11-13T12:45:00{plus}02:00&end=2026-11-13T13:00:00{plus}02:00"
+                status, _, body = http(self.port, f"{path}?{query}")
+                self.assertEqual(status, 200)
+                self.assertEqual([e["summary"] for e in json.loads(body)], ["Design review"])
+
+    def test_calendar_preserves_space_separators_and_only_repairs_complete_offsets(self):
+        path = "/api/calendars/calendar.studio_schedule"
+        for offset in ("+00:00", "%2B00:00"):
+            with self.subTest(offset=offset):
+                query = f"start=2026-11-13%2010:45:00{offset}&end=2026-11-13%2011:00:00{offset}"
+                status, _, body = http(self.port, f"{path}?{query}")
+                self.assertEqual(status, 200)
+                self.assertEqual([e["summary"] for e in json.loads(body)], ["Design review"])
+        query = "start=2026-11-13%2010:45:00%2002&end=2026-11-13T11:00:00Z"
+        self.assertEqual(http(self.port, f"{path}?{query}")[0], 400)
+
+    def test_calendar_rejects_missing_malformed_and_reversed_bounds(self):
+        path = "/api/calendars/calendar.studio_schedule?"
+        start, end = "2026-11-13T10:30:00Z", "2026-11-13T12:00:00Z"
+        for query in (f"end={end}", f"start={start}", f"start=bad&end={end}", f"start={start}&end=bad",
+                      f"start={end}&end={start}"):
+            with self.subTest(query=query):
+                self.assertEqual(http(self.port, path + query)[0], 400)
+
+    def test_checklist_rename_publishes_items_without_a_count_change(self):
+        eid = "todo.panel_tasks"
+        self.ws.n += 1
+        sid = self.ws.n
+        self.ws.send({"id": sid, "type": "todo/item/subscribe", "entity_id": eid})
+
+        def first_summary():
+            event = self.ws.until(lambda m: m.get("id") == sid and m["type"] == "event")
+            return event["event"]["items"][0]["summary"]
+
+        original = first_summary()
+        before = self.state(eid).copy()
+        self.ws.call("call_service", domain="todo", service="update_item",
+                     service_data={"item": original, "rename": "Renamed"}, target={"entity_id": eid})
+        self.assertEqual(first_summary(), "Renamed")
+        self.assertEqual(self.state(eid), before)
+
     def test_calendar_events_are_upcoming(self):
         status, headers, body = http(self.port, "/api/calendars/calendar.studio_schedule?start=2026-11-01T00:00:00Z&end=2026-12-01T00:00:00Z")
         self.assertEqual((status, headers["Content-Type"]), (200, "application/json"))
         events = json.loads(body)
         self.assertEqual(len(events), 4)
-        now = time.time()
+        now = self.calendar_now
         for e in events:
             start = datetime.datetime.fromisoformat(e["start"]["dateTime"]).timestamp()
             end = datetime.datetime.fromisoformat(e["end"]["dateTime"]).timestamp()
             self.assertTrue(now < start < end, e)
             self.assertTrue(e["summary"] and e["description"])
+        self.assertEqual(events[0]["start"]["dateTime"], "2026-11-13T10:30:00+00:00")
         self.assertEqual(events[0]["summary"], self.state("calendar.studio_schedule")["attributes"]["message"])
         self.assertEqual([e["start"]["dateTime"] for e in events], sorted(e["start"]["dateTime"] for e in events))
         fixed = S.calendar_events(now=1_000_000_000.0)                                  # anchored to the time it is given
@@ -356,7 +419,7 @@ class ShowcaseTest(unittest.TestCase):
         data = [u for u in urls if u.startswith("data:text/javascript;base64,")]
         self.assertEqual(len(data), 1)
         js = base64.b64decode(data[0].split(",", 1)[1]).decode()
-        for needle in ("attachShadow", "color-mix(", "mdi:lightbulb", 'callService("light", "toggle"', "todo/item/list",
+        for needle in ("attachShadow", "color-mix(", "mdi:lightbulb", 'callService("light", "toggle"', "todo/item/subscribe",
                        'customElements.define("vitro-panel-card"'):
             self.assertIn(needle, js)
 
@@ -882,6 +945,50 @@ class SynthDataTest(unittest.TestCase):
 
 class HubTest(unittest.TestCase):
     """The hub without a server: a service batch that fails midway, and the template output budget."""
+
+    def test_a_rename_cannot_overtake_the_initial_checklist(self):
+        hub = S.Hub()
+        eid = "todo.panel_tasks"
+        first = hub.todos[eid][0]["summary"]
+        received = []
+        snapshot = threading.Event()
+        attempted = threading.Event()
+        lock = hub.publish_lock
+
+        class ObservePublish:
+            def acquire(self):
+                if not lock.acquire(blocking=False):
+                    attempted.set()  # The rename is waiting to publish behind the snapshot.
+                    lock.acquire()
+
+            def release(self):
+                lock.release()
+
+        def send(message):
+            if message["type"] != "event":
+                return
+            summary = message["event"]["items"][0]["summary"]
+            if not snapshot.is_set():
+                snapshot.set()
+                # Let a second client commit while the initial event waits to go on the wire.
+                self.assertTrue(attempted.wait(5))
+            received.append(summary)
+            self.assertEqual(message["event"]["items"][0]["summary"], summary, "snapshot mutated during send")
+
+        def rename():
+            self.assertTrue(snapshot.wait(5))
+            hub.call_service("todo", "update_item", {"item": first, "rename": "Renamed"}, [eid])
+            attempted.set()  # Without serialization the rename has already been delivered.
+
+        hub.publish_lock = ObservePublish()
+        conn = S.Conn(hub, None)
+        conn.send = send
+        hub.conns.add(conn)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            update = pool.submit(rename)
+            S._todo_subscribe(conn, {"id": 1, "entity_id": eid})
+            update.result()
+        self.assertEqual(received, [first, "Renamed"])
 
     def test_a_target_that_fails_after_dispatch_leaves_no_earlier_change(self):
         hub = S.Hub()
