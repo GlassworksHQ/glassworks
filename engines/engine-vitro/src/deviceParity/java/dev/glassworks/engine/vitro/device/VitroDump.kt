@@ -768,12 +768,21 @@ object VitroDump {
 
     /**
      * Keeps an open [HaCodeDialog]'s soft keyboard down for the capture, with no blinking cursor, and leaves the field
-     * focused so its focused style stays as HA draws it. Returns false when no code dialog is open.
+     * focused so its focused style stays as HA draws it. HA's page never shows a keyboard, and one in Vitro lifts the
+     * centered dialog by half its height (#2806). Returns false when no code dialog is open.
+     *
+     * Hiding the keyboard once isn't enough. The text dialog's window asks for it (`SOFT_INPUT_STATE_VISIBLE`) when it
+     * gains focus, which can come after the dialog is laid out and after the hide. So the hold also turns that request
+     * to always-hidden. Its adjust mode stays, so the dialog lays out as it does for a user.
      */
     fun holdCodeDialogKeyboardDown(): Boolean {
         val dialog = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown ?: return false
         val view = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastView ?: return false
         if (!dialog.isShowing) return false
+        dialog.window?.let { w ->
+            val adjust = w.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+            w.setSoftInputMode(adjust or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        }
         view.codeInput.isCursorVisible = false
         view.codeInput.showSoftInputOnFocus = false
         view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
