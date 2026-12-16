@@ -379,6 +379,7 @@
     HeldDate.parse = RealDate.parse;
     HeldDate.UTC = RealDate.UTC;
     Object.defineProperty(HeldDate, 'name', { value: 'Date' });
+    Object.defineProperty(HeldDate, '__gwHeld', { value: true });
     globalThis.Date = HeldDate;
   })();`;
   }
@@ -416,7 +417,10 @@
       // read counts shift the two pages by milliseconds, enough to change which 1 px columns
       // survive ApexCharts' corner rounding (#1431). Keep the full span and any configured
       // offset. Calendar boundaries are already independent of the read count.
-      if (this.localName === 'apexcharts-card' && typeof this._getSpanDates === 'function') {
+      // HA marks its Date only after the fake returns a held instant. WebIslandPage writes
+      // vitroHoldClock only for a frozen screen, after this hook loads but before attachment.
+      if (this.localName === 'apexcharts-card' && typeof this._getSpanDates === 'function' &&
+          (Date.__gwHeld || typeof globalThis.vitroHoldClock === 'function')) {
         const dates = this._getSpanDates;
         this._getSpanDates = function () {
           const range = dates.call(this);

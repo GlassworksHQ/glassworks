@@ -858,3 +858,17 @@ test('ApexCharts requests and plots the same window after different clock reads 
     assert.ok(inPage(context, 'Date.now() < Date.now()'), 'history reads must still advance');
   }
 });
+
+for (const pathname of ['/', '/__vitro/island/chart']) {
+  test(`a live-clock ApexCharts window keeps its milliseconds on ${pathname}`, () => {
+    const { context } = boot({ pathname, held: {} });
+    const end = inPage(context, `
+      const chart = new Element();
+      chart.localName = 'apexcharts-card';
+      chart._getSpanDates = () => ({ start: new Date(1234), end: new Date(5678) });
+      chart.attachShadow();
+      chart._getSpanDates().end.getTime();
+    `);
+    assert.equal(end, 5678);
+  });
+}
