@@ -255,7 +255,12 @@ class WebFallbackTest {
         pageFallbackHost().onPortMessage(port, JSONObject().put("type", "ready"))
         assertEquals(listOf("ui.sidebar.edit_sidebar"), commands)
         pageFallbackHost().onPortMessage(port, JSONObject().put("type", "headerClosed"))
-        awaitMain("native History again") { vv.isShown && dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv) }
+        try {
+            awaitMain("native History again") { vv.isShown && dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv) }
+        } catch (e: AssertionError) {
+            throw AssertionError("DIAG shown=${vv.isShown} open=${dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv)} " +
+                "loads=${pageFallback()?.loads} locations=${host.locations.takeLast(4)}", e)
+        }
     }
 
     @Test fun sidebarOpensNativelyClosesOnBackAndRoutesSettingsToHa() {

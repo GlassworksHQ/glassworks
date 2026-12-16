@@ -310,7 +310,9 @@ class DashboardSidebarTest {
         ShadowLooper.idleMainLooper()
     }
 
-    @Test fun aHoldOnTheDockMenuOpensHasSidebarEditorAndNeverTogglesTheDock() = withSidebar(960) { owner, layout ->
+    // The hold's 500 ms runs the window's own frames: a window of the width the test lays out keeps its rows.
+    @Test @Config(qualifiers = "w960dp-h640dp-mdpi")
+    fun aHoldOnTheDockMenuOpensHasSidebarEditorAndNeverTogglesTheDock() = withSidebar(960) { owner, layout ->
         // #2197, ha-sidebar.ts: `.menu` has a 500 ms hold (action-handler-directive.ts) that calls showEditSidebarDialog,
         // with no admin check (this sidebar has no user at all); its toggle button acts on a tap only.
         val dock = owner.sidebar
@@ -345,7 +347,8 @@ class DashboardSidebarTest {
         assertEquals(2, actions.size)
     }
 
-    @Test fun aHoldOnTheDrawerTitleClosesTheDrawerAndOpensHasSidebarEditor() = withSidebar(324) { owner, layout ->
+    @Test @Config(qualifiers = "w324dp-h640dp-mdpi")
+    fun aHoldOnTheDrawerTitleClosesTheDrawerAndOpensHasSidebarEditor() = withSidebar(324) { owner, layout ->
         val drawer = owner.sidebar
         val actions = mutableListOf<HeaderAction>()
         drawer.frontendAction = { actions += it }
