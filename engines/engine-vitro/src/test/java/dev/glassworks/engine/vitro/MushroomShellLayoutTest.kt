@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -282,6 +283,25 @@ class MushroomShellLayoutTest {
      * 54 px icon sits 23 px down (22.5 snapped) and the 63 px select at 100; the info is a px wider (device run:
      * s-mushroom-select-icon_type-none, and "Heat Pump …" where GeckoView keeps the space before its ellipsis).
      */
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun theSelectArrowFollowsTheExactEndOfTheTrack() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        for ((track, x) in listOf(150f to 163, 324f to 424, 497.8f to 684, 672f to 946)) {
+            val view = MushroomSelectCardView(ctx(), card(
+                """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+            view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+            val width = Math.round(track * density())
+            place(view, width, 180)
+            val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
+            val menu = arrow.parent as View
+            val value = all(view).filterIsInstance<TextView>().single { it.text.toString() == "Eco" && it.parent === menu }
+            assertEquals(48, leftIn(view, value))
+            assertEquals(width - 35, menu.width)
+            assertEquals("arrow at $track", x, leftIn(view, arrow))
+        }
+    }
+
     @Test
     @Config(qualifiers = "hdpi")
     fun theCardsContentSnapsWhereGeckoViewSnapsIt() {
