@@ -249,7 +249,6 @@ class ClockWeatherCardTest {
             view.getLocationInWindow(here)
             val y = top - here[1]
             val today = list.getChildAt(0)
-            println("$strip y=$y exact=${view.exacts.top(list, view)} label=${today.top} h=${today.height} baseline=${today.baseline}")
             return listOf(y + today.top + today.baseline, y + list.getChildAt(1).top, list.getChildAt(4).top - today.top)
         }
         // GeckoView's 14 px Roboto line has a 20 device px ascent. Today starts at 133.4, 188.225

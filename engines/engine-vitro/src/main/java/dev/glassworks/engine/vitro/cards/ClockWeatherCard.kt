@@ -172,9 +172,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         val xHeight = android.graphics.Path().also { probe.paint.getTextPath("x", 0, 1, 0f, 0f, it) }
             .let { path -> android.graphics.RectF().also { r -> @Suppress("DEPRECATION") path.computeBounds(r, true) } }.let { -it.top }
         val size = probe.textSize
-        val half = (size - (fm.descent - fm.ascent)) / 2f
-        val strutTop = fm.ascent - half
-        val strutBottom = fm.descent + half
+        // Gecko splits the leading around whole-pixel font metrics, including when the
+        // line is shorter than the font. The list below inherits both icon lines.
+        val strutTop = -CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, size, size)
+        val strutBottom = strutTop + size
         val iconTop = -xHeight / 2f - size / 2f
         val lineH = max(strutBottom, iconTop + size) - min(strutTop, iconTop)
         return android.widget.FrameLayout(ctx.context).apply {
