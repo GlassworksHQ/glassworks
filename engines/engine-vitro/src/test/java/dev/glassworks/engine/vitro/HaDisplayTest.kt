@@ -88,6 +88,23 @@ class HaDisplayTest {
     }
 
     @Test
+    fun defaultEntityNameStopsAtTheFirstMissingNameLink() {
+        // computeEntityNameDisplay → computeEntityEntryNameParts, frontend 20261028.5 and 20261125.1.
+        HaDisplay.applyRegistry(JSONObject("""{"entities": [
+            {"ei":"climate.room","di":"room","en":"Thermostat"},
+            {"ei":"sensor.temp","di":"room","en":"Temperature","np":"device"},
+            {"ei":"light.main","di":"room"},
+            {"ei":"sensor.loose","en":"Humidity"}]}"""))
+        HaDisplay.applyDevices(org.json.JSONArray("""[
+            {"id":"room","name":"Living Room","parent_device_id":"hub","next_name_part":"parent_device"},
+            {"id":"hub","name":"Home"}]"""))
+        assertEquals("Thermostat", HaDisplay.deviceEntityName("climate.room"))
+        assertEquals("Home Living Room Temperature", HaDisplay.deviceEntityName("sensor.temp"))
+        assertEquals("Living Room", HaDisplay.deviceEntityName("light.main"))
+        assertEquals("Humidity", HaDisplay.deviceEntityName("sensor.loose"))
+    }
+
+    @Test
     fun tileNamesJoinTheDeviceAndTheEntity() {
         HaDisplay.applyRegistry(JSONObject("""{"entities": [
             {"ei": "light.sunset", "di": "d1", "en": "Sunset"},
