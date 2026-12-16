@@ -1021,6 +1021,25 @@ class WebFontsTest {
     }
 
     @Test
+    fun uncoveredCharactersKeepTheGenericFallbackOfTheFontList() {
+        css("fonts.css", """
+            @font-face {font-family: Latin;src:url(latin.ttf);unicode-range:U+0-FF}
+            @font-face {font-family: Latin;src:url(extra.ttf);unicode-range:U+00E9}
+        """.trimIndent())
+        font("latin.ttf", "comic-neue-400.ttf")
+        font("extra.ttf", "pacifico.ttf")
+        configure("fonts.css")
+        fun resolve(generic: String) = VitroFonts.typeface(activity, 400, 40f, fontFamily = "Latin, $generic")
+        fun greek(tf: Typeface) = Paint().apply { typeface = tf; textSize = 40f }.measureText("Ωμέγα")
+        resolve("ui-serif")
+        resolve("monospace")
+        drain()
+        assertNotEquals(greek(Typeface.SERIF), greek(Typeface.MONOSPACE))
+        assertEquals(greek(Typeface.SERIF), greek(resolve("ui-serif")), 0f)
+        assertEquals(greek(Typeface.MONOSPACE), greek(resolve("monospace")), 0f)
+    }
+
+    @Test
     fun aSheetRefreshRebuildsOnlyTheChangedSubsetFamilyOnTheLoader() {
         fun sheet(file: String) = css("fonts.css", """
             @font-face {font-family: A;src:url($file);unicode-range:U+00E9}
