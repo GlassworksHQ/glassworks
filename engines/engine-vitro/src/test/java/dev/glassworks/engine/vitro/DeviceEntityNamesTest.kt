@@ -34,7 +34,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** HA 2026's `formatEntityName` default on the gauge, the thermostat and the sensor card: "Device Entity". */
+/** HA 2026's `formatEntityName` default for linked names on the gauge, the thermostat and the sensor card: "Device Entity". */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class DeviceEntityNamesTest {
@@ -45,10 +45,10 @@ class DeviceEntityNamesTest {
     fun registries() {
         HaDisplay.applyDevices(JSONArray("""[{"id": "d1", "name": "Hallway"}]"""))
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[
-            {"ei": "climate.hall", "di": "d1", "en": "Thermostat"},
-            {"ei": "sensor.hall_t", "di": "d1", "en": "Temperature"},
-            {"ei": "alarm_control_panel.hall", "di": "d1", "en": "Alarm"},
-            {"ei": "weather.hall", "di": "d1", "en": "Forecast"}
+            {"ei": "climate.hall", "di": "d1", "np": "device", "en": "Thermostat"},
+            {"ei": "sensor.hall_t", "di": "d1", "np": "device", "en": "Temperature"},
+            {"ei": "alarm_control_panel.hall", "di": "d1", "np": "device", "en": "Alarm"},
+            {"ei": "weather.hall", "di": "d1", "np": "device", "en": "Forecast"}
         ]""")))
         store.putLocal(EntityState("climate.hall", "heat", mapOf("friendly_name" to "Hall thermostat", "temperature" to 20.0,
             "current_temperature" to 19.5, "hvac_modes" to listOf("off", "heat"), "min_temp" to 7, "max_temp" to 35)))
