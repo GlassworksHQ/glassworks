@@ -424,7 +424,7 @@ class Parity(unittest.TestCase):
         """Clarity v1 (2026-11-19) starts the numbers again at 1: a summary of the earlier v2 or v3 is never graded by
         v1's rules, in either grader, and says which Clarity it came from; one of the first v1 (it also said 1,
         measured 2026-11-14) says that. A v1 summary measured from clarity_measured_since on is graded."""
-        self.assertEqual((G.CLARITY, G.PROTOCOL_VERSION, G.CLARITY_SINCE), (1, 1, "2026-11-16"))
+        self.assertEqual((G.CLARITY, G.PROTOCOL_VERSION, G.CLARITY_SINCE), (1, 2, "2026-11-16"))
         for v in (2, 3):
             s = dict(self.sums["B"], clarity=v, protocol_version=v)
             ts, py = ts_grades([s])[0], G.grade_summary(s)
@@ -478,7 +478,7 @@ class Published(unittest.TestCase):
             # was published, and the site shows it as re-measure: these rules refuse it as complete, so
             # it is exported marked, and `complete` is the one byte left as it was decided then. Every
             # measurement must still be summary.py's output.
-            earlier = committed.get("clarity") != G.CLARITY
+            earlier = committed.get("clarity") != G.CLARITY or committed.get("protocol_version") != G.PROTOCOL_VERSION
             if committed.get("complete") is False or earlier:
                 cmd.append("--allow-provisional")
             p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
@@ -487,7 +487,8 @@ class Published(unittest.TestCase):
                 want = f.read()
             if earlier:
                 got = json.loads(want)
-                self.assertLess(committed.get("clarity") or 0, G.CLARITY, "a summary of a later Clarity than this code's")
+                self.assertLess((committed.get("clarity") or 0, committed.get("protocol_version") or 0),
+                                (G.CLARITY, G.PROTOCOL_VERSION))
                 got["complete"] = committed.get("complete")
                 want = json.dumps(got, indent=1) + "\n"
         if text != want:

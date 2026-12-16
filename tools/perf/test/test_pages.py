@@ -83,6 +83,27 @@ class Harness(unittest.TestCase):
     def test_a_change_counted_twice_is_counted_once(self):
         self.assertIn("if (live.seen.has(key)) continue;", self.text)
 
+    def test_both_engines_frame_the_toggle_and_live_cards_before_timing(self):
+        native = os.path.join(HERE, "../../../engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/clarity/VitroClarity.kt")
+        with open(native) as f:
+            vitro = f.read()
+        for name, source, check in [
+            ("web", self.text, "!inView(el)"),
+            ("vitro", vitro, "!inView(it, vp)"),
+        ]:
+            with self.subTest(engine=name):
+                self.assertIn("scrollBy(", source)
+                self.assertIn("positionGroup(", source)
+                phase = source.rsplit("updatesWindow(head)", 1)[1]
+                self.assertLess(phase.index("input(head)"), phase.index("cameraWindow("))
+                self.assertLess(phase.index("cameraWindow("), phase.index("swipe(i)"))
+                window = source.split("function updatesWindow(" if name == "web" else "fun updatesWindow(")[1]
+                self.assertLess(window.index("positionLive("), window.index("stream(true)"))
+                self.assertLess(window.index("warmupMs"), window.index(check))
+                self.assertLess(window.index(check), window.index("updatesWindowMs"))
+                self.assertIn("positionLive(", window.split("updatesWindowMs", 1)[1].split("input-ready", 1)[0])
+                self.assertIn("toggle", window.split("stream(true)", 1)[0])
+
     def test_scroll_during_updates_counts_state_changes_not_the_clock(self):
         # live.applied counts the watched entities' state changes only; HA's clock card isn't one.
         self.assertEqual(self.text.count("live.applied++"), 1)

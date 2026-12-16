@@ -121,6 +121,7 @@ def camera_summary(s):
     runs = s.get("camera_runs") or []
     tag = lambda r: dict({"timed_out": True} if r.get("timed_out") else {},  # noqa: E731
                          **({"lost": True} if r.get("lost") else {}),
+                         **({"occluded": True} if r.get("occluded") else {}),
                          **({"stalls_reported": False} if r.get("stalls_reported") is False else {}),
                          # #265: what the receiver's counts left out of the window (the graders hold
                          # the fluid total bar against stalls + it); WebRTC runs only.
@@ -130,7 +131,8 @@ def camera_summary(s):
     fb, paths = s.get("camera_fallback"), {r.get("path") or "hls" for r in runs if not r.get("lost")}
     return {"runs": [dict({k: r.get(k) for k in keys}, **tag(r)) for r in runs],
             "path": paths.pop() if len(paths) == 1 else None,
-            "fallback": fb and {"path": fb["path"], "runs": [{k: r.get(k) for k in keys} for r in fb["runs"]]}}
+            "fallback": fb and {"path": fb["path"], "runs": [dict({k: r.get(k) for k in keys}, **({"occluded": True} if r.get("occluded") else {}))
+                                              for r in fb["runs"]]}}
 
 
 def ram_summary(ram):

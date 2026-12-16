@@ -2,7 +2,7 @@
  "_comment": "Clarity reference dashboards (MIT): the counts, the first screen, the update stream and the phases. The one source for the fake Home Assistant (dashboards.py), the in-page harness and the node tests. Project choices, fixed before any frame was graded under them; change one only on purpose, with the docs and the tests, never to move a frame's letter.",
  "_CLARITY": "Clarity's version: v1 (the maintainer, 2026-11-19), the version that ships with Glassworks 1.0.0, measured with protocol 1 and graded with rubric 1. Every page line carries it (refdash `clarity`). The numbers started again from 1 (as on 2026-11-14, #205): pages that said Clarity v3 and protocol 3 measured exactly this, and report.py reads them as v1; the first v1's (2026-11-14) also said 1, and rubric.json's clarity_measured_since tells them apart.",
  "CLARITY": 1,
- "PROTOCOL": 1,
+ "PROTOCOL": 2,
  "ORDER": [
   "light",
   "typical-nocam",

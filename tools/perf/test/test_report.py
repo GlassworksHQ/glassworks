@@ -420,6 +420,32 @@ class LiveCheck(unittest.TestCase):
             run["tiers"]["typical"]["measure"].update(measure)
         return R.reference_run(run)["tiers"]["typical"]
 
+    def test_portrait_and_wide_reference_windows(self):
+        # Synthetic CSS boxes (top, height). On the single column only Energy
+        # is clipped, then the camera and its grid follow below the fold.
+        for width, height, live, videos in [
+            (500, 889, [(110 + i * 64, 56) for i in range(8)] + [(622, 310)], [(950, 260)] + [(1220, 80)] * 3),
+            (960, 480, [(8 + (i // 3) * 64, 56) for i in range(8)] + [(160, 310)], [(80, 260)] + [(350, 80)] * 3),
+        ]:
+            with self.subTest(viewport=(width, height)):
+                def check(y):
+                    off = sum(top < y or top + h > y + height for top, h in live)
+                    return self.run_with({"offscreen": off, "moving": len(live), "targets": 12})
+
+                self.assertEqual(check(0)["inp_ms"], None if width == 500 else 100)
+                positioned = check(max(0, max(top + h for top, h in live) - height))
+                self.assertEqual(positioned["inp_ms"], 100)
+                self.assertIsNotNone(positioned["updates"])
+                for tier in ("typical", "heavy"):
+                    line = vitro_camera_line(tier)
+                    boxes = videos[:len(line["streams"])]
+                    dy = max(0, max(top + h for top, h in boxes) - height)
+                    for y in (0, dy):
+                        for stream, (top, h) in zip(line["streams"], boxes):
+                            stream["occluded"] = top >= y + height or top + h <= y
+                        level = G.camera_level(R.camera_run(line, tier))
+                        self.assertEqual(level, None if width == 500 and y == 0 else "good")
+
     def test_without_a_live_check_updates_are_not_measured(self):
         r = self.run_with(None)
         self.assertIsNone(r["updates"])
@@ -1367,6 +1393,27 @@ def vitro_camera_line(tier, shown="web_rtc"):
 class VitroCameras(unittest.TestCase):
     """docs/perf.md, "Vitro": Vitro's camera line is read as the web harness's, and says which kind each camera played."""
 
+    def test_visible_playback_and_occlusion_on_both_camera_paths(self):
+        for tier in ("typical", "heavy"):
+            for path in ("web_rtc", "hls"):
+                with self.subTest(tier=tier, path=path):
+                    line = vitro_camera_line(tier)
+                    line["path"] = path
+                    for stream in line["streams"]:
+                        stream.update(transport=path, occluded=False)
+                    self.assertEqual(G.camera_level(R.camera_run(line, tier)), "good")
+                    # Even one grid child disappearing mid-window invalidates the group.
+                    stream = line["streams"][-1]
+                    stream.update(occluded=True, shown_pct=0, stall_total_ms=30000)
+                    run = R.camera_run(line, tier)
+                    self.assertIsNone(G.camera_level(run))
+                    self.assertIsNone(run["shown_pct"])
+                    self.assertIsNotNone(run["first_frame_ms"])
+                    self.assertIn("off screen", R.camera_cell({"camera_runs": [run]}, {}))
+                    self.assertTrue(S.camera_summary({"camera_runs": [run]})["runs"][0]["occluded"])
+                    stream["occluded"] = False
+                    self.assertEqual(G.camera_level(R.camera_run(line, tier)), G.BELOW)
+
     def test_cameras_that_played_are_graded_with_nothing_left_out(self):
         run = R.camera_run(vitro_camera_line("heavy"), "heavy")
         self.assertEqual(run["transports"], ["web_rtc"] * 4)
@@ -1934,7 +1981,7 @@ class Build(unittest.TestCase):
         self.assertEqual(R.page_version({"protocol": 3, "clarity": 3}), (1, 1))
         self.assertEqual(R.page_version({"protocol": 2, "clarity": 2}), (2, 2))
         self.assertTrue(R.is_current({"protocols": [G.PROTOCOL_VERSION], "clarity": [G.CLARITY]}))
-        self.assertTrue(R.is_current({"protocols": [1], "clarity": [1]}, "2026-11-20"))
+        self.assertFalse(R.is_current({"protocols": [1], "clarity": [1]}, "2026-11-20"))
         self.assertFalse(R.is_current({"protocols": [1], "clarity": [1]}, "2026-11-14"))        # the first v1
         self.assertFalse(R.is_current({"protocols": [2], "clarity": [2]}, "2026-11-20"))        # the earlier v2
         self.assertFalse(R.is_current({"protocols": [G.PROTOCOL_VERSION], "clarity": [None]}))
@@ -1970,12 +2017,12 @@ class Build(unittest.TestCase):
             self.assertEqual((g["status"], g["grade"], g["why"]), ("re-measure", None, why))
 
     def test_the_earlier_v3s_run_is_v1(self):
-        """Its pages (protocol 3, clarity 3) measured what v1 measures: rebuilt, the run is v1's and graded by v1."""
+        """The earlier v3 measured protocol 1, never the visible camera window of protocol 2."""
         rep = self.build_with(measured_on="2026-11-19", protocol=3, clarity=3)
         self.assertEqual((rep["clarity"], rep["protocol_version"]), (1, 1))
-        self.assertNotIn("Re-measure", rep["grade"]["headline"])
+        self.assertIn("Re-measure", rep["grade"]["headline"])
         s = S.summarise(rep, allow_provisional=True)
-        self.assertEqual(G.grade_summary(s)["status"], "graded")
+        self.assertEqual(G.grade_summary(s)["status"], "re-measure")
 
     @staticmethod
     def ts_mod():
@@ -1987,7 +2034,7 @@ class Build(unittest.TestCase):
 
     def test_this_clarity_is_this_clarity(self):
         self.assertEqual((self.rep["clarity"], self.rep["protocol_version"]), (G.CLARITY, G.PROTOCOL_VERSION))
-        self.assertEqual((G.CLARITY, G.PROTOCOL_VERSION, G.RUBRIC_VERSION), (1, 1, 2))   # Clarity v1, Glassworks 1.0.0; rubric 2: no_touch
+        self.assertEqual((G.CLARITY, G.PROTOCOL_VERSION, G.RUBRIC_VERSION), (1, 2, 2))   # Clarity v1, Glassworks 1.0.0; rubric 2: no_touch
 
     def test_js_band_is_reported_but_not_graded(self):
         self.assertEqual(self.rep["detail"]["synthetic"]["js_burst_ms"]["median"], 10.0)
@@ -2866,20 +2913,12 @@ class Regrade(unittest.TestCase):
     def test_a_v3_run_from_its_raw_files(self):
         self.v3_pages()
         p = self.regrade(self.dir)
-        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        self.assertEqual(p.returncode, 1, p.stderr + p.stdout)
         with open(os.path.join(self.dir, "report.json")) as f:
             rep = json.load(f)
         self.assertEqual((rep["clarity"], rep["protocol_version"]), (1, 1))
-        self.assertNotIn("Re-measure", rep["grade"]["headline"])
-        with open(os.path.join(self.dir, "summary.json")) as f:
-            summ = json.load(f)
-        self.assertEqual((summ["clarity"], G.grade_summary(summ)["status"]), (1, "graded"))
-        self.assertEqual(G.grade_summary(summ)["grade"], rep["grade"]["grade"])
-        with open(os.path.join(self.dir, "report.md")) as f:
-            md = f.read()
-        self.assertIn("95% of live changes show within 150 ms", md)
-        self.assertIn("changes within 250 ms", md)
-        self.assertIn("graded again from its raw files under Clarity v1", p.stdout)
+        self.assertIn("Re-measure", rep["grade"]["headline"])
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "summary.json")))
 
     def test_a_report_json_alone_is_the_raw_files_grade(self):
         """With the raw files gone, report.json's stored runs grade as the raw files do: the same graded summary and
@@ -2901,14 +2940,14 @@ class Regrade(unittest.TestCase):
         for name in ("report.json", "report.md", "clarity.json"):
             shutil.copy(os.path.join(src, name), d)
         p = self.regrade(d)
-        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        self.assertEqual(p.returncode, 1, p.stderr + p.stdout)
         self.assertIn("graded again from its report.json", p.stdout)
         for name in ("report.json", "report.md", "clarity.json"):              # the committed folder is regrade.py's output
             with open(os.path.join(src, name)) as a, open(os.path.join(d, name)) as b:
                 self.assertEqual(a.read(), b.read(), name)
         with open(os.path.join(d, "clarity.json")) as f:
             g = G.grade_summary(json.load(f))
-        self.assertEqual((g["status"], g["grade"]), ("graded", "D"))              # the S1 stays D, on blocking
+        self.assertEqual((g["status"], g["grade"]), ("re-measure", None))
 
     def test_a_published_engine_folder_from_its_report_json(self):
         """docs/perf.md "Published results": each engine's folder (frames/<id>/clarity/<engine>/) is regrade.py's output,
@@ -2919,19 +2958,19 @@ class Regrade(unittest.TestCase):
         for name in ("report.json", "report.md", "clarity.json"):
             shutil.copy(os.path.join(src, name), d)
         p = self.regrade(d)
-        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        self.assertEqual(p.returncode, 1, p.stderr + p.stdout)
         for name in ("report.json", "report.md", "clarity.json"):
             with open(os.path.join(src, name)) as a, open(os.path.join(d, name)) as b:
                 self.assertEqual(a.read(), b.read(), name)
         with open(os.path.join(d, "clarity.json")) as f:
             summ = json.load(f)
         g = G.grade_summary(summ)
-        self.assertEqual((summ["engine"], summ["complete"], g["status"], g["grade"], g["provisional"]),
-                         ("vitro", True, "graded", "A+", False))
+        self.assertEqual((summ["engine"], summ["complete"], g["status"], g["grade"]),
+                         ("vitro", True, "re-measure", None))
         # In the web engine's folder it isn't written: a published folder keeps its report and summary together.
         w = os.path.join(os.path.dirname(d), "web")
         shutil.copytree(d, w)
-        p = self.regrade(w)
+        p = self.regrade(w, "--allow-provisional")
         self.assertEqual(p.returncode, 1, p.stdout)
         self.assertIn("web/clarity.json is the web engine's", p.stdout)
 
@@ -2988,16 +3027,14 @@ class Regrade(unittest.TestCase):
         for name in ("report.json", "report.md", "clarity.json"):
             shutil.copy(os.path.join(src, name), d)
         p = self.regrade(d)
-        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        self.assertEqual(p.returncode, 1, p.stderr + p.stdout)
         for name in ("report.json", "report.md", "clarity.json"):
             with open(os.path.join(src, name)) as a, open(os.path.join(d, name)) as b:
                 self.assertEqual(a.read(), b.read(), name)
         with open(os.path.join(d, "clarity.json")) as f:
             summ = json.load(f)
         g = G.grade_summary(summ)
-        # Heavy's camera is missing, but heavy already fails on blocking: a final B, and complete stays false.
-        self.assertEqual((summ["complete"], g["status"], g["grade"], g["provisional"]), (False, "graded", "B", False))
-        self.assertEqual((g["missing"], summ["gaps"]), (["heavy.camera"], []))
+        self.assertEqual((summ["complete"], g["status"], g["grade"]), (False, "re-measure", None))
         self.assertIn("getStats answered late", " ".join(summ["unmeasured"]))
 
     def pixel_web(self):
@@ -3010,8 +3047,7 @@ class Regrade(unittest.TestCase):
             shutil.copy(os.path.join(src, name), d)
         with open(os.path.join(d, "clarity.json")) as f:
             summ = json.load(f)
-        g = G.grade_summary(summ)
-        self.assertEqual((summ["complete"], summ["gaps"], g["status"], g["provisional"]), (False, [], "graded", False))
+        self.assertFalse(S.was_provisional(summ))
         with open(os.path.join(d, "report.json")) as f:
             rep = json.load(f)
         rep["measured_on"] = "2026-11-14"                          # the first v1's day: re-measure, refused now
@@ -3036,7 +3072,7 @@ class Regrade(unittest.TestCase):
             summ = json.load(f)
         summ["gaps"] = ["heavy: 1 of 3 runs"]
         self.write_to(d, "clarity.json", summ)
-        self.assertTrue(G.grade_summary(summ)["provisional"])
+        self.assertTrue(S.was_provisional(summ))
         p = self.regrade(d)
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
         with open(os.path.join(d, "clarity.json")) as f:

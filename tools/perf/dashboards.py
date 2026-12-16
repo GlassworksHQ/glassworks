@@ -482,8 +482,11 @@ def asset(name):
         body = read("stats.js") + b"\nwindow.GW_CLARITY = " + json.dumps(page_config()).encode() + b";\n" + read("harness.js")
         return ("application/javascript", body)
     if name == "config.json":
-        # The same config for Vitro's native harness (VitroClarity), which runs no page to put it in.
-        return ("application/json", json.dumps(page_config()).encode())
+        # Already-installed Vitro harnesses ran the camera window alongside taps. Never
+        # let those APKs announce the new protocol just because the host was updated.
+        config = page_config()
+        config["VIEWPORT_PROTOCOL"], config["PROTOCOL"] = config["PROTOCOL"], 1
+        return ("application/json", json.dumps(config).encode())
     return None
 
 

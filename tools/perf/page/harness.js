@@ -183,7 +183,32 @@
 
   function inView(el) {
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+    return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+  }
+
+  // Only move a group that needs it. Leave the clock above the fold when the live cards
+  // fit without it. A taller camera group can still show part of every video.
+  async function positionGroup(elements, cameras = false) {
+    if (!elements.length || elements.every(inView)) return;
+    const rects = elements.map((el) => el.getBoundingClientRect());
+    const top = Math.min(...rects.map((r) => r.top)), bottom = Math.max(...rects.map((r) => r.bottom));
+    let dy = top < 0 ? Math.floor(top) : Math.max(0, Math.ceil(bottom - innerHeight));
+    if (bottom - top > innerHeight) {
+      if (!cameras) return;
+      dy = Math.round((top + bottom - innerHeight) / 2);
+    }
+    scrollBy({ top: dy, behavior: "instant" });
+    await sleep(C.PHASES.repositionStillMs);
+  }
+
+  async function positionLive(head, toggle) {
+    const group = [...new Set(head.values()), toggle];
+    if (toggle) await positionGroup(group);
+    return group;
+  }
+
+  function toggleCard() {
+    return cards().find((c) => (c.config || {}).entity === "light.living_room");
   }
 
   function shadowRoots(el, out) {
@@ -229,6 +254,7 @@
   function tick(ts) {
     if (!frames.ticking) return;
     if (frames.on) frames.list.push(ts);
+    if (cams.check) cams.check();
     for (const w of live.watch.values()) {
       for (const c of w.pending) if (c.dom !== null && c.tick === null) c.tick = ts;
       w.pending = w.pending.filter((c) => c.tick === null);
@@ -515,10 +541,30 @@
     }
   }
 
-  // Playback over a fixed window from the view going live (protocol 8: CAMERA.windowMs, 30 s, while
-  // the updates and the taps run; before, it ran to the end of the taps, 147 s on s1rtc4's heavy),
-  // always before the first swipe (the swipes scroll the cameras away, and an engine may rightly
-  // stop decoding a video no one can see). Each camera is graded on its view's path (CAMERA path;
+  // Keep the first picture relative to navigation. Only steady playback gets a separate
+  // viewport. A video that disappears and returns still invalidates the window.
+  async function cameraWindow() {
+    if (!cams.expected) return;
+    const videos = cams.list.map((c) => c.recs[cams.path]).filter(Boolean);
+    await positionGroup(videos.map((r) => r.el), true);
+    const check = () => {
+      for (const r of videos) {
+        const b = r.el.getBoundingClientRect();
+        if (r.first !== null && (!r.el.isConnected || b.width <= 0 || b.height <= 0 ||
+            b.bottom <= 0 || b.top >= innerHeight || b.right <= 0 || b.left >= innerWidth ||
+            getComputedStyle(r.el).visibility !== "visible")) r.occluded = true;
+      }
+    };
+    cams.check = check;
+    check();
+    camerasStart();
+    await sleep(C.CAMERA.windowMs);
+    cams.check = null;
+    check();
+    await camerasEnd();
+  }
+
+  // Each camera is graded on its view's path (CAMERA path;
   // HLS on a fallback view). Over WebRTC the frames shown, the gaps and the stalls are the
   // receiver's (getStats, stats.js webrtcWindow); the frame callbacks' gaps are detail, as how busy
   // the page was (`callback_gaps`). Over HLS, frames presented against fps x the time, and stalls
@@ -539,7 +585,7 @@
       if (cams.path === "web_rtc") sample(r, true);
       const g = S.videoGaps(times, r.el.requestVideoFrameCallback ? r.pfs : null, cams.t0, t1);
       return {
-        found: true, w: r.el.videoWidth, h: r.el.videoHeight,
+        found: true, occluded: !!r.occluded, w: r.el.videoWidth, h: r.el.videoHeight,
         first_frame_ms: r.first === null ? null : r1(r.first - cams.nav),
         max_gap_ms: r.first === null ? null : r1(g.max_gap_ms),
         stall_total_ms: r.first === null ? null : r1(g.stall_total_ms),
@@ -675,13 +721,13 @@
   }
 
   async function updatesWindow(head) {
+    const watched = await positionLive(head, toggleCard());
     log({ t: "warmup", stage: "updates", n: 1 });
     live.changes = [];
     live.on = true;
     await stream(true);
     await sleep(C.PHASES.warmupMs);
-    const watched = Array.from(new Set(Array.from(head.values())));
-    log({ t: "measure", stage: "updates", n: 1, moving: watched.length, offscreen: watched.filter((el) => !inView(el)).length,
+    log({ t: "measure", stage: "updates", n: 1, moving: watched.length, offscreen: watched.filter((el) => !el || !inView(el)).length,
           targets: head.size, update_every_ms: Math.round(EVERY), animations: 0, animations_expected: 0 });
     const t0 = performance.now();
     frames.list = [];
@@ -716,9 +762,10 @@
 
   // ---- tap: HA's own toggle tile, Event Timing for INP
 
-  async function input() {
-    const toggle = cards().find((c) => (c.config || {}).entity === "light.living_room");
-    if (!toggle) return log({ t: "input", stage: V.tier, method: "none", taps: 0, values: [], inp_ms: null });
+  async function input(head) {
+    const toggle = toggleCard();
+    const group = await positionLive(head, toggle);
+    if (!toggle || !group.every(inView)) return log({ t: "input", stage: V.tier, method: "none", taps: 0, values: [], inp_ms: null });
     const durations = new Map();
     const hasET = typeof PerformanceEventTiming !== "undefined";
     const since = performance.now();       // the frontend stays loaded: earlier views' taps are buffered too
@@ -1022,13 +1069,9 @@
     const H = C.HEAD_ENTITIES;
     const head = watch(H.sensors.concat(H.rows, H.switches));
     await camerasFound;
-    camerasStart();
-    // Each task its own budget (protocol 8): the cameras' fixed window runs beside the updates and
-    // the taps, and the swipes come after both, so a slow page still gets every task tried.
-    const camerasDone = cams.expected ? sleep(C.CAMERA.windowMs).then(camerasEnd) : Promise.resolve();
     await updatesWindow(head);
-    if (V.taps) await input();
-    await camerasDone;
+    if (V.taps) await input(head);
+    await cameraWindow();
     for (let i = 0; i < V.swipes; i++) await swipe(i);
     const fired = await dialogs(C.DIALOG.entities.slice(0, V.dialogs), V.tier);
     lastFired = fired;

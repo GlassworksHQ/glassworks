@@ -130,6 +130,11 @@ internal class ClarityCameras(private val now: () -> Double) {
     private fun ofView(viewIndex: Int, nav: Double, end: Double): List<Rec> =
         order.filter { it.openedAt <= end && (it.closedAt == null || it.closedAt!! >= nav) && viewOf(it) == viewIndex }
 
+    /** Only the requested transport, never the temporary player behind it. Main thread. */
+    fun players(viewIndex: Int, kind: CameraStreamKind, nav: Double): Map<String, View> =
+        ofView(viewIndex, nav, now()).filter { it.kind == kind && it.closedAt == null }
+            .associate { it.entityId to it.stream.view }
+
     /** A camera's first picture on [kind] between [nav] and [end], or null. */
     private fun firstFrame(rs: List<Rec>, kind: CameraStreamKind, nav: Double, end: Double): Double? =
         rs.filter { it.kind == kind }.flatMap { it.firstFrames }.filter { it in nav..end }.minOrNull()
