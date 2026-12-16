@@ -14,11 +14,11 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
 import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
-import dev.glassworks.engine.vitro.cards.MushroomCoverCardView
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
 import dev.glassworks.engine.vitro.cards.MushroomPersonCardView
 import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.MushroomVacuumCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -189,11 +189,13 @@ class MushroomShellLayoutTest {
             Triple(497.8f, 355, 381), Triple(672f, 486, 512))) {
             for (entity in listOf("cover.office", "person.robin")) {
                 val config = card("""{"type":"custom:mushroom-${entity.substringBefore('.')}-card","entity":"$entity","layout":"vertical"}""")
-                val view = if (entity == "cover.office") MushroomCoverCardView(ctx(), config) else MushroomPersonCardView(ctx(), config)
+                val view = if (entity == "cover.office") TileCardView(ctx(), config) else MushroomPersonCardView(ctx(), config)
                 view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
                 place(view, Math.round(track * density()), 180)
-                val shape = view.iconView as ViewGroup
+                val shape = if (view is TileCardView) all(view).single { view.isIconView(it) } as ViewGroup
+                    else (view as MushroomPersonCardView).iconView as ViewGroup
                 val symbol = shape.getChildAt(0)
+                println("SHAPE $entity $track " + all(view).joinToString { "${it.javaClass.simpleName}@${leftIn(view,it)},${topIn(view,it)}(${it.width}x${it.height})" })
                 assertEquals("disc top for $entity at $track", 29, topIn(view, shape))
                 assertEquals("symbol $entity at $track", x to 37, leftIn(view, symbol) to topIn(view, symbol))
                 if (entity == "person.robin") {
