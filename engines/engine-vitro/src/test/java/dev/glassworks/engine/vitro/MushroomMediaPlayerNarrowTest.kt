@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -118,6 +119,35 @@ class MushroomMediaPlayerNarrowTest {
      * share and give the rest to the last cell: 0, 116, 232 and 349, the third button and its icon a px left of HA's
      * (device parity run 47921266114, `w324/s-mushroom-media-player-media_controls-…`, ink 19.5 %).
      */
+    @Test fun transportGlyphsSnapAtTheirOwnCenters() {
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den", "supported_features" to 152511,
+            "volume_level" to 0.3)))
+        fun leftEdges(track: Float, vertical: Boolean): List<Int> {
+            val extra = if (vertical) ""","layout":"vertical","volume_controls":["volume_set"]""" else ""
+            val power = if (vertical) "" else "\"on_off\","
+            val card = MushroomMediaPlayerCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+                """{"type":"custom:mushroom-media-player-card","entity":"media_player.den",
+                    "media_controls":[${power}"previous","play_pause_stop","next"]$extra}""")))
+            card.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+            ShadowLooper.idleMainLooper()
+            val w = Math.round(track * 1.5f)
+            card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            card.layout(0, 0, w, card.measuredHeight)
+            val bmp = Bitmap.createBitmap(w, card.height, Bitmap.Config.ARGB_8888)
+            card.draw(Canvas(bmp))
+            return listOf("mdi:skip-previous", "mdi:pause", "mdi:skip-next").map {
+                val button = card.button(it)
+                val (x, y) = origin(card, button)
+                (x until x + button.width).first { u -> Color.red(bmp.getPixel(u, y + button.height / 2)) > 130 }
+            }
+        }
+        // First bright columns on each glyph's middle scanline in the GeckoView captures.
+        assertEquals(listOf(66, 195, 323), leftEdges(324f, true))
+        assertEquals(listOf(177, 294, 410), leftEdges(324f, false))
+        assertEquals(listOf(275, 456, 638), leftEdges(497.8f, false))
+        assertEquals(listOf(153, 456, 758), leftEdges(672f, true))
+    }
+
     @Test fun filledButtonsSnapTheirEdgesAsGeckoViewDoes() {
         store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den Speaker", "supported_features" to 152511)))
         val ctx = ctx()
