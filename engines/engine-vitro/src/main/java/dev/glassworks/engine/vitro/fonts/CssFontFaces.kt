@@ -48,7 +48,7 @@ data class FontFace(
     /** Every source Vitro can draw, in declaration order: tried one after another until one loads. */
     val supportedUrls: List<String> get() = sources.filter { it.supported }.map { it.url }
 
-    /** Whether the face covers Latin letters: of several faces split by `unicode-range` (Google Fonts), the one to use. */
+    /** Prefer a Latin face when choosing a single file from a family split by `unicode-range`. */
     val coversLatin: Boolean get() = unicodeRanges.isEmpty() || unicodeRanges.any { 'A'.code in it }
 }
 

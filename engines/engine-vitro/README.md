@@ -325,7 +325,7 @@ A few details keep this light on a small panel:
 - **There are limits.** Vitro reads up to 8 stylesheets of 512 KB and loads up to 12 font files of 4 MB each, and keeps 24 MB on the panel. A font past a limit draws in its fallback, like a font that failed to load.
 - **Formats:** TrueType, OpenType and WOFF. WOFF2 isn't decoded, so a face that offers only WOFF2 is skipped. Most stylesheets list a WOFF or TTF file next to it, and Google Fonts sends TrueType to Vitro.
 - **Weights** are matched the way CSS matches them, and a missing bold or italic is synthesized, as a browser does. A variable font is drawn at the exact weight on Android 8 and later. On older versions, Vitro uses the family's nearest static face if the stylesheet has one, and otherwise the variable font's default weight.
-- **Character ranges:** when a family is split into `unicode-range` subsets (as Google Fonts does for Latin, Greek or Cyrillic), Vitro uses the Latin subset. Characters outside it are drawn in Android's own fonts, not in the family's other subsets.
+- **Fonts split by script.** On Android 10 and later, Vitro combines `unicode-range` files for the same weight and style. Android looks for each character in the files in reverse CSS order, then uses the system fallback. This works for files containing just their declared characters. Extra glyphs in a file can still win outside its declared range ([#2628](https://github.com/GlassworksHQ/glassworks/issues/2628)). On older versions, or if the whole set can't load within the limits above, Vitro favors the Latin file and uses Android fonts for missing characters.
 
 ## Rendering like Home Assistant does
 
