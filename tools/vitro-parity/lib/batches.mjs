@@ -443,7 +443,10 @@ export function planBatches(cases, {
       }
       continue;
     }
-    if (c.view_config || c.more_info || c.dialog) {
+    // A fixed grid slot can be shorter than the chart and its header. Keep its two widths side by side
+    // on their own screen so the chart cannot paint through a transparent island in the next row (#2704).
+    const spillsDown = inIslands(c) && c.card?.type === 'custom:apexcharts-card' && c.card.grid_options?.rows > 0;
+    if (c.view_config || c.more_info || c.dialog || spillsDown) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       for (const vp of caseViewports(c)) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
