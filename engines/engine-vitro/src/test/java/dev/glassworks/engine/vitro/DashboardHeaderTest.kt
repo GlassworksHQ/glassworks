@@ -560,6 +560,10 @@ class DashboardHeaderTest {
                     // GeckoView at 498 CSS px (#2172) has a solid tip at x659 and caps at y33 and y51.
                     fun ink(x: Int, y: Int) = kotlin.math.abs(surface - Color.red(image.getPixel(if (right) x else 31 - x, y)))
                     assertTrue("$name tip at $width", ink(22, 42) > 165)
+                    // The viewport's left edge snaps first. Its fractional 13.125 px
+                    // width leaves a faint last column on the right arrow only.
+                    if (right) assertTrue("$name outer edge at $width", ink(23, 42) in 1..45)
+                    else assertEquals(0, ink(23, 42))
                     assertTrue("$name caps at $width", ink(13, 33) > 55 && ink(13, 51) > 55)
                     assertEquals(0, ink(13, 42))
                     assertEquals(0, ink(13, 32))
