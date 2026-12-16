@@ -2,7 +2,7 @@
 # glassworks_agent: the NSPanel Pro 120's frame agent (docs/frame-agent.md, frame-agent/README.md), over the shared
 # frame-agent/glassworks_agent_lib.sh core: time-zone, bluetooth-address, hotspot-portal, hotspot-name, USB ADB
 # hardening (TCP ADB closed, ro.adb.secure=1: stock 3.7.0 opens network ADB on 5555 and doesn't ask for keys), and
-# Zigbee coordinator mode over TCP (glassworks_radio.sh: radio-mode, radio-firewall). It never changes HOME or device
+# radio modes (glassworks_radio.sh and signed glassworks_modes.sh). It never changes HOME or device
 # policy. While Glassworks is HOME it keeps SONOFF's app stopped (it downloads SONOFF's firmware updates by itself) and
 # ends SONOFF's daemonsu (unprompted root for any app); see va_check and vs_check below. With radio_mode off it leaves
 # SONOFF's 3.x Zigbee stack (zgateway) alone; on 4.x that stack lives in SONOFF's app.
@@ -14,7 +14,7 @@
 # glassworks_loader.sh runs this file from the signed frame bundle (services/agent.sh) or the boot image's copy,
 # passing GW_BOOT, GW_BUNDLE, GW_SOURCE, GW_DEV.
 # shellcheck disable=SC2034  # CONTRACT, DIR, PUB_DIR, APP_DATA, RBUNDLE, DEV and ZR_VENDOR_DATA are read by sourced libs
-# Contract v1 (without glassworks_radio.sh) or v2 (with glassworks_radio.sh from a signed frame bundle or boot image).
+# Contract v1 without radio, v2 with coordinator, v3 with mode firmware on stock 4.5.3.
 CONTRACT=1
 HAS_RADIO=0
 BOOT=${GW_BOOT:-${0%/*}}
@@ -77,6 +77,11 @@ elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/services/radio.sh" ]; then
   # shellcheck disable=SC1090
   . "$RBUNDLE/services/radio.sh"
   HAS_RADIO=1; CONTRACT=2
+  if [ -f "$RBUNDLE/services/modes.sh" ]; then
+    # shellcheck disable=SC1090
+    . "$RBUNDLE/services/modes.sh"
+    if zr_in_app && [ "$(getprop ro.product.version)" = NSPanel120P_4.5.3 ]; then CONTRACT=3; fi
+  fi
 elif [ -f "$BOOT/glassworks_radio.sh" ]; then
   # shellcheck disable=SC1090
   . "$BOOT/glassworks_radio.sh"
@@ -88,7 +93,7 @@ fi
 # 4.10.0) and offers to install them. An update that installs over a Glassworks panel would at best fail on the
 # patched boot, and on stock 4.x the app also runs SONOFF's Zigbee stack. So while Glassworks is HOME, the agent keeps
 # the app stopped (am force-stop, which also drops its alarms and jobs) and clears update packages it downloaded
-# earlier. persist.glassworks.vendor_app=running leaves it alone, except while Zigbee over TCP needs the UART on 4.x.
+# earlier. persist.glassworks.vendor_app=running leaves it alone, except while a radio role or recovery needs the UART on 4.x.
 # Never while Glassworks isn't HOME: then SONOFF's app is the only launcher, and Undo hands HOME back to it before
 # restoring the stock boot. Nothing here survives Undo: the stock boot has no agent, and the app starts with HOME.
 VA_PKG=${GWA_VA_PKG:-com.eWeLinkControlPanel}
@@ -122,7 +127,12 @@ va_home_ok() { # 0 when Glassworks is the HOME app
 }
 va_wanted() { # 0 when the app should stay stopped
   [ "$(getprop $VA_PROP)" != running ] && return 0
-  [ "$(getprop persist.glassworks.radio_mode)" = zigbee_tcp ] && [ ! -e "$VA_ZGATEWAY" ]
+  [ ! -e "$VA_ZGATEWAY" ] || return 1
+  [ -e "$DIR/radio/nonstock" ] && return 0
+  case "$(getprop persist.glassworks.radio_mode)" in
+    zigbee_tcp|zigbee_router|thread|thread_router) return 0 ;;
+  esac
+  return 1
 }
 va_check() {
   if ! va_home_ok; then VA_ACTIVE=""; va_say "running: Glassworks isn't the home screen"; return 0; fi

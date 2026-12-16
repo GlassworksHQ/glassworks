@@ -9,6 +9,7 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 ## [Unreleased]
 
 ### Added
+- **The signed frame bundle can switch between three radio images on stock 4.5.3.** Experimental roles check the rollback image first and return to SONOFF firmware on Off.
 - **SONOFF's app stays stopped while Glassworks is your home screen.** It downloads SONOFF's firmware updates by itself
   (about 315 MB for 4.5.3 to 4.10.0) and offers to install them. The frame agent stops it and removes packages it already
   downloaded. Set `persist.glassworks.vendor_app` to `running` to leave it alone. It's never touched while SONOFF's app is

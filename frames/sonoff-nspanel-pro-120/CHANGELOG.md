@@ -8,6 +8,9 @@ A version's section is the release notes of `sonoff-nspanel-pro-120-v<version>`.
 Home Assistant shows on the update card.
 
 ## [Unreleased]
+### Added
+- **Choose Zigbee or Thread in Settings or Home Assistant.** The new frame bundle on stock 4.5.3 adds experimental Zigbee repeater, Thread border router and Thread repeater roles.
+
 ### Changed
 - **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
 

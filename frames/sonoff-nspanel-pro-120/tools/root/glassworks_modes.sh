@@ -1,0 +1,355 @@
+# Sourced only from a signed frame bundle. Boot-only installs keep the original two modes.
+# Each upload uses a fresh digest-checked snapshot in root-only RAM. No app-supplied path or hash.
+ZR_NCP=/oem/firmware/ncp-uart-hw_nspanelpro86-120_v8.0.2.0.gbl
+ZR_NCP_SHA=0ee98695d91a824e36a68d29153fe592fffa081af9c7177a6f30a7bb8d00388e
+ZR_RCP_SHA=366863af322badb52d5735638491d940aa07b6859eaba57031cadbe561cf94fe
+ZR_ROUTER_SHA=a334794f92acaf00991cfbe3cbaa8c6c0ad62cbe58fc7faa3cee67ce6ce4d6c1
+ZR_BIN=$RBUNDLE/bin
+ZR_ACTIVE="" ZR_FAILED="" ZR_PENDING="" ZR_CMD="" OTBR_PID="" JOINED="" JFAILS=0 TSTORED="" DS_FAILED=""
+ZR_MARK=$ZR_DIR/nonstock
+ZR_V6=$ZR_PROC/sys/net/ipv6/conf
+ZR_TUN=/dev/tun
+
+zr_tool() { "$ZR_BIN/radio-tool" "$ZR_TTY" "$1"; }
+
+zr_digest() {
+  digest_=$(sha256sum "$1") || return 1
+  [ "${digest_%% *}" = "$2" ]
+}
+
+zr_image() {
+  case "$1" in
+    ncp) src_=$ZR_NCP; sha_=$ZR_NCP_SHA ;;
+    rcp) src_=$RBUNDLE/radio/rcp.gbl; sha_=$ZR_RCP_SHA ;;
+    router) src_=$RBUNDLE/radio/router.gbl; sha_=$ZR_ROUTER_SHA ;;
+    *) return 1 ;;
+  esac
+  [ "${#sha_}" = 64 ] && [ -f "$src_" ] && [ ! -L "$src_" ] &&
+    cp "$src_" "$ZR_RUN/$1.gbl" && zr_digest "$ZR_RUN/$1.gbl" "$sha_"
+}
+
+zr_enter() {
+  case "$1" in
+    gecko) ;;
+    rcp|ncp|router) zr_tool "enter-$1" || return 1; sleep 1 ;;
+    *) return 1 ;;
+  esac
+  zr_tool menu
+}
+
+zr_upload() {
+  case "$1" in
+    ncp) sha_=$ZR_NCP_SHA ;;
+    rcp) sha_=$ZR_RCP_SHA ;;
+    router) sha_=$ZR_ROUTER_SHA ;;
+    *) return 1 ;;
+  esac
+  zr_digest "$ZR_RUN/$1.gbl" "$sha_" || return 1
+  zr_say applying "$ZR_LAST_MODE" "uploading $1, keep power connected"
+  zr_tool upload < "$ZR_RUN/$1.gbl" && zr_tool menu && zr_tool run || return 1
+  sleep 2
+  zr_say applying "$ZR_LAST_MODE" "checking $1"
+  [ "$(zr_tool probe)" = "$1" ]
+}
+
+zr_recover() {
+  zr_say applying "$ZR_LAST_MODE" "recovering SONOFF firmware"
+  # An interrupted XMODEM receiver may still need cancellation.
+  zr_tool cancel >/dev/null 2>&1
+  current_=$(zr_tool probe) || return 1
+  if [ "$current_" != ncp ]; then
+    zr_enter "$current_" && zr_upload ncp || return 1
+  fi
+  rm -f "$ZR_MARK"
+}
+
+zr_switch() {
+  WHY="missing or incorrect SONOFF rollback image"
+  zr_image ncp || return 1
+  WHY="missing or incorrect $1 image"
+  [ "$1" = ncp ] || zr_image "$1" || return 1
+  zr_say applying "$ZR_LAST_MODE" "checking radio firmware"
+  WHY="unrecognized radio, no write"
+  before_=$(zr_tool probe) || return 1
+  if [ "$before_" = "$1" ]; then
+    if [ "$1" = ncp ]; then rm -f "$ZR_MARK"; else : > "$ZR_MARK" || return 1; fi
+    return 0
+  fi
+  if [ "$before_" = gecko ]; then
+    # Never start a new nonstock switch from an unknown bootloader state.
+    [ -f "$ZR_MARK" ] || return 1
+    if [ "$1" != ncp ]; then
+      WHY="interrupted switch, recovery failed"
+      if zr_recover; then WHY="interrupted switch, SONOFF restored"; fi
+      return 1
+    fi
+  elif [ "$before_" = ncp ] && [ "$ZR_CMD" != backup ] && ! zr_tool empty; then
+    ZR_PENDING=$(date +%s)
+    zr_say applying "$ZR_LAST_MODE" "confirm ZHA/Z2M backup in Settings"
+    return 2
+  fi
+  WHY="mode changed before writing"
+  wanted_=$(getprop "$ZR_MODE_PROP")
+  [ "${wanted_:-off}" = "$ZR_LAST_MODE" ] || return 1
+  WHY="could not record recovery state"
+  : > "$ZR_MARK" && sync || return 1
+  zr_say applying "$ZR_LAST_MODE" "entering Gecko"
+  if zr_enter "$before_" && zr_upload "$1"; then
+    [ "$1" = ncp ] && rm -f "$ZR_MARK"
+    return 0
+  fi
+  if zr_recover; then WHY="switch failed, SONOFF firmware restored"
+  else WHY="recovery failed, keep power connected and check Gecko"; fi
+  return 1
+}
+
+zr_command() {
+  ZR_CMD=""
+  take_app_file radio/mode-command max:64 "$ZR_RUN/command" move || return 0
+  cmd_=$(cat "$ZR_RUN/command"); rm -f "$ZR_RUN/command"
+  age_=$(( $(date +%s) - TAKE_MTIME ))
+  [ "$age_" -ge 0 ] && [ "$age_" -le 120 ] || return 0
+  case "$cmd_" in
+    "$ZR_LAST_MODE backup") [ -n "$ZR_PENDING" ] && [ "$TAKE_MTIME" -ge "$ZR_PENDING" ] && ZR_CMD=backup ;;
+    "zigbee_router join"|"zigbee_router leave") [ "$ZR_ACTIVE" = router ] && ZR_CMD=${cmd_#* } ;;
+  esac
+}
+
+zr_ot_stop() {
+  if alive "$OTBR_PID"; then
+    kill "$OTBR_PID" 2>/dev/null
+    zr_wait_gone "$OTBR_PID" 40 || kill -KILL "$OTBR_PID" 2>/dev/null
+    wait "$OTBR_PID" 2>/dev/null || true
+  fi
+  OTBR_PID=""; JOINED=""; rm -f "$ZR_RUN/ot.pid"
+}
+
+# Only undo the exact rules we added. netd can replace either interface on reconnect.
+zr_rule_off() {
+  [ -s "$ZR_RUN/rule.$1" ] || return 0
+  ip -6 rule del pref "$1" iif "$2" lookup "$(cat "$ZR_RUN/rule.$1")" 2>/dev/null
+  rm -f "$ZR_RUN/rule.$1"
+}
+zr_rule() {
+  table_=$(ip -6 route show table all dev "$3" 2>/dev/null |
+    sed -n 's/.* table \([0-9A-Za-z_]*\) .*/\1/p' | grep -v '^local$' | head -1)
+  [ -n "$table_" ] || return 1
+  if [ "$(cat "$ZR_RUN/rule.$1" 2>/dev/null)" = "$table_" ] && ip -6 rule show | grep -q "^$1:"; then return 0; fi
+  zr_rule_off "$1" "$2"
+  ip -6 rule show | grep -q "^$1:" && return 1
+  echo "$table_" > "$ZR_RUN/rule.$1" && ip -6 rule add pref "$1" iif "$2" lookup "$table_"
+}
+zr_net_on() {
+  for key_ in wlan0/accept_ra all/forwarding; do
+    save_=$ZR_RUN/${key_#*/}
+    [ -s "$save_" ] || cat "$ZR_V6/$key_" > "$save_" || return 1
+  done
+  echo 2 > "$ZR_V6/wlan0/accept_ra" && echo 1 > "$ZR_V6/all/forwarding" &&
+    zr_rule 14500 wlan0 wpan0 && zr_rule 14501 wpan0 wlan0
+}
+zr_net_off() {
+  zr_rule_off 14500 wlan0; zr_rule_off 14501 wpan0
+  for key_ in all/forwarding wlan0/accept_ra; do
+    save_=$ZR_RUN/${key_#*/}
+    [ -s "$save_" ] && cat "$save_" > "$ZR_V6/$key_" && rm -f "$save_"
+  done
+  return 0
+}
+zr_services_stop() {
+  zr_bridge_stop; zr_ot_stop; zr_net_off; zr_fw_off; zr_peer_show ""
+  ZR_PORT=6638; ZR_ACTIVE=""; ZR_PENDING=""; ZR_FAILED=""
+}
+
+zr_ot() { timeout 6 "$ZR_BIN/ot-ctl" "$@" 2>/dev/null; }
+
+zr_thread() {
+  if [ "$ZR_LAST_MODE" = thread ]; then
+    # shellcheck disable=SC2034  # read by the shared firewall
+    ZR_PORT=8081; zr_conf
+    zr_fw_apply || { zr_ot_stop; zr_net_off; zr_say error thread "$WHY"; return; }
+    set -- -B wlan0 --rest-listen-address 0.0.0.0 --rest-listen-port 8081
+  else
+    take_app_dataset
+    if [ ! -s "$ZR_DIR/thread-dataset" ]; then
+      zr_say ok thread_router "waiting for a Thread dataset"; return
+    fi
+    set -- --auto-attach=0 --rest-listen-address 127.0.0.1 --rest-listen-port 8081
+  fi
+  if ! alive "$OTBR_PID"; then
+    if [ -n "$OTBR_PID" ]; then
+      ZR_FAILED="otbr-agent exited"; zr_net_off; zr_say error "$ZR_LAST_MODE" "$ZR_FAILED"; return
+    fi
+    mkdir -p "$ZR_DIR/run" "$ZR_DIR/$ZR_LAST_MODE" || { zr_say error "$ZR_LAST_MODE" "cannot create Thread storage"; return; }
+    "$ZR_BIN/otbr-agent" -s -I wpan0 "$@" --data-path "$ZR_DIR/$ZR_LAST_MODE" \
+      "spinel+hdlc+uart://$ZR_TTY?uart-baudrate=115200" </dev/null >/dev/null 2>&1 &
+    OTBR_PID=$!; echo "$OTBR_PID" > "$ZR_RUN/ot.pid"
+    zr_say applying "$ZR_LAST_MODE" "starting OpenThread"; return
+  fi
+  role_=$(zr_ot state | tr -d '\r' | head -1)
+  case "$role_" in child|router|leader|detached|disabled) ;; *) zr_say error "$ZR_LAST_MODE" "ot-ctl not ready"; return ;; esac
+  if [ "$ZR_LAST_MODE" = thread ]; then
+    if zr_net_on; then zr_say ok thread "REST :8081 ($role_)"
+    else zr_say error thread "REST :8081 ($role_), IPv6 forwarding not ready"; fi
+  elif thread_router_join; then
+    zr_say ok thread_router "Thread router on wpan0 ($role_)"
+  fi
+}
+
+zr_modes() {
+  if [ "$1" = changed ]; then
+    if [ "$2" = - ]; then
+      opid_=$(cat "$ZR_RUN/ot.pid" 2>/dev/null)
+      case "$opid_" in ''|*[!0-9]*) ;; *)
+        case "$(ps -o args= -p "$opid_" 2>/dev/null)" in *"/otbr-agent -s -I wpan0 "*) OTBR_PID=$opid_ ;; esac ;;
+      esac
+    fi
+    zr_services_stop
+    if [ ! -e "$ZR_MARK" ]; then zr_release_tty; fi
+  fi
+  if [ -d "$ZR_DIR" ]; then thread_leave; thread_stored; fi
+  case "$ZR_LAST_MODE" in
+    off|zigbee_tcp)
+      if [ ! -e "$ZR_MARK" ]; then
+        if [ "$ZR_LAST_MODE" = off ]; then zr_off; else zr_zigbee_tcp; fi
+        return
+      fi
+      target_=ncp ;;
+    thread|thread_router) target_=rcp ;;
+    zigbee_router) target_=router ;;
+    *) zr_say error "$ZR_LAST_MODE" "unsupported radio mode"; return ;;
+  esac
+  if [ -n "$ZR_FAILED" ]; then zr_say error "$ZR_LAST_MODE" "$ZR_FAILED"; return; fi
+  if ! zr_in_app || [ "$(getprop ro.product.version)" != NSPanel120P_4.5.3 ]; then
+    zr_say error "$ZR_LAST_MODE" "requires stock 4.5.3"; return
+  fi
+  if [ "$target_" = rcp ] && { [ ! -c "$ZR_TUN" ] || [ ! -x "$ZR_BIN/otbr-agent" ] || [ ! -x "$ZR_BIN/ot-ctl" ]; }; then
+    zr_say error "$ZR_LAST_MODE" "missing TUN or OpenThread tools"; return
+  fi
+  mkdir -p "$ZR_DIR" && chmod 700 "$ZR_DIR" || { zr_say error "$ZR_LAST_MODE" "radio storage unavailable"; return; }
+  zr_command
+  if [ -n "$ZR_PENDING" ] && [ "$ZR_CMD" != backup ]; then
+    zr_say applying "$ZR_LAST_MODE" "confirm ZHA/Z2M backup in Settings"; return 0
+  fi
+  if [ -z "$ZR_ACTIVE" ]; then
+    if ! zr_vendor_stop; then zr_say error "$ZR_LAST_MODE" "SONOFF did not stop"; return; fi
+    [ -f "$ZR_RUN/tty.mode" ] || stat -c %a "$ZR_TTY" > "$ZR_RUN/tty.mode"
+    if [ ! -s "$ZR_RUN/tty.mode" ] || ! chmod 600 "$ZR_TTY"; then zr_say error "$ZR_LAST_MODE" "cannot reserve UART"; return; fi
+    # Reserve first, then check for processes that opened the port before chmod.
+    if [ -n "$(zr_tty_owners)" ]; then zr_say error "$ZR_LAST_MODE" "UART busy"; return; fi
+    ZR_PENDING=""
+    zr_switch "$target_"; result_=$?
+    case "$result_" in
+      2) return ;;
+      0) ZR_ACTIVE=$target_ ;;
+      *) ZR_FAILED=$WHY; zr_say error "$ZR_LAST_MODE" "$WHY"; return ;;
+    esac
+  fi
+  requested_=$(getprop "$ZR_MODE_PROP")
+  [ "${requested_:-off}" = "$ZR_LAST_MODE" ] || return 0
+  case "$ZR_ACTIVE" in
+    ncp) if [ "$ZR_LAST_MODE" = off ]; then zr_off; else zr_zigbee_tcp; fi ;;
+    rcp) zr_thread ;;
+    router)
+      if [ -n "$ZR_CMD" ]; then
+        if zr_tool "$ZR_CMD"; then zr_say applying zigbee_router "$ZR_CMD requested"
+        else zr_say error zigbee_router "$ZR_CMD failed"; fi
+      elif state_=$(zr_tool state); then zr_say ok zigbee_router "$state_"
+      else zr_say error zigbee_router "router state unavailable"; fi ;;
+  esac
+}
+
+zr_release_tty() {
+  [ -s "$ZR_RUN/tty.mode" ] || return 0
+  chmod "$(cat "$ZR_RUN/tty.mode")" "$ZR_TTY" && rm -f "$ZR_RUN/tty.mode"
+}
+
+# Adapted from the S1 agent's dataset handoff and leave ordering. Keep the
+# router's settings separate from the border router's persistent network.
+num_in() { n_=$(cat "$1" 2>/dev/null); case "$n_" in ''|*[!0-9]*) echo "$2" ;; *) echo "$n_" ;; esac; }
+take_app_dataset() {
+  if [ ! -e "$ZR_DIR/thread-dataset.in" ]; then
+    take_app_file "radio/thread-dataset" max:1024 "$ZR_DIR/thread-dataset.in" move; r_=$?
+    [ $r_ = 1 ] && return 0
+    [ $r_ = 2 ] && { say "ignoring app dataset hand-off ($WHY)"; return 0; }
+    echo "$TAKE_MTIME" > "$ZR_DIR/thread-dataset.in.t"
+  fi
+  # A time that wasn't recorded (a full /data, or the agent stopped between the move and the write) never gets past
+  # a recorded Leave: such a hand-off counts as older than it. With no Leave recorded it is kept.
+  if [ "$(num_in "$ZR_DIR/thread-dataset.in.t" 0)" -le "$(num_in "$ZR_DIR/thread-left" -1)" ]; then
+    rm -f "$ZR_DIR/thread-dataset.in" "$ZR_DIR/thread-dataset.in.t"
+    say "ignoring app dataset hand-off (staged before a Leave)"; return 0
+  fi
+  d=$(tr -d ' \r\n' < "$ZR_DIR/thread-dataset.in")
+  case "$d" in ""|*[!0-9a-fA-F]*) rm -f "$ZR_DIR/thread-dataset.in" "$ZR_DIR/thread-dataset.in.t"; say "ignoring app dataset hand-off (not hex TLVs)"; return 0 ;; esac
+  [ $(( ${#d} % 2 )) -eq 0 ] || { rm -f "$ZR_DIR/thread-dataset.in" "$ZR_DIR/thread-dataset.in.t"; say "ignoring app dataset hand-off (odd length)"; return 0; }
+  rm -f "$ZR_DIR/thread-dataset.tmp"
+  if ! { ( umask 077; echo "$d" > "$ZR_DIR/thread-dataset.tmp" ) && [ "$(cat "$ZR_DIR/thread-dataset.tmp")" = "$d" ] &&
+         mv -f "$ZR_DIR/thread-dataset.tmp" "$ZR_DIR/thread-dataset"; }; then
+    rm -f "$ZR_DIR/thread-dataset.tmp"
+    [ -n "$DS_FAILED" ] || say "cannot store the new Thread dataset (/data full?): keeping the current one, trying again"
+    DS_FAILED=1; return 0
+  fi
+  # stored: anything the app stages from now on is newer than this one, so the Leave's time has done its job
+  rm -f "$ZR_DIR/thread-dataset.in" "$ZR_DIR/thread-dataset.in.t" "$ZR_DIR/thread-left"; DS_FAILED=""; JOINED=""; JFAILS=0
+  say "new Thread dataset from the app"  # never log the dataset itself
+  thread_stored
+  # a running agent may be attached elsewhere: restart it, the next pass joins with the new dataset
+  zr_ot_stop
+}
+# "Leave Thread network" (v4, any mode, Off included): the app writes files/radio/thread-leave; the
+# agent detaches a running router, then deletes the dataset it was given ($ZR_DIR/thread-dataset, the
+# network key) and the router's OpenThread settings ($ZR_DIR/thread_router). The border-router mode's own
+# network ($ZR_DIR/thread) is not touched. Result in sys.glassworks.radio.thread_leave = "<ok|error> <epoch>: ...".
+thread_leave() {
+  take_app_file "radio/thread-leave" max:64 "$ZR_DIR/thread-leave.req" move; r_=$?
+  [ $r_ = 1 ] && return 0
+  rm -f "$ZR_DIR/thread-leave.req"
+  [ $r_ = 2 ] && { setp sys.glassworks.radio.thread_leave "error $(date +%s): $WHY"; return 0; }
+  [ $(( $(date +%s) - TAKE_MTIME )) -le 120 ] || { setp sys.glassworks.radio.thread_leave "error $(date +%s): request too old, ignored"; return 0; }
+  lt_=$TAKE_MTIME
+  if [ "$ZR_LAST_MODE" = thread_router ] && alive "$OTBR_PID"; then
+    timeout 10 "$ZR_BIN/ot-ctl" detach >/dev/null 2>&1   # tell the network we're going (best effort)
+    zr_ot thread stop >/dev/null 2>&1; zr_ot ifconfig down >/dev/null 2>&1
+    zr_ot_stop
+  fi
+  had_=""; [ -e "$ZR_DIR/thread-dataset" ] && had_=1
+  rm -f "$ZR_DIR/thread-dataset" "$ZR_DIR/thread-dataset.tmp"
+  # A pending hand-off stays only when it is newer than this request (a Join after the Leave); one staged in the
+  # app's files is judged by take_app_dataset against thread-left when it is taken.
+  [ "$(num_in "$ZR_DIR/thread-dataset.in.t" 0)" -gt "$lt_" ] || rm -f "$ZR_DIR/thread-dataset.in" "$ZR_DIR/thread-dataset.in.t"
+  # our own root dir; a symlink there (only root could make one) is removed, never followed
+  if [ -L "$ZR_DIR/thread_router" ]; then rm -f "$ZR_DIR/thread_router"; elif [ -e "$ZR_DIR/thread_router" ]; then rm -rf "$ZR_DIR/thread_router"; had_=1; fi
+  JOINED=""; JFAILS=0
+  if [ -e "$ZR_DIR/thread-dataset" ] || [ -e "$ZR_DIR/thread_router" ]; then
+    setp sys.glassworks.radio.thread_leave "error $(date +%s): could not delete the Thread settings"; return 0
+  fi
+  # what makes a hand-off staged before this request never join (take_app_dataset): no "ok" without it
+  if ! { echo "$lt_" > "$ZR_DIR/thread-left.tmp" && mv -f "$ZR_DIR/thread-left.tmp" "$ZR_DIR/thread-left"; }; then
+    rm -f "$ZR_DIR/thread-left.tmp"
+    setp sys.glassworks.radio.thread_leave "error $(date +%s): could not record the Leave (/data full?)"; return 0
+  fi
+  if [ -n "$had_" ]; then leave_msg_="Thread dataset and router settings deleted"; else leave_msg_="no Thread network was stored"; fi
+  setp sys.glassworks.radio.thread_leave "ok $(date +%s): $leave_msg_"
+  say "Thread network left: dataset and router settings deleted"   # never the dataset itself
+}
+# Failed joins count across loops (JFAILS; the main loop's FAILS restarts with every pass whose processes are up). After 21 in a
+# row with one dataset it stops trying that one and says so; a new dataset, Leave or a restart tries again.
+JFAILS=0
+thread_router_join() {
+  [ -n "$JOINED" ] && return 0
+  [ -s "$ZR_DIR/thread-dataset" ] || return 0
+  [ $JFAILS -gt 20 ] && { zr_say error thread_router "joining failed $JFAILS times (dataset rejected?): send a new one"; return 1; }
+  if zr_ot dataset set active "$(cat "$ZR_DIR/thread-dataset")" >/dev/null && zr_ot ifconfig up >/dev/null &&
+     zr_ot thread start >/dev/null; then
+    JOINED=1; JFAILS=0
+  else
+    JFAILS=$((JFAILS + 1))
+    zr_say error thread_router "ot-ctl join steps failed (dataset rejected?)"; return 1
+  fi
+}
+thread_stored() {
+  if [ -s "$ZR_DIR/thread-dataset" ] || [ -e "$ZR_DIR/thread_router" ]; then t_=yes; else t_=no; fi
+  [ "$t_" = "$TSTORED" ] && return 0
+  TSTORED=$t_; setprop sys.glassworks.radio.thread_stored "$t_"
+}
+TSTORED=""

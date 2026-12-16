@@ -344,6 +344,11 @@ setprop persist.glassworks.radio_mode zigbee_tcp
 agent
 test "$(getprop sys.glassworks.vendor_app.status)" = stopped
 sleep 0.3; ! app_alive
+for role in thread thread_router zigbee_router; do
+  setprop persist.glassworks.radio_mode "$role"
+  agent
+  test "$(getprop sys.glassworks.vendor_app.status)" = stopped
+done
 setprop persist.glassworks.radio_mode off
 setprop persist.glassworks.vendor_app ''
 sh "$tmp/daemonsu" & for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$STATE/su.pid" ] && break; sleep 0.1; done
@@ -356,6 +361,19 @@ agent
 test "$(getprop sys.glassworks.vendor_su.status)" = off
 ! kill -0 "$(cat "$STATE/su.pid")" 2>/dev/null
 unset GWA_VA_OTA GWR_HOST_BIN
+# A signed bundle advertises the mode supervisor only on the tested 4.5.3 baseline.
+mkdir -p "$tmp/modes/services"
+cp "$tmp/glassworks_radio.sh" "$tmp/modes/services/radio.sh"
+cp "$here/glassworks_modes.sh" "$tmp/modes/services/modes.sh"
+for release in 3.7.0 4.5.3; do
+  setprop ro.product.version "NSPanel120P_$release"
+  GW_BOOT="$tmp" GW_BUNDLE="$tmp/modes" GWR_HOST_BIN="$tmp/no-zgateway" "$GW_SH" "$tmp/glassworks_agent.sh"
+  expected=2
+  if [ "$release" = 4.5.3 ]; then expected=3; fi
+  test "$(getprop sys.glassworks.agent.version)" = "$expected"
+done
+setprop ro.product.version NSPanel120P_3.7.0
+
 # Fresh Kiln boot image without glassworks_radio.sh: agent still starts cleanly at contract v1 (#2410)
 rm -f "$tmp/glassworks_radio.sh" "$STATE/sys.glassworks.agent.version" "$STATE/sys.glassworks.radio.status"
 setprop ro.adb.secure 1

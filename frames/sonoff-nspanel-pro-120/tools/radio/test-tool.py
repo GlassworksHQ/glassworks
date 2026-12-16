@@ -1,0 +1,118 @@
+"""Offline wire tests via socketpair. No UART, firmware files or panel."""
+import binascii
+import pathlib
+import socket
+import subprocess
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+MENU = b"\r\nGecko Bootloader v2.5.2\r\n1. upload gbl\r\n2. run\r\n3. ebl info\r\nBL > "
+
+
+def receive(n):
+    result = b""
+    while len(result) < n:
+        chunk = host.recv(n - len(result))
+        assert chunk
+        result += chunk
+    return result
+
+
+def ash(payload):
+    frame = payload + binascii.crc_hqx(payload, 65535).to_bytes(2, "big")
+    return b"".join(bytes([125, c ^ 32]) if c in (17, 19, 24, 26, 125, 126) else bytes([c]) for c in frame) + b"~"
+
+
+def data(seq, payload, response):
+    whiten = bytes.fromhex("42 21 a8 54 2a 15 b2 59 94 4a 25 aa 55 92 49 9c 4e")
+    return ash(bytes([seq * 17 + response]) + bytes(x ^ y for x, y in zip(payload, whiten)))
+
+
+def exchange(seq, request, reply):
+    packet = data(seq, bytes.fromhex(request), 0)
+    assert receive(len(packet)) == packet
+    host.sendall(data(seq, bytes.fromhex(reply), 1))
+    ack = ash(bytes([129 + seq]))
+    assert receive(len(ack)) == ack
+
+
+def empty():
+    assert receive(5) == bytes.fromhex("1a c0 38 bc 7e")
+    host.sendall(ash(bytes.fromhex("c1 02 0b")))
+    exchange(0, "00 00 00 0e", "00 80 00 0e 02 20 80")
+    exchange(1, "01 00 01 aa 00 11", "01 80 01 aa 00 00 00 00 00 06 8d 01 08 00 02 00")
+    exchange(2, "02 00 01 17 00 00 00", "02 80 01 17 00 17 00 00 00")
+    exchange(3, "03 00 01 18 00", "03 80 01 18 00 00")
+
+
+def hdlc(payload):
+    crc = 0xffff
+    for c in payload:
+        crc ^= c
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0x8408 if crc & 1 else 0)
+    frame = payload + (crc ^ 0xffff).to_bytes(2, "little")
+    return b"~" + b"".join(bytes([125, c ^ 32]) if c in (17, 19, 125, 126, 248) else bytes([c]) for c in frame) + b"~"
+
+
+def enter_rcp():
+    request = hdlc(bytes([129, 2, 2]))
+    assert receive(len(request)) == request
+    host.sendall(hdlc(bytes([129, 6, 2]) + b"SL-OPENTHREAD/3.1.1.1_GitHub-fb274efe6; EFR32\0"))
+    reset = hdlc(bytes([128, 1, 3]))
+    assert receive(len(reset)) == reset
+
+
+def state():
+    assert receive(2) == b"\r\n"
+    host.sendall(b"zigbee_router>")
+    assert receive(9) == b"version\r\n"
+    host.sendall(b"stack ver. [9.1.1 GA build 0]\r\nzigbee_router>")
+    assert receive(6) == b"info\r\n"
+    host.sendall(b"nodeType [0x02]\r\nnetwork state [02] ")
+
+
+def upload():
+    assert receive(2) == b"\n3"
+    host.sendall(MENU)
+    assert receive(1) == b"1"
+    host.sendall(b"C")
+    for i in range(1, 258):
+        block = receive(133)
+        assert block[:3] == bytes([1, i % 256, 255 - i % 256])
+        assert block[3:131] == (b"x" * 128 if i < 257 else b"x" + b"\xff" * 127)
+        assert binascii.crc_hqx(block[3:131], 0) == int.from_bytes(block[131:], "big")
+        if i == 1:
+            host.sendall(b"\x15")
+            assert receive(133) == block
+        host.sendall(b"\x06")
+    assert receive(1) == b"\x04"
+    host.sendall(b"\x06\r\nSerial upload complete\r\n" + MENU)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    binary = pathlib.Path(tmp) / "test-tool"
+    subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", HERE, "-x", "c", "-", "-o", binary],
+                   input=b'''#define main unused_main
+#include "radio-tool.c"
+#undef main
+int main(int argc, char **argv) {
+    if (argc != 3) return 2;
+    uart = atoi(argv[1]);
+    alarm(6);
+    return !transaction(argv[2]);
+}
+''', check=True)
+    for op in (empty, enter_rcp, state, upload):
+        with tempfile.TemporaryFile() as stream:
+            stream.write(b"x" * (256 * 128 + 1))
+            stream.seek(0)
+            host, device = socket.socketpair()
+            with host, device:
+                host.settimeout(4)
+                proc = subprocess.Popen([binary, str(device.fileno()), op.__name__.replace("_", "-")],
+                                        stdin=stream, pass_fds=(device.fileno(),))
+                device.close()
+                op()
+                assert proc.wait(timeout=5) == 0
+                print(op.__name__, "OK")

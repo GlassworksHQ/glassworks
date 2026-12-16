@@ -296,4 +296,122 @@ check "4.x off: ok off at once, no wait for a zgateway that doesn't exist" statu
 check "...the bridge is stopped" eval '[ -z "$ZR_BRIDGE_PID" ]'
 check "...nothing left recorded as stopped" eval '[ ! -e "$GWR_RUN/vendor-stopped" ]'
 
+echo "--- signed modes: only approved images, explicit backup or NO_NETWORK, one fallback"
+RBUNDLE=$T/bundle
+mkdir -p "$RBUNDLE/radio" "$RBUNDLE/bin"
+. "$T/glassworks_modes.sh"
+ZR_TTY=$T/mock-uart
+touch "$ZR_TTY"
+ZR_NCP=$T/stock
+printf ncp > "$ZR_NCP"
+printf rcp > "$RBUNDLE/radio/rcp.gbl"
+ZR_NCP_SHA=$(shasum -a 256 "$ZR_NCP" | cut -d' ' -f1)
+ZR_RCP_SHA=$(shasum -a 256 "$RBUNDLE/radio/rcp.gbl" | cut -d' ' -f1)
+sha256sum() { shasum -a 256 "$1"; }
+T_flash=$T/state/flash
+T_app=ncp T_empty=yes T_fail=none
+zr_tool() {
+  echo "$1" >> "$T_flash"
+  case "$1" in
+    probe) [ "$T_app" != silent ] && echo "$T_app" ;;
+    empty) [ "$T_empty" = yes ] ;;
+    enter-*) [ "${1#enter-}" = "$T_app" ] || return 1; T_app=gecko ;;
+    menu) [ "$T_app" = gecko ] ;;
+    upload)
+      [ "$T_app" = gecko ] || return 1
+      T_image=$(cat)
+      echo "bytes $T_image" >> "$T_flash"
+      [ "$T_fail" != "$T_image" ] ;;
+    run) T_app=$T_image; if [ "$T_fail" = silent ] && [ "$T_image" = rcp ]; then T_app=silent; fi ;;
+    cancel|join|leave) return 0 ;;
+    state) echo "not joined" ;;
+    *) return 1 ;;
+  esac
+}
+sleep() { :; }
+ZR_LAST_MODE=thread; mode thread
+: > "$T_flash"
+printf altered > "$RBUNDLE/radio/rcp.gbl"
+check "bad destination blocked" eval '! zr_switch rcp'
+check "nothing touched" test ! -s "$T_flash"
+printf rcp > "$RBUNDLE/radio/rcp.gbl"
+printf altered > "$ZR_NCP"
+check "bad rollback blocks even a good target" eval '! zr_switch rcp'
+check "no probe or write" test ! -s "$T_flash"
+printf ncp > "$ZR_NCP"
+T_empty=no
+zr_switch rcp; T_result=$?
+check "network present or unknown requires confirmation" eq "$T_result" 2
+check "loopback backup alone never authorizes" eval '! grep -q enter "$T_flash"'
+echo 'thread_router backup' > "$T/app/files/radio/mode-command"
+zr_command
+check "confirmation for another mode is ignored" eq "$ZR_CMD" ""
+echo 'thread backup' > "$T/app/files/radio/mode-command"
+zr_command
+check "fresh confirmation for pending mode" eq "$ZR_CMD" backup
+: > "$T_flash"
+check "confirmed NCP to RCP" zr_switch rcp
+check "checked Gecko before and after XMODEM and probed after run" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-ncp menu upload bytes rcp menu run probe"
+check "persistent recovery marker" test -e "$ZR_MARK"
+ZR_CMD=""; ZR_PENDING=""
+: > "$T_flash"
+check "RCP to RCP needs no flash" zr_switch rcp
+check "only probe" eq "$(cat "$T_flash")" probe
+check "back to NCP" zr_switch ncp
+check "rollback verified" test ! -e "$ZR_MARK"
+T_empty=yes T_fail=rcp
+: > "$T_flash"
+check "failed upload is an error" eval '! zr_switch rcp'
+check "recovery writes only stock" eq "$(grep '^bytes' "$T_flash" | paste -sd ' ' -)" "bytes rcp bytes ncp"
+check "reports verified rollback" eq "$WHY" "switch failed, SONOFF firmware restored"
+check "no stale marker" test ! -e "$ZR_MARK"
+T_fail=silent
+: > "$T_flash"
+check "silent app never reports success" eval '! zr_switch rcp'
+check "never uploads blind" eq "$(grep -c '^upload' "$T_flash")" 1
+check "keep recovery marker" test -e "$ZR_MARK"
+check "manual recovery status" eq "$WHY" "recovery failed, keep power connected and check Gecko"
+T_app=gecko
+check "interrupted switch in Gecko returns to stock" zr_switch ncp
+check "stock verified" eq "$T_app" ncp
+
+echo "--- mode loop: 3.x gate, standalone router commands, Off restores NCP"
+T_fail=none
+printf router > "$RBUNDLE/radio/router.gbl"
+ZR_ROUTER_SHA=$(shasum -a 256 "$RBUNDLE/radio/router.gbl" | cut -d' ' -f1)
+mode zigbee_router
+setprop ro.product.version NSPanel120P_3.7.0
+zr_check
+check "old firmware cannot be upgraded by accident" status_is "error zigbee_router: requires stock 4.5.3"
+setprop ro.product.version NSPanel120P_4.5.3
+zr_check
+check "router status follows CLI" status_is "ok zigbee_router: not joined"
+for T_action in join leave; do
+  echo "zigbee_router $T_action" > "$T/app/files/radio/mode-command"
+  zr_check
+  check "router $T_action handed over" eq "$(tail -1 "$T_flash")" "$T_action"
+  zr_check
+  check "command consumed once" eq "$(tail -1 "$T_flash")" state
+done
+mode off; zr_check
+check "Off returns to stock before releasing the UART" eq "$T_app" ncp
+check "Off status" status_is "ok off"
+check "Off releases UART" test ! -e "$ZR_RUN/tty.mode"
+
+echo "--- Thread router waits for handoff, Leave forgets only router settings"
+ZR_TUN=/dev/null
+touch "$ZR_BIN/otbr-agent" "$ZR_BIN/ot-ctl"
+chmod +x "$ZR_BIN/otbr-agent" "$ZR_BIN/ot-ctl"
+mode thread_router; zr_check
+check "no auto-form" status_is "ok thread_router: waiting for a Thread dataset"
+check "no agent without dataset" eq "$OTBR_PID" ""
+check "Thread runs RCP" eq "$T_app" rcp
+mkdir -p "$ZR_DIR/thread" "$ZR_DIR/thread_router"
+echo leave > "$T/app/files/radio/thread-leave"
+zr_check
+check "router settings removed" test ! -e "$ZR_DIR/thread_router"
+check "BR settings untouched" test -d "$ZR_DIR/thread"
+check "no stale network" eq "$(prop sys.glassworks.radio.thread_stored)" no
+mode off; zr_check
+check "Off after Thread" eq "$T_app" ncp
 echo "NSPanel Pro 120 radio tests passed ($n checks)"
