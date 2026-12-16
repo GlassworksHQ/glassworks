@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -22,6 +23,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** The title or tab group in hui-root's toolbar (frontend 20261125.1). Subviews own their back row. */
@@ -178,9 +180,12 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             gravity = Gravity.CENTER
             setPadding(px(16), 0, px(16), 0)
         }
+        var advance = (row.paddingLeft + row.paddingRight).toFloat()
         content.icon?.let { name ->
-            row.addView(MdiIconView(context).apply { setIcon(name, style.headerText()) },
-                LinearLayout.LayoutParams(px(24), px(24)).apply { if (content.text != null) marginEnd = px(8) })
+            val icon = LinearLayout.LayoutParams(px(24), px(24))
+            if (content.text != null) icon.marginEnd = px(8)
+            row.addView(MdiIconView(context).apply { setIcon(name, style.headerText()) }, icon)
+            advance += icon.width + icon.marginEnd
         }
         // hui-root.ts gives a text-only tab 18 px of top padding vs 16 with an icon.
         // The bottom padding is the same, moving the centered label down half the difference.
@@ -189,13 +194,17 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             // ha-tab-group-tab inherits Web Awesome's action weight (wa.globals.ts).
             val weight = (style.vars["wa-font-weight-action"] ?: style.vars["ha-font-weight-medium"])
                 ?.let(ThemeResolver::parseFontWeight) ?: 500
-            row.addView(text(style, style.headerSize(false), weight).apply { text = it })
+            val label = text(style, style.headerSize(false), weight).apply { text = it }
+            row.addView(label)
+            val line = label.transformationMethod?.getTransformation(label.text, label) ?: label.text
+            advance += Layout.getDesiredWidth(line, label.paint)
         }
         val indicator = ThemeResolver.parseColor(style.vars["app-header-selection-bar-color"]) ?: style.headerText()
-        return FrameLayout(context).apply {
+        return HeaderTab(context, advance).apply {
             tag = index
             contentDescription = content.label
-            addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+            // Keep the full text run even when the tab's trailing padding rounds down.
+            addView(row, LayoutParams(ceil(advance).toInt(), LayoutParams.MATCH_PARENT))
             addView(View(context).apply { setBackgroundColor(indicator) },
                 LayoutParams(LayoutParams.MATCH_PARENT, px(2), Gravity.BOTTOM))
             applyHaRipple(this, 0f, style.dark)
@@ -253,6 +262,8 @@ private class TabChevron(context: Context, private val right: Boolean, color: In
     override fun onDraw(canvas: Canvas) = canvas.drawPath(line, stroke)
 }
 
+private class HeaderTab(context: Context, val advance: Float) : FrameLayout(context)
+
 private class TabScroll(context: Context) : HorizontalScrollView(context) {
     val row = LinearLayout(context)
     private var active: View? = null
@@ -305,11 +316,19 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
     }
 
     fun select(index: Int, hidden: (Int) -> Boolean) {
+        // Gecko rounds the edges of the visible strip. Rounding each TextView up
+        // independently pushes every subsequent label and selection bar farther out.
+        var edge = 0f
         for (i in 0 until row.childCount) {
-            val tab = row.getChildAt(i) as FrameLayout
+            val tab = row.getChildAt(i) as HeaderTab
             val id = tab.tag as Int
             val current = id == index
             tab.visibility = if (!current && hidden(id)) GONE else VISIBLE
+            if (tab.visibility != GONE) {
+                val start = edge.roundToInt()
+                edge += tab.advance
+                tab.layoutParams.width = edge.roundToInt() - start
+            }
             tab.isSelected = current
             tab.alpha = if (current) 1f else .8f
             tab.getChildAt(1).visibility = if (current) VISIBLE else INVISIBLE
