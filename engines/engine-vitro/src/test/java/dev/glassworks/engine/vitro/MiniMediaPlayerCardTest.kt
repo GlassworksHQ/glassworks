@@ -840,18 +840,19 @@ class MiniMediaPlayerCardTest {
             it.onArtLoaded("/local/a.png", whiteArt())
             laidOut(it, 324f)
         }
-        val ordinary = withArt("")
-        val blank = withArt(""", "artwork": null""")
         fun View.thumb() = all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpThumbView>().single()
-        fun View.nameColor() = all().filterIsInstance<TextView>().single { it.text == "Den Speaker" }.currentTextColor
+        fun View.nameColor() = all().filterIsInstance<TextView>().single { it.text.toString() == "Den Speaker" }.currentTextColor
+        val ordinary = withArt("")
         assertEquals(View.VISIBLE, ordinary.thumb().visibility)
+        val usualColor = ordinary.nameColor()
         assertEquals(View.VISIBLE, withArt(""", "artwork": "default"""").thumb().visibility)
+        val blank = withArt(""", "artwork": null""")
         val art = blank.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpArtView>().single()
         assertEquals("full background", View.VISIBLE, art.visibility)
         assertPixel("no cover veil", android.graphics.Color.WHITE, art, art.width / 2, art.height / 2)
         assertEquals(View.GONE, blank.thumb().visibility)
         assertTrue(blank.all().any { it is dev.glassworks.engine.vitro.ui.MdiIconView && it.parent === blank && it.visibility == View.VISIBLE })
-        assertEquals(ordinary.nameColor(), blank.nameColor())
+        assertEquals(usualColor, blank.nameColor())
     }
 
     @Test
