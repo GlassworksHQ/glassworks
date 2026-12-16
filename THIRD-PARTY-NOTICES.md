@@ -563,6 +563,14 @@ and shipped in its signed frame bundle (`bin/glassworks_serial_bridge`).
 - **musl libc** (static), Alpine 3.20: MIT. Copyright © 2005-2020 Rich Felker, et al.
   https://musl.libc.org
 
+### NSPanel Pro 120 radio hosts and application images
+
+The [radio build](frames/sonoff-nspanel-pro-120/tools/radio/build.sh) produces the following for the signed frame bundle.
+
+- `radio-tool` is this project's MIT code. Like `otbr-agent` and `ot-ctl`, it uses static musl (MIT, Rich Felker and contributors). The arm64 hosts use LLVM 20.1.8 compiler-rt, and the C++ hosts use libc++, libc++abi and libunwind (LLVM contributors, [Apache-2.0](LICENSES/Apache-2.0.txt) with the [LLVM exception](LICENSES/LLVM-exception.txt)).
+- The [OpenThread build](frames/sonoff-nspanel-pro-120/tools/radio/build-otbr.sh) uses the same ot-br-posix, OpenThread, Mbed TLS, cJSON and cpp-httplib revisions and notices as the S1 table above ([BSD-3-Clause](LICENSES/BSD-3-Clause.txt), Apache-2.0 and [MIT](LICENSES/MIT.txt)). No CPC components are linked.
+- `rcp.gbl` and `router.gbl` are application builds for Silicon Labs EFR32MG21. [Nabu Casa silabs-firmware-builder](https://github.com/NabuCasa/silabs-firmware-builder/tree/dc4bdba54a8ed1bdcb255e0e19dd7577a12317c7) is Apache-2.0. The projects use Silicon Labs Simplicity SDK 2026.6.1, including OpenThread (BSD-3-Clause), Silicon Labs platform code ([Zlib](LICENSES/Zlib.txt)), RAIL and EmberZNet ([Silicon Labs MSLA notice](LICENSES/LicenseRef-Silabs-MSLA.txt)). See the [firmware notices](LICENSES/NSPanel-radio.txt). No SONOFF application or bootloader is included.
+
 ### Magisk v31.1
 
 - Licence: GPL-3.0-only. Copyright John Wu (topjohnwu) and contributors.

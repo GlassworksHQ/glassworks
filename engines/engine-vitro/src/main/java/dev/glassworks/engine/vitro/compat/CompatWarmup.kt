@@ -31,6 +31,9 @@ object CompatWarmup {
         executor.execute { runCatching { dev.glassworks.engine.vitro.theme.HaRootVars.warm() } }
     }
 
+    /** Run optional diagnostics behind routing, never ahead of the view about to open. */
+    internal fun afterWarmup(task: Runnable): Future<*> = executor.submit(task)
+
     /** Starts routing [config]'s cards, [firstViewPath]'s first; a later call stops this one between cards. */
     fun start(config: DashboardConfig, firstViewPath: String?): Future<*> {
         val gen = generation.incrementAndGet()

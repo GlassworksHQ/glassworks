@@ -12,11 +12,11 @@
 #                  zgateway's own files, checks nobody holds the UART, then runs glassworks_serial_bridge on it.
 #                  Until a backup of the radio's network exists the bridge listens on loopback only, so the app
 #                  (or a computer through `adb forward`) can take one; then on every address, behind the firewall.
-# Anything else is reported as an error and changes nothing.
+# The signed bundle also sources glassworks_modes.sh for thread, thread_router and zigbee_router.
 #
 # The serial settings are what SONOFF's zgateway sets on ttyS5, read on the first unit (research/hardware.md,
 # "Radio probe"): 115200 8N1 with XON/XOFF, not RTS/CTS. ZIGBEE_BAUD and ZIGBEE_FLOW in $ZR_DIR/radio.conf
-# (root-only) override them; a value there the bridge doesn't take is an error, never a silent default.
+# (root-only) override them (4.x defaults to no flow); a value there the bridge doesn't take is an error, never a silent default.
 #
 # Status (S1 contract 5 names): sys.glassworks.radio.status "<applying|ok|error> <mode>[: detail]",
 # sys.glassworks.radio.allowed "<app|conf> <any|none|addresses>", sys.glassworks.radio.peer "none" |
@@ -64,6 +64,7 @@ ZR_DEFAULT_BAUD=115200
 ZR_DEFAULT_FLOW=xonxoff
 zr_conf() {
   ZIGBEE_BAUD=$ZR_DEFAULT_BAUD; ZIGBEE_FLOW=$ZR_DEFAULT_FLOW; RADIO_ALLOW=""; ZR_CONF_BAD=""
+  zr_in_app && ZIGBEE_FLOW=none
   f_=$ZR_DIR/radio.conf
   [ -f "$f_" ] && [ ! -L "$f_" ] || return 0
   while IFS='=' read -r k_ v_; do
@@ -373,6 +374,7 @@ zr_peer() {
 # --- one pass --------------------------------------------------------------------------------------
 zr_off() {
   zr_bridge_stop
+  if command -v zr_release_tty >/dev/null; then zr_release_tty; fi
   zr_fw_off
   zr_peer_show ""
   ZR_KILLS=0; ZR_BRIDGE_FAILS=0; ZR_GAVE_UP=""
@@ -447,7 +449,10 @@ zr_check() {
   # Undo can restore SONOFF HOME before clearing the persisted radio mode. Release the UART immediately.
   if [ "$m_" = zigbee_tcp ] && zr_in_app && ! va_home_ok; then m_=off; fi
   [ "$ZR_LAST_MODE" = - ] && zr_orphan
-  [ "$m_" = "$ZR_LAST_MODE" ] || { ZR_LAST_MODE=$m_; ZR_GAVE_UP=""; ZR_KILLS=0; ZR_BRIDGE_FAILS=0; }
+  previous_=$ZR_LAST_MODE; change_=same
+  [ "$m_" = "$ZR_LAST_MODE" ] || { change_=changed; ZR_LAST_MODE=$m_; ZR_GAVE_UP=""; ZR_KILLS=0; ZR_BRIDGE_FAILS=0; }
+  if command -v zr_modes >/dev/null; then zr_modes "$change_" "$previous_"; return; fi
+  if [ -e "$ZR_DIR/nonstock" ]; then zr_say error "$m_" "reinstall the radio frame bundle to restore SONOFF"; return; fi
   case "$m_" in
     off) zr_off ;;
     zigbee_tcp) zr_zigbee_tcp ;;
@@ -461,7 +466,12 @@ zr_check() {
 zr_start() {
   mkdir -p "$ZR_RUN" 2>/dev/null; chmod 700 "$ZR_RUN" 2>/dev/null
   (
-    trap 'zr_bridge_stop; exit 0' TERM INT
+    if command -v zr_modes >/dev/null; then
+      umask 077
+      trap 'zr_services_stop; exit 0' TERM INT
+    else
+      trap 'zr_bridge_stop; exit 0' TERM INT
+    fi
     zr_check
     while :; do sleep "$ZR_EVERY"; zr_check; done
   ) &

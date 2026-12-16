@@ -115,7 +115,7 @@ class EzspCoordinatorBackupTest {
                         sendResponse(seq, parsed.frameId, byteArrayOf(Ezsp.SUCCESS.toByte()))
                         sendCallback(Ezsp.STACK_STATUS_HANDLER, byteArrayOf(Ezsp.NETWORK_UP.toByte()))
                     } else {
-                        sendResponse(seq, parsed.frameId, byteArrayOf(Ezsp.NOT_JOINED.toByte()))
+                        sendResponse(seq, parsed.frameId, if (protocolVersion == 14) Ezsp.Writer().u32(0x17).build() else byteArrayOf(Ezsp.NOT_JOINED.toByte()))
                     }
                 }
                 Ezsp.GET_NODE_ID -> sendResponse(seq, parsed.frameId, Ezsp.Writer().u16(0x0000).build())
@@ -235,6 +235,13 @@ class EzspCoordinatorBackupTest {
         assertTrue(json.getJSONObject("metadata").getBoolean("no_network"))
         assertEquals("0807060504030201", json.getString("coordinator_ieee"))
         assertEquals(0, json.getJSONArray("devices").length())
+    }
+
+    @Test fun recognizesUncommissionedEzsp14() {
+        val ncp = FakeEzspV8Ncp(formed = false, protocolVersion = 14)
+        ncp.start()
+        val backup = JSONObject(EzspCoordinatorBackup.capture({ ncp.transport }))
+        assertTrue(backup.getJSONObject("metadata").getBoolean("no_network"))
     }
 
     @Test fun negotiatesHigherEzspVersionAutomatically() {

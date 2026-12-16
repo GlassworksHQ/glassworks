@@ -86,7 +86,8 @@ class MemoryStackStore(override var stack: String? = null) : StackStore
  * firmware requests go through [firmware]. Mode changes wait while a firmware flash runs.
  */
 /** The root helper as the UI needs it: installed, and its contract version (0 = none). */
-data class HelperFacts(val installed: Boolean, val version: Int) {
+data class HelperFacts(val installed: Boolean, val version: Int, val modeCommands: Boolean = false) {
+    val canLeaveThread: Boolean get() = v4 || (installed && modeCommands)
     val v4: Boolean get() = installed && version >= RadioReports.BUNDLE_VERSION
 }
 
@@ -298,7 +299,7 @@ class RadioController(
         val allowed = if (helper) RadioReports.parseAllowed(radio.status(RadioStatus.ALLOWED)) else null
         allowedShown = allowed?.takeIf { RadioReports.parseStatus(raw)?.mode != RadioMode.OFF }
             ?.let { if (it.any) RadioAllow.ANY else it.addresses.joinToString(" ") }
-        helperFactsShown = HelperFacts(helper, if (helper) helperVersion() else 0)
+        helperFactsShown = HelperFacts(helper, if (helper) helperVersion() else 0, radio.modeCommandFile != null)
         helperFactsKnown = true
         threadStoredShown = if (!helper) null else when (radio.status(RadioStatus.THREAD_STORED).trim()) {
             "yes" -> true
@@ -469,7 +470,7 @@ class RadioController(
      * app hasn't handed over yet is deleted here first.
      */
     fun threadLeave() = post {
-        if (!helperV4()) {
+        if (!helperV4() && radio.modeCommandFile == null) {
             refusedStack = "Leave Thread network refused: needs the root helper v${RadioReports.BUNDLE_VERSION} " +
                 "(installed: ${if (helperInstalled()) "v${helperVersion()}" else "none"}): update the panel's boot image once"
             log(refusedStack!!); refresh(); onChange(); return@post
@@ -492,16 +493,38 @@ class RadioController(
         refresh()
     }
 
+    /** Confirm only a pending firmware switch, bound to the mode shown to the owner. */
+    fun confirmBackup(target: RadioMode, done: (String?) -> Unit) = post {
+        val report = RadioReports.parseStatus(radio.status(RadioStatus.MODE))
+        if (mode != target || report?.mode != target || report.state != "applying" ||
+            !report.detail.startsWith("confirm ZHA/Z2M backup")) {
+            done("No switch is waiting for a backup confirmation.")
+        } else done(modeCommand("backup"))
+    }
+
+    private fun modeCommand(action: String): String? {
+        val dir = filesDir ?: return "Radio storage unavailable"
+        val file = File(dir, radio.modeCommandFile ?: return "Unsupported radio command")
+        return try {
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, ".mode-command.tmp")
+            tmp.writeText("${mode.id} $action\n")
+            if (tmp.renameTo(file)) null else "Could not submit the radio command"
+        } catch (_: java.io.IOException) {
+            "Could not submit the radio command"
+        }
+    }
+
     /** `Join Zigbee network` (HA button): the router host scans and joins a network open for joining. */
     fun routerJoin() = post {
         if (mode != RadioMode.ZIGBEE_ROUTER) { log("router join ignored: mode is ${mode.label}"); return@post }
-        routerHost?.requestJoin()
+        if (radio.modeCommandFile != null) modeCommand("join") else routerHost?.requestJoin()
     }
 
     /** `Leave Zigbee network` (HA button). */
     fun routerLeave() = post {
         if (mode != RadioMode.ZIGBEE_ROUTER) { log("router leave ignored: mode is ${mode.label}"); return@post }
-        routerHost?.requestLeave()
+        if (radio.modeCommandFile != null) modeCommand("leave") else routerHost?.requestLeave()
     }
 
     /**
@@ -782,7 +805,8 @@ class RadioController(
         if (current != m.id) radio.set(RadioSetting.MODE, m.id)
         val helperState = radio.state()
         val helperMode = RadioReports.parseStatus(radio.status(RadioStatus.MODE))?.mode
-        if (forceRestart || current != m.id || helperState != "running" || helperMode != m) {
+        // Restarting a polling supervisor could interrupt an in-flight firmware write.
+        if (helperState != "running" || (radio.modeCommandFile == null && (forceRestart || current != m.id || helperMode != m))) {
             radio.restart()
             log("helper restarted for ${m.label} ($why)")
             if (m != RadioMode.OFF) exec?.schedule({ post { refresh() } }, 4, TimeUnit.SECONDS)
