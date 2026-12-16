@@ -188,9 +188,8 @@ internal class SidebarMenu(context: Context, private val onHold: () -> Unit) : F
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
-    private var held = false
+    // The cancel also ends this layout's own touch target: the rest of the gesture reaches no child.
     private val hold = Runnable {
-        held = true
         val now = SystemClock.uptimeMillis()
         val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, downX, downY, 0)
         super.dispatchTouchEvent(cancel)
@@ -201,7 +200,6 @@ internal class SidebarMenu(context: Context, private val onHold: () -> Unit) : F
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                held = false
                 downX = event.x
                 downY = event.y
                 removeCallbacks(hold)
@@ -211,7 +209,6 @@ internal class SidebarMenu(context: Context, private val onHold: () -> Unit) : F
                 if (kotlin.math.abs(event.x - downX) > slop || kotlin.math.abs(event.y - downY) > slop) removeCallbacks(hold)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> removeCallbacks(hold)
         }
-        if (held) return true
         // The title takes no touches of its own: keep this gesture to time its hold.
         return super.dispatchTouchEvent(event) || event.actionMasked == MotionEvent.ACTION_DOWN
     }
