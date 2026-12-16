@@ -105,13 +105,20 @@ object VitroFonts {
             val face = faceOfList[list] ?: builtInFace(families).also { remember(faceOfList, list, it) }
             return builtIn(context, face, weight, sizeSp, italic)
         }
+        val fallback = families.firstOrNull { it.generic }
+        val generic = when (fallback?.let { it.known ?: genericFace(it.name) }) {
+            Face.SERIF -> "serif"
+            Face.MONOSPACE -> "monospace"
+            Face.CURSIVE -> "cursive"
+            else -> "sans-serif"
+        }
         for (f in families) {
             // A bare generic keyword (serif) is the platform's face, never a web font of that name; a quoted one
             // ("serif") is a family like any other, and a stylesheet may declare it.
             // A browser always has a font for a generic, so the list ends there: cursive is Android's own cursive
             // family, and the generics Android has nothing for (fantasy, emoji, math, ...) its sans-serif.
             if (f.generic) return builtIn(context, f.known ?: genericFace(f.name), weight, sizeSp, italic)
-            when (val web = WebFonts.lookup(f.name, weight, italic)) {
+            when (val web = WebFonts.lookup(f.name, weight, italic, generic, sizeSp)) {
                 is WebFonts.Lookup.Ready -> return web.typeface
                 // A family Vitro has draws its own face while the sheets are read, in case one declares it too.
                 WebFonts.Lookup.Loading -> if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
