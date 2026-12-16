@@ -117,7 +117,8 @@ internal class TargetPickerView(
             if (sheet) cornerRadii = floatArrayOf(20f, 20f, 20f, 20f, 0f, 0f, 0f, 0f).map { it * ctx.dp }.toFloatArray()
             else {
                 cornerRadius = 8f * ctx.dp
-                setStroke(ctx.px(1f).coerceAtLeast(1), theme.dividerColor)
+                // HA 20261125.1 wa.globals.ts:62–63 maps the popover border to the quiet neutral.
+                setStroke(ctx.px(1f).coerceAtLeast(1), color("wa-color-surface-border", borderNeutralQuiet(ctx)))
             }
         }
         surface.clipToOutline = true
