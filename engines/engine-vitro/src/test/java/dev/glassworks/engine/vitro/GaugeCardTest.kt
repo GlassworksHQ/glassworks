@@ -92,9 +92,9 @@ class GaugeCardTest {
         assertEquals("74 ml", value(card("""{"type": "gauge", "entity": "sensor.ink", "unit": "ml"}""")))
         assertEquals("Ink", name(card("""{"type": "gauge", "entity": "sensor.ink"}""")))
         assertEquals("Black", name(card("""{"type": "gauge", "entity": "sensor.ink", "name": "Black"}""")))
-        // HA 2026's default name: the device's, then the entity's own.
+        // HA 2026's default name for a linked entity includes the device.
         HaDisplay.applyDevices(JSONArray("""[{"id": "d1", "name": "Printer"}]"""))
-        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei": "sensor.ink", "di": "d1", "en": "Black ink"}]""")))
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei": "sensor.ink", "di": "d1", "np": "device", "en": "Black ink"}]""")))
         assertEquals("Printer Black ink", name(card("""{"type": "gauge", "entity": "sensor.ink"}""")))
     }
 

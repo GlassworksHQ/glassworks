@@ -128,7 +128,7 @@ class NullConfigNamesTest : NullConfigFixture() {
     }
 
     @Test fun nullAndAbsentChipNamesUseTheDeviceAndRegistryNames() {
-        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"light.sunset","di":"lamp","en":"Sunset"}]}"""))
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"light.sunset","di":"lamp","np":"device","en":"Sunset"}]}"""))
         HaDisplay.applyDevices(JSONArray("""[{"id":"lamp","name":"Sunset Lamp"}]"""))
         put("light.sunset", "on")
         val chips = MushroomChipsCardView(ctx(), card(

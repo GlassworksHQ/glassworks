@@ -107,11 +107,11 @@ class HaDisplayTest {
     @Test
     fun tileNamesJoinTheDeviceAndTheEntity() {
         HaDisplay.applyRegistry(JSONObject("""{"entities": [
-            {"ei": "light.sunset", "di": "d1", "en": "Sunset"},
+            {"ei": "light.sunset", "di": "d1", "np": "device", "en": "Sunset"},
             {"ei": "light.ball", "di": "d2"},
-            {"ei": "light.strip", "di": "d3", "en": "Accent"},
-            {"ei": "switch.desk", "di": "d4", "en": "Desktop"},
-            {"ei": "sensor.fridge", "di": "d5", "en": "Fridge temperature"},
+            {"ei": "light.strip", "di": "d3", "np": "device", "en": "Accent"},
+            {"ei": "switch.desk", "di": "d4", "np": "device", "en": "Desktop"},
+            {"ei": "sensor.fridge", "di": "d5", "np": "device", "en": "Fridge temperature"},
             {"ei": "light.hall", "di": "d6", "en": "hall"},
             {"ei": "light.loose"}]}"""))
         HaDisplay.applyDevices(org.json.JSONArray("""[
@@ -128,8 +128,8 @@ class HaDisplayTest {
         assertEquals("Desk Desktop", HaDisplay.deviceEntityName("switch.desk"))
         // As hass.formatEntityName: "Fridge" + "Fridge temperature" stays "Fridge Fridge temperature".
         assertEquals("Fridge Fridge temperature", HaDisplay.deviceEntityName("sensor.fridge"))
-        // An entity named exactly like its device shows the device's name once.
-        assertEquals("Hall", HaDisplay.deviceEntityName("light.hall"))
+        // Without the link the entity keeps its own spelling, even when only the case differs.
+        assertEquals("hall", HaDisplay.deviceEntityName("light.hall"))
         assertNull(HaDisplay.deviceEntityName("light.loose"))
     }
 

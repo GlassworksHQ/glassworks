@@ -263,16 +263,14 @@ object HaDisplay {
         get() = if (HaFrontend.isRtl(HaLocale.current.language)) " ◂ " else " ▸ "
 
     /**
-     * The name HA's cards give an entity on a device (`hass.formatEntityName`'s default): the device's name, then the
-     * entity's own name as it is ("Sunset Lamp Sunset"; "Fridge" + "Fridge temperature" stays "Fridge Fridge
-     * temperature", as HA's page draws it), or the device's name alone for its main entity. Null when the entity has
-     * no device (or the registries haven't arrived): callers use the friendly name.
+     * HA's DEFAULT_ENTITY_NAME follows the registry's name links. Callers supply the friendly name
+     * when none of the parent device, device or entity contributes a name.
      */
     fun deviceEntityName(entityId: String): String? {
-        val entry = registry[entityId] ?: return null
-        val device = entry.deviceId?.let { devices[it] } ?: return null
-        val own = entry.name?.trim()
-        return if (own.isNullOrEmpty() || own.equals(device, ignoreCase = true)) device else "$device $own"
+        val parts = nameParts(entityId, "")
+        val own = parts.entity?.ifEmpty { null }
+        if (parts.parentDevice == null && parts.device == null) return own
+        return listOfNotNull(parts.parentDevice, parts.device, own).joinToString(" ")
     }
 
     /** An entity's name in parts, as HA's `computeEntityNameParts` gives them: null where it has none. */
