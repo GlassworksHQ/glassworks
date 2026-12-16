@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
@@ -107,7 +108,10 @@ object WebFallback {
         if (type == "shortcut") shortcutReason(card)?.let { return Decision(it, type) }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.
-        if (type == "iframe" && sameOriginIframe(card.raw.optString("url", ""))) {
+        // hui-iframe-card.ts:54–57 (20261125.1) throws "URL required" for every falsy URL.
+        // All three skip the origin check. NativeOptions below skips missing and null values, so Vitro
+        // draws their errors. The iframe URL pattern rejects an explicit "", so HA draws that error.
+        if (type == "iframe" && sameOriginIframe(card.raw.truthyText("url"))) {
             return Decision(HA_IFRAME, type, rule = Rule.HA_IFRAME)
         }
         // The island can't draw this card (it's built in, or holds built-in cards): what its native card doesn't draw
@@ -132,7 +136,7 @@ object WebFallback {
         val inner = if (type == "custom:auto-entities") CardRouter.builtChildren(card).size else -1
         for (child in CardRouter.producedCards(card)) {
             if (child.index == inner) {
-                val written = card.raw.optString("card_param", "entities").ifEmpty { "entities" }
+                val written = AutoEntitiesConfig.cardParam(card.raw)
                 val own = JSONObject(child.value.raw.toString()).apply {
                     remove(written)
                     if (written != "cards") card.raw.optJSONArray("entities")?.let { put(written, JSONArray(it.toString())) }
@@ -251,7 +255,7 @@ object WebFallback {
     private fun haIframeRoot(view: ViewConfig, haBase: String?): CardRouter.ViewRoot? {
         if (haBase.isNullOrEmpty()) return null
         fun holds(card: CardConfig): Boolean =
-            (card.type == "iframe" && sameOriginIframe(card.raw.optString("url", ""), haBase)) ||
+            (card.type == "iframe" && sameOriginIframe(card.raw.truthyText("url"), haBase)) ||
                 CardRouter.producedCards(card).any { holds(it.value) } ||
                 (card.type == "entity-filter" && holds(EntityFilterConfig.innerCard(card)))
         return CardRouter.viewRoots(view).firstOrNull { holds(it.card) }
@@ -264,8 +268,9 @@ object WebFallback {
      * an absolute one on that origin. A scheme-relative one (`//host/...`) takes HA's scheme; without [haBase] it
      * counts as HA's, and an absolute one never does.
      */
-    internal fun sameOriginIframe(url: String, haBase: String? = null): Boolean {
-        val u = url.trim()
+    internal fun sameOriginIframe(url: String?, haBase: String? = null): Boolean {
+        // A missing URL draws HA's configuration error. There is no page to frame.
+        val u = url?.trim() ?: return false
         if (u.startsWith("//")) return haBase == null || VitroCardContext.sameOrigin(haBase.substringBefore("//") + u, haBase)
         if (!ABSOLUTE.containsMatchIn(u)) return true
         return haBase != null && VitroCardContext.sameOrigin(u, haBase)

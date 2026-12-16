@@ -48,7 +48,7 @@ object SmallCardConfigs {
     fun statisticError(card: CardConfig): String? {
         val raw = card.raw
         val entity = card.entity ?: return "Entity must be specified"
-        if (raw.optString("stat_type", "").isEmpty()) return "Statistic type must be specified"
+        if (raw.truthyText("stat_type") == null) return "Statistic type must be specified"
         if (!raw.has("period") || raw.isNull("period") || raw.opt("period") == "") return "Period must be specified"
         if (':' !in entity && !VALID_ENTITY_ID.matches(entity)) return "Invalid entity"
         return null
@@ -72,8 +72,7 @@ object SmallCardConfigs {
 
     /** `hui-iframe-card`: a `url`, and none that would run script (`javascript:` and the like). */
     fun iframeError(card: CardConfig): String? {
-        val url = card.raw.optString("url", "")
-        if (url.isEmpty()) return "URL required"
+        val url = card.raw.truthyText("url") ?: return "URL required"
         if (EntityRowConfig.unsafeUrl(url)) return "Invalid URL"
         return null
     }
@@ -104,10 +103,10 @@ class IframeCardView(
     override val islandConfig: CardConfig get() = config
     private val raw = config.raw
     /** The frame's address, resolved as HA's page resolves it: against the dashboard's own URL (else HA's origin). */
-    internal val url: String = absolute(raw.optString("url", ""), ctx.pageUrl() ?: ctx.haBase)
+    internal val url: String = absolute(raw.truthyText("url").orEmpty(), ctx.pageUrl() ?: ctx.haBase)
 
     /** CSS `padding-top` of the frame as a share of its width, or null when it fills the card. */
-    internal val ratio: Float? = if (fillViewport || ctx.cardLayout == "grid") null else aspect(raw.optString("aspect_ratio", "").ifEmpty { null })
+    internal val ratio: Float? = if (fillViewport || ctx.cardLayout == "grid") null else aspect(raw.truthyText("aspect_ratio"))
 
     private var slotId: String? = null
     private var page: Page? = null
@@ -126,7 +125,7 @@ class IframeCardView(
     private val releaseIfDetached = Runnable { if (!isAttachedToWindow) release() }
 
     /** The island page's HTML (tests read it). */
-    internal val html: String = islandHtml(url, sandboxOf(raw), raw.optString("allow", "").ifEmpty { "fullscreen" })
+    internal val html: String = islandHtml(url, sandboxOf(raw), raw.nullishText("allow") ?: "fullscreen")
 
     init {
         if (fillViewport || raw.optBoolean("hide_background", false)) {
@@ -289,7 +288,7 @@ class IframeCardView(
 
         /** [keyFor] for a card about to be built in [ctx]. */
         fun keyFor(ctx: VitroCardContext, config: CardConfig, fillViewport: Boolean): String =
-            keyFor(config, fillViewport, absolute(config.raw.optString("url", ""), ctx.pageUrl() ?: ctx.haBase))
+            keyFor(config, fillViewport, absolute(config.raw.truthyText("url").orEmpty(), ctx.pageUrl() ?: ctx.haBase))
 
         /** HA's `IFRAME_SANDBOX`. */
         const val SANDBOX = "allow-forms allow-popups allow-pointer-lock allow-same-origin allow-scripts allow-modals allow-downloads"
@@ -365,7 +364,7 @@ internal object IframeCardSpec : CardSpec(
         SmallCardConfigs.iframeError(card)?.let { HaErrorCardView(ctx, it) }
             ?: IframeCardView(ctx, card, fillViewport, adopted = adoptIsland(IframeCardView.keyFor(ctx, card, fillViewport)))
     },
-    masonry = MasonrySize.Live { 1 + (raw.optString("aspect_ratio", "").replace("%", "").ifEmpty { "50" }.toDoubleOrNull() ?: 50.0) / 25 },
+    masonry = MasonrySize.Live { 1 + (raw.truthyText("aspect_ratio")?.replace("%", "")?.toDoubleOrNull() ?: 50.0) / 25 },
     // hui-iframe-card: the section's full width, 4 rows.
     gridDefaults = { HaGridSize(12, 4) },
     fullHeight = true,

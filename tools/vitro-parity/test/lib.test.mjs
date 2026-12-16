@@ -579,6 +579,36 @@ test('scrubStates keeps a made-up fixture\'s attributes whole', () => {
   assert.deepEqual(scrubStates(st, null)['media_player.a'].a, {});
 });
 
+test('a masonry iframe can load a fixture on a different origin at the fake HA port', async () => {
+  const { fixtureFrames } = await import('../lib/fixtures.mjs');
+  const src = 'http://localhost:0/local/vitro-harness-fixtures/frame.html';
+  const view = { cards: [
+    { type: 'iframe', url: src, aspect_ratio: null },
+    { type: 'iframe', url: 'http://localhost:0/history' },
+    { type: 'iframe', url: 'http://localhost:0/local/vitro-harness-fixtures/../private' },
+    { type: 'iframe', url: null },
+    { type: 'picture', url: src },
+  ] };
+  const bound = fixtureFrames(view, 8123);
+  assert.deepEqual(bound.cards[0], { ...view.cards[0], url: 'http://localhost:8123/local/vitro-harness-fixtures/frame.html' });
+  assert.deepEqual(bound.cards.slice(1), view.cards.slice(1));
+  assert.equal(view.cards[0].url, src);
+});
+
+test('only the exact localhost:0 fixture prefix changes a fake dashboard view', async () => {
+  const { fixtureFrames, FIXTURE_PREFIX } = await import('../lib/fixtures.mjs');
+  const path = FIXTURE_PREFIX + 'frame.html';
+  const untouched = [
+    'https://example.com', 'http://example.com:0', 'http://127.0.0.1:0',
+    'http://localhost:8123', 'http://localhost:01', 'https://localhost:0', '',
+  ].map((origin) => ({ type: 'iframe', url: origin + path }));
+  const view = { type: 'masonry', cards: untouched };
+  assert.equal(fixtureFrames(view, 8123), view);
+  const mixed = fixtureFrames({ cards: [...untouched, { type: 'iframe', url: 'http://localhost:0' + path }] }, 8123);
+  for (const [i, card] of untouched.entries()) assert.equal(mixed.cards[i], card);
+  assert.equal(mixed.cards.at(-1).url, 'http://localhost:8123' + path);
+});
+
 test('a fixture picture is served to the capture with its image type', async () => {
   const { fixtureFile } = await import('../lib/fixtures.mjs');
   const dir = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..', 'engines', 'engine-vitro', 'src', 'test', 'parity', 'fixtures');

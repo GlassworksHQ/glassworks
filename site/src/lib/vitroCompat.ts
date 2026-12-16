@@ -677,7 +677,7 @@ function verdict(card: Obj): Verdict {
   // HA's frontend (WebFallback). A custom card goes to its island.
   if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).
-  const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
+  const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && card.url && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
   if (own) return { native: false, frontend: true, reasons: [own], notes: [] };
   if (!CORE.has(type) && !HACS.has(type)) {
     const builtIn = wrappedBuiltIn(card);
@@ -1652,7 +1652,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
-  if (type === "iframe") {
+  if (type === "iframe" && card.url) {
     // The view stays native, but the frame's own page runs in a GeckoView island: it isn't browser-free.
     view.tier3++;
     view.triggers.push({ view: view.name, path: loc, type, reasons: ["its page runs in a GeckoView island (the view stays native)"] });
@@ -1679,7 +1679,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
       const v = verdict(c);
       if (!v.native) off.push([c, v]);
       // An iframe's page runs in a GeckoView island, as a listed one's does.
-      else if (cardType(c) === "iframe") off.push([c, { native: false, reasons: ["its page runs in a GeckoView island (the view stays native)"], notes: [] }]);
+      else if (cardType(c) === "iframe" && c.url) off.push([c, { native: false, reasons: ["its page runs in a GeckoView island (the view stays native)"], notes: [] }]);
       else for (const [, inner] of producedCards(c, true)) scan(inner);
     };
     for (const [, g] of producedCards(card, true).slice(children.length + (explicit >= 0 ? entries : 0))) scan(g);

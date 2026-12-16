@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -214,7 +215,7 @@ object AutoEntitiesFilter {
     fun innerCard(raw: JSONObject, matches: List<Match>): CardConfig {
         val base = raw.optJSONObject("card")?.let { JSONObject(it.toString()) } ?: JSONObject()
         if (!base.has("type")) base.put("type", "entities")
-        val param = raw.optString("card_param", "entities").ifEmpty { "entities" }
+        val param = AutoEntitiesConfig.cardParam(raw)
         val items = JSONArray()
         for (m in matches) {
             if (param == "cards") {

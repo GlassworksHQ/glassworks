@@ -1374,7 +1374,7 @@ def known_navigation(path: str) -> bool:
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
-    if ctype == "iframe":
+    if ctype == "iframe" and card.get("url"):
         url = _opt_string(card, "url").strip()
         return [] if re.match(r"[A-Za-z][A-Za-z0-9+.\-]*://", url) else ["an `iframe` card of a Home Assistant page"]
     if ctype != "shortcut":
@@ -1435,7 +1435,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': the built-in `{ctype}` card")
         return
 
-    if ctype == "iframe" and not reasons:
+    if ctype == "iframe" and card.get("url") and not reasons:
         # The view stays native, but the frame's own page runs in a GeckoView island.
         counts["tier3"] += 1
         triggers.append(f"  TIER 3 [GECKOVIEW]  {loc}: type='iframe': its page runs in a GeckoView island (the view stays native)")

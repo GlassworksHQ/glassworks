@@ -117,7 +117,7 @@ object CompatChecker {
         val here = "$path (${card.type})"
         // Native, but its page runs in an island page of its own: listed as one with [iframes]. One with an option Vitro
         // doesn't draw is an island anyway, listed below with its reasons.
-        if (iframes && card.type == "iframe" && card.compat.effective(scripts).isNative) {
+        if (iframes && IslandBudget.hasIframePage(card) && card.compat.effective(scripts).isNative) {
             out += CompatEntry(here, card.compat.copy(reasons = listOf(IFRAME_ISLAND)))
             return
         }
