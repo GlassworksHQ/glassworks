@@ -1111,6 +1111,11 @@ class WebFontsTest {
         drain()
         assertTrue("unreferenced files must be evictable", lookup("Next") is WebFonts.Lookup.Ready)
         assertSame(shared, (lookup("Shared") as WebFonts.Lookup.Ready).typeface)
+        // A second weight needs only the composite builder, with both shared files still in memory.
+        WebFonts.lookup("Shared", 500, false)
+        queued.toList().also { queued.clear() }.forEach { it.run() }
+        posted.toList().also { posted.clear() }.forEach { it.run() }
+        assertTrue(WebFonts.lookup("Shared", 500, false) is WebFonts.Lookup.Ready)
         assertTrue(lookup("Broken") is WebFonts.Lookup.Ready)
         assertEquals(1, fetched.count { it.endsWith("/2.ttf") })
     }

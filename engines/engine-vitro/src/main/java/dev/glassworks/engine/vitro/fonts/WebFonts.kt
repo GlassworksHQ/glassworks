@@ -129,6 +129,8 @@ object WebFonts {
     private var sheetsText: String? = null
     private var faces: Map<String, List<FontFace>> = emptyMap()
     private val loads = HashMap<String, Face>()
+    /** Faces requested on their own or needed as the single-file fallback for a split family. */
+    private val primaryFaces = HashSet<String>()
     private val variants = HashMap<String, Typeface>()
     private data class Request(val family: String, val weight: Int, val italic: Boolean, val generic: String)
     private val waiting = HashMap<String, MutableSet<Request>>()
@@ -235,6 +237,7 @@ object WebFonts {
         faces = emptyMap()
         loads.clear()
         checks.clear()
+        primaryFaces.clear()
         variants.clear()
         subsets.clear()
         waiting.clear()
@@ -281,9 +284,10 @@ object WebFonts {
             splitFace(request, face, declared)?.let { return it }
         }
         val id = faceKey(face) ?: return Lookup.Absent
+        if (id !in loads && loads.size >= MAX_FACES) return Lookup.Absent
+        primaryFaces += id
         return when (val state = loads[id]) {
             null -> {
-                if (loads.size >= MAX_FACES) return Lookup.Absent
                 startFace(id, face.supportedUrls)
                 Lookup.Loading
             }
@@ -307,10 +311,11 @@ object WebFonts {
             if (sources.size > MAX_FACES) return null
         }
         if (sources.size < 2 || loads.size + sources.keys.count { it !in loads } > MAX_FACES) return null
+        val primary = faceKey(selected) ?: return null
+        primaryFaces += primary
         val group = Subsets(sources)
         subsets[request] = group
         // The ordinary face gets disk space first if a later subset exceeds the byte budget.
-        val primary = faceKey(selected) ?: return null
         if (primary !in loads) startFace(primary, selected.supportedUrls)
         for ((id, face) in sources) if (id !in loads) startFace(id, face.supportedUrls)
         assemble(request, group)
@@ -319,27 +324,35 @@ object WebFonts {
 
     /** Bind and draw only read the finished typeface. Android selects glyphs in its normal text layout. */
     private fun assemble(request: Request, group: Subsets) {
-        if (group.result != null) return
+        // Wait for all reservations to settle so a late download can't leave a file pinned after failure.
+        if (group.result != null || group.sources.keys.any { loads[it] === Face.Loading }) return
         val files = group.sources.map { (id, face) ->
-            when (val state = loads[id]) {
-                is Face.Ready -> face to state.file
-                Face.Loading -> return
-                else -> {
-                    group.result = Lookup.Absent
-                    return
-                }
-            }
+            val state = loads[id] as? Face.Ready ?: return abandon(group)
+            face to state.file
         }
         group.result = Lookup.Loading
         fun finish(typeface: Typeface?) {
             if (subsets[request] !== group) return
-            group.result = typeface?.let { Lookup.Ready(it) } ?: Lookup.Absent
+            if (typeface == null) abandon(group) else group.result = Lookup.Ready(typeface)
             notifyChanged()
         }
         submit({
             val typeface = subsetTypeface(files, request.weight, request.italic, request.generic)
             ({ finish(typeface) })
         }, onError = { finish(null) })
+    }
+
+    private fun abandon(group: Subsets) {
+        group.result = Lookup.Absent
+        releaseFaces(group.sources.keys.filter { id ->
+            id !in primaryFaces && subsets.values.none { it.result !== Lookup.Absent && id in it.sources }
+        })
+    }
+
+    private fun releaseFaces(keys: Collection<String>) {
+        val dropped = keys.mapNotNull { (loads.remove(it) as? Face.Ready)?.file }
+        val used = loads.values.filterIsInstance<Face.Ready>().map { it.file }.toSet()
+        synchronized(pinned) { dropped.filter { it !in used }.forEach { pinned -= it } }
     }
 
     /**
@@ -419,12 +432,9 @@ object WebFonts {
                         if (changed) {
                             // Different sheets: faces may now point elsewhere. Drawn text picks them up on the redraw.
                             val keep = faces.values.flatten().mapNotNull(::faceKey).toSet()
-                            val dropped = loads.filterKeys { it !in keep }.values.filterIsInstance<Face.Ready>().map { it.file }
-                            loads.keys.retainAll(keep)
-                            // Their files may be evicted now, unless a face still loaded uses one.
-                            val used = loads.values.filterIsInstance<Face.Ready>().map { it.file }.toSet()
-                            checks.keys.retainAll(used)
-                            synchronized(pinned) { dropped.filter { it !in used }.forEach { pinned -= it } }
+                            primaryFaces.retainAll(keep)
+                            releaseFaces(loads.keys - keep)
+                            checks.keys.retainAll(loads.values.filterIsInstance<Face.Ready>().map { it.file }.toSet())
                             variants.clear()
                             notifyChanged()
                         }
