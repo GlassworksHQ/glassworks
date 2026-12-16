@@ -1003,6 +1003,7 @@ class WebFontsTest {
         assertEquals(second, measure(face), 0f)
         assertEquals(first, measure(resolve("Reverse")), 0f)
         assertSame(face, resolve("Forward"))
+        assertSame(face, VitroFonts.typeface(activity, 400, 18f, fontFamily = "Forward"))
         assertTrue("rebind does not rebuild", queued.isEmpty())
     }
 
@@ -1083,6 +1084,47 @@ class WebFontsTest {
     }
 
     @Test
+    fun aLateSubsetDroppedByTheRefreshCanBeEvicted() = checkLateSubset(shared = false)
+
+    @Test
+    fun aLateSubsetSharedByAnotherSourceListStaysPinned() = checkLateSubset(shared = true)
+
+    private fun checkLateSubset(shared: Boolean) {
+        val common = """
+            @font-face {font-family: Latin;src:url(latin.ttf)}
+            @font-face {font-family: Shared;src:url(missing.ttf), url(old.ttf)}
+            @font-face {font-family: Next;src:url(next.ttf)}
+            @font-face {font-family: Mixed;src:url(latin.ttf);unicode-range:U+0-FF}
+        """.trimIndent()
+        css("fonts.css", common + "\n@font-face {font-family: Mixed;src:url(old.ttf);unicode-range:U+0370-03FF}")
+        font("latin.ttf", "comic-neue-400.ttf")
+        font("old.ttf", "pacifico.ttf")
+        font("next.ttf", "comic-neue-400.ttf")
+        configure("fonts.css")
+        WebFonts.lookup("Latin", 400, false)
+        drain()
+        WebFonts.reset()
+        configure("fonts.css")
+        drain()
+
+        // The refreshed sheet drops the subset while its download is still in the loader queue.
+        css("fonts.css", common)
+        assertSame(WebFonts.Lookup.Loading, WebFonts.lookup("Mixed", 400, false))
+        if (shared) WebFonts.lookup("Shared", 400, false)
+        drain()
+        if (shared) assertTrue(WebFonts.lookup("Shared", 400, false) is WebFonts.Lookup.Ready)
+        val dir = File(cache, "vitro-fonts")
+        val old = dir.listFiles()!!.single { it.readBytes().contentEquals(served.getValue("$base/local/old.ttf")) }
+        assertTrue(old.setLastModified(1000))
+        // Make this the first eviction candidate. A second file can make room if the first is in use.
+        java.io.RandomAccessFile(File(dir, "unused.font"), "rw").use { it.setLength(WebFonts.MAX_DISK_BYTES) }
+        WebFonts.lookup("Next", 400, false)
+        drain()
+        assertTrue(WebFonts.lookup("Next", 400, false) is WebFonts.Lookup.Ready)
+        assertEquals("only a shared file stays pinned", shared, old.exists())
+    }
+
+    @Test
     fun aFailedSetReleasesSlotsAndPinsButKeepsTheSharedFace() {
         val extras = (1 until WebFonts.MAX_FACES).joinToString("\n") {
             "@font-face {font-family: Broken; src:url($it.ttf); unicode-range: U+0${400 + it}}"
@@ -1119,6 +1161,55 @@ class WebFontsTest {
         assertTrue(lookup("Broken") is WebFonts.Lookup.Ready)
         assertEquals(1, fetched.count { it.endsWith("/2.ttf") })
     }
+
+    @Test
+    fun anOmittedDescriptorUsesTheRequestedWeightButAnExplicit400DoesNot() {
+        val inter = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
+        fun family(name: String, descriptor: String) = """
+            @font-face {font-family: $name;src:url(g.ttf);$descriptor unicode-range:U+0370-03FF}
+            @font-face {font-family: $name;src:url(l.ttf);$descriptor unicode-range:U+0000-00FF}
+        """.trimIndent()
+        css("fonts.css", family("AutoWeight", "") + "\n" + family("Regular", "font-weight:400;"))
+        served["$base/local/g.ttf"] = inter.readBytes()
+        font("l.ttf", "pacifico.ttf")
+        configure("fonts.css")
+        fun face(name: String) = VitroFonts.typeface(activity, 500, 14f, fontFamily = name)
+        face("AutoWeight")
+        face("Regular")
+        drain()
+        assertEquals(greekWidth(interAt(inter, 500, 14)), greekWidth(face("AutoWeight")), 0f)
+        assertEquals(greekWidth(interAt(inter, 400, 14)), greekWidth(face("Regular")), 0f)
+    }
+
+    @Test
+    fun opticalSizeFollowsTheCssSizeAndReusesTheCompositeAtThatSize() {
+        css("fonts.css", """
+            @font-face {font-family: Mixed;src:url(g.ttf);font-weight:100 900;unicode-range:U+0370-03FF}
+            @font-face {font-family: Mixed;src:url(l.ttf);font-weight:100 900;unicode-range:U+0000-00FF}
+        """.trimIndent())
+        val inter = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
+        served["$base/local/g.ttf"] = inter.readBytes()
+        font("l.ttf", "pacifico.ttf")
+        configure("fonts.css")
+        fun face(size: Float) = VitroFonts.typeface(activity, 500, size, fontFamily = "Mixed")
+        face(14f)
+        drain()
+        val small = face(14f)
+        face(28f)
+        drain()
+        val large = face(28f)
+        assertEquals(greekWidth(interAt(inter, 500, 14)), greekWidth(small), 0f)
+        assertEquals(greekWidth(interAt(inter, 500, 28)), greekWidth(large), 0f)
+        assertSame(small, face(14f))
+        assertSame(large, face(28f))
+        assertTrue(queued.isEmpty())
+    }
+
+    private fun interAt(file: File, weight: Int, size: Int): Typeface =
+        Typeface.Builder(file).setFontVariationSettings("'wght' $weight, 'opsz' $size").setWeight(weight).build()!!
+
+    private fun greekWidth(tf: Typeface) =
+        Paint().apply { typeface = tf; textSize = 64f }.measureText("Ωμέγα Ωμέγα")
 
     @Test
     fun aDeclaredWeightRangeVariesTheGreekFileAtTheRequestedWeight() {
