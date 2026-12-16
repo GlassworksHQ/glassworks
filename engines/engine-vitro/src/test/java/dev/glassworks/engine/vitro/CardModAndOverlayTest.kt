@@ -343,6 +343,59 @@ class CardModAndOverlayTest {
     }
 
     @Test
+    fun cardModClassOnAStandardCardBelongsToTheHost() {
+        val ctx = context(EntityStore())
+        val style = ":host(.hero.warn) ha-card { border-width: 5px } ha-card.hero { opacity: 0.2 }"
+        fun render(classes: String): CardSurface {
+            val cfg = card("""{"type":"tile","entity":"light.kitchen","card_mod":{"class":$classes,"style":"$style"}}""")
+            return TileCardView(ctx, cfg).apply { applyCardMod(cfg) }
+        }
+        assertEquals(5f, render("\"hero warn\"").activeCardMod.borderWidthDp)
+        assertNull(render("\"hero warn\"").activeCardMod.opacity)
+        assertNull(render("\"Hero warn\"").activeCardMod.borderWidthDp)
+        assertNull(render("\"hero\"").activeCardMod.borderWidthDp)
+        assertEquals(5f, render("""["warn","hero"]""").activeCardMod.borderWidthDp)
+    }
+
+    @Test
+    fun cardModClassFiltersInnerButtonRulesEvenForIdenticalStyles() {
+        val ctx = context(EntityStore())
+        fun render(name: String): CardSurface {
+            val cfg = card("""{"type":"custom:button-card","card_mod":{"class":"$name","style":{".":"ha-card.hero { opacity: 0.4 }"}}}""")
+            return object : CardSurface(ctx) {}.apply { applyCardMod(cfg) }
+        }
+        assertEquals(0.4f, render("hero").alpha)
+        assertEquals(1f, render("heroes").alpha)
+        assertEquals(0.4f, render("hero").alpha)
+    }
+
+    @Test
+    fun cardModClassKeepsThemeRulesOffUnrelatedCards() {
+        val css = ":host(.hero) ha-card, ha-card.hero { border-width: 6px; } ha-card { border-radius: 4px; }"
+        val vars = mapOf("card-mod-card" to css)
+        assertNull(ThemeResolver.parseCardMod(vars).borderWidthDp)
+        assertEquals(4f, ThemeResolver.parseCardMod(vars).borderRadiusDp)
+        assertEquals(6f, ThemeResolver.parseCardMod(JSONObject("""{"class":"hero"}"""), vars).borderWidthDp)
+        assertNull(ThemeResolver.parseCardMod(JSONObject("""{"class":"Hero"}"""), vars).borderWidthDp)
+    }
+
+    @Test
+    fun cardModClassChecksPositionBeforeLayoutAndAgainWhenATemplateChanges() {
+        val css = ":host(.pinned) > ha-card { position: fixed; top: 12px; }"
+        val mod = JSONObject().put("style", css)
+        assertFalse(ThemeResolver.parseCardMod(mod, emptyMap()).positionFixed)
+        assertTrue(ThemeResolver.parseCardMod(mod.put("class", "pinned"), emptyMap()).positionFixed)
+        val templates = Templates()
+        val cfg = card("""{"type":"tile","entity":"light.kitchen","card_mod":{"class":"hero","style":"{{ 1 }}"}}""")
+        val tile = TileCardView(context(EntityStore(), templates), cfg)
+        tile.applyCardMod(cfg)
+        templates.push("{{ 1 }}", ":host(.hero) ha-card { opacity: 0.3 }")
+        assertEquals(0.3f, tile.alpha)
+        templates.push("{{ 1 }}", ":host(.other) ha-card { opacity: 0.6 }")
+        assertEquals(1f, tile.alpha)
+    }
+
+    @Test
     fun staticCardModRestylesTheSurface() {
         val store = EntityStore()
         store.putLocal(EntityState("light.lounge", "off", mapOf("friendly_name" to "Lounge")))
