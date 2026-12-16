@@ -194,6 +194,7 @@ class VitroView(
                 return
             }
             loadedResources = v
+            scheduler.routeLog.invalidate()
             // The islands load the resources into their page: new resources need new pages, pooled ones too.
             dropBuiltViews(keepIslands = false)
             closePooledIslands()

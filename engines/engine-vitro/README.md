@@ -434,6 +434,11 @@ A card goes to the island only when the island can draw it. The island runs the 
 The checker reports every card Vitro builds in a view, whether it renders natively or in an island, and the exact reason for each island:
 
 - **Logcat:** each time Vitro builds a view, it logs one `Island <where>: <why>` line per fallback under the `Glassworks.Vitro` tag.
+- To check unopened views, enable debug logging with `adb shell setprop log.tag.Glassworks.Vitro DEBUG`, then reload the dashboard.
+  In `adb logcat -s Glassworks.Vitro:D`, look for `Config view`. Each line uses the view's one-based index in the
+  dashboard, including hidden views and subviews. For example, `Config view 3 frontend rule=unsupported-card section 2 › card 2 type=map`
+  identifies the first blocker inside the second card. This is the plan after the resource wait. Live entity matches and
+  island failures can still change the route. Restore the default with `adb shell setprop log.tag.Glassworks.Vitro INFO`.
 - **The test app:** tap the HUD to expand it. It lists the islands in the current view.
 - **From code or a test:** `CompatChecker.check(dashboard, IslandScripts.of(resources)).format()` gives the same report as text, starting with a line such as `116 cards: 116 native, 0 island (fully native)`. Pass the dashboard's Lovelace resources so the report knows which scripts the islands can load. Without them, it assumes every card's script and card-mod are there.
 

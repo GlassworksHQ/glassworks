@@ -87,6 +87,8 @@ internal class SlicedBuild(
  * entry point checks it ([VitroThreads], in tests).
  */
 internal class BuildScheduler(private val view: VitroView) {
+    val routeLog = ViewRouteLog()
+
     // ---- Holding a first build ----
 
     /**
@@ -265,6 +267,7 @@ internal class BuildScheduler(private val view: VitroView) {
      */
     fun forgetWaits() {
         VitroThreads.assertMain("BuildScheduler.forgetWaits")
+        routeLog.invalidate()
         holding?.cancel?.invoke()
         holding = null
         waited.clear()

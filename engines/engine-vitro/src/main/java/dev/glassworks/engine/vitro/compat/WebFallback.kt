@@ -51,7 +51,7 @@ import org.json.JSONObject
  */
 object WebFallback {
     /** The card type that triggered the hand-off, if any, and the explanation shown in Labs. */
-    data class Decision(val reason: String, val cardType: String? = null)
+    data class Decision(val reason: String, val cardType: String? = null, val position: String? = null)
 
     /** Why the whole [dashboard] goes to HA's page, or null when Vitro draws it. */
     fun dashboardReason(dashboard: DashboardConfig): String? =
@@ -69,7 +69,9 @@ object WebFallback {
         if (view.allSections.any { it.strategy }) return Decision("a strategy section (HA's frontend generates its cards)")
         NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return Decision(it) }
         // Only the cards the view builds: a panel view's first card, a sections view's section cards.
-        for (root in CardRouter.viewRoots(view)) cardDecision(root.card, learned, true)?.let { return it }
+        for (root in CardRouter.viewRoots(view)) {
+            cardDecision(root.card, learned, true)?.let { return it.copy(position = CompatChecker.position(root)) }
+        }
         return null
     }
 
@@ -227,13 +229,15 @@ object WebFallback {
      * does a relative one ([cardReason]). Null when there is none, or [haBase] isn't known. Apart from [viewReason]:
      * that one is the view's own, kept with its config, and it can't know the server.
      */
-    fun haIframeReason(view: ViewConfig, haBase: String?): String? {
+    fun haIframeReason(view: ViewConfig, haBase: String?): String? = haIframeRoot(view, haBase)?.let { HA_IFRAME }
+
+    internal fun haIframeRoot(view: ViewConfig, haBase: String?): CardRouter.ViewRoot? {
         if (haBase.isNullOrEmpty()) return null
         fun holds(card: CardConfig): Boolean =
             (card.type == "iframe" && sameOriginIframe(card.raw.optString("url", ""), haBase)) ||
                 CardRouter.producedCards(card).any { holds(it.value) } ||
                 (card.type == "entity-filter" && holds(EntityFilterConfig.innerCard(card)))
-        return if (CardRouter.viewRoots(view).any { holds(it.card) }) HA_IFRAME else null
+        return CardRouter.viewRoots(view).firstOrNull { holds(it.card) }
     }
 
     private val ABSOLUTE = Regex("""^[A-Za-z][A-Za-z0-9+.\-]*://""")

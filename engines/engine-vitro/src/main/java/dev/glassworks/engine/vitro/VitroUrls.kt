@@ -36,7 +36,7 @@ internal fun forLog(text: String): String =
         .replace(LOG_AUTHORITY) { "${it.groupValues[1]}…" }
         .replace(LOG_IPV4, "…").replace(LOG_IPV6, "…").replace(LOG_HOST, "…")
 
-private val LOG_CARD_TYPE = Regex("(?:custom:)?[a-z][a-z0-9_-]*")
+internal val LOG_CARD_TYPE = Regex("(?:custom:)?[a-z][a-z0-9_-]*")
 
 /** Keep the card type and screen together for culprits.mjs. The rest of the reason can contain dashboard data. */
 internal fun fallbackLog(url: String, decision: WebFallback.Decision?): String {

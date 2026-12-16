@@ -61,7 +61,7 @@ object IslandBudget {
     fun islandCount(view: ViewConfig, scripts: IslandScripts): Int =
         CardRouter.viewRoots(view).sumOf { islandsIn(it.card, scripts) }
 
-    private fun islandsIn(card: CardConfig, scripts: IslandScripts): Int = when {
+    internal fun islandsIn(card: CardConfig, scripts: IslandScripts): Int = when {
         CardRouter.tier(card, scripts) == CardTier.WEB_ISLAND -> 1
         card.type == "iframe" -> 1
         // Not per entity: auto-entities' generated cards are the inner card's children, counted through it once.
