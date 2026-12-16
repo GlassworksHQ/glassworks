@@ -32,6 +32,39 @@ internal val MAC_FRAGMENT = Regex("""(?<![#0-9A-Za-z])(?=[0-9a-fA-F]*\d)(?=[0-9a
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParityHarnessSelfTest {
+    @Test
+    fun downsampleSplitsSharedPixelsByTheirAreaAtPanelDensity() {
+        val colors = intArrayOf(Color.RED, Color.GREEN, Color.BLUE)
+        // Each sample covers one full pixel and half of its neighbour, in either orientation.
+        val expected = listOf(Color.rgb(170, 85, 0), Color.rgb(0, 85, 170))
+        for (vertical in listOf(false, true)) {
+            val b = Bitmap.createBitmap(colors, if (vertical) 1 else 3, if (vertical) 3 else 1, Bitmap.Config.ARGB_8888)
+            assertEquals(expected, ParityDiff.downsample(b, if (vertical) 1 else 2, if (vertical) 2 else 1).toList())
+        }
+    }
+
+    @Test
+    fun downsampleKeepsTheQuarterPixelAtFiveToFour() {
+        val b = Bitmap.createBitmap(5, 1, Bitmap.Config.ARGB_8888)
+        b.setPixel(1, 0, Color.WHITE)
+        assertEquals(listOf(51, 153, 0, 0), ParityDiff.downsample(b, 4, 1).map(Color::red))
+    }
+
+    @Test
+    fun downsampleCompositesAlphaAndWeightsBothAxes() {
+        val b = Bitmap.createBitmap(3, 3, Bitmap.Config.ARGB_8888)
+        b.setPixel(1, 1, Color.argb(128, 255, 0, 0))
+        // Each sample contains 1/9 of its area from the centre pixel, the rest from the page.
+        assertEquals(List(4) { Color.rgb(14, 0, 240) }, ParityDiff.downsample(b, 2, 2, Color.BLUE).toList())
+    }
+
+    @Test
+    fun downsamplePreservesWholePixelsAndIntegerBlocks() {
+        val b = Bitmap.createBitmap(intArrayOf(Color.WHITE, Color.BLACK, Color.BLACK, Color.WHITE), 2, 2, Bitmap.Config.ARGB_8888)
+        assertEquals(listOf(255, 0, 0, 255), ParityDiff.downsample(b, 2, 2).map(Color::red))
+        assertEquals(Color.rgb(127, 127, 127), ParityDiff.downsample(b, 1, 1).single())
+    }
+
     private fun box(w: Int, h: Int, density: Int, dx: Int = 0, color: Int = Color.WHITE): Bitmap {
         val b = Bitmap.createBitmap(w * density, h * density, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
