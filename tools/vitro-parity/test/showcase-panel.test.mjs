@@ -33,7 +33,10 @@ function panel() {
     subscribeMessage(update, msg) {
       const call = { update, msg, stops: 0 };
       calls.push(call);
-      return new Promise(resolve => { call.ready = () => resolve(() => call.stops++); });
+      return new Promise((resolve, reject) => {
+        call.ready = () => resolve(() => call.stops++);
+        call.fail = () => reject(new Error('Disconnected'));
+      });
     },
   };
   const hass = { connection, states: { 'todo.a': { state: '1' }, 'todo.b': { state: '1' } } };
@@ -99,4 +102,18 @@ test('a replacement connection clears the previous list until its own first even
   assert.deepEqual(labels(), []);
   calls[1].update({ items: [{ summary: 'New' }] });
   assert.deepEqual(labels(), ['New']);
+});
+
+test('a failed checklist subscription recovers on the next hass update', async () => {
+  const { card, calls, hass, labels } = panel();
+  calls[0].fail();
+  await Promise.resolve();
+  assert.equal(calls.length, 1);
+  card.hass = { ...hass };
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].msg, calls[0].msg);
+  calls[1].ready();
+  await Promise.resolve();
+  calls[1].update({ items: [{ summary: 'Recovered' }] });
+  assert.deepEqual(labels(), ['Recovered']);
 });

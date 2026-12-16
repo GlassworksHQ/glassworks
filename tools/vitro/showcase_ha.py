@@ -1011,7 +1011,10 @@ def forecast(now=None):
 
 def calendar_bound(value):
     # The showcase uses UTC. parse_qs decodes a literal plus in a timezone offset as a space.
-    date = datetime.datetime.fromisoformat(value.replace("Z", "+00:00").replace(" ", "+"))
+    local, _, offset = value.rpartition(" ")
+    if ":" in local and re.fullmatch(r"[0-9]{2}:[0-9]{2}", offset):
+        value = f"{local}+{offset}"
+    date = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
     if date.tzinfo is None:
         date = date.replace(tzinfo=datetime.timezone.utc)
     return date.timestamp()

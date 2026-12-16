@@ -234,6 +234,17 @@ class ShowcaseTest(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual([e["summary"] for e in json.loads(body)], ["Design review"])
 
+    def test_calendar_preserves_space_separators_and_only_repairs_complete_offsets(self):
+        path = "/api/calendars/calendar.studio_schedule"
+        for offset in ("+00:00", "%2B00:00"):
+            with self.subTest(offset=offset):
+                query = f"start=2026-11-13%2010:45:00{offset}&end=2026-11-13%2011:00:00{offset}"
+                status, _, body = http(self.port, f"{path}?{query}")
+                self.assertEqual(status, 200)
+                self.assertEqual([e["summary"] for e in json.loads(body)], ["Design review"])
+        query = "start=2026-11-13%2010:45:00%2002&end=2026-11-13T11:00:00Z"
+        self.assertEqual(http(self.port, f"{path}?{query}")[0], 400)
+
     def test_calendar_rejects_missing_malformed_and_reversed_bounds(self):
         path = "/api/calendars/calendar.studio_schedule?"
         start, end = "2026-11-13T10:30:00Z", "2026-11-13T12:00:00Z"
