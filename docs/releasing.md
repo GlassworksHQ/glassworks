@@ -583,7 +583,7 @@ Glassworks for generic Android is also built for Google Play (#1499): the `play`
 **Alpha, on its own.** After each Release run that publishes a stable `generic-android-v<version>`, the Google Play
 bundle workflow (`play-bundle.yml`) builds the `play` bundle from that tag, signs it with Glassworks' release key,
 checks it with `tools/release/check-play-bundle.sh`, and sends it to Play's closed testing track (`alpha`) through
-the Play Developer API (`tools/release/play-upload.py`). The release on the track is named `<version>`, goes to
+the Play Developer API (`tools/release/play-upload.py`). The release on the track is named `<versionCode> (<version>)` as the Console names one, goes to
 everyone on it, and its notes are the changelog section's summary line with a link to the GitHub release. Dry runs,
 betas and runs that publish other lines only send nothing. Production stays a step in the Play Console: promote the
 alpha release there.

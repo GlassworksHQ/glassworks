@@ -7,7 +7,7 @@
 The service account's JSON key comes from $PLAY_SERVICE_ACCOUNT_JSON, never from an argument. One edit:
   1. the bundle, unless Play already has its versionCode (Play takes each versionCode once, across every track, so a
      second run of one version only moves it to the track). An upload whose versionCode isn't --version-code fails.
-  2. the track's release: that versionCode, named --version, rolled out to everyone on the track (`completed`),
+  2. the track's release: that versionCode, named "<versionCode> (<version>)" as the Play Console names one, rolled out to everyone on the track (`completed`),
      with en-US notes made from the changelog --section (changelog-section.sh's output): its one-line summary,
      and --link to the full notes, within Play's 500 characters.
   3. commit, or with --validate-only Play's own check of the edit, then the edit is dropped and nothing changes.
@@ -200,7 +200,7 @@ def main(argv=None):
                 raise PlayError(f"Play read versionCode {got.get('versionCode')} from the bundle, "
                                 f"not {args.version_code}")
             print(f"Uploaded versionCode {args.version_code} (sha256 {got.get('sha256', '?')})")
-        release = {"name": args.version, "versionCodes": [str(args.version_code)], "status": "completed"}
+        release = {"name": f"{args.version_code} ({args.version})", "versionCodes": [str(args.version_code)], "status": "completed"}
         if notes:
             release["releaseNotes"] = [{"language": "en-US", "text": notes}]
         edit.set_track(args.track, release)

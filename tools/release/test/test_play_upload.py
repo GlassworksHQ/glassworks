@@ -135,7 +135,7 @@ class PlayUpload(unittest.TestCase):
         self.assertEqual(FakePlay.calls[4][3], self.aab.read_bytes())
         track = json.loads(FakePlay.calls[5][3])
         self.assertEqual(track, {"track": "alpha", "releases": [{
-            "name": "1.1.8", "versionCodes": ["10108"], "status": "completed",
+            "name": "10108 (1.1.8)", "versionCodes": ["10108"], "status": "completed",
             "releaseNotes": [{"language": "en-US", "text":
                               "Vitro can talk through two-way cameras.\n\nFull notes: https://example.com/notes"}]}]})
 
