@@ -54,10 +54,11 @@ private val HARNESS_SCREEN = Regex("""https?://…/vitro-harness/b[0-9]{3,}(?:[a
 internal fun logDestination(url: String, parity: Boolean): String =
     if (parity) forLog(url).takeIf(HARNESS_SCREEN::matches) ?: "…" else "…"
 
-/** HA can send arbitrary text as the error code. Keep only codes the dashboard reader recognizes. */
+/** HA can send arbitrary text as the error code. Keep only codes the dashboard reader and warm start recognize. */
 internal fun logDashboardError(code: String): String = when (code) {
+    HaDashboardClient.DISCONNECTED, HaDashboardClient.SEND_FAILED,
     HaDashboardClient.CONFIG_NOT_FOUND, DashboardConfigRead.UNREADABLE, HaOversize.CODE -> code
-    else -> "unknown"
+    else -> "other"
 }
 
 /** Keep the card type and screen together for culprits.mjs. The rest of the reason can contain dashboard data. */

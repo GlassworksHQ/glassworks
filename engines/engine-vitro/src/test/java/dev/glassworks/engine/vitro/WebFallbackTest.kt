@@ -1065,10 +1065,10 @@ class WebFallbackTest {
     }
 
     @Test fun handOffLogKeepsOnlyRecognizedDashboardErrorCodes() {
-        for (code in listOf("config_not_found", "config_unreadable", "message_too_large")) {
+        for (code in listOf("config_not_found", "config_unreadable", "message_too_large", "disconnected", "send_failed")) {
             assertEquals(code, logDashboardError(code))
         }
-        assertEquals("unknown", logDashboardError("config_not_found\nprivate"))
+        assertEquals("other", logDashboardError("config_not_found\nprivate"))
     }
 
     @Test fun handOffLogOmitsTheOriginQueryAndFreeFormReason() {

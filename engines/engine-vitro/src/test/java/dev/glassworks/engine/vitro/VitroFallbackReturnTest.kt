@@ -2748,7 +2748,7 @@ class VitroFallbackReturnTest {
         assertEquals("the first ask and two retries", 3, server.commands("lovelace/config").size)
         val warning = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
             .single { "didn't give the dashboard config" in it.msg }
-        assertEquals("Home Assistant didn't give the dashboard config for …: unknown", warning.msg)
+        assertEquals("Home Assistant didn't give the dashboard config for …: other", warning.msg)
         // HA's frontend says where it is: no hand-back to a dashboard whose config just failed.
         fb.fallbackOpen().host.onLocationChange(living)
         idle()
