@@ -238,8 +238,9 @@ class HomeAdminCardsTest {
         live.forEach(::renderCount)
     }
 
-    private fun verticalTile(kind: AdminCountCardView.Kind, w: Int, cssWidth: Float): AdminCountCardView {
-        val v = admin(kind, raw(kind.type).put("vertical", true))
+    private fun gridTile(kind: AdminCountCardView.Kind, w: Int, cssWidth: Float, vertical: Boolean = true): AdminCountCardView {
+        val height = if (vertical) 180 else 84
+        val v = admin(kind, raw(kind.type).put("vertical", vertical))
         if (kind == AdminCountCardView.Kind.DISCOVERED) {
             subscribed.last().second(JSONObject().put("items", JSONArray().put(
                 JSONObject().put("type", JSONObject.NULL).put("flow_id", "1").put("flow", flow("1", "zeroconf")))))
@@ -248,8 +249,8 @@ class HomeAdminCardsTest {
         (v.parent as ViewGroup).removeView(v)
         v.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = cssWidth }
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
-        v.layout(0, 0, w, 180)
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, height)
         return v
     }
 
@@ -260,7 +261,7 @@ class HomeAdminCardsTest {
         for (kind in AdminCountCardView.Kind.entries) {
             for ((w, css, left) in listOf(Triple(225, 150f, 95), Triple(369, 246f, 167),
                 Triple(486, 324f, 225), Triple(747, 497.8f, 355), Triple(1008, 672f, 486))) {
-                val v = verticalTile(kind, w, css)
+                val v = gridTile(kind, w, css)
                 val icon = all(v).filterIsInstance<MdiIconView>().single()
                 val bounds = android.graphics.Rect()
                 icon.getDrawingRect(bounds)
@@ -275,10 +276,39 @@ class HomeAdminCardsTest {
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun verticalAdminCountBaselineCentersBothLinesWithTheIcon() {
         for (kind in AdminCountCardView.Kind.entries) {
-            val v = verticalTile(kind, 225, 150f)
+            val v = gridTile(kind, 225, 150f)
             val count = all(v).filterIsInstance<TextView>().last { it.visibility == View.VISIBLE }
             assertEquals(kind.name, 147, GeckoSnap.topIn(count, v) + count.baseline)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun widerVerticalAdminCountsKeepTheSameBaseline() {
+        for (kind in AdminCountCardView.Kind.entries) {
+            for ((w, css) in listOf(486 to 324f, 747 to 497.8f, 1008 to 672f)) {
+                val v = gridTile(kind, w, css)
+                val count = all(v).filterIsInstance<TextView>().last { it.visibility == View.VISIBLE }
+                assertEquals("$kind at $css", 147, GeckoSnap.topIn(count, v) + count.baseline)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun horizontalAdminTileKeepsTheIconBesideTheCount() {
+        val v = gridTile(AdminCountCardView.Kind.UPDATES, 369, 246f, vertical = false)
+        fun position(child: View): Pair<Int, Int> {
+            val bounds = android.graphics.Rect()
+            child.getDrawingRect(bounds)
+            v.offsetDescendantRectToMyCoords(child, bounds)
+            return bounds.left to bounds.top
+        }
+        val children = all(v)
+        assertEquals(24 to 24, position(children.filterIsInstance<MdiIconView>().single()))
+        assertEquals(84 to 48, position(children.filterIsInstance<TextView>().last { it.visibility == View.VISIBLE }))
     }
 
     // ---- updates ----
