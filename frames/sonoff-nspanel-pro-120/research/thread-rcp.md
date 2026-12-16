@@ -1,11 +1,16 @@
 ---
 topic: radio
-evidence: read
+evidence: verified
 ---
 
 # Can the NSPanel Pro 120 run a Thread radio and return to Zigbee?
 
-**Status (2026-12-15): untested.** Yes in principle. A [separate 120 bench report](https://robolegion.com/sonoff-nspanel-pro-120-zigbee-radio/) describes running an OpenThread RCP and getting back into Gecko (read). We built two candidates offline. Neither has run on our panel. The stock EZSP → Gecko 2.5.2 → EZSP round trip passed three times on a panel without any writes (step 4). **No write until we can recover a silent radio and read back flash independently.**
+**Status (2026-12-15): flash and rollback verified on one panel; Thread traffic untested.**
+- **The RCP runs:** our 115200 no-flow OpenThread RCP boots on the radio, answers Spinel and reboots into Gecko 2.5.2 on request (step 6).
+- **Rollback works:** SONOFF's EZSP 8.0.2 reinstalled from that menu.
+- **The other bench's RCP too:** its image did the same at 115200 RTS/CTS.
+- **Not covered:** we had no SWD, so there was no flash read-back, and nothing exercised an actual Thread network.
+- **Still the gate:** without SWD, a silent image can only be recovered through PD02, which is unproven here. Only images that have already passed this cycle should go on a panel.
 
 Device under study (read): SONOFF NSPanel Pro 120, SM-044 / EFR32MG21 on RK3326 UART5, Android 8.1, stock 4.5.3.
 Tools (verified offline): radare2 6.2.2, Python, Docker 29.4.0 on Apple silicon, universal-silabs-flasher (USF) 1.3.0.
@@ -168,6 +173,48 @@ ApplicationType.EZSP '8.0.2.0 build 397' (8.0.2.0.397)
 - Whether Gecko 2.5.2's GPIO activation is enabled. The bootloader lives in the first 16 KiB, which the GBL doesn't contain.
 
 The maintainer has no SWD probe and doesn't plan to get one, so step 2's read-back gate can't be met on this unit. Any write would rest on the RCP booting and answering on the first try. A silent result would take the radio down, though not Android.
+
+### 5. Compare against the other bench's images (2026-12-15, verified offline)
+
+**Verified offline.** The [120 report](https://robolegion.com/sonoff-nspanel-pro-120-zigbee-radio/) links a firmware pack: `nspanel-pro-120-zigbee-firmware.zip`, SHA-256 `9ea089c9a023564d75b738da522259d9fd7daabbb19aff6c540d4e39dcae2081`. It contains six GBLs and a `SHA256SUMS` file; every file passed `shasum -a 256 -c SHA256SUMS`. Its `sonoff-ncp-fw4.4.0.gbl` is byte-identical to SONOFF's `/oem` GBL (`0ee98695…`).
+
+- **Their RCP:** `ot-rcp-2026.6.2.gbl`, SHA-256 `8552a835865d77116af474b5bf8b59350286d5e58d0456d1694d0be8aec08545`. Its metadata reads `{"fw_type":"openthread_rcp","baudrate":115200,"sdk_version":"2026.6.2","board":"nspanel-pro-120"}`. Their README gives 115200 8N1 RTS/CTS on the same four pads and RF path 1.
+- **Crystal:** we searched the program records of their RCP, our two RCPs and SONOFF's NCP for the little-endian HFXO frequencies. All four carry 38.4 MHz in the same places (the SystemInit literal and RAIL's 38.4/40 MHz table). None carries 39 MHz.
+- **Power:** the MG21 has no DC-DC converter, so a DC-DC mismatch can't happen.
+- **Part:** the pack doesn't publish the build settings or the part suffix.
+
+### 6. Flash both RCPs and return to SONOFF (2026-12-15, verified on one panel, radio application flash)
+
+**Verified on the same panel, with the maintainer's explicit approval and no SWD.** The preconditions from step 4 held, and the three GBL hashes were checked just before use. Every upload went through USF from the Gecko menu at 115200, no flow. The bridge was restarted with `--flow rtscts` only for their RCP.
+
+| # | Action | Result |
+|---|---|---|
+| 1 | EZSP → `enter` → `menu` | Gecko 2.5.2 |
+| 2 | Upload their `ot-rcp-2026.6.2.gbl`, `menu`, `run` | XMODEM complete in 18 s, menu returned |
+| 3 | Bridge `rtscts`, `spinel 115200` | `SL-OPENTHREAD/3.1.2.0_GitHub-fb274efe6` |
+| 4 | `spinel 115200 enter` | USF reported `FailedToEnterBootloaderError`, because it probes Gecko over the RTS/CTS bridge and Gecko doesn't use flow control. After restarting the bridge with `none`, `menu` returned Gecko 2.5.2. The RCP had rebooted into the bootloader. |
+| 5 | Upload our `ns120_none_…gbl`, `menu`, `run` | menu returned |
+| 6 | `spinel 115200` (flow none) | `SL-OPENTHREAD/3.1.1.1_GitHub-fb274efe6` |
+| 7 | `spinel 115200 enter`, `menu` | `Gecko detected 115200`, Gecko 2.5.2 |
+| 8 | Upload SONOFF's `ncp-uart-hw_nspanelpro86-120_v8.0.2.0.gbl`, `menu`, `run` | menu returned |
+| 9 | `ezsp 115200` | `8.0.2.0 build 397` |
+| 10 | EZSP `enter` → `run`, bellows `networkState` | Gecko detected, back to EZSP, `NO_NETWORK` |
+
+Teardown was the same as step 4: bridge stopped, forward removed, tty unowned, app stopped, pane `ok off`.
+
+**What this proves on this unit:**
+- Both RCPs boot and answer Spinel.
+- Spinel RESET 3 reaches Gecko from both.
+- Our no-flow build needs only TX/RX.
+- SONOFF's NCP reinstalls from the same menu and still enters the bootloader afterwards.
+
+**What it doesn't:**
+- No SWD read-back. Integrity rests on Gecko's GBL checks and on each image answering afterwards.
+- Thread itself: no OTBR, no dataset, no RX/TX traffic.
+- 460800 RTS/CTS for our `hw` build.
+- PD02.
+
+A Zigbee coordinator's state isn't restored by this; there was none to restore here.
 
 ## Result
 
