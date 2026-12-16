@@ -979,6 +979,74 @@ class WebFontsTest {
     }
 
     @Test
+    fun overlappingSubsetsUseTheLastMatchingFaceInEitherOrder() {
+        val latin = "src:url(latin.ttf);unicode-range:U+0000-00FF"
+        val extended = "src:url(extended.ttf);unicode-range:U+00E9,U+0100-017F"
+        css("fonts.css", """
+            @font-face {font-family: Forward; $latin}
+            @font-face {font-family: Forward; $extended}
+            @font-face {font-family: Reverse; $extended}
+            @font-face {font-family: Reverse; $latin}
+        """.trimIndent())
+        font("latin.ttf", "comic-neue-400.ttf")
+        font("extended.ttf", "pacifico.ttf")
+        configure("fonts.css")
+        fun resolve(name: String) = VitroFonts.typeface(activity, 400, 40f, fontFamily = name)
+        fun measure(tf: Typeface) = Paint().apply { typeface = tf; textSize = 40f }.measureText("éééé")
+        val first = measure(Typeface.createFromFile(File(fonts, "comic-neue-400.ttf")))
+        val second = measure(Typeface.createFromFile(File(fonts, "pacifico.ttf")))
+        assertNotEquals(first, second)
+        resolve("Forward")
+        resolve("Reverse")
+        drain()
+        val face = resolve("Forward")
+        assertEquals(second, measure(face), 0f)
+        assertEquals(first, measure(resolve("Reverse")), 0f)
+        assertSame(face, resolve("Forward"))
+        assertTrue("rebind does not rebuild", queued.isEmpty())
+    }
+
+    @Test
+    fun aLargeSplitFamilyFallsBackToItsUsualLatinFaceWithoutLoadingAPartialSet() {
+        val extras = (1..WebFonts.MAX_FACES).joinToString("\n") {
+            "@font-face {font-family: Large; src:url($it.ttf); unicode-range: U+0${400 + it}}"
+        }
+        css("fonts.css", "@font-face {font-family: Large; src:url(l.ttf); unicode-range: U+0-FF}\n$extras")
+        font("l.ttf", "comic-neue-400.ttf")
+        configure("fonts.css")
+        WebFonts.lookup("Large", 400, false)
+        drain()
+        assertTrue(WebFonts.lookup("Large", 400, false) is WebFonts.Lookup.Ready)
+        assertEquals(listOf("$base/local/fonts.css", "$base/local/l.ttf"), fetched)
+    }
+
+    @Test
+    fun aMixedLabelUsesBothSubsetFilesAndKeepsTheTypefaceAcrossOtherLoads() {
+        css("fonts.css", """
+            @font-face {font-family: Mixed;src:url(greek.ttf);unicode-range:U+0370-03FF}
+            @font-face {font-family: Mixed;src:url(latin.ttf);unicode-range:U+0000-00FF}
+            @font-face {font-family: Other;src:url(other.ttf)}
+        """.trimIndent())
+        font("latin.ttf", "pacifico.ttf")
+        font("other.ttf", "comic-neue-400.ttf")
+        val inter = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
+        served["$base/local/greek.ttf"] = inter.readBytes()
+        configure("fonts.css")
+        fun resolve() = VitroFonts.typeface(activity, 400, 40f, fontFamily = "Mixed, serif")
+        fun measure(tf: Typeface, text: String) = Paint().apply { typeface = tf; textSize = 40f }.measureText(text)
+        resolve()
+        drain()
+        val face = resolve()
+        assertEquals(measure(Typeface.createFromFile(inter), "Ωμέγα"), measure(face, "Ωμέγα"), 0f)
+        assertEquals(measure(Typeface.createFromFile(File(fonts, "pacifico.ttf")), "Cafe"), measure(face, "Cafe"), 0f)
+        assertTrue(fetched.contains("$base/local/greek.ttf"))
+        WebFonts.lookup("Other", 400, false)
+        drain()
+        assertSame(face, resolve())
+        assertTrue(queued.isEmpty())
+    }
+
+    @Test
     fun aFontPastTheCapOrNotAFontDrawsTheFallback() {
         css("fonts.css", "@font-face { font-family: Big; src: url(big.ttf) } @font-face { font-family: Html; src: url(page.ttf) }")
         served["$base/local/big.ttf"] = ByteArray(WebFonts.MAX_FONT_BYTES + 1)
