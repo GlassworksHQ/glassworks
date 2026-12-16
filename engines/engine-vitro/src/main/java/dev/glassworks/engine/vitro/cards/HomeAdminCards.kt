@@ -4,12 +4,15 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.view.View
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -74,6 +77,30 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
         // HA's registries arrive after the dashboard: the card shows or hides again, and asks HA then. The user itself
         // ([VitroCardContext.watchToken], while attached) may arrive later still.
         observe(EntityStore.DISPLAY_KEY) { render(); askHa() }
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (!vertical) return
+        // ha-tile-container centers the icon before snapping. LinearLayout floors a half pixel,
+        // but rounding the track first also loses the fraction in a 497.8 CSS px section.
+        val dp = ctx.dp
+        val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(dp)
+            ?.takeIf { kotlin.math.abs(it - width) < 1f } ?: width.toFloat()
+        val inner = row.width - row.paddingLeft - row.paddingRight + (track - width)
+        val x = row.paddingLeft + GeckoSnap.centeredTop(0, GeckoSnap.au(inner, dp), iconFrame.width, dp)
+        iconFrame.offsetLeftAndRight(x - iconFrame.left)
+
+        if (secondary.visibility != VISIBLE || primary.visibility != VISIBLE) return
+        if (secondary is GeckoCutText && secondary.lineBoxShiftPx != 0) return
+        // Center the whole column, including the 36 px icon and 10 px gap. The count starts
+        // after the exact 22.4 px title line, before rounding either line to a view height.
+        val info = secondary.parent as View
+        val box = GeckoSnap.au((row.height - row.paddingTop - row.paddingBottom).toFloat(), dp)
+        val above = GeckoSnap.au(46f * dp, dp) + GeckoSnap.lineAu(primary.paint, dp)
+        val countLine = GeckoSnap.au(1.2f * secondary.textSize, dp)
+        val start = (row.paddingTop - info.top) * GeckoSnap.perPx(dp)
+        secondary.baselineAt(GeckoSnap.centeredBaseline(start + above, box - above, countLine, secondary.paint, dp))
     }
 
     /** What [askHa] started, ended on detach; null while the card asks HA nothing. */

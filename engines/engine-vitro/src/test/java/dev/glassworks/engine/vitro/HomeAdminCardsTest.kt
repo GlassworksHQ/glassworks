@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AdminCountCardView
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.StartingCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -18,6 +19,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -233,6 +236,79 @@ class HomeAdminCardsTest {
     private fun update(id: String, state: String, features: Int, skipped: String? = null) {
         store.putLocal(EntityState(id, state, mapOf("supported_features" to features, "skipped_version" to skipped)))
         live.forEach(::renderCount)
+    }
+
+    private fun gridTile(kind: AdminCountCardView.Kind, w: Int, cssWidth: Float, vertical: Boolean = true): AdminCountCardView {
+        val height = if (vertical) 180 else 84
+        val v = admin(kind, raw(kind.type).put("vertical", vertical))
+        if (kind == AdminCountCardView.Kind.DISCOVERED) {
+            subscribed.last().second(JSONObject().put("items", JSONArray().put(
+                JSONObject().put("type", JSONObject.NULL).put("flow_id", "1").put("flow", flow("1", "zeroconf")))))
+            ShadowLooper.idleMainLooper()
+        }
+        (v.parent as ViewGroup).removeView(v)
+        v.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = cssWidth }
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, height)
+        return v
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun verticalAdminIconsSnapFromTheExactGridTrack() {
+        // GeckoView at 1.5x. The nominal 498 px section is only 497.8 CSS px wide.
+        for (kind in AdminCountCardView.Kind.entries) {
+            for ((w, css, left) in listOf(Triple(225, 150f, 95), Triple(369, 246f, 167),
+                Triple(486, 324f, 225), Triple(747, 497.8f, 355), Triple(1008, 672f, 486))) {
+                val v = gridTile(kind, w, css)
+                val icon = all(v).filterIsInstance<MdiIconView>().single()
+                val bounds = android.graphics.Rect()
+                icon.getDrawingRect(bounds)
+                v.offsetDescendantRectToMyCoords(icon, bounds)
+                assertEquals("$kind at $css", left, bounds.left)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun verticalAdminCountBaselineCentersBothLinesWithTheIcon() {
+        for (kind in AdminCountCardView.Kind.entries) {
+            val v = gridTile(kind, 225, 150f)
+            val count = all(v).filterIsInstance<TextView>().last { it.visibility == View.VISIBLE }
+            assertEquals(kind.name, 147, GeckoSnap.topIn(count, v) + count.baseline)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun widerVerticalAdminCountsKeepTheSameBaseline() {
+        for (kind in AdminCountCardView.Kind.entries) {
+            for ((w, css) in listOf(486 to 324f, 747 to 497.8f, 1008 to 672f)) {
+                val v = gridTile(kind, w, css)
+                val count = all(v).filterIsInstance<TextView>().last { it.visibility == View.VISIBLE }
+                assertEquals("$kind at $css", 147, GeckoSnap.topIn(count, v) + count.baseline)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun horizontalAdminTileKeepsTheIconBesideTheCount() {
+        val v = gridTile(AdminCountCardView.Kind.UPDATES, 369, 246f, vertical = false)
+        fun position(child: View): Pair<Int, Int> {
+            val bounds = android.graphics.Rect()
+            child.getDrawingRect(bounds)
+            v.offsetDescendantRectToMyCoords(child, bounds)
+            return bounds.left to bounds.top
+        }
+        val children = all(v)
+        assertEquals(24 to 24, position(children.filterIsInstance<MdiIconView>().single()))
+        assertEquals(84 to 48, position(children.filterIsInstance<TextView>().last { it.visibility == View.VISIBLE }))
     }
 
     // ---- updates ----
