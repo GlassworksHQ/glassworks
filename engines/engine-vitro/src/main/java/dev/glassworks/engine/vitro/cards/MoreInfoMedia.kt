@@ -425,13 +425,17 @@ internal class MediaCover(
         elevation = ctx.px(3f).toFloat()
         addView(image, MATCH_PARENT, MATCH_PARENT)
         addView(note, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-        addView(label, MATCH_PARENT, MATCH_PARENT)
     }
     private var url: String? = null
     private var generation = 0L
 
     init {
         addView(tile, LayoutParams(resting, resting, Gravity.CENTER))
+        // HA centers the empty-cover text even when it extends past the 100 px artwork.
+        // Keep it above the clipped tile, which already announces the state.
+        label.elevation = tile.elevation
+        label.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        addView(label, LayoutParams(MATCH_PARENT, resting, Gravity.CENTER))
     }
 
     fun bind(s: EntityState) {

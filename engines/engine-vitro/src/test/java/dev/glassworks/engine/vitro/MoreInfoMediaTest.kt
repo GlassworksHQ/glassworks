@@ -47,9 +47,9 @@ class MoreInfoMediaTest {
     private var version = "2026.12.0"
     private lateinit var sheet: MoreInfoSheet
 
-    private fun context() = VitroCardContext(
+    private fun context(dark: Boolean = true) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, now = { now }, haConfig = { JSONObject().put("version", version) },
         callService = { domain, action, data, _ -> calls += "$domain.$action" to checkNotNull(data) },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -125,6 +125,42 @@ class MoreInfoMediaTest {
     }
 
     private fun artwork(state: String) = EntityState(ID, state, mapOf("entity_picture" to "/local/cover.png?t=1"))
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun theUnavailableLabelFitsAcrossTheSmallCoverInBothThemes() {
+        // S1 refs at 20261125.1: x426.5, width 107 CSS px, centered at x480 on the 100 px tile.
+        // more-info-media_player.ts:361–366, 834–854 lets the flex text extend beyond the cover.
+        for (dark in listOf(true, false)) {
+            val ctx = context(dark)
+            val cover = MediaCover(ctx) { _, _, _ -> }
+            activity.setContentView(cover, ViewGroup.LayoutParams(ctx.px(960f), cover.boxHeight))
+            cover.bind(artwork("unavailable"))
+            ShadowLooper.idleMainLooper()
+            val tile = visible(cover).single { it.contentDescription == "Unavailable" }
+            val label = visible(cover).filterIsInstance<TextView>().single()
+            assertEquals(150 to 150, tile.width to tile.height)
+            assertEquals(31.5f, label.textSize, 0.01f)
+            val line = label.layout
+            assertEquals(1, line.lineCount)
+            assertEquals("visible text", "Unavailable", line.text.toString())
+            assertEquals("no letters lost on the small cover", 0, line.getEllipsisCount(0))
+            val start = IntArray(2).also(label::getLocationInWindow)
+            val origin = IntArray(2).also(cover::getLocationInWindow)
+            val center = start[0] - origin[0] - label.scrollX + (line.getLineLeft(0) + line.getLineRight(0)) / 2f
+            assertEquals("center of the S1 cover", 720f, center, 0.5f)
+            assertTrue("text extends past the tile", line.getLineWidth(0) > tile.width)
+
+            for (state in listOf("idle", "playing")) {
+                cover.bind(artwork("unavailable"))
+                assertTrue(label.isShown)
+                cover.bind(artwork(state))
+                ShadowLooper.idleMainLooper()
+                assertTrue("artwork in $state", visible(cover).none { it is TextView })
+            }
+        }
+    }
 
     @Test fun anUnchangedArtworkUrlIsLoadedOnceEvenAfterFailure() {
         val callbacks = mutableListOf<(Bitmap?) -> Unit>()
