@@ -6,8 +6,9 @@ package dev.glassworks.engine.vitro.fonts
 
 import java.io.File
 import java.net.HttpURLConnection
+import java.security.MessageDigest
 
-/** Two optional lines beside the URL-hashed font. No URLs or arbitrary request headers on disk. */
+/** Bind the two validators to the cached sfnt, even if a different writer replaces only the font. No URLs or arbitrary request headers on disk. */
 internal object FontValidators {
     private const val MAX_BYTES = 2048
     private const val TAG = "If-None-Match"
@@ -23,9 +24,12 @@ internal object FontValidators {
         if (!date.isNullOrBlank() && date.all { it in ' '..'~' }) put(DATE, date)
     }
 
-    fun encode(headers: Map<String, String>): ByteArray? {
+    private fun digest(bytes: ByteArray) =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    fun encode(headers: Map<String, String>, sfnt: ByteArray): ByteArray? {
         if (headers.isEmpty()) return null
-        val lines = headers[TAG].orEmpty() + "\n" + headers[DATE].orEmpty()
+        val lines = digest(sfnt) + "\n" + headers[TAG].orEmpty() + "\n" + headers[DATE].orEmpty()
         return lines.toByteArray().takeIf { it.size <= MAX_BYTES }
     }
 
@@ -33,7 +37,8 @@ internal object FontValidators {
         val file = metadata(font)
         if (file.length() !in 1..MAX_BYTES.toLong()) return null
         val lines = file.readText().split('\n')
-        if (lines.size != 2) return null
-        return headers(lines[0], lines[1]).takeIf { it.isNotEmpty() }
+        if (lines.size != 3 || font.length() !in 1..WebFonts.MAX_FONT_BYTES.toLong()) return null
+        if (lines[0] != digest(font.readBytes())) return null
+        return headers(lines[1], lines[2]).takeIf { it.isNotEmpty() }
     }
 }

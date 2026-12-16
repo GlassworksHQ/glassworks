@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.widget.TextView
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.MarkdownRenderer
+import dev.glassworks.engine.vitro.cards.MdStyle
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.FontValidators
 import dev.glassworks.engine.vitro.fonts.Sfnt
@@ -37,6 +39,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
@@ -533,6 +536,95 @@ class WebFontsTest {
     private fun brand() = (WebFonts.lookup("Brand", 400, false) as WebFonts.Lookup.Ready).typeface
 
     @Test
+    fun twoFamiliesSharingOneFileAdoptOneRefresh() {
+        css("fonts.css", """
+            @font-face { font-family: Brand; src:url(shared.ttf) }
+            @font-face { font-family: Alias; src:url(shared.ttf), url(extra.ttf) }
+        """.trimIndent())
+        font("shared.ttf", "comic-neue-400.ttf")
+        val update = File(fonts, "pacifico.ttf").readBytes()
+        var checks = 0
+        WebFonts.fetcher = WebFonts.Fetcher { url, _, headers ->
+            if (headers.isEmpty()) served[url]?.let { WebFonts.Fetched(it, url, mapOf("If-None-Match" to "one")) }
+            else WebFonts.Fetched(if (++checks == 1) update else served.getValue(url), url)
+        }
+        configure("fonts.css")
+        WebFonts.lookup("Brand", 400, false)
+        drain()
+        WebFonts.reset()
+        configure("fonts.css")
+        drain()
+        fun alias() = (WebFonts.lookup("Alias", 400, false) as WebFonts.Lookup.Ready).typeface
+        val original = width(brand())
+        // Hold publication until the alias asks, then drain all loader writes before the UI adopts them.
+        conditionalJobs.single().run()
+        conditionalJobs.clear()
+        posted.removeAt(0).run()
+        assertEquals(original, width(alias()), 0f)
+        drain()
+        assertEquals("one check per file through settlement", 1, checks)
+        assertNotEquals(original, width(brand()))
+        assertEquals(width(brand()), width(alias()), 0f)
+        val disk = File(cache, "vitro-fonts").listFiles()!!.single { it.extension == "font" }
+        assertArrayEquals(update, disk.readBytes())
+        assertEquals(width(brand()), width(Typeface.createFromFile(disk)), 0f)
+    }
+
+    @Test
+    fun aRejectedRefreshLeavesOtherOfflineEntriesIntact() {
+        // A TrueType signature and a truncated directory pass conversion but fail Android validation.
+        val invalid = ByteArray(512 * 1024).apply { this[1] = 1 }
+        warmBrand { WebFonts.Fetched(invalid, "$base/local/warm.ttf") }
+        val dir = File(cache, "vitro-fonts")
+        val room = WebFonts.MAX_DISK_BYTES - dir.listFiles()!!.sumOf { it.length() }
+        val other = File(dir, "other.font")
+        java.io.RandomAccessFile(other, "rw").use { it.setLength(room) }
+        other.setLastModified(1_000L)
+        val original = brand()
+        drain()
+        assertSame(original, brand())
+        assertEquals(room, other.length())
+        assertFalse(dir.listFiles()!!.any { it.extension == "part" })
+    }
+
+    @Test
+    fun validatorsDoNotFollowAFileRewrittenOutsideTheCache() {
+        warmBrand { error("a stale validator was sent") }
+        val file = File(cache, "vitro-fonts").listFiles()!!.single { it.extension == "font" }
+        assertNotNull(FontValidators.read(file))
+        // The previous writer could replace just the bytes, even with a file of exactly the same size.
+        val bytes = file.readBytes()
+        bytes[bytes.lastIndex] = (bytes.last() + 1).toByte()
+        file.writeBytes(bytes)
+        assertNull(FontValidators.read(file))
+    }
+
+    @Test
+    fun replacingOnlyTheLineGapChangesMarkdownLineHeight() {
+        val update = File(fonts, "comic-neue-400.ttf").readBytes()
+        val b = ByteBuffer.wrap(update)
+        val os2 = (0 until b.getShort(4).toInt()).map { 12 + 16 * it }.single { b.getInt(it) == 0x4f532f32 }
+        val gap = b.getInt(os2 + 8) + 72
+        val metrics = requireNotNull(Sfnt.metrics(update))
+        b.putShort(gap, (metrics.typoLineGap + metrics.unitsPerEm).toShort())
+        warmBrand { WebFonts.Fetched(update, "$base/local/warm.ttf") }
+        val style = MdStyle().apply { fontFamily = "Brand"; fontSize = 40f }
+        fun height(weight: Int): Int {
+            style.fontWeight = weight
+            val line = MarkdownRenderer.cssLine(activity, 1f, "Brand", style)
+            line.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            return line.measuredHeight
+        }
+        val old = brand()
+        val before = height(400)
+        drain()
+        assertNotSame(old, brand())
+        val after = height(400)
+        assertTrue("one extra em of line gap: $before to $after", after >= before + 38)
+        assertEquals("synthetic bold uses the same metrics", after, height(700))
+    }
+
+    @Test
     fun aNewFaceCanFinishWhileAWarmFaceWaitsForTheNetwork() {
         var checks = 0
         warmBrand {
@@ -639,16 +731,17 @@ class WebFontsTest {
 
     @Test
     fun validatorsRoundTripOnlyPrintableBoundedHeaderValues() {
-        val file = File(cache, "cached.font")
+        val file = File(cache, "cached.font").apply { writeBytes(byteArrayOf(1)) }
         val data = FontValidators.metadata(file)
         val values = mapOf("If-None-Match" to "\"abc\"", "If-Modified-Since" to "Wed, 21 Oct 2015 07:28:00 GMT")
-        data.writeBytes(checkNotNull(FontValidators.encode(values)))
+        data.writeBytes(checkNotNull(FontValidators.encode(values, file.readBytes())))
         assertEquals(values, FontValidators.read(file))
+        val digest = data.readText().substringBefore('\n')
         for (invalid in listOf("single", "one\ntwo\nthree", "invalid\tvalue\n", "x".repeat(2048) + "\n")) {
-            data.writeText(invalid)
+            data.writeText("$digest\n$invalid")
             assertNull(FontValidators.read(file))
         }
-        assertNull(FontValidators.encode(mapOf("If-None-Match" to "x".repeat(2048))))
+        assertNull(FontValidators.encode(mapOf("If-None-Match" to "x".repeat(2048)), file.readBytes()))
     }
 
     @Test
