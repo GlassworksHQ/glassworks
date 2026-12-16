@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -83,6 +84,41 @@ class AreaCardTest {
     private fun layout(v: View, w: Int, h: Int) {
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         v.layout(0, 0, w, h)
+    }
+
+    private fun pictureGrid(width: Int, track: Float): AreaCardView {
+        kitchen()
+        return card("""{"type":"area","area":"kitchen","color":"red"}""", cardLayout = "grid").apply {
+            layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = track }
+            this@AreaCardTest.layout(this, width, 276)
+        }
+    }
+
+    private fun bounds(card: AreaCardView, child: View) = android.graphics.Rect().also {
+        child.getDrawingRect(it)
+        card.offsetDescendantRectToMyCoords(child, it)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun pictureGridKeepsTheFractionalTileMarginsAboveAndBelowTheRow() {
+        // GeckoView at 184 CSS px: the picture ends at y194. The smaller tile icon stays put.
+        val card = pictureGrid(225, 150f)
+        assertEquals(194, bounds(card, header(card)).bottom)
+        assertEquals(217, bounds(card, shownIcons(card).last()).top)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun pictureGridCentersTheArtworkBeforeSnappingTheTrack() {
+        // The 498 track is 497.8 CSS px across. Rounding its width first moves the icon right.
+        for ((width, css, x) in listOf(Triple(225, 150f, 77), Triple(486, 324f, 207),
+            Triple(747, 497.8f, 337), Triple(1008, 672f, 468))) {
+            val card = pictureGrid(width, css)
+            val icon = bounds(card, shownIcons(card).first())
+            assertEquals("x at $css", x, icon.left)
+            assertEquals("y at $css", 62, icon.top)
+        }
     }
 
     @Test
