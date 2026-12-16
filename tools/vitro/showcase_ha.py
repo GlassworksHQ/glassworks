@@ -2167,8 +2167,15 @@ def _todo_subscribe(c, m):
     if eid not in c.hub.todos:
         return c.error(m["id"], "not_found", "Entity not found")
     c.result(m["id"])
-    c.todo_subs[m["id"]] = eid
-    c.event(m["id"], {"items": c.hub.todos[eid]})
+    # Join the same publication order as call_service. Copy under the home lock, then send without it.
+    with c.hub.lock:
+        items = copy.deepcopy(c.hub.todos[eid])
+        c.hub.publish_lock.acquire()
+    try:
+        c.event(m["id"], {"items": items})
+        c.todo_subs[m["id"]] = eid
+    finally:
+        c.hub.publish_lock.release()
 
 
 def _forecast(c, m):

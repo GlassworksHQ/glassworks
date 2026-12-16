@@ -6,6 +6,7 @@ Needs no network and no device: HA's real frontend is used only if it is already
 cache (tools/perf/hafrontend.py); otherwise a one-page stub stands in, as in Clarity's off-device tests.
 """
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 import os
@@ -944,6 +945,50 @@ class SynthDataTest(unittest.TestCase):
 
 class HubTest(unittest.TestCase):
     """The hub without a server: a service batch that fails midway, and the template output budget."""
+
+    def test_a_rename_cannot_overtake_the_initial_checklist(self):
+        hub = S.Hub()
+        eid = "todo.panel_tasks"
+        first = hub.todos[eid][0]["summary"]
+        received = []
+        snapshot = threading.Event()
+        attempted = threading.Event()
+        lock = hub.publish_lock
+
+        class ObservePublish:
+            def acquire(self):
+                if not lock.acquire(blocking=False):
+                    attempted.set()  # The rename is waiting to publish behind the snapshot.
+                    lock.acquire()
+
+            def release(self):
+                lock.release()
+
+        def send(message):
+            if message["type"] != "event":
+                return
+            summary = message["event"]["items"][0]["summary"]
+            if not snapshot.is_set():
+                snapshot.set()
+                # Let a second client commit while the initial event waits to go on the wire.
+                self.assertTrue(attempted.wait(5))
+            received.append(summary)
+            self.assertEqual(message["event"]["items"][0]["summary"], summary, "snapshot mutated during send")
+
+        def rename():
+            self.assertTrue(snapshot.wait(5))
+            hub.call_service("todo", "update_item", {"item": first, "rename": "Renamed"}, [eid])
+            attempted.set()  # Without serialization the rename has already been delivered.
+
+        hub.publish_lock = ObservePublish()
+        conn = S.Conn(hub, None)
+        conn.send = send
+        hub.conns.add(conn)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            update = pool.submit(rename)
+            S._todo_subscribe(conn, {"id": 1, "entity_id": eid})
+            update.result()
+        self.assertEqual(received, [first, "Renamed"])
 
     def test_a_target_that_fails_after_dispatch_leaves_no_earlier_change(self):
         hub = S.Hub()

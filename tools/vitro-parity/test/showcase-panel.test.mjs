@@ -14,8 +14,11 @@ class Element {
   get textContent() { return this.text; }
   appendChild(child) { this.children.push(child); }
   attachShadow() {
-    const list = new Element();
-    this.shadowRoot = { querySelector: selector => selector === '.todo ul' ? list : new Element() };
+    let list;
+    this.shadowRoot = {
+      set innerHTML(_html) { list = new Element(); },
+      querySelector: selector => selector === '.todo ul' ? list : new Element(),
+    };
   }
 }
 
