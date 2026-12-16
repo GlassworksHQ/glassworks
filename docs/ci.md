@@ -157,7 +157,7 @@ The nightly run and a manual run each get a group of their own (`github.run_id`)
 them. So does a rerun (attempt 2 on, by hand or by [Reruns](#reruns)): rerunning an older commit's jobs must not
 cancel the newer commit's run. A new push doesn't cancel a rerun either. A cancelled push run reports nothing
 (no emulator issue, no parity issues); the newer run, or the nightly, does. The test builds (`test-build.yml`,
-`generic-test-build.yml`) and the Google Play bundle (`play-bundle.yml`) cancel per branch. Releases, the libraries' release and the site deploy never cancel.
+`generic-test-build.yml`) and the Google Play bundle's test builds (`play-bundle.yml`) cancel per branch; its release builds and uploads never cancel. Releases, the libraries' release and the site deploy never cancel.
 
 ## Caches
 
