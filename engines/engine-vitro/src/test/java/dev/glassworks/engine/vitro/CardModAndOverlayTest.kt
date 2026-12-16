@@ -371,6 +371,56 @@ class CardModAndOverlayTest {
     }
 
     @Test
+    fun cardModClassIncludesButtonCardsOwnClassAlongsideConfiguredClasses() {
+        val ctx = context(EntityStore())
+        fun render(colorType: String): CardSurface {
+            val css = "ha-card.button-card-main { opacity: 0.3 } ha-card.button-card-main.hero.section { border-width: 6px }"
+            val cfg = card("""{"type":"custom:button-card","section_mode":true,"color_type":"$colorType",
+                "card_mod":{"class":"hero","style":"$css"}}""")
+            return object : CardSurface(ctx) {}.apply { applyCardMod(cfg) }
+        }
+        val normal = render("icon")
+        assertEquals(0.3f, normal.alpha)
+        assertEquals(6f, normal.activeCardMod.borderWidthDp)
+        assertEquals(1f, render("blank-card").alpha)
+    }
+
+    @Test
+    fun cardModClassMatchesOnlyTheSurfaceClassesTheCardRenders() {
+        fun matches(type: String, selector: String, options: String = "{}"): Boolean {
+            val style = "ha-card.$selector { border-width: 5px }"
+            val raw = JSONObject(options).put("type", type).put("card_mod", JSONObject().put("style", style))
+            return ThemeResolver.cardStyleForLayout(raw, emptyMap()).borderWidthDp == 5f
+        }
+        val fill = """{"fill_container":true}"""
+        assertTrue(matches("custom:mushroom-light-card", "fill-container", fill))
+        assertFalse(matches("custom:mushroom-light-card", "fill-container"))
+        assertFalse(matches("custom:mushroom-template-card", "fill-container", fill))
+        assertTrue(matches("custom:mushroom-title-card", "header.align-center", """{"alignment":"center"}"""))
+        assertTrue(matches("custom:mini-graph-card", "flex"))
+        assertTrue(matches("custom:button-card", "disabled"))
+        assertFalse(matches("custom:button-card", "disabled", """{"entity":"light.kitchen"}"""))
+        assertTrue(matches("custom:mini-media-player", "--group.--flow", """{"group":true,"flow":true}"""))
+        assertTrue(matches("custom:clock-weather-card", "clickable"))
+        assertTrue(matches("custom:modern-circular-gauge", "flex-column-reverse", """{"header_position":"top"}"""))
+        assertTrue(matches("date", "no-background", """{"no_background":true}"""))
+        assertTrue(matches("empty-state", "content-only", """{"content_only":true}"""))
+        assertTrue(matches("home-summary", "alert", """{"summary":"alerts"}"""))
+        assertTrue(matches("iframe", "hide-background", """{"hide_background":true}"""))
+        assertTrue(matches("logbook", "no-header"))
+        assertTrue(matches("todo-list", "has-header", """{"title":""}"""))
+        assertTrue(matches("markdown", "with-header.text-only.action",
+            """{"title":"Hi","text_only":true,"hold_action":{"action":"more-info"}}"""))
+        assertFalse(matches("markdown", "action"))
+        assertTrue(matches("entity", "action"))
+        assertTrue(matches("picture", "clickable"))
+        val noTap = """{"tap_action":{"action":"none"}}"""
+        assertFalse(matches("gauge", "action", noTap))
+        assertTrue(matches("weather-forecast", "no-action", noTap))
+        assertFalse(matches("tile", "button-card-main"))
+    }
+
+    @Test
     fun cardModClassFiltersInnerButtonRulesEvenForIdenticalStyles() {
         val ctx = context(EntityStore())
         fun render(name: String): CardSurface {
