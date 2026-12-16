@@ -11,7 +11,7 @@ Home Assistant shows on the update card.
 
 ## [0.5.0] - 2026-12-15
 
-**Choose Zigbee or Thread in Settings or Home Assistant, plus a larger connecting screen and roomier Settings.**
+**Choose experimental Zigbee or Thread roles in Settings or Home Assistant, plus a larger connecting screen and roomier Settings.**
 
 ### Added
 - **Choose Zigbee or Thread in Settings or Home Assistant.** The new frame bundle on stock 4.x with SONOFF’s rollback GBL adds experimental Zigbee repeater, Thread border router and Thread repeater roles.
