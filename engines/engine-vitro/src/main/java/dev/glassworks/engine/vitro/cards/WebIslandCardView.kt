@@ -129,7 +129,7 @@ class WebIslandCardView(
      * properties, which card-mod sets on the card's `ha-card` in the island as in HA.
      */
     private val inheritedVars: Map<String, String> = run {
-        val own = ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), ctx.theme.vars).customProperties.keys
+        val own = ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars).customProperties.keys
         if (own.isEmpty()) ctx.cardVars.toMap() else ctx.cardVars.filterKeys { it !in own }
     }
 

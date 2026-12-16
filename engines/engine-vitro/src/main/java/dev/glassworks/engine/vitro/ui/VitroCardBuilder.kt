@@ -171,7 +171,7 @@ internal fun VitroView.makeCard(
     val stackMod = if (ignoreStackCardMod && card.type in NO_HA_CARD_MOD_CHILD_TYPES) {
         CardModStyle()
     } else {
-        ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), if (outerVars.isEmpty()) themedCtx.theme.vars else themedCtx.theme.vars + outerVars)
+        ThemeResolver.cardStyleForLayout(card.raw, if (outerVars.isEmpty()) themedCtx.theme.vars else themedCtx.theme.vars + outerVars)
     }
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
@@ -430,7 +430,7 @@ internal fun VitroView.wrapVisibility(
 ): View {
     val conds = extra + card.visibility + card.conditionalConditions()
     if (conds.isEmpty()) return view
-    val transitionMs = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), ctx.theme.vars).transitionOpacityMs
+    val transitionMs = ThemeResolver.cardStyleForLayout(card.raw, ctx.theme.vars).transitionOpacityMs
     return wrapConditions(conds, view, ctx, transitionMs)
 }
 

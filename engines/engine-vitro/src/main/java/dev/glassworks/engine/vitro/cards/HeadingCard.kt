@@ -233,7 +233,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
         // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
         val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
-        val modHeight = ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), vars)
+        val modHeight = ThemeResolver.cardStyleForLayout(config.raw, vars)
             .fixedHeight?.let(::parseLiteralHeightDp)
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
         minimumHeight = (cardMinHeight * ctx.dp).roundToInt()

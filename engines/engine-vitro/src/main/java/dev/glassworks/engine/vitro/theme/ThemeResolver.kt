@@ -966,7 +966,7 @@ object ThemeResolver {
 
     /** Extracts safe container CSS properties from `card-mod-card` / `card-mod-card-yaml` and flags complex rules. */
     fun parseCardMod(vars: Map<String, String>): CardModStyle {
-        val css = vars["card-mod-card"].orEmpty() + "\n" + vars["card-mod-card-yaml"].orEmpty()
+        val css = CardModClasses.select(themeSheet(vars), null, null, defaults = true)
         if (css.isBlank()) return CardModStyle()
         val complex = "$" in css || "::part" in css || "@keyframes" in css || "{{" in css || "ha-state-icon" in css
         val lowerCss = css.lowercase(Locale.ROOT)
@@ -1480,12 +1480,38 @@ object ThemeResolver {
 
     /** Static parse of a card's `card_mod` (templates stripped), for layout decisions such as pinning. */
     fun parseCardMod(cardMod: JSONObject?, vars: Map<String, String>): CardModStyle =
-        cardModStyleString(cardMod)?.let { parseCardMod(it, vars) } ?: CardModStyle()
+        selectedStyle(cardMod, null, vars, cardModStyleString(cardMod))?.let { parseCardMod(it, vars) } ?: CardModStyle()
 
-    /** Declarations of the card's own `ha-card` / `:host` rules, and whether any other rule exists. */
+    private fun themeSheet(vars: Map<String, String>): String =
+        vars["card-mod-card"].orEmpty() + "\n" + vars["card-mod-card-yaml"].orEmpty()
+
+    fun cardStyle(raw: JSONObject, vars: Map<String, String>, css: String? = cardModStyleString(raw.optJSONObject("card_mod"))): String? =
+        selectedStyle(raw.optJSONObject("card_mod"), raw, vars, css)
+
+    private fun selectedStyle(mod: JSONObject?, raw: JSONObject?, vars: Map<String, String>, css: String?): String? {
+        val themed = if ("card-mod-card" in vars || "card-mod-card-yaml" in vars) {
+            CardModClasses.select(themeSheet(vars), mod, raw, theme = true)
+        } else ""
+        val local = css?.let { CardModClasses.select(it, mod, raw) }
+        return if (themed.isEmpty()) local else themed + local.orEmpty()
+    }
+
+    fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>): CardModStyle =
+        cardStyle(raw, vars)?.let { parseCardMod(it, vars) } ?: CardModStyle()
+
+    internal fun selectorList(selector: String) = CssSelector.splitTopLevel(selector, ',')
+
+    /** Declarations of the card's own host rules, and whether any other rule exists. */
     private fun hostDeclarations(css: String): Pair<String, Boolean> {
         val host = StringBuilder()
         var other = false
+        forEachRule(css) { selector, sheet, start, end ->
+            if (isHostSelector(selector)) host.append(sheet, start, end).append(";\n") else other = true
+        }
+        return host.toString() to other
+    }
+
+    internal inline fun forEachRule(css: String, visit: (String, String, Int, Int) -> Unit) {
         var depth = 0
         var segStart = 0
         var bodyStart = 0
@@ -1504,7 +1530,7 @@ object ThemeResolver {
                 '}' -> if (depth > 0) {
                     depth--
                     if (depth == 0) {
-                        if (isHostSelector(selector)) host.append(css, bodyStart, i).append(";\n") else other = true
+                        visit(selector, css, bodyStart, i)
                         segStart = i + 1
                     }
                 }
@@ -1512,8 +1538,6 @@ object ThemeResolver {
                 ';' -> if (depth == 0) segStart = i + 1
             }
         }
-        // `!important` stays on each declaration: [parseCardMod] lets it win, as the browser does.
-        return host.toString() to other
     }
 
     /**
@@ -1523,7 +1547,7 @@ object ThemeResolver {
      */
     internal fun isHostSelector(selector: String): Boolean = CssSelector.splitTopLevel(selector, ',').any { raw ->
         val s = raw.trim().lowercase(Locale.ROOT).replace(WHITESPACE, " ")
-        s == "ha-card" || s == ":host" || s == "." || s == ":host ha-card" || s == ":host > ha-card" ||
+        s == "ha-card" || s == ":host" || s == "." || CardModClasses.targetsCard(s) || s == ":host ha-card" || s == ":host > ha-card" ||
             (s.startsWith("ha-card") && s.length > 7 && s[7] in ".[#" && !INTERACTION.containsMatchIn(s) &&
                 !hasCombinator(s) && !PSEUDO_ELEMENT.containsMatchIn(s.replace(ATTRIBUTE, "[]")))
     }
