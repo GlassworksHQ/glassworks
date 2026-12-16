@@ -424,8 +424,8 @@ class CssSelector private constructor(
     }
 }
 
-/** One rule of a sheet: a selector list and its declarations (names lowercased, `!important` dropped). */
-class MdRule(val selectors: List<CssSelector>, val decls: List<Pair<String, String>>)
+/** A selector list and its declarations in source order (name, value, important). */
+class MdRule(val selectors: List<CssSelector>, val decls: List<Triple<String, String, Boolean>>)
 
 /** A parsed style sheet. Parse once and reuse it for every render. */
 class MdSheet(val rules: List<MdRule>) {
@@ -435,7 +435,7 @@ class MdSheet(val rules: List<MdRule>) {
         fun parse(css: String?): MdSheet {
             if (css.isNullOrBlank()) return EMPTY
             synchronized(cache) { cache[css] }?.let { return it }
-            val sheet = MdSheet(ThemeResolver.cssRules(css).mapNotNull { (sel, decls) ->
+            val sheet = MdSheet(ThemeResolver.cssRulesImportant(css).mapNotNull { (sel, decls) ->
                 val selectors = CssSelector.parseList(sel)
                 if (selectors.isEmpty() || decls.isEmpty()) null else MdRule(selectors, decls)
             })
@@ -586,7 +586,17 @@ object MdCascade {
         }
     }
 
-    private class Decl(val origin: Int, val spec: Int, val order: Int, val name: String, val value: String)
+    private class Decl(
+        val origin: Int,
+        val spec: Int,
+        val order: Int,
+        val name: String,
+        val value: String,
+        important: Boolean = false,
+    ) {
+        // Normal origins 0..2 come first. Important declarations reverse that order, with browser rules last.
+        val priority = if (important) 5 - origin else origin
+    }
 
     private fun computeOne(node: MdNode, parent: MdStyle, ctx: Ctx, isRoot: Boolean): MdStyle {
         val decls = ArrayList<Decl>()
@@ -595,13 +605,15 @@ object MdCascade {
             for (rule in sheet.rules) {
                 var best = -1
                 for (s in rule.selectors) if (s.specificity > best && s.matches(node)) best = s.specificity
-                // card-mod's sheet and HA's own are both author styles: specificity decides, then sheet order.
-                if (best >= 0) for ((n, v) in rule.decls) decls += Decl(minOf(origin, 2), best, order++, n, v)
-                else order += rule.decls.size
+                // Card-mod and HA share the author origin. Specificity and source order break ties in priority.
+                if (best < 0) continue
+                for ((n, v, important) in rule.decls) {
+                    decls += Decl(minOf(origin, 2), best, order++, n, v, important)
+                }
             }
         }
         presentationalHints(node).forEach { (n, v) -> decls += Decl(1, 0, order++, n, v) }
-        decls.sortWith(compareBy<Decl>({ it.origin }, { it.spec }, { it.order }))
+        decls.sortWith(compareBy<Decl>({ it.priority }, { it.spec }, { it.order }))
 
         val s = MdStyle()
         inherit(s, parent)
