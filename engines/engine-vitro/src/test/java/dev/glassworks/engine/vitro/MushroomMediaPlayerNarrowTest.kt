@@ -112,7 +112,7 @@ class MushroomMediaPlayerNarrowTest {
         assertTrue("the repeat icon draws right of the button group, in the gap before the volume button ($right lit columns)", right >= 3)
     }
 
-    private fun mediaCard(track: Float, vertical: Boolean): MushroomMediaPlayerCardView {
+    private fun mediaCard(track: Float, vertical: Boolean, rtl: Boolean = false): MushroomMediaPlayerCardView {
         store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den", "supported_features" to 152511,
             "volume_level" to 0.3)))
         val extra = if (vertical) ""","layout":"vertical","volume_controls":["volume_set"]""" else ""
@@ -120,6 +120,7 @@ class MushroomMediaPlayerNarrowTest {
         val card = MushroomMediaPlayerCardView(ctx(), LovelaceParser.parseCard(JSONObject(
             """{"type":"custom:mushroom-media-player-card","entity":"media_player.den",
                 "media_controls":[${power}"previous","play_pause_stop","next"]$extra}""")))
+        if (rtl) card.layoutDirection = View.LAYOUT_DIRECTION_RTL
         card.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
         ShadowLooper.idleMainLooper()
         val w = Math.round(track * 1.5f)
@@ -143,6 +144,23 @@ class MushroomMediaPlayerNarrowTest {
             assertTrue(volume.performClick())
             relayout(card)
             checkSwitch("mdi:play-pause")
+        }
+    }
+
+    @Test fun theFixedSwitchStaysAtTheLeftInRtl() {
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val bounds = listOf(497.8f, 324f).map { track ->
+                val card = mediaCard(track, vertical = true, rtl = true)
+                val button = card.button("mdi:volume-high")
+                assertEquals(View.LAYOUT_DIRECTION_RTL, (button.parent as View).layoutDirection)
+                val left = origin(card, button).first
+                left to left + button.width
+            }
+            assertEquals(listOf(18 to 81, 18 to 81), bounds)
+        } finally {
+            activity.applicationInfo.flags = flags
         }
     }
 
