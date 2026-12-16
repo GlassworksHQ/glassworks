@@ -211,6 +211,45 @@ class ButtonCardViewTest {
         assertTrue("the name's ink shows in the card", inked)
     }
 
+    private fun cellLeft(track: Float, justify: String = "center", padding: String = "0", split: Boolean = false): Int {
+        val config = JSONObject("""{"type":"custom:button-card","icon":"mdi:home-floor-1",
+            "styles":{"icon":[{"width":"24px"}],"img_cell":[{"width":"48px"},{"height":"48px"},
+            {"justify-self":"$justify"}],"card":[{"padding":"$padding"}]}}""")
+        if (split) config.getJSONObject("styles").put("grid", org.json.JSONArray(
+            """[{"grid-template-areas":"'i .'"},{"grid-template-columns":"82px 1fr"}]"""))
+        val ctx = ctx()
+        val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(config))
+        val slot = ContainedCard(ctx, "custom:button-card", card) { error("unexpected fallback") }
+        slot.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+        layout(slot, Math.round(track * 1.5f))
+        return box(card, icon(card).parent as View).left
+    }
+
+    @Test
+    @Config(sdk = [29], qualifiers = "hdpi")
+    fun aFixedColumnKeepsItsOwnCenterOnAFractionalTrack() {
+        // An 82 CSS px column has 51 device px free, regardless of the adjacent fr track.
+        assertEquals(27, cellLeft(497.8f, split = true))
+    }
+
+    @Test
+    @Config(sdk = [29], qualifiers = "hdpi")
+    fun aFractionalTrackKeepsTheStartAndEndAgainstTheBorder() {
+        assertEquals(1, cellLeft(497.8f, "start"))
+        assertEquals(674, cellLeft(497.8f, "end"))
+    }
+
+    @Test
+    @Config(sdk = [29], qualifiers = "hdpi")
+    fun centerUsesTheUnroundedDifferenceBetweenSidePaddings() {
+        // A 1 CSS px inset is 1.5 device px. Round after centering in the remaining space.
+        assertEquals(77, cellLeft(150f, padding = "0 0 0 1px"))
+        assertEquals(76, cellLeft(150f, padding = "0 1px 0 0"))
+        assertEquals(207, cellLeft(324f, padding = "0 1px"))
+        assertEquals(338, cellLeft(497.8f, padding = "0 0 0 1px"))
+        assertEquals(337, cellLeft(497.8f, padding = "0 1px 0 0"))
+    }
+
     @Test
     @Config(sdk = [29], qualifiers = "hdpi")
     fun theCenteredIconCellUsesTheFractionalSectionWidth() {
