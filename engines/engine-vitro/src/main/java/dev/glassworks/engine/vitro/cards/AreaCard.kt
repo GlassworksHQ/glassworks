@@ -156,7 +156,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             val margin = if (grid) ctx.theme.cardBorderWidthDp * ctx.dp else 0f
             val over = margin.roundToInt()
             (col.layoutParams as LayoutParams).bottomMargin = -over
-            lp.bottomMargin = over - (2 * margin).roundToInt()
+            (tileRowView.layoutParams as LinearLayout.LayoutParams).topMargin = over - (2 * margin).roundToInt()
             clipToPadding = !grid
         }
         // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the row runs over the
