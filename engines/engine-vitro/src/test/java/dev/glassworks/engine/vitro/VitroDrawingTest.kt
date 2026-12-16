@@ -36,6 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
@@ -335,9 +336,9 @@ class VitroDrawingTest {
             listOf(
                 "Config view 1 native islands=0",
                 "Config view 2 native islands=2",
-                "Config view 3 frontend rule=unsupported-card section 2 › card 2 type=map",
+                "Config view 3 frontend rule=unsupported-card section 2 › card 2 type=unknown",
                 "Config view 4 subview frontend rule=card-options card 1 type=entities",
-                "Config view 5 frontend rule=unsupported-card card 1 type=map",
+                "Config view 5 frontend rule=unsupported-card card 1 type=unknown",
             ),
             plan(),
         )
@@ -364,13 +365,50 @@ class VitroDrawingTest {
         assertEquals(initial + listOf(initial.first(), "Config view 2 frontend rule=bubble-resource card 1 type=custom:bubble-card"), plan())
     }
 
+    private fun expectQueuedPlanCancelled(cancel: (Page, VitroView) -> Unit) {
+        ShadowLog.setLoggable(VitroView.TAG, Log.INFO)
+        server.dashboardConfig = views(living)
+        val page = open(engine())
+        ready(page, "$base/wall-test/living")
+        val view = vitroView(page)
+        val release = CountDownLatch(1)
+        CompatWarmup.afterWarmup { check(release.await(10, TimeUnit.SECONDS)) }
+        try {
+            ShadowLog.setLoggable(VitroView.TAG, Log.DEBUG)
+            view.resourcesList = listOf(LovelaceResource("/local/example.js", "module"))
+            cancel(page, view)
+        } finally {
+            release.countDown()
+        }
+        assertEquals(emptyList<String>(), plan())
+    }
+
+    @Test fun debugPlanStopsWhenThePageCancelsPendingBuilds() = expectQueuedPlanCancelled { _, view ->
+        view.cancelPendingBuilds()
+    }
+
+    @Test fun debugPlanStopsWhenTheViewDetaches() = expectQueuedPlanCancelled { _, view ->
+        (view.parent as ViewGroup).removeView(view)
+    }
+
+    @Test fun debugPlanStopsWhenResourcesAreDiscarded() = expectQueuedPlanCancelled { _, view ->
+        view.awaitFreshResources()
+    }
+
+    @Test fun debugPlanStopsWhenAnotherDashboardIsRequested() = expectQueuedPlanCancelled { page, _ ->
+        page.load("$base/wall-other/living")
+    }
+
     @Test fun debugPlanHandlesOriginAndBudgetAndNeverPrintsArbitraryConfig() {
         fun route(raw: String, budget: Int = 3) =
             configRoute(LovelaceParser.parseView(0, JSONObject(raw)), IslandScripts.ANY, budget, "https://homeassistant.local")
         assertEquals("frontend rule=ha-iframe card 1 type=iframe",
             route("""{"cards":[{"type":"iframe","url":"https://homeassistant.local/hidden"}]}"""))
-        assertEquals("frontend rule=island-budget card 2 type=custom:second",
-            route("""{"cards":[{"type":"custom:first"},{"type":"custom:second"}]}""", budget = 1))
+        assertEquals("frontend rule=island-budget card 2 type=custom:other",
+            route("""{"cards":[{"type":"custom:first"},{"type":"custom:john-smith-192-0-2-7"}]}""", budget = 1))
+        assertEquals("frontend rule=island-budget card 1 type=custom:bubble-card",
+            route("""{"cards":[{"type":"custom:bubble-card","card_type":"pop-up"}]}""", budget = 0))
+        assertEquals("frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"named-room"}]}"""))
         assertEquals("frontend rule=view-config", route("""{"type":"private-view"}"""))
         assertEquals("frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"light.private"}]}"""))
     }
