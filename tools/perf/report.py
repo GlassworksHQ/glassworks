@@ -973,7 +973,16 @@ def reference_summary(all_runs):
             tiers[t].update(lost_runs=k, lost_why=sorted({x["lost"] for x in rs if x.get("lost")}))
     lost_views = [[i + 1, t, x["lost"]] for i, r in enumerate(all_runs) if not r.get("error")
                   for t, x in (r.get("tiers") or {}).items() if x.get("lost") and t in G.TIERS]
+    narrow = []
+    for i, run in enumerate(all_runs, 1):
+        for tier, entry in (run.get("tiers") or {}).items():
+            if (entry.get("camera_run") or {}).get("separate"):
+                narrow.append([i, tier])
+        for camera in (run.get("camera_fallback") or {}).values():
+            if camera.get("separate"):
+                narrow.append([i, camera["view"]])
     return {
+        **({"narrow_camera_windows": narrow} if narrow else {}),
         # Graded views whose browser page was closed, as [run, view, why] (lost). Not a reason for "provisional": the
         # panel couldn't hold the page, and every task of it failed in that run. Only when there was one.
         **({"lost": lost_views} if lost_views else {}),
@@ -2490,6 +2499,10 @@ def markdown(rep):
         out += transport_line(rep)
         out += camera_transports(ref)
         out += network_line(rep)
+        if ref.get("narrow_camera_windows"):
+            views = ", ".join(f"run {i} {view}" for i, view in ref["narrow_camera_windows"])
+            out.append(f"Narrow-layout camera window ({views}). A video was off screen during interactions. "
+                       "Playback was timed separately after taps with live updates running.")
         out += camera_detail(ref)
         out += dialog_detail(ref)
         for t, s_ in ref["tiers"].items():

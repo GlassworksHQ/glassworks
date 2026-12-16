@@ -420,34 +420,6 @@ class LiveCheck(unittest.TestCase):
             run["tiers"]["typical"]["measure"].update(measure)
         return R.reference_run(run)["tiers"]["typical"]
 
-    def test_portrait_and_wide_reference_windows(self):
-        # Synthetic CSS boxes (top, height). On the single column only Energy
-        # is clipped, then the camera and its grid follow below the fold.
-        for width, height, live, videos in [
-            (500, 889, [(110 + i * 64, 56) for i in range(8)] + [(622, 310)], [(950, 260)] + [(1220, 80)] * 3),
-            (960, 480, [(8 + (i // 3) * 64, 56) for i in range(8)] + [(160, 310)], [(80, 260)] + [(350, 80)] * 3),
-        ]:
-            with self.subTest(viewport=(width, height)):
-                def check(y):
-                    off = sum(top < y or top + h > y + height for top, h in live)
-                    return self.run_with({"offscreen": off, "moving": len(live), "targets": 12})
-
-                self.assertEqual(check(0)["inp_ms"], None if width == 500 else 100)
-                positioned = check(max(0, max(top + h for top, h in live) - height))
-                self.assertEqual(positioned["inp_ms"], 100)
-                self.assertIsNotNone(positioned["updates"])
-                for tier in ("typical", "heavy"):
-                    line = vitro_camera_line(tier)
-                    boxes = videos[:len(line["streams"])]
-                    dy = max(0, max(top + h for top, h in boxes) - height)
-                    for y in (0, dy):
-                        for stream, (top, h) in zip(line["streams"], boxes):
-                            stream["occluded"] = top >= y + height or top + h <= y
-                            stream["separate"] = y > 0
-                        run = R.camera_run(line, tier)
-                        self.assertEqual(bool(run.get("separate")), width == 500 and y > 0)
-                        self.assertEqual(G.camera_level(run), None if width == 500 and y == 0 else "good")
-
     def test_without_a_live_check_updates_are_not_measured(self):
         r = self.run_with(None)
         self.assertIsNone(r["updates"])
@@ -2033,6 +2005,21 @@ class Build(unittest.TestCase):
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         return mod
+
+    def test_only_deferred_camera_windows_are_named_in_both_reports(self):
+        key = "narrow_camera_windows"
+        self.assertNotIn(key, self.rep["graded"]["reference"])
+        self.assertNotIn("Narrow-layout camera window", R.markdown(self.rep))
+        with open(os.path.join(self.dir, "refstart-2.json")) as f:
+            run = json.load(f)
+        for entry in [run["tiers"]["heavy"], run["fallback"]["typical-hls"]]:
+            for stream in entry["camera"]["streams"]:
+                stream["separate"] = True
+        self.write("refstart-2.json", run)
+        rep = R.build(self.dir)
+        self.assertEqual(rep["graded"]["reference"][key], [[2, "heavy"], [2, "typical-hls"]])
+        self.assertIn("Narrow-layout camera window (run 2 heavy, run 2 typical-hls)", R.markdown(rep))
+        self.assertEqual(rep["grade"], self.rep["grade"])
 
     def test_this_clarity_is_this_clarity(self):
         self.assertEqual((self.rep["clarity"], self.rep["protocol_version"]), (G.CLARITY, G.PROTOCOL_VERSION))

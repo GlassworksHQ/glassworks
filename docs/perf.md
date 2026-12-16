@@ -393,7 +393,15 @@ stream). Live updates keep running. Both paths time the first picture from navig
 swipes at the top. The harness checks each video, including each grid child, throughout the window.
 A video that goes off screen invalidates the window (`occluded`), including on the HLS copies.
 A visible stall still counts. Older results lack visibility evidence. Re-run a suspect off-screen
-sample with the updated harness, including an updated APK for Vitro.
+sample with the updated harness, including an updated APK for Vitro. The report names each
+affected run and view in `graded.reference.narrow_camera_windows` and in the camera notes.
+
+The published S1, Shelly XL, Mirror and Pixel Tablet reports retain their grades. Every completed
+graded camera view recorded at least 12 first-screen cards (the main camera is card 11 and
+heavy’s grid is card 12). No published graded stream showed the off-screen pattern of a first
+picture followed by zero frames. Mirror web never got the first WebRTC picture on typical and
+lost the heavy page. These are different failures. Card counts are supporting evidence, not
+individual video bounds. The fallback changes only a window that would start off screen.
 
 ### Vitro
 
