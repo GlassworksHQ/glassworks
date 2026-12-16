@@ -324,9 +324,11 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         updateControls()
-        // Web Awesome reveals a new selection once. A resize only updates the controls.
-        if (!reveal || width == 0) return
         val tab = active ?: return
+        if (width == 0 || (!reveal && !changed)) return
+        // Web Awesome scrolls a new selection into view, even if its left edge
+        // is already flush. On resize, don't flip edges if it fills the strip.
+        if (!reveal && tab.left <= scrollX && tab.right >= scrollX + width) return
         reveal = false
         if (tab.left < scrollX) scrollTo(tab.left, 0)
         else if (tab.right > scrollX + width) scrollTo(tab.right - width, 0)
