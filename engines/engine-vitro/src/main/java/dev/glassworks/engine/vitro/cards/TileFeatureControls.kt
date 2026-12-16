@@ -310,7 +310,7 @@ internal fun TileCardView.coverPositionColor(s: EntityState): Int {
  */
 internal fun TileCardView.featureCssColor(): Int? = when {
     config.type == MUSHROOM_TEMPLATE -> templateTileColor
-    isTile -> config.raw.optString("color", "").takeIf { it.isNotEmpty() }?.let { HaStateColor.cssColor(cardContext, it) }
+    isTile -> config.raw.nullishText("color")?.takeIf { it.isNotEmpty() }?.let { HaStateColor.cssColor(cardContext, it) }
     else -> null
 }
 

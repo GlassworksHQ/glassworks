@@ -14,6 +14,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Fixed
 
+- **Vitro ignores a blank `color` on Area, Gauge and cover-position tiles.** A custom theme’s `null-color` variable no longer changes them.
 - **Vitro’s code prompts have more room.** Lock and alarm dialogs now match Home Assistant’s header height, Code label size and keypad spacing.
 - **Vitro’s open menus look closer to Home Assistant.** The focus outline follows the item corners, and the menu button has the same tint in light and dark themes.
 - **Vitro aligns icons with wrapped text in Entities cards.** Icons beside timestamps that span three lines no longer sit a pixel too high.

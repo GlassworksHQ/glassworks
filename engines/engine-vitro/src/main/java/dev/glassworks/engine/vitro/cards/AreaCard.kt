@@ -60,7 +60,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val sensorClasses = strings(raw.optJSONArray("sensor_classes"))
     private val alertClasses = strings(raw.optJSONArray("alert_classes"))
     private val excluded = strings(raw.optJSONArray("exclude_entities")).toSet()
-    private val tileColor: Int = raw.optString("color", "").takeIf { it.isNotEmpty() }?.let { c ->
+    private val tileColor: Int = raw.nullishText("color")?.takeIf { it.isNotEmpty() }?.let { c ->
         ThemeResolver.parseColor(ctx.theme.vars["$c-color"]) ?: MushroomColors.parse(c, ctx.theme)
     } ?: ctx.theme.stateIconColor
     private val ratio = PictureCardView.parseAspectRatio(raw.opt("aspect_ratio")?.toString())

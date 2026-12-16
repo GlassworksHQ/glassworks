@@ -189,7 +189,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     /** HA's `_computeSeverity`: the segment (or old severity threshold) the value is in, else `--info-color`. */
     internal fun severityOf(v: Double): Int {
         if (segments != null) return segments.lastOrNull { v >= it.from }?.color ?: info
-        if (severity.isEmpty()) return raw.optString("color", "").ifEmpty { null }?.let(::cssColor) ?: info
+        if (severity.isEmpty()) return raw.nullishText("color")?.ifEmpty { null }?.let(::cssColor) ?: info
         return severityColor(severity, v) ?: info
     }
 
@@ -207,7 +207,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             // HA 2026.12 starts the one level at `min`; before, at 0. Its new `color` isn't claimed (native-options.json
             // leaves it out, so HA's frontend draws a gauge that sets it).
             else -> listOf(GaugeLevel(if (HaRelease.has(HaChange.GAUGE_LEVEL_FROM_MIN, ctx.haConfig())) minVal else 0.0,
-                raw.optString("color", "").ifEmpty { null }?.let(::cssColor) ?: info, null))
+                raw.nullishText("color")?.ifEmpty { null }?.let(::cssColor) ?: info, null))
         }.sortedBy { it.level }
         // ha-gauge: a first level that doesn't start at min gets one in `--info-color` before it.
         return if (out.isNotEmpty() && out[0].level != minVal) listOf(GaugeLevel(minVal, info, null)) + out else out

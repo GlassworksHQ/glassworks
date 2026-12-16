@@ -125,4 +125,20 @@ class GaugeCardTest {
             dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
         }
     }
+
+    @Test
+    fun aNullColorIsNotAThemeName() {
+        // A JSON null `color` must not read as the text "null" and resolve a theme's --null-color.
+        val base = ThemeResolver.resolve(ThemeCatalog(), true)
+        val theme = base.copy(vars = base.vars + ("null-color" to "#ff0000"))
+        store.putLocal(EntityState("sensor.ink", "74", mapOf("friendly_name" to "Ink", "unit_of_measurement" to "%")))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = theme, resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val c = GaugeCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "gauge", "entity": "sensor.ink", "color": null}""")))
+        assertEquals(GaugeCardView.INFO, c.severityOf(74.0))
+    }
 }
