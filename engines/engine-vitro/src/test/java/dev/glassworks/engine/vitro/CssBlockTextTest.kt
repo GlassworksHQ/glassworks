@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.SpannableString
+import android.text.TextDirectionHeuristics
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
@@ -100,10 +101,13 @@ class CssBlockTextTest {
         assertEquals("Downstairs lights", v.contentDescription?.toString())
     }
 
-    /** #2679: a title whose first strong letter is left to right is laid out as before: no mark, the same width and lines. */
+    /**
+     * #2679: a title in left-to-right letters is laid out as before: no mark, the same width and lines, a line with no
+     * strong letter ("12345678") included. (A wrapped line of it that starts right to left is the next test's.)
+     */
     @Test
     fun aLeftToRightTitleInALeftToRightViewIsLaidOutAsBefore() {
-        for (title in listOf("Downstairs lights", "Downstairs התאורה", "12 Downstairs")) {
+        for (title in listOf("Downstairs lights", "12 Downstairs", "Downstairs 12345678")) {
             val v = block(title)
             measure(v, 400)
             assertEquals(title, v.text.toString())
@@ -115,6 +119,23 @@ class CssBlockTextTest {
             val widest = lines.maxOf { Layout.getDesiredWidth(it, v.paint) }
             assertEquals(title, kotlin.math.ceil(widest).toInt() + 1, v.measuredWidth)
         }
+    }
+
+    private fun startsRightToLeft(line: String) = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(line, 0, line.length)
+
+    /**
+     * #2679 review: a title that starts left to right, wrapped so that a line of it starts right to left. GeckoView's lines
+     * are paragraphs of their own here, so that line takes the mark, and starts at the left edge as it does in HA's
+     * `h1`, one left-to-right paragraph. The line that starts left to right takes none.
+     */
+    @Test
+    fun aWrappedLineThatStartsRightToLeftStartsAtTheLeftEdgeToo() {
+        val title = "Downstairs התאורה"
+        val v = block(title)
+        measureExactly(v, 40)
+        assertEquals(listOf("Downstairs", "\u200Eהתאורה"), v.text.lines())
+        assertTrue("every line at its left edge, ${lefts(v)}", lefts(v).all { it < 0.5f })
+        assertEquals(title, v.contentDescription?.toString())
     }
 
     /** #2679: a caller's spans keep their letters behind the mark, each shifted by one. */
@@ -175,7 +196,8 @@ class CssBlockTextTest {
             assertEquals("$title: TalkBack reads it without the mark", title, v.contentDescription?.toString())
             measureExactly(v, 40)
             assertTrue("$title: a word wider than 40 px puts it on GeckoView's lines", v.text.lines().size > 1)
-            assertTrue("$title: each line behind the mark, as each is a paragraph of its own", v.text.lines().all { it.startsWith('\u200E') })
+            assertTrue("$title: each line that starts right to left behind the mark, as each is a paragraph of its own: ${v.text.lines()}",
+                v.text.lines().all { startsRightToLeft(it.removePrefix("\u200E")) == it.startsWith('\u200E') })
             assertTrue("$title: as wide as its widest line (${v.measuredWidth} px)", v.measuredWidth > 40)
             assertTrue("$title: every line at its left edge, none moved by the widening, ${lefts(v)}", lefts(v).all { it < 0.5f })
             assertEquals(title, v.contentDescription?.toString())
