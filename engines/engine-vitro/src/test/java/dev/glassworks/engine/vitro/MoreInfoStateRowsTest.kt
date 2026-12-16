@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
+import dev.glassworks.engine.vitro.cards.StateCardRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -186,13 +187,30 @@ class MoreInfoStateRowsTest {
             "friendly_name" to "Guest Room Target", "mode" to "box", "min" to 5, "max" to 30, "step" to 0.5,
         ), lastChanged = now / 1000.0 - 108000)
         val sheet = open(store(state), id)
-        val row = all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.StateCardRow>().single()
+        val row = all(sheet).filterIsInstance<StateCardRow>().single()
         val labels = all(row.getChildAt(1)).filterIsInstance<TextView>()
         assertEquals(96, row.height)
         assertEquals("Guest Room Target", labels.first().text.toString())
         assertTrue(labels.last().text.isNotEmpty())
-        fun baselines() = labels.map { (it.parent as View).top + it.top + it.baseline }
-        assertEquals(listOf(41, 68), baselines())
+        assertEquals(listOf(41, 68), labels.map { (it.parent as View).top + it.top + it.baseline })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun onlyInputNumberInheritsNormalLineHeightInBothModes() {
+        // state-card-number.ts:156-159 installs haStyle (1.6). state-card-input_number.ts:116
+        // leaves state-info's time on the dialog's normal line (28 device px for 21 px Roboto).
+        for (mode in listOf("box", "slider")) {
+            for ((domain, height) in listOf("number" to 34, "input_number" to 28)) {
+                val state = EntityState("$domain.target", "20", mapOf(
+                    "mode" to mode, "min" to 5, "max" to 30, "step" to 1,
+                ), lastChanged = now / 1000.0 - 108000)
+                val row = all(open(store(state), state.entityId)).filterIsInstance<StateCardRow>().single()
+                val time = all(row.getChildAt(1)).filterIsInstance<TextView>().last()
+                assertEquals("$domain $mode", height, time.height)
+            }
+        }
     }
 
     @Test
@@ -205,7 +223,7 @@ class MoreInfoStateRowsTest {
             EntityState("number.volume", "40", mapOf("friendly_name" to long, "mode" to "box", "min" to 0, "max" to 100, "step" to 1)),
         )) {
             val sheet = open(store(state), "number.volume")
-            val row = all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.StateCardRow>().single()
+            val row = all(sheet).filterIsInstance<StateCardRow>().single()
             val w = Math.round(400 * activity.resources.displayMetrics.density)
             row.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             row.layout(0, 0, row.measuredWidth, row.measuredHeight)
