@@ -991,6 +991,23 @@ d", "card_size": null}"""))), 0.0)
     }
 
     @Test
+    fun entityHeaderAlignsTheInlineIconToTheFortyPixelLine() {
+        // GeckoView at 1.5x: the Back Door path starts 16 device px inside the icon, at y=42.
+        put("binary_sensor.door", "on", "friendly_name" to "Back Door", "device_class" to "door")
+        for (width in listOf(150, 324, 498, 672)) {
+            val config = LovelaceParser.parseCard(JSONObject("""{"type":"entity","entity":"binary_sensor.door"}"""))
+            val card = show(EntityCardView(ctx(), config), width, 120)
+            val icon = all(card).filterIsInstance<MdiIconView>().single()
+            val bounds = android.graphics.Rect()
+            icon.getDrawingRect(bounds)
+            card.offsetDescendantRectToMyCoords(icon, bounds)
+            assertEquals("w$width", 26, bounds.top)
+            assertEquals("w$width", 36, bounds.height())
+            assertEquals("w$width", card.width - 25, bounds.right)
+        }
+    }
+
+    @Test
     fun anEntityCardsUnitStaysBesideACutValue() {
         // `.info > * { overflow: hidden }` in a flex row: "Unknown" and "°C" both shrink, so the unit still shows.
         put("sensor.living_t", "21.5", "friendly_name" to "Living Room", "unit_of_measurement" to "°C", "device_class" to "temperature")
