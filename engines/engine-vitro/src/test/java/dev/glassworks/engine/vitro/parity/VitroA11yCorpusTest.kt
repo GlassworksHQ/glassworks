@@ -142,7 +142,11 @@ internal object A11yWalk {
             onBeforeClose()
             view?.let { v ->
                 v.closeMoreInfo()
-                runCatching { renderer.drainPending(v, drainTimeoutMs) }.exceptionOrNull()
+                runCatching {
+                    // A picture awaiting whenShown enters the count only on the next looper turn.
+                    shadowOf(Looper.getMainLooper()).idle()
+                    renderer.drainPending(v, drainTimeoutMs)
+                }.exceptionOrNull()
             }
         } finally {
             // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
