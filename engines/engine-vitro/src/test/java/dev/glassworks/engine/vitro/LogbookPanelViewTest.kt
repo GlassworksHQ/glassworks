@@ -151,7 +151,9 @@ class LogbookPanelViewTest {
         assertEquals("2025-12-10T18:00:00.000Z", sub.msg.getString("end_time"))
         sub.event(events(0), true)
         settle(v)
-        all(v).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.panel.logbook.change_sources") }.performClick()
+        val change = all(v).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.panel.logbook.change_sources") }
+        assertEquals(0xFF37C8FD.toInt(), change.currentTextColor)
+        change.performClick()
         assertEquals(listOf(v.shown.path()), handedOff)
     }
 

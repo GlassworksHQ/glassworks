@@ -159,6 +159,20 @@ class HistoryPanelViewTest {
 
     private fun charts(v: View) = all(v).filterIsInstance<ChartView>().toList()
 
+    @Test
+    fun changeSourcesUsesThePlainButtonLabelColor() {
+        // ha-panel-history.ts:429 and wa.globals.ts:12 (20261125.1): plain brand text uses on-primary-normal.
+        fun labelColor(): Int = all(panel("/history", wide = true)).filterIsInstance<TextView>()
+            .single { it.text.toString() == HaText.ui("ui.panel.history.change_sources") }.currentTextColor
+
+        panelTheme = testTheme(dark = false)
+        assertEquals(0xFF009AC7.toInt(), labelColor())
+        panelTheme = testTheme(dark = true)
+        assertEquals(0xFF37C8FD.toInt(), labelColor())
+        panelTheme = panelTheme.copy(vars = panelTheme.vars + ("ha-color-on-primary-normal" to "#123456"))
+        assertEquals(0xFF123456.toInt(), labelColor())
+    }
+
     private fun doorStream(vararg steps: Pair<String, Long>) = JSONObject().put(
         "states",
         JSONObject().put(door, org.json.JSONArray(steps.map { (s, at) -> JSONObject().put("s", s).put("lu", at / 1000.0) })),
