@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
+import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
 import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
@@ -278,9 +279,10 @@ class MushroomShellLayoutTest {
 
     @Test
     @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun theSelectArrowFollowsTheExactEndOfTheTrack() {
         put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
-        for ((track, x) in listOf(150f to 163, 324f to 424, 497.8f to 684, 672f to 946)) {
+        val starts = listOf(150f to 163, 324f to 424, 497.8f to 684, 672f to 946).map { (track, x) ->
             val view = MushroomSelectCardView(ctx(), card(
                 """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
             view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
@@ -289,10 +291,26 @@ class MushroomShellLayoutTest {
             val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
             val menu = arrow.parent as View
             val value = all(view).filterIsInstance<TextView>().single { it.text.toString() == "Eco" && it.parent === menu }
-            assertEquals(48, leftIn(view, value))
             assertEquals(width - 35, menu.width)
             assertEquals("arrow at $track", x, leftIn(view, arrow))
+            // The first visible column of "Eco" in GeckoView, inside the menu and clear of the arrow.
+            val bitmap = Bitmap.createBitmap(width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val ink = (42..90).first { col -> (114..145).any { y -> android.graphics.Color.red(bitmap.getPixel(col, y)) > 126 } }
+            leftIn(view, value) to ink
         }
+        assertEquals(List(4) { 47 to 49 }, starts)
+    }
+
+    @Test
+    @Config(qualifiers = "mdpi")
+    fun theSelectValueKeepsItsWholePixelStart() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val view = MushroomSelectCardView(ctx(), card(
+            """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+        place(view, 324, 120)
+        val value = all(view).filterIsInstance<TextView>().single { it.text.toString() == "Eco" && it.parent is HaSelectMenuBox }
+        assertEquals(32, leftIn(view, value))
     }
 
     @Test
