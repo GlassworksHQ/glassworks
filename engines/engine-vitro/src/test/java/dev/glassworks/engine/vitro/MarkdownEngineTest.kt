@@ -165,6 +165,46 @@ class MarkdownEngineTest {
     // ---- cascade ----
 
     @Test
+    fun importantBeatsAdoptedStylesAndMoreSpecificNormalRulesPerDeclaration() {
+        val h2 = styled(
+            "## Hi",
+            "h2 { font-size: 32px ! IMPORTANT; font-weight: 300 } ha-markdown-element h2 { font-size: 12px }",
+        ).find("h2")!!.style!!
+        assertEquals(32f, h2.fontSize)
+        assertEquals(700, h2.fontWeight)
+    }
+
+    @Test
+    fun importantStillBreaksTiesBySpecificityThenSourceOrder() {
+        val p = styled(
+            "Hello",
+            "ha-markdown-element p { padding: 7px !important; padding-left: 9px !important } " +
+                "p { padding: 3px !important } ha-markdown-element p { padding-right: 2px }",
+        ).find("p")!!.style!!
+        assertEquals(9f, p.padding[3])
+        assertEquals(7f, p.padding[1])
+    }
+
+    @Test
+    fun importantCustomPropertySuppliesItsValueWithoutPassingOnPriority() {
+        val p = styled(
+            "Hello",
+            "p { --gap: 12px !important; --gap: 3px; padding: var(--gap); padding-left: 4px }",
+        ).find("p")!!.style!!
+        assertEquals(12f, p.padding[1])
+        assertEquals(4f, p.padding[3])
+    }
+
+    @Test
+    fun importantBrowserRulesOverrideImportantAuthorRules() {
+        val root = MdHtml.fromMarkdown("Hello")
+        val browser = MdSheet.parse("p { font-size: 18px !important }")
+        val author = MdSheet.parse("ha-markdown-element p { font-size: 32px !important }")
+        MdCascade.apply(root, MdStyle(), listOf(browser to 0, author to 2), emptyMap())
+        assertEquals(18f, root.find("p")!!.style!!.fontSize)
+    }
+
+    @Test
     fun haStylesWinSpecificityTiesAndHigherSpecificityWinsBack() {
         // `h2 { … }` from card-mod loses to HA's own `h2` (adopted sheets win ties)…
         val tie = styled("## Hi", "h2 { font-size: 44px; font-weight: 300 }").find("h2")!!.style!!
