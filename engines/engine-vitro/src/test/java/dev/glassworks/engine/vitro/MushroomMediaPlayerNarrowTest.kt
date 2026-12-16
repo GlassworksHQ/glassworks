@@ -150,6 +150,22 @@ class MushroomMediaPlayerNarrowTest {
         }
     }
 
+    @Test fun theSpeakerGlyphSnapsFromTheExactSwitchCenter() {
+        // First and last lit columns (end exclusive) on the four GeckoView volume switches.
+        val ink = listOf(150f, 324f, 497.8f, 672f).map { track ->
+            val card = mediaCard(track, true)
+            val button = card.button("mdi:volume-high")
+            val (x, y) = origin(card, button)
+            val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+            card.draw(Canvas(bitmap))
+            val columns = (x until x + button.width).filter { col ->
+                (y until y + button.height).any { row -> Color.red(bitmap.getPixel(col, row)) > 126 }
+            }
+            columns.first() to columns.last() + 1
+        }
+        assertEquals(listOf(164 to 188, 425 to 449, 686 to 710, 947 to 971), ink)
+    }
+
     @Test fun theFixedSwitchStaysAtTheLeftInRtl() {
         val flags = activity.applicationInfo.flags
         activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
