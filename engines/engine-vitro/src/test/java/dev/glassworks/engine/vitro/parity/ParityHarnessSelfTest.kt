@@ -857,6 +857,9 @@ class ParityHarnessSelfTest {
         // The whole hostname: a longer name that starts with an allowed one is another host, and a bare origin at the
         // end of a JSON string counts.
         assertFalse(FixtureScan.externalHost("""{"u": "http://homeassistant.local:8123/x", "v": "http://127.0.0.1/y"}"""))
+        assertFalse(FixtureScan.externalHost("http://localhost:0/local/vitro-harness-fixtures/frame.html"))
+        assertTrue(FixtureScan.externalHost("http://localhost.example.com:0/x"))
+        assertTrue(FixtureScan.externalHost("http://evil-localhost:0/x"))
         assertTrue(FixtureScan.externalHost("""{"u": "http://homeassistant.local.example.test/x"}"""))
         assertTrue(FixtureScan.externalHost("""{"u": "https://example.test"}"""))
         // An IPv6 origin, which the IPv4 check can't see.
