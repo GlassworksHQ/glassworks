@@ -1083,6 +1083,58 @@ class WebFontsTest {
     }
 
     @Test
+    fun aFailedSetReleasesSlotsAndPinsButKeepsTheSharedFace() {
+        val extras = (1 until WebFonts.MAX_FACES).joinToString("\n") {
+            "@font-face {font-family: Broken; src:url($it.ttf); unicode-range: U+0${400 + it}}"
+        }
+        css("fonts.css", """
+            @font-face {font-family: Broken;src:url(l.ttf);unicode-range:U+0-FF}
+            $extras
+            @font-face {font-family: Shared;src:url(l.ttf);unicode-range:U+0-FF}
+            @font-face {font-family: Shared;src:url(2.ttf);unicode-range:U+00E9}
+            @font-face {font-family: Next;src:url(next.ttf)}
+        """.trimIndent())
+        font("l.ttf", "comic-neue-400.ttf")
+        font("2.ttf", "pacifico.ttf")
+        val padded = File(fonts, "pacifico.ttf").readBytes().copyOf(WebFonts.MAX_FONT_BYTES)
+        for (i in 3..7) served["$base/local/$i.ttf"] = padded
+        served["$base/local/next.ttf"] = padded
+        configure("fonts.css")
+        fun lookup(name: String) = WebFonts.lookup(name, 400, false)
+        lookup("Shared")
+        drain()
+        val shared = (lookup("Shared") as WebFonts.Lookup.Ready).typeface
+        lookup("Broken")
+        drain()
+        assertTrue(lookup("Broken") is WebFonts.Lookup.Ready)
+        assertSame("a missing subset must not reserve a slot", WebFonts.Lookup.Loading, lookup("Next"))
+        drain()
+        assertTrue("unreferenced files must be evictable", lookup("Next") is WebFonts.Lookup.Ready)
+        assertSame(shared, (lookup("Shared") as WebFonts.Lookup.Ready).typeface)
+        assertTrue(lookup("Broken") is WebFonts.Lookup.Ready)
+        assertEquals(1, fetched.count { it.endsWith("/2.ttf") })
+    }
+
+    @Test
+    fun aDeclaredWeightRangeVariesTheGreekFileAtTheRequestedWeight() {
+        css("fonts.css", """
+            @font-face {font-family: Mixed;src:url(g.ttf);font-weight:100 900;unicode-range:U+0370-03FF}
+            @font-face {font-family: Mixed;src:url(l.ttf);font-weight:100 900;unicode-range:U+0000-00FF}
+        """.trimIndent())
+        val inter = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
+        served["$base/local/g.ttf"] = inter.readBytes()
+        font("l.ttf", "pacifico.ttf")
+        configure("fonts.css")
+        fun resolve() = WebFonts.lookup("Mixed", 500, false)
+        resolve()
+        drain()
+        fun widthOf(tf: Typeface) = Paint().apply { typeface = tf; textSize = 64f }.measureText("Ωμέγα Ωμέγα")
+        val medium = Typeface.Builder(inter).setFontVariationSettings("'wght' 500").setWeight(500).build()!!
+        assertNotEquals(widthOf(Typeface.createFromFile(inter)), widthOf(medium))
+        assertEquals(widthOf(medium), widthOf((resolve() as WebFonts.Lookup.Ready).typeface), 0f)
+    }
+
+    @Test
     fun anOverBudgetSubsetUsesTheUsualFaceEvenWhenOtherSubsetsAreReady() {
         val padded = File(fonts, "pacifico.ttf").readBytes().copyOf(WebFonts.MAX_FONT_BYTES)
         val extras = (1..7).joinToString("\n") {
