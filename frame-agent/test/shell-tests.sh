@@ -155,6 +155,25 @@ has "loader revoked: relabels key folder" "$(grep -x "$T/adb" "$T/restorecon.log
 eq "loader revoked: leaves the excluded key out" "$(cat "$T/adb/adb_keys" 2>/dev/null)" ""
 rm -rf "$T"
 
+# 1c. (LOADER_ADB_SECURE=1, revoked marker present: seeding is skipped, the repair still runs) the ADB key folder is repaired on every frame, including one whose installer key was removed (adb-revoked)
+fresh
+cp "$FA_DIR/glassworks_loader.sh" "$T/boot/"
+write_frame_conf 1
+printf 'stock' > "$T/stock-anim.zip"
+mock chown 'printf "%s\n" "$*" >> "$T/chown.log"'
+mock chmod 'printf "%s\n" "$*" >> "$T/chmod.log"'
+mock restorecon 'printf "%s\n" "$*" >> "$T/restorecon.log"'
+mkdir -p "$T/root-owned/gw/agent"; : > "$T/root-owned/gw/agent/adb-revoked"
+printf 'QAAAAtestkey1 installer@host\n' > "$T/boot/glassworks_adb_keys"
+GW_ROOT="$T/root-owned/gw" GW_RUN="$T/root-owned/run" GW_PUB="$T/root-owned/pub" \
+  GW_ADB_KEYS="$T/adb/adb_keys" GW_KMSG="$T/kmsg" \
+  "$SH" "$T/boot/glassworks_loader.sh" boot >/dev/null 2>&1
+has "loader revoked: repairs key folder owner" "$(grep -x "system:shell $T/adb" "$T/chown.log" 2>/dev/null)" "system:shell $T/adb"
+has "loader revoked: repairs key folder mode 2750" "$(grep -x "2750 $T/adb" "$T/chmod.log" 2>/dev/null)" "2750 $T/adb"
+has "loader revoked: relabels key folder" "$(grep -x "$T/adb" "$T/restorecon.log" 2>/dev/null)" "$T/adb"
+eq "loader revoked: leaves the excluded key out" "$(cat "$T/adb/adb_keys" 2>/dev/null)" ""
+rm -rf "$T"
+
 # --- 2. glassworks_update.sh ---------------------------------------------------------------------
 fresh
 write_frame_conf
