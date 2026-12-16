@@ -409,6 +409,7 @@ class DeviceParityRun {
                         chrome = chromeOpen, wantOverflow = chromeAction == "overflow", wantSidebar = wantSidebar,
                         toast = toastOpen,
                         toastId = if (toastOpen) VitroDump.PARITY_TOAST_ID else null,
+                        captureStatistics = freeze,
                     )
                 }
             }
