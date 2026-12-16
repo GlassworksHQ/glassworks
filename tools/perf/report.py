@@ -365,6 +365,7 @@ def camera_run(line, tier):
         **({"fell_back": fell_back} if fell_back else {}),
         "first_frame_ms": max(s["first_frame_ms"] for s in played) if whole and played else None,
         **({"occluded": True} if occluded else {}),
+        **({"separate": True} if any(s.get("separate") for s in streams) else {}),
         "shown_pct": min(s["shown_pct"] for s in played) if whole and played and not occluded else None,
         # A stream whose stalls or gaps are n/a (above) makes the run's n/a too, not 0, and its camera
         # level not measured (grade.camera_level).
@@ -1776,7 +1777,7 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
     # Only the graded runs' pages count; a run that failed has none (smoke7 printed "protocol " with
     # nothing after it). A page that didn't say reads as "unknown", as in grade.ts.
     if ref and ref["protocols"] and not is_current(ref, measured_on):
-        if recorded_clarity(ref) == G.CLARITY and G.first_v1(measured_on):
+        if is_current(ref, G.CLARITY_SINCE):
             # v1's numbers, from before they started again (2026-11-19): the first v1's (2026-11-14).
             reasons.append(f"{G.FIRST_V1}: re-measure")
         elif None in (ref.get("clarity") or [None]):

@@ -541,27 +541,34 @@
     }
   }
 
-  // Keep the first picture relative to navigation. Only steady playback gets a separate
-  // viewport. A video that disappears and returns still invalidates the window.
-  async function cameraWindow() {
-    if (!cams.expected) return;
+  // Protocol 1 starts the camera window alongside updates and taps. Defer it only
+  // when a player is outside their viewport. First pictures still date from navigation.
+  async function cameraWindow(interact) {
+    if (!cams.expected) return interact();
     const videos = cams.list.map((c) => c.recs[cams.path]).filter(Boolean);
-    await positionGroup(videos.map((r) => r.el), true);
+    const visible = (r) => {
+      const b = r.el.getBoundingClientRect();
+      return r.el.isConnected && b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight &&
+        b.right > 0 && b.left < innerWidth && getComputedStyle(r.el).visibility === "visible";
+    };
+    const separate = videos.some((r) => !visible(r));
+    if (separate) {
+      await interact();
+      await positionGroup(videos.map((r) => r.el), true);
+    }
     const check = () => {
-      for (const r of videos) {
-        const b = r.el.getBoundingClientRect();
-        if (r.first !== null && (!r.el.isConnected || b.width <= 0 || b.height <= 0 ||
-            b.bottom <= 0 || b.top >= innerHeight || b.right <= 0 || b.left >= innerWidth ||
-            getComputedStyle(r.el).visibility !== "visible")) r.occluded = true;
-      }
+      for (const r of videos) if (r.first !== null && !visible(r)) r.occluded = true;
     };
     cams.check = check;
     check();
     camerasStart();
-    await sleep(C.CAMERA.windowMs);
-    cams.check = null;
-    check();
-    await camerasEnd();
+    const done = sleep(C.CAMERA.windowMs).then(() => {
+      cams.check = null;
+      check();
+      return camerasEnd(separate);
+    });
+    if (!separate) await interact();
+    await done;
   }
 
   // Each camera is graded on its view's path (CAMERA path;
@@ -569,7 +576,7 @@
   // receiver's (getStats, stats.js webrtcWindow); the frame callbacks' gaps are detail, as how busy
   // the page was (`callback_gaps`). Over HLS, frames presented against fps x the time, and stalls
   // are the callbacks' gaps over 500 ms.
-  async function camerasEnd() {
+  async function camerasEnd(separate) {
     if (!cams.expected) return;
     const t1 = performance.now(), fps = C.CAMERA.fps;
     const dur = t1 - cams.t0;
@@ -585,7 +592,7 @@
       if (cams.path === "web_rtc") sample(r, true);
       const g = S.videoGaps(times, r.el.requestVideoFrameCallback ? r.pfs : null, cams.t0, t1);
       return {
-        found: true, occluded: !!r.occluded, w: r.el.videoWidth, h: r.el.videoHeight,
+        found: true, occluded: !!r.occluded, separate, w: r.el.videoWidth, h: r.el.videoHeight,
         first_frame_ms: r.first === null ? null : r1(r.first - cams.nav),
         max_gap_ms: r.first === null ? null : r1(g.max_gap_ms),
         stall_total_ms: r.first === null ? null : r1(g.stall_total_ms),
@@ -720,8 +727,7 @@
     }
   }
 
-  async function updatesWindow(head) {
-    const watched = await positionLive(head, toggleCard());
+  async function updatesWindow(head, watched) {
     log({ t: "warmup", stage: "updates", n: 1 });
     live.changes = [];
     live.on = true;
@@ -1069,9 +1075,11 @@
     const H = C.HEAD_ENTITIES;
     const head = watch(H.sensors.concat(H.rows, H.switches));
     await camerasFound;
-    await updatesWindow(head);
-    if (V.taps) await input(head);
-    await cameraWindow();
+    const watched = await positionLive(head, toggleCard());
+    await cameraWindow(async () => {
+      await updatesWindow(head, watched);
+      if (V.taps) await input(head);
+    });
     for (let i = 0; i < V.swipes; i++) await swipe(i);
     const fired = await dialogs(C.DIALOG.entities.slice(0, V.dialogs), V.tier);
     lastFired = fired;

@@ -77,8 +77,7 @@ export default async function Home() {
   const vitroFacts = storyFacts();
   const mb = (v: number) => `${v.toLocaleString("en-US")} MB`;
   const vitroRows = [
-    ...(vitroFacts.web.grade && vitroFacts.vitro.grade
-      ? [{ label: `${CLARITY} grade`, web: vitroFacts.web.grade, vitro: vitroFacts.vitro.grade }] : []),
+    { label: `${CLARITY} grade`, web: vitroFacts.web.grade, vitro: vitroFacts.vitro.grade },
     { label: "Dashboard ready", web: timeText(vitroFacts.web.usableMs), vitro: timeText(vitroFacts.vitro.usableMs) },
     { label: "Live updates", web: timeText(vitroFacts.web.updatesMs), vitro: timeText(vitroFacts.vitro.updatesMs) },
     { label: "App restart", web: timeText(vitroFacts.web.restartMs), vitro: timeText(vitroFacts.vitro.restartMs) },

@@ -16,7 +16,8 @@ describe("frameGradeSummary", () => {
     expect(frameGradeSummary(null)).toBeNull();
   });
 
-  it("keeps the published web measurements when the protocol changes", () => {
+  it("leaves the published frames' grades as they are", () => {
+    // The S1's clarity.json is the web engine's: still graded.
     expect(clarityFor("aqara-s1-plus").state).not.toBe("none");
   });
 });
@@ -37,19 +38,26 @@ describe("Vitro's grade", () => {
 
   it("is shown once published, from the frame's vitro/ folder; a frame without a run says not measured", () => {
     const engines = [{ id: "web" as const, default: true as const }, { id: "vitro" as const, maturity: "labs" as const }];
-    expect(vitroFor({ id: "aqara-s1-plus", engines })?.state).toBe("re-measure");
+    expect(vitroFor({ id: "aqara-s1-plus", engines })?.state).toBe("graded");
     expect(vitroFor({ id: "generic-android", engines })?.state).toBe("none");
     // the web grade is still the top-level copy's
     const web = clarityFor("aqara-s1-plus");
-    expect(web.state !== "none" && (web.summary.engine ?? "web")).toBe("web");
+    expect(web.state === "graded" ? web.summary.engine : undefined).toBeUndefined();
   });
 
-  it("requires a new visible playback run for both engines on the launch frames", () => {
-    for (const id of ["aqara-s1-plus", "shelly-wall-display-xl", "google-pixel-tablet", "lululemon-mirror"]) {
-      expect(clarityFor(id).state, `${id} web`).toBe("re-measure");
+  it("shows the launch frames' published grades, web and Vitro, from their frame.json", () => {
+    const letter = (c: ReturnType<typeof clarityFor> | null) => (c?.state === "graded" ? c.grade.grade : c?.state);
+    const want: [string, string, string][] = [
+      ["aqara-s1-plus", "D", "A+"],
+      ["shelly-wall-display-xl", "D", "A"],
+      ["google-pixel-tablet", "B", "A+"],
+      ["lululemon-mirror", "E", "B"],
+    ];
+    for (const [id, web, vitro] of want) {
+      expect(letter(clarityFor(id)), `${id} web`).toBe(web);
       const frame = frameById(id);
       expect(frame, id).toBeDefined();
-      expect(vitroFor(frame!)?.state, `${id} Vitro`).toBe("re-measure");
+      expect(letter(vitroFor(frame!)), `${id} Vitro`).toBe(vitro);
     }
   });
 

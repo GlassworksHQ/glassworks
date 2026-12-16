@@ -44,7 +44,7 @@ test("another protocol is re-measured, not graded", () => {
 });
 
 test("an earlier Clarity's summary, or the first v1's, is re-measured under v1's rules, and says so", () => {
-  assert.deepEqual([rubric.clarity, rubric.protocol_version, rubric.version], [1, 2, 2]);
+  assert.deepEqual([rubric.clarity, rubric.protocol_version, rubric.version], [1, 1, 2]);
   for (const v of [2, 3]) {
     const g = G.gradeSummary({ clarity: v, protocol_version: v, measured_on: "2026-11-17", pages: {} }, rubric);
     assert.deepEqual([g.status, g.grade], ["re-measure", null]);
@@ -55,7 +55,7 @@ test("an earlier Clarity's summary, or the first v1's, is re-measured under v1's
   assert.deepEqual([first.status, first.why],
     ["re-measure", "measured with the first Clarity v1 (2026-11-14), before the version started again at 1: re-measure"]);
   for (const day of [rubric.clarity_measured_since, "2026-11-20", undefined]) {
-    assert.equal(G.gradeSummary({ clarity: 1, protocol_version: rubric.protocol_version, measured_on: day, pages: {} }, rubric).status, "graded", String(day));
+    assert.equal(G.gradeSummary({ clarity: 1, protocol_version: 1, measured_on: day, pages: {} }, rubric).status, "graded", String(day));
   }
 });
 

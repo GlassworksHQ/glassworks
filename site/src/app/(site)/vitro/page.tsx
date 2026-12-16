@@ -127,10 +127,7 @@ export default async function VitroPage() {
         <section className={s.grades} aria-labelledby="clarity-heading">
           <div>
             <h2 id="clarity-heading">How does your device compare?</h2>
-            <p>
-              {facts.web.grade && facts.vitro.grade && <>On the {facts.frame}, the {CLARITY} grade went from {facts.web.grade} to {facts.vitro.grade}. </>}
-              Select a device to see the full results for taps, scrolling, cameras and memory.
-            </p>
+            <p>On the {facts.frame}, the {CLARITY} grade went from {facts.web.grade} to {facts.vitro.grade}. Select a device to see the full results for taps, scrolling, cameras and memory.</p>
             <div className={s.links}>
               <Link href="/docs/clarity">How {CLARITY} grades work →</Link>
               <Link href="/frames">All devices →</Link>

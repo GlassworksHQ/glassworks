@@ -767,10 +767,7 @@ class FakeHA(unittest.TestCase):
         self.assertNotIn("{{", html)
         status, _, js, cache = self.http("GET", m.group(1))
         self.assertIn("window.GW_CLARITY = ", js.decode())
-        self.assertIn('"PROTOCOL": 2', js.decode())        # visible playback
-        native = json.loads(self.http("GET", "/clarity/config.json")[2])
-        self.assertEqual(native["VIEWPORT_PROTOCOL"], 2)
-        self.assertEqual(native["PROTOCOL"], 1)  # older APKs still run the overlapping camera window
+        self.assertIn('"PROTOCOL": 1', js.decode())        # Clarity v1 (2026-11-19): the numbers started again
         self.assertIn('"CLARITY": 1', js.decode())
         self.assertIn('"DIALOG": {', js.decode())          # Clarity v3 (#211): the more-info dialogs
         self.assertIn('"HEAD_CARDS": 10', js.decode())

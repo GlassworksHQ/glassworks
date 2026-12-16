@@ -18,7 +18,7 @@ export const NATIVE_HACS_CARDS = manifest.nativeHacsTypes;
 export const STORY_FRAME = "aqara-s1-plus";
 
 export type EngineFacts = {
-  grade: string | null;
+  grade: string;
   /** idle PSS, every process of the app, in MB */
   ramMb: number;
   restartMs: number;
@@ -33,8 +33,7 @@ export type EngineFacts = {
 export type StoryFacts = { frame: string; web: EngineFacts; vitro: EngineFacts };
 
 function facts(c: Clarity | null, where: string): EngineFacts {
-  // A protocol change retires the letter. The two published runs still describe these measurements.
-  if (c?.state !== "graded" && c?.state !== "re-measure") throw new Error(`/vitro: ${where} has no Clarity measurements`);
+  if (c?.state !== "graded" || !c.grade.grade) throw new Error(`/vitro: ${where} has no graded Clarity summary`);
   const heavy = c.summary.pages?.heavy;
   const ram = c.summary.ram?.idle_app_pss_kb;
   const restart = (c.summary as { restart_ms?: number | null }).restart_ms;
@@ -44,7 +43,7 @@ function facts(c: Clarity | null, where: string): EngineFacts {
   if (ram == null || restart == null || usable == null || updates == null || scroll == null) {
     throw new Error(`/vitro: ${where}'s Clarity summary is missing idle RAM, restart, or a heavy-dashboard number`);
   }
-  return { grade: c.state === "graded" ? c.grade.grade : null, ramMb: Math.round(ram / 1024), restartMs: restart, usableMs: usable, updatesMs: updates, scrollFps: +scroll.toFixed(1) };
+  return { grade: c.grade.grade, ramMb: Math.round(ram / 1024), restartMs: restart, usableMs: usable, updatesMs: updates, scrollFps: +scroll.toFixed(1) };
 }
 
 /** The story frame's two engines side by side. Stops the build if either summary can't tell it. */

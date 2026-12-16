@@ -10,7 +10,6 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Changed
 
-- **Clarity now measures live cards and cameras in view.** Earlier grades need a new run because camera playback now has its own viewing window.
 - **Device pages no longer show the “How complete” rating or checklist.** Feature support, installation details and Clarity reports remain available.
 
 ### Fixed

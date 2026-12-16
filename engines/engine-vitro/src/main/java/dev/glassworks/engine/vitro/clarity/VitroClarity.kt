@@ -382,7 +382,8 @@ class VitroClarity internal constructor(
     /** Drawn: laid out with a size and shown (harness.js `rendered`: its ha-card laid out). */
     private fun rendered(v: View?): Boolean = v != null && v.height > 0 && v.width > 0 && v.isShown
 
-    private fun inView(v: View, vp: Rect): Boolean {
+    private fun inView(v: View?, vp: Rect): Boolean {
+        if (v == null) return false
         val r = rectOf(v)
         return rendered(v) && r.top >= vp.top && r.left >= vp.left && r.bottom <= vp.bottom && r.right <= vp.right
     }
@@ -408,9 +409,9 @@ class VitroClarity internal constructor(
 
     private fun toggleCard() = onMain { currentCards().values.firstOrNull { (cfg, _) -> cfg.entity == TOGGLE }?.second }
 
-    private fun positionLive(head: Map<String, View>, toggle: View?): List<View> {
-        val group = head.values.distinct() + listOfNotNull(toggle)
-        if (toggle != null) positionGroup(group)
+    private fun positionLive(head: Map<String, View>, toggle: View?): List<View?> {
+        val group = head.values.distinct() + toggle
+        if (toggle != null) positionGroup(group.filterNotNull())
         return group
     }
 
@@ -518,7 +519,7 @@ class VitroClarity internal constructor(
     private fun reportUsable(nav: Double, first: Boolean, before: JSONObject?): JSONObject {
         val tier = v.tier
         val drawn = firstScreenDrawn(tier) ?: throw IllegalStateException("the $tier view's first screen wasn't drawn")
-        line(clockFields(JSONObject().put("t", "drawn").put("tier", tier).put("protocol", c.getInt("VIEWPORT_PROTOCOL"))
+        line(clockFields(JSONObject().put("t", "drawn").put("tier", tier).put("protocol", c.getInt("PROTOCOL"))
             .put("clarity", c.getInt("CLARITY")).put("nav_ms", ClarityStats.round1(nav)).put("usable", drawn)))
         val (freeAt, busy) = freeFrom()
         val drawnAt = drawn.getDouble("rendered_tick_ms")
@@ -541,7 +542,7 @@ class VitroClarity internal constructor(
                 .put("dpr", d)
                 .put("scroll_height", ((scroll?.getChildAt(0)?.height ?: vp.height()) / d).roundToInt())
         }
-        line(clockFields(JSONObject().put("t", "refdash").put("tier", tier).put("protocol", c.getInt("VIEWPORT_PROTOCOL"))
+        line(clockFields(JSONObject().put("t", "refdash").put("tier", tier).put("protocol", c.getInt("PROTOCOL"))
             .put("clarity", c.getInt("CLARITY")).put("frontend", JSONObject.NULL).put("nodes", page.get("nodes"))
             .put("cards", page.get("cards")).put("cards_rendered", page.get("cards_rendered")).put("css", page.get("css"))
             .put("dpr", page.get("dpr")).put("scroll_height", page.get("scroll_height"))
@@ -711,9 +712,7 @@ class VitroClarity internal constructor(
     }
 
     /** harness.js updatesWindow: a warm-up, then a window in which each change the fake sent is timed to its frame. */
-    private fun updatesWindow(head: Map<String, View>) {
-        val toggle = toggleCard()
-        val watched = positionLive(head, toggle)
+    private fun updatesWindow(head: Map<String, View>, watched: List<View?>) {
         val live0 = c.getJSONObject("LIVE")
         val every = 1000.0 / live0.getDouble("updatesPerS")
         val flip = live0.getDouble("flipEveryMs")
@@ -725,9 +724,8 @@ class VitroClarity internal constructor(
         }
         stream(true)
         sleep(ph.getDouble("warmupMs"))
-        val missing = if (toggle == null) 1 else 0
-        val off = onMain { val vp = viewport(); watched.count { !inView(it, vp) } } + missing
-        line(JSONObject().put("t", "measure").put("stage", "updates").put("n", 1).put("moving", watched.size + missing)
+        val off = onMain { val vp = viewport(); watched.count { !inView(it, vp) } }
+        line(JSONObject().put("t", "measure").put("stage", "updates").put("n", 1).put("moving", watched.size)
             .put("offscreen", off).put("targets", head.size).put("update_every_ms", every.roundToInt())
             .put("animations", 0).put("animations_expected", 0))
         val t0 = now()
@@ -1106,9 +1104,12 @@ class VitroClarity internal constructor(
         for (k in listOf("sensors", "rows", "switches")) h.optJSONArray(k)?.let { a -> for (i in 0 until a.length()) ids += a.getString(i) }
         val head = watch(ids)
         val cam = cameraPlan(nav)
-        updatesWindow(head)
-        if (v.taps > 0) input(head)
-        cam?.let { cameraWindow(it) }
+        val watched = positionLive(head, toggleCard())
+        fun interact() {
+            updatesWindow(head, watched)
+            if (v.taps > 0) input(head)
+        }
+        if (cam == null) interact() else cameraWindow(cam, ::interact)
         for (i in 0 until v.swipes) swipe(i)
         val fired = dialogs(v.dialogs, v.tier)
         try {
@@ -1179,34 +1180,42 @@ class VitroClarity internal constructor(
     private var cameraCheck: (() -> Unit)? = null
 
     /** Check actual player views (including each grid child) on every draw, not just at the two ends. */
-    private fun cameraWindow(p: CamPlan) {
+    private fun cameraWindow(p: CamPlan, interact: () -> Unit) {
         val cam = c.getJSONObject("CAMERA")
         val kind = ClarityCameras.kindOf(p.path)!!
         val index = onMain { view.currentViewIndex }
         val players = onMain { cameras.players(index, kind, p.nav) }
-        positionGroup(p.cameras.mapNotNull { players[it] }, cameras = true)
-        val occluded = mutableSetOf<String>()
         val rect = Rect()
+        fun visible(player: View) = player.isShown && player.getGlobalVisibleRect(rect)
+        val separate = onMain { players.values.any { !visible(it) } }
+        if (separate) {
+            interact()
+            positionGroup(p.cameras.mapNotNull { players[it] }, cameras = true)
+        }
+        val occluded = mutableSetOf<String>()
         fun checkVisibility() {
-            for ((id, player) in players) {
-                if (!player.isShown || !player.getGlobalVisibleRect(rect)) occluded += id
-            }
+            for ((id, player) in players) if (!visible(player)) occluded += id
         }
+        val duration = cam.getDouble("windowMs")
         val t0 = onMain {
-            cameraCheck = ::checkVisibility
+            val start = now()
+            cameraCheck = { if (now() <= start + duration) checkVisibility() else cameraCheck = null }
             checkVisibility()
-            now()
+            start
         }
-        val t1 = t0 + cam.getDouble("windowMs")
+        val t1 = t0 + duration
+        if (!separate) interact()
         val fps = cam.getDouble("fps")
+        // Taps may outlast the camera window. Count and check only its own frames.
         sleep(t1 - now())
         val w = onMain {
+            if (cameraCheck != null) checkVisibility()
             cameraCheck = null
-            checkVisibility()
             val result = cameras.window(index, p.cameras, p.expected, kind, p.nav, t0, t1, fps)
             val streams = result.getJSONArray("streams")
             for ((i, id) in p.cameras.withIndex()) {
                 val stream = streams.getJSONObject(i)
+                stream.put("separate", separate)
                 stream.put("occluded", !stream.isNull("first_frame_ms") && (id in occluded || id !in players))
             }
             result
