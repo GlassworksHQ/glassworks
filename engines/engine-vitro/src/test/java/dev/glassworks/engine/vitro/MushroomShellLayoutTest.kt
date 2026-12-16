@@ -111,6 +111,17 @@ class MushroomShellLayoutTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun anInvisibleBadgeKeepsItsLayoutMargin() {
+        put("person.robin", "home")
+        val view = MushroomPersonCardView(ctx(), card("""{"type":"custom:mushroom-person-card","entity":"person.robin","layout":"vertical"}"""))
+        val badge = (view.iconView.parent as ViewGroup).getChildAt(1)
+        badge.visibility = View.INVISIBLE
+        place(view, 486, 180)
+        assertEquals("invisible badge keeps its layout margin", -4, badge.top)
+    }
+
     private fun verticalTile(options: String = ""): TileCardView {
         put("cover.office", "unavailable")
         return TileCardView(ctx(), card("""{"type":"custom:mushroom-cover-card","entity":"cover.office","layout":"vertical"$options}"""))
@@ -138,17 +149,14 @@ class MushroomShellLayoutTest {
 
     @Test
     @Config(qualifiers = "hdpi")
-    fun iconOnlyShellHasNoGapAndLeavesTheInvisibleBadgeAlone() {
+    fun iconOnlyShellCentersTheDiscWithoutAnInfoGap() {
         put("person.robin", "home")
         val view = MushroomPersonCardView(ctx(), card("""{"type":"custom:mushroom-person-card","entity":"person.robin",
             "layout":"vertical","primary_info":"none","secondary_info":"none"}"""))
         val disc = view.iconView as ViewGroup
-        val badge = (disc.parent as ViewGroup).getChildAt(1)
-        badge.visibility = View.INVISIBLE
         place(view, 486, 180)
         assertEquals(63, topIn(view, disc))
         assertEquals(72, topIn(view, disc.getChildAt(0)))
-        assertEquals(-4, badge.top)
     }
 
     @Test
