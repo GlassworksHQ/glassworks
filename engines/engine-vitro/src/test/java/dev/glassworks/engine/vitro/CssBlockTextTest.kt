@@ -4,7 +4,16 @@
 
 package dev.glassworks.engine.vitro
 
+import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.Layout
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.View
 import dev.glassworks.engine.vitro.cards.CssBlockText
@@ -13,6 +22,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -21,12 +31,13 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * #2680: [CssBlockText] gives TalkBack the whole text while it shows GeckoView's lines, and takes that description back
  * when it shows the whole text again. A description its caller set is the caller's: never replaced, never cleared.
+ * #2679: its paragraph takes the view's direction, as a card header takes the page's, not its text's first letter's.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: a word wider than its box
 class CssBlockTextTest {
-    private fun block(text: String) = CssBlockText(RuntimeEnvironment.getApplication()).apply {
+    private fun block(text: CharSequence) = CssBlockText(RuntimeEnvironment.getApplication()).apply {
         layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, 24f)
         this.text = text
@@ -85,5 +96,113 @@ class CssBlockTextTest {
         v.contentDescription = "Lights, downstairs"
         v.contentDescription = null
         assertEquals("Downstairs lights", v.contentDescription?.toString())
+    }
+
+    /** #2679: a title whose first strong letter is left to right is laid out as before: no mark, the same width and lines. */
+    @Test
+    fun aLeftToRightTitleInALeftToRightViewIsLaidOutAsBefore() {
+        for (title in listOf("Downstairs lights", "Downstairs התאורה", "12 Downstairs")) {
+            val v = block(title)
+            measure(v, 400)
+            assertEquals(title, v.text.toString())
+            assertEquals(title, kotlin.math.ceil(Layout.getDesiredWidth(title, v.paint)).toInt(), v.measuredWidth)
+            assertNull(v.contentDescription)
+            measure(v, 40)
+            val lines = v.text.split('\n')
+            assertEquals(title.split(' '), lines)
+            val widest = lines.maxOf { Layout.getDesiredWidth(it, v.paint) }
+            assertEquals(title, kotlin.math.ceil(widest).toInt() + 1, v.measuredWidth)
+        }
+    }
+
+    /** #2679: a caller's spans keep their letters behind the mark, each shifted by one. */
+    @Test
+    fun theMarkShiftsTheCallersSpans() {
+        val title = SpannableString("התאורה בקומה").apply {
+            setSpan(ForegroundColorSpan(Color.RED), 0, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(StyleSpan(Typeface.BOLD), 7, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val v = block(title)
+        measureExactly(v, 400)
+        val shown = v.text as Spanned
+        assertEquals('\u200E', shown[0])
+        val red = shown.getSpans(0, shown.length, ForegroundColorSpan::class.java).single()
+        assertEquals(1 to 7, shown.getSpanStart(red) to shown.getSpanEnd(red))
+        val bold = shown.getSpans(0, shown.length, StyleSpan::class.java).single()
+        assertEquals(8 to 13, shown.getSpanStart(bold) to shown.getSpanEnd(bold))
+    }
+
+    /**
+     * #2679: accessibility reads the title without the mark. The node's text is the shown text, the zero-width mark in
+     * it (a format character, which isn't spoken), and TalkBack speaks the description, the caller's text, instead.
+     */
+    @Test
+    fun accessibilityReadsTheTitleWithoutTheMark() {
+        val v = block("התאורה בקומה")
+        // A view fills in its node only while attached to a window.
+        Robolectric.buildActivity(Activity::class.java).setup().get().setContentView(v)
+        measureExactly(v, 400)
+        val info = v.createAccessibilityNodeInfo()
+        assertEquals("התאורה בקומה", info.contentDescription?.toString())
+        assertEquals("\u200Eהתאורה בקומה", info.text?.toString())
+    }
+
+    /** Lays [v] out exactly [px] wide, as a header that fills its card is. */
+    private fun measureExactly(v: View, px: Int) =
+        v.measure(View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+
+    /** Each line's left edge in [v], px from its content box's left. */
+    private fun lefts(v: CssBlockText) = (0 until v.layout.lineCount).map { v.layout.getLineLeft(it) }
+
+    /**
+     * #2679: HA's `h1.card-header` takes the page's direction (`direction`, which HA sets from the language), not its text's,
+     * so in a left-to-right dashboard a title in Hebrew or Arabic is a left-to-right paragraph: it starts at the card's left
+     * edge, and a word too wide for the card runs past its right edge, on the lines GeckoView breaks, as any title's does.
+     * The app declares no `supportsRtl`, as ours don't, so Android ignores a view's `textDirection`: a mark does it.
+     */
+    @Test
+    fun aRightToLeftTitleInALeftToRightViewStartsAtItsLeftEdge() {
+        // Hebrew, Arabic, and Hebrew behind neutral characters (digits, punctuation, a space) that don't set the direction.
+        for (title in listOf("התאורה בקומה התחתונה", "الإضاءة في الطابق السفلي", "1. (התאורה) בקומה")) {
+            val v = block(title)
+            assertEquals(View.LAYOUT_DIRECTION_LTR, v.layoutDirection)
+            measureExactly(v, 400)
+            assertEquals("$title: whole in 400 px, behind a left-to-right mark", "\u200E" + title, v.text.toString())
+            assertEquals("$title: a left-to-right paragraph", Layout.DIR_LEFT_TO_RIGHT, v.layout.getParagraphDirection(0))
+            assertTrue("$title: at its left edge, ${lefts(v)}", lefts(v).all { it < 0.5f })
+            assertEquals("$title: TalkBack reads it without the mark", title, v.contentDescription?.toString())
+            measureExactly(v, 40)
+            assertTrue("$title: a word wider than 40 px puts it on GeckoView's lines", v.text.lines().size > 1)
+            assertTrue("$title: each line behind the mark, as each is a paragraph of its own", v.text.lines().all { it.startsWith('\u200E') })
+            assertTrue("$title: as wide as its widest line (${v.measuredWidth} px)", v.measuredWidth > 40)
+            assertTrue("$title: every line at its left edge, none moved by the widening, ${lefts(v)}", lefts(v).all { it < 0.5f })
+            assertEquals(title, v.contentDescription?.toString())
+            // A caller's new text whose first letter is left to right needs no mark.
+            v.text = "Downstairs התאורה"
+            measureExactly(v, 400)
+            assertEquals("Downstairs התאורה", v.text.toString())
+            assertNull(v.contentDescription)
+        }
+    }
+
+    /** As in HA's right-to-left dashboard, a title in English there is a right-to-left paragraph; one in Hebrew needs no mark. */
+    @Test
+    fun aLeftToRightTitleInARightToLeftViewIsARightToLeftParagraph() {
+        val info = RuntimeEnvironment.getApplication().applicationInfo
+        val flags = info.flags
+        // Right to left only in an app that says it supports it (the test app doesn't by itself).
+        info.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val v = block("Living room").apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            measureExactly(v, 400)
+            assertEquals(View.LAYOUT_DIRECTION_RTL, v.layoutDirection)
+            assertEquals("\u200FLiving room", v.text.toString())
+            assertEquals(Layout.DIR_RIGHT_TO_LEFT, v.layout.getParagraphDirection(0))
+            val he = block("התאורה בקומה").apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            measureExactly(he, 400)
+            assertEquals("התאורה בקומה", he.text.toString())
+        } finally {
+            info.flags = flags
+        }
     }
 }
