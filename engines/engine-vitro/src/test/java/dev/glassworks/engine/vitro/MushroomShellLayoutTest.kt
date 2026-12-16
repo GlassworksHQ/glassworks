@@ -297,6 +297,30 @@ class MushroomShellLayoutTest {
 
     @Test
     @Config(qualifiers = "hdpi")
+    fun theSelectArrowKeepsItsLeftEdgeInRtl() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val bounds = listOf(497.8f, 324f).map { track ->
+                val view = MushroomSelectCardView(ctx(), card(
+                    """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+                view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+                view.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                place(view, Math.round(track * density()), 180)
+                val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
+                assertEquals(View.LAYOUT_DIRECTION_RTL, (arrow.parent as View).layoutDirection)
+                arrow.left to arrow.right
+            }
+            // LinearLayout puts the 20 CSS px arrow after the menu's physical 20 CSS px left padding.
+            assertEquals(listOf(30 to 60, 30 to 60), bounds)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
     fun theSelectArrowIgnoresAStaleGridWidthAfterResize() {
         put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
         val view = MushroomSelectCardView(ctx(), card(
