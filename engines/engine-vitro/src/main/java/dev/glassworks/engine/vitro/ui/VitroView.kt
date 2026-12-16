@@ -508,7 +508,7 @@ class VitroView(
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {
-        if (header.menu.close() || closeMoreInfo()) return true
+        if (header.menu.close() || backFromMoreInfo()) return true
         if (viewBackStack.isEmpty()) return false
         val prev = viewBackStack.removeLast()
         renderView(prev, forceRebuild = false, pushHistory = false)
@@ -733,11 +733,10 @@ class VitroView(
         LiveCameraFeed.connectionRestored(store)
     }
 
-    /**
-     * Counts More Info requests: a script's fields lookup ([openMoreInfo]) acts only if no newer request came, nor a
-     * close or a new dashboard, meanwhile.
-     */
+    /** A new request, close or dashboard change invalidates pending script field lookups in [openMoreInfo]. */
     private var moreInfoRequest = 0
+
+    internal fun backFromMoreInfo() = moreInfo?.exitCameraFullscreen() == true || closeMoreInfo()
 
     fun closeMoreInfo(): Boolean {
         moreInfoRequest++

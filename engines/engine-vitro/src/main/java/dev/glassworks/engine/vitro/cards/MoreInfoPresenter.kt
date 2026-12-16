@@ -116,6 +116,9 @@ internal interface MoreInfoHost {
     /** Set the camera dialog's width and return the maximum picture height in device pixels. */
     fun cameraBounds(aspect: Float, microphone: Boolean): Int
 
+    /** Expand the camera without detaching its surface. Back leaves fullscreen before closing the sheet. */
+    fun cameraFullscreen(exit: (() -> Unit)?)
+
     /**
      * The body fills the sheet's height while its content is shorter, so weighted views share what is left
      * ([MoreInfoFlex], HA's `.controls { flex: 1 }`). Until the body is drawn again.
