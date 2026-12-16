@@ -70,6 +70,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         }.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(4f))
+            // An item narrower than its 24 px icon (two columns of a 150 px stack, #2206) lets the icon out on both
+            // sides, centered, as `.entity` (no overflow of its own) does in HA: into the next item and the padding.
+            clipChildren = false
+            clipToPadding = false
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // hui-glance-card spreads config over color: "state". An explicit null or empty color reaches state-badge,
@@ -83,6 +87,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             val row = LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 weightSum = cols.toFloat()
+                clipChildren = false
             }
             for (e in chunk) {
                 val cell = LinearLayout(ctx.context).apply {

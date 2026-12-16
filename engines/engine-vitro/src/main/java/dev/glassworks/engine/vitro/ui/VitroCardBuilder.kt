@@ -264,6 +264,34 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
  * CSS `gap` between a stack's shown cards: LinearLayout's middle dividers skip GONE children, so a hidden card
  * leaves no gap behind, as a `[hidden]` flex item leaves none in HA.
  */
+/**
+ * hui-horizontal-stack-card's `#root { display: flex }` with each card `flex: 1 1 0`: every shown card an equal share of
+ * the width less the gaps, a fraction of a device px at 1.5x (71 CSS px of 150 is 106.5), each edge rounded where it
+ * falls, as GeckoView paints them: 107, then 119 past the 12 px gap (#2206). A LinearLayout's weights floor the first
+ * share instead (106, then 118). The gap is whole px ([gapBetweenShown]'s divider), so the LinearLayout's own placement
+ * puts each card at its rounded edge once it has the width between them. Under RTL the first card is on the right and
+ * its edges round where they fall there ([79.5, 151) is [80, 151) in 151 px), so the widths come from physical edges.
+ */
+internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context) {
+    init { orientation = HORIZONTAL }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        val shown = (0 until childCount).map(::getChildAt).filter { it.visibility != GONE }
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && shown.isNotEmpty() && inner > 0) {
+            val share = (inner - gap * (shown.size - 1)).toFloat() / shown.size
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            for ((i, v) in shown.withIndex()) (v.layoutParams as? LayoutParams)?.apply {
+                val start = i * (share + gap)
+                val left = if (rtl) inner - start - share else start
+                width = Math.round(left + share) - Math.round(left)
+                weight = 0f
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}
+
 private fun LinearLayout.gapBetweenShown(gap: Int, vertical: Boolean) {
     if (gap <= 0) return
     dividerDrawable = android.graphics.drawable.GradientDrawable().apply {
@@ -334,8 +362,7 @@ internal fun VitroView.buildCardWithVars(
                     addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
             })
-            override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
+            override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, HorizontalStackRow(context, horizontalGap).apply {
                 gapBetweenShown(horizontalGap, vertical = false)
                 val stretch = card.childCards.size >= 2 || (ctx.viewType == "panel" && card.hasPanelEmptyState())
                 val childH = if (stretch) MATCH_PARENT else WRAP_CONTENT
