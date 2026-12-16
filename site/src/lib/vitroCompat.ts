@@ -580,7 +580,11 @@ function generatedCards(card: Obj): Obj[] {
   return out;
 }
 
-const generatesCards = (card: Obj, type: string) => type === "custom:auto-entities" && optString(card, "card_param", "entities") === "cards";
+// Auto-Entities v1.16.1 main.ts:167–171 spreads the inner config over the generated field.
+function generatedParam(card: Obj): string | undefined {
+  const param = optString(card, "card_param", "entities") || "entities";
+  return isObj(card.card) && has(card.card, param) ? undefined : param;
+}
 
 /** Every card a card's config produces one level down: a container's children, and the cards auto-entities builds. */
 function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
@@ -590,12 +594,10 @@ function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
   // Only top-level fields change, so a shallow copy keeps the config as written.
   const inner: Obj = isObj(card.card) ? { ...card.card } : {};
   if (!("type" in inner)) inner.type = "entities";
-  const param = optString(card, "card_param", "entities") || "entities";
-  // auto-entities replaces this field with what it matched, so what the config wrote there never shows.
-  delete inner[param];
+  const param = generatedParam(card);
   // Its explicit `entities:` entries are always among them (the ones a filter adds depend on live states), so the strict
   // rule checks them as the inner card's own, as the engine's WebFallback does. Under `cards`, each is a card.
-  if (param !== "cards" && Array.isArray(card.entities)) inner[param] = card.entities;
+  if (param && param !== "cards" && Array.isArray(card.entities)) inner[param] = card.entities;
   const generated = param === "cards" ? generatedCards(card) : [];
   // Vitro writes this field, so the strict rule doesn't judge it as the user's option (the engine's WebFallback drops it
   // too): it's there for the walk, but not among the card's keys.
@@ -1667,8 +1669,9 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     if (CORE.has(type)) view.tier1++;
     else view.tier2++;
   }
-  const explicit = generatesCards(card, type) ? (Array.isArray(card.entities) ? card.entities.length : 0) : -1;
-  if (type === "custom:auto-entities") {
+  const param = type === "custom:auto-entities" ? generatedParam(card) : undefined;
+  const explicit = param === "cards" ? (Array.isArray(card.entities) ? card.entities.length : 0) : -1;
+  if (param) {
     // The cards a filter rule's `options` build aren't listed (they depend on live states), but the engine routes them,
     // so one Vitro can't draw sends the view to HA's frontend or itself to an island, as listed cards do.
     // The explicit entries come first, and the inner card's walk below lists them.

@@ -130,13 +130,11 @@ object WebFallback {
     private fun cardDecision(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): Decision? {
         val type = card.type
         ownDecision(card, learned, options)?.let { return it }
-        // auto-entities' inner card holds what it matched in its `card_param` field, which Vitro wrote: the user's own
-        // options are the rest of it, and the explicit `entities:` entries, which it always lists there (the ones a
-        // filter adds depend on live states). Under `card_param: cards` those entries are cards, checked on their own.
-        val inner = if (type == "custom:auto-entities") CardRouter.builtChildren(card).size else -1
+        // Only a generated field needs special handling. Check a fixed inner list like any other card.
+        val written = if (type == AUTO_ENTITIES) AutoEntitiesConfig.generatedParam(card.raw) else null
+        val inner = if (written != null) CardRouter.builtChildren(card).size else -1
         for (child in CardRouter.producedCards(card)) {
-            if (child.index == inner) {
-                val written = AutoEntitiesConfig.cardParam(card.raw)
+            if (written != null && child.index == inner) {
                 val own = JSONObject(child.value.raw.toString()).apply {
                     remove(written)
                     if (written != "cards") card.raw.optJSONArray("entities")?.let { put(written, JSONArray(it.toString())) }

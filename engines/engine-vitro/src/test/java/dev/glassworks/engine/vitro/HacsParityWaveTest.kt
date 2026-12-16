@@ -526,6 +526,27 @@ class HacsParityWaveTest {
         )
     }
 
+    // auto-entities v1.16.1 (360722dc5), main.ts:167–171 spreads card last.
+    @Test fun autoEntitiesKeepsTheInnerRowsWhenTheFilterMatchesAnotherEntity() {
+        val st = store(entity("light.desk", "on"), entity("light.porch", "off"))
+        val config = card("""{"type":"custom:auto-entities","card":{"entities":["light.porch"]},
+            "filter":{"include":[{"entity_id":"light.desk"}]}}""")
+        val view = AutoEntitiesCardView(context(st), config, builder(st))
+        assertEquals(listOf("light.desk"), view.matchedEntities)
+        assertEquals(listOf("light.porch"), (view.getChildAt(0).tag as CardConfig).entities().map { it.entity })
+    }
+
+    @Test fun autoEntitiesKeepsTheInnerGridEvenWhenItsCardsAreEmpty() {
+        val st = store(entity("light.desk", "on"), entity("light.porch", "off"))
+        for (items in listOf("""[{"type":"tile","entity":"light.porch"}]""", "[]")) {
+            val config = card("""{"type":"custom:auto-entities","card_param":"cards","card":{"type":"grid","cards":$items},
+                "filter":{"include":[{"entity_id":"light.desk"}]}}""")
+            val view = AutoEntitiesCardView(context(st), config, builder(st))
+            val inner = view.getChildAt(0).tag as CardConfig
+            assertEquals(if (items == "[]") emptyList() else listOf("light.porch"), inner.childCards.map { it.entity })
+        }
+    }
+
     @Test
     fun autoEntitiesValueRulesAndCardsParam() {
         val temps = listOf(

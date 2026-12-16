@@ -105,6 +105,17 @@ class NativeOptionsTest {
         assertEquals("frontend", check(badge("sensor.room", "purple")))
     }
 
+    @Test fun autoEntitiesCountsOnlyIslandsInTheExplicitGrid() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[{
+            "type":"custom:auto-entities","card_param":"cards",
+            "card":{"type":"grid","cards":[{"type":"tile","entity":"light.porch"},{"type":"custom:acme-card"}]},
+            "filter":{"include":[{"domain":"light","options":{"type":"tile"}}]}
+        }]}"""))
+        assertEquals(1, IslandBudget.islandCount(view, IslandScripts.ANY))
+        assertEquals("custom:acme-card", CompatChecker.islands(view).single().verdict.type)
+        assertFalse(CompatChecker.check(view).notes.any { it.second == WebFallback.MATCHED_ROWS_NOTE })
+    }
+
     @Test
     fun eachFindingFallsBackAndEachPlainConfigStaysNative() {
         for (c in objects(cases.getJSONArray("cards"))) {

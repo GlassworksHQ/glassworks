@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
@@ -122,9 +123,11 @@ object CompatChecker {
             return
         }
         if (!(islandsOnly && card.nativeOnly)) {
-            // A native auto-entities card is native only if the rows it matches at run time are: the report says so.
+            // Only generated rows depend on live matches. Fixed rows are checked below.
             val verdict = card.compat.effective(scripts).let { v ->
-                if (v.isNative && card.type == WebFallback.AUTO_ENTITIES) v.copy(notes = v.notes + WebFallback.MATCHED_ROWS_NOTE) else v
+                if (v.isNative && card.type == WebFallback.AUTO_ENTITIES && AutoEntitiesConfig.generatedParam(card.raw) != null) {
+                    v.copy(notes = v.notes + WebFallback.MATCHED_ROWS_NOTE)
+                } else v
             }
             if (!islandsOnly || !verdict.isNative) out += CompatEntry(here, verdict)
             if (!verdict.isNative) return
