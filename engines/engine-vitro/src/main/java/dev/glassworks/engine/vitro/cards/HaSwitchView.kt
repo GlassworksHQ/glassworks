@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  * wash of it for the track, which on the device run's toggle rows was a darker thumb on a lighter track than HA's.
  */
 internal class HaSwitchView(private val ctx: VitroCardContext, private val endAlignedCard: View? = null) : View(ctx.context) {
-    private var rightTrimPx = 0f
+    private var endTrimPx = 0f
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     /**
      * The track's 1 css px border, which Gecko floors to whole device px (1 at 1.5): a crisp 1 px ring, not the 1.5 px
@@ -104,13 +104,11 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        // The Entities row and header end at the card's right edge in LTR. Resolve the grid fraction
+        // The Entities row and header end at the grid cell's logical end. Resolve the fraction
         // through full-width wrappers (e.g. auto-entities) at layout, never on a slide frame.
-        val trim = if (endAlignedCard != null && layoutDirection == LAYOUT_DIRECTION_LTR) {
-            IslandGeometry.exactTrimCss(endAlignedCard, ctx.dp) * ctx.dp
-        } else 0f
-        if (rightTrimPx != trim) {
-            rightTrimPx = trim
+        val trim = endAlignedCard?.let { IslandGeometry.exactTrimCss(it, ctx.dp) * ctx.dp } ?: 0f
+        if (endTrimPx != trim) {
+            endTrimPx = trim
             invalidate()
         }
     }
@@ -141,13 +139,20 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
             canvas.drawPath(ring, stroke)
         }
         val thumbR = ctx.dp * 7f
-        // Gecko snaps the settled thumb from the unsnapped track origin. At 1.5× a 497.8 CSS px
-        // grid cell ends 0.3 device px short, so the 4.5 px inset rounds to 4 there. Keep slides fractional.
         val room = (h - 2f * thumbR) / 2f
-        val left = HaMotion.lerp(room, w - room - 2f * thumbR, p)
         val top = room
         val snapped = p <= 0f || p >= 1f
-        val cx = (if (snapped) floor(left - rightTrimPx + 0.5f) else left) + thumbR
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val left = if (snapped && endAlignedCard != null) {
+            // Web Awesome centers the 14 px thumb and translates it by ±9 px. Its nearest edge
+            // is 3 px (on) or 21 px (off) from the row end. Anchor there before snapping: the
+            // measured track can be narrower than 38 CSS px, and in RTL the end is on the left.
+            val fromEnd = endTrimPx + (if (p >= 1f) 3f else 21f) * ctx.dp
+            if (rtl) fromEnd else w - fromEnd - 2f * thumbR
+        } else {
+            HaMotion.lerp(room, w - room - 2f * thumbR, if (rtl) 1f - p else p)
+        }
+        val cx = (if (snapped) floor(left + 0.5f) else left) + thumbR
         val cy = (if (snapped) floor(top + 0.5f) else top) + thumbR
         // `--ha-box-shadow-s`: `0 1px 2px` and `0 1px 3px` of black (0.4 and 0.5 dark, 0.08 and 0.12 light) under the
         // thumb, each a disc blurred by a Gaussian of half its blur length: at distance d from the disc's center the
