@@ -48,10 +48,21 @@ function page({ fill = false } = {}) {
   const haCard = { ...el('ha-card'), children: [header, chart] };
   const cardEl = { ...el('card'), shadowRoot: { querySelector: (sel) => (sel === 'ha-card' ? haCard : null), children: [haCard] } };
   const observers = [];
+  const holders = new Map();
+  const events = new Map();
   const sent = [];
   const c = clock();
   const ctx = vm.createContext({
-    window: {},
+    window: { addEventListener: (name, fn) => events.set(name, fn) },
+    MutationObserver: class {
+      constructor(cb) { this.cb = cb; }
+      observe(target, options) {
+        assert.deepEqual({ ...options }, { childList: true });
+        holders.set(target, this);
+      }
+      disconnect() { holders.clear(); }
+    },
+    vitroSlotVar: () => {},
     document: { documentElement: { nodeType: 1 }, dir: 'ltr', getElementById: (id) => (id === 'mount' ? mount : null) },
     getComputedStyle: () => null,
     ResizeObserver: class {
@@ -81,11 +92,21 @@ function page({ fill = false } = {}) {
     vitroMountPinned: false,
   });
   ctx.window.ResizeObserver = ctx.ResizeObserver;
+  ctx.window.MutationObserver = ctx.MutationObserver;
   vm.runInContext(SOURCE, ctx);
   vm.runInContext('wireResize()', ctx);
   c.advance(50);
   const observer = observers[0];
+  // Run the bridge's grid branch with the same resize state as wireResize.
+  const gridStart = PAGE.indexOf("if (m.type === 'grid') {");
+  const gridEnd = PAGE.indexOf("} else if (m.type === 'config'", gridStart);
+  assert.ok(gridStart > 0 && gridEnd > gridStart);
+  const receive = vm.runInContext('(m) => { ' + PAGE.slice(gridStart, gridEnd) + '}}', ctx);
   return {
+    grid: (height) => receive({ type: 'grid', height }),
+    changed: (holder) => holders.get(holder)?.cb([{ type: 'childList', target: holder }]),
+    watched: () => [...holders.keys()],
+    hide: () => events.get('pagehide')?.({ persisted: false }),
     sent, state, observer, haCard, chart, header, mount, cardEl, clock: c, ctx,
     /** [box] resized: the observer fires only if it watches it, as a browser's does. */
     grew(box) {
@@ -133,4 +154,55 @@ test('a box the card drew anew is watched from the next report, and one it dropp
 test('a full-screen island watches #mount only', () => {
   const p = page({ fill: true });
   assert.deepEqual([...p.observer.targets].map((t) => t.name), ['mount']);
+});
+
+test('a new legend added at 10 s reports overflow without resizing any existing box', () => {
+  const p = page();
+  p.clock.advance(10_000);
+  const legend = { name: 'legend', nodeType: 1 };
+  p.haCard.children.push(legend);
+  p.state.over = 38;
+  p.changed(p.haCard);
+  p.clock.advance(20);
+  p.changed(p.haCard);
+  p.clock.advance(30);
+  assert.deepEqual(bottoms(p.sent), [0], 'both changes share the pending resize');
+  p.clock.advance(20);
+  assert.deepEqual(bottoms(p.sent), [0, 38]);
+  p.state.over = 50;
+  p.grew(legend);
+  assert.deepEqual(bottoms(p.sent), [0, 38, 50]);
+  p.haCard.children.pop();
+  p.state.over = 0;
+  p.changed(p.haCard);
+  p.clock.advance(50);
+  assert.deepEqual(bottoms(p.sent), [0, 38, 50, 0]);
+  assert.ok(!p.observer.targets.has(legend));
+});
+
+test('only direct children of the active holder are watched, until page teardown', () => {
+  const p = page();
+  assert.deepEqual(p.watched(), [p.haCard]);
+  assert.deepEqual(page({ fill: true }).watched(), []);
+  p.cardEl.shadowRoot.querySelector = () => null;
+  p.grew(p.cardEl);
+  assert.deepEqual(p.watched(), [p.cardEl.shadowRoot]);
+  p.hide();
+  assert.deepEqual(p.watched(), []);
+});
+
+test('fixed to auto to fixed inside 10 ms re-announces the same overflow just once', () => {
+  const p = page();
+  p.state.over = 38;
+  p.grew(p.chart);
+  p.grid(null);
+  p.clock.advance(10);
+  p.grid(504);
+  p.clock.advance(40);
+  assert.deepEqual(bottoms(p.sent), [0, 38], 'no intermediate auto report');
+  p.clock.advance(10);
+  assert.deepEqual(bottoms(p.sent), [0, 38, 38], 'native forgot its below-overflow at auto');
+  p.grid(504);
+  p.clock.advance(200);
+  assert.deepEqual(bottoms(p.sent), [0, 38, 38], 'an identical reply must not trigger another report');
 });
