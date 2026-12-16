@@ -112,11 +112,14 @@ class MushroomMediaPlayerNarrowTest {
         assertTrue("the repeat icon draws right of the button group, in the gap before the volume button ($right lit columns)", right >= 3)
     }
 
-    private fun mediaCard(track: Float, vertical: Boolean, rtl: Boolean = false): MushroomMediaPlayerCardView {
+    private fun mediaCard(track: Float, vertical: Boolean): MushroomMediaPlayerCardView =
+        mediaCard(track, if (vertical) "vertical" else null)
+
+    private fun mediaCard(track: Float, layout: String?, rtl: Boolean = false): MushroomMediaPlayerCardView {
         store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den", "supported_features" to 152511,
             "volume_level" to 0.3)))
-        val extra = if (vertical) ""","layout":"vertical","volume_controls":["volume_set"]""" else ""
-        val power = if (vertical) "" else "\"on_off\","
+        val extra = if (layout != null) ""","layout":"$layout","volume_controls":["volume_set"]""" else ""
+        val power = if (layout != null) "" else "\"on_off\","
         val card = MushroomMediaPlayerCardView(ctx(), LovelaceParser.parseCard(JSONObject(
             """{"type":"custom:mushroom-media-player-card","entity":"media_player.den",
                 "media_controls":[${power}"previous","play_pause_stop","next"]$extra}""")))
@@ -152,16 +155,31 @@ class MushroomMediaPlayerNarrowTest {
         activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
         try {
             val bounds = listOf(497.8f, 324f).map { track ->
-                val card = mediaCard(track, vertical = true, rtl = true)
-                val button = card.button("mdi:volume-high")
-                assertEquals(View.LAYOUT_DIRECTION_RTL, (button.parent as View).layoutDirection)
-                val left = origin(card, button).first
-                left to left + button.width
+                val card = mediaCard(track, "vertical", rtl = true)
+                assertEquals(View.LAYOUT_DIRECTION_RTL, (card.button("mdi:volume-high").parent as View).layoutDirection)
+                switchBounds(card)
             }
             assertEquals(listOf(18 to 81, 18 to 81), bounds)
         } finally {
             activity.applicationInfo.flags = flags
         }
+    }
+
+    private fun switchBounds(card: MushroomMediaPlayerCardView): Pair<Int, Int> {
+        val button = card.button("mdi:volume-high")
+        assertEquals(View.VISIBLE, button.visibility)
+        val left = origin(card, button).first
+        return left to left + button.width
+    }
+
+    @Test fun theHorizontalSwitchKeepsItsTenCssPixelEndMargin() {
+        // Beside the state item the switch is 36 CSS px wide, with 10 CSS px after it.
+        assertEquals(679 to 733, switchBounds(mediaCard(497.8f, "horizontal")))
+    }
+
+    @Test fun theOverflowingSwitchKeepsTheGapAfterTheCollapsedGroup() {
+        // 70 device px of room for the 18 px gap and 63 px switch. Keep the gap even when the button spills.
+        assertEquals(36 to 99, switchBounds(mediaCard(70f, "vertical")))
     }
 
     @Test fun filledMediaHitBoxesMatchGeckoAtWholeAndFractionalTrackWidths() {
