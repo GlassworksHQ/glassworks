@@ -880,7 +880,7 @@ class HacsParityWaveTest {
         assertEquals(3, LayoutCardView.parseColumns("repeat(auto-fill, minmax(300px, 1fr))", 1280, 30f).size)
         // A percentage is of the grid's width, a fixed size; as a minmax maximum it still sizes the track.
         assertEquals(listOf(LayoutCardView.Track(0f, 200f), LayoutCardView.Track(1f, 0f, autoMin = true)), LayoutCardView.parseColumns("25% 1fr", 800))
-        assertEquals(LayoutCardView.Track(0f, 400f), LayoutCardView.parseColumns("minmax(0px, 50%) 1fr", 800)[0])
+        assertEquals(LayoutCardView.Track(0f, 0f, maxDp = 400f), LayoutCardView.parseColumns("minmax(0px, 50%) 1fr", 800)[0])
         assertEquals(LayoutCardView.Track(1f, 0f, 100f), LayoutCardView.parseColumns("minmax(100px, 1fr)", 800)[0])
 
         // In a half-width column, a percentage track is of the grid's measured width, not the display's.
@@ -897,6 +897,20 @@ class HacsParityWaveTest {
         val first = half.tracks[0].getChildAt(0)
         // grid-layout's 4 px side margins leave 632: the 50% track is 316, and the card's own 4 + 4 margin is in it.
         assertEquals(px(308).toFloat(), first.width.toFloat(), 2f)
+
+        // A fixed minmax() maximum is a growth limit (#814): in 400 dp, past grid-layout's 4 px side margins, two
+        // `minmax(100px, 300px)` tracks share the width, 200 each (Chromium), where Vitro made each 300 and overflowed.
+        val limited = LayoutCardView(
+            context(st),
+            card("""{"type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": {"grid-template-columns": "minmax(100px, 300px) minmax(100px, 300px)", "grid-gap": "0px"},
+                "cards": [{"type": "tile"}, {"type": "tile"}]}"""),
+            builder(st),
+            widthDp = 1280,
+        )
+        limited.measure(View.MeasureSpec.makeMeasureSpec(px(408), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        limited.layout(0, 0, limited.measuredWidth, limited.measuredHeight)
+        // Each card is its 200 track less its own 4 + 4 margin.
+        assertEquals(listOf(px(192), px(192)), (0..1).map { limited.tracks[0].getChildAt(it).width })
 
         val horizontal = LayoutCardView(
             context(st),

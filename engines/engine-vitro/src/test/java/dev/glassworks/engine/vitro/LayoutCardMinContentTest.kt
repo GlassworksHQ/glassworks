@@ -74,6 +74,41 @@ class LayoutCardMinContentTest {
         assertEquals(fr, LayoutCardView.parseColumns("minmax(auto, 1fr)", 300)[0])
     }
 
+    @Test fun aFixedMaximumIsAGrowthLimit() {
+        // #814 (layout-card grid): `minmax(100px, 300px)` starts at 100 and grows toward 300 only as far as the width
+        // allows (css-grid-1 §11.6), where Vitro made it 300 wide at every width. Each size is Chromium's (2026-12-16).
+        val pair = LayoutCardView.parseColumns("minmax(100px, 300px) minmax(100px, 300px)", 400)
+        assertEquals(listOf(Track(0f, 100f, maxDp = 300f), Track(0f, 100f, maxDp = 300f)), pair)
+        assertArrayEquals(floatArrayOf(200f, 200f), LayoutCardView.trackSizes(pair, 0f, 400f, emptyList()), 0.01f)
+        assertArrayEquals(floatArrayOf(195f, 195f), LayoutCardView.trackSizes(pair, 10f, 400f, emptyList()), 0.01f)
+        assertArrayEquals(floatArrayOf(300f, 300f), LayoutCardView.trackSizes(pair, 0f, 800f, emptyList()), 0.01f)
+        assertArrayEquals(floatArrayOf(100f, 100f), LayoutCardView.trackSizes(pair, 0f, 150f, emptyList()), 0.01f)
+        // Equal shares, each track stopping at its own limit.
+        val uneven = LayoutCardView.parseColumns("minmax(100px, 150px) minmax(100px, 300px)", 400)
+        assertArrayEquals(floatArrayOf(150f, 250f), LayoutCardView.trackSizes(uneven, 0f, 400f, emptyList()), 0.01f)
+        val fixedFirst = LayoutCardView.parseColumns("200px minmax(100px, 400px)", 450)
+        assertArrayEquals(floatArrayOf(200f, 250f), LayoutCardView.trackSizes(fixedFirst, 0f, 450f, emptyList()), 0.01f)
+        // The growth comes before the `fr` track's share: what an 80 px card in the `fr` track keeps is all it gets.
+        val withFr = LayoutCardView.parseColumns("minmax(100px, 300px) 1fr", 300)
+        assertArrayEquals(floatArrayOf(300f, 0f), LayoutCardView.trackSizes(withFr, 0f, 300f, emptyList()), 0.01f)
+        assertArrayEquals(floatArrayOf(220f, 80f), LayoutCardView.trackSizes(withFr, 0f, 300f, listOf(GridItem(1, 1, 80f))), 0.01f)
+        assertArrayEquals(floatArrayOf(300f, 300f), LayoutCardView.trackSizes(withFr, 0f, 600f, emptyList()), 0.01f)
+        // A percentage maximum is a growth limit too.
+        val percent = LayoutCardView.parseColumns("minmax(0px, 50%) 1fr", 800)
+        assertArrayEquals(floatArrayOf(400f, 400f), LayoutCardView.trackSizes(percent, 0f, 800f, emptyList()), 0.01f)
+        // An `auto` minimum under a fixed maximum is the card's min-content clamped to it.
+        val auto = LayoutCardView.parseColumns("minmax(auto, 200px) 1fr", 300)
+        assertEquals(Track(0f, 0f, autoMin = true, maxDp = 200f), auto[0])
+        assertArrayEquals(floatArrayOf(200f, 100f), LayoutCardView.trackSizes(auto, 0f, 300f, listOf(GridItem(0, 1, 250f))), 0.01f)
+        assertArrayEquals(floatArrayOf(200f, 100f), LayoutCardView.trackSizes(auto, 0f, 300f, listOf(GridItem(0, 1, 50f))), 0.01f)
+        // auto-fill counts a track at its fixed maximum (§7.2.3.2): three of `minmax(200px, 300px)` in 1000, at 300.
+        val fill = LayoutCardView.parseColumns("repeat(auto-fill, minmax(200px, 300px))", 1000, 20f)
+        assertEquals(3, fill.size)
+        assertArrayEquals(floatArrayOf(300f, 300f, 300f), LayoutCardView.trackSizes(fill, 20f, 1000f, emptyList()), 0.01f)
+        // A maximum below the minimum is the minimum.
+        assertEquals(Track(0f, 300f), LayoutCardView.parseColumns("minmax(300px, 100px)", 800)[0])
+    }
+
     @Test fun aSpanningCardOverFlexibleTracksHasNoAutomaticMinimum() {
         // css-grid-1 §6.6: a card spanning several tracks of which one is flexible has an automatic minimum of 0, so
         // a 260 px card over two of 3 x 1fr in 300 px leaves them 100 each and overflows (Chromium: 100px 100px 100px).
