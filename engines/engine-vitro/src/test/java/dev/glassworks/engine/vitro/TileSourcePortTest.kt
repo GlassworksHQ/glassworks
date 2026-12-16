@@ -338,6 +338,23 @@ class TileSourcePortTest {
         }
     }
 
+    @Test @Config(qualifiers = "208dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tileBrightnessHandleIncludesTheFractionalFeatureInset() {
+        val slider = all(lightTile(true, 195)).filterIsInstance<HaHorizontalSliderView>().single()
+        // 1.3x: the 12 px inset is 15.6, offset by the container's -0.3. The CSS track
+        // runs from 15.3 to 179.7. At 5%, its 5.2 px handle spans x=27.94..33.14.
+        assertEquals(15, slider.left)
+        assertEquals(165, slider.width)
+        val b = Bitmap.createBitmap(195, slider.height, Bitmap.Config.ARGB_8888)
+        slider.draw(Canvas(b).apply { translate(slider.x, 0f) })
+        val columns = (26..35).filter { Color.blue(b.getPixel(it, b.height / 2)) == 255 }
+        assertEquals((28..32).toList(), columns)
+        val rows = (0 until b.height).filter { Color.blue(b.getPixel(30, it)) > 120 }
+        assertEquals((13..39).toList(), rows)
+        b.recycle()
+    }
+
     private fun layoutTile(tile: TileCardView, height: Int, width: Int = 360) {
         fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
         tile.measure(exact(width), exact(height))

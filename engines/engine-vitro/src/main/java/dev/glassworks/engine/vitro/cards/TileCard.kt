@@ -341,7 +341,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                     (titleView.parent as View).translationX = start
                 }
                 for (i in 1 until column.childCount) {
-                    (column.getChildAt(i) as? HaHorizontalSliderView)?.tileEdges(over - near, far - over)
+                    val slider = column.getChildAt(i) as? HaHorizontalSliderView ?: continue
+                    // featureLp truncates each 12 CSS px margin independently of the container.
+                    val margins = slider.layoutParams as MarginLayoutParams
+                    val inset = 12f * ctx.dp
+                    slider.tileEdges(over - near + (inset - margins.leftMargin), far - over - (inset - margins.rightMargin))
                 }
             }
         }
