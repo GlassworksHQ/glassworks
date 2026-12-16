@@ -211,11 +211,6 @@ class ButtonCardViewTest {
         assertTrue("the name's ink shows in the card", inked)
     }
 
-    /**
-     * A value that ends in `;` applies: lit's styleMap writes button-card's first render as the `style` attribute's text
-     * (`width:24px;;`). HA 2026.12 with button-card v7.1.1 (`x-census-button-card-nav-icon-styles`, 500 CSS px): no
-     * padding, a 48 px icon cell and a 24 px icon, so the card is 48 plus its 1 px borders.
-     */
     @Test
     @Config(sdk = [29], qualifiers = "hdpi")
     fun theCenteredIconCellUsesTheFractionalSectionWidth() {
@@ -237,6 +232,11 @@ class ButtonCardViewTest {
         }
     }
 
+    /**
+     * A value that ends in `;` applies: lit's styleMap writes button-card's first render as the `style` attribute's text
+     * (`width:24px;;`). HA 2026.12 with button-card v7.1.1 (`x-census-button-card-nav-icon-styles`, 500 CSS px): no
+     * padding, a 48 px icon cell and a 24 px icon, so the card is 48 plus its 1 px borders.
+     */
     @Test
     fun stylesThatEndInASemicolonApply() {
         val card = button("""{"type": "custom:button-card", "icon": "mdi:home-floor-1",
