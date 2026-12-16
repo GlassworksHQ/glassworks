@@ -279,6 +279,62 @@ class TileSourcePortTest {
         assertEquals(0, other.blinksStarted)
     }
 
+    private fun layoutTile(tile: TileCardView, height: Int) {
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        tile.measure(exact(360), exact(height))
+        tile.layout(0, 0, 360, height)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun verticalAndSingleLineTilesKeepTheirOwnLabelBoxes() {
+        put("lock.front_door", "locked")
+        fun labels(option: String, value: Any): List<android.widget.TextView> {
+            val config = JSONObject().put("type", "tile").put("entity", "lock.front_door").put(option, value)
+            val tile = TileCardView(ctx().apply { cardLayout = "grid" }, LovelaceParser.parseCard(config))
+            layoutTile(tile, 192)
+            return all(tile).filterIsInstance<android.widget.TextView>()
+        }
+
+        // The fixed vertical layout has a 32 dp title and a 2 dp gap.
+        val (title, state) = labels("vertical", true)
+        assertEquals(48, title.height)
+        assertEquals(title.bottom + 3, state.top)
+
+        val (empty, onlyState) = labels("name", "")
+        assertEquals(View.GONE, empty.visibility)
+        assertEquals(0, onlyState.top)
+        assertEquals(onlyState.height, (onlyState.parent as View).height)
+
+        val (onlyTitle, hidden) = labels("hide_state", true)
+        assertEquals(View.GONE, hidden.visibility)
+        assertEquals(onlyTitle.height, (onlyTitle.parent as View).height)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aResizeLeavesTheLastStateBoxAloneWhenHiddenOrReplacedByAWarning() {
+        fun checkResize(warning: Boolean) {
+            val tile = TileCardView(ctx(), card("""{"type":"tile","entity":"lock.front_door"}"""))
+            layoutTile(tile, 84)
+            val state = all(tile).filterIsInstance<android.widget.TextView>()[1]
+            assertTrue(state.height > 0)
+            val top = state.top
+            if (warning) {
+                store.markSnapshot(setOf("lock.front_door"))
+                idle(0)
+                assertTrue(tile.missingWarning != null)
+            } else {
+                // Hide a previously measured label so it still has a text layout.
+                state.visibility = View.GONE
+            }
+            layoutTile(tile, 192)
+            assertEquals(top, state.top)
+        }
+        checkResize(false)
+        checkResize(true)
+    }
+
     @Test
     fun aHiddenStateKeepsItsEmptyLineInAFixedInfoHeight() {
         put("light.reading_lamp", "off")

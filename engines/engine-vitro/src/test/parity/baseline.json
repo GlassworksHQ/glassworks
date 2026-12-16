@@ -260,22 +260,6 @@
   "region": 0,
   "reason": "On the tablet, Chromium capture environment 3 and GeckoView round Roboto’s normal line boxes differently across the skipped update dialog. Vitro is 2.250 CSS px taller than Chromium. At 2x, GeckoView measures 379.767 CSS px and Vitro 380.000 (#1994, 2026-12-12, fake HA)."
  },
- "s1/x-census-button-card-legacy-action-style-list": {
-  "pixel": 0.0042,
-  "bounds": 2.1,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
- },
- "s1/x-census-button-card-blank": {
-  "pixel": 0.0021,
-  "bounds": 2.1,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.02,
-  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
- },
  "s1/vertical-stack-in-card-nested": {
   "pixel": 0.02,
   "bounds": 2.5,

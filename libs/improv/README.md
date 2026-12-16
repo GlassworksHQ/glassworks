@@ -179,7 +179,7 @@ Status words:
 - **Not yet**: no decision either way.
 - **Not planned**: we won't, for the reason given.
 
-**Count for improv (device)** (BLE 2.4 and the serial spec): 15 supported, 1 partial, 0 planned, 2 not yet, 2 not planned.
+**Count for improv (device)** (BLE 2.4 and the serial spec): 16 supported, 0 partial, 0 planned, 2 not yet, 2 not planned.
 
 **Count for improv-serial (browser)** (the same specs): 8 supported, 0 partial, 0 planned, 3 not yet, 9 not planned.
 
@@ -196,7 +196,7 @@ Status words:
 | BLE: errors | 0x00–0x05, 0xFF | Supported | Not planned: BLE | 0.1.0 | |
 | Serial: framing | `IMPROV`, version 1, type, length, checksum | Supported | Supported | 0.1.0 | Over a UART, a socket or adb |
 | Serial: state packet | Ready, provisioning, provisioned | Supported | Supported | 0.1.0 | |
-| Serial: error packet | 0x00–0x03, 0x05, 0xFF; 0x00 again when a command arrives | Partial: no 0x00 reset when a command arrives | Supported | 0.1.0 | The device sends errors 0x01–0x03 but never clears them with 0x00, as the spec asks. Over BLE it does |
+| Serial: error packet | 0x00–0x03, 0x05, 0xFF; 0x00 again when a command arrives | Supported | Supported | 0.1.0 | The device sends 0x00 before a valid command that follows an error, so the client clears it |
 | Serial: send Wi-Fi settings | 0x01, redirect URL in the result | Supported | Supported | 0.1.0 | |
 | Serial: request current state | 0x02 | Supported | Supported | 0.1.0 | Sends the redirect URL too when provisioned |
 | Serial: device info | 0x03 | Supported | Supported | 0.1.0 | |

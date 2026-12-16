@@ -2,7 +2,8 @@
  "case": "x-census-auto-entities-include-sorted-titled",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "74e0d63fcc476a1cda1034dc955cbd596fd069752efaf3bc7d223a9c8d33f242",
+ "pngSha256": "0bd36e0ad3dee8a5e7f40234fa53bc6c4ac39001ef9769a4793387e0bcd68c42",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "House",
    "x": 17,
    "y": 21,
-   "w": 67.69,
+   "w": 67.56,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "House Good Night",
    "x": 73,
    "y": 77.59,
-   "w": 114.17,
+   "w": 114,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Run",
-   "x": 452.52,
+   "x": 451.83,
    "y": 77.8,
-   "w": 24.31,
+   "w": 25,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -77,7 +78,7 @@
    "text": "House Guest Mode",
    "x": 73,
    "y": 125.59,
-   "w": 119.23,
+   "w": 118,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "House Night Mode",
    "x": 73,
    "y": 173.59,
-   "w": 116.3,
+   "w": 115,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -103,7 +104,7 @@
    "text": "House Quiet Hours",
    "x": 73,
    "y": 221.59,
-   "w": 117.63,
+   "w": 117,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -116,7 +117,7 @@
    "text": "House Vacation Mode",
    "x": 73,
    "y": 269.59,
-   "w": 137.61,
+   "w": 137,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -268,5 +269,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,7 +2,8 @@
  "case": "s-auto-entities-sort-first-1",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "acdc5b73c8de92e8930a285b7ef677997eae99d6476d07c1754e74ff3232652b",
+ "pngSha256": "1235b2c3f2728213b4f6b84e25938ecaa02eeba5af48486fe50e5c25e9878305",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Open blinds",
    "x": 17,
    "y": 21,
-   "w": 122.97,
+   "w": 122.84,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Patio",
    "x": 73,
    "y": 81.59,
-   "w": 32.33,
+   "w": 33,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Patio Blinds",
    "x": 73,
    "y": 137.59,
-   "w": 74.16,
+   "w": 74,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -166,5 +167,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
