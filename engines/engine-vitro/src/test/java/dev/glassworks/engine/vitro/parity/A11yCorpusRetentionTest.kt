@@ -12,8 +12,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.awaitImageLoads
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.testContext
-import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.testTheme
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -28,6 +27,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -109,16 +109,16 @@ class A11yCorpusRetentionTest {
         val case = A11yWalk.corpus(root, frame, selected = false).first { it.id == "more-info-media-playing" }
         RuntimeEnvironment.setQualifiers(frame.qualifiers)
         val before = VitroCardContext.pendingImageLoads.get()
+        val png = root.resolve("fixtures/images/album.png").readBytes()
+        val album = "data:image/png;base64," + Base64.getEncoder().encodeToString(png)
         var delivered = false
         lateinit var ctx: VitroCardContext
         try {
             A11yWalk.case(root, frame, shared, case, onBeforeClose = {
                 // An unattached picture asks whenShown on the next turn. It isn't in the count yet.
-                ctx.loadImage(ParityCase.FIXTURE_PREFIX + "images/album.png?late", View(ctx.context)) {
-                    delivered = true
-                }
+                ctx.loadImage(album, View(ctx.context)) { delivered = it != null }
             }) { view ->
-                ctx = requireNotNull(view.cardContext(ThemeResolver.resolve(ThemeCatalog(), true), -1))
+                ctx = requireNotNull(view.cardContext(testTheme(), -1))
             }
             assertTrue("the closing case must deliver its queued picture", delivered)
             assertEquals(before, VitroCardContext.pendingImageLoads.get())
@@ -178,6 +178,7 @@ class A11yCorpusRetentionTest {
                 fail("expected final drainPending failure to propagate instead of being swallowed")
             } catch (e: IllegalStateException) {
                 assertTrue("unexpected message: ${e.message}", "1 image" in (e.message ?: ""))
+                assertTrue("timeout must name its case: ${e.message}", case.id in e.message.orEmpty())
             }
         } finally {
             if (leaked) VitroCardContext.pendingImageLoads.decrementAndGet()
