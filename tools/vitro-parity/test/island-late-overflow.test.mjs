@@ -22,6 +22,8 @@ function clock() {
   let id = 0;
   const timers = new Map();
   return {
+    now: () => t,
+    pending: () => timers.size,
     setTimeout: (fn, ms) => { timers.set(++id, { at: t + (ms || 0), fn }); return id; },
     clearTimeout: (i) => timers.delete(i),
     advance(ms) {
@@ -70,6 +72,7 @@ function page({ fill = false } = {}) {
       observe(t) { this.targets.add(t); }
       unobserve(t) { this.targets.delete(t); }
     },
+    performance: { now: c.now },
     setTimeout: c.setTimeout,
     clearTimeout: c.clearTimeout,
     VITRO_FILL: fill,
@@ -205,4 +208,20 @@ test('fixed to auto to fixed inside 10 ms re-announces the same overflow just on
   p.grid(504);
   p.clock.advance(200);
   assert.deepEqual(bottoms(p.sent), [0, 38, 38], 'an identical reply must not trigger another report');
+});
+
+test('continuous child changes share one timer and report the latest overflow within 250 ms', () => {
+  const p = page();
+  for (const offset of [0, 100]) {
+    for (let i = 0; i <= 12; i++) {
+      if (i) p.clock.advance(20);
+      p.state.over = offset + i;
+      p.changed(p.haCard);
+      assert.equal(p.clock.pending(), 1);
+    }
+    p.clock.advance(10);
+    assert.equal(bottoms(p.sent).at(-1), offset + 12);
+    assert.equal(p.clock.pending(), 0);
+  }
+  assert.deepEqual(bottoms(p.sent), [0, 12, 112]);
 });

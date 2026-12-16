@@ -1672,9 +1672,14 @@ function wireResize() {
     // Sent on an open bridge only, like the reports above: one that opens later measures it again (resizeAgain).
     sendIfOpen(msg);
   };
+  // Wait for 50 ms of quiet, but keep measuring even when children change on every frame.
+  let deadline = 0;
   const scheduleResize = () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(reportSize, 50);
+    const now = performance.now();
+    if (timer === null) deadline = now + 250;
+    else if (now >= deadline) return; // The pending report is already due.
+    else clearTimeout(timer);
+    timer = setTimeout(reportSize, Math.min(50, deadline - now));
   };
   const observer = window.ResizeObserver ? new ResizeObserver(() => scheduleResize()) : null;
   if (observer) observer.observe(mount);
