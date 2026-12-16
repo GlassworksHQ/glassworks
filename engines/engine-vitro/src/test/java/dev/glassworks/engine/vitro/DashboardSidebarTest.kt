@@ -6,6 +6,10 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
@@ -18,6 +22,8 @@ import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.data.SidebarPreferences
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.DashboardSidebar
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -29,6 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
@@ -39,6 +46,247 @@ class DashboardSidebarTest {
     private fun all(v: View): Sequence<View> = sequence {
         yield(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    private fun withSidebar(width: Int, check: (VitroView, () -> Unit) -> Unit) {
+        for (dark in listOf(false, true)) Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.darkMode = dark
+            owner.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", false))
+            owner.sidebar.panels = { panels }
+            activity.get().setContentView(owner)
+            fun layout() {
+                owner.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                owner.layout(0, 0, width, 640)
+            }
+            layout()
+            check(owner, ::layout)
+        }
+    }
+
+    // Seek the actual Android clock to sample the same frame regardless of the looper's frame interval.
+    private fun animation(sidebar: DashboardSidebar) = requireNotNull(sidebar.motion.animator)
+
+    @Test fun dockMovesThePageOnceAndFadesLabelsWithThePinnedDelay() = withSidebar(960) { owner, layout ->
+        val dock = owner.sidebar
+        fun title() = all(dock).filterIsInstance<TextView>().single { it.text == "Home Assistant" }
+        assertEquals(256, dock.inset)
+        dock.toggle()
+        layout()
+        assertEquals("collapse starts at the open edge", 256f, (owner.contentHost.parent as View).x)
+        val collapse = animation(dock)
+        assertEquals(250L, collapse.duration)
+        collapse.currentPlayTime = 125
+        // ha-drawer.ts:303–316 and ha-sidebar.ts:723–735, CSS ease(0.5) = 0.8024.
+        assertEquals(96f, (owner.contentHost.parent as View).x, 1f)
+        assertEquals(0.198f, title().alpha, 0.01f)
+        val row = dock.panelView
+        collapse.currentPlayTime = 175
+        assertTrue("no row rebuild per frame", row === dock.panelView)
+        collapse.end()
+        layout()
+        assertEquals(56, dock.width)
+        assertEquals(56f, (owner.contentHost.parent as View).x)
+        dock.toggle()
+        layout()
+        val expand = animation(dock)
+        expand.currentPlayTime = 80
+        assertEquals(0f, title().alpha)
+        expand.currentPlayTime = 205
+        assertEquals(0.802f, title().alpha, 0.01f)
+        assertEquals(56, dock.inset)
+        expand.end()
+        layout()
+        assertEquals(256, dock.inset)
+        assertEquals(0f, owner.backdrop.translationX)
+        assertEquals(1f, title().alpha)
+    }
+
+    @Test fun modalSlidesFadesAndReversesFromTheCurrentFrameOnBack() = withSidebar(324) { owner, layout ->
+        val drawer = owner.sidebar
+        drawer.toggle()
+        layout()
+        fun panel() = requireNotNull(drawer.panelView)
+        assertEquals(-256f, panel().translationX)
+        assertEquals(0, drawer.background.alpha)
+        val enter = animation(drawer)
+        assertEquals(250L, enter.duration)
+        enter.currentPlayTime = 125
+        val x = panel().translationX
+        assertEquals(-51f, x, 1f)
+        assertEquals(0.802f, panel().alpha, 0.01f)
+        assertEquals(51, drawer.background.alpha)
+        assertTrue(drawer.close())
+        layout()
+        assertFalse(drawer.open)
+        assertEquals(x, panel().translationX, 0.01f)
+        animation(drawer).currentPlayTime = 125
+        assertEquals(-91f, panel().translationX, 1f)
+        drawer.toggle()
+        layout()
+        assertEquals(-91f, panel().translationX, 1f)
+        animation(drawer).end()
+        assertEquals(0f, panel().x)
+        assertEquals(64, drawer.background.alpha)
+        assertTrue(drawer.close())
+        layout()
+        animation(drawer).end()
+        layout()
+        assertEquals(View.GONE, drawer.visibility)
+        assertFalse(drawer.close())
+    }
+
+    @Test fun closingDrawerConsumesTouchesUntilHiddenWithoutDispatchingToRows() = withSidebar(324) { owner, layout ->
+        val drawer = owner.sidebar
+        var clicks = 0
+        val dashboard = View(owner.context).apply { setOnClickListener { clicks++ } }
+        owner.addView(dashboard, owner.indexOfChild(drawer))
+        drawer.toggle()
+        layout()
+        animation(drawer).end()
+        val row = all(drawer).first { it.contentDescription == "History" }
+        var rowTouches = 0
+        row.setOnTouchListener { _, _ -> rowTouches++; true }
+        val point = IntArray(2)
+        row.getLocationInWindow(point)
+        val center = point[1] + row.height / 2f
+        owner.getLocationInWindow(point)
+        val y = center - point[1]
+        fun tap(x: Float, target: View = owner) {
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0, 0, action, x, y, 0)
+                val handled = target.dispatchTouchEvent(event)
+                event.recycle()
+                assertTrue("tap consumed at x=$x", handled)
+            }
+        }
+        tap(60f)
+        assertEquals(2, rowTouches)
+        drawer.close()
+        tap(300f) // Back precedes the layout that starts the animation.
+        layout()
+        val exit = animation(drawer)
+        exit.currentPlayTime = 125
+        assertFalse(drawer.close())
+        tap(60f)
+        tap(300f)
+        tap(300f, drawer)
+        exit.end()
+        tap(300f, drawer) // Still visible until the next layout.
+        layout()
+        ShadowLooper.idleMainLooper()
+        assertEquals("no clicks through the scrim", 0, clicks)
+        assertEquals("exiting rows ignore touches", 2, rowTouches)
+        layout()
+        tap(300f)
+        ShadowLooper.idleMainLooper()
+        assertEquals("dashboard interactive after exit", 1, clicks)
+    }
+
+    @Test fun modalUsesTheThemeOverlayColor() = withSidebar(324) { owner, layout ->
+        val custom = ThemeCatalog.ThemeDefinition(mapOf("wa-color-overlay-modal" to "#123456"))
+        owner.setThemes(ThemeCatalog(themes = mapOf("Custom" to custom)))
+        owner.setUserTheme("Custom", owner.darkMode)
+        owner.sidebar.toggle()
+        layout()
+        animation(owner.sidebar).end()
+        assertEquals(Color.rgb(18, 52, 86), (owner.sidebar.background as ColorDrawable).color)
+    }
+
+    @Test fun detachingMidTransitionClearsTheDockAndPageOffsets() = withSidebar(960) { owner, layout ->
+        val dock = owner.sidebar
+        dock.toggle()
+        layout()
+        val collapse = animation(dock)
+        collapse.currentPlayTime = 125
+        assertTrue(owner.backdrop.translationX > 0)
+        assertTrue(dock.clipBounds != null)
+        owner.removeView(dock)
+        assertFalse(collapse.isRunning)
+        assertEquals(null, dock.clipBounds)
+        assertEquals(null, dock.panelView?.clipBounds)
+        for (view in owner.insetViews) assertEquals(0f, view.translationX)
+    }
+
+    @Test fun backReleasesKeyboardAndAccessibilityBeforeTheLastDrawerFrame() = withSidebar(324) { owner, layout ->
+        val drawer = owner.sidebar
+        drawer.toggle()
+        layout()
+        animation(drawer).end()
+        val rows = drawer.getChildAt(0) as ViewGroup
+        val control = all(rows).first { it.isFocusable && it.contentDescription != null }
+        assertTrue(control.requestFocus())
+        drawer.close()
+        layout()
+        assertTrue(drawer.isShown)
+        assertFalse("still focused: ${rows.findFocus()}", rows.hasFocus())
+        assertFalse(control.requestFocus())
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, rows.importantForAccessibility)
+        drawer.toggle()
+        layout()
+        animation(drawer).end()
+        assertTrue(all(drawer).first { it.isFocusable && it.contentDescription != null }.requestFocus())
+    }
+
+    @Test fun tappingAgainWhileWideningReturnsToTheRail() = withSidebar(960) { owner, layout ->
+        val dock = owner.sidebar
+        dock.toggle()
+        layout()
+        animation(dock).end()
+        layout()
+        dock.toggle()
+        layout()
+        animation(dock).currentPlayTime = 125
+        val before = owner.backdrop.translationX
+        assertTrue(before > 0)
+        dock.toggle()
+        layout()
+        assertEquals(before, owner.backdrop.translationX, 0.01f)
+        animation(dock).end()
+        layout()
+        assertEquals(56, dock.inset)
+        assertEquals(0f, owner.backdrop.translationX)
+        assertEquals(null, dock.clipBounds)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theModalShadowFadesToThePlainBackdropOutsideThePanel() = withSidebar(324) { owner, layout ->
+        val drawer = owner.sidebar
+        drawer.toggle()
+        layout()
+        animation(drawer).end()
+        val image = Bitmap.createBitmap(drawer.width, drawer.height, Bitmap.Config.ARGB_8888)
+        drawer.draw(Canvas(image))
+        val edge = Color.alpha(image.getPixel(256, 320))
+        val outside = Color.alpha(image.getPixel(323, 320))
+        assertEquals(64, outside)
+        assertTrue("shadow at the drawer edge: $edge vs $outside", edge > outside)
+        assertTrue(Color.alpha(image.getPixel(271, 320)) < edge)
+    }
+
+    @Test fun reducedMotionSkipsTheDrawerAndDockTransitions() {
+        val scale = dev.glassworks.engine.vitro.cards.AnimatorScale
+        val saved = scale.reader
+        try {
+            scale.reader = { 0f }
+            withSidebar(324) { owner, layout ->
+                owner.sidebar.toggle()
+                layout()
+                assertEquals(0f, owner.sidebar.getChildAt(0).x)
+                assertEquals(64, owner.sidebar.background.alpha)
+                owner.sidebar.close()
+                layout()
+                assertEquals(View.GONE, owner.sidebar.visibility)
+            }
+            withSidebar(960) { owner, layout ->
+                owner.sidebar.toggle()
+                layout()
+                assertEquals(56, owner.sidebar.width)
+                assertEquals(0f, owner.backdrop.translationX)
+            }
+        } finally {
+            scale.reader = saved
+        }
     }
 
     @Test fun drawerClosesOnAHorizontalSwipeButLeavesVerticalScrollingAlone() {
@@ -243,10 +491,21 @@ class DashboardSidebarTest {
                 draw(960)
                 assertEquals(960, drawer.right)
                 assertEquals(-1f, all(drawer).first { it.contentDescription == "Sidebar toggle" }.scaleX)
+                drawer.toggle()
+                draw(960)
+                val collapse = animation(drawer)
+                collapse.currentPlayTime = 125
+                assertEquals(-40f, owner.backdrop.translationX, 1f)
+                val clip = requireNotNull(drawer.clipBounds)
+                assertEquals(160, clip.left)
+                assertEquals(256, clip.right)
+                collapse.end()
                 draw(324)
                 drawer.toggle()
                 draw(324)
                 assertEquals(324, drawer.getChildAt(0).right)
+                assertEquals(256f, drawer.getChildAt(0).translationX)
+                animation(drawer).end()
                 fun send(action: Int, t: Long, x: Float) {
                     val event = MotionEvent.obtain(0L, t, action, x, 300f, 0)
                     drawer.dispatchTouchEvent(event)

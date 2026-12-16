@@ -118,6 +118,7 @@ class VitroView(
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
     }
 
+    internal val insetViews = listOf(backdrop, shell, overlayLayer, statusLabel)
     private var moreInfo: MoreInfoSheet? = null
 
     /** The entity the open More Info sheet shows (to open it again in a new language). */
@@ -450,7 +451,7 @@ class VitroView(
         val previous = sidebar.inset
         sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
         if (sidebar.inset != previous) {
-            for (child in listOf(backdrop, shell, overlayLayer, statusLabel)) {
+            for (child in insetViews) {
                 val lp = child.layoutParams as LayoutParams
                 lp.marginStart = sidebar.inset
                 lp.resolveLayoutDirection(layoutDirection)

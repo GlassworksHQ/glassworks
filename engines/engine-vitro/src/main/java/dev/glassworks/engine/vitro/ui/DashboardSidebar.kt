@@ -4,9 +4,11 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.graphics.Canvas
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import dev.glassworks.auth.OAuth
@@ -14,6 +16,7 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.data.SidebarPreferences
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.web.HaPageStorage
 import org.json.JSONObject
 
@@ -38,13 +41,13 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     private var controls = emptyList<View>()
     private var restoreFocus: View? = null
     private var identity: Pair<VitroSession, String>? = null
-    private var expanded = false
+    internal val motion = SidebarMotion(owner, this)
     private var dirty = true
     var open = false
         private set
     var inset = 0
         private set
-    val docked get() = inset > 0 && expanded
+    val docked get() = inset > owner.px(56f)
     internal val panelView: View? get() = if (childCount > 0) getChildAt(0) else null
     internal val isReady: Boolean get() = feed?.waitingForSettings != true
     private val dock get() = pending ?: (storage?.opt("dockedSidebar") as? String)?.trim('"') ?: "docked"
@@ -72,16 +75,20 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
 
     fun toggle() {
         if (inset > 0) {
-            pending = if (expanded) "auto" else "docked"
+            // While widening, inset still describes the rail. Reverse the requested state.
+            pending = if (dock == "auto") "docked" else "auto"
             val base = owner.session?.haBase
             if (!base.isNullOrBlank()) {
                 val items = owner.session?.pageStorage?.invoke() ?: JSONObject()
                 items.put("dockedSidebar", JSONObject.quote(pending))
                 HaPageStorage.putLater(context, base, items.toString())
             }
+        } else if (open) {
+            close()
+            return
         } else {
-            open = !open
-            owner.blockDashboardFocus(open)
+            open = true
+            owner.blockDashboardFocus(true)
         }
         refresh()
     }
@@ -94,6 +101,10 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
 
     /** ha-drawer.ts and SwipeGestureRecognizer. Let vertical scrolling and ordinary taps go to the rows. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && motion.outsideDock(event.x)) return false
+        // Like wa-drawer, keep the modal scrim intercepting taps until layout hides it.
+        // Back clears open before the animator starts. Never dispatch to the exiting rows.
+        if (!open && inset == 0) return visibility == VISIBLE
         if (open && childCount > 0) when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 startX = event.x
@@ -126,6 +137,13 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         if (!open) return false
         open = false
         owner.blockDashboardFocus(false)
+        // The exiting rows remain on screen for 250 ms. Return keyboard and TalkBack to the page now.
+        (panelView as? ViewGroup)?.apply {
+            isFocusable = false
+            descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            findFocus()?.clearFocus()
+        }
         refresh()
         return true
     }
@@ -156,14 +174,16 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         if (!owner.header.hideSidebar && storage == null && session != null) storage = session.pageStorage() ?: JSONObject()
         val drawer = width / owner.dp <= 870f || owner.header.hideSidebar || dock == "always_hidden"
         val next = !drawer && dock != "auto"
-        if (!drawer || (owner.hideHeader && owner.header.hideSidebar)) close()
-        val size = if (drawer) 0 else owner.px(if (next) 256f else 56f)
+        val hidden = owner.hideHeader && owner.header.hideSidebar
+        if (!drawer || hidden) close()
+        motion.target(drawer, if (drawer) open else next, hidden)
+        val size = if (drawer) 0 else owner.px(if (next && !motion.running) 256f else 56f)
         if (inset != size) {
             inset = size
             owner.header.dockedSidebarRendered = size > 0
             dirty = true
         }
-        val visible = open || size > 0
+        val visible = open || size > 0 || motion.running
         visibility = if (visible) VISIBLE else GONE
         val panel = owner.nativePanel
         panel?.sidebar(owner, size > 0)
@@ -183,22 +203,27 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             dirty = true
         }
         if (!visible) return
-        expanded = drawer || next
-        (layoutParams as LayoutParams).width = if (drawer) LayoutParams.MATCH_PARENT else size
+        val full = drawer || next || motion.running
+        val shellWidth = owner.px(if (full) 256f else 56f)
+        (layoutParams as LayoutParams).width = if (drawer) LayoutParams.MATCH_PARENT else shellWidth
+        if (drawer && !open) return // Slide the existing rows out.
         if (!dirty && (!drawer || width == measuredWidth)) return
         dirty = false
         val prefs = feed?.preferences(storage) ?: SidebarPreferences.read(null, null, null, storage)
         val items = if (feed?.waitingForSettings == true) emptyList() else SidebarPanel.visible(panels(), admin, prefs)
         val selected = panel?.sidebarPath ?: owner.drawnDashboard().orEmpty().ifEmpty { "lovelace" }
         val style = owner.headerTheme()
-        val rows = SidebarRows(owner, style, drawer, expanded, selected)
+        val rows = SidebarRows(owner, style, drawer, full, selected)
         val child = rows.build(items, user, feed?.notifications ?: 0, if (admin) feed?.problems ?: 0 else null)
         // Badge and avatar updates replace the rows. Keep the same position for
         // this user, clamped to the updated list once its children have a height.
         val offset = panelList?.scrollY ?: 0
         panelList = rows.scroll
         if (offset > 0) owner.scrollOnLayout(rows.scroll, offset)
-        setBackgroundColor(if (drawer) 0x52000000 else style.dividerColor)
+        // wa-drawer uses its own ::backdrop, without ha-bottom-sheet's brightness filter.
+        val scrim = ThemeResolver.parseColor(style.vars["wa-color-overlay-modal"]) ?: 0x40000000
+        setBackgroundColor(if (drawer) scrim else style.dividerColor)
+        motion.bind(rows.labels, style.dark)
         val previous = findFocus()?.tag
         controls = rows.controls
         // A live update keeps focus on its row. Only the modal drawer takes focus from elsewhere.
@@ -206,14 +231,20 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             controls.firstOrNull { it.tag == previous } ?: controls.firstOrNull()?.takeIf { open }
         }
         removeAllViews()
-        val w = if (drawer) owner.px(256f).coerceAtMost(width) else size - owner.px(1f).coerceAtLeast(1)
+        val w = if (drawer) shellWidth.coerceAtMost(width) else shellWidth - owner.px(1f).coerceAtLeast(1)
         addView(child, LayoutParams(w, LayoutParams.MATCH_PARENT, Gravity.START))
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
+        motion.applyFrame()
         restoreFocus?.requestFocus()
         restoreFocus = null
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        motion.drawShadow(canvas)
+        super.dispatchDraw(canvas)
     }
 
     // Keep Tab and the D-pad in the modal drawer. The dock participates in normal page traversal.
@@ -236,6 +267,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     }
 
     override fun onDetachedFromWindow() {
+        motion.reset()
+        dirty = true
         stop()
         super.onDetachedFromWindow()
     }
