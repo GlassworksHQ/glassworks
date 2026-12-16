@@ -173,7 +173,7 @@ zr_vendor_stop() {
     : >> "$ZR_RUN/vendor-stopped"
     [ -z "$(zr_find "$ZR_APP")" ] && return 0
     ZR_KILLS=$((ZR_KILLS+1))
-    am force-stop "$ZR_APP" >/dev/null 2>&1
+    am force-stop "$ZR_APP" >/dev/null 2>&1 && va_after_stop
     i_=0; while [ -n "$(zr_find "$ZR_APP")" ] && [ $i_ -lt 30 ]; do sleep 0.1; i_=$((i_+1)); done
     say "radio: stopped SONOFF's app (its Zigbee stack)"
     [ -z "$(zr_find "$ZR_APP")" ]

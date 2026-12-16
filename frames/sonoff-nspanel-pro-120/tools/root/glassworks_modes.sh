@@ -221,8 +221,14 @@ zr_rule_off() {
   rm -f "$ZR_RUN/rule.$1"
 }
 zr_rule() {
-  table_=$(ip -6 route show table all dev "$3" 2>/dev/null |
-    sed -n 's/.* table \([0-9A-Za-z_]*\) .*/\1/p' | grep -v '^local$' | head -1)
+  routes_=$(ip -6 route show table all dev "$3" 2>/dev/null) || return 1
+  # Before adoption wpan0 can have only local routes. Failed queries and unrecognized routes are errors.
+  routes_=$(printf '%s\n' "$routes_" | sed '/ table local /d') || return 1
+  if [ "$3" = wpan0 ] && [ -z "$routes_" ]; then
+    ZR_WAIT_WPAN=1
+    return 1
+  fi
+  table_=$(printf '%s\n' "$routes_" | sed -n 's/.* table \([0-9A-Za-z_]*\) .*/\1/p' | head -1)
   [ -n "$table_" ] || return 1
   if [ "$(cat "$ZR_RUN/rule.$1" 2>/dev/null)" = "$table_" ] && ip -6 rule show | grep -q "^$1:"; then return 0; fi
   zr_rule_off "$1" "$2" || return 1
@@ -230,6 +236,7 @@ zr_rule() {
   echo "$table_" > "$ZR_RUN/rule.$1" && ip -6 rule add pref "$1" iif "$2" lookup "$table_"
 }
 zr_net_on() {
+  ZR_WAIT_WPAN=""
   for key_ in wlan0/accept_ra all/forwarding; do
     save_=$ZR_RUN/${key_#*/}
     [ -s "$save_" ] || cat "$ZR_V6/$key_" > "$save_" || return 1
@@ -304,8 +311,13 @@ zr_thread() {
   # Replenish the budget only after a healthy minute, never on launch alone.
   if [ $((now_ - OT_STARTED)) -ge 60 ]; then OT_RETRIES=0; fi
   if [ "$ZR_LAST_MODE" = thread ]; then
-    if zr_net_on; then zr_say ok thread "REST :8081 ($role_)"
-    else zr_say error thread "REST :8081 ($role_), IPv6 forwarding not ready"; fi
+    if zr_net_on; then
+      zr_say ok thread "REST :8081 ($role_)"
+    elif [ -n "$ZR_WAIT_WPAN" ] && { [ "$role_" = disabled ] || [ "$role_" = detached ]; }; then
+      zr_say ok thread "REST :8081, waiting for Home Assistant to add this border router"
+    else
+      zr_say error thread "REST :8081 ($role_), IPv6 forwarding not ready"
+    fi
   elif thread_router_join; then
     zr_say ok thread_router "Thread router on wpan0 ($role_)"
   fi

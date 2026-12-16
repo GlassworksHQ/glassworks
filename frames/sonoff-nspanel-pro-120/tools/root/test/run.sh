@@ -334,6 +334,7 @@ test ! -e "$STATE/am.log"
 app_alive
 rm "$STATE/refuse"
 echo android/com.android.internal.app.ResolverActivity > "$STATE/home"
+echo "  mCurrentFocus=Window{1234 u0 $(cat "$STATE/installed")}" > "$STATE/focus"
 agent
 cmp "$STATE/home" "$STATE/installed"
 grep -qx 'start -a android.intent.action.MAIN -c android.intent.category.HOME' "$STATE/am.log"
@@ -341,8 +342,25 @@ test "$(getprop sys.glassworks.vendor_app.status)" = stopped
 grep -qx 'force-stop com.eWeLinkControlPanel' "$STATE/am.log"
 sleep 0.3; ! app_alive
 test ! -e "$GWA_VA_OTA/app_4.11.0.apk"; test ! -e "$GWA_VA_OTA/rom_4.10.0.zip"; test -e "$GWA_VA_OTA/keep.json"
-# No visible process. Fail one removal and retry it on the next pass without another force-stop.
+# On 4.x a second stop can leave a finishing SONOFF activity above the resumed launcher.
 rm -f "$STATE/app.pid" "$STATE/am.log"
+cat > "$STATE/focus" <<'MOCK'
+  mCurrentFocus=null
+  mFocusedApp=AppWindowToken{ActivityRecord{u0 com.eWeLinkControlPanel/.MainActivity STOPPING finishing=true visible=true}}
+MOCK
+agent
+test "$(cat "$STATE/am.log")" = "$(printf '%s\n' 'force-stop com.eWeLinkControlPanel' 'start -a android.intent.action.MAIN -c android.intent.category.HOME')"
+touch "$GWA_HOME_HOLD"
+: > "$STATE/am.log"
+agent
+test "$(cat "$STATE/am.log")" = 'force-stop com.eWeLinkControlPanel'
+rm "$GWA_HOME_HOLD"
+echo "  mCurrentFocus=Window{1234 u0 $(cat "$STATE/installed")}" > "$STATE/focus"
+: > "$STATE/am.log"
+agent
+test "$(cat "$STATE/am.log")" = 'force-stop com.eWeLinkControlPanel'
+# No visible process. Fail one removal and retry it on the next pass without another force-stop.
+rm "$STATE/am.log"
 touch "$GWA_VA_OTA/retry.tmp"
 cat > "$tmp/rm" <<'MOCK'
 #!/bin/sh
