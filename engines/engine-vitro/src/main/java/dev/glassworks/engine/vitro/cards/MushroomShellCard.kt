@@ -684,14 +684,13 @@ internal class GapRow(context: Context) : LinearLayout(context) {
         val origin = box[0]
         val exactWidth = measuredWidth - paddingLeft - paddingRight + box[1]
         val gap = box[2]
-        val share = ((exactWidth - gap * (cells.size - 1)) / cells.size).coerceAtLeast(0.0)
-        var x = origin
+        val room = (exactWidth - gap * (cells.size - 1)).coerceAtLeast(0.0)
         return cells.mapIndexed { i, c ->
-            if (i > 0) x += gap
-            val left = kotlin.math.floor(x + 0.5).toInt()
-            x += share
-            val right = kotlin.math.floor(x + 0.5).toInt()
-            Cell(c, left, right, x - share / 2)
+            // Adding repeated thirds loses the half-pixel tie on the last edge at 324 CSS px.
+            val start = origin + i * gap
+            val left = start + room * i / cells.size
+            val right = start + room * (i + 1) / cells.size
+            Cell(c, floor(left + 0.5).toInt(), floor(right + 0.5).toInt(), (left + right) / 2)
         }
     }
 
