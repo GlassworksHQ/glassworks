@@ -187,7 +187,12 @@ zygote's `overlays.list`. For Manage's Security page, the agent configures the s
 (`ADB_LOG_TAG=UsbDebuggingManager`, `ADB_SVC=usb`, `ADB_ALLOW_TX=17`, `ADB_HAS_TIMEOUT=0`), answers Allow / Allow once
 through `IUsbManager.allowUsbDebugging`, dismisses `UsbDebuggingActivity`, keeps `/data/misc/adb/adb_keys` and
 non-revoked installer keys in sync, enforces `ro.adb.secure=1` with port `5555` permanently closed, and supports opt-in
-Network ADB on port `5556` with timed or until-disabled leases. The app's side is `NsPanelAgent` and `NsPanelParts`,
+Network ADB on port `5556` with timed or until-disabled leases. While Glassworks is HOME it keeps SONOFF's app
+(`com.eWeLinkControlPanel`) stopped, because that app downloads SONOFF's firmware updates by itself, and removes update
+packages it downloaded earlier (`sys.glassworks.vendor_app.status`; `persist.glassworks.vendor_app=running` opts out,
+except while Zigbee over TCP needs the UART on 4.x). It also ends SONOFF's `daemonsu`, which otherwise gives any app
+root without asking, once `rootservice` is done (`sys.glassworks.vendor_su.status`). Both stop at Undo: the stock boot
+has no agent ([research](../frames/sonoff-nspanel-pro-120/research/firmware-4x.md)). The app's side is `NsPanelAgent` and `NsPanelParts`,
 with its contract driver `NsPanelAgentContractTest`. USB & Network ADB key management and Zigbee coordinator mode still
 need real-panel verification (available over OTA in alpha).
 

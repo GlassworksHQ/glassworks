@@ -137,6 +137,21 @@ mkdir -p "$GWR_PROC/$$/fd"; ln -s "$GWR_TTY" "$GWR_PROC/$$/fd/3"
 echo $$ > "$T/pids/bridge.$$"
 while :; do sleep 0.1; done
 MOCK
+# Stock 4.x: SONOFF's app runs the Zigbee stack and holds the UART; `am force-stop` ends it.
+cat > "$T/bin/com.eWeLinkControlPanel" <<'MOCK'
+#!/bin/sh
+trap 'rm -rf "$GWR_PROC/$$" "$T/pids/app.$$"; exit 0' TERM
+mkdir -p "$GWR_PROC/$$/fd"; ln -s "$GWR_TTY" "$GWR_PROC/$$/fd/3"
+echo $$ > "$T/pids/app.$$"; echo $$ >> "$T/state/app.starts"
+while :; do sleep 0.1; done
+MOCK
+cat > "$T/bin/am" <<'MOCK'
+#!/bin/sh
+echo "$*" >> "$T/state/am.log"
+[ "$1" = force-stop ] || exit 1
+for f in "$T"/pids/app.*; do [ -e "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null; done
+exit 0
+MOCK
 chmod +x "$T"/bin/*
 printf 'one device\n' > "$T/vendor-data/db/devices"
 printf 'coordinator\n' > "$T/vendor-data/state"
@@ -144,5 +159,7 @@ printf 'coordinator\n' > "$T/vendor-data/state"
 export PATH="$T/bin:$PATH"
 export GWR_PROC="$T/proc" GWR_TTY=/dev/ttyS5 GWR_RUN="$T/run/radio" GWR_DIR="$T/data/radio"
 export GWR_BRIDGE="$T/bin/glassworks_serial_bridge" GWR_VENDOR_DATA="$T/vendor-data" GWR_RESTORE_WAIT=2
+# 3.x (zgateway) unless a case says otherwise: the 4.x cases point this at a path that doesn't exist
+export GWR_HOST_BIN="$T/bin/zgateway"
 export GWA_DIR="$T/data/agent" GWA_APP_DATA="$T/app" GWA_VERIFY="$T/no-verify" GWA_PROC_NET="$T/proc/net"
 "$GW_SH" "$here/test/radio-cases.sh"

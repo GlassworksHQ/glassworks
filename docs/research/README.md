@@ -337,6 +337,7 @@ This page is the index of every note. Notes about one device live with its frame
 | File | What's in it |
 |---|---|
 | [hardware.md](../../frames/sonoff-nspanel-pro-120/research/hardware.md) | What the NSPanel Pro 120 is (RK3326-S, Android 8.1 `userdebug`, internal micro-USB only, `UBOOT`/`RST` pads, no relays fitted), the entry points ranked to keep Sonoff's updates, and the bench log: Loader through the `UBOOT` pad, the 32 MiB read wall, the legacy `LOADER` U-Boot read offline (unsigned, SHA-256 + Rockchip CRC-32), and the Copy-A-only patch that lifts the wall, verified on the unit |
+| [firmware-4x.md](../../frames/sonoff-nspanel-pro-120/research/firmware-4x.md) | Stock 4.5.3 and the 4.10.0 update: SONOFF's app downloads updates by itself, the update stops at its `boot` check over a Kiln install, 4.10.0's U-Boot patches like 4.5.3's, Zigbee now runs inside SONOFF's app (EZSP v14 / EmberZNet 8.0.2), the radio firmware and its UART pins, and SONOFF's unprompted root daemon |
 | [thread-rcp.md](../../frames/sonoff-nspanel-pro-120/research/thread-rcp.md) | Can the SM-044 run Thread and return to Zigbee? Stock pinout, two offline OpenThread RCP builds, Android OTBR and an untested recovery plan for 4.5.3 |
 
 ### Shelly Wall Display XL ([`frames/shelly-wall-display-xl/`](../../frames/shelly-wall-display-xl/))
