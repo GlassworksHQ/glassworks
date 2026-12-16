@@ -34,6 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
+import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
 import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
@@ -373,6 +374,7 @@ async function main() {
   /** The engine drawing the current screen (POST /begin): web probes are the web stage's only. */
   let stage = null;
   const probeAnswers = new Map();
+  const probeLog = new ProbeLog();
   let pagePolling = null;
   // What each of Vitro's island pages on the current screen reports (the parity extension's content.js, by the island's
   // slot id: POST /island/state), for the test to wait on (GET /island/states, DeviceParityRun.waitForIslands). Each
@@ -421,6 +423,7 @@ async function main() {
         const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
         const referenceBatch = stage === 'web' ? current?.id : undefined;
+        probeLog.request(id, current);
         probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome && !b.toast, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
@@ -441,6 +444,8 @@ async function main() {
       if (req.method === 'POST' && u.pathname === '/probe/result') {
         const r = JSON.parse(await body(req));
         if (r.error) console.warn(`  probe error: ${String(r.error).slice(0, 500)}`);
+        const line = probeLog.answer(r);
+        if (line) console.log(line);
         probeAnswers.set(r.id, r);
         if (probeAnswers.size > 50) probeAnswers.delete(probeAnswers.keys().next().value);
         return send(res, 200, {});
@@ -601,6 +606,8 @@ async function main() {
           console.warn(`  ${r.batch} ${r.engine}: the capture stayed blank`);
         }
         if (r.engine === 'web' && r.dump) {
+          // The dump paired with the retained screenshot, even when a later capture was discarded (#1309).
+          if (r.dump.lockPulse) console.log(`  ${r.batch} web: retained lock probe ${JSON.stringify(r.dump.lockPulse)}`);
           // The parity extension's strategy config hold, out of time or broken: said where CI shows it (#1874).
           const hold = configHoldNote(r.batch, r.dump.configHold);
           if (hold) {
@@ -654,7 +661,9 @@ async function main() {
           // a loop on the first draw alone would otherwise pass.
           const counts = mountChanges(islandStates);
           if (batch.redrawn) console.log(`  ${batch.id}: drawn once more, ${mountChangesNote(counts)}`);
-          for (const [id, why] of Object.entries(widthLoopFailures({ batch, step, r, counts, sections: batchSections(batch.cases.map((c) => byId.get(c))) }))) {
+          const sections = batchSections(batch.cases.map((c) => byId.get(c)));
+          for (const line of statisticsLogs(batch.id, sections, r.dump?.charts)) console.log(line);
+          for (const [id, why] of Object.entries(widthLoopFailures({ batch, step, r, counts, sections }))) {
             if (failures[id]) continue;
             failures[id] = { why, batch: batch.id, log: '' };
             console.warn(`::error title=Vitro device parity::${id}: ${why}`);

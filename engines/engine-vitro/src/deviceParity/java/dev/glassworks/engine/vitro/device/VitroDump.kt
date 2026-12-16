@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.device
 
+import android.graphics.Paint
+import android.graphics.PathMeasure
 import android.graphics.Rect
 import android.os.Build
 import android.text.Layout
@@ -17,7 +19,9 @@ import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
+import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -357,6 +361,21 @@ object VitroDump {
         }
     }
 
+    // #1333: read the scene that was drawn. Rebuilding it here could hide a stale layout. HaLineChart
+    // starts its first stroke at grid.left, and only the value ticks are right aligned. Both are CSS px.
+    private fun statisticsAxis(chart: ChartView): JSONObject {
+        val scene = chart.builtScene
+        val ticks = JSONArray()
+        scene?.texts?.forEach { if (it.align == Paint.Align.RIGHT) ticks.put(it.x.toDouble()) }
+        // blankStatisticsScene draws only a snapped axis line. It has no horizontal split to measure.
+        val start = FloatArray(2)
+        val grid = scene?.strokes?.firstOrNull()?.path
+        val hasGrid = ticks.length() > 0 && grid != null && PathMeasure(grid, false).getPosTan(0f, start, null)
+        // The chart draws with the synchronous system face. Also record outstanding page font work.
+        return JSONObject().put("gridLeftCss", if (hasGrid) start[0].toDouble() else JSONObject.NULL)
+            .put("tickXCss", ticks).put("fontsReady", WebFonts.pending.get() == 0)
+    }
+
     /**
      * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], regions: [...], px: true},
      * screen px. With [dialog] (a More Info screen once its sheet was asked for, or an action dialog screen with
@@ -378,6 +397,7 @@ object VitroDump {
         wantSidebar: Boolean = false,
         toast: Boolean = false,
         toastId: String? = null,
+        captureStatistics: Boolean = false,
     ): JSONObject {
         val vv = vitroView(root)
         val slots = JSONArray()
@@ -603,9 +623,11 @@ object VitroDump {
                     .apply { columns[v]?.let { put("column", it) } })
                 appendTextsAndDescribed(v, i, density, texts, described)
                 // Each chart's box, next to the web dump's ECharts canvases (#1306).
-                all(v).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, v) }.forEach { c ->
+                all(v).filterIsInstance<ChartView>().filter { it.width > 0 && it.height > 0 && shown(it, v) }.forEach { c ->
                     val ca = screen(c)
-                    charts.put(JSONObject().put("section", section).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+                    val box = JSONObject().put("section", section).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height)
+                    if (captureStatistics && v is StatisticsGraphCardView) box.put("axis", statisticsAxis(c))
+                    charts.put(box)
                 }
                 // Each calendar's month grid: the scroll it draws, which of FullCalendar's outcomes that is, the others,
                 // and whether the run held it at HA's (#1453, CalendarScrollPick), for the report and whoever reads it.

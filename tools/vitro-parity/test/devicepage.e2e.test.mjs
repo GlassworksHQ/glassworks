@@ -7,6 +7,42 @@ import { topLevelViewCards } from '../lib/slots.mjs';
 
 const run = process.env.GW_VITRO_DEVICEPAGE_E2E === '1';
 
+test('HA lock capture reports the unlocking glyph around each freeze (#1309)', { skip: !run }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent('<ha-state-control-lock-toggle></ha-state-control-lock-toggle><ha-more-info-dialog></ha-more-info-dialog>');
+  await page.evaluate(() => {
+    // A dashboard control behind the dialog must not supply its glyph.
+    document.querySelector('ha-state-control-lock-toggle').attachShadow({ mode: 'open' }).innerHTML = '<ha-state-icon slot="icon-off"></ha-state-icon>';
+    const root = document.querySelector('ha-more-info-dialog').attachShadow({ mode: 'open' });
+    root.innerHTML = '<wa-dialog><ha-more-info-info><ha-state-control-lock-toggle></ha-state-control-lock-toggle></ha-more-info-info></wa-dialog>';
+    root.querySelector('wa-dialog').attachShadow({ mode: 'open' }).innerHTML = '<dialog open><slot></slot></dialog>';
+    const toggle = root.querySelector('ha-state-control-lock-toggle').attachShadow({ mode: 'open' });
+    toggle.innerHTML = `<style>@keyframes pulse { from, to { opacity: .2 } }
+      .pulse { animation: pulse 1s linear infinite }</style>
+      <ha-state-icon slot="icon-on"></ha-state-icon><ha-state-icon slot="icon-off" class="pulse"></ha-state-icon>`;
+    toggle.querySelector('.pulse').getAnimations()[0].currentTime = 550;
+  });
+  const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
+  const opts = { moreInfo: 'lock.demo', referenceBatch: 'b001' };
+  assert.equal((await probe(opts)).lockPulse, undefined, 'readiness does not sample or freeze');
+  const { lockPulse } = await probe({ ...opts, freeze: true });
+  assert.equal(lockPulse.before.opacity, 0.2);
+  const [animation] = lockPulse.before.animations;
+  assert.equal(animation.name, 'pulse');
+  assert.equal(animation.playState, 'running');
+  assert.ok(animation.currentTime >= 550);
+  assert.equal(lockPulse.after.opacity, 1);
+  assert.deepEqual(lockPulse.after.animations, []);
+  const next = await probe({ ...opts, freeze: true });
+  assert.equal(next.lockPulse.before.opacity, 1);
+  assert.deepEqual(next.lockPulse.before.animations, []);
+  assert.equal((await probe({ ...opts, moreInfo: 'light.demo', freeze: true })).lockPulse, undefined);
+  assert.equal((await probe({ moreInfo: 'lock.demo', freeze: true })).lockPulse, undefined);
+});
+
 test('the web probe rejects a reused document or a service worker before recording another batch', { skip: !run }, async (t) => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
