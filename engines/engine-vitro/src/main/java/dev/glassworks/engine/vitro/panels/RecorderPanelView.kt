@@ -16,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.onPrimaryNormal
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -512,7 +513,7 @@ internal abstract class RecorderPanelView(
         lineBox(ctx, description, 14f, 1.5f)
         description.maxWidth = ctx.px(EMPTY_TEXT_MAX)
         col.addView(description, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
-        val change = cssText(ctx, 14f, theme.primaryColor, Inter.MEDIUM).apply {
+        val change = cssText(ctx, 14f, onPrimaryNormal(ctx), Inter.MEDIUM).apply {
             text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.change_sources" else "ui.panel.history.change_sources")
             isClickable = true
             // `_openSources`: the pane on a wide screen (already open: it stays), HA's sheet on a narrow one.
