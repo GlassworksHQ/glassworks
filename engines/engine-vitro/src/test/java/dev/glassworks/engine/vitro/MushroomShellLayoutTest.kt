@@ -111,6 +111,71 @@ class MushroomShellLayoutTest {
         }
     }
 
+    private fun verticalTile(options: String = ""): TileCardView {
+        put("cover.office", "unavailable")
+        return TileCardView(ctx(), card("""{"type":"custom:mushroom-cover-card","entity":"cover.office","layout":"vertical"$options}"""))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun tileCentersOnlyTheVisibleLinesAndSnapsTheUnavailableBadge() {
+        for ((options, symbolY, badgeY) in listOf(
+            Triple("", 37, 24),
+            Triple(""","hide_state":true""", 49, 36),
+            Triple(",\"name\":\"\"", 52, 39),
+            // An empty name has no line, but the enabled primary still creates an info slot and gap.
+            Triple(""","name":"","hide_state":true""", 64, 51),
+        )) {
+            val tile = verticalTile(options)
+            place(tile, 486, 180)
+            val disc = all(tile).single { tile.isIconView(it) } as ViewGroup
+            val badge = (disc.parent as ViewGroup).getChildAt(1)
+            assertEquals("symbol with $options", symbolY, topIn(tile, disc.getChildAt(0)))
+            assertEquals(View.VISIBLE, badge.visibility)
+            assertEquals("badge with $options", 251 to badgeY, leftIn(tile, badge) to topIn(tile, badge))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun iconOnlyShellHasNoGapAndLeavesTheInvisibleBadgeAlone() {
+        put("person.robin", "home")
+        val view = MushroomPersonCardView(ctx(), card("""{"type":"custom:mushroom-person-card","entity":"person.robin",
+            "layout":"vertical","primary_info":"none","secondary_info":"none"}"""))
+        val disc = view.iconView as ViewGroup
+        val badge = (disc.parent as ViewGroup).getChildAt(1)
+        badge.visibility = View.INVISIBLE
+        place(view, 486, 180)
+        assertEquals(63, topIn(view, disc))
+        assertEquals(72, topIn(view, disc.getChildAt(0)))
+        assertEquals(-4, badge.top)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun verticalTileAndShellCenterWithinFractionalPaddingEvenWithoutAUsableTrack() {
+        put("person.robin", "home")
+        for (track in listOf(null, 150f, 324f)) {
+            val tile = verticalTile()
+            val person = MushroomPersonCardView(ctx(), card("""{"type":"custom:mushroom-person-card","entity":"person.robin","layout":"vertical"}"""))
+            for (view in listOf(tile, person)) {
+                if (track != null) view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+                view.applyStyleCss("ha-card { padding: 0 2px 0 3px; }")
+                place(view, 486, 180)
+                val disc = if (view === tile) all(tile).single { tile.isIconView(it) } as ViewGroup else person.iconView as ViewGroup
+                val badge = (disc.parent as ViewGroup).getChildAt(1)
+                // (486 + 4.5 - 3) / 2 = 243.75. Rounding the padding first loses a column.
+                assertEquals("symbol at $track", 226, leftIn(view, disc.getChildAt(0)))
+                assertEquals("badge at $track", 251, leftIn(view, badge))
+                view.applyStyleCss("ha-card { padding: 0 3px 0 2px; }")
+                place(view, 486, 180)
+                assertEquals(224, leftIn(view, disc.getChildAt(0)))
+                assertEquals(250, leftIn(view, badge))
+            }
+        }
+    }
+
+
     /**
      * `layout: horizontal`: mushroom-card's halves are `flex: 1` with a 0 basis, and the actions keep their 10 px end
      * padding in a border box, so the state item gets (width - 10) / 2 and the slider runs from there to 10 px before
