@@ -357,6 +357,8 @@ object WebFonts {
 
     private fun releaseFaces(keys: Collection<String>) {
         for (key in keys) (loads.remove(key) as? Face.Ready)?.let { unpin(it.file, generation) }
+        // A failed composite can drop the last user of a file just like a stylesheet change.
+        checks.keys.retainAll(loads.values.filterIsInstance<Face.Ready>().map { it.file }.toSet())
     }
 
     fun candidates(faces: List<FontFace>, canVary: Boolean) = FontVariants.candidates(faces, canVary)
@@ -389,7 +391,6 @@ object WebFonts {
                             val keep = faces.values.flatten().mapNotNull(::faceKey).toSet()
                             primaryFaces.retainAll(keep)
                             releaseFaces(loads.keys - keep)
-                            checks.keys.retainAll(loads.values.filterIsInstance<Face.Ready>().map { it.file }.toSet())
                             FontVariants.clear()
                             notifyChanged()
                         }
