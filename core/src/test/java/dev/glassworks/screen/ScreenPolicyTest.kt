@@ -48,6 +48,7 @@ class ScreenPolicyTest {
         override val presenceRangeM = 0f
         override val minBrightness = 0.1f
         override var maxBrightness = 1f
+        override var blackSleep = false
     }
 
     /** Counts starts and stops, and lets a test send a reading while it is started. */
@@ -1139,6 +1140,73 @@ class ScreenPolicyTest {
         screen.onBrightness = { brightness += it }
         assertEquals(listOf(true), blackout)
         assertEquals(listOf(0f), brightness)
+        screen.stop()
+    }
+
+    // ------------------------------------------------------------ a black screen picked on a frame that turns the display off
+
+    @Test fun aPickedBlackScreenSleepsLikeTheMirrorWithoutLocking() {
+        activeAdmin()
+        val settings = Settings(autoBrightness = false, manualBrightness = 0.6f).apply { idleOffSec = 30; blackSleep = true }
+        val screen = policy(settings = settings)
+        screen.start(context)
+        val h = Hooks(screen)
+        assertTrue(screen.sleepsBlack)
+
+        advance(31_000)
+
+        assertFalse("no lockNow, though it's a device admin", lockedNow())
+        assertEquals("keep-screen-on never let go", emptyList<Boolean>(), h.keepOn.filter { !it })
+        assertEquals(listOf(true), h.blackout)
+        assertFalse(screen.screenOn)
+
+        screen.wake("touch")
+        assertTrue(screen.screenOn)
+        assertEquals(listOf(true, false), h.blackout)
+        assertEquals("the saved brightness comes back", listOf(0f, 0.6f), h.brightness)
+        screen.stop()
+    }
+
+    @Test fun aPickedBlackScreenAlsoTakesHomeAssistantsSleep() {
+        activeAdmin()
+        val screen = policy(settings = Settings(screenMode = "always").apply { blackSleep = true })
+        screen.start(context)
+        val h = Hooks(screen)
+
+        screen.sleep("home assistant")
+
+        assertFalse(lockedNow())
+        assertTrue(screen.blackout)
+        assertEquals(listOf(true), h.blackout)
+        screen.stop()
+    }
+
+    /** The setting is read at each sleep: changing it needs no restart, either way. */
+    @Test fun theBlackScreenSettingTakesEffectAtTheNextSleep() {
+        activeAdmin()
+        val settings = Settings().apply { blackSleep = true }
+        val screen = policy(settings = settings)
+        screen.start(context)
+        screen.sleep("home assistant")
+        assertTrue(screen.blackout)
+        screen.wake("touch")
+
+        settings.blackSleep = false
+        assertFalse(screen.sleepsBlack)
+        screen.sleep("home assistant")
+        assertFalse(screen.blackout)
+        assertTrue("Android's display off again", lockedNow())
+        screen.stop()
+    }
+
+    /** Only the Mirror's 0 is the backlight off: a picked black screen keeps the brightness the person set, dim or not. */
+    @Test fun aPickedBlackScreenHasNoVisibleFloor() {
+        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.05f).apply { blackSleep = true })
+        screen.start(context)
+        val h = Hooks(screen)
+        screen.sleep("home assistant")
+        screen.wake("touch")
+        assertEquals(0.05f, h.brightness.last(), 0.001f)
         screen.stop()
     }
 

@@ -154,6 +154,9 @@ class GenericAndroid(
         /** A device owner is also a device admin, and Android won't let Settings turn that off: undo device owner first. */
         const val SCREEN_OFF_YES_OWNER = "Yes: Glassworks is set as device owner, so it can turn the screen off when idle. " +
             "Undo device owner in Kiln before uninstalling."
+        /** A black screen picked on the Screen page ([dev.glassworks.screen.ScreenSettings.blackSleep]) needs no device admin either. */
+        const val SCREEN_OFF_BLACK = "Yes: Screen off is set to Black screen, so when idle Glassworks shows black and a " +
+            "tap wakes it. That doesn't need device admin."
         /** A [SleepMode.BACKLIGHT_OFF] frame sleeps without Android's screen off, so without device admin too. */
         const val SCREEN_OFF_BACKLIGHT = "Yes: when idle, Glassworks turns the backlight off and leaves the screen black. " +
             "Anything that wakes the screen turns it back on."
@@ -214,14 +217,18 @@ class GenericAndroid(
                 add(UpdateChannelRow.item(context))
             }
             add(SettingsItem.Info({ HOME_TITLE }, { if (Platform.isHomeApp(context)) HOME_YES else HOME_NO }, fixable = { !Platform.isHomeApp(context) }))
+            // Black screen picked on the Screen page: the app's ScreenPolicy says, as it decides each sleep.
+            fun black() = frame.sleepMode == SleepMode.LOCK &&
+                (context.applicationContext as? GlassworksApp)?.glassworks?.screen?.sleepsBlack == true
             add(SettingsItem.Info({ SCREEN_OFF_TITLE }, {
                 when {
                     frame.sleepMode == SleepMode.BACKLIGHT_OFF -> SCREEN_OFF_BACKLIGHT
+                    black() -> SCREEN_OFF_BLACK
                     !adminActive(context) -> SCREEN_OFF_NO
                     SilentUpdates.deviceOwner(context) -> SCREEN_OFF_YES_OWNER
                     else -> SCREEN_OFF_YES
                 }
-            }, fixable = { frame.sleepMode == SleepMode.LOCK && !adminActive(context) }))
+            }, fixable = { frame.sleepMode == SleepMode.LOCK && !black() && !adminActive(context) }))
             add(SettingsItem.Info({ OWNER_TITLE }, { if (SilentUpdates.deviceOwner(context)) "Yes: Glassworks can restart the device and turn the screen off when idle" else "No" }))
             add(SettingsItem.Info({ MODEL_TITLE }, { "${frame.hardware.manufacturer} ${frame.hardware.model}".trim() }))
             frame.frameRelease?.let { addAll(frameVersionItems(context, it, FrameUpdateModel.installs(it, frame.agent))) }

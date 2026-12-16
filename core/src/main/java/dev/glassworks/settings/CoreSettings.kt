@@ -126,6 +126,7 @@ class CoreSettings(
         )),
         SettingsPlace.SCREEN to SettingsSection(SCREEN, "Screen", listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
             idle(),
+            if (hardware.blackSleepChoice) screenOff() else null,
             lock(),
         ) + brightness() + listOfNotNull(
             rotation(),
@@ -250,6 +251,27 @@ class CoreSettings(
     }
 
     /**
+     * "Screen off": how the screen sleeps, after the idle timeout or when Home Assistant turns it off. Android's display
+     * off saves the most power, but some touch monitors can't wake Android from it with a tap (a NUC on a USB touch
+     * monitor). A black screen keeps Android's display on, so the tap reaches the app and wakes it.
+     */
+    private fun screenOff() = SettingsItem.Choice(
+        SCREEN_OFF_TITLE,
+        value = { if (prefs.blackSleep) SCREEN_OFF_BLACK else SCREEN_OFF_DISPLAY },
+        options = { listOf(SCREEN_OFF_DISPLAY to "Display off", SCREEN_OFF_BLACK to "Black screen") },
+        cards = { id -> if (id == SCREEN_OFF_BLACK) SCREEN_OFF_BLACK_LINE else SCREEN_OFF_DISPLAY_LINE },
+        // It depends on the screen (a touch monitor that can't wake Android): copying it to other panels would be a guess.
+        perPanel = true,
+    ) { v, done ->
+        when (v) {
+            SCREEN_OFF_DISPLAY -> prefs.blackSleep = false
+            SCREEN_OFF_BLACK -> prefs.blackSleep = true
+            else -> return@Choice done("Not a screen off: $v")
+        }
+        done(null)
+    }
+
+    /**
      * Brightness controls on the Screen page: Auto brightness switch on frames with a light sensor, and a manual
      * Brightness slider whenever auto brightness is off (or the device has no light sensor).
      */
@@ -292,7 +314,14 @@ class CoreSettings(
      */
     private fun lock(): SettingsItem.Info? = if (!screenLock()) null else SettingsItem.Info(
         title = { LOCK_TITLE },
-        detail = { if (prefs.screenMode == "always" || prefs.idleOffSec <= 0) LOCK_ALWAYS_ON else LOCK_TURNS_OFF },
+        detail = {
+            when {
+                // A black screen never turns Android's display off, so nothing locks unless the power button does.
+                hardware.blackSleepChoice && prefs.blackSleep -> LOCK_BLACK
+                prefs.screenMode == "always" || prefs.idleOffSec <= 0 -> LOCK_ALWAYS_ON
+                else -> LOCK_TURNS_OFF
+            }
+        },
         fixable = { true },
     )
 
@@ -530,6 +559,17 @@ class CoreSettings(
             "Remove the lock in Android's settings, or keep the screen always on."
         const val LOCK_ALWAYS_ON = "This panel has a screen lock. If Home Assistant turns the screen off, someone will " +
             "need to unlock it. Remove the lock in Android's settings."
+        const val LOCK_BLACK = "This panel has a screen lock. A black screen doesn't turn the display off, so it won't " +
+            "lock, but the power button still will. Remove the lock in Android's settings."
+
+        const val SCREEN_OFF_TITLE = "Screen off"
+        /** *Screen off*'s options: Android's display off, or a black screen a tap wakes ([KioskPrefs.blackSleep]). */
+        const val SCREEN_OFF_DISPLAY = "display"
+        const val SCREEN_OFF_BLACK = "black"
+        const val SCREEN_OFF_DISPLAY_LINE = "Turns the display off to save the most power. Some touch monitors can't " +
+            "wake it with a tap."
+        const val SCREEN_OFF_BLACK_LINE = "Leaves the display on and shows black, so a tap always wakes it. The " +
+            "backlight may stay on."
 
         const val WAKE_BLOCKED_TITLE = "Screen can't wake itself"
 

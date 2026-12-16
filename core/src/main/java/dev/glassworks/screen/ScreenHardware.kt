@@ -9,6 +9,7 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
+import dev.glassworks.frame.SleepMode
 import dev.glassworks.pane.PaneDefinition
 import kotlin.math.roundToInt
 
@@ -21,6 +22,8 @@ data class ScreenHardware(
     val light: Boolean,
     val touch: Boolean,
     val autoRotate: Boolean = false,
+    /** How the frame's screen sleeps ([Frame.sleepMode]): only one that turns Android's display off offers a black screen instead. */
+    val sleepMode: SleepMode = SleepMode.LOCK,
 ) {
 
     /** Who tells the screen that someone is near. */
@@ -36,6 +39,12 @@ data class ScreenHardware(
 
         data object None : Presence
     }
+
+    /**
+     * The Screen page offers *Screen off* ([ScreenSettings.blackSleep]): a touch screen on a frame that turns Android's
+     * display off. A black screen needs a tap to end it, and a frame that always sleeps black has nothing to pick.
+     */
+    val blackSleepChoice: Boolean get() = touch && sleepMode == SleepMode.LOCK
 
     /** Someone near can wake the screen now. */
     val sensesPresence: Boolean get() = presence is Presence.Sensor || (presence as? Presence.Pane)?.on == true
@@ -66,6 +75,7 @@ data class ScreenHardware(
                 light = frame.light?.available(context) == true,
                 touch = frame.input == Input.TOUCH,
                 autoRotate = canAutoRotate(frame, context),
+                sleepMode = frame.sleepMode,
             )
         }
 

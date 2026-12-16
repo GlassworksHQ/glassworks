@@ -80,4 +80,10 @@ interface ScreenSettings {
      * on approach, so a screen Home Assistant turned off stays off (#601). The settings' wake switch shows this too.
      */
     val approachWakes: Boolean get() = screenMode == "presence" && wakeOnApproach
+
+    /**
+     * Sleep as a black screen, with Android's display left on so a tap wakes it, on a frame that would turn the display
+     * off ([dev.glassworks.frame.SleepMode.LOCK]). For a touch monitor that can't wake Android once its display is off.
+     */
+    val blackSleep: Boolean get() = false
 }

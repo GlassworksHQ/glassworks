@@ -499,6 +499,11 @@ class KioskPrefs(
         get() = sp.getBoolean("wake_on_approach", true)
         set(v) = sp.edit().putBoolean("wake_on_approach", v).apply()
 
+    /** The Screen page's *Screen off*: a black screen a tap wakes instead of Android's display off ([ScreenSettings.blackSleep]). */
+    override var blackSleep: Boolean
+        get() = sp.getBoolean("black_sleep", false)
+        set(v) = sp.edit().putBoolean("black_sleep", v).apply()
+
     /** Presence range in metres for the VI5300 (0 = leave the firmware setting alone). */
     override var presenceRangeM: Float
         get() = sp.getFloat("presence_range_m", 0f)

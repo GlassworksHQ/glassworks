@@ -98,7 +98,7 @@ class ScreenByFrameTest {
         assertEquals(ScreenHardware(Presence.Sensor(ranged = true), light = true, touch = true, autoRotate = false), hardware(AqaraS1Plus()))
         val (rows, html) = screen(AqaraS1Plus())
         assertEquals(
-            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE),
+            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.SCREEN_OFF_TITLE, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE),
             rows.titles(),
         )
         assertEquals("Uses the presence sensor", rows.wake().detail)
@@ -111,7 +111,7 @@ class ScreenByFrameTest {
         prefs.autoBrightness = false
         val (manualRows, manualHtml) = screen(AqaraS1Plus())
         assertEquals(
-            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE),
+            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.SCREEN_OFF_TITLE, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE),
             manualRows.titles(),
         )
         assertTrue(CoreSettings.BRIGHTNESS_TITLE in manualHtml)
@@ -120,7 +120,7 @@ class ScreenByFrameTest {
     @Test fun aTabletWithNothingShowsNoPresenceLightOrRange() {
         val (rows, html) = screen(generic())
         assertEquals(ScreenHardware(Presence.None, light = false, touch = true, autoRotate = false), hardware(generic()))
-        assertEquals(listOf("Turn off when idle", CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
+        assertEquals(listOf("Turn off when idle", CoreSettings.SCREEN_OFF_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
         for (s in listOf("someone's near", "Presence range", "presence sensor", CoreSettings.AUTO_BRIGHTNESS_TITLE, "room's light")) assertFalse(s, s in html)
         val (deviceRows, deviceHtml) = page(generic(), "device")
         assertTrue(SettingsMenu.ANDROID_TITLE in deviceRows.titles())
@@ -132,7 +132,7 @@ class ScreenByFrameTest {
         sensor(Sensor.TYPE_LIGHT, "Ambient Light")
         assertEquals(ScreenHardware(Presence.Sensor(ranged = false), light = true, touch = true, autoRotate = false), hardware(generic()))
         val (rows, html) = screen(generic())
-        assertEquals(listOf(CoreSettings.WAKE_TITLE, "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
+        assertEquals(listOf(CoreSettings.WAKE_TITLE, "Turn off when idle", CoreSettings.SCREEN_OFF_TITLE, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
         assertEquals("Uses the proximity sensor", rows.wake().detail)
         assertTrue("Uses the proximity sensor" in html)
         assertFalse("Presence range" in html)
@@ -265,7 +265,7 @@ class ScreenByFrameTest {
     @Test fun aScreenLockIsAnAmberNoteOnThePanelAndOnManage() {
         lock(true)
         val (rows, html) = screen(generic())
-        assertEquals(listOf("Turn off when idle", CoreSettings.LOCK_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
+        assertEquals(listOf("Turn off when idle", CoreSettings.SCREEN_OFF_TITLE, CoreSettings.LOCK_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
         val note = rows.filterIsInstance<SettingsItem.Info>().single()
         assertTrue("amber, as the Device page's Silent updates", note.fixable())
         assertEquals("a fresh panel stays on (#522): only the lock is left to fix", CoreSettings.LOCK_ALWAYS_ON, note.detail())
@@ -282,6 +282,52 @@ class ScreenByFrameTest {
         prefs.screenMode = "presence"; prefs.idleOffSec = 300
         val rows = screen(AqaraS1Plus()).first
         assertEquals(CoreSettings.LOCK_TURNS_OFF, rows.filterIsInstance<SettingsItem.Info>().single().detail())
+    }
+
+    private fun List<SettingsItem>.screenOff() =
+        filterIsInstance<SettingsItem.Choice>().single { it.title == CoreSettings.SCREEN_OFF_TITLE }
+
+    /**
+     * A touch monitor that can't wake Android once its display is off (a NUC running LineageOS): Screen off picks a black
+     * screen a tap wakes, on the panel and on the Manage page, as two cards. Android's display off stays the default.
+     */
+    @Test fun aTouchFrameOffersABlackScreenOnThePanelAndOnManage() {
+        assertTrue(hardware(generic()).blackSleepChoice)
+        val (rows, html) = screen(generic())
+        val choice = rows.screenOff()
+        assertEquals(CoreSettings.SCREEN_OFF_DISPLAY, choice.value())
+        assertEquals(listOf(CoreSettings.SCREEN_OFF_DISPLAY, CoreSettings.SCREEN_OFF_BLACK), choice.options().map { it.first })
+        assertTrue("cards on the Manage page", CoreSettings.SCREEN_OFF_BLACK_LINE in html && "Black screen" in html)
+
+        var error: String? = "unset"
+        choice.save(CoreSettings.SCREEN_OFF_BLACK) { error = it }
+        assertEquals(null, error)
+        assertTrue(prefs.blackSleep)
+        assertEquals(CoreSettings.SCREEN_OFF_BLACK, choice.value())
+        choice.save("off") { error = it }
+        assertTrue("an unknown id changes nothing", error != null && prefs.blackSleep)
+        choice.save(CoreSettings.SCREEN_OFF_DISPLAY) { error = it }
+        assertFalse(prefs.blackSleep)
+    }
+
+    /** The Mirror always sleeps black, with no touch to end it: nothing to pick. */
+    @Test fun theMirrorHasNoScreenOffChoice() {
+        val mirror = TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test"))
+        assertFalse(hardware(mirror).blackSleepChoice)
+        val (rows, html) = screen(mirror)
+        assertFalse(rows.titles().toString(), CoreSettings.SCREEN_OFF_TITLE in rows.titles())
+        assertFalse(CoreSettings.SCREEN_OFF_BLACK_LINE in html)
+    }
+
+    /** A black screen never turns Android's display off, so the screen lock note stops saying it locks when idle. */
+    @Test fun aBlackScreenChangesWhatTheScreenLockNoteSays() {
+        lock(true)
+        prefs.screenMode = "presence"; prefs.idleOffSec = 300
+        val rows = screen(generic()).first
+        val note = rows.filterIsInstance<SettingsItem.Info>().single()
+        assertEquals(CoreSettings.LOCK_TURNS_OFF, note.detail())
+        rows.screenOff().save(CoreSettings.SCREEN_OFF_BLACK) {}
+        assertEquals(CoreSettings.LOCK_BLACK, note.detail())
     }
 
     private fun notifications(on: Boolean) = shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(on)
