@@ -4,11 +4,15 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -65,7 +69,7 @@ internal class SidebarRows(
     private fun frame(w: Int, h: Int, offset: Int, align: Int = Gravity.START) =
         FrameLayout.LayoutParams(w, h, align or Gravity.CENTER_VERTICAL).apply { marginStart = px(offset) }
 
-    private fun menu() = FrameLayout(context).apply {
+    private fun menu() = SidebarMenu(context) { owner.sidebar.editSidebar() }.apply {
         setBackgroundColor(color("sidebar-menu-button-background-color", 0))
         val bar = FrameLayout(context)
         if (!drawer) {
@@ -115,7 +119,7 @@ internal class SidebarRows(
             if (count > 0) badge(this, count)
             setOnClickListener {
                 owner.sidebar.close()
-                if (path == null) owner.sidebar.notifications()
+                if (path == null) owner.sidebar.frontendAction(HeaderAction.NOTIFICATIONS)
                 else owner.session?.navigate?.invoke("/$path")
             }
         }
@@ -172,5 +176,53 @@ internal class SidebarRows(
         val letters = HaLogbook.initials((user.opt("name") as? String).orEmpty())
         return label(letters, if (letters.length > 2) 12f else 14f, 400,
             color("text-light-primary-color", 0xff212121.toInt())).apply { gravity = Gravity.CENTER; background = shape }
+    }
+}
+
+/**
+ * ha-sidebar.ts `.menu`, whose action handler has a hold (action-handler-directive.ts: 500 ms): the hold runs [onHold]
+ * whether it starts on the title or on the toggle button. The button then sees its gesture cancelled, so a hold never
+ * also docks or undocks the sidebar, and a move past the touch slop before the hold is a scroll or a swipe instead.
+ */
+internal class SidebarMenu(context: Context, private val onHold: () -> Unit) : FrameLayout(context) {
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var held = false
+    private val hold = Runnable {
+        held = true
+        val now = SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, downX, downY, 0)
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        onHold()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                held = false
+                downX = event.x
+                downY = event.y
+                removeCallbacks(hold)
+                postDelayed(hold, HOLD_MS)
+            }
+            MotionEvent.ACTION_MOVE ->
+                if (kotlin.math.abs(event.x - downX) > slop || kotlin.math.abs(event.y - downY) > slop) removeCallbacks(hold)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> removeCallbacks(hold)
+        }
+        if (held) return true
+        // The title takes no touches of its own: keep this gesture to time its hold.
+        return super.dispatchTouchEvent(event) || event.actionMasked == MotionEvent.ACTION_DOWN
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(hold)
+        super.onDetachedFromWindow()
+    }
+
+    companion object {
+        /** action-handler-directive.ts's holdTime. */
+        const val HOLD_MS = 500L
     }
 }

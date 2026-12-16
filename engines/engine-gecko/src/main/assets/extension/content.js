@@ -282,6 +282,17 @@
           main.dispatchEvent(new CustomEvent("hass-show-notifications"));
           return true;
         }
+        if (m.key === "ui.sidebar.edit_sidebar") {
+          // ha-sidebar.ts: a hold on .menu opens showEditSidebarDialog, for any user. Send it the action its own
+          // action handler sends, on whatever panel this is (the sidebar is mounted even while the drawer is shut).
+          const menu = sr(sr(mainElement())?.querySelector("ha-sidebar"))?.querySelector(".menu");
+          if (!menu) return false;
+          const clone = globalThis.cloneInto;
+          const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+          detail.action = "hold";
+          menu.dispatchEvent(new CustomEvent("action", { detail }));
+          return true;
+        }
         const hui = root();
         const bar = sr(hui);
         if (!bar) return false;

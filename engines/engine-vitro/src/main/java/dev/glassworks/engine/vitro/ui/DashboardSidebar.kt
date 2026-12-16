@@ -22,7 +22,8 @@ import org.json.JSONObject
 
 /** home-assistant-main.ts and ha-drawer.ts (20261125.1). Narrow is the viewport, before reserving the dock. */
 internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owner.context) {
-    var notifications: () -> Unit = {}
+    /** What only HA's frontend draws, on the current page: its notification drawer, or its sidebar editor. */
+    var frontendAction: (HeaderAction) -> Unit = {}
     var onEntitiesChanged: () -> Unit = {}
     var entityIds: Set<String> = emptySet()
         private set
@@ -131,6 +132,15 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             }
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    /**
+     * ha-sidebar.ts `_handleAction`: a hold on the menu opens HA's sidebar editor, for every user (HA has no admin
+     * check). Its order and hidden panels come back through the sidebar user data this sidebar subscribes to.
+     */
+    fun editSidebar() {
+        close()
+        frontendAction(HeaderAction.EDIT_SIDEBAR)
     }
 
     fun close(): Boolean {

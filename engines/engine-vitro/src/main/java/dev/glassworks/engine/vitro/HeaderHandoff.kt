@@ -55,12 +55,12 @@ internal data class FrontendVisit(
 
 /** The sidebar and toolbar read the same live get_panels answer, including after panels_updated. */
 internal fun VitroView.bindSidebar(
-    client: () -> HaDashboardClient?, displayed: () -> String?, root: () -> String?, notifications: () -> Unit,
+    client: () -> HaDashboardClient?, displayed: () -> String?, root: () -> String?, frontendAction: (HeaderAction) -> Unit,
 ) {
     drawnDashboard = displayed
     dashboardRoot = { "/" + (root() ?: "lovelace") }
     sidebar.panels = { client()?.panels()?.sidebar.orEmpty() }
-    sidebar.notifications = notifications
+    sidebar.frontendAction = frontendAction
     panelTitle = { client()?.panels()?.panelTitle(displayed()) }
     header.yamlDashboard = { client()?.panels()?.yamlDashboard(displayed()) == true }
 }

@@ -971,11 +971,11 @@ class VitroEngine(
             vitroView.bindSidebar(
                 client = { client }, displayed = { displayedDashboard?.second },
                 root = { currentDashboardPath?.takeUnless { it == NO_DASHBOARD } },
-            ) show@{
+            ) show@{ action ->
                 val url = currentUrl ?: return@show
                 if (disposed || fallbackInFront() || !(nativeActive || NativePanels.isOpen(vitroView))) return@show
                 leaveNativeDashboard()
-                toolbarVisit = HeaderHandoff(url, HeaderAction.NOTIFICATIONS)
+                toolbarVisit = HeaderHandoff(url, action)
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
             }
             vitroView.onThemeResolved = { theme ->
