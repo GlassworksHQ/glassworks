@@ -242,6 +242,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         super.layoutCard(changed, left, top, right, bottom)
         spillIcon()
         tileContainer?.let { snapTileState(it) }
+        if (verticalInfo && mushroomColumn != null) snapMushroomTileIcon(iconBadge, unavailableBadge, titleView, stateView)
         val row = mushroom?.row ?: return
         val lp = row.layoutParams as? FrameLayout.LayoutParams ?: return
         if (row.visibility == GONE || lp.gravity and Gravity.VERTICAL_GRAVITY_MASK != Gravity.CENTER_VERTICAL) return

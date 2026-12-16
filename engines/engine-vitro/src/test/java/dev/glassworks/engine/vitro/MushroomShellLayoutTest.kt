@@ -81,6 +81,36 @@ class MushroomShellLayoutTest {
 
     private fun density() = activity.resources.displayMetrics.density
 
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun verticalSymbolsAndBadgesSnapIndependentlyOfTheDisc() {
+        put("person.robin", "home")
+        put("cover.office", "open", mapOf("current_position" to 40, "device_class" to "blind", "supported_features" to 15))
+        for ((track, x, badgeX) in listOf(Triple(150f, 94, 120), Triple(324f, 225, 251),
+            Triple(497.8f, 355, 381), Triple(672f, 486, 512))) {
+            for (entity in listOf("cover.office", "person.robin")) {
+                val config = card("""{"type":"custom:mushroom-${entity.substringBefore('.')}-card","entity":"$entity","layout":"vertical"}""")
+                val view = if (entity == "cover.office") TileCardView(ctx(), config) else MushroomPersonCardView(ctx(), config)
+                view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+                place(view, Math.round(track * density()), 180)
+                val shape = if (view is TileCardView) all(view).single { view.isIconView(it) } as ViewGroup
+                    else (view as MushroomPersonCardView).iconView as ViewGroup
+                val symbol = shape.getChildAt(0)
+                assertEquals("disc top for $entity at $track", 29, topIn(view, shape))
+                assertEquals("symbol $entity at $track", x to 37, leftIn(view, symbol) to topIn(view, symbol))
+                if (entity == "person.robin") {
+                    val badge = (shape.parent as ViewGroup).getChildAt(1)
+                    assertEquals(View.VISIBLE, badge.visibility)
+                    assertEquals("badge at $track", badgeX to 24, leftIn(view, badge) to topIn(view, badge))
+                }
+                // With an even amount of free space, the centered symbol already lands on the right row.
+                place(view, Math.round(track * density()), 181)
+                assertEquals(38, topIn(view, symbol))
+            }
+        }
+    }
+
     /**
      * `layout: horizontal`: mushroom-card's halves are `flex: 1` with a 0 basis, and the actions keep their 10 px end
      * padding in a border box, so the state item gets (width - 10) / 2 and the slider runs from there to 10 px before
@@ -179,37 +209,6 @@ class MushroomShellLayoutTest {
      * 54 px icon sits 23 px down (22.5 snapped) and the 63 px select at 100; the info is a px wider (device run:
      * s-mushroom-select-icon_type-none, and "Heat Pump …" where GeckoView keeps the space before its ellipsis).
      */
-    @Test
-    @Config(qualifiers = "hdpi")
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    fun verticalSymbolsAndBadgesSnapIndependentlyOfTheDisc() {
-        put("person.robin", "home")
-        put("cover.office", "open", mapOf("current_position" to 40, "device_class" to "blind", "supported_features" to 15))
-        for ((track, x, badgeX) in listOf(Triple(150f, 94, 120), Triple(324f, 225, 251),
-            Triple(497.8f, 355, 381), Triple(672f, 486, 512))) {
-            for (entity in listOf("cover.office", "person.robin")) {
-                val config = card("""{"type":"custom:mushroom-${entity.substringBefore('.')}-card","entity":"$entity","layout":"vertical"}""")
-                val view = if (entity == "cover.office") TileCardView(ctx(), config) else MushroomPersonCardView(ctx(), config)
-                view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
-                place(view, Math.round(track * density()), 180)
-                val shape = if (view is TileCardView) all(view).single { view.isIconView(it) } as ViewGroup
-                    else (view as MushroomPersonCardView).iconView as ViewGroup
-                val symbol = shape.getChildAt(0)
-                println("SHAPE $entity $track " + all(view).joinToString { "${it.javaClass.simpleName}@${leftIn(view,it)},${topIn(view,it)}(${it.width}x${it.height})" })
-                assertEquals("disc top for $entity at $track", 29, topIn(view, shape))
-                assertEquals("symbol $entity at $track", x to 37, leftIn(view, symbol) to topIn(view, symbol))
-                if (entity == "person.robin") {
-                    val badge = (shape.parent as ViewGroup).getChildAt(1)
-                    assertEquals(View.VISIBLE, badge.visibility)
-                    assertEquals("badge at $track", badgeX to 24, leftIn(view, badge) to topIn(view, badge))
-                }
-                // With an even amount of free space, the centered symbol already lands on the right row.
-                place(view, Math.round(track * density()), 181)
-                assertEquals(38, topIn(view, symbol))
-            }
-        }
-    }
-
     @Test
     @Config(qualifiers = "hdpi")
     fun theCardsContentSnapsWhereGeckoViewSnapsIt() {
