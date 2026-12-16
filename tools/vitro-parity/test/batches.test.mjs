@@ -30,6 +30,14 @@ test('a frontend patch is isolated to its own reference screen', () => {
   assert.deepEqual(fixtureForEngine(b, 'web'), cases[1].fixture);
 });
 
+test('only cases entering from the same warm-up card share a device screen', () => {
+  const warm = { type: 'shopping-list', entity: 'todo.chores' };
+  const cases = [sensor('cold'), ...['a', 'b'].map((id) => ({ ...sensor(id), warmup_card: warm })),
+    { ...sensor('other'), warmup_card: { ...warm, entity: 'todo.other' } }];
+  const screens = planBatches(cases, { heightOf: () => 100, budget: 2400 });
+  assert.deepEqual(screens.map((s) => s.cases), [['a', 'b'], ['cold'], ['other']]);
+});
+
 test('fixtures that agree merge; a disagreement leaves the batch alone', () => {
   const into = {};
   assert.equal(mergeFixture(into, light('a', 'on').fixture), true);

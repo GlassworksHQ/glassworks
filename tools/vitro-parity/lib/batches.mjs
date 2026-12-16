@@ -257,6 +257,8 @@ export function batchKey(c) {
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: c.theme || null,
+    // A single page visits one warm-up view before entering this batch.
+    ...(c.warmup_card ? { warmup_card: c.warmup_card } : {}),
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
     // All the cards on a screen run the same frontend modules.
     ...(fx.oracle_patch !== undefined ? { oraclePatch: fx.oracle_patch } : {}),

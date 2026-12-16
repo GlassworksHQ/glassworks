@@ -1,3 +1,5 @@
+import { enterCase } from './harness.mjs';
+
 // What HA's page shows, read in the page itself: the card slots and every text as it is shown, ellipsis and clamped
 // lines included. The device parity run (device.mjs, DeviceParityRun on the emulator) runs it in GeckoView through
 // the test's web extension; it uses nothing but the DOM, so headless Chromium can run it too (capture.mjs's strict
@@ -2365,6 +2367,7 @@ export function probeSource(topLevelViewCards) {
       }
       document.__gwReferenceBatch = opts.referenceBatch;
     }
+    if (opts?.navigation && !(${enterCase})(opts.navigation)) return { loaded: false, slots: [], texts: [] };
     const m = await (${masonrySettle})(opts);
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);

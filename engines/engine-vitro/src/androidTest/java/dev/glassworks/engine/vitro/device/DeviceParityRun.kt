@@ -367,7 +367,8 @@ class DeviceParityRun {
             // The web page also gets the screen's profile language (gw_lang): the parity extension starts HA's page in it, as
             // HA's own storage does after its first load in that language (content.js).
             val lang = batch.optString("lang").takeIf { batch.has("lang") && !batch.isNull("lang") && it.isNotEmpty() }
-            val baseUrl = if (engine == "vitro" && panel != null) batch.getString("harnessUrl") else batch.getString("url")
+            // Only HA visits the optional warm-up view. Vitro always opens the batch being measured.
+            val baseUrl = if (engine == "vitro") batch.getString("harnessUrl") else batch.getString("url")
             val url = baseUrl + if (engine != "web") "" else
                 (if ('?' in baseUrl) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8") +
                     "&gw_batch=" + java.net.URLEncoder.encode(id, "UTF-8") +
