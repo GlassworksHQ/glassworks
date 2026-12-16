@@ -626,8 +626,7 @@ class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
         val mode = MeasureSpec.getMode(ws)
         val avail = MeasureSpec.getSize(ws)
         val hPad = paddingLeft + paddingRight
-        // Keep the density conversion precise until the pixel snap. Float turns 159.499992 into 159.5.
-        fun widthPx(length: CssLen) = (length.resolve(avail / dp).toDouble() * dp).roundToInt() + hPad
+        fun widthPx(length: CssLen) = length.blockWidthPx(avail, dp).roundToInt() + hPad
         var w: Int? = cssWidth?.let { l ->
             if (l.relative && mode == MeasureSpec.UNSPECIFIED) null else widthPx(l)
         }
