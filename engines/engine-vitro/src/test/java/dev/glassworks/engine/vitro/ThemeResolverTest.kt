@@ -356,6 +356,12 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun aCardModGradientUsesTheSameCssNamesAsASolidFill() {
+        val style = ThemeResolver.parseCardMod("ha-card { background: linear-gradient(red, rebeccapurple) }")
+        assertArrayEquals(intArrayOf(argb(0xFFFF0000), argb(0xFF663399)), style.backgroundGradient?.colors)
+    }
+
+    @Test
     fun aThemeCardModUsesTheSameCssNamesAsAPerCardStyle() {
         val theme = ThemeResolver.parseCardMod(
             mapOf("card-mod-card" to "ha-card { background-color: grey; border: 1px solid PaleTurquoise; }"),
