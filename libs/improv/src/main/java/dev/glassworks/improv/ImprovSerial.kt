@@ -40,6 +40,8 @@ public object ImprovSerial {
     /** State: on the network. */
     public const val STATE_PROVISIONED: Int = 0x04
 
+    /** Error: none. Sent when a new command arrives, to clear the last error. */
+    public const val ERROR_NONE: Int = 0x00
     /** Error: the packet or the command was malformed. */
     public const val ERROR_INVALID_RPC: Int = 0x01
     /** Error: the device doesn't know the command. */
@@ -272,6 +274,8 @@ public class ImprovSerialSession(private val fx: Effects, private val log: (Stri
     private val reader = SerialPacketReader()
     private var seq = 0
     private var redirect = ""
+    /** An error went out and no 0x00 reset has followed it yet. */
+    private var errorPending = false
 
     /** The session's [ImprovSerial] `STATE_*` value, or -1 until the client first asks for it. */
     @Volatile public var state: Int = -1
@@ -297,6 +301,15 @@ public class ImprovSerialSession(private val fx: Effects, private val log: (Stri
 
     private fun handle(rpc: SerialRpc) {
         log("rpc $rpc")
+        // A valid command clears the last error with 0x00, so a client stops showing it. Sent only
+        // after an error: a session that has not failed sends nothing extra. Malformed and unknown
+        // commands are answered with their own error instead.
+        if (rpc !is SerialRpc.Invalid && rpc !is SerialRpc.Unknown) synchronized(this) {
+            if (errorPending) {
+                errorPending = false
+                send(ImprovSerial.error(ImprovSerial.ERROR_NONE))
+            }
+        }
         when (rpc) {
             is SerialRpc.Invalid -> sendError(ImprovSerial.ERROR_INVALID_RPC)
             is SerialRpc.Unknown -> sendError(ImprovSerial.ERROR_UNKNOWN_RPC)
@@ -337,6 +350,7 @@ public class ImprovSerialSession(private val fx: Effects, private val log: (Stri
             send(ImprovSerial.result(ImprovSerial.RPC_WIFI_SETTINGS, urls(url)))
         } else {
             state = ImprovSerial.STATE_READY
+            errorPending = true
             send(ImprovSerial.error(ImprovSerial.ERROR_UNABLE_TO_CONNECT))
             send(ImprovSerial.state(state))
         }
@@ -344,7 +358,10 @@ public class ImprovSerialSession(private val fx: Effects, private val log: (Stri
 
     private fun urls(url: String) = listOf(url).filter { it.isNotEmpty() }
 
-    private fun sendError(code: Int) = synchronized(this) { send(ImprovSerial.error(code)) }
+    private fun sendError(code: Int) = synchronized(this) {
+        errorPending = true
+        send(ImprovSerial.error(code))
+    }
 
     private fun send(p: ByteArray) {
         try { fx.send(p) } catch (e: Exception) { log("send failed: ${e.message}") }
