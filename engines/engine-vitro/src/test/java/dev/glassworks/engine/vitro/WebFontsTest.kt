@@ -11,8 +11,14 @@ import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.ClockCardView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.MarkdownRenderer
+import dev.glassworks.engine.vitro.cards.MdStyle
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.fonts.FontValidators
 import dev.glassworks.engine.vitro.fonts.Sfnt
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -27,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.testing.RepoFiles
 import java.io.File
+import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.concurrent.Executor
@@ -34,6 +41,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
@@ -64,6 +72,7 @@ class WebFontsTest {
     /** A URL the fake server answers from another one (where the redirects end). */
     private val redirects = HashMap<String, String>()
     private val queued = ArrayList<Runnable>()
+    private val conditionalJobs = ArrayList<Runnable>()
     private val posted = ArrayList<Runnable>()
     private var notified = 0
     private val listener: () -> Unit = { notified++ }
@@ -71,17 +80,19 @@ class WebFontsTest {
 
     private val realFetcher = WebFonts.fetcher
     private val realExecutor = WebFonts.executor
+    private val realCheckExecutor = WebFonts.checkExecutor
     private val realPost = WebFonts.postToMain
 
     @Before
     fun setUp() {
         cache = Files.createTempDirectory("vitro-fonts").toFile()
         WebFonts.reset()
-        WebFonts.fetcher = WebFonts.Fetcher { url, max ->
+        WebFonts.fetcher = WebFonts.Fetcher { url, max, _ ->
             fetched += url
             served[url]?.takeIf { it.size <= max }?.let { WebFonts.Fetched(it, redirects[url] ?: url) }
         }
         WebFonts.executor = Executor { queued += it }
+        WebFonts.checkExecutor = Executor { conditionalJobs += it }
         WebFonts.postToMain = { posted += it }
         WebFonts.addListener(listener)
         VitroFonts.family = VitroFonts.HA_DEFAULT
@@ -95,6 +106,7 @@ class WebFontsTest {
         WebFonts.reset()
         WebFonts.fetcher = realFetcher
         WebFonts.executor = realExecutor
+        WebFonts.checkExecutor = realCheckExecutor
         WebFonts.postToMain = realPost
         WebFonts.pending.set(0)
         cache.deleteRecursively()
@@ -102,6 +114,13 @@ class WebFontsTest {
 
     /** Runs the background work and then what it posts back, until nothing is left. */
     private fun drain() {
+        do {
+            conditionalJobs.toList().also { conditionalJobs.clear() }.forEach { it.run() }
+            drainLoader()
+        } while (conditionalJobs.isNotEmpty())
+    }
+
+    private fun drainLoader() {
         while (queued.isNotEmpty() || posted.isNotEmpty()) {
             queued.toList().also { queued.clear() }.forEach { it.run() }
             posted.toList().also { posted.clear() }.forEach { it.run() }
@@ -232,7 +251,7 @@ class WebFontsTest {
         font("p.ttf", "pacifico.ttf")
         val list = "Pacifico, sans-serif"
         // Reading the sheets throws: nothing is left waiting, and the family is skipped for the next.
-        WebFonts.fetcher = WebFonts.Fetcher { _, _ -> throw IllegalStateException("network") }
+        WebFonts.fetcher = WebFonts.Fetcher { _, _, _ -> throw IllegalStateException("network") }
         configure("fonts.css")
         VitroFonts.typeface(activity, 400, 14f, fontFamily = list)
         drain()
@@ -240,7 +259,7 @@ class WebFontsTest {
         assertSame(VitroFonts.system(400), VitroFonts.typeface(activity, 400, 14f, fontFamily = list))
         // Loading the face throws: it's failed, not loading forever, and the redraw still comes.
         WebFonts.reset()
-        WebFonts.fetcher = WebFonts.Fetcher { url, max ->
+        WebFonts.fetcher = WebFonts.Fetcher { url, max, _ ->
             if (url.endsWith(".ttf")) throw IllegalStateException("network")
             served[url]?.takeIf { it.size <= max }?.let { WebFonts.Fetched(it, redirects[url] ?: url) }
         }
@@ -493,6 +512,470 @@ class WebFontsTest {
         drain()
         // The sheet is read again once, in the background, in case it changed.
         assertEquals(listOf("$base/local/fonts.css"), fetched)
+    }
+
+    private fun warmBrand(onCheck: () -> WebFonts.Fetched?) {
+        css("fonts.css", """
+            @font-face { font-family: Brand; src:url(warm.ttf) }
+            @font-face { font-family: New; src:url(new.ttf) }
+        """.trimIndent())
+        font("warm.ttf", "comic-neue-400.ttf")
+        font("new.ttf", "pacifico.ttf")
+        WebFonts.fetcher = WebFonts.Fetcher { url, _, validators ->
+            fetched += url
+            if (validators.isNotEmpty()) onCheck()
+            else served[url]?.let { WebFonts.Fetched(it, url, mapOf("If-None-Match" to "\"one\"")) }
+        }
+        configure("fonts.css")
+        WebFonts.lookup("Brand", 400, false)
+        drain()
+        WebFonts.reset()
+        configure("fonts.css")
+        drain()
+        fetched.clear()
+    }
+
+    private fun brand() = (WebFonts.lookup("Brand", 400, false) as WebFonts.Lookup.Ready).typeface
+
+    @Test
+    fun twoFamiliesSharingOneFileAdoptOneRefresh() {
+        css("fonts.css", """
+            @font-face { font-family: Brand; src:url(shared.ttf) }
+            @font-face { font-family: Alias; src:url(shared.ttf), url(extra.ttf) }
+        """.trimIndent())
+        font("shared.ttf", "comic-neue-400.ttf")
+        val update = File(fonts, "pacifico.ttf").readBytes()
+        var checks = 0
+        WebFonts.fetcher = WebFonts.Fetcher { url, _, headers ->
+            if (headers.isEmpty()) served[url]?.let { WebFonts.Fetched(it, url, mapOf("If-None-Match" to "one")) }
+            else WebFonts.Fetched(if (++checks == 1) update else served.getValue(url), url)
+        }
+        configure("fonts.css")
+        WebFonts.lookup("Brand", 400, false)
+        drain()
+        WebFonts.reset()
+        configure("fonts.css")
+        drain()
+        fun alias() = (WebFonts.lookup("Alias", 400, false) as WebFonts.Lookup.Ready).typeface
+        val original = width(brand())
+        // Hold publication until the alias asks, then drain all loader writes before the UI adopts them.
+        conditionalJobs.single().run()
+        conditionalJobs.clear()
+        posted.removeAt(0).run()
+        assertEquals(original, width(alias()), 0f)
+        drain()
+        assertEquals("one check per file through settlement", 1, checks)
+        assertNotEquals(original, width(brand()))
+        assertEquals(width(brand()), width(alias()), 0f)
+        val disk = File(cache, "vitro-fonts").listFiles()!!.single { it.extension == "font" }
+        assertArrayEquals(update, disk.readBytes())
+        assertEquals(width(brand()), width(Typeface.createFromFile(disk)), 0f)
+    }
+
+    @Test
+    fun aRejectedRefreshLeavesOtherOfflineEntriesIntact() {
+        // A TrueType signature and a truncated directory pass conversion but fail Android validation.
+        val invalid = ByteArray(512 * 1024).apply { this[1] = 1 }
+        warmBrand { WebFonts.Fetched(invalid, "$base/local/warm.ttf") }
+        val dir = File(cache, "vitro-fonts")
+        val room = WebFonts.MAX_DISK_BYTES - dir.listFiles()!!.sumOf { it.length() }
+        val other = File(dir, "other.font")
+        java.io.RandomAccessFile(other, "rw").use { it.setLength(room) }
+        other.setLastModified(1_000L)
+        val original = brand()
+        drain()
+        assertSame(original, brand())
+        assertEquals(room, other.length())
+        assertFalse(dir.listFiles()!!.any { it.extension == "part" })
+    }
+
+    @Test
+    fun aFailedCheckBetweenDroppingAndReloadingTheSameSourceDoesNotStrandIt() {
+        var checks = 0
+        warmBrand {
+            checks++
+            null
+        }
+        css("fonts.css", "@font-face { font-family: Brand; src:url(warm.ttf),url(extra.ttf) }")
+        brand()
+        // The new source list drops the old key before the failed request comes back.
+        drainLoader()
+        drain()
+        assertEquals(1, checks)
+        assertSame(WebFonts.Lookup.Loading, WebFonts.lookup("Brand", 400, false))
+        drain()
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(30))
+        brand()
+        drain()
+        assertEquals(2, checks)
+    }
+
+    @Test
+    fun aReloadedSourceGetsItsOwnCheckWhileThePreviousAnswerIsInFlight() {
+        var checks = 0
+        warmBrand {
+            if (++checks == 1) WebFonts.Fetched(File(fonts, "pacifico.ttf").readBytes(), "$base/local/warm.ttf")
+            else WebFonts.Fetched(byteArrayOf(), "$base/local/warm.ttf", notModified = true)
+        }
+        css("fonts.css", "@font-face { font-family: Brand; src:url(warm.ttf),url(extra.ttf) }")
+        brand()
+        drainLoader()
+        assertSame(WebFonts.Lookup.Loading, WebFonts.lookup("Brand", 400, false))
+        drainLoader()
+        val successor = brand()
+        assertEquals("a new owner must not inherit the old request", 2, conditionalJobs.size)
+        drain()
+        assertSame("the old response must not replace the new owner's face", successor, brand())
+    }
+
+    private fun queueRefreshBehindSheetChange(publishBeforeDrop: Boolean = false): File {
+        val update = File(fonts, "pacifico.ttf").readBytes()
+        warmBrand { WebFonts.Fetched(update, "$base/local/warm.ttf") }
+        css("fonts.css", """
+            @font-face { font-family: Alias; src:url(warm.ttf),url(extra.ttf) }
+            @font-face { font-family: New; src:url(new.ttf) }
+        """.trimIndent())
+        brand()
+        conditionalJobs.removeAt(0).run()
+        posted.removeAt(0).run() // Queue the refresh behind the sheet read.
+        queued.removeAt(0).run()
+        if (publishBeforeDrop) queued.removeAt(0).run()
+        posted.removeAt(0).run() // Drop Brand while the refresh or its adoption is queued.
+        return File(cache, "vitro-fonts").listFiles()!!.single { it.extension == "font" }
+    }
+
+    private fun fillCache(): File {
+        val dir = File(cache, "vitro-fonts")
+        val room = WebFonts.MAX_DISK_BYTES - dir.listFiles()!!.sumOf { it.length() }
+        val offline = File(dir, "offline.font")
+        java.io.RandomAccessFile(offline, "rw").use { it.setLength(room) }
+        return offline
+    }
+
+    @Test
+    fun aDisownedRefreshCannotEvictOfflineFilesOrReplaceTheFont() {
+        val file = queueRefreshBehindSheetChange()
+        val original = file.readBytes()
+        val offline = fillCache().apply { setLastModified(1_000L) }
+        drain()
+        assertTrue("obsolete refresh evicted an offline font", offline.isFile)
+        assertArrayEquals(original, file.readBytes())
+    }
+
+    @Test
+    fun aDisownedRefreshLeavesTheFileEvictable() {
+        val file = queueRefreshBehindSheetChange()
+        drain()
+        fillCache()
+        file.setLastModified(1_000L)
+        WebFonts.lookup("New", 400, false)
+        drain()
+        assertTrue(WebFonts.lookup("New", 400, false) is WebFonts.Lookup.Ready)
+        assertFalse("a queued refresh pinned its abandoned font", file.exists())
+    }
+
+    @Test
+    fun aDisownedRefreshCannotReleaseASuccessorLoadPin() {
+        val file = queueRefreshBehindSheetChange(publishBeforeDrop = true)
+        assertSame(WebFonts.Lookup.Loading, WebFonts.lookup("Alias", 400, false))
+        // The loader reads and pins Alias before the main thread handles the abandoned refresh.
+        queued.removeAt(0).run()
+        drain()
+        fillCache()
+        file.setLastModified(1_000L)
+        WebFonts.lookup("New", 400, false)
+        drain()
+        assertTrue(WebFonts.lookup("New", 400, false) is WebFonts.Lookup.Ready)
+        assertTrue("the new owner still needs the same path", file.isFile)
+    }
+
+    @Test
+    fun aQueuedReplacementCannotOverwriteARefillOfTheSamePath() {
+        val response = File(fonts, "pacifico.ttf").readBytes()
+        warmBrand { WebFonts.Fetched(response, "$base/local/warm.ttf") }
+        val original = brand()
+        // Let the response queue its publish, then simulate a refill before the loader commits it.
+        conditionalJobs.removeAt(0).run()
+        posted.removeAt(0).run()
+        val file = File(cache, "vitro-fonts").listFiles()!!.single { it.extension == "font" }
+        val refill = file.readBytes().apply { this[lastIndex] = (last() + 1).toByte() }
+        file.writeBytes(refill)
+        drain()
+        assertArrayEquals(refill, file.readBytes())
+        assertSame(original, brand())
+    }
+
+    @Test
+    fun aResetDuringDownloadDoesNotEvictTheNextDashboardsFiles() {
+        val dir = File(cache, "vitro-fonts").apply { mkdirs() }
+        val offline = File(dir, "offline.font")
+        configure("fonts.css")
+        drain()
+        WebFonts.fetcher = WebFonts.Fetcher { url, _, _ ->
+            WebFonts.reset()
+            java.io.RandomAccessFile(offline, "rw").use { it.setLength(WebFonts.MAX_DISK_BYTES) }
+            WebFonts.Fetched("/* old dashboard */".toByteArray(), url)
+        }
+        WebFonts.lookup("Brand", 400, false)
+        drain()
+        assertTrue(offline.isFile)
+    }
+
+    @Test
+    fun validatorsDoNotFollowAFileRewrittenOutsideTheCache() {
+        warmBrand { error("a stale validator was sent") }
+        val file = File(cache, "vitro-fonts").listFiles()!!.single { it.extension == "font" }
+        assertNotNull(FontValidators.read(file))
+        // The previous writer could replace just the bytes, even with a file of exactly the same size.
+        val bytes = file.readBytes()
+        bytes[bytes.lastIndex] = (bytes.last() + 1).toByte()
+        file.writeBytes(bytes)
+        assertNull(FontValidators.read(file))
+    }
+
+    private fun warmBrandWithExtraLineGap() {
+        val update = File(fonts, "comic-neue-400.ttf").readBytes()
+        val b = ByteBuffer.wrap(update)
+        val os2 = (0 until b.getShort(4).toInt()).map { 12 + 16 * it }.single { b.getInt(it) == 0x4f532f32 }
+        val gap = b.getInt(os2 + 8) + 72
+        val metrics = requireNotNull(Sfnt.metrics(update))
+        b.putShort(gap, (metrics.typoLineGap + metrics.unitsPerEm).toShort())
+        warmBrand { WebFonts.Fetched(update, "$base/local/warm.ttf") }
+    }
+
+    @Test
+    fun aClockWithANormalDateLineCentersUsingTheRefreshedGap() {
+        warmBrandWithExtraLineGap()
+        val ctx = chartTestContext(0L)
+        val config = LovelaceParser.parseCard(JSONObject("""{
+            "type":"clock", "time_format":"24", "date_format":["year-numeric"],
+            "card_mod":{"style":{"hui-clock-card-digital$":"div.date { font-family: Brand; font-size: 40px; line-height: normal; }"}}
+        }"""))
+        fun colonY(): Float {
+            val clock = ClockCardView(ctx, config)
+            clock.renderAt(java.util.Date(0))
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            clock.measure(exact(500), exact(300))
+            clock.layout(0, 0, 500, 300)
+            val colon = ParityViews.all(clock).filterIsInstance<TextView>().single { it.text.toString() == ":" }
+            return generateSequence<View>(colon) { it.parent as? View }.sumOf { it.y.toDouble() }.toFloat()
+        }
+        val before = colonY()
+        drain()
+        // The centered stack grows one em below the digits, lifting them by half an em.
+        assertEquals(20f * ctx.dp, before - colonY(), 1f)
+    }
+
+    @Test
+    fun replacingOnlyTheLineGapChangesMarkdownLineHeight() {
+        warmBrandWithExtraLineGap()
+        val style = MdStyle().apply { fontFamily = "Brand"; fontSize = 40f }
+        fun height(weight: Int): Int {
+            style.fontWeight = weight
+            val line = MarkdownRenderer.cssLine(activity, 1f, "Brand", style)
+            line.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            return line.measuredHeight
+        }
+        val old = brand()
+        val before = height(400)
+        assertTrue(CssLineBoxSpan.hasWebFace(old))
+        drain()
+        assertNotSame(old, brand())
+        assertFalse("the replaced face was retired", CssLineBoxSpan.hasWebFace(old))
+        val after = height(400)
+        assertTrue("one extra em of line gap: $before to $after", after >= before + 38)
+        assertEquals("synthetic bold uses the same metrics", after, height(700))
+    }
+
+    @Test
+    fun aNewFaceCanFinishWhileAWarmFaceWaitsForTheNetwork() {
+        var checks = 0
+        warmBrand {
+            checks++
+            null
+        }
+        brand()
+        WebFonts.lookup("New", 400, false)
+        // Only let the loader run. A conditional check could be offline for its whole deadline.
+        drainLoader()
+        assertTrue(WebFonts.lookup("New", 400, false) is WebFonts.Lookup.Ready)
+        assertEquals(0, checks)
+        drain()
+        assertEquals(1, checks)
+    }
+
+    @Test
+    fun aCachedFaceRecoversAfterNetworkFailureWithoutResetOrARetryPerDraw() {
+        var checks = 0
+        warmBrand {
+            checks++
+            if (checks == 1) null else WebFonts.Fetched(File(fonts, "pacifico.ttf").readBytes(), "$base/local/warm.ttf")
+        }
+        val before = notified
+        val old = brand()
+        drain()
+        repeat(5) {
+            assertSame(old, brand())
+            drain()
+        }
+        assertEquals(1, checks)
+        assertEquals(before, notified)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(1))
+        assertSame(old, brand())
+        drain()
+        assertEquals(2, checks)
+        assertNotEquals(width(old), width(brand()))
+        assertEquals(before + 1, notified)
+    }
+
+    @Test
+    fun failedChecksBackOffToFiveMinutesAndOnlyRetryWhenUsed() {
+        var attempts = 0
+        warmBrand {
+            attempts++
+            null
+        }
+        val original = brand()
+        drain()
+        listOf(30L, 60L, 120L, 240L, 300L, 300L).forEachIndexed { i, delay ->
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(delay - 1))
+            assertSame(original, brand())
+            drain()
+            assertEquals(i + 1, attempts)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+            drain()
+            assertEquals("no timer", i + 1, attempts)
+            assertSame(original, brand())
+            drain()
+            assertEquals(i + 2, attempts)
+        }
+    }
+
+    @Test
+    fun resetDuringTheCheckCannotChangeTheNextSessionsFile() {
+        var checks = 0
+        warmBrand {
+            checks++
+            WebFonts.reset()
+            WebFonts.Fetched(File(fonts, "pacifico.ttf").readBytes(), "$base/local/warm.ttf")
+        }
+        val old = brand()
+        drain()
+        assertEquals(1, checks)
+        configure("fonts.css")
+        drain()
+        assertEquals(width(old), width(brand()), 0f)
+    }
+
+    @Test
+    fun redirectDoesNotForwardConditionalHeaders() {
+        val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+        val seen = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        server.createContext("/start") { exchange ->
+            seen += "start"
+            exchange.responseHeaders.add("Location", "/end")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/end") { exchange ->
+            seen += "end: " + exchange.requestHeaders.getFirst("If-None-Match")
+            exchange.sendResponseHeaders(200, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val url = "http://localhost:${server.address.port}/start"
+            realFetcher.fetch(url, 256, mapOf("If-None-Match" to "\"first\""))
+            assertEquals(listOf("start"), seen.toList())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun validatorsRoundTripOnlyPrintableBoundedHeaderValues() {
+        val file = File(cache, "cached.font").apply { writeBytes(byteArrayOf(1)) }
+        val data = FontValidators.metadata(file)
+        val values = mapOf("If-None-Match" to "\"abc\"", "If-Modified-Since" to "Wed, 21 Oct 2015 07:28:00 GMT")
+        data.writeBytes(checkNotNull(FontValidators.encode(values, file.readBytes())))
+        assertEquals(values, FontValidators.read(file)?.headers)
+        val digest = data.readText().substringBefore('\n')
+        for (invalid in listOf("single", "one\ntwo\nthree", "invalid\tvalue\n", "x".repeat(2048) + "\n")) {
+            data.writeText("$digest\n$invalid")
+            assertNull(FontValidators.read(file))
+        }
+        assertNull(FontValidators.encode(mapOf("If-None-Match" to "x".repeat(2048)), file.readBytes()))
+    }
+
+    @Test
+    fun cachedFontsRevalidateOnceOnUseAndOnlySwapForUsableReplacements() {
+        val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+        val requests = java.util.concurrent.ConcurrentLinkedQueue<Pair<String?, String?>>()
+        val date = "Wed, 21 Oct 2015 07:28:00 GMT"
+        server.createContext("/local/fonts.css") { exchange ->
+            val sheet = "@font-face {font-family: Brand; src: url(brand.ttf)}".toByteArray()
+            exchange.sendResponseHeaders(200, sheet.size.toLong())
+            exchange.responseBody.use { it.write(sheet) }
+        }
+        server.createContext("/local/brand.ttf") { exchange ->
+            val headers = exchange.requestHeaders
+            requests.add(headers.getFirst("If-None-Match") to headers.getFirst("If-Modified-Since"))
+            val bytes = when (requests.size) {
+                1 -> File(fonts, "pacifico.ttf").readBytes()
+                2 -> null
+                3 -> byteArrayOf(0, 1, 0, 0) // Truncated sfnt. Keep the old face and its validator.
+                else -> File(fonts, "comic-neue-400.ttf").readBytes()
+            }
+            if (bytes == null) {
+                exchange.sendResponseHeaders(304, -1)
+                exchange.close()
+            } else {
+                if (requests.size == 1) exchange.responseHeaders.add("ETag", "\"one\"")
+                exchange.responseHeaders.add("Last-Modified", date)
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+        }
+        server.start()
+        try {
+            WebFonts.fetcher = realFetcher
+            fun restart() {
+                WebFonts.reset()
+                val resource = LovelaceResource("/local/fonts.css", "css")
+                WebFonts.configure("http://localhost:${server.address.port}", listOf(resource), cache)
+                drain()
+            }
+            fun face() = (WebFonts.lookup("Brand", 400, false) as WebFonts.Lookup.Ready).typeface
+            restart()
+            WebFonts.lookup("Brand", 400, false)
+            drain()
+            val original = width(face())
+            repeat(3) { i ->
+                restart()
+                assertEquals("preload is offline", i + 1, requests.size)
+                val previous = notified
+                assertEquals(original, width(face()), 0f)
+                face()
+                drain()
+                assertEquals(i + 2, requests.size)
+                assertEquals("\"one\"" to date, requests.last())
+                assertEquals("only a valid change redraws", if (i == 2) 1 else 0, notified - previous)
+                if (i < 2) {
+                    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(10))
+                    assertEquals(original, width(face()), 0f)
+                    drain()
+                    assertEquals("304 and malformed fonts are terminal", i + 2, requests.size)
+                }
+            }
+            val updated = width(face())
+            assertNotEquals(original, updated)
+            restart()
+            assertEquals(updated, width(face()), 0f)
+            drain()
+            assertEquals(null to date, requests.last())
+        } finally {
+            server.stop(0)
+        }
     }
 
     @Test
