@@ -1189,7 +1189,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // computeShowLogBookComponent: the Activity section after the history (`ha-more-info-logbook`).
         val logbook = HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
         if (stateRow) {
-            // state-info: a 40 px badge with its 24 px icon, the name (16.8 px line) over the time (22.4 px line).
+            // state-info: a 40 px badge with its 24 px icon and the name over the time.
             val row = LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1198,7 +1198,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val icon = MdiIconView(ctx.context)
             badge.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             row.addView(badge, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
-            val labels = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
             val name = cssText(ctx, 14f, theme.primaryTextColor).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -1210,8 +1209,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
             }
-            labels.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, Math.round(16.8f * ctx.dp)))
-            labels.addView(time, LinearLayout.LayoutParams(MATCH_PARENT, Math.round(22.4f * ctx.dp)))
             val number = id.substringBefore('.') in NUMBER_DOMAINS
             val value = cssText(ctx, 14f, theme.primaryTextColor).apply {
                 maxLines = 1
@@ -1223,6 +1220,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // state-card-number / state-card-input_number: state-info, then the slider and its state (or the box)
                 // in the `.flex` that takes the rest of the row.
                 row.removeView(badge)
+                val labels = NumberStateLabels(ctx, name, time, inputNumber = id.startsWith("input_number."))
                 val card = StateCardRow(ctx.context, badge, labels, ctx.dp)
                 val c = EntityRowControls.stateCardNumber(ctx, id, { HaDisplay.nameParts(id, ctx.store[id]?.friendlyName ?: id).let { it.entity ?: it.device ?: id } },
                     rowWidthCss = { card.rowWidthPx / ctx.dp }, flexWidthCss = { card.flexWidthPx / ctx.dp })
