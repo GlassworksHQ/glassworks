@@ -181,6 +181,7 @@ class RecorderChromeTest {
             "light.ceiling" to JSONObject("""{"state":"on","attributes":{"brightness":200}}"""),
             "light.rgb" to JSONObject("""{"state":"on","attributes":{"rgb_color":[20,40,60]}}"""),
             "light.island" to JSONObject("""{"state":"off","attributes":{}}"""),
+            "switch.lost" to JSONObject("""{"state":"unavailable","attributes":{}}"""),
             "switch.coffee" to JSONObject("""{"state":"on","attributes":{}}"""),
         )
         val inputs = TargetPickerItems.Inputs(states, JSONObject(), JSONObject(), JSONObject(), JSONObject(),
@@ -201,6 +202,22 @@ class RecorderChromeTest {
         val picker = picker(false)
         for (id in listOf("light.island", "switch.coffee")) {
             assertEquals(id, testTheme(false).secondaryTextColor, picker.rowIcon(id)!!.second)
+        }
+    }
+
+    @Test fun pickerUnavailableBadgeTakesItsOwnThemeColor() {
+        val picker = picker(true, mapOf("state-unavailable-color" to "#987654"))
+        assertEquals(0xFF987654.toInt(), picker.rowIcon("switch.lost")!!.second)
+    }
+
+    @Test fun pickerSeparatorDrawsTwoOnePixelBordersInTheQuietColor() {
+        for (dark in listOf(false, true)) {
+            val chips = (picker(dark).chipsRow as ViewGroup).getChildAt(0) as ViewGroup
+            val divider = chips.getChildAt(3)
+            val ink = (divider.background as ColorDrawable).color
+            assertEquals(if (dark) 0xFF5E5E5E.toInt() else 0xFFE6E6E6.toInt(), ink)
+            assertEquals(2, divider.layoutParams.width)
+            assertEquals(50, divider.layoutParams.height)
         }
     }
 
