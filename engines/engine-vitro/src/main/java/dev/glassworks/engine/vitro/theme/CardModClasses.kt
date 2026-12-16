@@ -100,15 +100,15 @@ internal object CardModClasses {
     private val classTest = Regex("""(?i)(?:ha-card|:host)(?=[.#:\[(])[^{}]*\.""")
     fun hasClassTest(css: String) = '.' in css && classTest.containsMatchIn(css)
 
-    /** Plain theme rules contribute to the dashboard defaults once. Only class rules
-     * re-enter the cascade on each card, before local rules of equal specificity. */
+    /** Qualified rules cannot become dashboard-wide defaults. */
     fun defaults(theme: String): String =
         if (!hasClassTest(theme)) theme else collect(theme, null, null, null, defaults = true)
 
     fun select(theme: String?, local: String?, mod: JSONObject?, card: JSONObject?): String? {
-        val perCard = theme?.takeIf(::hasClassTest)
-        if (perCard == null && (local == null || !hasClassTest(local))) return local
-        val result = collect(perCard, local, mod, card, defaults = false)
+        // Plain theme declarations still compete with matched rules, including !important.
+        if (theme?.let(::hasClassTest) != true && local?.let(::hasClassTest) != true &&
+            (local == null || theme?.contains('!') != true)) return local
+        val result = collect(theme, local, mod, card, defaults = false)
         // An empty local result resets styles from a previous template render.
         return result.takeUnless { local == null && it.isEmpty() }
     }
@@ -122,8 +122,10 @@ internal object CardModClasses {
                 val selected = ThemeResolver.selectorList(selector).mapNotNull { raw ->
                     val part = raw.trim()
                     when {
+                        !fromTheme && part.startsWith("ha-card.", ignoreCase = true) && ThemeResolver.hasCombinator(part) ->
+                            0 to part // Markdown and Clock match the descendants against their own trees.
                         hasClassTest(part) -> if (defaults) null else match(part, host, surface)
-                        fromTheme && !defaults -> null
+                        fromTheme && !defaults && !ThemeResolver.isHostSelector(part) -> null
                         else -> 0 to part
                     }
                 }
@@ -136,6 +138,35 @@ internal object CardModClasses {
         if (theme != null) append(theme, true)
         if (local != null) append(local, false)
         return rules.values.joinToString("")
+    }
+
+    // A property specified on ha-card overrides an inherited value even when the
+    // host declaration is important. Leave ordinary declarations in cascade order.
+    fun declarations(css: String): Pair<String, Boolean> {
+        val body = StringBuilder()
+        val inherited = mutableListOf<String>()
+        val direct = mutableSetOf<String>()
+        var other = false
+        ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
+            if (!ThemeResolver.isHostSelector(selector)) {
+                other = true
+            } else if ("--" !in css || ":host" !in css) {
+                body.append(sheet, start, end).append(";\n")
+            } else {
+                val hostOnly = ThemeResolver.selectorList(selector).filter(ThemeResolver::isHostSelector)
+                    .all { it.trim().equals(":host", ignoreCase = true) }
+                for (decl in ThemeResolver.splitDeclarations(sheet.substring(start, end))) {
+                    val key = decl.substringBefore(':').trim()
+                    if (hostOnly && key.startsWith("--")) inherited += decl
+                    else {
+                        if (key.startsWith("--")) direct += key
+                        body.append(decl).append(";\n")
+                    }
+                }
+            }
+        }
+        for (decl in inherited) if (decl.substringBefore(':').trim() !in direct) body.append(decl).append(";\n")
+        return body.toString() to other
     }
 
     private fun match(part: String, host: Set<String>, surface: Set<String>): Pair<Int, String>? {

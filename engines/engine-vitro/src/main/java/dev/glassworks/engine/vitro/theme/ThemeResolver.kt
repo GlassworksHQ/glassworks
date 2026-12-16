@@ -407,7 +407,7 @@ object ThemeResolver {
     /**
      * Which characters of [css] are quoted text: a string, its quotes included, or a backslash escape and the
      * character after it. A brace, `;` or `,` there isn't structure (`--label: "{ ; }"`), so the rule readers
-     * ([cssRulesImportant], [hostDeclarations]) skip it. A string ends as in [stripCssComments].
+     * ([cssRulesImportant], [CardModClasses.declarations]) skip it. A string ends as in [stripCssComments].
      */
     private fun quotedChars(css: String): BooleanArray {
         val quoted = BooleanArray(css.length)
@@ -437,7 +437,7 @@ object ThemeResolver {
     }
 
     /** A rule body split into declarations at each `;` outside quoted text and parentheses (`url(data:…;base64,…)`). */
-    private fun splitDeclarations(body: String): List<String> {
+    internal fun splitDeclarations(body: String): List<String> {
         val quoted = quotedChars(body)
         val out = ArrayList<String>()
         var parens = 0
@@ -1104,7 +1104,7 @@ object ThemeResolver {
     private fun parseCardModUncached(css: String, vars: Map<String, String>): CardModStyle {
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
-        val (decls, otherRules) = hostDeclarations(cleaned)
+        val (decls, otherRules) = CardModClasses.declarations(cleaned)
         // The card's declarations in source order, split as the browser splits them ([splitDeclarations]): a `;` in a
         // string (`content: "a; opacity: 0"`) doesn't start another one. The value keeps a trailing `!important`,
         // which wins below as it does in the browser. A property's name is ASCII case-insensitive; a custom one's isn't.
@@ -1498,16 +1498,6 @@ object ThemeResolver {
 
     internal fun selectorList(selector: String) = CssSelector.splitTopLevel(selector, ',')
 
-    /** Declarations of the card's own host rules, and whether any other rule exists. */
-    private fun hostDeclarations(css: String): Pair<String, Boolean> {
-        val host = StringBuilder()
-        var other = false
-        forEachRule(css) { selector, sheet, start, end ->
-            if (isHostSelector(selector)) host.append(sheet, start, end).append(";\n") else other = true
-        }
-        return host.toString() to other
-    }
-
     internal inline fun forEachRule(css: String, visit: (String, String, Int, Int) -> Unit) {
         var depth = 0
         var segStart = 0
@@ -1561,7 +1551,7 @@ object ThemeResolver {
     private val PSEUDO_ELEMENT = Regex("""::|:(before|after|first-line|first-letter)\b""")
 
     /** True when [s] has a combinator (whitespace, `>`, `+`, `~`) outside brackets, parentheses and quotes. */
-    private fun hasCombinator(s: String): Boolean {
+    internal fun hasCombinator(s: String): Boolean {
         var depth = 0
         var quote: Char? = null
         for (c in s) {

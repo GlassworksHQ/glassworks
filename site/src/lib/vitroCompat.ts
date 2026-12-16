@@ -1088,10 +1088,10 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
     if (notApplied !== null && key === ".") {
       // Vitro doesn't apply this sheet yet: its properties are one known gap. A selector reaching into the card's
       // DOM still needs the island, as it would on any card.
-      checkSheet(type, key, css, sheet, reasons, new Set(), new Set());
+      checkSheet(card, type, key, css, sheet, reasons, new Set(), new Set());
       notes.add(`card_mod on \`${type}\`: known gap, ${plain(notApplied)}`);
     } else {
-      checkSheet(type, key, css, sheet, reasons, reasons, notes);
+      checkSheet(card, type, key, css, sheet, reasons, reasons, notes);
     }
   }
 }
@@ -1357,7 +1357,8 @@ function classifySelector(sel: string, sheet: Sheet): Sel {
   const norm = sel.toLowerCase().replace(/\s+/g, " ");
   if (sheet === "stack") {
     // A stack has no ha-card of its own: `ha-card …` in its sheet matches nothing in HA either.
-    if (norm === ":host") return { kind: "honored", host: true };
+    if (norm === ":host" || (CLASS_TARGET.test(norm) && norm.endsWith(")"))) return { kind: "honored", host: true };
+    if (CLASS_TARGET.test(norm)) return { kind: "benign" };
     if (norm.startsWith("ha-card") || norm.startsWith(":host ha-card") || norm.startsWith(":host > ha-card")) return { kind: "benign" };
   } else if (isHostSelector(norm)) {
     return { kind: "honored", host: true };
@@ -1386,14 +1387,71 @@ function classifySelector(sel: string, sheet: Sheet): Sel {
   return { kind: "honored", host: false };
 }
 
-function checkSheet(type: string, key: string, rawCss: string, sheet: Sheet, reasons: Set<string>, propertyReasons: Set<string>, notes: Set<string>) {
+// Same two targets and specificity as CardModClasses. Only matching rules can pin a card.
+function placementRank(selector: string, card: Obj, type: string): number {
+  if (!CLASS_TARGET.test(selector)) return isHostSelector(selector) ? 0 : -1;
+  const names = isObj(card.card_mod) ? card.card_mod.class : null;
+  const host = new Set(typeof names === "string" ? names.split(" ") : Array.isArray(names) ? names : []);
+  host.add("type-" + type.replace(":", "-"));
+  const onHost = selector.startsWith(":");
+  const target = onHost ? host : surfaceClasses(card, type, host);
+  const required = selector.match(/\.[\w-]+/g) ?? [];
+  if (!required.every((name) => target.has(name.slice(1)))) return -1;
+  return 2 * (required.length + Number(onHost)) + Number(!selector.endsWith(")"));
+}
+
+function surfaceClasses(card: Obj, type: string, host: Set<string>): Set<string> {
+  const names = new Set<string>();
+  const enabled = (key: string, fallback = false) => isObj(card[key]) ? card[key].action !== "none" : fallback;
+  const action = (tap = true) => enabled("tap_action", tap) || enabled("hold_action") || enabled("double_tap_action");
+  if (type === "custom:button-card") {
+    for (const name of host) names.add(name);
+    const blank = card.color_type === "blank-card";
+    if (!blank) names.add("button-card-main");
+    if (!blank && card.section_mode) names.add("section");
+    const child = isObj(card.custom_fields) && Object.values(card.custom_fields).some((field) => isObj(field) && "card" in field);
+    if (blank || !(child || action(Boolean(card.entity)) || enabled("press_action") || enabled("release_action"))) names.add("disabled");
+  } else if (type === "markdown") {
+    if (card.text_only) names.add("text-only");
+    if (card.title) names.add("with-header");
+    if (action(false)) names.add("action");
+  } else if (type === "custom:mushroom-title-card") {
+    names.add("header");
+    if (card.alignment) names.add("align-" + String(card.alignment));
+  } else if (type === "custom:mini-media-player") {
+    const hide = isObj(card.hide) ? card.hide : {};
+    if (card.group) names.add("--group");
+    if (card.background) names.add("--bg");
+    if (enabled("tap_action", true)) names.add("--more-info");
+    if (hide.controls || hide.volume) names.add("--collapse");
+    if (hide.icon && hide.name && hide.info) names.add("--flow");
+  } else if (type === "custom:modern-circular-gauge") {
+    if (card.header_position === "top") names.add("flex-column-reverse");
+    if (action()) names.add("action");
+    if (!card.show_state && card.show_icon !== false) names.add("icon-center");
+  } else if (type.startsWith("custom:mushroom-") && !/^custom:mushroom-(chips|empty|template)-card$/.test(type) && card.fill_container) names.add("fill-container");
+  else if (type === "custom:mini-graph-card") names.add("flex");
+  else if (type === "custom:clock-weather-card" && enabled("tap_action", true)) names.add("clickable");
+  else if ((type === "clock" || type === "date") && card.no_background) names.add("no-background");
+  else if (type === "empty-state" && card.content_only) names.add("content-only");
+  else if ((type === "entity" || type === "gauge") && action()) names.add("action");
+  else if (type === "picture" && action()) names.add("clickable");
+  else if (type === "weather-forecast" && !action()) names.add("no-action");
+  else if (type === "home-summary" && card.summary === "alerts") names.add("alert");
+  else if (type === "iframe" && card.hide_background) names.add("hide-background");
+  else if (type === "logbook" && !card.title) names.add("no-header");
+  else if ((type === "todo-list" || type === "shopping-list") && "title" in card) names.add("has-header");
+  return names;
+}
+
+function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet: Sheet, reasons: Set<string>, propertyReasons: Set<string>, notes: Set<string>) {
   // Template blocks go; expressions become a placeholder so the shape around them still parses.
   const css = stripCssComments(rawCss).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
   for (const at of topLevelAtRules(css)) {
     if (!HARMLESS_AT_RULES.has(at)) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
   }
   const rules = cssRules(css).map(({ selector, decls }) => ({
-    decls,
+    selector, decls,
     verdicts: splitTopLevel(selector, ",")
       .map((p) => p.trim())
       .filter((p) => p !== "")
@@ -1410,7 +1468,10 @@ function checkSheet(type: string, key: string, rawCss: string, sheet: Sheet, rea
   }));
   // Every rule on the card itself merges into one style, so the position that wins there pins the card for all of
   // them; as in the browser, the last `!important` one wins, else the last one. The offsets settle the same way.
-  const hostDecls = rules.filter((r) => r.verdicts.some((v) => v.kind === "honored" && v.host)).flatMap((r) => r.decls);
+  const hostDecls = rules
+    .filter((r) => r.verdicts.some((v) => v.kind === "honored" && v.host))
+    .map((r) => ({ ...r, rank: Math.max(...splitTopLevel(r.selector, ",").map((p) => placementRank(p.trim(), card, type))) }))
+    .filter((r) => r.rank >= 0).sort((a, b) => a.rank - b.rank).flatMap((r) => r.decls);
   const hostPlacement: Record<string, string> = {};
   for (const name of PLACEMENT) {
     const all = hostDecls.filter((d) => d.name === name);
@@ -1483,7 +1544,7 @@ function checkDeclarations(
     const shown = () => `\`${name}: ${shownValue(rawValue)}\``;
     const value = rawValue.trim().toLowerCase();
     // On the card itself only the placement that wins the cascade counts.
-    if (host && PLACEMENT.has(name) && hostPlacement[name] !== undefined && value !== hostPlacement[name]) continue;
+    if (host && PLACEMENT.has(name) && value !== hostPlacement[name]) continue;
     // A templated or var() value can't be checked here: the property alone decides.
     const checkable = !value.includes(TPL) && !value.includes("var(");
     if (name.startsWith("--")) {

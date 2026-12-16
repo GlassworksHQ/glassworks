@@ -22,6 +22,14 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
+    def test_host_classes_end_at_the_card(self):
+        for selector in (":host(.hero)", ":host(.hero.warn) ha-card", ":host(.hero)>ha-card", ":host(.hero) > ha-card"):
+            with self.subTest(selector=selector):
+                card = {"type": "custom:button-card", "card_mod": {"class": "hero warn", "style": selector + " { opacity: .5 }"}}
+                self.assertIsNone(auditor.card_mod_reason(card, card["type"]))
+                card["card_mod"]["style"] = selector + " .label { opacity: .5 }"
+                self.assertIsNotNone(auditor.card_mod_reason(card, card["type"]))
+
     def test_iframe_errors_do_not_open_an_island(self):
         for options, expected in [({}, "-> NATIVE"), ({"url": None}, "-> NATIVE"),
                                   ({"url": ""}, "[HA FRONTEND]"), ({"url": "/history"}, "[HA FRONTEND]"),

@@ -391,6 +391,21 @@ views:
     expect(r.isFullyNative).toBe(true);
   });
 
+  it("honors a stack host class and ignores its absent ha-card", () => {
+    const style = ":host(.hero) { padding: 4px } :host(.hero)>ha-card { opacity: .2 }";
+    const card = { type: "vertical-stack", cards: [], card_mod: { class: "hero", style } };
+    expect(auditDashboard(JSON.stringify({ views: [{ cards: [card] }] })).warnings).toEqual([]);
+  });
+
+  it("checks the geometry of the matching placement rule with highest specificity", () => {
+    const style = ":host(.hero) ha-card { position: fixed; left: 10px; right: 10px } :host { position: static }";
+    const check = (name: string) => auditDashboard(JSON.stringify({
+      views: [{ cards: [{ type: "custom:button-card", card_mod: { class: name, style } }] }],
+    })).triggers;
+    expect(check("hero")[0]?.reasons.join()).toContain("stretch it between them");
+    expect(check("plain")).toEqual([]);
+  });
+
   it("recognizes a card-mod class on the host and keeps descendant checks", () => {
     const check = (selector: string) => auditDashboard(JSON.stringify({
       views: [{ cards: [{ type: "tile", card_mod: { class: ["hero", "warn"], style: selector + " { opacity: 0.5; }" } }] }],

@@ -141,6 +141,16 @@ internal fun VitroView.buildCard(
     }
 }
 
+private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
+    if (card.theme != null && card.theme != ctx.theme.name) ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
+    else ctx.theme
+
+internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) =
+    if (cardVars.isEmpty()) vars else vars + cardVars
+
+internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
+    ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(effectiveTheme(card, ctx).vars))
+
 @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
 internal fun VitroView.makeCard(
     card: CardConfig,
@@ -152,8 +162,8 @@ internal fun VitroView.makeCard(
 ): View {
     // A card with its own `theme:` is built in its parent's scope under that theme: the same session and view build,
     // whatever view is on screen when it's built (a child an auto-entities refresh builds while another view shows).
-    val themedCtx = if (card.theme != null && card.theme != parentCtx.theme.name) {
-        val overrideTheme = ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
+    val overrideTheme = effectiveTheme(card, parentCtx)
+    val themedCtx = if (overrideTheme !== parentCtx.theme) {
         // The card's theme sets the body font for the text inside it only if it sets one; a theme of colors only keeps
         // the font in force outside the card.
         val family = VitroFonts.declaredFamily(overrideTheme) ?: VitroFonts.familyOf(parentCtx.context)
@@ -171,7 +181,7 @@ internal fun VitroView.makeCard(
     val stackMod = if (ignoreStackCardMod && card.type in NO_HA_CARD_MOD_CHILD_TYPES) {
         CardModStyle()
     } else {
-        ThemeResolver.cardStyleForLayout(card.raw, if (outerVars.isEmpty()) themedCtx.theme.vars else themedCtx.theme.vars + outerVars)
+        ThemeResolver.cardStyleForLayout(card.raw, themedCtx.styleVars())
     }
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
@@ -430,7 +440,7 @@ internal fun VitroView.wrapVisibility(
 ): View {
     val conds = extra + card.visibility + card.conditionalConditions()
     if (conds.isEmpty()) return view
-    val transitionMs = ThemeResolver.cardStyleForLayout(card.raw, ctx.theme.vars).transitionOpacityMs
+    val transitionMs = layoutStyle(card, ctx).transitionOpacityMs
     return wrapConditions(conds, view, ctx, transitionMs)
 }
 
