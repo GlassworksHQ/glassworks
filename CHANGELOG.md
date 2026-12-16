@@ -25,6 +25,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro now draws Home Assistant’s subtle shadow along the top edge of More Info bottom sheets.**
 - **Vitro lines up script status, queue counts and button icons with Home Assistant in More Info.**
 - **Vitro centers the switches and On and Off buttons in More Info more precisely on high-density screens.**
+- **Vitro centers dashboard sections and aligns tile state labels with Home Assistant on screens with fractional scaling.**
 
 ## [1.1.8] - 2026-12-15
 
