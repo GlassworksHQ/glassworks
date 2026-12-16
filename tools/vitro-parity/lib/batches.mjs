@@ -303,6 +303,30 @@ export function mergeFixture(into, fx) {
 }
 
 /**
+ * Keep the finalized screen's profile, defaults and ordering on a retry. A shared entity may
+ * have been inserted first by a case in the other half, and glob filters follow state order.
+ */
+export function splitFixture(parent, cases) {
+  const fixture = { ...parent };
+  for (const [key, value] of Object.entries(parent)) {
+    if (!BY_ID.includes(key) && !Array.isArray(value)) continue;
+    const owners = cases.filter((c) => Object.hasOwn(c.fixture || {}, key));
+    if (!owners.length) {
+      delete fixture[key];
+    } else if (BY_ID.includes(key)) {
+      const ids = new Set(owners.flatMap((c) => Object.keys(c.fixture[key] || {})));
+      fixture[key] = Object.fromEntries(Object.entries(value).filter(([id]) => ids.has(id)));
+    } else if (key in LISTS) {
+      const id = (row) => row[LISTS[key]] ?? JSON.stringify(row);
+      const ids = new Set(owners.flatMap((c) => (c.fixture[key] || []).map(id)));
+      fixture[key] = value.filter((row) => ids.has(id(row)));
+    }
+    // Other lists (including logbook) are identical across all owners by mergeFixture.
+  }
+  return fixture;
+}
+
+/**
  * How many community cards (`custom:`) a case draws, nested ones included.
  */
 export function customCards(c) {

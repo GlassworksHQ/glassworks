@@ -1,7 +1,7 @@
 // Whether a device-parity screen is drawn once more before its result is kept (device.mjs). Pure: test/redraw.test.mjs
 // runs it without an emulator. Touches nothing itself.
 
-import { batchView, halves, mergeFixture } from './batches.mjs';
+import { batchView, halves, splitFixture } from './batches.mjs';
 
 /** Split a retry into halves, named frontend cases, or individual cards after a crash. */
 export function splitBatch(b, byId, why, named = []) {
@@ -13,12 +13,7 @@ export function splitBatch(b, byId, why, named = []) {
   return groups.map((ids, k) => {
     const cs = ids.map((id) => byId.get(id));
     const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
-    // Reuse the planner's merge rules on this part alone. A glob would otherwise see entities
-    // from the other part, even if the cases that declared them are no longer on screen (#2708).
-    const fixture = {};
-    for (const c of cs) {
-      if (!mergeFixture(fixture, c.fixture)) throw new Error(`${id}: conflicting fixture for ${c.id}`);
-    }
+    const fixture = splitFixture(b.fixture, cs);
     // A transition screen's parts push the changes of their own cases only.
     const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
     // [root]: the original screen, whose split budget (frontendBisects) every part shares.
