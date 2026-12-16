@@ -6,18 +6,20 @@ import { ScreenGuard } from '../lib/screenguard.mjs';
 // slots and no PNGs, and exited 0.
 test('a screen whose canvas size never took fails, named with the size it asked for and the size it got', () => {
   const guard = new ScreenGuard();
-  guard.refused('b001', '1620x8100', '1620x2160');
+  guard.refused('b001', 'web', '1620x8100', '1620x2160');
+  guard.refused('b001', 'vitro', '1620x8100', '1620x2160');
   guard.drew('b001', 'web', 0, 4);
   guard.drew('b001', 'vitro', 0, 4);
   // Kept and empty on both sides, but the canvas is the cause: said once, not again as two empty captures.
   guard.kept('b001', { frontend: false });
   assert.equal(guard.failed, true);
   assert.deepEqual(guard.failures({ b001: ['tile-a', 'tile-b'] }), {
-    'tile-a': { why: 'its screen b001 drew on a 1620x2160 display: wm size 1620x8100 never took', batch: 'b001', log: '' },
-    'tile-b': { why: 'its screen b001 drew on a 1620x2160 display: wm size 1620x8100 never took', batch: 'b001', log: '' },
+    'tile-a': { why: 'its screen b001 drew on a 1620x2160 display in web: wm size 1620x8100 never took', batch: 'b001', log: '' },
+    'tile-b': { why: 'its screen b001 drew on a 1620x2160 display in web: wm size 1620x8100 never took', batch: 'b001', log: '' },
   });
   assert.deepEqual(guard.errors(), [
-    '::error title=Vitro device parity::b001: wm size 1620x8100 never took (the display stayed 1620x2160)',
+    '::error title=Vitro device parity::b001 web: wm size 1620x8100 never took (the display stayed 1620x2160)',
+    '::error title=Vitro device parity::b001 vitro: wm size 1620x8100 never took (the display stayed 1620x2160)',
   ]);
 });
 
@@ -84,4 +86,24 @@ test('a screen split for another draw is judged by its parts, and a kept hand-of
   guard.drew('b570c', 'vitro', 0, 4);
   guard.kept('b570c', { frontend: false });
   assert.deepEqual(guard.errors(), ['::error title=Vitro device parity::b570c: vitro captured no slots (4 planned)']);
+});
+
+// Codacy on #2804: a screen drawn again (after an adb drop, a blank capture or islands not gone still) begins again,
+// and device.mjs sets the canvas size again. Its refusal is the attempt's, not the screen's.
+test('a redraw whose canvas size took clears the refusal of the attempt it replaces, side by side', () => {
+  const guard = new ScreenGuard();
+  guard.refused('b008', 'web', '1620x8100', '1620x2160');
+  guard.refused('b008', 'vitro', '1620x8100', '1620x2160');
+  // Drawn again after an adb drop: this time the size takes on both sides.
+  guard.sized('b008', 'web');
+  guard.sized('b008', 'vitro');
+  guard.drew('b008', 'web', 4, 4);
+  guard.drew('b008', 'vitro', 4, 4);
+  guard.kept('b008', { frontend: false });
+  assert.equal(guard.failed, false);
+  assert.deepEqual(guard.errors(), []);
+  // A side whose redraw still didn't take keeps its refusal, whatever the other side's did.
+  guard.refused('b009', 'web', '1620x8100', '1620x2160');
+  guard.sized('b009', 'vitro');
+  assert.deepEqual(guard.errors(), ['::error title=Vitro device parity::b009 web: wm size 1620x8100 never took (the display stayed 1620x2160)']);
 });

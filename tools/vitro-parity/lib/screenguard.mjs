@@ -4,7 +4,7 @@
 // nothing itself.
 
 export class ScreenGuard {
-  /** Screens whose `wm size` never took: batch id -> { want, actual }. */
+  /** Each side whose last begin's `wm size` never took: `${batch} ${engine}` -> { batch, engine, want, actual }. */
   #refused = new Map();
 
   /** Each screen's last result per side: `${batch} ${engine}` -> { batch, engine, slots, expect }. */
@@ -13,9 +13,21 @@ export class ScreenGuard {
   /** The screens whose result the run kept (not split or drawn again), by id: true for one drawn by HA's frontend. */
   #kept = new Map();
 
-  /** `wm size [want]` didn't take for screen [batch]: the display stayed [actual] (or it couldn't be read). */
-  refused(batch, want, actual) {
-    this.#refused.set(batch, { want, actual: actual || 'unknown' });
+  /** `wm size [want]` didn't take as [engine] began screen [batch]: the display stayed [actual] (or it couldn't be read). */
+  refused(batch, engine, want, actual) {
+    this.#refused.set(`${batch} ${engine}`, { batch, engine, want, actual: actual || 'unknown' });
+  }
+
+  /**
+   * [engine] began screen [batch] with its canvas size in place. A screen drawn again (an adb drop, a blank capture,
+   * islands not gone still) begins again, and its size is set again: a refusal is that attempt's, not the screen's.
+   */
+  sized(batch, engine) {
+    this.#refused.delete(`${batch} ${engine}`);
+  }
+
+  #refusedBatches() {
+    return new Set([...this.#refused.values()].map((r) => r.batch));
   }
 
   /**
@@ -40,7 +52,8 @@ export class ScreenGuard {
    * cause and is said once.
    */
   #empty() {
-    return [...this.#drawn.values()].filter((d) => this.#kept.get(d.batch) === false && !this.#refused.has(d.batch)
+    const refused = this.#refusedBatches();
+    return [...this.#drawn.values()].filter((d) => this.#kept.get(d.batch) === false && !refused.has(d.batch)
       && Number.isFinite(d.expect) && d.expect > 0 && d.slots === 0);
   }
 
@@ -58,7 +71,7 @@ export class ScreenGuard {
     const add = (batch, why) => {
       for (const id of casesOf[batch] || []) if (!existing[id] && !out[id]) out[id] = { why, batch, log: '' };
     };
-    for (const [batch, r] of this.#refused) add(batch, `its screen ${batch} drew on a ${r.actual} display: wm size ${r.want} never took`);
+    for (const r of this.#refused.values()) add(r.batch, `its screen ${r.batch} drew on a ${r.actual} display in ${r.engine}: wm size ${r.want} never took`);
     for (const d of this.#empty()) add(d.batch, `its screen ${d.batch} captured no slots in ${d.engine}, where ${d.expect} were planned`);
     return out;
   }
@@ -66,7 +79,7 @@ export class ScreenGuard {
   /** One `::error` line per screen and cause, for CI and the console. */
   errors() {
     const lines = [];
-    for (const [batch, r] of this.#refused) lines.push(`::error title=Vitro device parity::${batch}: wm size ${r.want} never took (the display stayed ${r.actual})`);
+    for (const r of this.#refused.values()) lines.push(`::error title=Vitro device parity::${r.batch} ${r.engine}: wm size ${r.want} never took (the display stayed ${r.actual})`);
     for (const d of this.#empty()) lines.push(`::error title=Vitro device parity::${d.batch}: ${d.engine} captured no slots (${d.expect} planned)`);
     return lines;
   }

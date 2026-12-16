@@ -539,9 +539,12 @@ async function main() {
           log: (m) => console.log(`${m} (${batch.viewport || 'default'})`),
         });
         currentSizePx = sw.sizePx;
-        if (!sw.ok) {
+        // This side's attempt at the screen: a redraw sets the size again, and its own outcome is what counts.
+        if (sw.ok) {
+          guard.sized(b.batch, b.engine);
+        } else {
           // Drawn anyway, for what the captures show, but the screen fails: the cards aren't at the canvas's size.
-          guard.refused(b.batch, wantSizePx, sw.actual);
+          guard.refused(b.batch, b.engine, wantSizePx, sw.actual);
           console.warn(`  viewport: wm size ${wantSizePx} did not take effect (actual ${sw.actual || 'unknown'})`);
         }
         // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
