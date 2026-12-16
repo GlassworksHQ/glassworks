@@ -74,6 +74,7 @@ public final class dev/glassworks/improv/ImprovError : java/lang/Enum {
 
 public final class dev/glassworks/improv/ImprovSerial {
 	public static final field ERROR_INVALID_RPC I
+	public static final field ERROR_NONE I
 	public static final field ERROR_UNABLE_TO_CONNECT I
 	public static final field ERROR_UNKNOWN I
 	public static final field ERROR_UNKNOWN_RPC I
