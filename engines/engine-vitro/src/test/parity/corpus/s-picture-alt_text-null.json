@@ -1,0 +1,22 @@
+{
+ "title": "card:picture: alt_text = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "alt_text",
+   "arm": "null"
+  }
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/static/icons/favicon-192x192.png",
+  "alt_text": null
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

@@ -114,6 +114,23 @@ class SweepTest(unittest.TestCase):
                     self.assertIsNone(case["card"][field])
                     self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
 
+    def test_picture_cards_keep_explicit_null_options(self):
+        # #1880: a blank image key must reach the card, even if the base fixture supplies an image.
+        shared = ("entity", "camera_image", "aspect_ratio", "fit_mode")
+        fields = {
+            "picture": ("alt_text", "image_entity"),
+            "picture-elements": ("aspect_ratio",),
+            "picture-entity": (*shared, "name"),
+            "picture-glance": (*shared, "title"),
+        }
+        for card, options in fields.items():
+            for field in ("image", *options):
+                with self.subTest(card=card, field=field):
+                    case = self.cases[f"s-{card}-{field}-null"]
+                    self.assertEqual(card, case["card"]["type"])
+                    self.assertIsNone(case["card"][field])
+                    self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
+
     def test_a_committed_route_holds_only_for_the_same_inputs(self):
         # A case whose config or fixture changed under the same id needs a fresh route (ParityRoutesDumpTest).
         old = {"card": {"type": "custom:x"}, "fixture": {"states": {}}, "route": "island"}
