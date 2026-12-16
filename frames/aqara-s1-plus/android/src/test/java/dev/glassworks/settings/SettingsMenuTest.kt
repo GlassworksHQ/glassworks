@@ -301,7 +301,7 @@ class SettingsMenuTest {
     @Test
     fun theScreenPageOffersPanelNightModeLast() {
         // #473: the app's blueprint list (BlueprintCatalogTest writes it) gives the Screen page Panel night mode.
-        val asset = java.io.File(dev.glassworks.testing.RepoFiles.s1App, "src/main/assets/${dev.glassworks.pane.Blueprint.ASSET}").readText()
+        val asset = java.io.File(dev.glassworks.testing.RepoFiles.root, "core/src/main/assets/${dev.glassworks.pane.Blueprint.ASSET}").readText()
         val blueprints = PanelBlueprints({ dev.glassworks.pane.Blueprint.parse(asset) }, "main", { "http://homeassistant.local:8123" }, { dev.glassworks.pane.BlueprintAccess.Checking })
         val items = MenuFixture.model(app, radioDefinition(app, FixedReadout(off)), blueprints = { blueprints.item(it) {} }).sections.first { it.id == "screen" }.items
         val card = items.last() as SettingsItem.Blueprints

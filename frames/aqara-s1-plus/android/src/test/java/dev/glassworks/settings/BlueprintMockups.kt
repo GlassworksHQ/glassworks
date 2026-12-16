@@ -45,7 +45,7 @@ import java.io.File
 class BlueprintMockups {
     private val app = RuntimeEnvironment.getApplication()
     private val ha = "http://homeassistant.local:8123"
-    private val catalog = Blueprint.parse(File(RepoFiles.s1App, "src/main/assets/${Blueprint.ASSET}").readText()).groupBy { it.pane }
+    private val catalog = Blueprint.parse(File(RepoFiles.root, "core/src/main/assets/${Blueprint.ASSET}").readText()).groupBy { it.pane }
 
     private val admin = BlueprintAccess.Admin(listOf(HaBlueprint("GlassworksHQ/ask-panels.yaml", null), HaBlueprint("GlassworksHQ/panel-motion-snapshot.yaml", null)))
     private val notAdmin = BlueprintAccess.NotAdmin("Kitchen Panel")
