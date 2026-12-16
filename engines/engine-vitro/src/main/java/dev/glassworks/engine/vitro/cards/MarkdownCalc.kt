@@ -12,6 +12,17 @@ data class CssLen(val value: Float, val percentage: Float? = null) {
 
     // A size cannot be negative, but either term and intermediate calc() results can be.
     fun resolve(base: Float): Float = pixelsAt(base).coerceAtLeast(0f)
+
+    /** Gecko lays out percentage widths in whole app units (60 per CSS px) before snapping to device pixels. */
+    internal fun blockWidthPx(available: Int, dp: Float): Double {
+        val percent = percentage ?: return value.coerceAtLeast(0f).toDouble() * dp
+        val baseAu = Math.round(available * 60.0 / dp)
+        // Match Gecko's CSS float arithmetic, including normalizing the percentage before multiplying.
+        // For example 50% + 48px in 175 device px at 1.5x gives 6379 app units, just below 159.5 px.
+        val css = value + (baseAu / 60f) * (percent / 100f)
+        val widthAu = (css * 60f).toInt().coerceAtLeast(0)
+        return widthAu * dp.toDouble() / 60
+    }
 }
 
 /** Fold calc() once during the cascade. Measurement only supplies the missing percentage base. */

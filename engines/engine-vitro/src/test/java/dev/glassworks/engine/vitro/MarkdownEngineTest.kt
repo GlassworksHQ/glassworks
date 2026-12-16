@@ -382,6 +382,43 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun deviceHalfPixelsFollowGeckosLayoutStepBeforePainting() {
+        fun width(dp: Float, available: Int, expression: String): Int {
+            val style = styled("Test", "p { font-size: 16px; width: calc($expression) }").find("p")!!.style!!
+            val box = MdBox(activity, dp).apply { cssWidth = requireNotNull(style.width) }
+            measure(box, available)
+            return box.width
+        }
+
+        // Firefox 142, painted background widths. All five expressions have a mathematical half-pixel
+        // edge. The last two land just below it when Gecko quantizes the CSS box to whole app units.
+        val actual = listOf(
+            width(1f, 700, "66.7% + 0.1em"),
+            width(1.5f, 196, "35% + 1px + 0.1em"),
+            width(2f, 1500, "66.7% + 0px"),
+            width(2.625f, 276, "50% + 4px + 0.5em"),
+            width(3f, 322, "35% + 1px + 0.1em"),
+        )
+        assertEquals(listOf(469, 73, 1001, 169, 120), actual)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun mixedBlockLengthsMatchGeckosPaintedEdgesAcrossTheFourCardWidths() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val css = "ha-markdown-element h2 { margin: 0; width: calc(50% + 48px) } " +
+            "ha-markdown-element p { margin: 0; width: 100%; max-width: calc(75% + 24px) }"
+        renderer.render("## Width\n\nMax", into, renderer.defaultRootStyle(), MdSheet.parse(css))
+        // The four F83 captures at 1.5x have 25 device px of padding and border on each side.
+        val actual = listOf(150, 324, 498, 672).map { width ->
+            measure(into, (width * 1.5f).roundToInt() - 50)
+            into.getChildAt(0).width to into.getChildAt(1).width
+        }
+        assertEquals(listOf(159 to 167, 290 to 363, 420 to 559, 551 to 755), actual)
+    }
+
+    @Test
     fun calcWidthTracksTheContainingBlockOnEveryMeasure() {
         val renderer = MarkdownRenderer(context())
         val into = LinearLayout(activity)
