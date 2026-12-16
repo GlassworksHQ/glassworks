@@ -86,13 +86,15 @@ internal class CameraStreamBadge(
     private var pulse: ObjectAnimator? = null
     private var dialog: Dialog? = null
     private var status = CameraStatus()
+    var onControls: (Boolean) -> Unit = {}
+    var holdControls: () -> Boolean = { false }
     private var controls = true
     private val accessibility = context.getSystemService(AccessibilityManager::class.java)
     private val accessibilityChanged = AccessibilityManager.AccessibilityStateChangeListener { enabled ->
         if (enabled) reveal()
     }
     private val hide = Runnable {
-        if (hasFocus() || isHovered || VitroAccess.wanted(context)) reveal() else {
+        if (hasFocus() || isHovered || holdControls() || VitroAccess.wanted(context)) reveal() else {
             controls = false
             updateVisibility()
         }
@@ -211,7 +213,7 @@ internal class CameraStreamBadge(
         updateVisibility()
     }
 
-    private fun reveal() {
+    fun reveal() {
         controls = true
         updateVisibility()
         removeCallbacks(hide)
@@ -219,6 +221,7 @@ internal class CameraStreamBadge(
     }
 
     private fun updateVisibility() {
+        onControls(controls)
         alpha = if (controls || status.connecting || status.upgrading != null) 1f else 0f
     }
 

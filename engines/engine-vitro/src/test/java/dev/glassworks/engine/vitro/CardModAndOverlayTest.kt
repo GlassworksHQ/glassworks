@@ -129,9 +129,9 @@ class CardModAndOverlayTest {
     @Test
     fun parsesEachSideOfTheBorderAsTheCascadeLeavesIt() {
         val orange = 0xFFFF9800.toInt()
-        // HA's named colors (`red` is #f44336).
-        val red = ThemeResolver.parseColor("red")!!
-        val blue = ThemeResolver.parseColor("blue")!!
+        // Border declarations use the CSS keywords, independent of HA's palette.
+        val red = 0xFFFF0000.toInt()
+        val blue = 0xFF0000FF.toInt()
         fun sides(css: String, vars: Map<String, String> = emptyMap()) = ThemeResolver.parseCardMod(css, vars).borderSides!!
         // The census's stripe: the left side alone; every other part is HA's own rule's (null), and so is the border.
         val stripe = ThemeResolver.parseCardMod("ha-card { border-left: 4px solid var(--accent-color); }", mapOf("accent-color" to "#ff9800"))

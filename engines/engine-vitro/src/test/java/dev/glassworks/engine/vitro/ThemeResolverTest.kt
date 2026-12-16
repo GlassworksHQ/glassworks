@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.MarkdownInline
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CssBackground
@@ -339,6 +340,59 @@ class ThemeResolverTest {
         assertEquals(argb(0x80FFFFFF), ThemeResolver.parseColor("hsla(0, 0%, 100%, 0.5)"))
         assertEquals(argb(0xFF336699), ThemeResolver.parseColor("hsl(210deg, 50%, 40%)"))
         assertEquals(argb(0xFFFF0000), ThemeResolver.parseColor("hsl(360, 100%, 50%)")) // hue wraps
+    }
+
+    @Test
+    fun cardModUsesCssNamedColorsWithoutChangingTheHomeAssistantPalette() {
+        val style = ThemeResolver.parseCardMod(
+            "ha-card { background: var(--ink); color: red; border: 2px solid RebeccaPurple }",
+            mapOf("ink" to "papayawhip"),
+        )
+        assertEquals(argb(0xFFFFEFD5), style.backgroundColor)
+        assertEquals(argb(0xFFFF0000), style.textColor)
+        assertEquals(argb(0xFF663399), style.borderColor)
+        assertEquals(argb(0xFFF44336), ThemeResolver.parseColor("red"))
+        assertNull(ThemeResolver.parseCardMod("ha-card { background: amber }").backgroundColor)
+    }
+
+    @Test
+    fun aBorderColorCanPrecedeItsStyleOrWidthOnTheCardAndInTheTheme() {
+        for ((value, expected) in listOf(
+            "rebeccapurple solid 2px" to argb(0xFF663399),
+            "2px teal solid" to argb(0xFF008080),
+            "rgb(102, 51, 153) 2px solid" to argb(0xFF663399),
+        )) {
+            val css = "ha-card { border: $value; }"
+            val card = ThemeResolver.parseCardMod(css)
+            val theme = ThemeResolver.parseCardMod(mapOf("card-mod-card" to css))
+            for (style in listOf(card, theme)) {
+                assertEquals(value, expected, style.borderColor)
+                assertEquals(value, 2f, style.borderWidthDp)
+            }
+        }
+    }
+
+    @Test
+    fun aCardModGradientUsesTheSameCssNamesAsASolidFill() {
+        val style = ThemeResolver.parseCardMod("ha-card { background: linear-gradient(red, rebeccapurple) }")
+        assertArrayEquals(intArrayOf(argb(0xFFFF0000), argb(0xFF663399)), style.backgroundGradient?.colors)
+    }
+
+    @Test
+    fun aThemeCardModUsesTheSameCssNamesAsAPerCardStyle() {
+        val theme = ThemeResolver.parseCardMod(
+            mapOf("card-mod-card" to "ha-card { background-color: grey; border: 1px solid PaleTurquoise; }"),
+        )
+        assertEquals(argb(0xFF808080), theme.backgroundColor)
+        assertEquals(argb(0xFFAFEEEE), theme.borderColor)
+    }
+
+    @Test
+    fun markdownResolvesCssColorNamesEvenWhenTheyAlsoNameAnHaPaletteColor() {
+        assertEquals(argb(0xFF008000), MarkdownInline.parseCssColor("green"))
+        assertEquals(argb(0xFF663399), MarkdownInline.parseCssColor("RebeccaPurple !important"))
+        assertEquals(0, MarkdownInline.parseCssColor("transparent"))
+        assertNull(MarkdownInline.parseCssColor("amber"))
     }
 
     @Test

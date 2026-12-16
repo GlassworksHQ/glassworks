@@ -8,5 +8,9 @@ import org.json.JSONObject
 
 internal object AutoEntitiesConfig {
     /** auto-entities main.ts writes its matches to card_param || "entities". */
-    internal fun cardParam(raw: JSONObject): String = raw.truthyText("card_param") ?: "entities"
+    private fun cardParam(raw: JSONObject): String = raw.truthyText("card_param") ?: "entities"
+
+    // v1.16.1 (360722dc5), main.ts:167–171 spreads card last. Even an empty list overrides the matches.
+    internal fun generatedParam(raw: JSONObject): String? =
+        cardParam(raw).takeUnless { raw.optJSONObject("card")?.has(it) == true }
 }

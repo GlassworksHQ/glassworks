@@ -1,7 +1,91 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mountChanges, mountChangesNote, redrawNote, redrawReason, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures } from '../lib/redraw.mjs';
+import { mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures } from '../lib/redraw.mjs';
+import { planBatches } from '../lib/batches.mjs';
+
+test('an overflow retry keeps the other half out of an auto-entities glob (#2708)', () => {
+  const cases = ['tile-trend-graph-below-zero', 'x-census-auto-entities-glob-titled'].map((id) => {
+    const path = new URL(`../../../engines/engine-vitro/src/test/parity/corpus/${id}.json`, import.meta.url);
+    return { id, ...JSON.parse(readFileSync(path, 'utf8')) };
+  });
+  const [parent] = planBatches(cases, { heightOf: () => 100 });
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const [tile, glob] = splitBatch(parent, byId, 'overflow');
+  assert.ok(parent.fixture.states['sensor.garden_temperature']);
+  assert.deepEqual(glob.fixture, cases[1].fixture);
+  assert.deepEqual(tile.fixture, cases[0].fixture);
+});
+
+test('both halves keep the profile language and non-admin user after a split', () => {
+  const profile = { language: { language: 'de' } };
+  const cases = ['a', 'b'].map((id) => ({
+    id, card: { type: 'tile', entity: `sensor.${id}` },
+    fixture: { user_data: profile, admin: false, states: { [`sensor.${id}`]: { state: '1' } } },
+  }));
+  const [parent] = planBatches(cases, { heightOf: () => 100 });
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const parts = splitBatch(parent, byId, 'overflow');
+  assert.equal(parts.length, 2);
+  for (const part of parts) {
+    assert.deepEqual(part.fixture.user_data, profile);
+    assert.equal(part.fixture.admin, false);
+  }
+});
+
+test('a retry applies the same camera fixture adjustment as the initial plan', () => {
+  // More Info normally has a screen to itself. Exercise the retry builder with that single case.
+  const camera = 'camera.porch';
+  const c = {
+    id: 'porch', card: { type: 'picture-entity', entity: camera }, more_info: camera,
+    fixture: { states: { [camera]: { state: 'idle', attributes: { supported_features: 0 } } } },
+  };
+  const [parent] = planBatches([c], { heightOf: () => 100 });
+  const [retry] = splitBatch(parent, new Map([[c.id, c]]), 'crash');
+  assert.equal(parent.fixture.states[camera].attributes.access_token, camera);
+  assert.deepEqual(retry.fixture, parent.fixture);
+  assert.equal(c.fixture.states[camera].attributes.access_token, undefined);
+});
+
+test('a split preserves parent order for shared entities and isolates logbook entries', () => {
+  const cases = ['shared', 'left', 'right', 'shared'].map((name, i) => {
+    const entity = `sensor.${name}`;
+    return {
+      id: String(i), card: { type: 'tile', entity },
+      fixture: { states: { [entity]: { state: '1' } }, entities: [{ ei: entity }] },
+    };
+  });
+  cases[1].fixture.logbook = [{ entity_id: 'sensor.left', state: '1' }];
+  const [parent] = planBatches(cases, { heightOf: () => 100 });
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const [left, right] = splitBatch(parent, byId, 'overflow');
+  assert.deepEqual(Object.keys(right.fixture.states), ['sensor.shared', 'sensor.right']);
+  assert.deepEqual(right.fixture.entities, [{ ei: 'sensor.shared' }, { ei: 'sensor.right' }]);
+  assert.equal(right.fixture.logbook, undefined);
+  assert.deepEqual(left.fixture.logbook, cases[1].fixture.logbook);
+  assert.deepEqual(Object.keys(parent.fixture.states), ['sensor.shared', 'sensor.left', 'sensor.right']);
+});
+
+test('nested retries keep only their own states and transitions, including shared entities', () => {
+  const cases = ['a', 'b', 'c'].map((id) => ({
+    id, card: { type: 'tile', entity: `sensor.${id}` },
+    fixture: { states: { 'sensor.shared': { state: '0' }, [`sensor.${id}`]: { state: '1' } } },
+    transition: { states: { [`sensor.${id}`]: { state: '2' } } },
+  }));
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const [parent] = planBatches(cases, { heightOf: () => 100 });
+  const [rest, named] = splitBatch(parent, byId, 'frontend', ['b']);
+  assert.deepEqual(Object.keys(rest.fixture.states), ['sensor.shared', 'sensor.a', 'sensor.c']);
+  assert.deepEqual(named.fixture, cases[1].fixture);
+  const singles = splitBatch(rest, byId, 'crash');
+  assert.deepEqual(singles.map((p) => p.cases), [['a'], ['c']]);
+  for (const part of singles) {
+    const c = byId.get(part.cases[0]);
+    assert.equal(part.root, parent.id);
+    assert.deepEqual(part.fixture, c.fixture);
+    assert.deepEqual(part.transition, c.transition.states);
+  }
+});
 
 const missed = { ready: true, missedIslands: [3, 7], islands: { drawn: 10, total: 12, outcome: 'out of time' } };
 

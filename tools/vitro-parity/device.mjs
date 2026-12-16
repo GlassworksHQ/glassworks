@@ -34,13 +34,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
+import { HARNESS, warmup } from './lib/harness.mjs';
 import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
 import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
-import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
-import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
+import { mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
@@ -265,10 +266,19 @@ async function main() {
   // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
   const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
   const fakePort = new URL(fake.origin).port;
-  const postHome = () => fake.post('/vitro-parity/home', {
-    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'),
-    dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: [...views.values()].map((b) => fixtureFrames(b.view, fakePort)) },
-  });
+  const startView = (b) => warmup(b.id, byId.get(b.cases[0]).warmup_card);
+  const postHome = () => {
+    const screens = [...views.values()];
+    const dashboardViews = screens.map((b) => b.view);
+    for (const b of screens) {
+      const start = startView(b);
+      if (start) dashboardViews.push(start.view);
+    }
+    return fake.post('/vitro-parity/home', {
+      ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'),
+      dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: dashboardViews.map((view) => fixtureFrames(view, fakePort)) },
+    });
+  };
   const res = await postHome();
   const nowEpoch = Math.round(res.now);
   // The instant (epoch ms) a screen's clocks stand at: the fake's, for every screen but one of cases that keep the
@@ -326,21 +336,7 @@ async function main() {
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
    */
   const splitAgain = async (b, why, named = []) => {
-    const halved = why === 'frontend' || why === 'overflow' || why === 'unframed';
-    // A card Vitro's log names as the one it hands to HA's frontend goes to a screen of its own at once, the rest stay
-    // together; without a name, halves until the card is alone.
-    const groups = named.length ? [b.cases.filter((id) => !named.includes(id)), ...named.map((id) => [id])]
-      : halved ? halves(b.cases) : b.cases.map((id) => [id]);
-    const parts = groups.map((ids, k) => {
-      const cs = ids.map((id) => byId.get(id));
-      const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
-      // A transition screen's parts push the changes of their own cases only.
-      const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
-      // [root]: the original screen, whose split budget (frontendBisects) every part shares.
-      return { id, root: b.root || b.id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.live_clock ? { live_clock: true } : {}),
-        // The key holds the stylesheets, so every part keeps the screen's (a More Info screen has one case, never split).
-        ...(b.resources ? { resources: b.resources } : {}) };
-    });
+    const parts = splitBatch(b, byId, why, named);
     for (const p of parts) views.set(p.id, p);
     await postHome();
     queue.unshift(...parts);
@@ -423,9 +419,10 @@ async function main() {
         const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
         const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
+        const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
         const referenceBatch = stage === 'web' ? current?.id : undefined;
         probeLog.request(id, current);
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome && !b.toast, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome && !b.toast, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -477,11 +474,13 @@ async function main() {
         drawStart = currentStart;
         const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;
         const c0 = byId.get(current.cases[0]);
+        const navigation = startView(current)?.navigation;
+        const target = `/${HARNESS}/${current.id}`;
         const canvas = current.canvas || CANVAS;
         return send(res, 200, {
           id: current.id,
-          url: current.panel ? `${fake.origin}${current.panel}` : `${fake.origin}/vitro-harness/${current.id}`,
-          harnessUrl: `${fake.origin}/vitro-harness/${current.id}`,
+          url: fake.origin + (current.panel || navigation?.from || target),
+          harnessUrl: fake.origin + target,
           dark: c0.dark !== false,
           expect: c0.panel || c0.chrome || c0.toast ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
           canvasW: Math.round(canvas.width * canvas.density),

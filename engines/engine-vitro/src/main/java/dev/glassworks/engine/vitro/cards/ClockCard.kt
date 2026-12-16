@@ -761,7 +761,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             fun of(tv: TextView, s: MdStyle, dp: Float): GeckoLine {
                 val fm = tv.paint.fontMetrics
                 if (s.lineHeight < 0f) {
-                    val n = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+                    val n = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize, tv.typeface)
                     return GeckoLine(n[0], n[1])
                 }
                 val lh = s.lineHeightPx(dp, 0f)

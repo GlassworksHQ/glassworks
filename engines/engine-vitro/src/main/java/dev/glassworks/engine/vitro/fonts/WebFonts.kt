@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * - **No font is fetched until it's drawn.** The stylesheets are read the first time text asks for a family (a sheet
  *   may declare even "Roboto"), and a face only when a weight and style of it is drawn. A dashboard with no `type: css`
  *   resource makes no request.
- * - Stylesheets and fonts load on one background thread, and both are kept on disk ([configure]'s cache folder), so a
+ * - One loader reads stylesheets and fonts and writes the cache. Conditional requests run separately. On a
  *   restart draws from disk: the sheets as they were last read, and every face read before, are loaded before the
  *   first view asks. The sheets are read again once per run, in the background, in case they changed.
  * - Caps: [MAX_SHEETS] stylesheets of [MAX_CSS_BYTES], [MAX_FACES] font files of [MAX_FONT_BYTES] per server, and
@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * with a WOFF or TTF source next to it uses that. Google Fonts serves TrueType to a plain `Mozilla/5.0` user agent,
  * so a Google Fonts stylesheet never gets to WOFF2.
  *
- * Main thread, except the work it hands to [executor].
+ * Main thread, except the work it hands to [executor] and [checkExecutor].
  */
 object WebFonts {
     sealed class Lookup {
@@ -62,11 +62,16 @@ object WebFonts {
 
     /** Reads a URL, at most [maxBytes]; null on any failure or past the cap. Tests swap it for fixtures. */
     fun interface Fetcher {
-        fun fetch(url: String, maxBytes: Int): Fetched?
+        fun fetch(url: String, maxBytes: Int, validators: Map<String, String>): Fetched?
     }
 
     /** What a [Fetcher] read: the bytes and the URL they came from in the end (after redirects). */
-    class Fetched(val bytes: ByteArray, val url: String)
+    class Fetched(
+        val bytes: ByteArray,
+        val url: String,
+        val validators: Map<String, String> = emptyMap(),
+        val notModified: Boolean = false,
+    )
 
     const val MAX_SHEETS = 8
     const val MAX_CSS_BYTES = 512 * 1024
@@ -79,8 +84,10 @@ object WebFonts {
     private const val TAG = "Glassworks.Vitro"
 
     var fetcher: Fetcher = Fetcher(::httpFetch)
-    var executor: Executor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "vitro-fonts").apply {
+    var executor: Executor = worker("vitro-fonts")
+    internal var checkExecutor: Executor = worker("vitro-font-checks")
+    private fun worker(name: String) = Executors.newSingleThreadExecutor { r ->
+        Thread(r, name).apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY
         }
@@ -99,8 +106,17 @@ object WebFonts {
     private sealed class Face {
         object Loading : Face()
         object Failed : Face()
-        class Ready(val file: File, val base: Typeface) : Face()
+        class Ready(val file: File, val base: Typeface, val cachedSource: String? = null) : Face()
     }
+
+    // Source lists can differ yet resolve to the same file. One check owns that file until
+    // adoption, including while the loader has a new version queued for publication.
+    private class Check(val file: File) {
+        var retryAt = 0L
+        var backoff = 30_000L
+    }
+    // The single writer checks identity just before eviction. Only the main thread changes the map.
+    private val checks: MutableMap<File, Check> = java.util.concurrent.ConcurrentHashMap()
 
     private var cssUrls: List<String> = emptyList()
     private var cacheDir: File? = null
@@ -148,7 +164,7 @@ object WebFonts {
         sheets = Sheets.PRELOADING
         val gen = generation
         submit({
-            trimDisk(dir)
+            FontDiskBudget.trim(dir)
             val text = readSheets(urls, dir, network = false, gen = gen)
             val parsed = text?.let { parseAll(it) }.orEmpty()
             // Every face read before has its file here: load them now, so the first view finds them ready.
@@ -163,7 +179,7 @@ object WebFonts {
                 val tf = if (file.isFile) loadTypeface(file) else null
                 if (tf != null) {
                     pin(file, gen)
-                    ready[key] = Face.Ready(file, tf)
+                    ready[key] = Face.Ready(file, tf, url)
                 }
             }
             ({
@@ -212,6 +228,7 @@ object WebFonts {
         sheetsText = null
         faces = emptyMap()
         loads.clear()
+        checks.clear()
         variants.clear()
         waiting.clear()
         // Under the pins' lock: a job of the old generation checks it there before it pins anything.
@@ -258,7 +275,10 @@ object WebFonts {
             }
             Face.Loading -> Lookup.Loading
             Face.Failed -> Lookup.Absent
-            is Face.Ready -> Lookup.Ready(variant(state, id, face, weight, italic))
+            is Face.Ready -> {
+                checkCached(state)
+                Lookup.Ready(variant(state, id, face, weight, italic))
+            }
         }
     }
 
@@ -313,6 +333,7 @@ object WebFonts {
         }
         val style = (if (fakeBold) Typeface.BOLD else 0) or (if (fakeItalic) Typeface.ITALIC else 0)
         if (style != 0) tf = Typeface.create(tf, style)
+        if (tf !== ready.base) CssLineBoxSpan.inheritWebFace(ready.base, tf)
         variants[key] = tf
         return tf
     }
@@ -341,6 +362,7 @@ object WebFonts {
                             loads.keys.retainAll(keep)
                             // Their files may be evicted now, unless a face still loaded uses one.
                             val used = loads.values.filterIsInstance<Face.Ready>().map { it.file }.toSet()
+                            checks.keys.retainAll(used)
                             synchronized(pinned) { dropped.filter { it !in used }.forEach { pinned -= it } }
                             variants.clear()
                             notifyChanged()
@@ -411,51 +433,132 @@ object WebFonts {
             if (dir != null && file.isFile) {
                 file.setLastModified(System.currentTimeMillis())
                 pin(file, gen)
-                loadTypeface(file)?.let { return Face.Ready(file, it) }
+                loadTypeface(file)?.let { return Face.Ready(file, it, url) }
                 pinned -= file
             }
-            val bytes = fetch(url, MAX_FONT_BYTES)?.bytes ?: continue
-            val sfnt = Sfnt.toSfnt(bytes, MAX_FONT_BYTES)
+            val response = fetch(url, MAX_FONT_BYTES) ?: continue
+            val sfnt = Sfnt.toSfnt(response.bytes, MAX_FONT_BYTES)
             if (sfnt == null) {
                 Log.w(TAG, "Web font source isn't TrueType, OpenType or WOFF: trying the next")
                 continue
             }
             val saved = try {
-                if (dir != null) publish(dir, file, sfnt, pinFor = gen) else file.writeBytes(sfnt).let { true }
+                if (dir != null) publish(file, sfnt, gen, font = true) else file.writeBytes(sfnt).let { true }
             } catch (e: Exception) {
                 Log.w(TAG, "Web font not saved: ${e.javaClass.simpleName}")
                 false
             }
             if (!saved) continue
-            loadTypeface(file)?.let { return Face.Ready(file, it) }
+            loadTypeface(file)?.let {
+                if (dir != null) saveValidators(file, response, sfnt, gen)
+                return Face.Ready(file, it)
+            }
         }
         return null
+    }
+
+    /** Only retry on use. A detached dashboard has no timer or network retry loop. */
+    private fun checkCached(face: Face.Ready) {
+        val url = face.cachedSource ?: return
+        val check = checks.getOrPut(face.file) { Check(face.file) }
+        if (check.retryAt == Long.MAX_VALUE || android.os.SystemClock.elapsedRealtime() < check.retryAt) return
+        check.retryAt = Long.MAX_VALUE // In flight or finished. Only a transient failure re-arms it.
+        val gen = generation
+        fun retry() {
+            if (gen != generation) return
+            check.retryAt = android.os.SystemClock.elapsedRealtime() + check.backoff
+            check.backoff = (check.backoff * 2).coerceAtMost(300_000L)
+        }
+        // A slow conditional request must never occupy the worker needed for a missing face.
+        submit({
+            val snapshot = if (gen == liveGeneration) FontValidators.read(face.file) else null
+            val response = snapshot?.let { fetcher.fetch(url, MAX_FONT_BYTES, it.headers) }
+            ({
+                if (snapshot != null && checks[face.file] === check) {
+                    if (response == null) retry()
+                    else if (!response.notModified) replaceCached(check, response, gen, snapshot)
+                }
+            })
+        }, onError = ::retry, worker = checkExecutor)
+    }
+
+    /** Validation, eviction and publication stay on the single loader alongside cold writes. */
+    private fun replaceCached(check: Check, response: Fetched, gen: Int, snapshot: FontValidators.Snapshot) {
+        submit({
+            val replacement = refresh(check, response, gen, snapshot)
+            ({
+                if (gen == generation && replacement != null && checks[check.file] === check) {
+                    for (entry in loads.entries) {
+                        val previous = entry.value as? Face.Ready ?: continue
+                        if (previous.file != check.file) continue
+                        CssLineBoxSpan.forgetWebFace(previous.base)
+                        entry.setValue(replacement)
+                    }
+                    variants.clear()
+                    notifyChanged()
+                }
+            })
+        }, onError = {})
+    }
+
+    private fun refresh(check: Check, response: Fetched, gen: Int, snapshot: FontValidators.Snapshot): Face.Ready? {
+        if (gen != liveGeneration) return null
+        val sfnt = Sfnt.toSfnt(response.bytes, MAX_FONT_BYTES) ?: return null
+        // Check the new bytes with Android before replacing a file the current view still uses.
+        var typeface: Typeface? = null
+        val file = check.file
+        val saved = publish(file, sfnt, gen, font = true, owner = check) { tmp ->
+            typeface = loadTypeface(tmp)
+            // The single writer serializes this comparison with refills and the rename.
+            typeface != null && gen == liveGeneration && snapshot.matches(file)
+        }
+        if (!saved) return null
+        saveValidators(file, response, sfnt, gen, check)
+        return Face.Ready(file, checkNotNull(typeface))
+    }
+
+    private fun saveValidators(file: File, response: Fetched, sfnt: ByteArray, gen: Int, owner: Check? = null) {
+        val bytes = FontValidators.encode(response.validators, sfnt) ?: return
+        runCatching { publish(FontValidators.metadata(file), bytes, gen, owner = owner) }
     }
 
     /**
      * Writes [bytes] to [file] in the cache folder only if the folder stays under [MAX_DISK_BYTES]: the files used
      * longest ago go first, never a [pinned] one. False when it can't fit: the font then draws in its fallback, like
-     * one past any other cap. [pinFor] pins [file] once written, for that generation's job. Loader thread only.
+     * one past any other cap. A refresh borrows its owner's existing pin and never takes a new one.
      */
-    private fun publish(dir: File, file: File, bytes: ByteArray, pinFor: Int? = null): Boolean {
+    private fun publish(
+        file: File, bytes: ByteArray, gen: Int, font: Boolean = false, owner: Check? = null,
+        validate: ((File) -> Boolean)? = null,
+    ): Boolean {
+        val dir = file.parentFile ?: return false
         dir.mkdirs()
-        val others = dir.listFiles()?.filter { it.isFile && it != file && !it.name.endsWith(".part") }.orEmpty()
-        var total = others.sumOf { it.length() } + bytes.size
-        val keep = synchronized(pinned) { pinned.toSet() }
-        for (f in others.filter { it !in keep }.sortedBy { it.lastModified() }) {
-            if (total <= MAX_DISK_BYTES) break
-            val size = f.length()
-            // Only a file that's really gone makes room.
-            if (f.delete()) total -= size
-        }
-        if (total > MAX_DISK_BYTES) return false
         val tmp = File(file.path + ".part")
         tmp.writeBytes(bytes)
+        if (validate?.invoke(tmp) == false) {
+            tmp.delete()
+            return false
+        }
+        val keep = synchronized(pinned) {
+            if (gen == liveGeneration && (owner == null || checks[owner.file] === owner)) pinned.toSet() else null
+        }
+        if (keep == null || !FontDiskBudget.makeRoom(dir, file, bytes.size, keep)) {
+            tmp.delete()
+            return false
+        }
+        // A crash between the two writes must never pair new bytes with the old validator.
+        if (font) {
+            val previous = FontValidators.metadata(file)
+            if (previous.exists() && !previous.delete()) {
+                tmp.delete()
+                return false
+            }
+        }
         if (!tmp.renameTo(file)) {
             tmp.delete()
             return false
         }
-        pinFor?.let { pin(file, it) }
+        if (font && owner == null) pin(file, gen)
         return true
     }
 
@@ -475,7 +578,7 @@ object WebFonts {
         }
         // Its lines laid out as GeckoView lays them out with its own metrics (CssLineBoxSpan.registerWebFace).
         runCatching { Sfnt.metrics(file.readBytes()) }.getOrNull()?.let { m ->
-            CssLineBoxSpan.registerWebFace(m.unitsPerEm, m.hheaAscent, m.hheaDescent, m.typoAscent, m.typoDescent, m.typoLineGap, m.useTypo)
+            CssLineBoxSpan.registerWebFace(m.unitsPerEm, m.hheaAscent, m.hheaDescent, m.typoAscent, m.typoDescent, m.typoLineGap, m.useTypo, tf)
         }
         return tf
     }
@@ -504,7 +607,7 @@ object WebFonts {
             val sheet = if (network) {
                 fetch(url, MAX_CSS_BYTES)?.let { f ->
                     val t = f.bytes.toString(Charsets.UTF_8)
-                    if (dir != null && file != null) runCatching { publish(dir, file, (f.url + "\n" + t).toByteArray()) }
+                    if (file != null) runCatching { publish(file, (f.url + "\n" + t).toByteArray(), gen) }
                     f.url to t
                 } ?: cached(file)
             } else {
@@ -542,7 +645,7 @@ object WebFonts {
     private fun fetch(url: String, maxBytes: Int): Fetched? {
         if (url.startsWith("data:", ignoreCase = true)) return decodeDataUri(url, maxBytes)?.let { Fetched(it, url) }
         val t0 = System.nanoTime()
-        return fetcher.fetch(url, maxBytes).also {
+        return fetcher.fetch(url, maxBytes, emptyMap()).also {
             // No part of the URL: a query or a path can hold something private.
             note("fetch: ${it?.bytes?.size ?: "failed"} in ${(System.nanoTime() - t0) / 1_000_000} ms")
         }
@@ -578,15 +681,15 @@ object WebFonts {
     }
 
     /**
-     * Runs [work] on [executor] and its result on the main thread. If [work] throws, [onError] runs there instead, so
+     * Runs [work] on [worker] and its result on the main thread. If [work] throws, [onError] runs there instead, so
      * the loader never stays in a state that waits for an answer that won't come.
      */
-    private fun submit(work: () -> (() -> Unit), onError: () -> Unit) {
+    private fun submit(work: () -> (() -> Unit), onError: () -> Unit, worker: Executor = executor) {
         pending.incrementAndGet()
         val queuedAt = System.nanoTime()
-        note("job queued on ${executor.javaClass.name}")
+        note("job queued on ${worker.javaClass.name}")
         try {
-            executor.execute {
+            worker.execute {
                 val startedAt = System.nanoTime()
                 note("job started after ${(startedAt - queuedAt) / 1_000_000} ms in the queue")
                 val done = try {
@@ -613,16 +716,6 @@ object WebFonts {
 
     private fun fontFile(dir: File, url: String) = File(dir, hash(url) + ".font")
 
-    /** Keeps the cache folder under [MAX_DISK_BYTES], dropping the files used longest ago. */
-    private fun trimDisk(dir: File) {
-        val files = dir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: return
-        var total = 0L
-        for (f in files) {
-            total += f.length()
-            if (total > MAX_DISK_BYTES || f.name.endsWith(".part")) f.delete()
-        }
-    }
-
     private fun hash(url: String): String =
         MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
 
@@ -645,11 +738,13 @@ object WebFonts {
      * A plain GET, as the browser's `<link>` and `@font-face` requests are: no Home Assistant token (HA serves
      * `/local/` and `/hacsfiles/` without one, and a third-party host must never see it), and no cookies.
      */
-    private fun httpFetch(url: String, maxBytes: Int): Fetched? = try {
+    private fun httpFetch(url: String, maxBytes: Int, validators: Map<String, String>): Fetched? = try {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 20_000
-            instanceFollowRedirects = true
+            // A validator belongs to one URL. Never forward it through a redirect.
+            instanceFollowRedirects = validators.isEmpty()
+            validators.forEach { (name, value) -> setRequestProperty(name, value) }
             setRequestProperty("User-Agent", USER_AGENT)
         }
         // The timeouts bound each wait; this bounds the whole request, so a slow trickle can't hold the one loader
@@ -658,7 +753,10 @@ object WebFonts {
         val deadline = System.nanoTime() + REQUEST_DEADLINE_MS * 1_000_000L
         val cutOff = DEADLINES.schedule({ runCatching { conn.disconnect() } }, REQUEST_DEADLINE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         try {
-            if (conn.responseCode != 200) null
+            val status = conn.responseCode
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && validators.isNotEmpty()) {
+                Fetched(ByteArray(0), url, notModified = true)
+            } else if (status != HttpURLConnection.HTTP_OK) null
             else if (conn.contentLength > maxBytes) null
             else conn.inputStream.use { input ->
                 val out = ByteArrayOutputStream()
@@ -670,7 +768,9 @@ object WebFonts {
                     if (out.size() > maxBytes || System.nanoTime() > deadline) return null
                 }
                 // conn.url is where the redirects ended.
-                Fetched(out.toByteArray(), conn.url.toString())
+                val finalUrl = conn.url.toString()
+                val next = if (url == finalUrl) FontValidators.headers(conn) else emptyMap()
+                Fetched(out.toByteArray(), finalUrl, next)
             }
         } finally {
             cutOff.cancel(false)

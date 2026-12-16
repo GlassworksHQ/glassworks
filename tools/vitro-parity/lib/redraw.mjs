@@ -1,6 +1,29 @@
 // Whether a device-parity screen is drawn once more before its result is kept (device.mjs). Pure: test/redraw.test.mjs
 // runs it without an emulator. Touches nothing itself.
 
+import { batchView, halves, splitFixture } from './batches.mjs';
+
+/** Split a retry into halves, named frontend cases, or individual cards after a crash. */
+export function splitBatch(b, byId, why, named = []) {
+  const halved = why === 'frontend' || why === 'overflow' || why === 'unframed';
+  // A card Vitro's log names as the one it hands to HA's frontend goes to a screen of its own at once, the rest stay
+  // together; without a name, halves until the card is alone.
+  const groups = named.length ? [b.cases.filter((id) => !named.includes(id)), ...named.map((id) => [id])]
+    : halved ? halves(b.cases) : b.cases.map((id) => [id]);
+  return groups.map((ids, k) => {
+    const cs = ids.map((id) => byId.get(id));
+    const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
+    const fixture = splitFixture(b.fixture, cs);
+    // A transition screen's parts push the changes of their own cases only.
+    const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
+    // [root]: the original screen, whose split budget (frontendBisects) every part shares.
+    return { id, root: b.root || b.id, key: b.key, cases: ids, fixture, view: batchView(id, cs),
+      ...(transition ? { transition } : {}), ...(b.live_clock ? { live_clock: true } : {}),
+      // The key holds the stylesheets, so every part keeps the screen's (a More Info screen has one case, never split).
+      ...(b.resources ? { resources: b.resources } : {}) };
+  });
+}
+
 /**
  * Why screen [batch] is drawn once more after Vitro's result [r] (DeviceParityRun's `/result`), or null to keep the
  * result. Each screen is drawn again at most once, whatever the reason ([batch].redrawn holds the first one's):

@@ -36,7 +36,7 @@ import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoUnderline
@@ -69,26 +69,7 @@ object MarkdownInline {
         return (a shl 24) or (color and 0x00FFFFFF)
     }
 
-    /** CSS colors as HA dashboards write them: `#hex`, `rgb()`, `hsl()` and the CSS / HA named colors. */
-    fun parseCssColor(raw: String): Int? {
-        val s = raw.trim().removeSuffix("!important").trim()
-        ThemeResolver.parseColor(s)?.let { return it }
-        CSS_NAMED[s.lowercase(Locale.ROOT)]?.let { return it }
-        return runCatching { android.graphics.Color.parseColor(s) }.getOrNull()
-    }
-
-    private val CSS_NAMED = mapOf(
-        "gold" to 0xFFFFD700.toInt(), "silver" to 0xFFC0C0C0.toInt(), "maroon" to 0xFF800000.toInt(),
-        "navy" to 0xFF000080.toInt(), "olive" to 0xFF808000.toInt(), "magenta" to 0xFFFF00FF.toInt(),
-        "fuchsia" to 0xFFFF00FF.toInt(), "aqua" to 0xFF00FFFF.toInt(), "brown" to 0xFFA52A2A.toInt(),
-        "darkgreen" to 0xFF006400.toInt(), "darkred" to 0xFF8B0000.toInt(), "darkorange" to 0xFFFF8C00.toInt(),
-        "lightblue" to 0xFFADD8E6.toInt(), "lightgreen" to 0xFF90EE90.toInt(), "lightgray" to 0xFFD3D3D3.toInt(),
-        "lightgrey" to 0xFFD3D3D3.toInt(), "darkgray" to 0xFFA9A9A9.toInt(), "darkgrey" to 0xFFA9A9A9.toInt(),
-        "violet" to 0xFFEE82EE.toInt(), "crimson" to 0xFFDC143C.toInt(), "tomato" to 0xFFFF6347.toInt(),
-        "dodgerblue" to 0xFF1E90FF.toInt(), "limegreen" to 0xFF32CD32.toInt(), "deepskyblue" to 0xFF00BFFF.toInt(),
-        "salmon" to 0xFFFA8072.toInt(), "coral" to 0xFFFF7F50.toInt(), "khaki" to 0xFFF0E68C.toInt(),
-        "gray" to 0xFF808080.toInt(), "grey" to 0xFF808080.toInt(),
-    )
+    fun parseCssColor(raw: String): Int? = CssColors.parse(raw.trim().removeSuffix("!important"))
 }
 
 /** CSS `letter-spacing` as a span: [em] of the text size, or [px] absolute (converted against the text size). */
@@ -469,8 +450,8 @@ class CssLineBoxSpan(
          * [ascent] and [descent] are the face's (Android's are its hhea), [sizePx] its size, all in device px.
          * Returns the line's height and how far it reaches above the baseline, in device px.
          */
-        fun normalLine(ascent: Float, descent: Float, sizePx: Float): FloatArray {
-            val face = geckoFace(ascent, descent, sizePx)
+        fun normalLine(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface? = null): FloatArray {
+            val face = typeface?.let { byTypeface[it] } ?: geckoFace(ascent, descent, sizePx)
             // FreeType's size metrics: the ascender rounded up, the descender down (26.6 fixed point, so a value a
             // 64th of a pixel over a whole one is that whole one).
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
@@ -542,6 +523,22 @@ class CssLineBoxSpan(
         /** The web fonts' faces, as [registerWebFace] got them; a face is listed once. */
         private val webFaces = java.util.concurrent.CopyOnWriteArrayList<GeckoFace>()
 
+        // Two versions can have identical ascenders and descenders but different line gaps.
+        // Weak keys also release discarded candidates and styles after a dashboard reset.
+        private val byTypeface = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Typeface, GeckoFace>())
+
+        // Retire only this version and its derived styles. Another file can have equal metrics.
+        internal fun forgetWebFace(typeface: Typeface) = synchronized(byTypeface) {
+            val old = byTypeface.remove(typeface) ?: return@synchronized
+            byTypeface.entries.removeAll { it.value === old }
+        }
+
+        internal fun hasWebFace(typeface: Typeface) = byTypeface.containsKey(typeface)
+
+        internal fun inheritWebFace(base: Typeface, variant: Typeface) {
+            byTypeface[base]?.let { byTypeface[variant] = it }
+        }
+
         /**
          * A web font's metrics, in its font units over [unitsPerEm] ([dev.glassworks.engine.vitro.fonts.Sfnt.metrics]):
          * from now on its text is laid out with them as GeckoView lays it out. A USE_TYPO_METRICS face's ascent and
@@ -549,13 +546,14 @@ class CssLineBoxSpan(
          * out: Comic Neue's 14 px at 1.5x is 19 + 5 px in GeckoView, not 19 + 6 (device parity run `font-markdown`,
          * whose heading then stood 2 px taller in Vitro).
          */
-        fun registerWebFace(unitsPerEm: Int, hheaAscent: Int, hheaDescent: Int, typoAscent: Int, typoDescent: Int, typoLineGap: Int, useTypo: Boolean) {
+        fun registerWebFace(unitsPerEm: Int, hheaAscent: Int, hheaDescent: Int, typoAscent: Int, typoDescent: Int, typoLineGap: Int, useTypo: Boolean, typeface: Typeface? = null) {
             if (unitsPerEm <= 0) return
             val em = unitsPerEm.toFloat()
             val face = GeckoFace(
                 hheaAscent / em, typoAscent / em, -typoDescent / em, (typoAscent - typoDescent + typoLineGap) / em, useTypo,
                 hheaDescent = -hheaDescent / em,
             )
+            if (typeface != null) byTypeface[typeface] = face
             synchronized(webFaces) {
                 if (webFaces.none { it.hheaAscent == face.hheaAscent && it.hheaDescent == face.hheaDescent && it.typoAscent == face.typoAscent &&
                         it.typoDescent == face.typoDescent && it.typoLine == face.typoLine && it.useTypo == face.useTypo }) webFaces += face
@@ -1684,15 +1682,15 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
 
     /** The CSS inline box of text in style [s]: its line height split evenly around the glyphs. */
     private fun lineBox(s: MdStyle, start: Int, end: Int): CssLineBoxSpan.Run {
-        val (ascent, descent, _) = fontMetrics(s)
-        val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(ascent, descent, s.fontSize * dp) else null
+        val tf = typefaceFor(s)
+        val (ascent, descent, _) = fontMetrics(s, tf)
+        val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(ascent, descent, s.fontSize * dp, tf) else null
         val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
         val above = normal?.get(1) ?: CssLineBoxSpan.above(ascent, descent, lh, dp)
         return CssLineBoxSpan.Run(start, end, above, lh - above)
     }
 
-    private fun fontMetrics(s: MdStyle): FloatArray {
-        val tf = typefaceFor(s)
+    private fun fontMetrics(s: MdStyle, tf: Typeface): FloatArray {
         val px = s.fontSize * dp
         val key = (System.identityHashCode(tf).toLong() shl 32) or java.lang.Float.floatToIntBits(px).toLong().and(0xFFFFFFFFL)
         return metricsCache.getOrPut(key) {
@@ -1723,7 +1721,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
             val p = TextPaint().apply { cssTypeface = tf; textSize = s.fontSize * dp }
             val fm = p.fontMetrics
-            val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, p.textSize) else null
+            val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, p.textSize, tf) else null
             val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
             val above = normal?.get(1) ?: CssLineBoxSpan.above(-fm.ascent, fm.descent, lh, dp)
             val strut = CssLineBoxSpan.Run(0, 0, above, lh - above)
