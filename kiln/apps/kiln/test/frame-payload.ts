@@ -100,8 +100,9 @@ export function bundleEntries(scriptPath: string, scriptText: string, repo: stri
   }
   for (const f of scriptText.matchAll(/^\s*for ([A-Za-z_][A-Za-z0-9_]*) in ([^;]+); do ([A-Za-z_][A-Za-z0-9_]*)\+=\((.*)\); done\s*$/gm)) {
     if (!expanded.has(f[3]!)) continue;
-    const loopVar = new RegExp(`\\$\\{?${f[1]}\\}?(?![A-Za-z0-9_])`, 'g');
-    for (const word of f[2]!.trim().split(/\s+/)) live += `\n${f[4]!.replace(loopVar, word)}`;
+    for (const word of f[2]!.trim().split(/\s+/)) {
+      live += `\n${f[4]!.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (ref, name: string) => (name === f[1] ? word : ref))}`;
+    }
   }
   const out: BundleEntry[] = [];
   for (const m of live.matchAll(/--(file|dir)\s+"([^"=]+)=([^"]+)"/g)) {
