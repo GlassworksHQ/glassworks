@@ -276,13 +276,6 @@ class MushroomShellLayoutTest {
         v.layout(0, 0, w, h)
     }
 
-    /**
-     * mushroom-card's `margin: calc(-1 * var(--ha-card-border-width, 1px))` takes the variable (1.5 px at density 1.5),
-     * while GeckoView floors the card's border to 1 px: the card's content runs from -0.5 to 0.5 px past the far edges
-     * and snaps half up, to 0 and one px past the card. In a 120 px select card the state item is 100 px tall, so the
-     * 54 px icon sits 23 px down (22.5 snapped) and the 63 px select at 100; the info is a px wider (device run:
-     * s-mushroom-select-icon_type-none, and "Heat Pump …" where GeckoView keeps the space before its ellipsis).
-     */
     @Test
     @Config(qualifiers = "hdpi")
     fun theSelectArrowFollowsTheExactEndOfTheTrack() {
@@ -302,6 +295,13 @@ class MushroomShellLayoutTest {
         }
     }
 
+    /**
+     * mushroom-card's `margin: calc(-1 * var(--ha-card-border-width, 1px))` takes the variable (1.5 px at density 1.5),
+     * while GeckoView floors the card's border to 1 px: the card's content runs from -0.5 to 0.5 px past the far edges
+     * and snaps half up, to 0 and one px past the card. In a 120 px select card the state item is 100 px tall, so the
+     * 54 px icon sits 23 px down (22.5 snapped) and the 63 px select at 100; the info is a px wider (device run:
+     * s-mushroom-select-icon_type-none, and "Heat Pump …" where GeckoView keeps the space before its ellipsis).
+     */
     @Test
     @Config(qualifiers = "hdpi")
     fun theCardsContentSnapsWhereGeckoViewSnapsIt() {
