@@ -1675,7 +1675,7 @@ function wireResize() {
   // Wait for 50 ms of quiet, but keep measuring even when children change on every frame.
   let deadline = 0;
   const scheduleResize = () => {
-    const now = performance.now();
+    const now = globalThis.performance?.now() ?? Date.now();
     if (timer === null) deadline = now + 250;
     else if (now >= deadline) return; // The pending report is already due.
     else clearTimeout(timer);

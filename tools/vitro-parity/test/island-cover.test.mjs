@@ -66,7 +66,7 @@ function page(w, h) {
     document: { documentElement, dir: 'ltr', getElementById: (id) => (id === 'mount' ? mount : null) },
     getComputedStyle: (n) => (n === haCard ? OPAQUE_CARD : PLAIN),
     ResizeObserver: class { constructor(cb) { this.cb = cb; observers.push(this); } observe() {} },
-    performance: { now: c.now },
+    Date: { now: c.now },
     setTimeout: c.setTimeout,
     clearTimeout: c.clearTimeout,
     VITRO_FILL: false,
