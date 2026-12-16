@@ -626,12 +626,14 @@ class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
         val mode = MeasureSpec.getMode(ws)
         val avail = MeasureSpec.getSize(ws)
         val hPad = paddingLeft + paddingRight
+        // Keep the density conversion precise until the pixel snap. Float turns 159.499992 into 159.5.
+        fun widthPx(length: CssLen) = (length.resolve(avail / dp).toDouble() * dp).roundToInt() + hPad
         var w: Int? = cssWidth?.let { l ->
-            if (l.relative && mode == MeasureSpec.UNSPECIFIED) null else (l.resolve(avail / dp) * dp).roundToInt() + hPad
+            if (l.relative && mode == MeasureSpec.UNSPECIFIED) null else widthPx(l)
         }
         cssMaxWidth?.let { l ->
             if (!(l.relative && mode == MeasureSpec.UNSPECIFIED)) {
-                val mx = (l.resolve(avail / dp) * dp).roundToInt() + hPad
+                val mx = widthPx(l)
                 w = minOf(w ?: if (mode == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else avail, mx)
             }
         }
