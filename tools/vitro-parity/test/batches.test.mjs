@@ -216,8 +216,27 @@ test("a spilling section ends its row, so its spill runs onto no other case; the
 const parityRoot = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
 const corpusDir = decodeURIComponent(parityRoot.pathname).replace(/^\/([A-Za-z]:)/, '$1');
 
+const fixture = (id) => ({ id, ...JSON.parse(readFileSync(new URL(`corpus/${id}.json`, parityRoot), 'utf8')) });
+
+test('a centered layout-card column cannot spill left into the Living Room stack (#2707)', () => {
+  const stack = fixture('s-horizontal-stack-title-living-room');
+  const layout = fixture('s-layout-layout-card-margin-16px-4px');
+  const pair = [stack, layout];
+  const plan = () => planBatches(pair, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)) });
+  const screens = plan();
+  const orders = screens.map((b) => sectionOrder(pair.filter((c) => b.cases.includes(c.id))));
+  const narrow = (s) => s.case === layout.id && s.width === GRID.column;
+  const row = orders.flatMap(flowRows).find((r) => r.items.some(narrow));
+  assert.ok(narrow(row.items[0]), 'the centered column needs clear space on its left');
+  assert.equal(row.items.length, 1, 'the same column also overhangs on the right');
+  for (const c of pair) {
+    assert.deepEqual(orders.flat().filter((s) => s.case === c.id).map((s) => s.width).sort((a, b) => a - b), WIDTHS.map((w) => w.css));
+  }
+  layout.card.layout.width = GRID.column;
+  assert.equal(plan().length, 1, 'a column fitting the slot can share the screen');
+});
+
 test('a fixed-row ApexCharts island cannot paint down through a transparent Mushroom title (#2704)', () => {
-  const fixture = (id) => ({ id, ...JSON.parse(readFileSync(new URL(`corpus/${id}.json`, parityRoot), 'utf8')) });
   const chart = fixture('x-census-apexcharts-card-day-power-annotated');
   const title = fixture('x-census-mushroom-title-cardmod');
   const pair = [chart, title];
