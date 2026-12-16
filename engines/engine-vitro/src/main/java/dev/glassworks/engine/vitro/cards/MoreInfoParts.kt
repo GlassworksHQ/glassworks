@@ -129,6 +129,10 @@ internal class MoreInfoStateHeader(
         }
     }
 
+    /** The two CSS line boxes and their insets, before rounding, with an empty after-time slot. */
+    val naturalHeightPx: Float
+        get() = stateText.textSize * 1.2f + timeText.textSize * 1.6f + 28f * ctx.dp
+
     /** Puts [v] in the `after-time` slot: at the row's end, centred on it. */
     fun setAfterTime(v: View) {
         timeRow.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
