@@ -367,7 +367,7 @@ check "confirmed NCP to RCP" zr_switch rcp
 check "checked Gecko before and after XMODEM and probed after run" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-ncp menu upload bytes rcp menu run probe"
 check "persistent recovery marker" test -e "$ZR_MARK"
 # shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
-ZR_CMD=""; ZR_PENDING=""
+ZR_CMD="" ZR_PENDING=""
 : > "$T_flash"
 check "RCP to RCP needs no flash" zr_switch rcp
 check "only probe" eq "$(cat "$T_flash")" probe
