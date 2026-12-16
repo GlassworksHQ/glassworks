@@ -1288,6 +1288,26 @@ class HistoryPanelViewTest {
     private fun shownItems(view: HistoryPanelView) = view.shownPicker!!.shownRows.mapNotNull { item(it)?.primary }
 
     @Test
+    fun parityFreezesOnlyThePickerCaretAndKeepsTheSearchFocused() {
+        putDoor()
+        pickerAsked = ArrayList()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val search = all(view.shownPicker!!.searchField).filterIsInstance<android.widget.EditText>().single()
+        assertTrue(search.requestFocus())
+        search.setText("office")
+        search.setSelection(3)
+        assertTrue(search.isCursorVisible)
+        // The picker overlays the panel as a sibling in the page.
+        dev.glassworks.engine.vitro.device.VitroDump.holdStill(view.parent as ViewGroup)
+        assertFalse(search.isCursorVisible)
+        assertTrue(search.isFocused)
+        assertEquals("office", search.text.toString())
+        assertEquals(3, search.selectionStart)
+    }
+
+    @Test
     fun wideAddTargetOpensThePickerAndAnEntityPickedIsAddedNatively() {
         putDoor()
         pickerAsked = ArrayList()

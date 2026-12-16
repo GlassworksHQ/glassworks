@@ -22,13 +22,13 @@ import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.device.VitroDump.actionDialogRoot
 import dev.glassworks.engine.vitro.fallbackLog
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.panels.RecorderPanelView
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
-import dev.glassworks.engine.vitro.ui.HoldsStill
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -253,13 +253,6 @@ class DeviceParityRun {
         imm?.hideSoftInputFromWindow(codeView.windowToken, 0)
     }
 
-    /** The active action dialog window's decor view when showing, so [awaitFrame] waits on its own window commit. */
-    private fun actionDialogRoot(kind: String?): android.view.View? = when (kind) {
-        "confirm" -> dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown?.takeIf { it.isShowing }?.window?.decorView
-        "code-number", "code-text" -> dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown?.takeIf { it.isShowing }?.window?.decorView
-        else -> null
-    }
-
     /** One engine's screen of [batch], posted to the control server; its slot count when it was ready, else null. */
     private fun runOne(control: String, activity: ParityActivity, batch: JSONObject, engine: String, impl: Engine, otherSlots: Int?): Int? {
         val id = batch.getString("id")
@@ -407,13 +400,14 @@ class DeviceParityRun {
                 // A capture's dump first holds Vitro's own endless animations still, as the web probe's freeze cancels
                 // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
                 else -> onMain {
-                    if (freeze) holdStill(page.view)
+                    val dialogKind = if (dialogOpen) actionDialog else null
+                    if (freeze) VitroDump.holdStill(page.view, dialogKind)
                     val wantSidebar = chrome != null && (chromeAction == "drawer" || ((activity.root.width / density) > NativePanels.NARROW_MAX_CSS && (chromeSidebar == "docked" || chromeSidebar == "auto")))
                     VitroDump.dump(
                         page.view, density,
                         dialog = dialogOpen, wantHistoryTab = dialogOpen && moreInfoTab == "history",
                         panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs,
-                        dialogKind = if (dialogOpen) actionDialog else null,
+                        dialogKind = dialogKind,
                         chrome = chromeOpen, wantOverflow = chromeAction == "overflow", wantSidebar = wantSidebar,
                         toast = toastOpen,
                         toastId = if (toastOpen) VitroDump.PARITY_TOAST_ID else null,
@@ -1217,12 +1211,6 @@ class DeviceParityRun {
         var hash = 1125899906842597L
         for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) hash = 31 * hash + b.getPixel(xx, yy)
         return hash xor (x0.toLong() shl 48) xor (y0.toLong() shl 24)
-    }
-
-    /** Every [HoldsStill] view under [v] put back at the start of its animation, and held there (main thread). */
-    private fun holdStill(v: android.view.View) {
-        if (v is HoldsStill) v.holdStill()
-        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) holdStill(v.getChildAt(i))
     }
 
     /** Whether a rect of [b] is one flat fill: every sample within a few levels of the first (a page not drawn yet). */
