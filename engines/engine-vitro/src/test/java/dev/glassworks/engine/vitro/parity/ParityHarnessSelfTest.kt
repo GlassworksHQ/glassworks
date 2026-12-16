@@ -1012,7 +1012,8 @@ internal object FixtureScan {
     private val TOKEN_PARAM = Regex("""[?&](token|access_token|authSig)=([^&"'\s#]*)""")
     // The whole authority, up to the path, query, fragment or the end of the string (schemes in any case).
     private val URL_AUTHORITY = Regex("""(?i)https?://([^/\s"'?#\\]*)""")
-    private val ALLOWED_HOSTS = setOf("127.0.0.1", "homeassistant.local")
+    // The Webpage fixture uses localhost and 127.0.0.1 for two origins on the same loopback server.
+    private val ALLOWED_HOSTS = setOf("127.0.0.1", "localhost", "homeassistant.local")
 
     /** A token parameter with any value but exactly `redacted`. */
     fun tokenParameter(text: String): Boolean = TOKEN_PARAM.findAll(text).any { it.groupValues[2] != "redacted" }
