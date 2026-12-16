@@ -110,6 +110,17 @@ internal class HaHorizontalSliderView(
     var inactiveColor: Int = ctx.theme.stateInactiveColor
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    // Remainders of a bottom tile feature's left and right edges. Its bottom has the same inset as its right.
+    private var leftRemainder = 0f
+    private var rightRemainder = 0f
+
+    fun tileEdges(left: Float, right: Float) {
+        if (leftRemainder == left && rightRemainder == right) return
+        leftRemainder = left
+        rightRemainder = right
+        invalidate()
+    }
+
     /** Explicit `--control-slider-background` when it differs from [accentColor] (e.g. `target-temperature` slider). */
     var trackColor: Int? = null
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -325,7 +336,18 @@ internal class HaHorizontalSliderView(
                 fillPaint.color = accentColor
                 val br = 8f * ctx.dp
                 canvas.drawRoundRect(end - w, 0f, end, h, br, br, fillPaint)
-                handleRect.set(end - m - hs, h / 4f, end - m, h * 3f / 4f)
+                if (showHandle) {
+                    // ha-control-slider.ts:641-646 centers the 50%-high ::after in the unsnapped bar.
+                    // Snap both edges, so a 31.5 px handle can span 32 full rows without moving the fill.
+                    val origin = if (mirrored) -rightRemainder else leftRemainder
+                    val x = end - m - hs + origin + v * (rightRemainder - leftRemainder)
+                    handleRect.set(
+                        Math.round(x).toFloat(), Math.round(h / 4f + rightRemainder).toFloat(),
+                        Math.round(x + hs).toFloat(), Math.round(h * 3f / 4f + rightRemainder).toFloat(),
+                    )
+                } else {
+                    handleRect.set(end - m - hs, h / 4f, end - m, h * 3f / 4f)
+                }
                 canvas.drawRoundRect(handleRect, hs, hs, handlePaint)
             }
             canvas.restore()

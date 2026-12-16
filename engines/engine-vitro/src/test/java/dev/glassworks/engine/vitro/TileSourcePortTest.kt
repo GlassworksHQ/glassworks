@@ -6,10 +6,14 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -53,9 +57,9 @@ class TileSourcePortTest {
     /** The clock every card here reads (`VitroCardContext.now`). */
     private val nowMs = 1_800_000_000_000L
 
-    private fun ctx() = VitroCardContext(
+    private fun ctx(dark: Boolean = true) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store, now = { nowMs },
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { domain, service, data, _ -> calls += "$domain.$service ${data?.optString("entity_id")}" },
         navigate = {}, openMoreInfo = { moreInfo += it },
@@ -279,10 +283,65 @@ class TileSourcePortTest {
         assertEquals(0, other.blinksStarted)
     }
 
-    private fun layoutTile(tile: TileCardView, height: Int) {
+    // tile-light and tile-light-off-light-theme, HA 20261125.1 at 1.5x. The off light has no dimmer.
+    private fun lightTile(on: Boolean, width: Int): TileCardView {
+        put("light.reading", if (on) "on" else "off", mapOf(
+            "supported_color_modes" to listOf(if (on) "xy" else "onoff"),
+            "brightness" to if (on) 13 else null, "rgb_color" to listOf(255, 152, 9),
+        ))
+        val c = ctx(dark = on).apply { cardLayout = "grid" }
+        val config = card("""{"type":"tile","entity":"light.reading","name":"Reading","features":[{"type":"light-brightness"}]}""")
+        return TileCardView(c, config).also { layoutTile(it, 180, width) }
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tileLabelsStartAtTheFractionalContentEdge() {
+        for (on in listOf(true, false)) {
+            val tile = lightTile(on, 1008)
+            for (width in listOf(1008, 486, 747, 225)) {
+                layoutTile(tile, 180, width)
+                val lines = all(tile).filterIsInstance<android.widget.TextView>()
+                assertEquals(2, lines.size)
+                for (line in lines) {
+                    var x = 0f
+                    var v: View = line
+                    while (v !== tile) {
+                        x += v.x
+                        v = v.parent as View
+                    }
+                    // GeckoView's text range starts at 85 2/3 CSS px in the tile at x=30.
+                    assertEquals("width $width, ${line.text}", 83.5f, x, 0.001f)
+                }
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tileBrightnessHandleSnapsBothEdgesWithoutMovingTheTrack() {
+        for ((w, x) in listOf(1008 to 64, 486 to 43, 747 to 53, 225 to 32)) {
+            val tile = lightTile(true, w)
+            val slider = all(tile).filterIsInstance<HaHorizontalSliderView>().single()
+            assertEquals(18, slider.left)
+            assertEquals(100, slider.top)
+            assertEquals(w - 35, slider.width)
+            assertEquals(63, slider.height)
+            val b = Bitmap.createBitmap(w, 180, Bitmap.Config.ARGB_8888)
+            slider.draw(Canvas(b).apply { translate(slider.x, slider.y) })
+            // The white ::after bar on the orange 5% fill. Sample clear of its rounded corners.
+            val rows = (100..162).filter { Color.blue(b.getPixel(x + 2, it)) > 120 }
+            assertEquals("height at $w", (115..146).toList(), rows)
+            val columns = (x - 1..x + 6).filter { Color.blue(b.getPixel(it, 131)) == 255 }
+            assertEquals("width at $w", (x..x + 5).toList(), columns)
+            b.recycle()
+        }
+    }
+
+    private fun layoutTile(tile: TileCardView, height: Int, width: Int = 360) {
         fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
-        tile.measure(exact(360), exact(height))
-        tile.layout(0, 0, 360, height)
+        tile.measure(exact(width), exact(height))
+        tile.layout(0, 0, width, height)
     }
 
     @Test @Config(qualifiers = "hdpi")
