@@ -1044,6 +1044,13 @@ class WebFallbackTest {
     private val climateView = """{"title": "Climate", "path": "climate", "cards": [$study]}"""
     private val dialTags = listOf("ha-big-number", "ha-control-circular-slider")
 
+    @Test fun handOffLogDoesNotTrustAHarnessShapedDashboardPath() {
+        val url = "$base/vitro-harness/b070"
+        assertEquals("Routing non-dashboard URL to fallback engine: …", fallbackLog(url, null))
+        assertEquals("Vitro doesn't draw `custom:other`; Home Assistant's frontend shows …",
+            fallbackLog(url, WebFallback.Decision("private reason", "custom:private-room")))
+    }
+
     @Test fun handOffLogOmitsTheOriginQueryAndFreeFormReason() {
         val url = "$base/vitro-harness/b400?view=other#section"
         val reason = "on `upstairs`, a `custom:mushroom-template-card` with `sensor.plants` and a private title"
