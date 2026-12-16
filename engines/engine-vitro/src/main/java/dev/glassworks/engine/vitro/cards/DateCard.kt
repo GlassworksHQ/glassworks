@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -32,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  */
 class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val raw = config.raw
+    private val configuredZone = raw.truthyText("time_zone")?.trim().orEmpty()
     private val size = raw.optString("date_size", "").takeIf { it == "medium" || it == "large" }
     private val parts: ClockDate? = (raw.opt("date_format") as? JSONArray)?.let { ClockDate.of(it) }
     private val dateView: CssLineText
@@ -54,10 +56,10 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             val h = ctx.px(if (big) 16f else 8f)
             setPadding(h, v, h, v)
         }
-        if (raw.has("title") && !raw.isNull("title")) {
+        if (raw.has("title")) {
             // `.date-title` on its 1.2 line box. An empty title is an empty div: no line box at all, but still a flex
             // item, so the 6 px row gap stays (parity case s-date-title-empty, #1043).
-            val title = raw.optString("title")
+            val title = raw.nullishText("title").orEmpty()
             col.addView(if (title.isEmpty()) View(ctx.context) else cssLineText(titleSize).smallStyle(ctx, titleSize, ctx.theme.primaryTextColor).apply {
                 gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
                 // `white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center`.
@@ -88,8 +90,7 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
      * (`resolveTimeZone`, [dev.glassworks.engine.vitro.data.HaLocale.timeZone]).
      */
     internal fun zone(): TimeZone {
-        val configured = raw.optString("time_zone", "").trim()
-        return if (configured.isNotEmpty()) TimeZone.getTimeZone(configured) else dev.glassworks.engine.vitro.data.HaLocale.timeZone()
+        return if (configuredZone.isNotEmpty()) TimeZone.getTimeZone(configuredZone) else dev.glassworks.engine.vitro.data.HaLocale.timeZone()
     }
 
     /** The text for [now] (tests): HA's weekday, day and month in the user's language, or the `date_format` parts. */
@@ -98,7 +99,7 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         parts?.let { return it.format(now, dev.glassworks.engine.vitro.data.HaLocale.current.language, tz) }
         // HA's own `weekday: long, day: numeric, month: long` in the user's language (HaIntl's data); a card with its
         // own `time_zone` formats the same fields in that zone.
-        if (raw.optString("time_zone", "").isEmpty()) {
+        if (configuredZone.isEmpty()) {
             dev.glassworks.engine.vitro.data.HaFormat.formatDateWeekdayDay(now.time).takeIf { it.isNotEmpty() }?.let { return it }
         }
         return weekdayMonthDay(now, tz)

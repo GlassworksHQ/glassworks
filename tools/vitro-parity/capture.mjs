@@ -85,7 +85,7 @@ function fail(msg) {
 process.on('uncaughtException', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 process.on('unhandledRejection', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 
-const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>] [--capture-env 2|3]';
+const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>] [--capture-env 2|3|4]';
 let args;
 try {
   args = parseArgs(process.argv.slice(2));
@@ -1210,22 +1210,22 @@ async function capture() {
   }
 
   const fonts = [...await robotoFaces(), interFace()];
-  // A panel's overlay scrollbars and a CJK font, checked before anything is captured (#1869): a host whose Chromium
-  // draws HA's page unlike a panel stops here rather than write wrong references.
-  const browser = await launchForCapture();
-  try {
-    await checkCaptureEnv(browser);
-  } catch (e) {
-    await browser.close();
-    fail(`capture.mjs capture: ${e.message}`);
-  }
   // The fake HA's fixed now (home.json); a real HA's pinned 10:08.
   const now = fakeNow ?? pinnedNow(haConfig.time_zone);
   let failures = 0;
-  const contexts = [...groups].flatMap(([captureEnv, members]) =>
-    [true, false].map((dark) => ({ captureEnv, members, dark })));
-  for (const frame of frames) {
-    for (const { captureEnv, members, dark } of contexts) {
+  // Browser flags apply to the whole process. Finish one revision before launching the next.
+  for (const [captureEnv, members] of groups) {
+    const browser = await launchForCapture(captureEnv);
+    try {
+      await checkCaptureEnv(browser);
+      for (const frame of frames) await captureFrame(browser, captureEnv, members, frame);
+    } finally {
+      await browser.close();
+    }
+  }
+
+  async function captureFrame(browser, captureEnv, members, frame) {
+    for (const dark of [true, false]) {
       const group = members.filter((c) => (!c.frames || c.frames.includes(frame.id)) && (c.dark ?? true) === dark);
       if (!group.length) continue;
       const { ctx, page, states, images, graphs } = await newPage(browser, frame, dark, now, cardModUrl, haConfig.time_zone, fonts, captureEnv);
@@ -1533,7 +1533,7 @@ async function capture() {
       await ctx.close();
     }
   }
-  await browser.close();
+
   if (fakeMode) {
     // Commands the fake didn't know: the frontend or a card asked for something no fixture answers.
     const st = await (await fetch(creds.origin + '/vitro-parity/state')).json();

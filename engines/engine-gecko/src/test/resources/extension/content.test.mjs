@@ -521,6 +521,50 @@ test("HA's live recorder read requires a top-level matching origin and returns f
 
 const assistSearch = "?conversation=1&glassworks_assist=1";
 
+test("Assist replays HA's original request after three seconds without options", () => {
+  const p = page({ search: assistSearch });
+  const dialog = "ha-voice-command-dialog";
+  const detail = { dialogTag: dialog, dialogParams: { pipeline_id: "last_used", start_listening: false } };
+  const shown = p.fire("show-dialog", detail);
+  p.advance(2999);
+  assert.equal(shown.length, 0);
+  p.advance(1);
+  assert.deepEqual(shown, [detail]);
+  p.send({ type: "assist", pipeline_id: "office", start_listening: true });
+  assert.equal(shown.length, 1);
+  assert.deepEqual(detail.dialogParams, { pipeline_id: "last_used", start_listening: false });
+  p.fire("dialog-closed", { dialog });
+  assert.equal(p.posted.filter((m) => m.type === "assistClosed").length, 1);
+});
+
+test("a second early Assist event reaches its own target and only the first gets native options", () => {
+  const p = page({ search: assistSearch });
+  const dialogTag = "ha-voice-command-dialog";
+  const first = p.fire("show-dialog", { dialogTag, dialogParams: {} });
+  const second = p.fire("show-dialog", { dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: true } });
+  assert.equal(first.length, 0);
+  assert.equal(second.length, 0);
+  p.send({ type: "assist", pipeline_id: "office", start_listening: true });
+  p.advance(3000);
+  assert.deepEqual(first, [{ dialogTag, dialogParams: { pipeline_id: "office", start_listening: true } }]);
+  assert.deepEqual(second, [{ dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: false } }]);
+});
+
+test("an Assist timeout silences all later replays but leaves new requests alone", () => {
+  const p = page({ search: assistSearch });
+  const dialogTag = "ha-voice-command-dialog";
+  const request = (pipeline_id) => p.fire("show-dialog", { dialogTag, dialogParams: { pipeline_id, start_listening: true } });
+  const first = p.fire("show-dialog", { dialogTag, dialogParams: {} });
+  p.advance(2999);
+  const second = request("kitchen");
+  const third = request("office");
+  p.advance(1);
+  assert.deepEqual(first, [{ dialogTag, dialogParams: {} }]);
+  assert.deepEqual(second, [{ dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: false } }]);
+  assert.deepEqual(third, [{ dialogTag, dialogParams: { pipeline_id: "office", start_listening: false } }]);
+  assert.deepEqual(request("new"), [{ dialogTag, dialogParams: { pipeline_id: "new", start_listening: true } }]);
+});
+
 test("an early Assist waits for native options and immediately reports a fast dismissal", () => {
   const p = page({ search: assistSearch });
   const dialog = "ha-voice-command-dialog";

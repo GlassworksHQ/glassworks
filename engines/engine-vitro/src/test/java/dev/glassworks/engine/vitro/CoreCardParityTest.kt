@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
+import dev.glassworks.engine.vitro.cards.SmallCardConfigs
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
@@ -553,6 +554,38 @@ class CoreCardParityTest {
         assertEquals((inner - baseText.height) / 2f / dp, baseTop, 0.7f)
         assertEquals(baseTop + 3f, (emptyText.top - (emptyText.parent as ViewGroup).paddingTop) / dp, 0.7f)
         assertEquals(base.height, empty.height)
+    }
+
+    @Test
+    fun aBlankDateTitleKeepsTheSameGapAsAnEmptyString() {
+        // hui-date-card.ts renders the title whenever it is not undefined. Lit leaves a null title empty.
+        val (_, empty) = date("""{"type":"date","title":""}""", 56)
+        val (_, blank) = date("""{"type":"date","title":null}""", 56)
+        assertEquals(empty.top, blank.top)
+    }
+
+    @Test
+    fun aBlankDateZonePassesValidationButTheWordNullDoesNot() {
+        fun error(zone: Any) = SmallCardConfigs.dateError(
+            LovelaceParser.parseCard(JSONObject().put("type", "date").put("time_zone", zone)),
+        )
+        assertEquals(null, error(JSONObject.NULL))
+        assertEquals("Invalid time zone: null", error("null"))
+    }
+
+    @Test
+    fun aBlankDateZoneUsesTheProfileZoneAcrossMidnight() {
+        val locale = dev.glassworks.engine.vitro.data.HaLocale
+        try {
+            locale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "en", timeZone = "server"), notify = false)
+            locale.applyConfig(JSONObject().put("time_zone", "America/Chicago"))
+            val (blank, _) = date("""{"type":"date","time_zone":null}""", 56)
+            assertEquals("America/Chicago", blank.zone().id)
+            val instant = java.util.Date.from(java.time.Instant.parse("2026-11-13T02:00:00Z"))
+            assertEquals("Thursday, November 12", blank.textAt(instant))
+        } finally {
+            locale.reset()
+        }
     }
 
     @Test

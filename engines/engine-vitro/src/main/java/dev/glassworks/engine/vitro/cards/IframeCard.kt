@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.model.truthyText
 
 /** The config checks of HA's small cards' `setConfig`: the error HA's card shows instead, or null when it builds. */
 object SmallCardConfigs {
@@ -39,8 +40,7 @@ object SmallCardConfigs {
 
     /** `hui-date-card`: a `time_zone` must be a zone Intl knows (an IANA name); none is the user's or HA's. */
     fun dateError(card: CardConfig): String? {
-        val tz = card.raw.optString("time_zone", "")
-        if (tz.isEmpty()) return null
+        val tz = card.raw.truthyText("time_zone") ?: return null
         return if (tz in java.util.TimeZone.getAvailableIDs()) null else "Invalid time zone: $tz"
     }
 

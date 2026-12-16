@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -50,7 +51,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private val showSeconds = raw.optBoolean("show_seconds", false)
     /** The user's locale with the card's `time_format` over it (`clock-date-format.ts`'s first step). */
     private val locale: FrontendLocale = HaLocale.current.let { l ->
-        raw.optString("time_format", "").takeIf { it.isNotEmpty() }?.let { l.copy(timeFormat = it) } ?: l
+        raw.truthyText("time_format")?.let { l.copy(timeFormat = it) } ?: l
     }
     private val use12h = HaFormat.useAmPm(locale)
     /** HA's digits: `Intl.DateTimeFormat(language, {hour, minute, second, hourCycle})`'s parts. */
@@ -268,7 +269,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
      * the panel's or HA's zone (`resolveTimeZone`).
      */
     private fun applyZone() {
-        val configured = raw.optString("time_zone", "").trim()
+        val configured = raw.truthyText("time_zone")?.trim().orEmpty()
         val server = runCatching { ctx.haConfig().optString("time_zone", "") }.getOrDefault("").trim()
         val tzId = when (configured) {
             "" -> if (locale.timeZone == "server") server else ""

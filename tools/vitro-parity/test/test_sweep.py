@@ -96,6 +96,15 @@ class SweepTest(unittest.TestCase):
         self.assertIsNone(self.cases["s-mushroom-template-primary-null"]["card"]["primary"])
         self.assertIsNone(self.cases["s-chip-entity-content_info-null"]["card"]["chips"][0]["content_info"])
 
+    def test_clock_and_date_cards_keep_explicit_null_options(self):
+        # #1880: leave the clock digital, where the analog-only options must have no effect.
+        for card, extra in (("clock", ("clock_style", "face_style", "ticks", "seconds_motion")), ("date", ())):
+            for field in ("title", "time_zone", "date_format", f"{card}_size", *extra):
+                with self.subTest(card=card, field=field):
+                    case = self.cases[f"s-{card}-{field}-null"]
+                    self.assertEqual({"type": card, field: None}, case["card"])
+                    self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
+
     def test_entity_cards_get_explicit_nulls_for_their_string_options(self):
         # #1880: keep the key in the config, even when it is required (entity) or has a default (unit).
         extra = {
@@ -108,6 +117,39 @@ class SweepTest(unittest.TestCase):
         for card in ("light", "thermostat", "humidifier", "alarm-panel", "media-control", "weather-forecast",
                      "gauge", "sensor", "plant-status", "entity-button"):
             for field in ("entity", "name", *extra.get(card, ())):
+                with self.subTest(card=card, field=field):
+                    case = self.cases[f"s-{card}-{field}-null"]
+                    self.assertEqual(card, case["card"]["type"])
+                    self.assertIsNone(case["card"][field])
+                    self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
+
+    def test_home_cards_keep_explicit_null_options(self):
+        # Required keys (entity, content, summary) need a real null too, even if HA rejects the card.
+        fields = {
+            "alert": ("entity", "icon", "name", "alert_color", "clear_color"),
+            "empty-state": ("content", "icon", "icon_color", "title"),
+            "home-summary": ("summary",),
+            "shortcut": ("color", "description", "icon", "label"),
+        }
+        for card, keys in fields.items():
+            for key in keys:
+                with self.subTest(card=card, field=key):
+                    case = self.cases[f"s-{card}-{key}-null"]
+                    self.assertEqual(card, case["card"]["type"])
+                    self.assertIsNone(case["card"][key])
+                    self.assertEqual([{"field": key, "arm": "null"}], case["branches"])
+
+    def test_picture_cards_keep_explicit_null_options(self):
+        # #1880: a blank image key must reach the card, even if the base fixture supplies an image.
+        shared = ("entity", "camera_image", "aspect_ratio", "fit_mode")
+        fields = {
+            "picture": ("alt_text", "image_entity"),
+            "picture-elements": ("aspect_ratio",),
+            "picture-entity": (*shared, "name"),
+            "picture-glance": (*shared, "title"),
+        }
+        for card, options in fields.items():
+            for field in ("image", *options):
                 with self.subTest(card=card, field=field):
                     case = self.cases[f"s-{card}-{field}-null"]
                     self.assertEqual(card, case["card"]["type"])

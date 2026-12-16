@@ -29,9 +29,22 @@ class AssistPromptTest {
     private var accepted = true
     private fun open(listen: Boolean) = prompt.open(activity, listen, { ready }, { typed++ }) { runs++; accepted }
 
-    @Test fun rejectedImmediateStartReturnsControlAndARejectedTapOffersTyping() {
-        accepted = false
+    @Test fun anUnreadyPaneLeavesTheImmediateRequestToHomeAssistant() {
+        ready = false
         assertFalse(open(true))
+        assertEquals(0, runs)
+        assertEquals(0, typed)
+    }
+
+    @Test fun aBusyPaneOffersTypingAndConsumesTheImmediateStart() {
+        accepted = false
+        assertTrue("falling through would ask the browser to start listening", open(true))
+        assertEquals(1, runs)
+        assertEquals(1, typed)
+    }
+
+    @Test fun aRejectedTapOffersTyping() {
+        accepted = false
         assertTrue(open(false))
         tap()
         assertEquals(1, typed)
@@ -75,5 +88,6 @@ class AssistPromptTest {
         assertEquals(0, runs)
         assertTrue(open(true))
         assertEquals(1, runs)
+        assertEquals(0, typed)
     }
 }
