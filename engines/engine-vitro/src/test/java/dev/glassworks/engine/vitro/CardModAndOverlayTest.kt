@@ -358,6 +358,19 @@ class CardModAndOverlayTest {
     }
 
     @Test
+    fun cardModClassSelectorsOutrankLaterPlainRulesButNotImportantOnes() {
+        val css = """
+            :host(.hero.warn) ha-card { opacity: 0.4; padding: 7px; }
+            :host(.hero) ha-card { opacity: 0.5; }
+            ha-card { opacity: 0.8; padding: 4px !important; }
+        """.trimIndent()
+        val mod = JSONObject().put("class", "hero warn").put("style", css)
+        val style = ThemeResolver.parseCardMod(mod, emptyMap())
+        assertEquals(0.4f, style.opacity)
+        assertEquals(4f, style.paddingDp)
+    }
+
+    @Test
     fun cardModClassFiltersInnerButtonRulesEvenForIdenticalStyles() {
         val ctx = context(EntityStore())
         fun render(name: String): CardSurface {
