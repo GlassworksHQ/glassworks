@@ -13,6 +13,7 @@ publish the matching section below as the release notes.
 
 ### Changed
 - **Update entities can wait for the first version check.** Return null from the getter to withhold the state. Callers of `UpdateEntity.state()` now need to handle null.
+- **Apps built against 0.2.0 need a recompile to use user-defined actions.** `ApiAction` takes `description` before `run`, and `ActionArg` takes `description` and `example`. The 0.2.0 JVM constructors and `ActionArg.copy(name, type)` are gone, so code compiled against 0.2.0 fails at runtime with `NoSuchMethodError`.
 
 ## [0.2.0] - 2026-11-22
 
