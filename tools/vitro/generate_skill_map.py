@@ -13,30 +13,77 @@ def names(values):
     return ", ".join(f"`{name}`" for name in sorted(values))
 
 
+def resolve(defs, spec):
+    if isinstance(spec, str) and spec.startswith("@"):
+        return resolve(defs, defs[spec[1:]])
+    return spec
+
+
+def scalar(value):
+    # Keep YAML strings like "12" distinct from numbers and an empty string visible.
+    if isinstance(value, str) and value and not value.isdecimal():
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
+def option(key, rule):
+    if isinstance(rule, dict):
+        if "gap" in rule:
+            return f"`{key}` (falls back)"
+        if "values" in rule:
+            values = " | ".join(map(scalar, rule["values"]))
+            return f"`{key}: {values}`"
+    return f"`{key}`"
+
+
+def card_rows(defs, spec, selectors=()):
+    """Keep conditional options with their selector. Combine aliases with identical options."""
+    rule = resolve(defs, spec)
+    if not isinstance(rule, dict):
+        return
+    if "keys" in rule:
+        fields = [option(key, resolve(defs, value)) for key, value in sorted(rule["keys"].items())
+                  if key not in selectors]
+        yield " — " + (", ".join(fields) or "no additional keys")
+    elif "cases" in rule:
+        selector = rule["by"]
+        groups = {}
+        for value, branch in sorted(rule["cases"].items()):
+            for row in card_rows(defs, branch, (*selectors, selector)):
+                groups.setdefault(row, []).append(value)
+        conjunction = " and " if selectors else " when "
+        for row, values in groups.items():
+            yield f"{conjunction}`{selector}: {' | '.join(values)}`{row}"
+
+
+def options(rules):
+    yield "## Options by card"
+    yield ("The shared keys are " + names(rules["common"]) + ". A bare key can have other constraints. "
+           "Run the auditor to check nested options and combinations. A value in quotes is a string.")
+    for card, spec in sorted(rules["cards"].items()):
+        for row in card_rows(rules["defs"], spec):
+            yield f"- `{card}`{row}"
+
+
 def support(rules):
     defs = rules["defs"]
-
-    def resolve(spec):
-        if isinstance(spec, str) and spec.startswith("@"):
-            return resolve(defs[spec[1:]])
-        return spec
 
     def supported(entries):
         # A gap is an unconditional fallback, even when listed as a named case.
         result = {}
         for name, spec in entries.items():
-            rule = resolve(spec)
+            rule = resolve(defs, spec)
             if not isinstance(rule, dict) or "gap" not in rule:
                 result[name] = rule
         return result
 
     cards = supported(rules["cards"])
     view = rules["view"]["keys"]
-    tile = resolve(rules["cards"]["tile"])["keys"]
+    tile = cards["tile"]["keys"]
     rows = defs["rowConfig"]
     chips = []
     for spec in defs["mushroomChip"]["anyOf"]:
-        branch = resolve(spec)
+        branch = resolve(defs, spec)
         if "cases" in branch:
             chips.extend(supported(branch["cases"]))
         elif "gap" not in branch:
@@ -87,6 +134,7 @@ def render(document, rules):
     sections = {
         "support": "\n\n".join(support(rules)),
         "reasons": "\n".join([
+            *options(rules), "",
             "## Why a configuration can fall back", "",
             "Each path points to a rule in `native-options.json`. Look up shared rules under `defs`. "
             "A `gap` always falls back. A `why` explains what happens when a value fails its rule.", "",

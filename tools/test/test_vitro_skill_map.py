@@ -52,6 +52,42 @@ class VitroSkillMapTest(unittest.TestCase):
         self.assertIn("`defs.missing.gap` | example fallback", rendered)
         self.assertIn("another fallback", rendered)
 
+    def test_card_options_follow_values_references_and_fallback_keys(self):
+        rules = json.loads(generator.OPTIONS.read_text(encoding="utf-8"))
+        rules["defs"]["exampleArtwork"] = {"values": ["cover", "full-cover"]}
+        rules["defs"]["exampleCard"] = {"keys": {
+            "artwork": "@exampleArtwork",
+            "extra": {"gap": "not drawn"},
+            "mode": {"values": ["fit", "fill"]},
+            "visible": {"values": [True, False]},
+        }}
+        rules["cards"]["custom:example"] = "@exampleCard"
+        rules["cards"]["example-layout"] = {"by": "layout", "cases": {"row": "@exampleCard"}}
+        rendered = generator.render(generator.MAP.read_text(encoding="utf-8"), rules)
+        for card in ("custom:example", "example-layout"):
+            line = next((line for line in rendered.splitlines() if line.startswith(f"- `{card}`")), "")
+            self.assertIn("`artwork: cover | full-cover`", line)
+            self.assertIn("`mode: fit | fill`", line)
+            self.assertIn("`visible: true | false`", line)
+            self.assertIn("`extra` (falls back)", line)
+            if card == "example-layout":
+                self.assertIn("`layout: row`", line)
+
+    def test_missing_duplicate_and_reversed_markers_fail_clearly(self):
+        rules = json.loads(generator.OPTIONS.read_text(encoding="utf-8"))
+        current = generator.MAP.read_text(encoding="utf-8")
+        for section in ("support", "reasons"):
+            start = f"<!-- BEGIN native-options {section} -->"
+            end = f"<!-- END native-options {section} -->"
+            for name, broken in [
+                ("missing", current.replace(start, "")),
+                ("duplicate", current + end),
+                ("reversed", end + current.replace(end, "")),
+            ]:
+                with self.subTest(section=section, problem=name):
+                    with self.assertRaisesRegex(ValueError, f"native-options {section} markers"):
+                        generator.render(broken, rules)
+
     def test_check_rejects_stale_output_without_rewriting_prose(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(generator, "MAP", Path(tmp) / "map.md"):
             stale = """Introduction
