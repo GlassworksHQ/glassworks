@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -90,6 +91,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     // ha-control-select-menu's value (`overflow: hidden; text-overflow: ellipsis`): in a narrow horizontal card, where no
     // letter fits before the ellipsis, GeckoView cuts the first letters at the box ("Ec"), not a lone "…" ([CutNameText]).
     private val current = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply { setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM) }
+    private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
     private val dropdown = HaSelectMenuBox(ctx.context, GradientDrawable().apply {
         cornerRadius = ctx.px(12f).toFloat()
         val menuColor = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(
@@ -106,12 +108,23 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     init {
         dropdown.addView(current, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(10f) })
-        dropdown.addView(MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) },
-            LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
+        dropdown.addView(arrow, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
         dropdown.setGuardedClickListener { showMenu() }
         // mushroom-select-option-control is `flex: 1`: beside the info (horizontal) it takes the row, not a button's square.
         addCell(controlRow(), dropdown, fill = true)
         start()
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (dropdown.layoutDirection == LAYOUT_DIRECTION_RTL) return
+        // The host extends 0.5 px past the card at hdpi. At 497.8 CSS px its end is
+        // 746.7 + 0.5, which snaps to 747, one short of rounding the track first.
+        val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(ctx.dp)
+        val fraction = if (track != null && track.isFinite()) track - width else 0f
+        val overhang = ctx.theme.cardBorderWidthDp * ctx.dp - drawnBorderPx
+        val shift = Math.round(fraction + overhang) - Math.round(overhang)
+        arrow.offsetLeftAndRight(dropdown.width - dropdown.paddingRight + shift - arrow.right)
     }
 
     /** `formatEntityState(entity, option)`: the option's label as HA translates it, else the option itself. */
