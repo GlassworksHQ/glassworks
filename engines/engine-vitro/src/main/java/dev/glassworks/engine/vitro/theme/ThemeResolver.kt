@@ -1011,7 +1011,7 @@ object ThemeResolver {
             colorWin == null -> null
             colorWin.first == "border-color" -> CssColors.parse(colorWin.second)
             noBorder(colorWin.second) -> null
-            else -> colorWin.second.split(WHITESPACE).lastOrNull()?.let(CssColors::parse)
+            else -> shorthandColor(colorWin.second)
         }
 
         return CardModStyle(bg, radius, bw, bc, opacity, blur, complex)
@@ -1019,9 +1019,8 @@ object ThemeResolver {
 
     /**
      * False for a border declaration CSS would drop as invalid before the cascade. Other properties, and values with
-     * `var()` (whose validity is known only after substitution), pass. A name Vitro doesn't know as a color
-     * (`rebeccapurple`) passes beside a width or a style, so a valid border isn't lost to the short color table, but
-     * alone it's no border at all.
+     * `var()` (whose validity is known only after substitution), pass. An unknown identifier beside a width or style
+     * preserves the parts Vitro can draw.
      */
     private fun borderDeclValid(name: String, value: String): Boolean {
         if (value.isEmpty()) return false
@@ -1056,6 +1055,9 @@ object ThemeResolver {
         if (token != null && UNITLESS_ZERO.matches(token)) return 0f
         return PX_NUMBER.find(token ?: value)?.groupValues?.get(1)?.toFloatOrNull()
     }
+
+    /** The three parts can appear in any order. Keep spaces inside color functions together. */
+    private fun shorthandColor(value: String): Int? = splitTopLevelSpaces(value).firstNotNullOfOrNull(CssColors::parse)
 
     private val UNITLESS_ZERO = Regex("""0*\.?0+""")
 
@@ -1194,7 +1196,7 @@ object ThemeResolver {
             colorWin == null -> null
             colorWin.first == "border-color" -> CssColors.parse(colorWin.second)
             noBorder(colorWin.second) -> null
-            else -> splitTopLevelSpaces(colorWin.second).lastOrNull()?.let(CssColors::parse)
+            else -> shorthandColor(colorWin.second)
         }
 
         val paddingInsets = parseEdgeInsets(
