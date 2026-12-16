@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.view.KeyEvent
 import android.view.View
@@ -33,6 +35,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** More Info of a timer (`more-info-timer`): the time left, the actions for its state, the duration field and the presets. */
 @RunWith(RobolectricTestRunner::class)
@@ -84,6 +87,65 @@ class MoreInfoTimerTest {
     }
 
     private fun MoreInfoSheet.bounds(v: View) = Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDurationRowRoundsTheSheetGapOnlyAfterCenteringTheControls() {
+        val s = sheet(active(754_000L))
+        // GeckoView, more-info-timer-active at 1.5x. The compact field starts at y=417.6.
+        for ((width, height, top) in listOf(Triple(1440, 720, 418), Triple(1080, 1920, 1018), Triple(1440, 720, 418))) {
+            s.sizeTo(width, height)
+            val field = s.bounds(s.view().durationField)
+            assertEquals(top, field.top)
+            assertEquals(top + 120, s.bounds(s.button("Set")).top)
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDurationUnderlineSnapsTheInputBoxesButNotTheSeparatorBorders() {
+        val s = sheet(active(754_000L))
+        s.sizeTo(1440, 720)
+        assertUnderline(s.view().durationField, 2)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDurationFocusLineBelongsOnlyToTheActiveInput() {
+        val s = sheet(active(754_000L))
+        s.sizeTo(1440, 720)
+        val field = s.view().durationField
+        assertTrue(all(field).filterIsInstance<EditText>()[1].requestFocusFromTouch())
+        val b = Bitmap.createBitmap(field.width, field.height, Bitmap.Config.ARGB_8888)
+        field.draw(Canvas(b))
+        val primary = ctx().theme.primaryColor
+        assertEquals((96..185).toList(), (0 until b.width).filter { b.getPixel(it, 83) == primary })
+        assertEquals((81..83).toList(), (80..83).filter { b.getPixel(120, it) == primary })
+        b.recycle()
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h5400dp-port-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDurationDialogKeepsItsSinglePixelUnderline() {
+        val s = sheet(active(754_000L))
+        s.sizeTo(1620, 8100)
+        val field = s.view().durationField
+        assertEquals(343, s.bounds(field).top)
+        assertUnderline(field, 1)
+    }
+
+    private fun assertUnderline(field: View, rows: Int) {
+        val b = Bitmap.createBitmap(field.width, field.height, Bitmap.Config.ARGB_8888)
+        field.draw(Canvas(b))
+        // ha-input.ts:509-525 paints a 1 CSS px ::after. ha-base-time-input.ts:549-562
+        // uses a border between inputs, always one device pixel at this density.
+        for (x in listOf(20, 93, 120, 189, 226)) {
+            val line = (80..83).filter { b.getPixel(x, it) == 0xFFB1B1B1.toInt() }
+            val n = if (x == 93 || x == 189) 1 else rows
+            assertEquals("at x=$x", (84 - n..83).toList(), line)
+        }
+        b.recycle()
+    }
 
     @Test
     @Config(qualifiers = "w720dp-h1280dp-mdpi")
