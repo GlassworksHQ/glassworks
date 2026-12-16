@@ -8,6 +8,10 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
+**Experimental Zigbee repeater and Thread roles on stock 4.x, SONOFF's app no longer updates the panel, and apps no longer get root without asking.**
+
 ### Added
 - **The signed frame bundle can switch between three radio images on stock 4.x with SONOFF’s rollback GBL.** Experimental roles check the rollback image first and return to SONOFF firmware on Off.
 - **SONOFF's app stays stopped while Glassworks is your home screen.** It downloads SONOFF's firmware updates by itself
