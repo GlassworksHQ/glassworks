@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -23,7 +24,10 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.testing.RepoFiles
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -211,6 +215,19 @@ class MoreInfoStateRowsTest {
                 assertEquals("$domain $mode", height, time.height)
             }
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun aTallInputNumberNameIsCenteredOnlyOnce() {
+        val state = EntityState("input_number.target", "20", mapOf("mode" to "box", "min" to 5, "max" to 30, "step" to 1))
+        val row = all(open(store(state), state.entityId)).filterIsInstance<StateCardRow>().single()
+        val name = all(row.getChildAt(1)).filterIsInstance<GeckoCutText>().first()
+        name.typeface = Typeface.createFromFile(File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/fonts/pacifico.ttf"))
+        idle()
+        assertTrue(name.lineBoxShiftPx < 0)
+        assertEquals("GeckoCutText already centers the glyphs inside the first line", 0, name.top)
     }
 
     @Test
