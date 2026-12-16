@@ -137,3 +137,4 @@ Nothing in this plan uses the eWeLink developer agreement, which SONOFF's users 
 | Note | What's in it |
 |---|---|
 | [hardware.md](research/hardware.md) | What the panel is, the entry points ranked to keep SONOFF's updates, and the bench log: Loader through the `UBOOT` pad, the 32 MiB read wall, the legacy `LOADER` U-Boot read offline, and the Copy-A-only patch, verified on the unit |
+| [thread-rcp.md](research/thread-rcp.md) | Can the SM-044 run Thread and return to Zigbee? Stock pinout, two offline OpenThread RCP builds, Android OTBR and an untested recovery plan for 4.5.3 |
