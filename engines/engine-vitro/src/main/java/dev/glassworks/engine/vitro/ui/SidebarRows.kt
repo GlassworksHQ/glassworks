@@ -39,6 +39,7 @@ internal class SidebarRows(
     private val selectedColor = color("sidebar-selected-icon-color", theme.primaryColor)
     private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-sm"], 4f) * owner.dp
 
+    val labels = mutableListOf<View>()
     val controls = mutableListOf<View>()
     val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
 
@@ -79,6 +80,7 @@ internal class SidebarRows(
             // ha-sidebar's menu clips a single line at the drawer edge, without an ellipsis.
             val title = label("Home Assistant", theme.headerSize(true), 400,
                 color("sidebar-menu-button-text-color", theme.primaryTextColor))
+            labels += title
             title.ellipsize = null
             bar.addView(title, frame(MATCH_PARENT, MATCH_PARENT, if (drawer) 20 else 55))
         }
@@ -106,7 +108,7 @@ internal class SidebarRows(
             }, frame(px(24), px(24), 12))
             if (expanded) {
                 val ink = if (active) selectedColor else textColor
-                addView(label(name, theme.headerSize(false), 500, ink), frame(MATCH_PARENT, MATCH_PARENT, if (user == null) 52 else 56).apply {
+                addView(label(name, theme.headerSize(false), 500, ink).also { labels += it }, frame(MATCH_PARENT, MATCH_PARENT, if (user == null) 52 else 56).apply {
                     marginEnd = px(if (user != null) 0 else if (count > 0) 48 else 12)
                 })
             }
