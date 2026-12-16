@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -417,12 +418,12 @@ internal class MediaCover(
     val boxHeight = ctx.px(if (small) 120f else 320f)
     private val resting = ctx.px(if (small) 100f else 240f)
     private val radius = ctx.px(4f).toFloat()
+    private val shadow = MediaCoverShadow(ctx.dp, radius)
     private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY }
     private val note = MdiIconView(context).apply { setIcon("mdi:music-note", ctx.theme.secondaryTextColor) }
     private val label = cssLine(ctx, 21f, ctx.theme.secondaryTextColor)
     private val tile = FrameLayout(context).apply {
         clipToOutline = true
-        elevation = ctx.px(3f).toFloat()
         addView(image, MATCH_PARENT, MATCH_PARENT)
         addView(note, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
     }
@@ -433,9 +434,13 @@ internal class MediaCover(
         addView(tile, LayoutParams(resting, resting, Gravity.CENTER))
         // HA centers the empty-cover text even when it extends past the 100 px artwork.
         // Keep it above the clipped tile, which already announces the state.
-        label.elevation = tile.elevation
         label.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         addView(label, LayoutParams(MATCH_PARENT, resting, Gravity.CENTER))
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        shadow.draw(canvas, tile)
+        super.dispatchDraw(canvas)
     }
 
     fun bind(s: EntityState) {

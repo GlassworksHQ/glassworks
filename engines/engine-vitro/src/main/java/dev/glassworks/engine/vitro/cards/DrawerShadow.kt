@@ -35,8 +35,8 @@ internal class DrawerShadow(dark: Boolean, dp: Float) {
         val opacity = DoubleArray(w * h)
         for (layer in layers) {
             val sigma = layer.blur * dp / 2
-            val side = coverage(w, -layer.spread * dp, sigma)
-            val top = coverage(h, h + (layer.dy - layer.spread) * dp, sigma)
+            val side = shadowCoverage(w, -layer.spread * dp, sigma)
+            val top = shadowCoverage(h, h + (layer.dy - layer.spread) * dp, sigma)
             for (y in 0 until h) for (x in 0 until w) {
                 val i = y * w + x
                 opacity[i] += (1 - opacity[i]) * layer.alpha * top[y] * side[x]
@@ -45,19 +45,6 @@ internal class DrawerShadow(dark: Boolean, dp: Float) {
         val pixels = IntArray(w * h) { (opacity[it] * 255).roundToInt() shl 24 }
         val corner = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
         paint.shader = BitmapShader(corner, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-    }
-
-    /** A straight edge has a cumulative normal profile. Integrate up to each pixel centre in one pass. */
-    private fun coverage(size: Int, edge: Float, sigma: Float): DoubleArray {
-        val values = DoubleArray(size)
-        val scale = 1 / (sigma * sqrt(2 * PI))
-        var sum = 0.0
-        for (i in floor(edge - 4 * sigma).toInt().coerceAtMost(0) until size) {
-            val z = (i - edge) / sigma
-            sum += exp(-0.5 * z * z) * scale
-            if (i >= 0) values[i] = sum.coerceAtMost(1.0)
-        }
-        return values
     }
 
     fun draw(canvas: Canvas, panel: View) {
@@ -72,4 +59,17 @@ internal class DrawerShadow(dark: Boolean, dp: Float) {
         canvas.drawRect(0f, 0f, panel.width - leftWidth, height, paint)
         canvas.restore()
     }
+}
+
+/** A straight edge has a cumulative normal profile. Integrate up to each pixel centre in one pass. */
+internal fun shadowCoverage(size: Int, edge: Float, sigma: Float): DoubleArray {
+    val values = DoubleArray(size)
+    val scale = 1 / (sigma * sqrt(2 * PI))
+    var sum = 0.0
+    for (i in floor(edge - 4 * sigma).toInt().coerceAtMost(0) until size) {
+        val z = (i - edge) / sigma
+        sum += exp(-0.5 * z * z) * scale
+        if (i >= 0) values[i] = sum.coerceAtMost(1.0)
+    }
+    return values
 }

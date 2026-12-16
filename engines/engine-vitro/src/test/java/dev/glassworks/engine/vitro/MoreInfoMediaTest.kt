@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -158,6 +160,43 @@ class MoreInfoMediaTest {
                 cover.bind(artwork(state))
                 ShadowLooper.idleMainLooper()
                 assertTrue("artwork in $state", visible(cover).none { it is TextView })
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun theCoverShadowFollowsTheTileInBothThemes() {
+        // more-info-media_player.ts:812-819 (20261125.1): 0 2px 8px rgba(0,0,0,.15).
+        // GeckoView at 1.5x, alpha over white at the edge and 5 and 9 device pixels farther out.
+        for (dark in listOf(false, true)) {
+            val ctx = context(dark)
+            val cover = MediaCover(ctx) { _, _, _ -> }
+            activity.setContentView(cover, ViewGroup.LayoutParams(ctx.px(960f), cover.boxHeight))
+            for (state in listOf("unavailable", "playing", "idle")) {
+                cover.bind(artwork(state))
+                ShadowLooper.idleMainLooper()
+                val tile = cover.getChildAt(0)
+                val pad = 30
+                val bitmap = Bitmap.createBitmap(cover.width, cover.height + 2 * pad, Bitmap.Config.ARGB_8888)
+                cover.draw(Canvas(bitmap).apply { translate(0f, pad.toFloat()) })
+                fun alpha(x: Int, y: Int) = Color.alpha(bitmap.getPixel(x, y + pad))
+                fun edge(x: Int, y: Int, dx: Int, dy: Int, expected: List<Int>) {
+                    for ((i, offset) in listOf(0, 5, 9).withIndex()) {
+                        val actual = alpha(x + dx * offset, y + dy * offset)
+                        assertEquals("$state dark=$dark at ($x,$y) +$offset", expected[i].toDouble(), actual.toDouble(), 1.0)
+                    }
+                }
+                val x = cover.width / 2
+                val y = cover.height / 2
+                edge(x, tile.top - 1, 0, -1, listOf(10, 3, 1))
+                edge(x, tile.bottom, 0, 1, listOf(25, 13, 5))
+                edge(tile.left - 1, y - 34, -1, 0, listOf(18, 7, 2))
+                edge(tile.right, y - 34, 1, 0, listOf(18, 7, 2))
+                // The pending image has no pixels yet. Its interior must stay transparent.
+                if (state == "playing") assertEquals(0, alpha(x, y))
+                assertEquals(0f, tile.elevation, 0f)
             }
         }
     }
