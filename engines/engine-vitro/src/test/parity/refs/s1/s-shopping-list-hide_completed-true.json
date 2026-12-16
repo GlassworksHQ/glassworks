@@ -2,7 +2,8 @@
  "case": "s-shopping-list-hide_completed-true",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4654382d4f79418d85c980f48e255540f4fd3fd7c49b6221c06fc4d6742fe85c",
+ "pngSha256": "f8ad41fa726d4348ad3a8c56a897764032115e208731ec31b27c5f936a7eccb7",
+ "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -167,6 +168,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "todo/item/subscribe",
