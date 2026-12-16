@@ -342,10 +342,9 @@ class DashboardSidebarTest {
         // A tap still toggles, and opens nothing in HA; on the rail, a hold on the button still opens the editor.
         press(menu(), button(), 100)
         layout()
-        assertTrue("a tap starts the collapse (inset ${dock.inset}, actions $actions)", dock.motion.running)
-        animation(dock).end()
+        dock.motion.animator?.end() // the window's own frames may have run it already
         layout()
-        assertEquals(56, dock.inset)
+        assertEquals("a tap collapses the dock", 56, dock.inset)
         assertEquals(2, actions.size)
         press(menu(), button(), 600)
         layout()
