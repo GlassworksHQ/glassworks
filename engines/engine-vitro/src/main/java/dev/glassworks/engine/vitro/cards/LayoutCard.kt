@@ -275,8 +275,10 @@ class LayoutCardView(
     /**
      * One grid track: a share of the free width ([fr]) or a fixed width in dp, at least [minDp] wide. [autoMin]: its
      * minimum is `auto` (a bare `1fr` is `minmax(auto, 1fr)`), so it never goes below the min-content of a card in it.
+     * [maxDp]: a fixed maximum above the minimum (`minmax(100px, 300px)`, `minmax(auto, 200px)`), the track's growth
+     * limit; [fixedDp] is then its minimum, and the track grows toward [maxDp] only as far as the free width allows.
      */
-    data class Track(val fr: Float, val fixedDp: Float, val minDp: Float = 0f, val autoMin: Boolean = false)
+    data class Track(val fr: Float, val fixedDp: Float, val minDp: Float = 0f, val autoMin: Boolean = false, val maxDp: Float = 0f)
 
     /**
      * A card in the grid, for [trackSizes]: its first track and span, its min-content width and an explicit minimum
@@ -332,7 +334,7 @@ class LayoutCardView(
             val view = build(child)
             // A track whose minimum is `auto` is as wide as its cards' min-content at least: a card that can tell asks
             // for it now ([CssMinContent]).
-            if (spanned.any { it.fr > 0f && it.autoMin }) CssMinContent.find(view)?.wantMinContent()
+            if (spanned.any { it.autoMin }) CssMinContent.find(view)?.wantMinContent()
             placed += Triple(view, used, span)
             row!!.addView(view, cellParams(fixed, weight, WRAP_CONTENT, used == 0, gap))
             used += span
@@ -352,7 +354,7 @@ class LayoutCardView(
             // Only the sizes change here; a track count that depends on the width (auto-fill) keeps its build.
             if (w > 0 && spec.size == gridCols) {
                 // The cards' min-content (px, with the frames round them), for the tracks whose minimum is `auto`.
-                val autoMin = spec.any { it.fr > 0f && it.autoMin }
+                val autoMin = spec.any { it.autoMin }
                 val mins = placed.map { (v, _, _) -> if (autoMin && v !is Space) CssMinContent.widthPx(v) else 0 }
                 if (resolvedFor != (w to mins)) {
                     // A card's contribution to its tracks is its min-content plus its margins in them (CSS's outer size).
@@ -408,6 +410,15 @@ class LayoutCardView(
          * wider than [widthDp]: it overflows, as layout-card's `1fr 1fr` does round a card wider than half of it.
          * Checked against Chromium (2026-12-01, 3 x `1fr` in 300 px): a 260 px card over two tracks gives 100 100 100,
          * with `min-width: 260px` 130 130 40, and alone in the first 260 20 20.
+         *
+         * A track with a fixed maximum above its minimum ([Track.maxDp]) has that maximum as its growth limit: before
+         * the `fr` tracks share what's left, the free width goes to such tracks equally, each stopping at its limit
+         * (§11.6, "maximize tracks"; a flexible track's limit is its base size by then, §11.5). An `auto` minimum under a
+         * fixed maximum is a card's min-content clamped to that maximum (§6.6). Checked against Chromium (2026-12-16):
+         * `minmax(100px, 300px)` twice gives 200 200 in 400 px, 195 195 with a 10 px gap, 300 300 in 800 and 100 100 in
+         * 150; `minmax(100px, 150px) minmax(100px, 300px)` in 400 gives 150 250; `minmax(100px, 300px) 1fr` in 300 with
+         * an 80 px card in the second gives 220 80; `minmax(auto, 200px) 1fr` in 300 gives 200 100 with a 50 or a 250 px
+         * card in the first.
          */
         fun trackSizes(tracks: List<Track>, gap: Float, widthDp: Float, items: List<GridItem>): FloatArray {
             val n = tracks.size
@@ -416,7 +427,11 @@ class LayoutCardView(
             for (item in items) {
                 // An explicit minimum replaces the automatic one (min-width isn't auto).
                 val min = if (item.explicitMinDp > 0f) item.explicitMinDp else item.minContentDp
-                if (item.span == 1 && item.first < n && grows(item.first)) base[item.first] = maxOf(base[item.first], min)
+                if (item.span != 1 || item.first >= n) continue
+                val t = tracks[item.first]
+                if (grows(item.first)) base[item.first] = maxOf(base[item.first], min)
+                // `minmax(auto, 200px)`: the automatic minimum is clamped by the fixed maximum.
+                else if (t.autoMin && t.maxDp > 0f) base[item.first] = maxOf(base[item.first], minOf(min, t.maxDp))
             }
             for (item in items) {
                 val first = item.first
@@ -429,6 +444,19 @@ class LayoutCardView(
                 for (i in flex) base[i] += lack * tracks[i].fr / factors
             }
             val space = widthDp - gap * (n - 1)
+            // §11.6: the free width goes equally to the tracks below their growth limits, each frozen at its limit.
+            val limit = FloatArray(n) { if (tracks[it].fr == 0f && tracks[it].maxDp > 0f) maxOf(base[it], tracks[it].maxDp) else base[it] }
+            var free = space - base.sum()
+            while (free > 1e-3f) {
+                val open = (0 until n).filter { base[it] < limit[it] }
+                if (open.isEmpty()) break
+                val share = free / open.size
+                for (i in open) {
+                    val add = minOf(share, limit[i] - base[i])
+                    base[i] += add
+                    free -= add
+                }
+            }
             val flexible = BooleanArray(n) { tracks[it].fr > 0f }
             var fr = 0f
             while (flexible.any { it }) {
@@ -451,9 +479,10 @@ class LayoutCardView(
                     val count = repeat.groupValues[1].trim()
                     val inner = splitTop(repeat.groupValues[2].trim()).map { parseTrack(it, widthDp) }
                     val n = count.toIntOrNull() ?: run {
-                        // auto-fill / auto-fit: as many repetitions as fit at their minimum width with the gutters
-                        // between them (css-grid-1 §7.2.3.2: n x min + (n - 1) x gap at most the width).
-                        val minDp = inner.sumOf { t -> (t.minDp.takeIf { it > 0f } ?: t.fixedDp.takeIf { it > 0f } ?: 100f).toDouble() } +
+                        // auto-fill / auto-fit: as many repetitions as fit with the gutters between them, each track
+                        // at its maximum where that's a fixed size and at its minimum otherwise (css-grid-1 §7.2.3.2:
+                        // n x size + (n - 1) x gap at most the width).
+                        val minDp = inner.sumOf { t -> (t.maxDp.takeIf { it > 0f } ?: t.minDp.takeIf { it > 0f } ?: t.fixedDp.takeIf { it > 0f } ?: 100f).toDouble() } +
                             gapDp * (inner.size - 1)
                         ((widthDp + gapDp) / (minDp + gapDp)).toInt().coerceAtLeast(1)
                     }
@@ -470,12 +499,17 @@ class LayoutCardView(
             Regex("""^minmax\(\s*([^,]+)\s*,\s*(.+)\)$""").find(tok)?.let { m ->
                 val lo = parseTrack(m.groupValues[1].trim(), widthDp)
                 val hi = parseTrack(m.groupValues[2].trim(), widthDp)
-                // A flexible maximum shares the free space above the minimum; a fixed one (`50%`, `200px`) sizes
-                // the track up to it (never below the minimum).
+                // A flexible maximum shares the free space above the minimum; a fixed one (`50%`, `200px`) is the
+                // track's growth limit: it starts at its minimum and grows toward the maximum as the width allows.
                 return when {
                     // `minmax(auto, 1fr)` keeps the auto minimum; `minmax(0, 1fr)` and `minmax(200px, 1fr)` a fixed one.
                     hi.fr > 0f -> Track(hi.fr, 0f, lo.fixedDp, autoMin = lo.autoMin)
-                    hi.fixedDp > 0f -> Track(0f, maxOf(lo.fixedDp, hi.fixedDp))
+                    // `minmax(auto, 200px)`: the cards' min-content (clamped to 200) up to 200.
+                    hi.fixedDp > 0f && lo.autoMin -> Track(0f, 0f, autoMin = true, maxDp = hi.fixedDp)
+                    // An inverted pair (`minmax(300px, 100px)`) is fixed at its minimum: CSS treats a maximum below
+                    // the minimum as the minimum.
+                    hi.fixedDp > lo.fixedDp -> Track(0f, lo.fixedDp, maxDp = hi.fixedDp)
+                    hi.fixedDp > 0f -> Track(0f, lo.fixedDp)
                     else -> lo
                 }
             }
