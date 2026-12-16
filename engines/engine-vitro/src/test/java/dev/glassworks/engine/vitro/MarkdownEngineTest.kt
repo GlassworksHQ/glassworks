@@ -196,6 +196,42 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun customPropertyUsesTheImportantWinnerOfItsDependency() {
+        val p = styled(
+            "Hello",
+            "p { --b: blue; --a: var(--b); color: var(--a) } p { --b: red !important }",
+        ).find("p")!!.style!!
+        assertEquals(0xffff0000.toInt(), p.color)
+    }
+
+    @Test
+    fun customPropertyForwardReferenceBeatsAnInheritedValue() {
+        val p = styled(
+            "Hello",
+            "ha-markdown-element { --b: blue } p { --a: var(--b); --b: red; color: var(--a) }",
+        ).find("p")!!.style!!
+        assertEquals(0xffff0000.toInt(), p.color)
+    }
+
+    @Test
+    fun customPropertyCycleUsesTheConsumersFallback() {
+        val p = styled(
+            "Hello",
+            "p { --a: var(--b, 1px); --b: var(--a, 2px); padding: var(--a, 12px) }",
+        ).find("p")!!.style!!
+        assertEquals(12f, p.padding[0])
+    }
+
+    @Test
+    fun customPropertyInvalidOnTheParentCannotBeRevivedByAChild() {
+        val p = styled(
+            "Hello",
+            "ha-markdown-element { --a: var(--missing) } p { --missing: 2px; padding: var(--a, 12px) }",
+        ).find("p")!!.style!!
+        assertEquals(12f, p.padding[0])
+    }
+
+    @Test
     fun importantBrowserRulesOverrideImportantAuthorRules() {
         val root = MdHtml.fromMarkdown("Hello")
         val browser = MdSheet.parse("p { font-size: 18px !important }")
