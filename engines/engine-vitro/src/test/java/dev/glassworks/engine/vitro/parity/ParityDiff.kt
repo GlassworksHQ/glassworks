@@ -60,26 +60,49 @@ object ParityDiff {
     /** Regions are taken every this many CSS px. */
     private const val REGION_STEP = 4
 
+    /**
+     * In units of 1/[samples] of a source pixel, input pixels are [samples] wide and
+     * output samples are [srcSize] wide. Both edges are integers even at fractional density.
+     */
+    private class Span(index: Int, srcSize: Int, private val samples: Int) {
+        private val start = index.toLong() * srcSize
+        private val end = start + srcSize
+        val first = (start / samples).toInt()
+        val last = ((end - 1) / samples).toInt()
+
+        fun overlap(pixel: Int): Long {
+            val left = pixel.toLong() * samples
+            return min(end, left + samples) - max(start, left)
+        }
+    }
+
     /** Box-filters [b] to [w] x [h] samples (premultiplied over [bg], so transparent edges compare as the page). */
     fun downsample(b: Bitmap, w: Int, h: Int, bg: Int = Color.BLACK): IntArray {
-        val src = IntArray(b.width * b.height)
-        b.getPixels(src, 0, b.width, 0, 0, b.width, b.height)
+        val width = b.width
+        val height = b.height
+        val src = IntArray(width * height)
+        b.getPixels(src, 0, width, 0, 0, width, height)
         val out = IntArray(w * h)
-        val sx = b.width.toDouble() / w
-        val sy = b.height.toDouble() / h
-        for (y in 0 until h) for (x in 0 until w) {
-            val x0 = (x * sx).toInt(); val x1 = max(x0 + 1, min(b.width, ((x + 1) * sx).roundToInt()))
-            val y0 = (y * sy).toInt(); val y1 = max(y0 + 1, min(b.height, ((y + 1) * sy).roundToInt()))
-            var r = 0L; var g = 0L; var bl = 0L; var n = 0
-            for (yy in y0 until y1) for (xx in x0 until x1) {
-                val p = src[yy * b.width + xx]
-                val a = Color.alpha(p) / 255.0
-                r += (Color.red(p) * a + Color.red(bg) * (1 - a)).toLong()
-                g += (Color.green(p) * a + Color.green(bg) * (1 - a)).toLong()
-                bl += (Color.blue(p) * a + Color.blue(bg) * (1 - a)).toLong()
-                n++
+        val columns = Array(w) { Span(it, width, w) }
+        val area = width.toLong() * height
+        for (y in 0 until h) {
+            val row = Span(y, height, h)
+            for (x in 0 until w) {
+                val col = columns[x]
+                var r = 0L; var g = 0L; var bl = 0L
+                for (yy in row.first..row.last) {
+                    val dy = row.overlap(yy)
+                    for (xx in col.first..col.last) {
+                        val weight = dy * col.overlap(xx)
+                        val p = src[yy * width + xx]
+                        val a = Color.alpha(p) / 255.0
+                        r += weight * (Color.red(p) * a + Color.red(bg) * (1 - a)).toLong()
+                        g += weight * (Color.green(p) * a + Color.green(bg) * (1 - a)).toLong()
+                        bl += weight * (Color.blue(p) * a + Color.blue(bg) * (1 - a)).toLong()
+                    }
+                }
+                out[y * w + x] = Color.rgb((r / area).toInt(), (g / area).toInt(), (bl / area).toInt())
             }
-            out[y * w + x] = Color.rgb((r / n).toInt(), (g / n).toInt(), (bl / n).toInt())
         }
         return out
     }
