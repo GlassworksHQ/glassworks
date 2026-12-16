@@ -289,6 +289,74 @@ class DashboardSidebarTest {
         }
     }
 
+    /** Presses [target] at its centre for [ms], in [menu]'s coordinates, moving by [moveBy] after 100 ms. */
+    private fun press(menu: View, target: View, ms: Long, moveBy: Float = 0f) {
+        var x = target.width / 2f
+        var y = target.height / 2f
+        var v: View = target
+        while (v !== menu) { x += v.left; y += v.top; v = v.parent as View }
+        fun send(action: Int, t: Long, dx: Float = 0f) {
+            val event = MotionEvent.obtain(0L, t, action, x + dx, y, 0)
+            menu.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, 0L)
+        if (moveBy != 0f) {
+            ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            send(MotionEvent.ACTION_MOVE, 100L, moveBy)
+            ShadowLooper.idleMainLooper(ms - 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } else ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        send(MotionEvent.ACTION_UP, ms, moveBy)
+        ShadowLooper.idleMainLooper()
+    }
+
+    @Test fun aHoldOnTheDockMenuOpensHasSidebarEditorAndNeverTogglesTheDock() = withSidebar(960) { owner, layout ->
+        // #2197, ha-sidebar.ts: `.menu` has a 500 ms hold (action-handler-directive.ts) that calls showEditSidebarDialog,
+        // with no admin check (this sidebar has no user at all); its toggle button acts on a tap only.
+        val dock = owner.sidebar
+        val actions = mutableListOf<HeaderAction>()
+        dock.frontendAction = { actions += it }
+        fun menu() = all(dock).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarMenu>().single()
+        fun button() = all(menu()).first { it.contentDescription == HeaderAction.SIDEBAR.label }
+        assertEquals(56, dock.inset)
+        press(menu(), button(), 600)
+        layout()
+        assertEquals("a hold on the button", listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        assertEquals("the hold doesn't also widen the rail", 56, dock.inset)
+        // A tap still toggles, and opens nothing in HA.
+        press(menu(), button(), 100)
+        layout()
+        animation(dock).end()
+        layout()
+        assertEquals(256, dock.inset)
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        // The expanded dock's title holds too, and a short press there does nothing.
+        fun title() = all(menu()).filterIsInstance<TextView>().single { it.text == "Home Assistant" }
+        press(menu(), title(), 300)
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        press(menu(), title(), 600)
+        layout()
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR, HeaderAction.EDIT_SIDEBAR), actions)
+        assertEquals(256, dock.inset)
+        // A move past the touch slop before 500 ms is a drag, not a hold.
+        press(menu(), title(), 600, moveBy = 40f)
+        assertEquals(2, actions.size)
+    }
+
+    @Test fun aHoldOnTheDrawerTitleClosesTheDrawerAndOpensHasSidebarEditor() = withSidebar(324) { owner, layout ->
+        val drawer = owner.sidebar
+        val actions = mutableListOf<HeaderAction>()
+        drawer.frontendAction = { actions += it }
+        drawer.toggle()
+        layout()
+        animation(drawer).end()
+        val menu = all(drawer).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarMenu>().single()
+        val title = all(menu).filterIsInstance<TextView>().single { it.text == "Home Assistant" }
+        press(menu, title, 600)
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        assertFalse("the drawer closes as the editor opens in HA", drawer.open)
+    }
+
     @Test fun drawerClosesOnAHorizontalSwipeButLeavesVerticalScrollingAlone() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val owner = VitroView(activity.get(), EntityStore(), 0)

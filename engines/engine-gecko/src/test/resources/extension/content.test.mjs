@@ -15,7 +15,7 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
  * dashboard is drawn, `hui-root` behind home-assistant's shadow roots, its own shadow root stubbed ([editing]: in edit
  * mode): the styles content.js puts in it are `huiStyles`.
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false, clone = (x) => x } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false, clone = (x) => x, sidebar = null } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -43,7 +43,8 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const shadowOf = (name, inner) => ({ shadowRoot: { querySelector: (sel) => (sel === name ? inner : null) } });
   const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
   const lovelace = shadowOf("hui-root", huiElement);
-  const main = shadowOf("ha-panel-lovelace", lovelace);
+  // [sidebar]: home-assistant-main's ha-sidebar, beside the panel.
+  const main = { shadowRoot: { querySelector: (sel) => (sel === "ha-panel-lovelace" ? lovelace : sel === "ha-sidebar" ? sidebar : null) } };
   main.dispatchEvent = (event) => events.push(event);
   const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", main) };
 
@@ -818,4 +819,41 @@ test("the wide sidebar handoff stays on HA when the drawer is already docked", (
     for (let i = 0; i < 105; i++) p.advance(50);
     assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 0);
   }
+});
+
+test("a native sidebar hold sends ha-sidebar's menu its own hold once, then waits for HA's editor to close", () => {
+  for (const clone of [(x) => x, null]) {
+    const actions = [];
+    const menu = { dispatchEvent: (event) => actions.push([event.type, event.detail.action]) };
+    const sidebar = { shadowRoot: { querySelector: (sel) => (sel === ".menu" ? menu : null) } };
+    const p = page({ hui: true, sidebar, clone });
+    p.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+    p.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+    assert.deepEqual(actions, [["action", "hold"]]);
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    p.emit("show-dialog", { dialogTag: "dialog-edit-sidebar" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 0);
+    p.emit("dialog-closed", { dialog: "dialog-edit-sidebar" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 1);
+  }
+});
+
+test("the sidebar hold waits for ha-sidebar to render, and a frame never sends it", () => {
+  const actions = [];
+  const menu = { dispatchEvent: (event) => actions.push(event.detail.action) };
+  let rendered = null;
+  const sidebar = { shadowRoot: { querySelector: (sel) => (sel === ".menu" ? rendered : null) } };
+  const p = page({ hui: true, sidebar });
+  p.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+  p.advance(200);
+  assert.deepEqual(actions, []);
+  rendered = menu;
+  p.advance(50);
+  assert.deepEqual(actions, ["hold"]);
+  const frame = page({ hui: true, frame: true, sidebar: { shadowRoot: { querySelector: () => menu } } });
+  frame.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+  frame.advance(500);
+  assert.deepEqual(actions, ["hold"]);
 });

@@ -225,6 +225,39 @@ class WebFallbackTest {
         assertEquals(listOf(HeaderAction.NOTIFICATIONS.key), commands)
     }
 
+    @Test fun aSidebarHoldOpensHasSidebarEditorOnThatPanelAndComesBackToIt() {
+        // #2197: the hold itself is DashboardSidebarTest's; here, HA's editor on the page of the native panel shown.
+        fallback.started = settings
+        val vv = vitroView(openSidebarDashboard())
+        vv.sidebar.panels = { listOf(requireNotNull(dev.glassworks.engine.vitro.data.SidebarPanel.of(
+            "history", JSONObject("""{"title":"history"}""")))) }
+        fun click(label: String) {
+            awaitMain(label) { treeOf(vv).any { it.isShown && it.contentDescription == label } }
+            treeOf(vv).last { it.isShown && it.contentDescription == label }.performClick()
+            idle()
+        }
+        click("Sidebar toggle")
+        click("History")
+        awaitMain("native History") { dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv) }
+        click("Sidebar toggle")
+        vv.sidebar.editSidebar()
+        idle()
+        assertFalse(vv.sidebar.open)
+        val history = "$base/history"
+        awaitMain("the editor over History") { pageFallback()?.loads?.lastOrNull() == history }
+        val commands = mutableListOf<String>()
+        val port = object : PagePort {
+            override val url = history
+            override val topLevel = true
+            override fun post(message: JSONObject) { if (message.optString("type") == "headerAction") commands += message.getString("key") }
+        }
+        pageFallbackHost().onConnect(port)
+        pageFallbackHost().onPortMessage(port, JSONObject().put("type", "ready"))
+        assertEquals(listOf("ui.sidebar.edit_sidebar"), commands)
+        pageFallbackHost().onPortMessage(port, JSONObject().put("type", "headerClosed"))
+        awaitMain("native History again") { vv.isShown && dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv) }
+    }
+
     @Test fun sidebarOpensNativelyClosesOnBackAndRoutesSettingsToHa() {
         server.panelTitles = mapOf("wall-test" to "Wall")
         val page = openSidebarDashboard()
