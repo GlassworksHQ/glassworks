@@ -87,6 +87,48 @@ class SettingsMockups {
         Mockup.save(name, o)
     }
 
+    private fun bounds(o: KioskSettingsOverlay, v: android.view.View) = android.graphics.Rect().also { r ->
+        v.getDrawingRect(r)
+        o.offsetDescendantRectToMyCoords(v, r)
+    }
+
+    /**
+     * #2825: a question (no text field) sits in the middle of the screen; a sheet with a text field sits 40 dp from
+     * the top, clear of the keyboard. At [w] by [h] px; [name] also writes both as mock-ups when asked.
+     */
+    private fun sheetPlacement(w: Int, h: Int, name: String? = null) {
+        val dp = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val ask = menu(radioRunning = true, facts = coordinator)
+        ask.previewSection("radio")
+        ask.previewConfirm("radio")
+        Mockup.idle()
+        Mockup.layout(ask, w, h)
+        val question = ask.previewSheet()!!
+        val q = bounds(ask, question)
+        val room = bounds(ask, question.parent as android.view.View)
+        org.junit.Assert.assertTrue("a question in the middle: $q in $room", kotlin.math.abs(q.centerY() - room.centerY()) <= 2)
+        org.junit.Assert.assertTrue("inside the screen: $q in $room", room.contains(q))
+        if (name != null && Mockup.dir != null) Mockup.save("$name-question", ask, w, h)
+
+        val edit = menu(radioRunning = true)
+        edit.previewSection("dashboard")
+        edit.previewEdit("Home Assistant")
+        Mockup.idle()
+        Mockup.layout(edit, w, h)
+        val field = edit.previewSheet()!!
+        val f = bounds(edit, field)
+        org.junit.Assert.assertEquals("a text field's sheet near the top", bounds(edit, field.parent as android.view.View).top + Math.round(40 * dp), f.top)
+        if (name != null && Mockup.dir != null) Mockup.save("$name-text-field", edit, w, h)
+    }
+
+    @Test
+    fun questionsSitInTheMiddleAndTextFieldsNearTheTop() = sheetPlacement(Mockup.W, Mockup.H, "settings-14c-sheet-landscape")
+
+    /** The NSPanel Pro 120's portrait screen: 750×1334 at 240 dpi, 500 dp wide. */
+    @Test
+    @Config(qualifiers = "w500dp-h889dp-port-hdpi")
+    fun questionsSitInTheMiddleOnAPortraitPanel() = sheetPlacement(750, 1334, "settings-14d-sheet-portrait")
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

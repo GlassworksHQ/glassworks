@@ -64,7 +64,7 @@ class NsPanelRadioTest {
             panelIp = { "192.0.2.50" },
             filesDir = files,
             allow = allow,
-            supportedModes = NsPanelFrame.radioModes(agent.version()),
+            supportedModes = { NsPanelFrame.radioModes(agent.version()) },
             coordinatorBackup = {
                 backupsTaken++
                 """{"metadata":{"format":"zigpy/open-coordinator-backup","version":1}}"""
@@ -120,6 +120,94 @@ class NsPanelRadioTest {
         assertFalse(ctrl.statusText(), ctrl.statusText().contains("has no firewall"))
     }
 
+    /**
+     * #2819: the app and the frame agent both start about 24 s into boot. An app first reads no agent version, so only
+     * Off and Zigbee coordinator; once the agent publishes its version the five roles follow without a restart, and a
+     * stored Thread role that Off stood in for comes back.
+     */
+    @Test fun rolesFollowAnAgentThatStartsAfterTheApp() {
+        val map = props()
+        map.remove(NsPanelAgent.VERSION)
+        map[NsPanelAgent.SERVICE] = ""
+        map[NsPanelAgent.RADIO_MODE_PROP] = "thread"
+        val pub = Files.createTempDirectory("nspanel-late-pub").toFile()
+        val files = Files.createTempDirectory("nspanel-late-files").toFile()
+        val agent = NsPanelAgent(
+            read = { map[it].orEmpty() },
+            write = { k, v -> map[k] = v },
+            bluetoothFile = File(pub, "bt"),
+            bundleState = File(pub, "bundle"),
+            ownerUid = { 0 },
+        )
+        var stored: String? = "thread"
+        var modesChanged = 0
+        val ctrl = RadioController(
+            agent = agent,
+            load = { stored },
+            store = { stored = it },
+            inline = true,
+            panelIp = { "192.0.2.50" },
+            filesDir = files,
+            allow = MemoryAllowStore(),
+            supportedModes = { NsPanelFrame.radioModes(agent.version()) },
+            modesChanged = { modesChanged++ },
+            coordinatorBackup = null,
+        )
+        ctrl.start()
+        // No agent yet: Off stands in for the stored Thread role, and only two roles are offered.
+        assertEquals(null, agent.version())
+        assertEquals(RadioMode.OFF, ctrl.mode)
+        assertFalse(ctrl.available(RadioMode.THREAD_ROUTER))
+        var accepted = true
+        ctrl.request(RadioMode.THREAD_ROUTER.label) { accepted = it }
+        assertFalse("refused before the agent offers it", accepted)
+        assertEquals("thread", stored)
+        assertEquals(0, modesChanged)
+
+        // The agent publishes its version: the next refresh offers all five roles and takes the stored role back.
+        map[NsPanelAgent.SERVICE] = "running"
+        map[NsPanelAgent.VERSION] = "3"
+        map[NsPanelAgent.RADIO_STATUS] = "ok thread: otbr-agent running"
+        ctrl.refresh()
+        assertEquals(1, modesChanged)
+        assertEquals(RadioMode.THREAD, ctrl.mode)
+        assertEquals("thread", map[NsPanelAgent.RADIO_MODE_PROP])
+        assertTrue(RadioMode.entries.all(ctrl::available))
+        ctrl.refresh()
+        assertEquals("told once", 1, modesChanged)
+        ctrl.request(RadioMode.THREAD_ROUTER.label) { accepted = it }
+        assertTrue(accepted)
+        assertEquals("thread_router", stored)
+        assertEquals("thread_router", map[NsPanelAgent.RADIO_MODE_PROP])
+    }
+
+    /** #2819: a definition made before the agent started offers the agent's roles once it runs (picker, setup channel). */
+    @Test fun theDefinitionsRolesFollowTheAgent() {
+        val map = props()
+        map[NsPanelAgent.SERVICE] = ""
+        val pub = Files.createTempDirectory("nspanel-def-pub").toFile()
+        val agent = NsPanelAgent(
+            read = { map[it].orEmpty() },
+            write = { k, v -> map[k] = v },
+            bluetoothFile = File(pub, "bt"),
+            bundleState = File(pub, "bundle"),
+            ownerUid = { 0 },
+        )
+        val app = RuntimeEnvironment.getApplication()
+        val def = RadioDefinition.app(
+            dev.glassworks.radio.RadioPrefs(app.getSharedPreferences("nspanel-def-radio", 0)),
+            setUpBefore = { false }, agent = agent, panelIp = { "192.0.2.50" },
+            supportedModes = { NsPanelFrame.radioModes(agent.version()) },
+        ) { null }
+        assertEquals(setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP), def.supportedModes)
+        assertEquals("Zigbee radio", def.setupChoice.title)
+        map[NsPanelAgent.SERVICE] = "running"
+        assertEquals(RadioMode.entries.toSet(), def.supportedModes)
+        assertEquals("Zigbee / Thread radio", def.setupChoice.title)
+        val opts = def.step.channelState()!!.getJSONArray("options")
+        assertEquals(5, opts.length())
+    }
+
     @Test fun nspanelPaneExposesFiveRolesWithoutS1FirmwareControls() {
         val map = props()
         val pub = Files.createTempDirectory("nspanel-pane-pub").toFile()
@@ -144,7 +232,7 @@ class NsPanelRadioTest {
             sendEvent = { _, _ -> },
             build = AppBuild("0.2.0", 200, debug = true),
         )
-        val pane = RadioPane(ctx, RunningRadio(), { "192.0.2.50" }, agent, supportedModes = NsPanelFrame.radioModes(agent.version()))
+        val pane = RadioPane(ctx, RunningRadio(), { "192.0.2.50" }, agent, supportedModes = { NsPanelFrame.radioModes(agent.version()) })
         assertEquals(
             listOf("radio_mode", "radio_status", "radio_allowed_clients", "radio_connected", "radio_helper",
                 "zigbee_router_join", "zigbee_router_leave", "thread_leave", "thread_join_ha", "thread_join", "thread_dataset"),

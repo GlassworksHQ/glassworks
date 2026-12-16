@@ -114,8 +114,13 @@ class RadioController(
     /** Downloads Silicon Labs' zigbeed into the given file (tests: a fake). */
     private val zigbeedFetcher: ((dest: File, progress: (String) -> Unit) -> Unit)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
-    /** Modes offered on this frame (default: every mode, as on the S1). */
-    val supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+    /**
+     * Modes offered on this frame now (default: every mode, as on the S1). Read on every use, never kept: a frame whose
+     * roles depend on its agent's version offers more once the agent starts, which may be after the app (#2819).
+     */
+    private val supportedModes: () -> Set<RadioMode> = { RadioMode.entries.toSet() },
+    /** [supportedModes] changed since the last [refresh] (radio thread): the pane's entities follow it. */
+    private val modesChanged: () -> Unit = {},
     /** Takes a read-only EZSP coordinator network backup over loopback when the agent waits for one. */
     private val coordinatorBackup: (() -> String)? = { EzspCoordinatorBackup.capture(log = log) },
 ) {
@@ -155,8 +160,17 @@ class RadioController(
     @Volatile private var backupFailedAt = 0L
     @Volatile private var backupNote: String? = null
 
-    @Volatile var mode: RadioMode = RadioMode.parse(load()).takeIf { it in supportedModes } ?: RadioMode.OFF
+    @Volatile var mode: RadioMode = RadioMode.parse(load()).takeIf { it in supportedModes() } ?: RadioMode.OFF
         private set
+
+    /**
+     * The stored mode, when the frame didn't offer it as this controller started (its agent not up yet, #2819): Off
+     * stands in, and [refresh] takes it back once it is offered, unless a mode was chosen meanwhile.
+     */
+    @Volatile private var storedNotOffered: RadioMode? = RadioMode.parse(load()).takeIf { it != mode }
+
+    /** The modes [refresh] saw last, to tell [modesChanged] when they change. */
+    @Volatile private var modesSeen: Set<RadioMode> = supportedModes()
     private val routerHost: RouterHost? by lazy { routerHostFactory?.invoke { refreshSoon() } }
     /** Local (no-helper) status. */
     @Volatile private var status = "starting"
@@ -188,7 +202,7 @@ class RadioController(
     fun helperVersion(): Int = radio.version()
 
     /** Modes the select can take right now. */
-    fun available(m: RadioMode) = m in supportedModes && (!m.needsHelper || (helperInstalled() && helperVersion() >= m.minHelperVersion))
+    fun available(m: RadioMode) = m in supportedModes() && (!m.needsHelper || (helperInstalled() && helperVersion() >= m.minHelperVersion))
 
     /** Re-apply the stored mode (after app start). Does not bounce a helper already in that mode. */
     fun start() {
@@ -285,6 +299,7 @@ class RadioController(
 
     /** Radio thread (or inline): recompute [shown]; notifies [onChange] when it changed. */
     fun refresh() {
+        if (modesFollowed()) return // it applied the stored mode, which refreshed
         val helper = helperInstalled()
         syncRouterHost(helper)
         if (helper) zigbeedHandOff()
@@ -612,7 +627,7 @@ class RadioController(
             refresh(); onChange(); done?.invoke(false)
             return
         }
-        if (m !in supportedModes) {
+        if (m !in supportedModes()) {
             status = "${m.label} is not offered on this panel. Still in ${mode.label}."
             log("refused '${m.label}': not offered on this frame")
             refresh(); onChange(); done?.invoke(false)
@@ -637,6 +652,27 @@ class RadioController(
         syncAllow()
         applyMode(m, why, forceHelperRestart = true)
         done?.invoke(true)
+    }
+
+    /**
+     * Radio thread: follows the modes the frame offers now ([supportedModes]). When they changed, the pane hears it
+     * ([modesChanged]), and a stored mode that wasn't offered at start ([storedNotOffered]) is taken back and applied
+     * as at start, without bouncing an agent already in it. True when it applied a mode (which refreshes).
+     */
+    private fun modesFollowed(): Boolean {
+        val now = supportedModes()
+        if (now == modesSeen) return false
+        modesSeen = now
+        log("modes offered now: ${now.joinToString { it.id }}")
+        modesChanged()
+        val stored = storedNotOffered ?: return false
+        if (stored !in now) return false
+        storedNotOffered = null
+        if (mode != RadioMode.OFF || RadioMode.parse(load()) != stored) return false // chosen again since
+        mode = stored
+        applyMode(stored, "offered now", forceHelperRestart = false)
+        onChange()
+        return true
     }
 
     /** Recompute [statusText] soon (radio thread), e.g. while the setup screen waits for the helper. */

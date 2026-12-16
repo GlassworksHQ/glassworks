@@ -89,9 +89,15 @@ class RadioDefinition(
     private val signedIn: () -> Boolean = { HaAuth.signedIn },
     /** The frame's agent, which the running [RadioPane]'s controller talks to the radio through ([pane]). */
     private val agent: FrameAgent? = null,
-    /** Modes offered on this frame (default: every mode, as on the S1). */
-    val supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+    /**
+     * Modes offered on this frame now (default: every mode, as on the S1). Read on every use: a frame whose roles
+     * depend on its agent's version offers more once the agent starts, maybe after the app (#2819).
+     */
+    private val modes: () -> Set<RadioMode> = { RadioMode.entries.toSet() },
 ) : PaneDefinition {
+
+    /** The modes this frame offers now ([modes]). */
+    val supportedModes: Set<RadioMode> get() = modes()
 
     override val id = "radio"
     override val requires = setOf(Capability.SILABS_RADIO)
@@ -177,7 +183,7 @@ class RadioDefinition(
      * The Panes step's radio card: on means a mode other than Off. Off applies Off through [setMode] and
      * answers the step; on leaves the mode to the radio's own sub-step under Panes.
      */
-    override val setupChoice = PaneChoice(
+    override val setupChoice get() = PaneChoice(
         title = if (RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes) "Zigbee / Thread radio" else "Zigbee radio",
         detail = "For your devices",
         on = { readout.mode() != RadioMode.OFF },
@@ -453,7 +459,7 @@ class RadioDefinition(
 
     /** The device shell's radio pane, which puts its controller where this definition's step and section read it. */
     fun pane(ctx: PaneContext, panelIp: () -> String?): RadioPane =
-        RadioPane(ctx, running, panelIp, requireNotNull(agent) { "the radio pane needs the frame agent (RadioDefinition.app)" }, supportedModes = supportedModes)
+        RadioPane(ctx, running, panelIp, requireNotNull(agent) { "the radio pane needs the frame agent (RadioDefinition.app)" }, supportedModes = modes)
 
     /** The app's: the controller [RadioPane] puts in [running] while it runs. */
     class AppReadout(
@@ -491,14 +497,15 @@ class RadioDefinition(
             setUpBefore: () -> Boolean,
             agent: FrameAgent,
             panelIp: () -> String?,
-            supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+            /** The modes the frame offers now: read on every use, not once ([RadioDefinition.modes]). */
+            supportedModes: () -> Set<RadioMode> = { RadioMode.entries.toSet() },
             haBase: () -> String?,
         ): RadioDefinition {
             val running = RunningRadio()
             val stackChoice = AgentCapability.RADIO_FIRMWARE in agent.declared
             return RadioDefinition(
                 prefs, setUpBefore, AppReadout(running, prefs, haBase, panelIp, stackChoiceSupported = stackChoice),
-                running, agent = agent, supportedModes = supportedModes,
+                running, agent = agent, modes = supportedModes,
             )
         }
 

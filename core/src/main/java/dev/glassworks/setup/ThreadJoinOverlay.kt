@@ -18,6 +18,9 @@ import dev.glassworks.ui.QrCode
  * `http://<panel>:8099/thread` that an administrator scans to let the panel read HA's Thread
  * dataset, and how it went. In the setup screen's look, above everything (the settings menu included,
  * which it is opened from). Shown by MainActivity from the ThreadJoin state; main thread only.
+ *
+ * The QR code sits beside the text on a wide screen, and above it below [STACK_BELOW_DP] (a portrait panel, #2824),
+ * sized to the screen so neither is cut off.
  */
 class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
 
@@ -53,6 +56,12 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
         setOnClickListener { onClose?.invoke() }
     }
 
+    /** The QR code and the text: side by side, or stacked on a narrow screen ([arrange]). */
+    private val card = LinearLayout(context)
+
+    /** The size [arrange] last laid the card out for, in px. */
+    private var arrangedFor = 0 to 0
+
     init {
         setBackgroundColor(Color.argb(235, 10, 11, 15))
         isClickable = true
@@ -66,16 +75,55 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
             addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
             addView(close, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(20f) })
         }
-        val card = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        card.apply {
             background = GradientDrawable().apply { cornerRadius = 26 * dp; setColor(Color.parseColor("#15161b")); setStroke(px(1f).coerceAtLeast(1), BD) }
-            setPadding(px(30f), px(26f), px(30f), px(26f))
-            addView(qrTile, LinearLayout.LayoutParams(px(210f), px(210f)).apply { marginEnd = px(30f) })
+            addView(qrTile, LinearLayout.LayoutParams(px(QR_DP), px(QR_DP)))
             addView(column, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        addView(card, LayoutParams(px(820f), -2, Gravity.CENTER))
+        addView(card, LayoutParams(px(CARD_DP), -2, Gravity.CENTER))
         visibility = View.GONE
+    }
+
+    /** Whether the QR code sits above the text: the screen is narrower than [STACK_BELOW_DP]. */
+    internal val stacked: Boolean get() = card.orientation == LinearLayout.VERTICAL
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        arrange(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * Side by side on a wide screen, the card at most [CARD_DP] wide; stacked below [STACK_BELOW_DP], the card the
+     * screen's width less a gutter and the QR code as wide as fits (at most [QR_DP], and at most a third of the height,
+     * so the text below it still fits). Changes the children's layout params in place: this runs inside a measure.
+     */
+    private fun arrange(width: Int, height: Int) {
+        if (width <= 0 || (width to height) == arrangedFor) return
+        arrangedFor = width to height
+        val narrow = width < px(STACK_BELOW_DP)
+        val cardLp = card.layoutParams as LayoutParams
+        val qrLp = qrTile.layoutParams as LinearLayout.LayoutParams
+        val columnLp = (card.getChildAt(1).layoutParams as LinearLayout.LayoutParams)
+        if (narrow) {
+            card.orientation = LinearLayout.VERTICAL
+            card.gravity = Gravity.CENTER_HORIZONTAL
+            card.setPadding(px(24f), px(24f), px(24f), px(24f))
+            cardLp.width = width - 2 * px(GUTTER_DP)
+            val inner = cardLp.width - card.paddingLeft - card.paddingRight
+            val tallest = if (height > 0) height / 3 else inner
+            val qr = minOf(px(QR_DP), inner, tallest).coerceAtLeast(px(MIN_QR_DP))
+            qrLp.width = qr; qrLp.height = qr
+            qrLp.marginEnd = 0; qrLp.bottomMargin = px(22f)
+            columnLp.width = -1; columnLp.weight = 0f
+        } else {
+            card.orientation = LinearLayout.HORIZONTAL
+            card.gravity = Gravity.CENTER_VERTICAL
+            card.setPadding(px(30f), px(26f), px(30f), px(26f))
+            cardLp.width = minOf(px(CARD_DP), width - 2 * px(GUTTER_DP))
+            qrLp.width = px(QR_DP); qrLp.height = px(QR_DP)
+            qrLp.marginEnd = px(30f); qrLp.bottomMargin = 0
+            columnLp.width = 0; columnLp.weight = 1f
+        }
     }
 
     /** Shows (or updates) the overlay for [s]; [url] is what the QR code opens. */
@@ -137,6 +185,15 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
     }
 
     private companion object {
+        /** Below this width (dp) the QR code goes above the text (#2824). */
+        const val STACK_BELOW_DP = 600f
+        /** The card's widest, side by side. */
+        const val CARD_DP = 820f
+        /** The QR tile's side at its largest, and the smallest it shrinks to on a very short screen. */
+        const val QR_DP = 210f
+        const val MIN_QR_DP = 150f
+        /** The screen edge around the card. */
+        const val GUTTER_DP = 16f
         val S2 = Color.argb((0.08f * 255).toInt(), 255, 255, 255)
         val BD = Color.argb((0.07f * 255).toInt(), 255, 255, 255)
         val TX = Color.parseColor("#f4f4f5")

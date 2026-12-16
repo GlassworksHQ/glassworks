@@ -330,6 +330,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         m.confirm(!m.value())?.let { sheet.confirm(it) {} }
     }
     fun previewRestart() { restartPending = true; banner.bind() }
+    /** The open sheet's card, or null: where it sits on the screen (#2825). */
+    fun previewSheet(): View? = sheet.openCard
     /** The QR sheet of the open page's first blueprint that leads to a phone. */
     fun previewBlueprintQr() {
         val s = model?.sections?.firstOrNull { it.id == current } ?: return
@@ -1050,8 +1052,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /**
      * The sheet a row opens (not in the design: the rows' chevrons open it): a typed value, a duration's
-     * choices, a time window, or a question before a change. It sits near the top, so the keyboard
-     * never covers it.
+     * choices, a time window, or a question before a change. A sheet with a text field sits near the top, so the
+     * keyboard never covers it; one without (a question, choices) sits in the middle of the screen (#2825).
      */
     private inner class Sheet {
         private val name = g.heading(26f)
@@ -1119,11 +1121,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             setBackgroundColor(Color.argb(170, 10, 11, 15))
             isClickable = true
             setOnClickListener { close() }
-            addView(card, LayoutParams(minOf(px(560f), context.resources.displayMetrics.widthPixels - px(32f)), -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = px(40f) })
+            addView(card, LayoutParams(minOf(px(560f), context.resources.displayMetrics.widthPixels - px(32f)), -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = px(TOP_DP) })
             visibility = View.GONE
         }
 
-        private fun open(title: String, hintText: String, content: View?, action: String?) {
+        /** The open sheet's card, or null when none is open ([previewSheet]). */
+        val openCard: View? get() = if (isOpen) card else null
+
+        /** [typing]: the sheet has a text field, so it sits near the top, clear of the keyboard; else in the middle. */
+        private fun open(title: String, hintText: String, content: View?, action: String?, typing: Boolean = false) {
+            val lp = card.layoutParams as LayoutParams
+            lp.gravity = Gravity.CENTER_HORIZONTAL or (if (typing) Gravity.TOP else Gravity.CENTER_VERTICAL)
+            // In the middle, a margin all round, so a tall sheet on a short screen still clears the edges.
+            lp.topMargin = px(if (typing) TOP_DP else EDGE_DP)
+            lp.bottomMargin = if (typing) 0 else px(EDGE_DP)
+            card.layoutParams = lp
             name.text = title
             hint.text = hintText
             hint.visibility = if (hintText.isEmpty()) View.GONE else View.VISIBLE
@@ -1181,14 +1193,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             field.setText(i.value())
             if (i.kind == SettingsItem.TextKind.COLOR) {
                 // Swatches to tap, and the field for an exact color; no keyboard until the field is tapped.
-                open(i.title, "", null, "Save")
+                open(i.title, "", null, "Save", typing = true) // the field for an exact color takes the keyboard
                 val c = ColourField(context, runCatching { i.suggestions() }.getOrDefault(emptyList()), field).also { colour = it }
                 body.addView(c, LayoutParams(-1, -2)); body.visibility = View.VISIBLE
                 field.hint = i.hint
                 field.setSelection(field.text.length)
                 return
             }
-            open(i.title, i.hint, field, "Save")
+            open(i.title, i.hint, field, "Save", typing = true)
             field.hint = i.hint
             field.setSelection(field.text.length)
             // The keyboard once the field has focus and is laid out: asked at once, it didn't come up on
@@ -1208,7 +1220,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             val fields = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             val set = i.isSet()
             // open() takes the fields out of the last sheet: add them to this one after it.
-            open(i.title, "", fields, "Save")
+            open(i.title, "", fields, "Save", typing = true)
             fields.addView(field, LinearLayout.LayoutParams(-1, -2))
             passwordRow.addView(password, LinearLayout.LayoutParams(0, -2, 1f))
             password.hint = if (set) SettingsChange.NEW_PASSWORD else "Password"
@@ -1342,6 +1354,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     companion object {
+        /** A sheet with a text field: this far from the top, above where the keyboard comes up (#2825). */
+        private const val TOP_DP = 40f
+        /** A sheet in the middle: at least this far from the top and bottom. */
+        private const val EDGE_DP = 24f
         /** Below 600 dp the sidebar leaves too little room for a page, so the list and page take turns. */
         const val NARROW_DP = 600
         private const val NARROW_PADDING_DP = 16f
