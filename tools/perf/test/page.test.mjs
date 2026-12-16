@@ -148,8 +148,14 @@ async function viewTrace(width, height, view, { touch = true, disappear = false 
     input: () => tasks.push("tap"), swipe: () => tasks.push("swipe"), dialogs: (entities) => { if (entities.length) tasks.push("dialogs"); },
     camerasStart: () => { if (count) tasks.push("camera start"); }, camerasEnd: () => tasks.push("camera end"),
   };
-  const functions = ["inView", "positionGroup", "positionLive", "cameraWindow", "openView"];
-  runInNewContext(functions.map((name) => source.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, "m"))[0]).join("\n"), env);
+  const functions = [
+    /^  (?:async )?function inView\([^]*?^  }/m,
+    /^  (?:async )?function positionGroup\([^]*?^  }/m,
+    /^  (?:async )?function positionLive\([^]*?^  }/m,
+    /^  (?:async )?function cameraWindow\([^]*?^  }/m,
+    /^  (?:async )?function openView\([^]*?^  }/m,
+  ];
+  runInNewContext(functions.map((re) => source.match(re)[0]).join("\n"), env);
   // perfrun.open: the Mirror has no swipes and HLS copies stop after playback.
   await env.openView({ view, taps: 10, ...(T.FALLBACK[view] ? { swipes: 0, dialogs: 0 } : touch ? {} : { swipes: 0 }) });
   return { tasks, hidden: videos.filter((v) => v.occluded).length };
