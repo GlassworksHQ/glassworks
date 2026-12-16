@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.view.View
 import android.widget.TextView
-import dev.glassworks.nspanel120.frame.NsPanelFrame
 import dev.glassworks.nspanel_pro_120.R
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.testing.RepoFiles
@@ -18,15 +17,16 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemProperties
 import java.util.zip.ZipFile
 
-/** Keep the actual launch drawable and first live frame in step with the boot zip, even at a different density. */
+/** Keep the actual launch drawable and first baked overlay frame in step with the boot zip, even at a different density. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w500dp-h889dp-port-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BootRestTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val frame = NsPanelFrame()
+    private val frame by lazy { NsPanelApp.frame(app, "px30_evb", "NSPanel120P_3.7.0") }
     private val overlay by lazy { LoadingOverlay(app, frame.bootRest, frame.bootScaleFloor) }
 
     private fun screen() = Bitmap.createBitmap(750, 1334, Bitmap.Config.ARGB_8888)
@@ -35,6 +35,15 @@ class BootRestTest {
         overlay.measure(View.MeasureSpec.makeMeasureSpec(750, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(1334, View.MeasureSpec.EXACTLY))
         overlay.layout(0, 0, 750, 1334)
+    }
+
+    // The OS draws the APK launch window before the app can inspect the installed frame.
+    // An app-only update must still carry that window into the overlay without a second resize.
+    @Test fun olderInstalledFrameKeepsTheAppLaunchAndOverlayTogether() {
+        ShadowSystemProperties.override("ro.glassworks.frame.id", "sonoff-nspanel-pro-120")
+        ShadowSystemProperties.override("ro.glassworks.frame.version", "0.3.0")
+        assertEquals("0.3.0", frame.frameRelease?.stamp)
+        checkHandoff()
     }
 
     @Test fun stockDensityMatchesBoot() = checkHandoff()

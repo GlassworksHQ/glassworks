@@ -386,7 +386,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             val side = (c.screenWidthDp * 0.22f).coerceIn(200f, 300f)
             if (!n) (sidebar.layoutParams as LinearLayout.LayoutParams).width = px(side)
             val tall = c.screenHeightDp >= 600
-            val (h, top) = when { n -> 16f to 8f; tall -> 36f to 28f; else -> 28f to 20f }
+            val (h, top) = when { n -> NARROW_PADDING_DP to 8f; tall -> 36f to 28f; else -> 28f to 20f }
             page.setPadding(px(h), px(top), px(h), px(20f))
             // Four tiles to a row where each gets about 150 dp (the S1); two on a tablet, whose page is tall, and on a phone.
             val pageDp = if (n) c.screenWidthDp - 2 * h else c.screenWidthDp - side - 1 - 2 * h
@@ -815,7 +815,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** Readings as tiles, [SettingsItem.Tiles.columns] to a row or as many as fit ([TileGrid]); values read again on [refresh]. */
     private fun tiles(i: SettingsItem.Tiles): View {
-        val grid = TileGrid(context, i.columns, gap = px(if (i.columns >= 4) 10f else 12f), minWidth = px(TileGrid.TILE_MIN_DP))
+        val grid = TileGrid(context, i.columns, gap = px(if (i.columns >= 4) 10f else 12f), minWidth = px(TileGrid.TILE_MIN_DP)) { width ->
+            // Keep portrait readings full width on the Mirror. Recheck the measured page as it turns.
+            narrow == true && width < px(NARROW_DP - 2 * NARROW_PADDING_DP)
+        }
         val views = ArrayList<TileView>()
         fun bind() {
             val list = i.tiles()
@@ -1341,6 +1344,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     companion object {
         /** Below 600 dp the sidebar leaves too little room for a page, so the list and page take turns. */
         const val NARROW_DP = 600
+        private const val NARROW_PADDING_DP = 16f
         /** About 7.5 mm on a 4.7-inch panel reporting 500 dp across. */
         private const val NAV_TARGET_DP = 64f
         /** The least an Overview tile gets before four to a row become two, in dp. */

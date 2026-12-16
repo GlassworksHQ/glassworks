@@ -13,7 +13,6 @@ import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.frame.Hardware
 import dev.glassworks.frame.NamedBy
 import dev.glassworks.frame.Orientation
-import dev.glassworks.nspanel_pro_120.BuildConfig
 import dev.glassworks.nspanel_pro_120.R
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
@@ -26,6 +25,7 @@ import dev.glassworks.update.SilentUpdates
 import java.util.concurrent.ScheduledExecutorService
 
 class NsPanelFrame(
+    override val bootScaleFloor: Float,
     override val agent: NsPanelAgent = NsPanelAgent(),
     private val prop: (String) -> String = DeviceFrame::systemProperty,
 ) : Frame {
@@ -36,7 +36,6 @@ class NsPanelFrame(
     // frame.json's `provides`: on-board EFR32MG21 EZSP v8 radio, microphones, speaker, BLE.
     override val provides = setOf(Capability.MICROPHONE, Capability.SPEAKER, Capability.BLUETOOTH_LE, Capability.SILABS_RADIO)
     override val orientation = Orientation.PORTRAIT_FIXED
-    override val bootScaleFloor = BuildConfig.BOOT_SCALE_FLOOR
     // Cover the whole screen while the live wordmark settles, including pixels outside the trimmed PNG.
     override val bootRest = BootRest(R.drawable.launch_backdrop, 0, 0, "On $displayName")
     override val mayHaveBattery = false
