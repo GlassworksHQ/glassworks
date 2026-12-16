@@ -1,7 +1,42 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mountChanges, mountChangesNote, redrawNote, redrawReason, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures } from '../lib/redraw.mjs';
+import { mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures } from '../lib/redraw.mjs';
+import { planBatches } from '../lib/batches.mjs';
+
+test('an overflow retry keeps the other half out of an auto-entities glob (#2708)', () => {
+  const cases = ['tile-trend-graph-below-zero', 'x-census-auto-entities-glob-titled'].map((id) => {
+    const path = new URL(`../../../engines/engine-vitro/src/test/parity/corpus/${id}.json`, import.meta.url);
+    return { id, ...JSON.parse(readFileSync(path, 'utf8')) };
+  });
+  const [parent] = planBatches(cases, { heightOf: () => 100 });
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const [tile, glob] = splitBatch(parent, byId, 'overflow');
+  assert.ok(parent.fixture.states['sensor.garden_temperature']);
+  assert.deepEqual(glob.fixture, cases[1].fixture);
+  assert.deepEqual(tile.fixture, cases[0].fixture);
+});
+
+test('nested retries keep only their own states and transitions, including shared entities', () => {
+  const cases = ['a', 'b', 'c'].map((id) => ({
+    id, card: { type: 'tile', entity: `sensor.${id}` },
+    fixture: { states: { 'sensor.shared': { state: '0' }, [`sensor.${id}`]: { state: '1' } } },
+    transition: { states: { [`sensor.${id}`]: { state: '2' } } },
+  }));
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const [parent] = planBatches(cases, { heightOf: () => 100 });
+  const [rest, named] = splitBatch(parent, byId, 'frontend', ['b']);
+  assert.deepEqual(Object.keys(rest.fixture.states), ['sensor.shared', 'sensor.a', 'sensor.c']);
+  assert.deepEqual(named.fixture, cases[1].fixture);
+  const singles = splitBatch(rest, byId, 'crash');
+  assert.deepEqual(singles.map((p) => p.cases), [['a'], ['c']]);
+  for (const part of singles) {
+    const c = byId.get(part.cases[0]);
+    assert.equal(part.root, parent.id);
+    assert.deepEqual(part.fixture, c.fixture);
+    assert.deepEqual(part.transition, c.transition.states);
+  }
+});
 
 const missed = { ready: true, missedIslands: [3, 7], islands: { drawn: 10, total: 12, outcome: 'out of time' } };
 
