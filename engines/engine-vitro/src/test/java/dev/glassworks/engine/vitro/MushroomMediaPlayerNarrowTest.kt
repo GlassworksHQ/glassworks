@@ -112,20 +112,90 @@ class MushroomMediaPlayerNarrowTest {
         assertTrue("the repeat icon draws right of the button group, in the gap before the volume button ($right lit columns)", right >= 3)
     }
 
-    private fun mediaCard(track: Float, vertical: Boolean): MushroomMediaPlayerCardView {
+    private fun mediaCard(track: Float, vertical: Boolean): MushroomMediaPlayerCardView =
+        mediaCard(track, if (vertical) "vertical" else null)
+
+    private fun mediaCard(track: Float, layout: String?, rtl: Boolean = false): MushroomMediaPlayerCardView {
         store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den", "supported_features" to 152511,
             "volume_level" to 0.3)))
-        val extra = if (vertical) ""","layout":"vertical","volume_controls":["volume_set"]""" else ""
-        val power = if (vertical) "" else "\"on_off\","
+        val extra = if (layout != null) ""","layout":"$layout","volume_controls":["volume_set"]""" else ""
+        val power = if (layout != null) "" else "\"on_off\","
         val card = MushroomMediaPlayerCardView(ctx(), LovelaceParser.parseCard(JSONObject(
             """{"type":"custom:mushroom-media-player-card","entity":"media_player.den",
                 "media_controls":[${power}"previous","play_pause_stop","next"]$extra}""")))
+        if (rtl) card.layoutDirection = View.LAYOUT_DIRECTION_RTL
         card.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
         ShadowLooper.idleMainLooper()
         val w = Math.round(track * 1.5f)
         card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         card.layout(0, 0, w, card.measuredHeight)
         return card
+    }
+
+    @Test fun theFixedSwitchSharesTheExactEndOfTheActionsRow() {
+        // GeckoView's mushroom-media-vertical, measured at the middle of the switch, right exclusive.
+        for ((track, left) in listOf(150f to 145, 324f to 406, 497.8f to 666, 672f to 928)) {
+            val card = mediaCard(track, true)
+            fun checkSwitch(icon: String): View {
+                val button = card.button(icon)
+                assertEquals(View.VISIBLE, button.visibility)
+                val x = origin(card, button).first
+                assertEquals("$icon at $track", left to left + 63, x to x + button.width)
+                return button
+            }
+            val volume = checkSwitch("mdi:volume-high")
+            assertTrue(volume.performClick())
+            relayout(card)
+            checkSwitch("mdi:play-pause")
+        }
+    }
+
+    @Test fun theSpeakerGlyphSnapsFromTheExactSwitchCenter() {
+        // First and last lit columns (end exclusive) on the four GeckoView volume switches.
+        val ink = listOf(150f, 324f, 497.8f, 672f).map { track ->
+            val card = mediaCard(track, true)
+            val button = card.button("mdi:volume-high")
+            val (x, y) = origin(card, button)
+            val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+            card.draw(Canvas(bitmap))
+            val columns = (x until x + button.width).filter { col ->
+                (y until y + button.height).any { row -> Color.red(bitmap.getPixel(col, row)) > 126 }
+            }
+            columns.first() to columns.last() + 1
+        }
+        assertEquals(listOf(164 to 188, 425 to 449, 686 to 710, 947 to 971), ink)
+    }
+
+    @Test fun theFixedSwitchStaysAtTheLeftInRtl() {
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val bounds = listOf(497.8f, 324f).map { track ->
+                val card = mediaCard(track, "vertical", rtl = true)
+                assertEquals(View.LAYOUT_DIRECTION_RTL, (card.button("mdi:volume-high").parent as View).layoutDirection)
+                switchBounds(card)
+            }
+            assertEquals(listOf(18 to 81, 18 to 81), bounds)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    private fun switchBounds(card: MushroomMediaPlayerCardView): Pair<Int, Int> {
+        val button = card.button("mdi:volume-high")
+        assertEquals(View.VISIBLE, button.visibility)
+        val left = origin(card, button).first
+        return left to left + button.width
+    }
+
+    @Test fun theHorizontalSwitchKeepsItsTenCssPixelEndMargin() {
+        // Beside the state item the switch is 36 CSS px wide, with 10 CSS px after it.
+        assertEquals(679 to 733, switchBounds(mediaCard(497.8f, "horizontal")))
+    }
+
+    @Test fun theOverflowingSwitchKeepsTheGapAfterTheCollapsedGroup() {
+        // 70 device px of room for the 18 px gap and 63 px switch. Keep the gap even when the button spills.
+        assertEquals(36 to 99, switchBounds(mediaCard(70f, "vertical")))
     }
 
     @Test fun filledMediaHitBoxesMatchGeckoAtWholeAndFractionalTrackWidths() {
