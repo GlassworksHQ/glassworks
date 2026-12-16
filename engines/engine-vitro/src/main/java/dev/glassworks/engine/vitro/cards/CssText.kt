@@ -157,13 +157,13 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
     }
 
     /**
-     * The mark that gives [whole]'s paragraph the view's direction, or null when its first strong letter already does
-     * (a text with none takes the view's).
+     * The mark that gives the paragraph [text] (chars [start] to [end]) the view's direction, or null when its first
+     * strong letter already does (a text with none takes the view's).
      */
-    private fun mark(): Char? {
+    private fun mark(text: CharSequence = whole, start: Int = 0, end: Int = text.length): Char? {
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         val first = if (rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
-        if (first.isRtl(whole, 0, whole.length) == rtl) return null
+        if (first.isRtl(text, start, end - start) == rtl) return null
         return if (rtl) '\u200F' else '\u200E'
     }
 
@@ -225,8 +225,10 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         val starts = IntArray(lines.size)
         for ((i, line) in lines.withIndex()) {
             if (i > 0) built.append('\n')
-            // Each line is a paragraph of its own, so each needs the mark.
-            if (mark != null) built.append(mark)
+            // Each line is a paragraph of its own, so each takes the mark its own first strong letter needs: in HA's h1,
+            // one paragraph, a line of "Downstairs" / "התאורה" still starts at the left (#2679 review).
+            val lineMark = mark(text, line.start, line.end)
+            if (lineMark != null) built.append(lineMark)
             starts[i] = built.length
             built.append(text, line.start, line.end)
         }
