@@ -390,6 +390,14 @@ views:
     expect(r.isFullyNative).toBe(true);
   });
 
+  it("recognizes a card-mod class on the host and keeps descendant checks", () => {
+    const check = (selector: string) => auditDashboard(JSON.stringify({
+      views: [{ cards: [{ type: "tile", card_mod: { class: ["hero", "warn"], style: selector + " { opacity: 0.5; }" } }] }],
+    }));
+    expect(check(":host(.hero.warn) ha-card").warnings).toEqual([]);
+    expect(check(":host(.hero.warn) ha-card .label").warnings).not.toEqual([]);
+  });
+
   it("reads a card_mod style map's own entry as native, and warns on the rest", () => {
     const own = auditDashboard("views:\n  - cards:\n      - type: tile\n        card_mod:\n          style:\n            .: |\n              ha-card { opacity: .5; }\n");
     expect(own.warnings).toHaveLength(0);

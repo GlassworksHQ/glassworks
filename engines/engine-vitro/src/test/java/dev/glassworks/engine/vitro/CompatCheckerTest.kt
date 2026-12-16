@@ -613,6 +613,14 @@ class CompatCheckerTest {
     }
 
     @Test
+    fun aClassOnTheHostCanTargetTheCardButNotAnArbitraryDescendant() {
+        fun config(selector: String) = """{"type":"tile","card_mod":{"class":["hero","warn"],"style":"$selector { opacity: 0.5; }"}}"""
+        val checked = assertNative(config(":host(.hero.warn) ha-card"))
+        assertTrue(checked.notes.toString(), checked.notes.isEmpty())
+        assertIsland(config(":host(.hero.warn) ha-card .label"), "selector")
+    }
+
+    @Test
     fun aSelectorThatGoesOnFromTheCardReachesInside() {
         assertTrue(ThemeResolver.isHostSelector("ha-card.active"))
         assertTrue(ThemeResolver.isHostSelector("ha-card[data-state=\"on off\"]"))
