@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.fonts
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
-import android.util.Base64
 import android.util.Log
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -15,11 +14,7 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.platform.SubsetFont
 import dev.glassworks.platform.subsetTypeface
 import dev.glassworks.web.HaPageData
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLDecoder
 import java.security.MessageDigest
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -81,11 +76,9 @@ object WebFonts {
     const val MAX_FONT_BYTES = 4 * 1024 * 1024
     const val MAX_DISK_BYTES = 24L * 1024 * 1024
 
-    /** A plain browser user agent: Google Fonts answers it with TrueType, not WOFF2. Nothing about the panel. */
-    private const val USER_AGENT = "Mozilla/5.0"
     private const val TAG = "Glassworks.Vitro"
 
-    var fetcher: Fetcher = Fetcher(::httpFetch)
+    var fetcher: Fetcher = Fetcher(FontRequests::httpFetch)
     var executor: Executor = worker("vitro-fonts")
     internal var checkExecutor: Executor = worker("vitro-font-checks")
     private fun worker(name: String) = Executors.newSingleThreadExecutor { r ->
@@ -132,7 +125,6 @@ object WebFonts {
     private val loads = HashMap<String, Face>()
     /** Faces requested on their own or needed as the single-file fallback for a split family. */
     private val primaryFaces = HashSet<String>()
-    private val variants = HashMap<String, Typeface>()
     private data class Request(val family: String, val weight: Int, val italic: Boolean, val generic: String, val size: Float)
     private val waiting = HashMap<String, MutableSet<Request>>()
     private class Subsets(val sources: Map<String, FontFace>) {
@@ -239,7 +231,7 @@ object WebFonts {
         loads.clear()
         checks.clear()
         primaryFaces.clear()
-        variants.clear()
+        FontVariants.clear()
         subsets.clear()
         waiting.clear()
         // Under the pins' lock: a job of the old generation checks it there before it pins anything.
@@ -297,7 +289,7 @@ object WebFonts {
             Face.Failed -> Lookup.Absent
             is Face.Ready -> {
                 checkCached(state)
-                Lookup.Ready(variant(state, id, face, weight, italic))
+                Lookup.Ready(FontVariants.variant(state.base, state.file, id, face, weight, italic))
             }
         }
     }
@@ -362,61 +354,12 @@ object WebFonts {
         for (key in keys) (loads.remove(key) as? Face.Ready)?.let { unpin(it.file, generation) }
     }
 
-    /**
-     * The faces to match from: all of them where a font can be drawn at a variation ([canVary]), else the static
-     * ones, so the nearest static weight is drawn rather than a variable font's default instance (all of them when
-     * the family is only variable).
-     */
-    fun candidates(faces: List<FontFace>, canVary: Boolean): List<FontFace> =
-        if (canVary) faces else faces.filter { !it.variable }.ifEmpty { faces }
+    fun candidates(faces: List<FontFace>, canVary: Boolean) = FontVariants.candidates(faces, canVary)
+
+    fun match(faces: List<FontFace>, weight: Int, italic: Boolean) = FontVariants.match(faces, weight, italic)
 
     /** A face's identity in [loads]: its drawable sources, in order (null when it has none). */
     private fun faceKey(face: FontFace): String? = face.supportedUrls.takeIf { it.isNotEmpty() }?.joinToString("\n")
-
-    /**
-     * The face a browser picks for [weight] and [italic] (CSS Fonts 4, 5.2): the style first (an italic face for
-     * italic, else a normal one to slant), then the weight: an exact match or a range holding it; for 400–500 the
-     * nearest heavier up to 500, then lighter, then heavier; below 400 lighter first; above 500 heavier first.
-     */
-    fun match(faces: List<FontFace>, weight: Int, italic: Boolean): FontFace? {
-        if (faces.isEmpty()) return null
-        val styled = faces.filter { it.italic == italic }.ifEmpty { faces }
-        val latin = styled.filter { it.coversLatin }.ifEmpty { styled }
-        // Of two rules with the same descriptors, the later one wins, as in the browser.
-        latin.lastOrNull { weight in it.weightMin..it.weightMax }?.let { return it }
-        // Sorts are stable: from the reversed list, the later of two faces at the same weight comes first.
-        val lighter = latin.asReversed().filter { it.weightMax < weight }.sortedByDescending { it.weightMax }
-        val heavier = latin.asReversed().filter { it.weightMin > weight }.sortedBy { it.weightMin }
-        return when {
-            weight in 400..500 -> heavier.firstOrNull { it.weightMin <= 500 } ?: lighter.firstOrNull() ?: heavier.firstOrNull()
-            weight < 400 -> lighter.firstOrNull() ?: heavier.firstOrNull()
-            else -> heavier.firstOrNull() ?: lighter.firstOrNull()
-        }
-    }
-
-    private fun variant(ready: Face.Ready, url: String, face: FontFace, weight: Int, italic: Boolean): Typeface {
-        // A variable font that can't be varied draws its default instance, taken to be the regular one.
-        val varies = face.variable && Platform.hasTypefaceBuilder
-        val effective = if (face.variable && !varies) 400 else weight.coerceIn(face.weightMin, face.weightMax)
-        // The browser's font-synthesis: bold when 600+ is asked of a lighter face, a slant when no italic face exists.
-        val fakeBold = weight >= 600 && effective < 600
-        val fakeItalic = italic && !face.italic
-        // Everything that builds the Typeface: one file can be a static alias and a variable family at once.
-        val key = "$url|$effective|$varies|${face.italic}|$fakeBold|$fakeItalic"
-        variants[key]?.let { return it }
-        var tf = ready.base
-        if (varies) {
-            tf = runCatching {
-                Typeface.Builder(ready.file).setFontVariationSettings("'wght' $effective").setWeight(effective)
-                    .setItalic(face.italic).build()
-            }.getOrNull()?.takeUnless { it === Typeface.DEFAULT } ?: tf
-        }
-        val style = (if (fakeBold) Typeface.BOLD else 0) or (if (fakeItalic) Typeface.ITALIC else 0)
-        if (style != 0) tf = Typeface.create(tf, style)
-        if (tf !== ready.base) CssLineBoxSpan.inheritWebFace(ready.base, tf)
-        variants[key] = tf
-        return tf
-    }
 
     private fun startSheets() {
         if (sheets == Sheets.LOADING || sheets == Sheets.FRESH || sheets == Sheets.PRELOADING) return
@@ -442,7 +385,7 @@ object WebFonts {
                             primaryFaces.retainAll(keep)
                             releaseFaces(loads.keys - keep)
                             checks.keys.retainAll(loads.values.filterIsInstance<Face.Ready>().map { it.file }.toSet())
-                            variants.clear()
+                            FontVariants.clear()
                             notifyChanged()
                         }
                     }
@@ -593,7 +536,7 @@ object WebFonts {
                         CssLineBoxSpan.forgetWebFace(previous.base)
                         entry.setValue(replacement)
                     }
-                    variants.clear()
+                    FontVariants.clear()
                     notifyChanged()
                 }
             })
@@ -742,6 +685,8 @@ object WebFonts {
         return all.groupBy { it.family }
     }
 
+    fun decodeDataUri(uri: String, maxBytes: Int) = FontRequests.decodeDataUri(uri, maxBytes)
+
     private fun fetch(url: String, maxBytes: Int): Fetched? {
         if (url.startsWith("data:", ignoreCase = true)) return decodeDataUri(url, maxBytes)?.let { Fetched(it, url) }
         val t0 = System.nanoTime()
@@ -819,77 +764,8 @@ object WebFonts {
     private fun hash(url: String): String =
         MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
 
-    /** A `data:` URI's bytes (base64 or percent-encoded), or null past [maxBytes]. */
-    fun decodeDataUri(uri: String, maxBytes: Int): ByteArray? {
-        val comma = uri.indexOf(',')
-        if (comma < 0) return null
-        val meta = uri.substring(5, comma)
-        val data = uri.substring(comma + 1)
-        val bytes = try {
-            if (meta.endsWith(";base64", ignoreCase = true)) Base64.decode(data, Base64.DEFAULT)
-            else URLDecoder.decode(data.replace("+", "%2B"), "ISO-8859-1").toByteArray(Charsets.ISO_8859_1)
-        } catch (_: Exception) {
-            return null
-        }
-        return bytes.takeIf { it.size <= maxBytes }
-    }
-
-    /**
-     * A plain GET, as the browser's `<link>` and `@font-face` requests are: no Home Assistant token (HA serves
-     * `/local/` and `/hacsfiles/` without one, and a third-party host must never see it), and no cookies.
-     */
-    private fun httpFetch(url: String, maxBytes: Int, validators: Map<String, String>): Fetched? = try {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 20_000
-            // A validator belongs to one URL. Never forward it through a redirect.
-            instanceFollowRedirects = validators.isEmpty()
-            validators.forEach { (name, value) -> setRequestProperty(name, value) }
-            setRequestProperty("User-Agent", USER_AGENT)
-        }
-        // The timeouts bound each wait; this bounds the whole request, so a slow trickle can't hold the one loader
-        // thread for minutes. Checked between reads, and enforced while one blocks (connecting, the headers, a body
-        // read): at the deadline the connection is closed under it, and the request fails.
-        val deadline = System.nanoTime() + REQUEST_DEADLINE_MS * 1_000_000L
-        val cutOff = DEADLINES.schedule({ runCatching { conn.disconnect() } }, REQUEST_DEADLINE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
-        try {
-            val status = conn.responseCode
-            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && validators.isNotEmpty()) {
-                Fetched(ByteArray(0), url, notModified = true)
-            } else if (status != HttpURLConnection.HTTP_OK) null
-            else if (conn.contentLength > maxBytes) null
-            else conn.inputStream.use { input ->
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(16 * 1024)
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    if (out.size() > maxBytes || System.nanoTime() > deadline) return null
-                }
-                // conn.url is where the redirects ended.
-                val finalUrl = conn.url.toString()
-                val next = if (url == finalUrl) FontValidators.headers(conn) else emptyMap()
-                Fetched(out.toByteArray(), finalUrl, next)
-            }
-        } finally {
-            cutOff.cancel(false)
-            conn.disconnect()
-        }
-    } catch (_: Exception) {
-        null
-    }
-
     private const val SHEET_MARK = "\u0000sheet:"
 
     /** How many times sheets may appear in the cascade in all, imports repeated included. */
     private const val MAX_SHEET_OCCURRENCES = 32
-
-    /** The longest a stylesheet or font request may take in all. */
-    private const val REQUEST_DEADLINE_MS = 30_000L
-
-    /** Closes a request still running at its deadline ([httpFetch]). */
-    private val DEADLINES = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
-        Thread(r, "vitro-font-deadline").apply { isDaemon = true }
-    }
 }
