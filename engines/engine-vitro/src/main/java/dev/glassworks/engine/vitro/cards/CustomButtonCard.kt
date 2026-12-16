@@ -69,7 +69,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val states: JSONArray? = raw.optJSONArray("state")
 
     private val surface = Surface().also { it.cardType = config.type }
-    private val grid = ButtonGridLayout(ctx.context)
+    private val grid = ButtonGridLayout(this)
     private val imgCell = ImgCell(ctx.context)
     private val icon = MdiIconView(ctx.context)
     private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }

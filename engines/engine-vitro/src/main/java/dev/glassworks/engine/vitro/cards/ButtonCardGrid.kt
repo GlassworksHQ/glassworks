@@ -6,10 +6,11 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.ContainedCard
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -133,7 +134,7 @@ internal object ButtonCardSheet {
  * (every `fr` row grows to the largest share its items need, spanning items included), and each item's
  * `align-self` and `justify-self` in its area.
  */
-internal class ButtonGridLayout(context: Context) : ViewGroup(context) {
+internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context) {
     class Params(var area: String, val isField: Boolean = false) : ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) {
         var alignSelf: String? = null
         var justifySelf: String? = null
@@ -285,6 +286,12 @@ internal class ButtonGridLayout(context: Context) : ViewGroup(context) {
         val h = definiteH ?: total
         contentTop = if (alignContentCenter && definiteH != null) ((definiteH - total) / 2).coerceAtLeast(0) else 0
 
+        // The section may round its track to a wider device pixel (497.8 CSS px → 747 at hdpi).
+        // A full-width grid area inherits that fraction even after subtracting whole-pixel padding.
+        val slot = card.parent as? ContainedCard ?: card
+        val track = (slot.layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(dp)
+        val remainder = if (track != null && track.isFinite()) track - track.roundToInt() else 0f
+
         // Final sizes and positions.
         for (v in flow) {
             val p = v.layoutParams as Params
@@ -306,7 +313,11 @@ internal class ButtonGridLayout(context: Context) : ViewGroup(context) {
             p.x = ax + m[3] + when (justify) {
                 "start", "left", "self-start", "flex-start" -> 0
                 "end", "right", "self-end", "flex-end" -> areaW - m[1] - m[3] - iw
-                "center" -> (areaW - m[1] - m[3] - iw) / 2
+                "center" -> {
+                    val free = areaW - m[1] - m[3] - iw
+                    val fraction = if (areaW == w) remainder else 0f
+                    ((free + fraction) / 2f).roundToInt()
+                }
                 else -> 0
             }
             p.y = ay + m[0] + when (align) {
