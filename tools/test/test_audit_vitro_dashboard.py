@@ -22,6 +22,14 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
+    def test_iframe_errors_do_not_open_an_island(self):
+        for options, expected in [({}, "-> NATIVE"), ({"url": None}, "-> NATIVE"),
+                                  ({"url": ""}, "[HA FRONTEND]"), ({"url": "/history"}, "[HA FRONTEND]"),
+                                  ({"url": "https://example.com/"}, "[GECKOVIEW]")]:
+            with self.subTest(options=options):
+                _, out, _ = run_audit({"views": [{"cards": [{"type": "iframe", **options}]}]})
+                self.assertIn(expected, out)
+
     def test_plain_native_view_passes(self):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "tile", "entity": "light.lamp"}]}]})
         self.assertEqual(rc, 0)

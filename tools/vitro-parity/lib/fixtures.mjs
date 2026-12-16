@@ -10,6 +10,25 @@ import { resolve, sep, extname } from 'node:path';
 /** The path on HA's origin a case's fixture resources use. HA serves nothing there; the capture answers it. */
 export const FIXTURE_PREFIX = '/local/vitro-harness-fixtures/';
 
+/**
+ * A masonry iframe needs an origin other than HA's (same-origin frames hand the view back to HA).
+ * device.mjs reverses the fake HA port to the same port on the emulator's loopback interface.
+ * Only the fake dashboard expands the literal localhost:0 fixture prefix.
+ */
+export function fixtureFrames(view, port) {
+  const origin = 'http://localhost:0';
+  if (!Array.isArray(view.cards)) return view;
+  let changed = false;
+  const cards = view.cards.map((card) => {
+    if (card?.type !== 'iframe' || typeof card.url !== 'string' || !card.url.startsWith(origin + FIXTURE_PREFIX)) return card;
+    const path = card.url.slice(origin.length);
+    if (!staysInFixtures(path)) return card;
+    changed = true;
+    return { ...card, url: `http://localhost:${port}${path}` };
+  });
+  return changed ? { ...view, cards } : view;
+}
+
 const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.ttf': 'font/ttf',

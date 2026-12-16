@@ -1,0 +1,18 @@
+{
+ "title": "Webpage in a masonry view uses half the card width for a blank aspect ratio",
+ "frames": ["s1"],
+ "islands": true,
+ "view_config": {
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "iframe",
+    "title": "Embedded page",
+    "url": "http://localhost:0/local/vitro-harness-fixtures/frame.html",
+    "aspect_ratio": null,
+    "allow": null
+   }
+  ]
+ },
+ "fixture": {"states": {}}
+}

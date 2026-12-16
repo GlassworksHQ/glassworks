@@ -35,6 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
 import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
+import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
@@ -263,16 +264,16 @@ async function main() {
   const views = new Map(mine.map((b) => [b.id, b]));
   // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
   const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
+  const fakePort = new URL(fake.origin).port;
   const postHome = () => fake.post('/vitro-parity/home', {
-    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: [...views.values()].map((b) => b.view) },
+    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'),
+    dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: [...views.values()].map((b) => fixtureFrames(b.view, fakePort)) },
   });
   const res = await postHome();
   const nowEpoch = Math.round(res.now);
   // The instant (epoch ms) a screen's clocks stand at: the fake's, for every screen but one of cases that keep the
   // emulator's running clock (`live_clock`, lib/batches.mjs holdsClock).
   const heldNow = (b) => (b && !b.live_clock ? nowEpoch * 1000 : null);
-  const fakePort = new URL(fake.origin).port;
-
   // toybox's date (Android 10) sets MMDDhhmmCCYY.ss; -u reads it as UTC. Checked, because a date it can't parse
   // leaves the clock as it was without failing, and every relative time would then read the runner's clock.
   const setClock = async (epoch) => {

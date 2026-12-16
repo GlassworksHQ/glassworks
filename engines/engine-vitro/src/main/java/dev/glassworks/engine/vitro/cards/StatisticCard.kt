@@ -13,6 +13,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -142,7 +143,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
                     return@post
                 }
                 val stats = result as? JSONObject
-                val type = raw.optString("stat_type", "")
+                val type = raw.truthyText("stat_type").orEmpty()
                 value = when {
                     stats == null || !stats.has(type) || stats.isNull(type) -> Double.NaN
                     else -> stats.optDouble(type, Double.NaN)
@@ -193,7 +194,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
                 v, options = HaDisplay.displayPrecision(statisticId)?.let { dev.glassworks.engine.vitro.data.HaFormat.NumberOptions(it, it) },
             )
         }
-        val unit = raw.optString("unit", "").ifEmpty { null }
+        val unit = raw.truthyText("unit")
             ?: (s?.attributes?.get("unit_of_measurement") as? String)
             ?: metadata?.optString("statistics_unit_of_measurement", "")?.takeIf { metadata?.isNull("statistics_unit_of_measurement") == false }
         unitView.text = unit.orEmpty()

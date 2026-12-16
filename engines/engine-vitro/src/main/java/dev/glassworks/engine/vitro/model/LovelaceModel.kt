@@ -944,7 +944,7 @@ object CardRouter {
         if (card.type != "custom:auto-entities") return out
         val inner = card.raw.optJSONObject("card")?.let { JSONObject(it.toString()) } ?: JSONObject()
         if (!inner.has("type")) inner.put("type", "entities")
-        val param = card.raw.optString("card_param", "entities").ifEmpty { "entities" }
+        val param = AutoEntitiesConfig.cardParam(card.raw)
         // auto-entities replaces this field with what it matched, so what the config wrote there never shows.
         inner.remove(param)
         val generated = if (param == "cards") generatedCards(card) else emptyList()
@@ -956,7 +956,7 @@ object CardRouter {
 
     /** True when [card] is auto-entities building one card per entity: its inner card's cards are all generated. */
     fun generatesCards(card: CardConfig): Boolean =
-        card.type == "custom:auto-entities" && card.raw.optString("card_param", "entities") == "cards"
+        card.type == "custom:auto-entities" && AutoEntitiesConfig.cardParam(card.raw) == "cards"
 
     /** The cards auto-entities builds per entity, one per `entities:` entry and include rule (no entity filled in). */
     private fun generatedCards(card: CardConfig): List<JSONObject> {

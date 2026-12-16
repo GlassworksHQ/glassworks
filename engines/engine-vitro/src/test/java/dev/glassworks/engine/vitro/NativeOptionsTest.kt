@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.compat.CompatChecker
+import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -35,6 +37,14 @@ class NativeOptionsTest {
     )
 
     private fun objects(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }
+
+    @Test fun onlyTheWebpageWithAUrlConsumesAnIsland() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[
+            {"type":"iframe"}, {"type":"iframe","url":null}, {"type":"iframe","url":"https://example.com/"}
+        ]}"""))
+        assertEquals(1, IslandBudget.islandCount(view, IslandScripts.ANY))
+        assertEquals(1, CompatChecker.islands(view, iframes = true).size)
+    }
 
     /** The route Vitro takes for a view, and its first reason: HA's frontend, an island (every script a resource), or native. */
     private fun route(viewRaw: JSONObject): Pair<String, String?> {

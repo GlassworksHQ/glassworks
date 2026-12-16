@@ -36,6 +36,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.model.truthyText
 
 /**
  * Native HA `area` card, as HA 2026's `hui-area-card` draws it. The default (`display_type: picture`) is a header
@@ -60,7 +61,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val sensorClasses = strings(raw.optJSONArray("sensor_classes"))
     private val alertClasses = strings(raw.optJSONArray("alert_classes"))
     private val excluded = strings(raw.optJSONArray("exclude_entities")).toSet()
-    private val tileColor: Int = raw.optString("color", "").takeIf { it.isNotEmpty() }?.let { c ->
+    private val tileColor: Int = raw.truthyText("color")?.let { c ->
         ThemeResolver.parseColor(ctx.theme.vars["$c-color"]) ?: MushroomColors.parse(c, ctx.theme)
     } ?: ctx.theme.stateIconColor
     private val ratio = PictureCardView.parseAspectRatio(raw.opt("aspect_ratio")?.toString())
