@@ -216,6 +216,26 @@ test("a spilling section ends its row, so its spill runs onto no other case; the
 const parityRoot = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
 const corpusDir = decodeURIComponent(parityRoot.pathname).replace(/^\/([A-Za-z]:)/, '$1');
 
+test('a fixed-row ApexCharts island cannot paint down through a transparent Mushroom title (#2704)', () => {
+  const fixture = (id) => ({ id, ...JSON.parse(readFileSync(new URL(`corpus/${id}.json`, parityRoot), 'utf8')) });
+  const chart = fixture('x-census-apexcharts-card-day-power-annotated');
+  const title = fixture('x-census-mushroom-title-cardmod');
+  const pair = [chart, title];
+  const plan = () => planBatches(pair, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)) });
+  const screens = plan();
+  const sections = screens.map((b) => sectionOrder(pair.filter((c) => b.cases.includes(c.id))));
+  for (const order of sections) {
+    for (const row of flowRows(order).slice(0, -1)) {
+      assert.ok(!row.items.some((s) => s.case === chart.id), 'the chart must have clear space below it');
+    }
+  }
+  for (const c of pair) {
+    assert.deepEqual(sections.flat().filter((s) => s.case === c.id).map((s) => s.width).sort((a, b) => a - b), [150, 498]);
+  }
+  chart.card.grid_options.rows = 'auto';
+  assert.equal(plan().length, 1, 'an auto-height chart can still share the screen');
+});
+
 test('Bubble Card scrolling and wrapping stay distinct even at the widest device width', () => {
   const name = (arm) => refOf(corpusDir, `s-bubble-scrolling_effect-${arm}`).texts[0];
   const wrapped = name('false');
