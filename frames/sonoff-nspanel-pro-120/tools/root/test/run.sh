@@ -280,6 +280,13 @@ test "$(getprop service.adb.tcp.port)" = -1
 # daemonsu (unprompted root for any app on stock) ends once init's rootservice is done.
 cat > "$tmp/cmd" <<'MOCK'
 #!/bin/sh
+case "$*" in
+  *" -p dev.glassworks.nspanel_pro_120") cat "$STATE/installed" 2>/dev/null; exit ;;
+  "package set-home-activity "*)
+    echo "$3" >> "$STATE/attempts"
+    [ -e "$STATE/refuse" ] || echo "$3" > "$STATE/home"
+    exit 0 ;;
+esac
 if [ -e "$STATE/cycle" ]; then
   echo pass >> "$STATE/cycle"
   case $(wc -l < "$STATE/cycle" | tr -d ' ') in
@@ -292,6 +299,7 @@ MOCK
 cat > "$tmp/am" <<'MOCK'
 #!/bin/sh
 echo "$*" >> "$STATE/am.log"
+[ "$1" = start ] && exit 0
 [ "$1" = force-stop ] || exit 1
 [ -f "$STATE/app.pid" ] && kill "$(cat "$STATE/app.pid")" 2>/dev/null
 exit 0
@@ -310,8 +318,25 @@ test "$(getprop sys.glassworks.vendor_app.status)" = "running: Glassworks isn't 
 app_alive
 test ! -e "$STATE/am.log"
 test -e "$GWA_VA_OTA/app_4.11.0.apk"
-echo 'dev.glassworks.nspanel_pro_120/dev.glassworks.nspanel120.Launcher' > "$STATE/home"
+test ! -e "$STATE/attempts"
+export GWA_HOME_HOLD="$STATE/hold"
+echo 'dev.glassworks.nspanel_pro_120/dev.glassworks.nspanel120.Launcher' > "$STATE/installed"
+touch "$GWA_HOME_HOLD"
 agent
+app_alive
+test ! -e "$STATE/attempts"
+rm "$GWA_HOME_HOLD"
+# A silently refused change must never stop the only working launcher.
+touch "$STATE/refuse"
+agent
+test -s "$STATE/attempts"
+test ! -e "$STATE/am.log"
+app_alive
+rm "$STATE/refuse"
+echo android/com.android.internal.app.ResolverActivity > "$STATE/home"
+agent
+cmp "$STATE/home" "$STATE/installed"
+grep -qx 'start -a android.intent.action.MAIN -c android.intent.category.HOME' "$STATE/am.log"
 test "$(getprop sys.glassworks.vendor_app.status)" = stopped
 grep -qx 'force-stop com.eWeLinkControlPanel' "$STATE/am.log"
 sleep 0.3; ! app_alive
