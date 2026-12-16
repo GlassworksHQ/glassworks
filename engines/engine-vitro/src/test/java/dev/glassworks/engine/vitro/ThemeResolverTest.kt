@@ -356,6 +356,23 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun aBorderColorCanPrecedeItsStyleOrWidthOnTheCardAndInTheTheme() {
+        for ((value, expected) in listOf(
+            "rebeccapurple solid 2px" to argb(0xFF663399),
+            "2px teal solid" to argb(0xFF008080),
+            "rgb(102, 51, 153) 2px solid" to argb(0xFF663399),
+        )) {
+            val css = "ha-card { border: $value; }"
+            val card = ThemeResolver.parseCardMod(css)
+            val theme = ThemeResolver.parseCardMod(mapOf("card-mod-card" to css))
+            for (style in listOf(card, theme)) {
+                assertEquals(value, expected, style.borderColor)
+                assertEquals(value, 2f, style.borderWidthDp)
+            }
+        }
+    }
+
+    @Test
     fun aCardModGradientUsesTheSameCssNamesAsASolidFill() {
         val style = ThemeResolver.parseCardMod("ha-card { background: linear-gradient(red, rebeccapurple) }")
         assertArrayEquals(intArrayOf(argb(0xFFFF0000), argb(0xFF663399)), style.backgroundGradient?.colors)
