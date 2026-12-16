@@ -34,6 +34,7 @@ import org.json.JSONArray
 import java.util.Locale
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
@@ -149,11 +150,13 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             val h = if (grid) 0 else (MeasureSpec.getSize(widthMeasureSpec) / ratio).roundToInt()
             val w = if (grid) 1f else 0f
             if (lp.height != h || lp.weight != w) { lp.height = h; lp.weight = w }
-            // In a grid HA's header and 56 px tile row fill the card's whole height, border included (the row runs
-            // over the bottom border): the header is the border's width taller than the inside would leave.
-            val over = if (grid) -2 * drawnBorderPx else 0
-            val colLp = col.layoutParams as LayoutParams
-            if (colLp.bottomMargin != over) colLp.bottomMargin = over
+            // ha-tile-container subtracts the CSS border variable from both ends of its row,
+            // not the painted border. At 1.5x the two margins total 3 device px. Snap the row
+            // and header ends separately so the row overlaps the bottom of the picture.
+            val margin = if (grid) ctx.theme.cardBorderWidthDp * ctx.dp else 0f
+            val over = margin.roundToInt()
+            (col.layoutParams as LayoutParams).bottomMargin = -over
+            lp.bottomMargin = over - (2 * margin).roundToInt()
             clipToPadding = !grid
         }
         // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the row runs over the
@@ -164,6 +167,20 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             it.leftMargin = side; it.rightMargin = side
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (displayType == "compact" || headerIcon.visibility != VISIBLE) return
+        // The flex center in .picture .icon-container uses the unrounded track width.
+        val dp = ctx.dp
+        val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(dp)
+            ?.takeIf { kotlin.math.abs(it - width) < 1f } ?: width.toFloat()
+        val inner = header.width + (track - width)
+        val x = GeckoSnap.centeredTop(0, GeckoSnap.au(inner, dp), headerIcon.width, dp)
+        val y = GeckoSnap.centeredTop(0, GeckoSnap.au(header.height.toFloat(), dp), headerIcon.height, dp)
+        headerIcon.offsetLeftAndRight(x - headerIcon.left)
+        headerIcon.offsetTopAndBottom(y - headerIcon.top)
     }
 
     /** ha-tile-container: a 36 px icon 10 px in, the name 14 px / 500 and the sensors line, 56 px tall. */
