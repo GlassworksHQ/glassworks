@@ -5,8 +5,8 @@
 //   node island-shot.mjs <job.json>      job: {"islands": [{"name", "url", "width", "density", "dark", "png", "now"?}],
 //                                              "roboto"?: <HA's static/fonts/roboto folder>, "captureEnv"?: <revision>,
 //                                              "timeZone"?: <IANA zone>}
-//   node island-shot.mjs --worker        persistent mode: reads one job JSON per line on stdin, reuses a single
-//                                        headless Chromium instance with a fresh browser context per island, and
+//   node island-shot.mjs --worker        persistent mode: reads one job JSON per line on stdin, reuses the current
+//                                        browser while its font flags match, with a fresh context per island, and
 //                                        writes one {"__done": true, "failed": n, "lines": [...]} JSON line per job.
 //
 // Waits until the card has drawn, the page has settled it (and sent its sizes, which the panel resizes the island's
@@ -21,7 +21,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..');
-const { launch } = await import(pathToFileURL(join(ROOT, 'tools', 'vitro-parity', 'lib', 'browser.mjs')).href);
+const { fontArgs, launch } = await import(pathToFileURL(join(ROOT, 'tools', 'vitro-parity', 'lib', 'browser.mjs')).href);
 const { installCaptureFonts, islandFontFaces } = await import(pathToFileURL(join(ROOT, 'tools', 'vitro-parity', 'lib', 'panel-fonts.mjs')).href);
 const WORKER_MODE = process.argv[2] === '--worker';
 const WAIT_MS = Number(process.env.ISLAND_SHOT_WAIT_MS || 15000);
@@ -193,8 +193,10 @@ async function runJob(browser, job, emit) {
   return failed;
 }
 
-const browser = await launch();
 if (WORKER_MODE) {
+  let browser;
+  let activeFlags;
+
   try {
     const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
     for await (const raw of rl) {
@@ -202,6 +204,13 @@ if (WORKER_MODE) {
       const lines = [];
       try {
         const job = JSON.parse(raw);
+        const args = fontArgs(job.captureEnv);
+        const flags = args.join(' ');
+        if (!browser?.isConnected() || flags !== activeFlags) {
+          await browser?.close();
+          browser = await launch({ args });
+          activeFlags = flags;
+        }
         const failed = await runJob(browser, job, (line) => lines.push(line));
         process.stdout.write(JSON.stringify({ __done: true, failed, lines }) + '\n');
       } catch (e) {
@@ -209,11 +218,12 @@ if (WORKER_MODE) {
       }
     }
   } finally {
-    await browser.close();
+    await browser?.close();
   }
   process.exit(0);
 } else {
   const job = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  const browser = await launch({ args: fontArgs(job.captureEnv) });
   let failed = 0;
   try {
     failed = await runJob(browser, job, (line) => console.log(line));

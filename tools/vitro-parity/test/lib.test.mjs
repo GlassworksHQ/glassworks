@@ -663,6 +663,8 @@ test('the serialized page installer registers each Roboto weight under all panel
   assert.equal(faces.length, 4);
   const installed = installedFonts(faces, 3);
   assert.deepEqual(installedFonts(faces, 3, true), installed);
+  assert.deepEqual(installedFonts(faces, 4), installed);
+  assert.deepEqual(installedFonts(faces, 4, true), installed);
   assert.equal(installed.length, 4 * 6);
   for (const family of ['Roboto', 'Arial', 'Helvetica', 'Tahoma', 'Verdana', 'Helvetica Neue']) {
     const weights = installed.filter((f) => f.family === family);

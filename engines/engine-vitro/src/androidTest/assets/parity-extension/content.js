@@ -15,7 +15,7 @@
 //   - holds HA's page's wall clock (`Date`) at the instant the fake names for the screen, before any of the page's own
 //     code runs (holdClock, below; Vitro's island pages get the same instant from Vitro itself);
 //   - in Vitro's island pages, keeps the animations as the run's web probe leaves HA's for a capture (below);
-//   - holds HA's marquee (`ha-marquee-text`) at its start from the moment it attaches (holdMarquee, below);
+//   - holds HA's marquee (`ha-marquee-text`) at its start from the moment it attaches (holdAtAttach, below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -30,9 +30,8 @@
   // synchronous one held every island page of a screen at its first line behind the card scripts it had already asked
   // the island server for (about 100 on CI's `b120`), for seconds.
   if (!location.pathname.includes("/__vitro/island/")) inject(holdClock());
-  // HA's marquee (`ha-marquee-text`, the clock card's date line) held at its start on every element, on HA's page and
-  // in an island's alike (holdMarquee, below).
-  inject(holdMarquee());
+  // Hold the chart window and the marquee before Lit first updates, on both pages.
+  inject(holdAtAttach());
   // A dashboard HA generates from a strategy, generated once HA has its lovelace strings (holdStrategyConfig, below).
   if (!location.pathname.includes("/__vitro/island/")) inject(holdStrategyConfig());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
@@ -380,6 +379,7 @@
     HeldDate.parse = RealDate.parse;
     HeldDate.UTC = RealDate.UTC;
     Object.defineProperty(HeldDate, 'name', { value: 'Date' });
+    Object.defineProperty(HeldDate, '__gwHeld', { value: true });
     globalThis.Date = HeldDate;
   })();`;
   }
@@ -405,7 +405,7 @@
    * it never moves, so GeckoView draws what the probe reads (docs/research/vitro-device-parity.md, "The French clock's
    * date line").
    */
-  function holdMarquee() {
+  function holdAtAttach() {
     return `(() => {
     const E = globalThis.Element;
     const attach = E && E.prototype && E.prototype.attachShadow;
@@ -413,6 +413,26 @@
     const still = () => {};
     E.prototype.attachShadow = function (...a) {
       const root = attach.apply(this, a);
+      // apexcharts-card 2.2.3 uses this one span for its history request and axis. Different
+      // read counts shift the two pages by milliseconds, enough to change which 1 px columns
+      // survive ApexCharts' corner rounding (#1431). Keep the full span and any configured
+      // offset. Calendar boundaries are already independent of the read count.
+      // HA marks its Date only after the fake returns a held instant. WebIslandPage writes
+      // vitroHoldClock only for a frozen screen, after this hook loads but before attachment.
+      if (this.localName === 'apexcharts-card' && typeof this._getSpanDates === 'function' &&
+          (Date.__gwHeld || typeof globalThis.vitroHoldClock === 'function')) {
+        const dates = this._getSpanDates;
+        this._getSpanDates = function () {
+          const range = dates.call(this);
+          const span = this._config?.span;
+          if (!span?.start && !span?.end) {
+            const drift = (range.end.getTime() - (this._offset || 0)) % 1000;
+            range.start.setTime(range.start.getTime() - drift);
+            range.end.setTime(range.end.getTime() - drift);
+          }
+          return range;
+        };
+      }
       // Only where HA's step is there to replace, marked (\`__gwHeld\`, in the probe's dump as \`held\`): a frontend that
       // renamed it would otherwise scroll again unnoticed, since the probe's freeze puts the text back before it reads.
       if (this.localName === 'ha-marquee-text') {

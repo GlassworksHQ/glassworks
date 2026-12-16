@@ -1,0 +1,91 @@
+{
+ "title": "auto-entities: exclude a switch and sort the active outlets by name",
+ "card": {
+  "type": "custom:auto-entities",
+  "card": {
+   "type": "entities",
+   "title": "Active outlets",
+   "show_header_toggle": false
+  },
+  "card_param": "entities",
+  "show_empty": false,
+  "filter": {
+   "include": [
+    {
+     "entity_id": "switch.desk",
+     "state": "on"
+    },
+    {
+     "entity_id": "switch.study",
+     "state": "on"
+    },
+    {
+     "entity_id": "switch.hall",
+     "state": "on"
+    },
+    {
+     "entity_id": "switch.radio",
+     "state": "on"
+    }
+   ],
+   "exclude": [
+    {
+     "entity_id": "switch.hall"
+    }
+   ]
+  },
+  "sort": {
+   "method": "name"
+  }
+ },
+ "fixture": {
+  "states": {
+   "switch.desk": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "switch.study": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Bookcase"
+    }
+   },
+   "switch.hall": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Hall"
+    }
+   },
+   "switch.radio": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Radio"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.desk",
+    "pl": "template",
+    "en": "Desk"
+   },
+   {
+    "ei": "switch.study",
+    "pl": "template",
+    "en": "Bookcase"
+   },
+   {
+    "ei": "switch.hall",
+    "pl": "template",
+    "en": "Hall"
+   },
+   {
+    "ei": "switch.radio",
+    "pl": "template",
+    "en": "Radio"
+   }
+  ]
+ }
+}

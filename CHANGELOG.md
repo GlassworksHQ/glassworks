@@ -15,6 +15,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Fixed
 
 - **Vitro’s code prompts have more room.** Lock and alarm dialogs now match Home Assistant’s header height, Code label size and keypad spacing.
+- **Vitro aligns keypad digits, the Code label and button text with Home Assistant in code prompts.**
 - **Vitro’s open menus look closer to Home Assistant.** The focus outline follows the item corners, and the menu button has the same tint in light and dark themes.
 - **Vitro aligns icons with wrapped text in Entities cards.** Icons beside timestamps that span three lines no longer sit a pixel too high.
 - **Vitro keeps confirmation dialogs centered and highlights the focused button.** The title has more room, and opening a confirmation keeps the panel in full screen.
@@ -26,6 +27,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro lines up script status, queue counts and button icons with Home Assistant in More Info.**
 - **Vitro centers the switches and On and Off buttons in More Info more precisely on high-density screens.**
 - **Vitro centers dashboard sections and aligns tile state labels with Home Assistant on screens with fractional scaling.**
+- **Vitro opens Assist even if the panel’s voice settings don’t arrive.** If Assist is already busy, you can type instead of starting a second microphone session.
+- **Vitro keeps Picture Glance images in color when the camera setting is blank.**
 
 ## [1.1.8] - 2026-12-15
 

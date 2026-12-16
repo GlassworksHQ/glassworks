@@ -189,7 +189,7 @@ Status words:
 - **Not yet**: no decision either way.
 - **Not planned**: we won't, for the reason given.
 
-**Count for esphome-api** (against ESPHome 2026.10.2): 31 supported, 9 partial, 0 planned, 16 not yet, 15 not planned.
+**Count for esphome-api** (against ESPHome 2026.10.2): 32 supported, 9 partial, 0 planned, 15 not yet, 15 not planned.
 
 `tools/check-parity-tables.py` checks these words and the count. `ParityTableTest` checks that the
 entity types marked Supported or Partial are exactly the ones the server lists.
@@ -239,7 +239,7 @@ entity types marked Supported or Partial are exactly the ones the server lists.
 | Camera (`camera`) | 43–45 | Partial: no idle image | 0.1.0 | Single images and streams work. ESPHome also sends a frame every `idle_update_interval`; this sends one empty image on subscribe instead, which keeps the entity available |
 | Event (`event`) | 107, 108 | Supported | 0.1.0 | |
 | Update (`update`) | 116–118 | Supported | 0.1.0 | Install and check commands go to your callback |
-| Date (`date`) | 100–102 | Not yet | | |
+| Date (`date`) | 100–102 | Supported | Unreleased | |
 | Time (`time`) | 103–105 | Not yet | | |
 | Date and time (`datetime`) | 112–114 | Not yet | | |
 | Siren (`siren`) | 55–57 | Not yet | | A device with a speaker could be one |

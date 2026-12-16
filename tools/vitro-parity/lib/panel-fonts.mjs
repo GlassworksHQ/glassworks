@@ -17,13 +17,13 @@ export function islandFontFaces(robotoDir, read = readFileSync) {
 /** Runs in the capture page before HA loads. Playwright serializes this function without its module scope. */
 export function installCaptureFonts({ faces, captureEnv, island = false }) {
   // Before revision 3 only the island worker registered Android 10's sans aliases.
-  const aliases = island || captureEnv === 3 ? ['Arial', 'Helvetica', 'Tahoma', 'Verdana'] : [];
+  const aliases = island || captureEnv >= 3 ? ['Arial', 'Helvetica', 'Tahoma', 'Verdana'] : [];
   // Calendar Card Pro falls through Helvetica Neue to Android's system-ui, also Roboto.
-  if (captureEnv === 3) aliases.push('Helvetica Neue');
+  if (captureEnv >= 3) aliases.push('Helvetica Neue');
   for (const f of faces) {
     const bytes = Uint8Array.from(atob(f.data), (ch) => ch.charCodeAt(0));
     const descriptors = { weight: f.weight, style: 'normal' };
-    if (captureEnv === 3 && f.family === 'Roboto') {
+    if (captureEnv >= 3 && f.family === 'Roboto') {
       // Gecko uses the taller of Android 10 Roboto's OS/2 typo box and its hhea box for normal
       // lines. Chromium uses HA Roboto's hhea. Both hhea boxes match. Add only the difference
       // in leading (both line gaps are zero), leaving the baseline metrics and glyphs alone.

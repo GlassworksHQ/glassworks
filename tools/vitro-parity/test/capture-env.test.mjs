@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { captureArgs, captureEnvProblems } from '../lib/browser.mjs';
+import { captureArgs, captureEnvProblems, fontArgs } from '../lib/browser.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -75,11 +75,16 @@ test('with PLAYWRIGHT_LEGACY_SCREENSHOT, as Playwright, it leaves the new screen
   assert.deepEqual(captureArgs({ PLAYWRIGHT_LEGACY_SCREENSHOT: '1' }), ['--enable-features=FluentOverlayScrollbar']);
 });
 
+test('the fractional advance flag is confined to revision 4', () => {
+  for (const revision of [undefined, 1, 2, 3]) assert.deepEqual(fontArgs(revision), []);
+  assert.deepEqual(fontArgs(4), ['--font-render-hinting=none']);
+});
+
 test('capture.mjs launches its browser with launchForCapture and checks it before drawing a page', () => {
   const src = readFileSync(join(HERE, '..', 'capture.mjs'), 'utf8');
   assert.match(src, /import \{[^}]*\bcheckCaptureEnv\b[^}]*\blaunchForCapture\b[^}]*\} from '\.\/lib\/browser\.mjs'/);
   assert.doesNotMatch(src, /\blaunch\(/, 'capture.mjs launches no browser without the capture\'s args');
-  const launchAt = src.indexOf('const browser = await launchForCapture()');
+  const launchAt = src.indexOf('const browser = await launchForCapture(captureEnv)');
   const checkAt = src.indexOf('await checkCaptureEnv(browser)');
   const firstPage = src.indexOf('await newPage(browser');
   assert.ok(launchAt > 0, 'capture() launches with launchForCapture');
