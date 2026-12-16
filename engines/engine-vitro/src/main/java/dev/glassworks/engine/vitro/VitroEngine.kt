@@ -111,6 +111,9 @@ class VitroEngine(
     /** How Clarity's harness reaches its fake Home Assistant ([VitroClarity]); tests give one that touches no network. */
     internal var clarityHttp: ClarityHttp = ClarityHttp.Loopback
 
+    /** DeviceParityRun alone needs the batch number when a view goes to the frontend. */
+    internal var logParityScreens = false
+
     /** How often a page's connection is checked and its token asked for again ([HaDashboardClient]); tests shorten it. */
     internal var keepAliveMs: Long = HaDashboardClient.KEEP_ALIVE_MS
 
@@ -409,7 +412,7 @@ class VitroEngine(
                 if (url != null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
                     handBack.schedule(url) { closedView ->
                         if (disposed || !fallbackInFront()) return@schedule
-                        Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url)}")
+                        Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url, logParityScreens)}")
                         // A dialog closed over this view. Back must not open the dialog again.
                         if (closedView != null) {
                             currentUrl = null
@@ -1437,7 +1440,7 @@ class VitroEngine(
          */
         private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1, decision: WebFallback.Decision? = null) {
             recorder.frontend(url, newDocument = true)
-            Log.i(logTag, fallbackLog(url, decision))
+            Log.i(logTag, fallbackLog(url, decision, logParityScreens))
             fallbackLocation = url
             frontendDrawn = why
             frontendIndex = viewIndex
@@ -1786,7 +1789,7 @@ class VitroEngine(
             }
 
             override fun onDashboardConfigFailed(urlPath: String?, code: String) {
-                Log.w(logTag, "Home Assistant didn't give the dashboard config for ${if (urlPath == null) "the default dashboard" else "…"}: $code")
+                Log.w(logTag, "Home Assistant didn't give the dashboard config for ${if (urlPath == null) "the default dashboard" else "…"}: ${logDashboardError(code)}")
                 warm.configFailed(urlPath, code)
                 post {
                     if (urlPath != currentDashboardPath) return@post

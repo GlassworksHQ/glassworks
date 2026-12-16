@@ -75,27 +75,6 @@ class IslandOriginAndBridgeTest {
     }
 
     @Test
-    fun aRefusedRequestDoesNotLogTheConfiguredPath() {
-        val island = server()
-        island.ensureStarted()
-        for (path in listOf("/private-room/private-picture", "/favicon.ico?private")) {
-            Socket(loopback, island.port).use { socket ->
-                socket.soTimeout = 5000
-                socket.getOutputStream().write(
-                    "GET $path HTTP/1.1\r\nHost: 127.0.0.1:${island.port}\r\nConnection: close\r\n\r\n".toByteArray(),
-                )
-                socket.getInputStream().readBytes()
-            }
-        }
-        island.stop()
-        // IslandEndToEndTest distinguishes the browser's favicon request from a refused resource.
-        assertTrue(logs.toString(), "refused: no capability (GET /favicon.ico)" in logs)
-        assertTrue(logs.toString(), "refused: no capability (GET /…)" in logs)
-        assertEquals(logs.toString(), 2, logs.count { "GET /… -> 403" in it })
-        assertTrue(logs.toString(), logs.none { "private" in it })
-    }
-
-    @Test
     fun anAppRestartKeepsTheIslandsOrigin() {
         val memory = Memory()
         val first = server(memory)

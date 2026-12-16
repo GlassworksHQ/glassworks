@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { decidedAtRunTime, findCulprits, handoverLine, LOG_READS, SplitBudget, unsettledEntries } from '../lib/culprits.mjs';
-import { ISLAND_WIDTHS, WIDTHS } from '../lib/batches.mjs';
+import { halves, ISLAND_WIDTHS, WIDTHS } from '../lib/batches.mjs';
 
 const auto = (id) => ({ id, card: { type: 'custom:auto-entities', card: { type: 'entities' }, filter: { include: [{ domain: 'cover' }] } } });
 const tile = (id) => ({ id, card: { type: 'tile', entity: 'sensor.t' } });
@@ -34,13 +34,30 @@ test("a screen's hand-over line is its own: b070 isn't b070a", () => {
   assert.match(handoverLine(`${line('b070', '`a-b`')}\n${line('b070', '`c-d`')} with its dialog`, 'b070'), /c-d/);
 });
 
-test('a redacted island hand-off still identifies the screen for bisection', async () => {
+test('a redacted island hand-off isolates the failing case by bisection', async () => {
   // WebFallbackTest checks this message against the actual engine log.
   const message = readFileSync(new URL('./frontend-handoff.txt', import.meta.url), 'utf8').trim();
   const island = { id: 'dial', card: { type: 'custom:better-thermostat-normal-climate-card' } };
-  const { result, reads } = await run([island, tile('lamp')], [message]);
-  assert.deepEqual(result, { named: [], how: 'none' });
-  assert.equal(reads.length, 1);
+  assert.ok(!message.includes(island.card.type));
+  // The device hands off b070 and its left half. On the last draw only the second singleton hands off.
+  const handoffs = new Set(['b070', 'b070a', 'b070ab']);
+  const queue = [{ id: 'b070', cases: [tile('lamp'), island, tile('fan')] }];
+  const budget = new SplitBudget({ steps: 2 });
+  const frontend = {};
+  while (queue.length) {
+    const { id, cases } = queue.shift();
+    if (!handoffs.has(id)) continue;
+    if (cases.length === 1) {
+      frontend[cases[0].id] = id;
+      continue;
+    }
+    const { result, reads } = await run(cases, [message.replace('b070', id)], { id });
+    assert.deepEqual(result, { named: [], how: 'none' });
+    assert.equal(reads.length, 1);
+    assert.ok(budget.take('b070'));
+    halves(cases).forEach((part, i) => queue.push({ id: id + 'ab'[i], cases: part }));
+  }
+  assert.deepEqual(frontend, { dial: 'b070ab' });
 });
 
 test('the log names the culprit on the first read: no retry, no guess', async () => {

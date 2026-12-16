@@ -157,7 +157,7 @@ class DeviceParityRun {
             tokenProvider = { _, done -> done(HaToken.Ok("device-parity")) },
             testDashboard = { null },
             logTag = "$TAG.Vitro",
-        )
+        ).also { it.logParityScreens = true }
 
         val intent = Intent(instrumentation.targetContext, ParityActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val activity = instrumentation.startActivitySync(intent) as ParityActivity

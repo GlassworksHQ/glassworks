@@ -96,11 +96,12 @@ class WebFallbackTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
 
-    private fun page(panel: EngineSettings = settings): Page {
+    private fun page(panel: EngineSettings = settings, parity: Boolean = false): Page {
         val engine = VitroEngine(
             fallback = fallback, settings = { panel }, enabled = { true },
             tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
         ).also { engines += it }
+        if (parity) engine.logParityScreens = true
         return engine.open(activity, host, Color.BLACK).also {
             opened += it
             vitroView(it).hideHeader = false
@@ -1049,6 +1050,25 @@ class WebFallbackTest {
         assertEquals("Routing non-dashboard URL to fallback engine: …", fallbackLog(url, null))
         assertEquals("Vitro doesn't draw `custom:other`; Home Assistant's frontend shows …",
             fallbackLog(url, WebFallback.Decision("private reason", "custom:private-room")))
+        server.dashboardConfig = views(climateView.replace("\"climate\"", "\"b070\""))
+        val p = page()
+        p.load(url)
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(p)
+        org.robolectric.shadows.ShadowLog.clear()
+        view.cardFailedInIsland(view.dashboard!!.views.single().cards.single(), "private reason")
+        idle()
+        assertEquals(listOf(url), pageFallback()!!.loads)
+        val line = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
+            .single { "Vitro doesn't draw" in it.msg }.msg
+        assertEquals("Vitro doesn't draw `custom:other`; Home Assistant's frontend shows …", line)
+    }
+
+    @Test fun handOffLogKeepsOnlyRecognizedDashboardErrorCodes() {
+        for (code in listOf("config_not_found", "config_unreadable", "message_too_large")) {
+            assertEquals(code, logDashboardError(code))
+        }
+        assertEquals("unknown", logDashboardError("config_not_found\nprivate"))
     }
 
     @Test fun handOffLogOmitsTheOriginQueryAndFreeFormReason() {
@@ -1056,11 +1076,11 @@ class WebFallbackTest {
         val reason = "on `upstairs`, a `custom:mushroom-template-card` with `sensor.plants` and a private title"
         assertEquals(
             "Vitro doesn't draw `custom:mushroom-template-card`; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
-            fallbackLog(url, WebFallback.Decision(reason, "custom:mushroom-template-card")),
+            fallbackLog(url, WebFallback.Decision(reason, "custom:mushroom-template-card"), parity = true),
         )
         assertEquals("Vitro doesn't draw this view; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
-            fallbackLog(url, WebFallback.Decision(reason)))
-        assertEquals("Routing non-dashboard URL to fallback engine: http://…/vitro-harness/b400?…", fallbackLog(url, null))
+            fallbackLog(url, WebFallback.Decision(reason), parity = true))
+        assertEquals("Routing non-dashboard URL to fallback engine: http://…/vitro-harness/b400?…", fallbackLog(url, null, parity = true))
     }
 
     @Test fun handOffLogNamesOnlySupportedTypesAndNumberedHarnessScreens() {
@@ -1071,10 +1091,10 @@ class WebFallbackTest {
         )) {
             val decision = WebFallback.Decision("private reason", type)
             assertEquals("Vitro doesn't draw `$safe`; Home Assistant's frontend shows http://…/vitro-harness/b070a-1b",
-                fallbackLog("$base/vitro-harness/b070a-1b", decision))
+                fallbackLog("$base/vitro-harness/b070a-1b", decision, parity = true))
             for (path in listOf("private-dashboard/study", "vitro-harness/private-room", "vitro-harness/b012/private")) {
-                assertFalse("dashboard path", "private" in fallbackLog("$base/$path", decision))
-                assertFalse("non-dashboard URL", "private" in fallbackLog("$base/$path", null))
+                assertFalse("dashboard path", "private" in fallbackLog("$base/$path", decision, parity = true))
+                assertFalse("non-dashboard URL", "private" in fallbackLog("$base/$path", null, parity = true))
             }
         }
     }
@@ -1084,7 +1104,7 @@ class WebFallbackTest {
 
     @Test fun handOffLogUsesTheFailedCardEvenWhenTheViewNameIsACardType() {
         server.dashboardConfig = views(climateView.replace("Climate", "tile").replace("\"climate\"", "\"b072\""))
-        val p = page()
+        val p = page(parity = true)
         p.load("$base/vitro-harness/b072")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
         val view = vitroView(p)
@@ -1099,7 +1119,7 @@ class WebFallbackTest {
     @Test fun handOffLogRedactsANestedMapOutsideTheCoreCardSet() {
         server.dashboardConfig = views(living, """{"title":"Map","path":"b071","cards":[
             {"type":"vertical-stack","cards":[{"type":"tile"},{"type":"map"}]}]}""")
-        val p = page()
+        val p = page(parity = true)
         p.load("$base/vitro-harness/living")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
         org.robolectric.shadows.ShadowLog.clear()
@@ -1111,7 +1131,7 @@ class WebFallbackTest {
 
     @Test fun islandHandOffRedactsTheTypeButKeepsTheBatchOnceInTheParityLog() {
         server.dashboardConfig = views(climateView.replace("\"climate\"", "\"b070\""))
-        val p = page()
+        val p = page(parity = true)
         p.load("$base/vitro-harness/b070")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
         val island = islandOf(vitroView(p), "custom:better-thermostat-normal-climate-card")
