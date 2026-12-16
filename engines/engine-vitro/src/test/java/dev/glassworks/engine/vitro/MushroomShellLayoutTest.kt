@@ -295,6 +295,21 @@ class MushroomShellLayoutTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun theSelectArrowIgnoresAStaleGridWidthAfterResize() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val view = MushroomSelectCardView(ctx(), card(
+            """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+        view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 497.8f }
+        place(view, 747, 180)
+        val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
+        place(view, 486, 180)
+        assertEquals(424, leftIn(view, arrow))
+        place(view, 747, 180)
+        assertEquals(684, leftIn(view, arrow))
+    }
+
     /**
      * mushroom-card's `margin: calc(-1 * var(--ha-card-border-width, 1px))` takes the variable (1.5 px at density 1.5),
      * while GeckoView floors the card's border to 1 px: the card's content runs from -0.5 to 0.5 px past the far edges
