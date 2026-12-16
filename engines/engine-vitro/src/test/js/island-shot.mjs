@@ -66,7 +66,7 @@ async function runJob(browser, job, emit) {
     // Loopback only, as the header says: a card that asks a CDN for anything gets nothing, here as on CI.
     await ctx.route((url) => !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname), (route) => route.abort());
     if (fonts.length) {
-      await ctx.addInitScript(installCaptureFonts, { faces: fonts, captureEnv: job.captureEnv });
+      await ctx.addInitScript(installCaptureFonts, { faces: fonts, captureEnv: job.captureEnv, island: true });
     }
     // HA's page was frozen at the reference's instant (capture.mjs, refs/*.json "now"), and Vitro's own cards read the
     // same one: the island's clock stands still there too, or a relative time ("35 minutes ago") reads days later.
