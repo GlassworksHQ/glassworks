@@ -584,18 +584,22 @@ class DashboardHeaderTest {
         // on the end button even when that button moves to the physical left.
         measureAt(150)
         val scroll = ParityViews.all(header).filterIsInstance<HorizontalScrollView>().single()
-        fun arrow(label: String, edge: Int, icon: String, fade: Orientation) {
+        fun arrow(label: String, edge: Int, tipX: Int, fade: Orientation) {
             val button = ParityViews.all(header).single { it.isShown && it.contentDescription == label }
             assertEquals(edge, button.left)
-            assertEquals(icon, ParityViews.all(button).filterIsInstance<MdiIconView>().single().icon)
+            val glyph = (button as ViewGroup).getChildAt(0)
+            val image = Bitmap.createBitmap(glyph.width, glyph.height, Bitmap.Config.ARGB_8888)
+            glyph.draw(Canvas(image))
+            assertTrue(Color.alpha(image.getPixel(tipX, 10)) > 128)
+            assertEquals(0, Color.alpha(image.getPixel(20 - tipX, 10)))
             assertEquals(fade, (button.background as android.graphics.drawable.GradientDrawable).orientation)
             button.performClick()
         }
         val end = scroll.scrollX
         assertTrue(end > 0)
-        arrow("Next", scroll.left, "mdi:chevron-left", Orientation.RIGHT_LEFT)
+        arrow("Next", scroll.left, 7, Orientation.RIGHT_LEFT)
         assertEquals(end - 46, scroll.scrollX)
-        arrow("Previous", scroll.right - 21, "mdi:chevron-right", Orientation.LEFT_RIGHT)
+        arrow("Previous", scroll.right - 21, 13, Orientation.LEFT_RIGHT)
         assertEquals(end, scroll.scrollX)
     }
 

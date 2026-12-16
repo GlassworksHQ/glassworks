@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -220,6 +221,34 @@ internal fun ResolvedTheme.headerText(panel: Boolean = false): Int =
     headerColor("app-header-text-color") ?: headerColor("sidebar-text-color")
         ?: if (panel) primaryTextColor else if (dark) 0xFFE1E1E1.toInt() else 0xFF141414.toInt()
 
+// The Web Awesome system chevron in ha-tab-group occupies 1/2 × 7/8 em in a
+// 5/8 × 1 em SVG. Snap the viewport before stroking the two rounded segments.
+private class TabChevron(context: Context, private val right: Boolean, color: Int) : View(context) {
+    private val line = Path()
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        val em = 14f * resources.displayMetrics.density
+        val inset = ((w - em * 5 / 8) / 2).roundToInt()
+        val mid = ((h - em) / 2).roundToInt() + em / 2
+        val unit = em / 16
+        val tip = if (right) w - inset - unit else inset + unit
+        val tail = tip + (if (right) -6 else 6) * unit
+        stroke.strokeWidth = 2 * unit
+        line.rewind()
+        line.moveTo(tail, mid - 6 * unit)
+        line.lineTo(tip, mid)
+        line.lineTo(tail, mid + 6 * unit)
+    }
+
+    override fun onDraw(canvas: Canvas) = canvas.drawPath(line, stroke)
+}
+
 private class TabScroll(context: Context) : HorizontalScrollView(context) {
     val row = LinearLayout(context)
     private var active: View? = null
@@ -241,9 +270,7 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(backgroundColor, android.graphics.Color.TRANSPARENT),
             )
-            button.addView(MdiIconView(context).apply {
-                setIcon(if (right) "mdi:chevron-right" else "mdi:chevron-left", foreground)
-            }, LayoutParams(side, side, Gravity.CENTER))
+            button.addView(TabChevron(context, right, foreground), LayoutParams(side, side, Gravity.CENTER))
             button.setOnClickListener { scrollBy(if (right) width else -width, 0) }
             header.addView(button, LayoutParams(side, LayoutParams.MATCH_PARENT, if (right) Gravity.RIGHT else Gravity.LEFT))
         }
