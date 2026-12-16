@@ -249,7 +249,25 @@ class ClockWeatherCardTest {
             view.getLocationInWindow(here)
             val y = top - here[1]
             val today = list.getChildAt(0)
-            return listOf(y + today.top + today.baseline, y + list.getChildAt(1).top, list.getChildAt(4).top - today.top)
+            val positions = listOf(y + today.top + today.baseline, y + list.getChildAt(1).top, list.getChildAt(4).top - today.top)
+            fun checkBaselines() {
+                // Each row contains the day, icon, low and high, in that order.
+                for (first in 0 until list.childCount step 4) {
+                    val day = list.getChildAt(first)
+                    for (column in 2..3) {
+                        val temperature = list.getChildAt(first + column)
+                        assertEquals("$strip row ${first / 4} column $column",
+                            day.top + day.baseline, temperature.top + temperature.baseline)
+                    }
+                }
+            }
+            checkBaselines()
+            // Different metrics distinguish a shared baseline from centering each text independently.
+            val low = list.getChildAt(2) as android.widget.TextView
+            low.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, low.textSize - 4f)
+            ShadowLooper.idleMainLooper()
+            checkBaselines()
+            return positions
         }
         // GeckoView's 14 px Roboto line has a 20 device px ascent. Today starts at 133.4, 188.225
         // and 270.275 respectively, with the next label exactly one 42 device px row below it.
