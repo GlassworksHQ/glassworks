@@ -25,9 +25,11 @@ import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.logCardType
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
+import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -354,12 +356,11 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     val sliced = if (slices > 1) ", slices=$slices, longest slice=$longestSliceMs ms" else ""
     Log.i(
         TAG,
-        "View '${metrics.viewTitle}' (${metrics.viewType}) built in ${metrics.buildTimeMs} ms " +
+        "View '${index + 1}' (${metrics.viewType.takeIf { it in NATIVE_VIEW_TYPES } ?: "unknown"}) built in ${metrics.buildTimeMs} ms " +
             "(cache=${metrics.cacheHit}, core=${metrics.nativeCoreCards}, hacs=${metrics.nativeHacsCards}, " +
             "islands=${metrics.webIslandCards}, entities=${metrics.subscribedEntities}$sliced)",
     )
-    // The checker's answer for this view, once per build: why each island falls back.
-    if (!cached) metrics.islands.forEach { Log.i(TAG, "Island $it") }
+    if (!cached) report.logIslands()
     onMetrics?.invoke(metrics)
 }
 
@@ -373,8 +374,15 @@ internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts)
     private val pages = CompatChecker.islands(view, scripts, iframes = true)
 
     /** The cards that fall back to an island (not the `iframe` cards Vitro draws), with why. */
-    val islands: List<String> = pages.filter { it.verdict.type != "iframe" || !it.verdict.isNative }
-        .map { "${it.path}: ${it.verdict.reasons.joinToString("; ")}" }
+    private val fallbacks = pages.filter { it.verdict.type != "iframe" || !it.verdict.isNative }
+    val islands: List<String> = fallbacks.map { "${it.path}: ${it.verdict.reasons.joinToString("; ")}" }
+
+    /** The checker's full paths and reasons can include titles, entity ids and option values. */
+    fun logIslands() {
+        fallbacks.forEachIndexed { i, entry ->
+            Log.i(TAG, "Island ${i + 1}: ${logCardType(entry.verdict.type)}")
+        }
+    }
 
     /** Every card that runs in an island page, `iframe` cards too (Settings → Labs). */
     val islandCards: List<CardInBrowser> = pages.map { CardInBrowser(it.path, it.verdict.reasons.joinToString("; ")) }

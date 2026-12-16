@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.island.VitroIslandServer
+import dev.glassworks.engine.vitro.logCardType
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -208,9 +209,9 @@ class WebIslandCardView(
         page.setActive(true)
         if (why == ShowAsk.CONNECTED) return
         if (why == ShowAsk.RETRY) {
-            android.util.Log.w(TAG, "Island ${config.type}: its page stayed hidden on screen after it was asked to show; asked again")
+            android.util.Log.w(TAG, "Island ${logCardType(config.type)}: its page stayed hidden on screen after it was asked to show; asked again")
         } else {
-            android.util.Log.d(TAG, "Island ${config.type}: its page was hidden while on screen; asked to show again")
+            android.util.Log.d(TAG, "Island ${logCardType(config.type)}: its page was hidden while on screen; asked to show again")
         }
         if (++showRetries < MAX_SHOW_TRIES) ctx.main.postDelayed(showCheck, SHOW_RETRY_MS)
     }
@@ -816,7 +817,7 @@ class WebIslandCardView(
      */
     internal fun showWaitingError(message: String) {
         if (failure != null || islandGone || waitingError != null) return
-        android.util.Log.i(TAG, "Island ${config.type}: its script hasn't defined it yet; waiting up to ${SCRIPT_WAIT_MS / 1000} s")
+        android.util.Log.i(TAG, "Island ${logCardType(config.type)}: its script hasn't defined it yet; waiting up to ${SCRIPT_WAIT_MS / 1000} s")
         waitingMessage = message
         val error = errorCardContent(ctx)
         waitingError = error

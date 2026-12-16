@@ -433,7 +433,7 @@ A card goes to the island only when the island can draw it. The island runs the 
 
 The checker reports every card Vitro builds in a view, whether it renders natively or in an island, and the exact reason for each island:
 
-- **Logcat:** each time Vitro builds a view, it logs one `Island <where>: <why>` line per fallback under the `Glassworks.Vitro` tag.
+- **Logcat:** each time Vitro builds a view, it logs one `Island <number>: <type>` line per fallback under the `Glassworks.Vitro` tag. The view and its islands are numbered from one. Unrecognized types appear as `custom:other` or `unknown`. The full paths and reasons stay in the checker report.
 - **The test app:** tap the HUD to expand it. It lists the islands in the current view.
 - **From code or a test:** `CompatChecker.check(dashboard, IslandScripts.of(resources)).format()` gives the same report as text, starting with a line such as `116 cards: 116 native, 0 island (fully native)`. Pass the dashboard's Lovelace resources so the report knows which scripts the islands can load. Without them, it assumes every card's script and card-mod are there.
 

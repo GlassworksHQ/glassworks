@@ -220,7 +220,7 @@ class VitroIslandServer(
             // Explicit IPv4 127.0.0.1: on Android, InetAddress.getLoopbackAddress() returns IPv6 ::1,
             // which refuses IPv4 http://127.0.0.1:<port> connections from GeckoView.
             bindAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)),
-            log = log,
+            log = { log(islandHttpLog(it)) },
             maxBody = 256 * 1024,
             // HTML, icons, assets and API calls. Bridge sockets run on threads of their own (below), so however many
             // islands are open, these workers stay free for requests.
@@ -755,20 +755,12 @@ class VitroIslandServer(
             return "$scheme://$host:${if (url.port < 0) url.defaultPort else url.port}"
         }
 
-        /**
-         * The first path segment, for a refusal's log line: never the rest (ids) or the query, and never what looks like
-         * a capability (another server's, or a guess at this one's).
-         */
-        private fun firstSegment(path: String): String {
-            val first = path.removePrefix("/").substringBefore('/').take(40)
-            val shown = if (CAPABILITY_LIKE.matches(first)) "…" else first
-            return "/" + shown + if (path.removePrefix("/").contains('/')) "/…" else ""
-        }
+        /** A refusal can include a configured URL. Keep only a recognized proxy prefix. */
+        private fun firstSegment(path: String): String =
+            (PROXIED_PREFIXES.firstOrNull { path.startsWith(it) } ?: "/") + "…"
 
         /** The capability's random bytes: 128 bits, as 32 hex digits in [capPath]. */
         private const val CAPABILITY_BYTES = 16
-
-        private val CAPABILITY_LIKE = Regex("[0-9a-fA-F]{${CAPABILITY_BYTES * 2}}")
 
         /**
          * On every answer: a request to another origin (another app's port on 127.0.0.1, a CDN, Home Assistant itself)
@@ -900,4 +892,13 @@ class VitroIslandServer(
             else -> "application/octet-stream"
         }
     }
+}
+
+// HttpServer repeats the raw request path even for a refusal. Both island origins use it.
+private val REQUEST_STATUS = Regex("""(\[\d+] (?:GET|POST|HEAD|OPTIONS|PUT|PATCH|DELETE)) .* -> (\d{3})""")
+
+internal fun islandHttpLog(line: String): String {
+    if (!line.startsWith('[')) return line // Listener lifecycle, no request.
+    val status = REQUEST_STATUS.matchEntire(line) ?: return "island request failed"
+    return "${status.groupValues[1]} /… -> ${status.groupValues[2]}"
 }

@@ -409,7 +409,7 @@ class VitroEngine(
                 if (url != null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
                     handBack.schedule(url) { closedView ->
                         if (disposed || !fallbackInFront()) return@schedule
-                        Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${forLog(url)}")
+                        Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url)}")
                         // A dialog closed over this view. Back must not open the dialog again.
                         if (closedView != null) {
                             currentUrl = null
@@ -1765,7 +1765,7 @@ class VitroEngine(
             }
 
             override fun onDashboardRefused(urlPath: String?) {
-                Log.i(logTag, "Dashboard ${urlPath ?: "(default)"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")
+                Log.i(logTag, "Dashboard ${if (urlPath == null) "(default)" else "…"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")
                 warm.forgetDashboard(urlPath)
                 post {
                     if (urlPath != currentDashboardPath) return@post
@@ -1782,7 +1782,7 @@ class VitroEngine(
             }
 
             override fun onDashboardConfigFailed(urlPath: String?, code: String) {
-                Log.w(logTag, "Home Assistant didn't give the dashboard config for ${urlPath ?: "the default dashboard"}: $code")
+                Log.w(logTag, "Home Assistant didn't give the dashboard config for ${if (urlPath == null) "the default dashboard" else "…"}: $code")
                 warm.configFailed(urlPath, code)
                 post {
                     if (urlPath != currentDashboardPath) return@post

@@ -87,6 +87,7 @@ class IslandOriginAndBridgeTest {
         }
         island.stop()
         assertTrue(logs.toString(), logs.any { "refused:" in it })
+        assertTrue(logs.toString(), logs.any { "GET /… -> 403" in it })
         assertTrue(logs.toString(), logs.none { "private" in it })
     }
 
