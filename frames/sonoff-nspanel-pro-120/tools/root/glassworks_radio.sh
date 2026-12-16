@@ -108,10 +108,15 @@ zr_wait_gone() { # pid tenths
 
 # Every pid with $ZR_TTY open, other than our bridge.
 zr_tty_owners() {
-  for f_ in "$ZR_PROC"/[0-9]*/fd/*; do
-    [ "$(readlink "$f_" 2>/dev/null)" = "$ZR_TTY" ] || continue
-    p_=${f_#"$ZR_PROC"/}; p_=${p_%%/*}
-    [ "$p_" = "$ZR_BRIDGE_PID" ] || echo "$p_"
+  # Pass directories, not thousands of fd paths. ls omits the header for a single directory.
+  set -- "$ZR_PROC"/[0-9]*/fd/
+  p_=${1#"$ZR_PROC"/}; p_=${p_%%/*}
+  # shellcheck disable=SC2012  # Android ls lists numeric proc entries and their symlink targets in one pass.
+  ls -ln "$@" 2>/dev/null | while IFS= read -r line_; do
+    case "$line_" in
+      "$ZR_PROC"/*/fd:|"$ZR_PROC"/*/fd/:) p_=${line_#"$ZR_PROC"/}; p_=${p_%%/*} ;;
+      l*" -> $ZR_TTY") [ "$p_" = "$ZR_BRIDGE_PID" ] || echo "$p_" ;;
+    esac
   done | sort -u
 }
 

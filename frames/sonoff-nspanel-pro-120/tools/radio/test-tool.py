@@ -9,7 +9,7 @@ import subprocess  # nosec B404
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-MENU = b"\r\nGecko Bootloader v2.5.2\r\n1. upload gbl\r\n2. run\r\n3. ebl info\r\nBL > "
+MENU = b"\r\nGecko Bootloader v2.05.02\r\n1. upload gbl\r\n2. run\r\n3. ebl info\r\nBL > \0"
 
 
 def receive(n):
@@ -39,11 +39,23 @@ def exchange(seq, request, reply):
     assert receive(len(ack)) == ack
 
 
-def empty():
+def ncp():
     assert receive(5) == bytes.fromhex("1a c0 38 bc 7e")
     host.sendall(ash(bytes.fromhex("c1 02 0b")))
     exchange(0, "00 00 00 0e", "00 80 00 0e 02 20 80")
     exchange(1, "01 00 01 aa 00 11", "01 80 01 aa 00 00 00 00 00 06 8d 01 08 00 02 00")
+
+
+def enter_ncp(version="02 25"):
+    ncp()
+    exchange(2, "02 00 01 91 00", "02 80 01 91 00 " + version + " 04 01 01")
+    if version == "02 25":
+        launch = data(3, bytes.fromhex("03 00 01 8f 00 01"), 0)
+        assert receive(len(launch)) == launch
+
+
+def empty():
+    ncp()
     exchange(2, "02 00 01 17 00 00 00", "02 80 01 17 00 17 00 00 00")
     exchange(3, "03 00 01 18 00", "03 80 01 18 00 00")
 
@@ -66,18 +78,48 @@ def enter_rcp():
     assert receive(len(reset)) == reset
 
 
-def state():
+def router():
     assert receive(2) == b"\r\n"
     host.sendall(b"zigbee_router>")
     assert receive(9) == b"version\r\n"
     host.sendall(b"stack ver. [9.1.1 GA build 0]\r\nzigbee_router>")
+
+
+def enter_router(version=b"2.05.02"):
+    router()
+    assert receive(17) == b"bootloader info\r\n"
+    host.sendall(b"Gecko Bootloader v" + version + b"\r\nzigbee_router>")
+    if version == b"2.05.02":
+        assert receive(19) == b"bootloader reboot\r\n"
+
+
+def state():
+    router()
     assert receive(6) == b"info\r\n"
     host.sendall(b"nodeType [0x02]\r\nnetwork state [02] ")
 
 
-def upload():
+def menu(banner=MENU):
     assert receive(2) == b"\n3"
+    host.sendall(banner)
+
+
+def probe():
+    request = hdlc(bytes([129, 2, 2]))
+    assert receive(len(request)) == request
+    assert receive(5) == bytes.fromhex("1a c0 38 bc 7e")
+    assert receive(2) == b"\r\n"
     host.sendall(MENU)
+    menu()
+
+
+def run():
+    menu()
+    assert receive(1) == b"2"
+
+
+def upload():
+    menu(MENU.replace(b"2.05.02", b"2.07.01"))
     assert receive(1) == b"1"
     host.sendall(b"C")
     for i in range(1, 258):
@@ -133,7 +175,16 @@ int main(int argc, char **argv) {
         assert not valid(gbl(extra=tag(0xfd0303fd, struct.pack("<I", addr) + bytes(8))))
     print("GBL validation OK")
 
-    for op in (empty, enter_rcp, state, upload):
+    cases = [(op, (), 0) for op in (empty, enter_ncp, enter_rcp, enter_router, state, probe, menu, run, upload)]
+    cases += [
+        (enter_ncp, ("00 30",), 3),
+        (enter_ncp, ("02",), 3),
+        (enter_router, (b"3.00.00",), 3),
+        (menu, (MENU.replace(b"2.05.02", b"2.07.01"),), 0),
+        (menu, (MENU.replace(b"2.05.02", b"3.00.00"),), 1),
+        (menu, (MENU.replace(b"2. run", b"2. other"),), 1),
+    ]
+    for op, params, expected in cases:
         with tempfile.TemporaryFile() as stream:
             stream.write(b"x" * (256 * 128 + 1))
             stream.seek(0)
@@ -141,10 +192,16 @@ int main(int argc, char **argv) {
             with host, device:
                 host.settimeout(4)
                 # The local harness receives only a socket descriptor and an operation from the fixed tuple above.
-                args = [binary, str(device.fileno()), op.__name__.replace("_", "-")]
+                name = op.__name__.replace("_", "-")
+                args = [binary, str(device.fileno()), name]
                 # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
-                proc = subprocess.Popen(args, stdin=stream, pass_fds=(device.fileno(),))  # nosec B603
+                proc = subprocess.Popen(args, stdin=stream, stdout=subprocess.PIPE, pass_fds=(device.fileno(),))  # nosec B603
                 device.close()
-                op()
-                assert proc.wait(timeout=5) == 0
+                op(*params)
+                output, _ = proc.communicate(timeout=5)
+                assert proc.returncode == expected
+                if expected:
+                    assert host.recv(1) == b""
+                if op is probe:
+                    assert output == b"gecko\n"
                 print(op.__name__, "OK")

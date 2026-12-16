@@ -67,7 +67,7 @@ zr_image() {
 zr_enter() {
   case "$1" in
     gecko) ;;
-    rcp|ncp|router) zr_tool "enter-$1" || return 1; sleep 1 ;;
+    rcp|ncp|router) zr_tool "enter-$1" || return $?; sleep 1 ;;
     *) return 1 ;;
   esac
   zr_tool menu
@@ -82,6 +82,7 @@ zr_upload() {
   esac
   zr_digest "$ZR_RUN/$1.gbl" "$sha_" || return 1
   zr_say applying "$ZR_LAST_MODE" "uploading $1, keep power connected"
+  upload_started_=yes
   zr_tool upload < "$ZR_RUN/$1.gbl" && zr_tool menu && zr_tool run || return 1
   sleep 2
   zr_say applying "$ZR_LAST_MODE" "checking $1"
@@ -89,11 +90,27 @@ zr_upload() {
 }
 
 zr_recover() {
-  zr_say applying "$ZR_LAST_MODE" "recovering SONOFF firmware"
-  # An interrupted XMODEM receiver may still need cancellation.
-  zr_tool cancel >/dev/null 2>&1
+  if [ "$upload_started_" = no ]; then
+    zr_say applying "$ZR_LAST_MODE" "checking previous radio firmware"
+    # run checks the Gecko 2.x menu before sending the boot command.
+    if zr_tool run; then sleep 2; fi
+  else
+    # An interrupted XMODEM receiver may still need cancellation.
+    zr_tool cancel >/dev/null 2>&1
+  fi
   current_=$(zr_tool probe) || return 1
+  if [ "$upload_started_" = no ]; then
+    case "$current_" in
+      ncp|gecko) ;;
+      "$before_")
+        # Still on nonstock firmware. Keep the marker so Off will restore stock.
+        WHY="switch failed, previous radio firmware running"
+        return 0 ;;
+      *) return 1 ;;
+    esac
+  fi
   if [ "$current_" != ncp ]; then
+    zr_say applying "$ZR_LAST_MODE" "recovering SONOFF firmware"
     zr_enter "$current_" && zr_upload ncp || return 1
   fi
   rm -f "$ZR_MARK"
@@ -117,7 +134,10 @@ zr_switch() {
     if [ "$1" = ncp ]; then rm -f "$ZR_MARK"; else : > "$ZR_MARK" || return 1; fi
     return 0
   fi
+  # A previous interrupted switch may already have written flash.
+  upload_started_=no
   if [ "$before_" = gecko ]; then
+    upload_started_=yes
     # Never start a new nonstock switch from an unknown bootloader state.
     [ -f "$ZR_MARK" ] || return 1
     if [ "$1" != ncp ]; then
@@ -136,12 +156,19 @@ zr_switch() {
   WHY="could not record recovery state"
   : > "$ZR_MARK" && sync || return 1
   zr_say applying "$ZR_LAST_MODE" "entering Gecko"
-  if zr_enter "$before_" && zr_upload "$1"; then
-    [ "$1" = ncp ] && rm -f "$ZR_MARK"
-    return 0
+  if zr_enter "$before_"; then
+    if zr_upload "$1"; then
+      [ "$1" = ncp ] && rm -f "$ZR_MARK"
+      return 0
+    fi
+  elif [ "$?" = 3 ]; then
+    # The tool refused before requesting a reboot. Leave the running app alone.
+    [ "$before_" = ncp ] && rm -f "$ZR_MARK"
+    WHY="could not confirm Gecko 2.x bootloader, no write"
+    return 1
   fi
-  if zr_recover; then WHY="switch failed, SONOFF firmware restored"
-  else WHY="recovery failed, keep power connected and check Gecko"; fi
+  WHY="switch failed, SONOFF firmware restored"
+  if ! zr_recover; then WHY="recovery failed, keep power connected and check Gecko"; fi
   return 1
 }
 

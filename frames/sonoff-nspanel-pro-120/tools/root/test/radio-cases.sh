@@ -35,6 +35,15 @@ no_ipt() { [ ! -e "$T/ipt/calls" ]; }
 host_copies() { ls "$GWR_DIR/zigbee-backup" 2>/dev/null | grep -c '^host-' || true; }
 eq() { [ "$1" = "$2" ]; }
 
+mkdir -p "$GWR_PROC/424242/fd"; ln -s /dev/ttyS5 "$GWR_PROC/424242/fd/7"
+ln -s /dev/ttyS5 "$GWR_PROC/424242/fd/8"
+mkdir -p "$GWR_PROC/424243/fd"; ln -s /dev/ttyS50 "$GWR_PROC/424243/fd/9"
+check "exact UART target, once per owner" eq "$(zr_tty_owners)" 424242
+check "exclude our bridge" eq "$(ZR_BRIDGE_PID=424242 zr_tty_owners)" ""
+rm -rf "${GWR_PROC:?}/424243"
+check "single process without a directory header" eq "$(zr_tty_owners)" 424242
+rm -rf "${GWR_PROC:?}/424242"
+
 sh "$T/bin/guard_process.sh" &
 echo $! > "$T/pids/guard"
 until_true 30 running zgateway
@@ -323,14 +332,21 @@ zr_tool() {
   case "$1" in
     probe) [ "$T_app" != silent ] && echo "$T_app" ;;
     empty) [ "$T_empty" = yes ] ;;
-    enter-*) [ "${1#enter-}" = "$T_app" ] || return 1; T_app=gecko ;;
-    menu) [ "$T_app" = gecko ] ;;
+    enter-*)
+      [ "${1#enter-}" = "$T_app" ] || return 1
+      [ "$T_fail" != unsupported ] || return 3
+      T_image=$T_app; T_app=gecko
+      [ "$T_fail" != stuck ] ;;
+    menu)
+      if [ "$T_fail" = menu ]; then T_fail=none; return 1; fi
+      [ "$T_app" = gecko ] ;;
     upload)
       [ "$T_app" = gecko ] || return 1
       T_image=$(cat)
       echo "bytes $T_image" >> "$T_flash"
       [ "$T_fail" != "$T_image" ] ;;
-    run) T_app=$T_image; if [ "$T_fail" = silent ] && [ "$T_image" = rcp ]; then T_app=silent; fi ;;
+    run) if [ "$T_fail" = stuck ]; then T_fail=none; return 1; fi
+      T_app=$T_image; if [ "$T_fail" = silent ] && [ "$T_image" = rcp ]; then T_app=silent; fi ;;
     cancel|join|leave) return 0 ;;
     state) echo "not joined" ;;
     *) return 1 ;;
@@ -363,6 +379,18 @@ echo 'thread backup' > "$T/app/files/radio/mode-command"
 zr_command
 check "fresh confirmation for pending mode" eq "$ZR_CMD" backup
 : > "$T_flash"
+T_fail=unsupported
+check "unsupported bootloader blocks the switch" eval '! zr_switch rcp'
+check "no recovery commands or writes on refusal" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-ncp"
+check "refusal leaves the NCP running" eq "$T_app" ncp
+check "refusal clears the stock marker" test ! -e "$ZR_MARK"
+check "refusal explains the version gate" eq "$WHY" "could not confirm Gecko 2.x bootloader, no write"
+: > "$T_flash"
+T_fail=menu
+check "missed entry menu fails the switch" eval '! zr_switch rcp'
+check "run and verify the original NCP without writing" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-ncp menu run probe"
+check "verified NCP clears the marker" test ! -e "$ZR_MARK"
+: > "$T_flash"
 check "confirmed NCP to RCP" zr_switch rcp
 check "checked Gecko before and after XMODEM and probed after run" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-ncp menu upload bytes rcp menu run probe"
 check "persistent recovery marker" test -e "$ZR_MARK"
@@ -376,6 +404,16 @@ check "rollback survives OEM removal and loss of RAM" zr_prepare_ncp
 printf altered > "$ZR_RUN/ncp.gbl"
 check "upload refuses changed RAM" eval '! zr_upload ncp'
 check "restore original frozen bytes" zr_prepare_ncp
+T_fail=menu
+: > "$T_flash"
+check "missed menu on return to stock" eval '! zr_switch ncp'
+check "resume RCP without writing" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-rcp menu run probe"
+check "nonstock app keeps recovery marker" test -e "$ZR_MARK"
+check "report previous app accurately" eq "$WHY" "switch failed, previous radio firmware running"
+T_fail=stuck
+: > "$T_flash"
+check "Gecko still present after run" eval '! zr_switch ncp'
+check "verify Gecko before stock fallback" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-rcp run probe menu upload bytes ncp menu run probe"
 check "back to NCP" zr_switch ncp
 check "rollback verified" test ! -e "$ZR_MARK"
 T_empty=yes T_fail=rcp
