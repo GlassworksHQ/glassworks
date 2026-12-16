@@ -367,10 +367,7 @@ class RadioFollowUpTest {
     fun cancellingTheBackupGoesBackToTheRoleBeforeTheSwitch() {
         val f = facts(RadioMode.ZIGBEE_ROUTER, status = backupWait)
         assertEquals(Request.Backup(RadioMode.ZIGBEE_ROUTER, RadioMode.OFF), RadioFollowUp.backupRequest(f.copy(switchedFrom = RadioMode.OFF)))
-        // Not seen in this process (an app restart, Home Assistant's select): the stock firmware's role.
-        assertEquals(Request.Backup(RadioMode.ZIGBEE_ROUTER, RadioMode.ZIGBEE_TCP), RadioFollowUp.backupRequest(f))
-        assertEquals(Request.Backup(RadioMode.ZIGBEE_ROUTER, RadioMode.ZIGBEE_TCP), RadioFollowUp.backupRequest(f.copy(switchedFrom = RadioMode.ZIGBEE_ROUTER)))
-        val a = RadioFollowUp.ask(RadioFollowUp.backupRequest(f), f)!!
+        val a = RadioFollowUp.ask(RadioFollowUp.backupRequest(f.copy(switchedFrom = RadioMode.ZIGBEE_TCP)), f)!!
         assertEquals("Continue", a.button)
         assertFalse(a.destructive)
         assertTrue(a.body, a.body.contains("ZHA or Zigbee2MQTT") && a.body.contains("Cancel goes back to Zigbee coordinator"))
@@ -378,15 +375,27 @@ class RadioFollowUpTest {
     }
 
     @Test
-    fun aSwitchIsSettledOnlyWhenTheAgentReportsTheNewModeRunningOrFailed() {
+    fun cancelDoesNotGuessThePreviousRoleOrRestartTheCurrentOne() {
+        val f = facts(RadioMode.ZIGBEE_ROUTER, status = backupWait)
+        for (from in listOf(null, f.mode)) {
+            val r = RadioFollowUp.backupRequest(f.copy(switchedFrom = from))
+            assertNull(r.back)
+            val a = RadioFollowUp.ask(r, f)!!
+            assertNull(a.from)
+            assertFalse(a.body, a.body.contains("Cancel goes back"))
+        }
+    }
+
+    @Test
+    fun aSwitchEndsOnSuccessForTheNewModeOrAnErrorForAnyMode() {
         val to = RadioMode.ZIGBEE_ROUTER
         // The agent still runs the old mode, or works on the new one: not yet.
         assertFalse(RadioFollowUp.switchSettled(to, "ok ${RadioMode.ZIGBEE_TCP.label}: listening on :6638 (wanted ${to.label})"))
-        assertFalse(RadioFollowUp.switchSettled(to, "error ${RadioMode.ZIGBEE_TCP.label}: UART busy (wanted ${to.label})"))
         assertFalse(RadioFollowUp.switchSettled(to, "helper: ${to.label}"))
         assertFalse(RadioFollowUp.switchSettled(to, "applying ${to.label}: checking radio firmware"))
         assertFalse(RadioFollowUp.switchSettled(to, backupWait))
         // Done either way.
+        assertTrue(RadioFollowUp.switchSettled(to, "error ${RadioMode.ZIGBEE_TCP.label}: UART busy (wanted ${to.label})"))
         assertTrue(RadioFollowUp.switchSettled(to, "ok ${to.label}: not in a network"))
         assertTrue(RadioFollowUp.switchSettled(to, "error ${to.label}: switch failed, SONOFF firmware restored"))
         assertTrue(RadioFollowUp.switchSettled(RadioMode.OFF, "Off: Aqara's radio services stopped, radio idle."))

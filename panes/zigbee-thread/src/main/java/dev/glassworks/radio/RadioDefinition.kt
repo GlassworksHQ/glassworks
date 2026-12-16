@@ -326,7 +326,7 @@ class RadioDefinition(
         val r = readout.controller() ?: run { done(NOT_RUNNING); return }
         Log.i(MAIN_TAG, "$source: radio request $req")
         when (req) {
-            is RadioFollowUp.Request.Mode -> r.request(req.mode.label, source) { ok ->
+            is RadioFollowUp.Request.Mode -> r.request(req.mode.label, source, req.cancelBackupFor) { ok ->
                 val st = r.statusText(); main.post { done(if (ok) null else st); refresh() }
             }
             // Only the switch the agent holds now: confirmBackup checks the mode and the agent's status again.

@@ -40,8 +40,13 @@ class RadioSwitchFlowTest {
     private class Host {
         val asks = ArrayList<Pair<RadioFollowUp.Ask, (Boolean?) -> Unit>>()
         val sent = ArrayList<Request>()
-        val view = RadioSectionView(Mockup.activity()).apply {
-            onAsk = { a, answer -> asks += a to answer }
+        val dialog = RadioDialog(Mockup.activity())
+        val view = RadioSectionView(dialog.context).apply {
+            onAsk = { a, answer ->
+                asks += a to answer
+                dialog.show(a, onDismiss = { answer(null) }) { answer(it) }
+            }
+            onDismissAsk = dialog::dismiss
             onRun = { r, done -> sent += r; done(null) }
         }
         val root = LinearLayout(view.panel.context).apply {
@@ -97,6 +102,61 @@ class RadioSwitchFlowTest {
         assertFalse(h.texts().toString(), h.texts().any { it.startsWith("Starting ") })
     }
 
+    @Test fun anErrorForThePreviousRoleEndsStartingAndShowsTheReason() {
+        val h = Host()
+        h.view.bind(coordinator)
+        h.tap("Zigbee Repeater")
+        h.asks.single().second(true)
+        val error = "error ${coordinator.mode.label}: UART busy (wanted ${waiting.mode.label})"
+        h.view.bind(waiting.copy(status = error))
+        assertEquals(null, h.view.flow.switching)
+        assertTrue(h.texts().toString(), error in h.texts())
+        assertFalse(h.texts().any { it.startsWith("Starting") })
+    }
+
+    @Test fun aRefusedSwitchNeverStarts() {
+        val h = Host()
+        h.view.bind(coordinator)
+        h.view.onRun = { _, done -> done("Role unavailable") }
+        h.tap("Zigbee Repeater")
+        h.asks.single().second(true)
+        assertEquals(null, h.view.flow.switching)
+        assertTrue(h.texts().toString(), "Role unavailable" in h.texts())
+        assertFalse(h.texts().any { it.startsWith("Starting") })
+        h.press("Dismiss")
+        assertFalse("Role unavailable" in h.texts())
+    }
+
+    @Test fun confirmationElsewhereClosesTheQuestionAndALateCancelDoesNothing() {
+        val h = Host()
+        h.view.bind(waiting)
+        assertTrue(h.dialog.isOpen)
+        val answer = h.asks.single().second
+        h.view.bind(waiting.copy(status = "applying ${waiting.mode.label}: uploading router"))
+        assertFalse(h.dialog.isOpen)
+        assertEquals(null, h.view.flow.asking)
+        answer(false)
+        assertTrue(h.sent.isEmpty())
+    }
+
+    @Test fun anOldAnswerCannotCancelANewWait() {
+        val h = Host()
+        h.view.bind(waiting)
+        val old = h.asks.single().second
+        h.view.bind(facts(RadioMode.THREAD, "applying ${RadioMode.THREAD.label}: confirm ZHA/Z2M backup in Settings", RadioMode.OFF))
+        old(false)
+        assertTrue(h.sent.isEmpty())
+        assertEquals(Request.Backup(RadioMode.THREAD, RadioMode.OFF), h.view.flow.asking?.request)
+    }
+
+    @Test fun cancelAfterRestartLeavesTheSwitchWaiting() {
+        val h = Host()
+        h.view.bind(waiting.copy(switchedFrom = null))
+        h.asks.single().second(false)
+        assertTrue(h.sent.isEmpty())
+        assertTrue(h.texts().toString(), "Continue…" in h.texts())
+    }
+
     @Test fun theBackupIsAskedForByItselfOnceAndCancelGoesBack() {
         val h = Host()
         h.view.bind(waiting)
@@ -105,7 +165,7 @@ class RadioSwitchFlowTest {
         h.view.bind(waiting)
         assertEquals("one question per wait", 1, h.asks.size)
         answer(false)
-        assertEquals(listOf<Request>(Request.Mode(RadioMode.ZIGBEE_TCP)), h.sent)
+        assertEquals(listOf<Request>(Request.Mode(RadioMode.ZIGBEE_TCP, cancelBackupFor = waiting.mode)), h.sent)
         // The agent's status lags the switch back: no new question, and the way back shows as starting.
         h.view.bind(waiting.copy(mode = RadioMode.ZIGBEE_TCP))
         h.view.bind(waiting.copy(mode = RadioMode.ZIGBEE_TCP))
@@ -143,9 +203,10 @@ class RadioSwitchFlowTest {
         assertEquals(RadioTwin.BACKUP_BUTTON, item.label)
         assertTrue(item.needsCode)
         assertEquals(RadioFollowUp.ask(RadioFollowUp.backupRequest(waiting), waiting)!!.title, item.confirm!!.title)
+        assertFalse(item.confirm!!.detail.contains("Cancel goes back"))
         var answer: String? = "unanswered"
         item.run { answer = it }
         assertEquals(null, answer)
-        assertEquals(listOf<Request>(Request.Backup(RadioMode.ZIGBEE_ROUTER, RadioMode.ZIGBEE_TCP)), sent)
+        assertEquals(listOf<Request>(Request.Backup(RadioMode.ZIGBEE_ROUTER, null)), sent)
     }
 }

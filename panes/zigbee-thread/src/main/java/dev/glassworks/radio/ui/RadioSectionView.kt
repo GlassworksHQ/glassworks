@@ -52,6 +52,8 @@ class RadioSectionView(
      * answer (Back, the menu closed). Only Cancel on the backup question switches back.
      */
     var onAsk: ((RadioFollowUp.Ask, (Boolean?) -> Unit) -> Unit)? = null
+    /** Close a question that no longer applies, without choosing either answer. */
+    var onDismissAsk: (() -> Unit)? = null
 
     val flow = RadioFollowUp.Flow()
     private val s = SetupStyle(context)
@@ -64,7 +66,7 @@ class RadioSectionView(
     private var datasetOpen = false
     private var datasetResult: Pair<Boolean, String>? = null
     /** The backup question was put for the agent's current wait (#2821): not again until the wait ends. */
-    private var backupAsked = false
+    private var backupAsked: String? = null
 
     // ------------------------------------------------------------------ the picker
 
@@ -172,7 +174,7 @@ class RadioSectionView(
             addView(stillDot, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = s.px(8f) })
             addView(stillText)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(10f) })
-        addView(s.button("Dismiss", accent = false).apply { setOnClickListener { refused = null; rebind() } },
+        addView(s.button("Dismiss", accent = false).apply { setOnClickListener { refused = null; flow.dismissResult(); rebind() } },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(14f) })
     }
 
@@ -326,11 +328,20 @@ class RadioSectionView(
      * Cancel or Back, the card's button asks again.
      */
     private fun askBackup(f: RadioFollowUp.Facts) {
-        if (!RadioFollowUp.backupWaiting(f)) { backupAsked = false; return }
-        if (backupAsked || flow.running != null || flow.asking != null || onAsk == null) return
-        backupAsked = true
+        val wait = f.status.takeIf { RadioFollowUp.backupWaiting(f) }
+        val open = flow.asking?.request as? Request.Backup
+        if (open != null && !sameBackupWait(open, f)) {
+            flow.cancel()
+            onDismissAsk?.invoke()
+        }
+        if (wait != backupAsked) backupAsked = null
+        if (wait == null || backupAsked != null || flow.running != null || flow.asking != null || onAsk == null) return
+        backupAsked = wait
         handle(RadioFollowUp.backupRequest(f))
     }
+
+    private fun sameBackupWait(request: Request.Backup, f: RadioFollowUp.Facts): Boolean =
+        f.status == backupAsked && RadioFollowUp.backupWaiting(f) && RadioFollowUp.backupRequest(f) == request
 
     /** Previews (RadioMockups): a tapped tile, an open disclosure, a refused switch. Public for the mock-ups. */
     fun previewSelect(m: RadioMode?) { selected = m; rebind() }
@@ -349,7 +360,7 @@ class RadioSectionView(
             runningMode != null -> Show.STARTING
             ref != null -> Show.REFUSED
             sel != null -> Show.PREVIEW
-            f.mode == RadioMode.OFF -> Show.OFF
+            f.mode == RadioMode.OFF && health != Health.ERROR -> Show.OFF
             health == Health.STARTING -> Show.STARTING
             else -> Show.ACTIVE
         }
@@ -542,10 +553,17 @@ class RadioSectionView(
         val ask = onAsk
         if (ask == null) { flow.cancel(); return }
         ask(a) { yes ->
+            if (flow.asking !== a) return@ask
             when (yes) {
                 true -> flow.confirm()?.let(::run)
-                // Cancel on the backup question: back to the role before the switch, as if it was never confirmed.
-                false -> { flow.cancel(); (a.request as? Request.Backup)?.let { run(Request.Mode(it.back)) } }
+                false -> {
+                    flow.cancel()
+                    val backup = a.request as? Request.Backup
+                    val f = facts
+                    if (backup?.back != null && f != null && sameBackupWait(backup, f)) {
+                        run(Request.Mode(backup.back, cancelBackupFor = backup.to))
+                    }
+                }
                 null -> flow.cancel()
             }
             rebind()
@@ -561,11 +579,11 @@ class RadioSectionView(
         if (host == null) { flow.finish("Not available here."); rebind(); return }
         host(r) { msg ->
             if (r is Request.Act && msg == null) return@host // ends with the status (Flow.tick)
+            flow.finish(msg)
             if (r is Request.Mode) {
-                flow.finish(null)
                 if (msg != null) refused = r.mode to msg
                 selected = null
-            } else flow.finish(msg)
+            }
             rebind()
         }
     }

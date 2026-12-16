@@ -496,13 +496,22 @@ class RadioController(
         refresh()
     }
 
+    /** Re-read the agent on the radio thread. The panel may be a refresh behind Manage. */
+    private fun waitingForBackup(target: RadioMode): Boolean {
+        val report = RadioReports.parseStatus(radio.status(RadioStatus.MODE))
+        return mode == target && report?.mode == target && report.state == "applying" &&
+            report.detail.startsWith("confirm ZHA/Z2M backup")
+    }
+
     /** Confirm only a pending firmware switch, bound to the mode shown to the owner. */
     fun confirmBackup(target: RadioMode, done: (String?) -> Unit) = post {
-        val report = RadioReports.parseStatus(radio.status(RadioStatus.MODE))
-        if (mode != target || report?.mode != target || report.state != "applying" ||
-            !report.detail.startsWith("confirm ZHA/Z2M backup")) {
+        if (!waitingForBackup(target)) {
             done("No switch is waiting for a backup confirmation.")
-        } else done(modeCommand("backup"))
+        } else {
+            val error = modeCommand("backup")
+            if (error == null) switchedFrom = null // The agent may still report the wait until it takes the command.
+            done(error)
+        }
     }
 
     private fun modeCommand(action: String): String? {
@@ -585,10 +594,10 @@ class RadioController(
      * true = accepted and applied (see [statusText] for how it went), false = refused/unknown, with
      * the reason in [statusText].
      */
-    fun request(label: String, why: String = "select", done: ((Boolean) -> Unit)? = null) {
+    fun request(label: String, why: String = "select", cancelBackupFor: RadioMode? = null, done: ((Boolean) -> Unit)? = null) {
         pendingRequests.incrementAndGet()
         try {
-            post { try { requestNow(label, why, done) } finally { pendingRequests.decrementAndGet() } }
+            post { try { requestNow(label, why, cancelBackupFor, done) } finally { pendingRequests.decrementAndGet() } }
         } catch (t: Throwable) {
             pendingRequests.decrementAndGet() // never queued (the radio thread was stopped): nothing pending
             throw t
@@ -603,9 +612,14 @@ class RadioController(
     val requestPending: Boolean get() = pendingRequests.get() > 0
     private val pendingRequests = java.util.concurrent.atomic.AtomicInteger()
 
-    private fun requestNow(label: String, why: String, done: ((Boolean) -> Unit)?) {
+    private fun requestNow(label: String, why: String, cancelBackupFor: RadioMode?, done: ((Boolean) -> Unit)?) {
         val m = RadioMode.fromLabel(label) ?: run {
             log("unknown radio mode '$label'")
+            done?.invoke(false)
+            return
+        }
+        if (cancelBackupFor != null && (m == mode || m != switchedFrom || !waitingForBackup(cancelBackupFor))) {
+            refresh()
             done?.invoke(false)
             return
         }
@@ -636,7 +650,7 @@ class RadioController(
             return
         }
         if (m != mode) {
-            switchedFrom = mode
+            switchedFrom = if (cancelBackupFor == null) mode else null
             // Every path that changes the mode (the select, the panel, Manage, setup) ends here: say which one.
             log("mode ${mode.label} -> ${m.label} ($why)")
         }

@@ -94,8 +94,11 @@ class RadioMockups {
     /** Taps the shown view with [text] or [description] (a role tile, a dialog's button). */
     private fun press(root: View, text: String? = null, description: String? = null) {
         fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::all) } ?: emptyList())
-        all(root).first { it.isShown && (it.contentDescription == description || (text != null && (it as? android.widget.TextView)?.text?.toString() == text)) }
-            .performClick()
+        val target = all(root).first {
+            it.isShown && ((description != null && it.contentDescription == description) ||
+                (text != null && (it as? android.widget.TextView)?.text?.toString() == text))
+        }
+        check(target.performClick()) { "Could not tap ${description ?: text}" }
         idle()
     }
 
@@ -191,6 +194,21 @@ class RadioMockups {
         shot("20-backup-waiting-after-back", backupWait) { o ->
             radio(o).refresh(); idle()
             radio(o).previewDialog.dismiss()
+            radio(o).refresh(); idle()
+            section(o)
+        }
+        shot("21-backup-after-restart", backupWait.copy(switchedFrom = null)) { section(it) }
+        shot("22-confirmed-on-manage", backupWait) { o ->
+            radio(o).refresh()
+            readout!!.facts = backupWait.copy(status = "applying ${backupWait.mode.label}: uploading router, keep power connected")
+            radio(o).refresh(); idle()
+            section(o)
+        }
+        shot("23-switch-error", coordinator) { o ->
+            radio(o).section.onRun = { _, done -> done(null) }
+            press(o, description = "Zigbee Repeater")
+            press(o, text = "Switch")
+            readout!!.facts = router.copy(status = "error ${coordinator.mode.label}: UART busy (wanted ${router.mode.label})")
             radio(o).refresh(); idle()
             section(o)
         }

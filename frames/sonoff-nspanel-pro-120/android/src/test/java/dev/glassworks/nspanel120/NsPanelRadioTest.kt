@@ -95,8 +95,25 @@ class NsPanelRadioTest {
             dev.glassworks.radio.ui.RadioFollowUp.Request.Backup(RadioMode.THREAD, RadioMode.OFF),
             dev.glassworks.radio.ui.RadioFollowUp.backupRequest(waiting),
         )
+        // The card still shows the question but the agent has moved on. Read it again before changing modes.
+        map[NsPanelAgent.RADIO_STATUS] = "applying thread: uploading firmware"
+        ctrl.request(RadioMode.OFF.label, cancelBackupFor = RadioMode.THREAD) { accepted = it }
+        assertFalse(accepted)
+        assertEquals("thread", map[NsPanelAgent.RADIO_MODE_PROP])
+
+        map[NsPanelAgent.RADIO_STATUS] = "applying thread: confirm ZHA/Z2M backup in Settings"
+        ctrl.request(RadioMode.OFF.label, cancelBackupFor = RadioMode.THREAD) { accepted = it }
+        assertTrue(accepted)
+        assertEquals(RadioMode.OFF, ctrl.mode)
+        assertEquals(null, ctrl.switchedFrom)
+
+        ctrl.request(RadioMode.THREAD.label)
         ctrl.confirmBackup(RadioMode.THREAD) { assertTrue(it == null) }
         assertEquals("thread backup", command.readText().trim())
+        // Manage confirmed, but the agent hasn't picked up the command yet.
+        ctrl.request(RadioMode.OFF.label, cancelBackupFor = RadioMode.THREAD) { accepted = it }
+        assertFalse(accepted)
+        assertEquals("thread", map[NsPanelAgent.RADIO_MODE_PROP])
         ctrl.request(RadioMode.ZIGBEE_ROUTER.label)
         ctrl.routerJoin()
         assertEquals("zigbee_router join", command.readText().trim())

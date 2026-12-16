@@ -86,7 +86,7 @@ object RadioTwin {
      * panel's question, with its words. Going back instead is picking the old role above.
      */
     private fun backup(def: RadioDefinition, f: RadioFollowUp.Facts, send: Send): SettingsItem.Action {
-        val r = RadioFollowUp.backupRequest(f)
+        val r = Request.Backup(f.mode, back = null) // Manage's Cancel only closes its confirmation.
         return SettingsItem.Action(
             BACKUP_TITLE, { "The switch to ${RadioStep.shortName(r.to)} waits until you confirm a fresh ZHA or Zigbee2MQTT backup." },
             BACKUP_BUTTON, confirm = RadioFollowUp.ask(r, f)?.confirm(), needsCode = true,

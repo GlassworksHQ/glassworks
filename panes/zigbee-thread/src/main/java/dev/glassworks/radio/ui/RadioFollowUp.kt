@@ -50,12 +50,13 @@ object RadioFollowUp {
     sealed class Request {
         data class Act(val action: Action) : Request()
         data class Stack(val stack: ZigbeeStack) : Request()
-        data class Mode(val mode: RadioMode) : Request()
+        /** A switch back is valid only while the agent is still waiting for [cancelBackupFor]. */
+        data class Mode(val mode: RadioMode, val cancelBackupFor: RadioMode? = null) : Request()
         /**
          * The agent waits for the owner to confirm a Zigbee backup before it replaces the radio's firmware for [to]
-         * ([backupWaiting]): confirming lets the switch go on; Cancel switches back to [back].
+         * ([backupWaiting]): Cancel switches back only if [back] is known and different from [to].
          */
-        data class Backup(val to: RadioMode, val back: RadioMode) : Request()
+        data class Backup(val to: RadioMode, val back: RadioMode?) : Request()
     }
 
     /**
@@ -368,29 +369,13 @@ object RadioFollowUp {
     /** The agent's words for [backupWaiting]. */
     const val BACKUP_WAIT = "confirm ZHA/Z2M backup"
 
-    /**
-     * The backup question for [f] ([backupWaiting]): Cancel goes back to the mode before the switch, or, when this
-     * process didn't see the switch, to the Zigbee coordinator, the role the stock Zigbee firmware runs (the agent
-     * only asks while that firmware holds a network).
-     */
+    /** After a restart the previous role is unknown. Leave the switch waiting for an explicit choice. */
     fun backupRequest(f: Facts): Request.Backup =
-        Request.Backup(f.mode, f.switchedFrom?.takeIf { it != f.mode } ?: RadioMode.ZIGBEE_TCP)
+        Request.Backup(f.mode, f.switchedFrom?.takeIf { it != f.mode })
 
-    /**
-     * A switch to [target] the radio accepted is over (#2823): its agent reports [target] running or failed. Until then
-     * the card shows it starting, never the old role: the agent's status names the old mode (with "(wanted …)") for a
-     * few seconds after the switch.
-     */
-    fun switchSettled(target: RadioMode, status: String): Boolean {
-        val s = status.trim()
-        if (s.startsWith("error:")) return true // the panel's own (no agent): final as soon as it's there
-        if (s.contains("(wanted ")) return false // the agent still runs the old mode
-        return when (RadioStep.classify(target, true, s)) {
-            RadioStep.Result.OK, RadioStep.Result.REFUSED -> true
-            RadioStep.Result.ERROR -> s.startsWith("error ${target.label}")
-            RadioStep.Result.APPLYING -> false
-        }
-    }
+    /** An old role's "ok … (wanted …)" is still applying, but an error for any role needs attention now. */
+    fun switchSettled(target: RadioMode, status: String): Boolean =
+        RadioStep.classify(target, true, status) != RadioStep.Result.APPLYING
 
     /** The confirmation [r] needs, or null when it runs at once. */
     fun ask(r: Request, f: Facts?): Ask? = when (r) {
@@ -420,7 +405,8 @@ object RadioFollowUp {
             r, "Do you have a Zigbee backup?",
             "Switching to ${RadioStep.shortName(r.to)} replaces the radio's firmware. Your Zigbee network should stay intact, " +
                 "but make a fresh backup in ZHA or Zigbee2MQTT first, and keep the panel powered. " +
-                "Cancel goes back to ${RadioStep.shortName(r.back)}.",
+                if (r.back != null) "Cancel goes back to ${RadioStep.shortName(r.back)}."
+                else "Cancel leaves the switch waiting. You can choose another role.",
             "Continue", from = r.back, to = r.to,
         )
     }
@@ -498,6 +484,8 @@ object RadioFollowUp {
 
         fun cancel() { asking = null }
 
+        fun dismissResult() { result = null }
+
         fun started(r: Request, status: String) {
             running = r; since = clock(); before = status; result = null
         }
@@ -507,7 +495,10 @@ object RadioFollowUp {
             val r = running
             running = null
             result = message
-            if (r is Request.Mode && message == null) { switching = r.mode; switchSince = clock() }
+            if (r is Request.Mode) {
+                switching = r.mode.takeIf { message == null }
+                if (switching != null) switchSince = clock()
+            }
         }
 
         /**
