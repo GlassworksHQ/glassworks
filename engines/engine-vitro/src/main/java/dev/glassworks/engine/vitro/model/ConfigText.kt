@@ -11,3 +11,13 @@ import org.json.JSONObject
  * compat rule passes as absent). `optString` alone turns that `null` into the text "null".
  */
 fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }
+
+/**
+ * `config.key ? … : …`: a missing key, a JSON null, "", the number 0 and `false` are all none (JavaScript's falsy
+ * values); any other value is its text ("0" and "false" as strings are truthy, and shown).
+ */
+internal fun JSONObject.truthyText(key: String): String? = when (val v = opt(key)) {
+    is Boolean -> if (v) "true" else null
+    is Number -> v.toDouble().let { d -> if (d == 0.0 || d.isNaN()) null else text(key) }
+    else -> text(key)
+}

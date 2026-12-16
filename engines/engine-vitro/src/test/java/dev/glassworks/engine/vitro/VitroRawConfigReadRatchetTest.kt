@@ -13,8 +13,8 @@ import org.junit.Test
  * Keeps raw `optString` reads of card, row and element config from growing back (#1817, the rest of #1659).
  *
  * A YAML key left empty (`name:`) reaches a card as JSON `null`, and Android's org.json reads that with `optString` as
- * the text "null". Config is read with the null-aware helpers instead: `text()` (`model/ConfigText.kt`), or
- * `truthyText()`/`nullishText()` (`cards/ConfigText.kt`) where HA's own check isn't a plain truthy one.
+ * the text "null". Use `text()` or `truthyText()` (`model/ConfigText.kt`) for HA's string or truthiness checks.
+ * Use `nullishText()` (`cards/ConfigText.kt`) when an empty string must be preserved.
  *
  * [ALLOWED] lists, per file, how many raw config reads it has today. A file counted per file, not per line, so moving
  * code around in it changes nothing. The test fails when a file reads more than its allowance (a new raw read: use a
@@ -143,8 +143,8 @@ class VitroRawConfigReadRatchetTest {
             return problems.sortedBy { it.substringBefore(' ') }
         }
 
-        const val FIX = "read card, row and element config with text() (model/ConfigText.kt), or truthyText()/nullishText() " +
-            "(cards/ConfigText.kt) where HA's check isn't a truthy one (#1659); a read of HA's own data names its receiver " +
+        const val FIX = "read card, row and element config with text()/truthyText() (model/ConfigText.kt), or nullishText() " +
+            "(cards/ConfigText.kt) to keep empty strings (#1659); a read of HA's own data names its receiver " +
             "for it (attributes, msg, haConfig(), …: PAYLOAD in this test)"
     }
 
@@ -299,7 +299,6 @@ class VitroRawConfigReadRatchetTest {
             "cards/CalendarCard.kt" to 4,
             "cards/ClockCard.kt" to 6,
             "cards/ClockWeatherCardModel.kt" to 2,
-            "cards/ConfigText.kt" to 2,
             "cards/CustomButtonCard.kt" to 15,
             "cards/DateCard.kt" to 3,
             "cards/EntitiesCard.kt" to 1,
