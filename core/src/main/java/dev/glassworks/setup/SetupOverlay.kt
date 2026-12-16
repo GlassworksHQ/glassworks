@@ -1116,6 +1116,7 @@ class SetupOverlay(
         cardTitle.text = "Choose your panes"
         cardBody.visibility = View.GONE
         if (stepChanged) { panes.load(); panes.view.scrollTo(0, 0) }
+        panes.bindTitles()
         // The tighter gap under the heading leaves the list room to show the top of a row it hides.
         slotLp.topMargin = px(TIGHT_GAP_DP)
         foot.text = "You can change these anytime in Settings."
@@ -1367,6 +1368,7 @@ class SetupOverlay(
          * it marked the live Panes step chosen). Cleared when the screen hides.
          */
         private var previewApplied: BooleanArray? = null
+        private val titles = choices.map { g.text(16.5f, TX, Inter.MEDIUM) }
         private val toggles = ArrayList<Glass.Toggle>()
         var applying = false
             private set
@@ -1408,13 +1410,20 @@ class SetupOverlay(
                 // Names and lines wrap rather than end in "…": a card grows, and its row with it.
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(g.text(16.5f, TX, Inter.MEDIUM).apply { text = c.title })
+                    addView(titles[i])
                     addView(g.text(15f, MU).apply { text = c.detail },
                         LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(5f) })
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(10f) })
                 addView(t)
                 isClickable = true
                 setOnClickListener { t.performClick() }
+            }
+        }
+
+        fun bindTitles() {
+            titles.forEachIndexed { i, view ->
+                val title = choices[i].title
+                if (view.text != title) view.text = title
             }
         }
 

@@ -102,7 +102,7 @@ class RadioDefinition(
     override val id = "radio"
     override val requires = setOf(Capability.SILABS_RADIO)
 
-    private val hasThread: Boolean get() = RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes
+    private val hasThread: Boolean get() = supportedModes.any { it == RadioMode.THREAD || it == RadioMode.THREAD_ROUTER }
     private val radioHeading: String get() = if (hasThread) "Zigbee / Thread radio" else "Zigbee radio"
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -183,8 +183,8 @@ class RadioDefinition(
      * The Panes step's radio card: on means a mode other than Off. Off applies Off through [setMode] and
      * answers the step; on leaves the mode to the radio's own sub-step under Panes.
      */
-    override val setupChoice get() = PaneChoice(
-        title = radioHeading,
+    override val setupChoice = PaneChoice(
+        titleProvider = { radioHeading },
         detail = "For your devices",
         on = { readout.mode() != RadioMode.OFF },
         // Off on Panes also lets go of the radio's own step, half answered or not.

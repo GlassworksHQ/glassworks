@@ -9,6 +9,9 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Fixed
+- **Setup honors Off even before the radio agent starts and updates the radio card when Thread becomes available.**
+
 ## [0.5.0] - 2026-12-15
 
 **Choose experimental Zigbee or Thread roles in Settings or Home Assistant, plus a larger connecting screen and roomier Settings.**

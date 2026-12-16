@@ -121,6 +121,20 @@ class SetupPanesTest {
     }
 
     @Test
+    fun anOpenCardUpdatesItsTitleWithoutLosingAnUnsavedToggle() {
+        var title = "Zigbee radio"
+        val choice = PaneChoice({ title }, "For your devices", on = { false }, apply = { null })
+        val s = overlay(listOf(SetupPane(choice, listOf(radioStep), "radio")))
+        val label = checkNotNull(shown(s, title))
+        all(s, Glass.Toggle::class.java).single().performClick()
+
+        title = "Zigbee / Thread radio"
+        s.render(model(SetupFlow.PANES))
+        assertEquals(title, label.text.toString())
+        assertTrue(all(s, Glass.Toggle::class.java).single().checked)
+    }
+
+    @Test
     fun turningVoiceOffAppliesItLikeAnyCard() {
         val s = overlay()
         all(s, Glass.Toggle::class.java)[0].performClick()

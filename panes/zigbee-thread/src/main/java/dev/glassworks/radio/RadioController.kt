@@ -807,9 +807,12 @@ class RadioController(
             refresh()
             return
         }
-        // A polling frame agent can start after the app. Keep its persistent setting in sync
-        // when it arrives, even when the supported set stays the same (a v2 NSPanel).
+        // A polling agent reads the property as soon as it starts, before our next refresh.
+        // Publish the choice now, but never persist a temporary Off standing in for a stored role.
         awaitingAgent = radio.modeCommandFile != null
+        if (awaitingAgent && m == desiredMode && radio.setting(RadioSetting.MODE) != m.id) {
+            radio.set(RadioSetting.MODE, m.id)
+        }
         if (m.needsHelper) {
             // The helper was removed (or an image without it): keep the choice, apply Off meanwhile.
             log("stored mode '${m.label}' unavailable ($why): no root helper, applying Off")

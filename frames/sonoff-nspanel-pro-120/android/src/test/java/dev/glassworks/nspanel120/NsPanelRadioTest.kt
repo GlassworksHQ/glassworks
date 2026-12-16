@@ -18,6 +18,8 @@ import dev.glassworks.esphome.SelectEntity
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.setup.PanesStep
+import dev.glassworks.setup.SetupPane
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -210,7 +212,11 @@ class NsPanelRadioTest {
         val map = props()
         map[NsPanelAgent.SERVICE] = ""
         map[NsPanelAgent.RADIO_MODE_PROP] = "thread"
-        val agent = NsPanelAgent(read = { map[it].orEmpty() }, write = { k, v -> map[k] = v })
+        val writes = mutableListOf<String>()
+        val agent = NsPanelAgent(read = { map[it].orEmpty() }, write = { k, v ->
+            if (k == NsPanelAgent.RADIO_MODE_PROP) writes += v
+            map[k] = v
+        })
         val prefs = RadioPrefs(RuntimeEnvironment.getApplication().getSharedPreferences("radio-off", 0))
         prefs.mode = "thread"
         val modes = { NsPanelFrame.radioModes(agent.version()) }
@@ -219,11 +225,34 @@ class NsPanelRadioTest {
         def.running.controller = ctrl
         ctrl.start()
         assertEquals(RadioMode.OFF, ctrl.mode)
+        assertEquals("temporary Off leaves the stored role alone", "thread", map[NsPanelAgent.RADIO_MODE_PROP])
         assertEquals(null, def.setupChoice.apply(false))
         assertEquals("off", prefs.mode)
+        assertEquals("the agent must see Off on its first poll", "off", map[NsPanelAgent.RADIO_MODE_PROP])
         map[NsPanelAgent.SERVICE] = "running"
         ctrl.refresh()
         assertEquals(RadioMode.OFF, ctrl.mode)
+        assertEquals("refresh does not rewrite a matching property", listOf("off"), writes)
+    }
+
+    @Test fun offReachesThePropertyBeforeStartupAndRefreshRepairsAMissedWrite() {
+        val map = props()
+        map[NsPanelAgent.SERVICE] = ""
+        map[NsPanelAgent.VERSION] = "2"
+        map[NsPanelAgent.RADIO_MODE_PROP] = "zigbee_tcp"
+        val agent = NsPanelAgent(read = { map[it].orEmpty() }, write = { k, v -> map[k] = v })
+        var stored = "zigbee_tcp"
+        val ctrl = RadioController(agent, load = { stored }, store = { stored = it }, inline = true,
+            supportedModes = { NsPanelFrame.radioModes(agent.version()) })
+        ctrl.start()
+        ctrl.request(RadioMode.OFF.label)
+        assertEquals("off", map[NsPanelAgent.RADIO_MODE_PROP])
+        assertFalse(map.containsKey("ctl.restart"))
+
+        // A stale property still gets corrected even on v2, where the offered roles never change.
+        map[NsPanelAgent.RADIO_MODE_PROP] = "zigbee_tcp"
+        map[NsPanelAgent.SERVICE] = "running"
+        ctrl.refresh()
         assertEquals("off", map[NsPanelAgent.RADIO_MODE_PROP])
     }
 
@@ -246,7 +275,8 @@ class NsPanelRadioTest {
             supportedModes = { NsPanelFrame.radioModes(agent.version()) },
         ) { null }
         assertEquals(setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP), def.supportedModes)
-        assertEquals("Zigbee radio", def.setupChoice.title)
+        val panes = PanesStep(listOf(SetupPane(def.setupChoice, def.setupSteps, def.id)))
+        assertEquals("Zigbee radio", panes.toJson().getJSONObject(0).getString("title"))
         val settings = RadioSettingsView(object : SettingsItem.NativeHost {
             override val context = app
             override fun addLayer(layer: View) {}
@@ -256,7 +286,7 @@ class NsPanelRadioTest {
         assertEquals(1, settings.section.tiles.childCount)
         map[NsPanelAgent.SERVICE] = "running"
         assertEquals(RadioMode.entries.toSet(), def.supportedModes)
-        assertEquals("Zigbee / Thread radio", def.setupChoice.title)
+        assertEquals("Zigbee / Thread radio", panes.toJson().getJSONObject(0).getString("title"))
         settings.refresh()
         assertEquals("the same picker now has a Thread card", 2, settings.section.tiles.childCount)
         val opts = def.step.channelState()!!.getJSONArray("options")
