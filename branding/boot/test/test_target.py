@@ -77,6 +77,7 @@ class TargetTest(unittest.TestCase):
                    {"rotate": 90, "splash": "allwinner-boot-resource"},
                    {"scale_floor": 0}, {"scale_floor": True}, {"scale_floor": "1.5"}, {"scale_floor": float("inf")},
                    {"compact_budget": 0}, {"compact_budget": True}, {"compact_budget": "22901"},
+                   {"fps": 0}, {"fps": 7}, {"fps": 60}, {"fps": 15.0}, {"fps": True},
                    {"rotate": 90, "splash": "rockchip-rsce"}, {"splash": "rockchip"}):
             with self.subTest(**kw), self.assertRaises(ValueError):
                 Target(**{"name": "X", "width": 1440, "height": 720, **kw})

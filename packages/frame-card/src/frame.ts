@@ -113,8 +113,8 @@ export interface FrameDesign {
   render?: string;
   /** the screen in px, upright, as people see it (the Mirror: 1080x1920; branding/boot reads it). A panel that stands turned says so with `boot.rotate` */
   display?: { width: number; height: number; screenButton?: boolean };
-  /** the boot branding's format limits (branding/boot/target.py); `rotate`: degrees counter-clockwise from `display` into the panel's framebuffer */
-  boot?: { androidApi?: number; splash?: 'allwinner-boot-resource' | 'rockchip-rsce' | 'rockchip-rsce-rgb8'; zipBudget?: number; rotate?: 90 | 270; compactBudget?: number; scaleFloor?: number };
+  /** the boot branding's format limits (branding/boot/target.py); `rotate`: degrees counter-clockwise from `display` into the panel's framebuffer; `fps`: the boot animation's frame rate, 30 when absent */
+  boot?: { androidApi?: number; splash?: 'allwinner-boot-resource' | 'rockchip-rsce' | 'rockchip-rsce-rgb8'; zipBudget?: number; rotate?: 90 | 270; compactBudget?: number; scaleFloor?: number; fps?: number };
   /** what the device's userspace runs, preferred first; the app's release builds every frame's (#98). Optional so code that builds a FrameDesign without it still compiles */
   abis?: Abi[];
   /** the engines its app carries, one `default` (frames/README.md#engines); Clarity grades each in its own folder */

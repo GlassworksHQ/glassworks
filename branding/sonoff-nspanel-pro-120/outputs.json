@@ -9,19 +9,20 @@
     "zip_budget": null,
     "rotate": null,
     "compact_budget": null,
-    "scale_floor": 1.5
+    "scale_floor": 1.5,
+    "fps": 15
   },
   "inputs": {
     "branding/boot/generate.py": "662bbff05a34b5a1fa160772614c554f1a2b84c69a94e9f201af7cdb0e83dc11",
     "branding/boot/stack.py": "bdc08a1f1691b17f8fbb871e28e80eb51a58571e2446b489511cbc0327b45e83",
-    "branding/boot/formats.py": "3c7cc0927b13d817c9dbbd6adb0e2f0dba2ead274ff884a6083238fa7879818d",
-    "branding/boot/target.py": "814758f78c55748f263988feabaa3ef10c9f102f22560f149cae44a2708584c5",
+    "branding/boot/formats.py": "be756870502f860580c6c2209a118cfc46dea26473062c4cbd4dbabbf96f9d1b",
+    "branding/boot/target.py": "b7210a459d9eca8d4a63a3ac7a240bedff2af37e16974825f31a80efe2710d41",
     "branding/boot/compact.py": "e2f072c40e9afb163c31361767e53f26e033a1d2f000d1044ad9acb34ae72f82",
     "Inter": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
   },
   "outputs": {
     "bootlogo.bmp": "71bc131e22cd4e81afb2d9019135392310963b43f07b016788f5df591af7af56",
-    "bootanimation.zip": "1eacee0bc3b5b12cc88ac08f6e9aae5765942763f26b3bbaac0f4c3a647eb82e",
+    "bootanimation.zip": "766eeae0e8f2963d43a7eb721ef41eb80ec2af1040d4b690061804fe7a2ffe3d",
     "splash-landscape.png": "46561e8e862036c52b0a8fc5471cb5485983dc481b86c49291ddfe4eac882e4f",
     "preview.webp": "2dc99d4f23b27a37399c3693b1f66acf29bd60c591cea20308cf29e847ffe221"
   },

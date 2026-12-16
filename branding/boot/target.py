@@ -34,6 +34,10 @@ A target comes from a frame's design data (`frames/<id>/design/frame.json`):
                  Also build bootanimation-compact.zip (compact.py), no larger than this many bytes:
                  the stock bootanimation.zip's size, for an install that writes over it in place
                  (the Mirror's stock-in-place, 22,901 bytes on stock 1.24.0). Absent = not built.
+    fps          The boot animation's frame rate: 30 divided by a whole number (15, 10, ...). Every other
+                 rendered frame (at 15) is kept, so the motion and its timing stay the same and the zip
+                 shrinks. For a frame whose zip rides in a boot image with little room (the NSPanel Pro
+                 120). Absent = 30.
 """
 import json
 import math
@@ -43,6 +47,7 @@ from typing import Optional
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+RENDER_FPS = 30                     # formats.FPS: frames are rendered at this rate, and `fps` keeps a share of them
 TRIM_API = 25                       # Android 7.1: BootAnimation.cpp reads trim.txt from here on
 SPLASHES = ("allwinner-boot-resource", "rockchip-rsce", "rockchip-rsce-rgb8")
 
@@ -65,6 +70,7 @@ class Target:
     rotate: Optional[int] = None
     compact_budget: Optional[int] = None
     scale_floor: Optional[float] = None
+    fps: Optional[int] = None
 
     def __post_init__(self):
         if not self.name.strip():
@@ -86,6 +92,9 @@ class Target:
         if self.scale_floor is not None and (type(self.scale_floor) not in (int, float)
                                              or not math.isfinite(self.scale_floor) or self.scale_floor <= 0):
             raise ValueError(f"scaleFloor must be a positive number, not {self.scale_floor!r}")
+        if self.fps is not None and (type(self.fps) is not int or not 0 < self.fps <= RENDER_FPS
+                                     or RENDER_FPS % self.fps):
+            raise ValueError(f"fps must divide {RENDER_FPS} evenly, not {self.fps!r}")
         if self.rotate is not None and self.rotate not in (90, 270):
             raise ValueError(f"rotate must be 90 or 270 (degrees counter-clockwise), not {self.rotate!r}")
         if self.rotate is not None and self.splash is not None:
@@ -114,12 +123,12 @@ def from_frame(frame_id, repo=REPO):
     if not disp:
         raise ValueError(f"{os.path.relpath(path, repo)} has no \"display\": {{ \"width\", \"height\" }} in pixels")
     boot = d.get("boot") or {}
-    unknown = set(boot) - {"androidApi", "splash", "zipBudget", "rotate", "compactBudget", "scaleFloor"}
+    unknown = set(boot) - {"androidApi", "splash", "zipBudget", "rotate", "compactBudget", "scaleFloor", "fps"}
     if unknown:
         raise ValueError(f"{os.path.relpath(path, repo)}: unknown boot field(s) {', '.join(sorted(unknown))}")
     return Target(d["name"], disp.get("width"), disp.get("height"),
                   boot.get("androidApi"), boot.get("splash"), boot.get("zipBudget"), boot.get("rotate"),
-                  boot.get("compactBudget"), boot.get("scaleFloor"))
+                  boot.get("compactBudget"), boot.get("scaleFloor"), boot.get("fps"))
 
 
 @dataclass(frozen=True)

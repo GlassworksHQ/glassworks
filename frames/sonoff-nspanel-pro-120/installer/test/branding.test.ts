@@ -12,7 +12,7 @@ it('ships the boot artwork generated for the NSPanel Pro 120 display and scale',
   const manifest = JSON.parse(readFileSync(join(out, 'outputs.json'), 'utf8'));
   expect(manifest.target).toEqual({
     name: frame.name, width: frame.display.width, height: frame.display.height,
-    android_api: frame.boot.androidApi, splash: frame.boot.splash, scale_floor: frame.boot.scaleFloor,
+    android_api: frame.boot.androidApi, splash: frame.boot.splash, scale_floor: frame.boot.scaleFloor, fps: frame.boot.fps,
     zip_budget: null, rotate: null, compact_budget: null,
   });
   for (const file of ['generate.py', 'stack.py', 'formats.py', 'target.py', 'compact.py']) {
