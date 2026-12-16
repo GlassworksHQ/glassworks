@@ -209,6 +209,28 @@ class DashboardHeaderTest {
 
     @Test
     @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun dashboardTabsSnapCumulativeAdvancesAtOneAndAHalfDensity() {
+        // #2171, frontend 20261125.1. Rooms, Energy, Cameras and Lights advance
+        // 66.13, 64.14, 83.89 and 58.11 device pixels at 21 px Roboto Medium.
+        for (dark in listOf(false, true)) dashboard(tabs, dark) {
+            measureAt(1008)
+            fun x(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[0]
+            val labels = listOf("Rooms", "Energy", "Cameras", "Lights")
+            assertEquals(listOf(234, 348, 460, 592), labels.map { x(label(it)) - x(header) })
+            val edges = listOf(78, 162, 324, 436, 568, 674)
+            for (i in 0..4) {
+                val item = tab(i) as ViewGroup
+                val indicator = item.getChildAt(1)
+                assertEquals(edges[i], x(item) - x(header))
+                assertEquals(edges[i + 1] - edges[i], item.width)
+                assertEquals(item.width, indicator.width)
+                assertEquals(0, indicator.left)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
     fun singleViewButtonsRoundToTheNearestPixelInsideTheDivider() {
         for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
             for (w in listOf(1080, 1620)) {
