@@ -121,7 +121,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // The host extends 0.5 px past the card at hdpi. At 497.8 CSS px its end is
         // 746.7 + 0.5, which snaps to 747, one short of rounding the track first.
         val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(ctx.dp)
-        val fraction = if (track != null && track.isFinite()) track - width else 0f
+        val fraction = if (track != null && track.isFinite() && Math.round(track) == width) track - width else 0f
         val overhang = ctx.theme.cardBorderWidthDp * ctx.dp - drawnBorderPx
         val shift = Math.round(fraction + overhang) - Math.round(overhang)
         arrow.offsetLeftAndRight(dropdown.width - dropdown.paddingRight + shift - arrow.right)
