@@ -856,6 +856,28 @@ class MiniMediaPlayerCardTest {
     }
 
     @Test
+    fun theUntintedBackgroundKeepsTheAlbumGradientAndThumbnailsStayCompact() {
+        val png = java.io.File("src/test/parity/fixtures/images/album.png").readBytes()
+        val uri = "data:image/png;base64," + android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP)
+        fun decoded(extra: String): android.graphics.Bitmap {
+            val v = card(store(entity("playing", *playing, "entity_picture" to uri)), extra)
+            laidOut(v, 672f)
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (v.shownArt == null && System.nanoTime() < deadline) {
+                ShadowLooper.idleMainLooper()
+                Thread.sleep(5)
+            }
+            return checkNotNull(v.shownArt)
+        }
+        val thumb = decoded("")
+        val background = decoded(""", "artwork": null""")
+        assertEquals(android.graphics.Bitmap.Config.RGB_565, thumb.config)
+        assertEquals(android.graphics.Bitmap.Config.ARGB_8888, background.config)
+        assertEquals(300 * 300 * 2, thumb.byteCount)
+        assertEquals(300 * 300 * 4, background.byteCount)
+    }
+
+    @Test
     fun aThumbNoLongerShownLetsItsBitmapGo() {
         val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
         val v = card(st)
