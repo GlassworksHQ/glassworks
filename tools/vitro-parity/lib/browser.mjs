@@ -38,9 +38,14 @@ export async function launch({ args = [] } = {}) {
   }
 }
 
-/** The browser a reference capture draws HA's page in: launch's, with a panel's overlay scrollbars. */
-export function launchForCapture() {
-  return launch({ args: captureArgs() });
+// Linux Chromium rounds Roboto advances to whole CSS pixels by default. Hinting is a process
+// option, so the HA capture and the island worker both select it before launching (#2640).
+export function fontArgs(captureEnv) {
+  return captureEnv >= 4 ? ['--font-render-hinting=none'] : [];
+}
+
+export function launchForCapture(captureEnv) {
+  return launch({ args: [...captureArgs(), ...fontArgs(captureEnv)] });
 }
 
 export function newCaptureContext(browser, options) {

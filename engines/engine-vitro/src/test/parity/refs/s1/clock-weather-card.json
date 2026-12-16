@@ -2,10 +2,11 @@
  "case": "clock-weather-card",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e2af0eb4e65939608deddf77743a37e95dfb2ec4e6e06c4ea770b9b386099811",
+ "pngSha256": "d358163a8f6523395eec879c7d869388e7fbeb0d4cf52c2adfd4fbda92670150",
+ "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
- "stable": false,
+ "stable": true,
  "viewport": {
   "width": 960,
   "height": 480,
@@ -406,6 +407,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",
