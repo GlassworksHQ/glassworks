@@ -319,7 +319,9 @@ class DashboardSidebarTest {
         fun menu() = all(dock).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarMenu>().single()
         fun button() = all(menu()).first { it.contentDescription == HeaderAction.SIDEBAR.label }
         assertEquals(56, dock.inset)
-        press(menu(), button(), 600)
+        val held = button()
+        press(menu(), held, 600)
+        assertFalse("the hold ends the button's press (and its ripple)", held.isPressed)
         layout()
         assertEquals("a hold on the button", listOf(HeaderAction.EDIT_SIDEBAR), actions)
         assertEquals("the hold doesn't also widen the rail", 56, dock.inset)
