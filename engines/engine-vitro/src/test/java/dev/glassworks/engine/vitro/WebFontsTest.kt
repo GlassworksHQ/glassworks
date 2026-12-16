@@ -11,6 +11,7 @@ import android.graphics.Typeface
 import android.widget.TextView
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.fonts.FontValidators
 import dev.glassworks.engine.vitro.fonts.Sfnt
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -451,6 +452,119 @@ class WebFontsTest {
         assertEquals(listOf("$base/local/fonts.css"), fetched)
     }
 
+    private fun warmBrand(onCheck: () -> WebFonts.Fetched?) {
+        css("fonts.css", """
+            @font-face { font-family: Brand; src:url(warm.ttf) }
+            @font-face { font-family: New; src:url(new.ttf) }
+        """.trimIndent())
+        font("warm.ttf", "comic-neue-400.ttf")
+        font("new.ttf", "pacifico.ttf")
+        WebFonts.fetcher = WebFonts.Fetcher { url, _, validators ->
+            fetched += url
+            if (validators.isNotEmpty()) onCheck()
+            else served[url]?.let { WebFonts.Fetched(it, url, mapOf("If-None-Match" to "\"one\"")) }
+        }
+        configure("fonts.css")
+        WebFonts.lookup("Brand", 400, false)
+        drain()
+        WebFonts.reset()
+        configure("fonts.css")
+        drain()
+        fetched.clear()
+    }
+
+    private fun brand() = (WebFonts.lookup("Brand", 400, false) as WebFonts.Lookup.Ready).typeface
+
+    @Test
+    fun aNewFaceCanFinishWhileAWarmFaceWaitsForTheNetwork() {
+        var checks = 0
+        warmBrand { checks++; null }
+        brand()
+        WebFonts.lookup("New", 400, false)
+        // Only let the loader run. A conditional check could be offline for its whole deadline.
+        drain()
+        assertTrue(WebFonts.lookup("New", 400, false) is WebFonts.Lookup.Ready)
+        assertEquals(0, checks)
+        drain()
+        assertEquals(1, checks)
+    }
+
+    @Test
+    fun aCachedFaceRecoversAfterNetworkFailureWithoutResetOrARetryPerDraw() {
+        var checks = 0
+        warmBrand {
+            checks++
+            if (checks == 1) null else WebFonts.Fetched(File(fonts, "pacifico.ttf").readBytes(), "$base/local/warm.ttf")
+        }
+        val before = notified
+        val old = brand()
+        drain()
+        repeat(5) { assertSame(old, brand()); drain() }
+        assertEquals(1, checks)
+        assertEquals(before, notified)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(1))
+        assertSame(old, brand())
+        drain()
+        assertEquals(2, checks)
+        assertNotEquals(width(old), width(brand()))
+        assertEquals(before + 1, notified)
+    }
+
+    @Test
+    fun resetDuringTheCheckCannotChangeTheNextSessionsFile() {
+        var checks = 0
+        warmBrand {
+            checks++
+            WebFonts.reset()
+            WebFonts.Fetched(File(fonts, "pacifico.ttf").readBytes(), "$base/local/warm.ttf")
+        }
+        val old = brand()
+        drain()
+        assertEquals(1, checks)
+        configure("fonts.css")
+        drain()
+        assertEquals(width(old), width(brand()), 0f)
+    }
+
+    @Test
+    fun redirectDoesNotForwardConditionalHeaders() {
+        val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+        val seen = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        server.createContext("/start") { exchange ->
+            seen += "start"
+            exchange.responseHeaders.add("Location", "/end")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/end") { exchange ->
+            seen += "end: " + exchange.requestHeaders.getFirst("If-None-Match")
+            exchange.sendResponseHeaders(200, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val url = "http://localhost:${server.address.port}/start"
+            realFetcher.fetch(url, 256, mapOf("If-None-Match" to "\"first\""))
+            assertEquals(listOf("start"), seen.toList())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun validatorsRoundTripOnlyPrintableBoundedHeaderValues() {
+        val file = File(cache, "cached.font")
+        val data = FontValidators.metadata(file)
+        val values = mapOf("If-None-Match" to "\"abc\"", "If-Modified-Since" to "Wed, 21 Oct 2015 07:28:00 GMT")
+        data.writeBytes(checkNotNull(FontValidators.encode(values)))
+        assertEquals(values, FontValidators.read(file))
+        for (invalid in listOf("single", "one\ntwo\nthree", "invalid\tvalue\n", "x".repeat(2048) + "\n")) {
+            data.writeText(invalid)
+            assertNull(FontValidators.read(file))
+        }
+        assertNull(FontValidators.encode(mapOf("If-None-Match" to "x".repeat(2048))))
+    }
+
     @Test
     fun cachedFontsRevalidateOnceOnUseAndOnlySwapForUsableReplacements() {
         val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
@@ -504,7 +618,12 @@ class WebFontsTest {
                 assertEquals(i + 2, requests.size)
                 assertEquals("\"one\"" to date, requests.last())
                 assertEquals("only a valid change redraws", if (i == 2) 1 else 0, notified - previous)
-                if (i < 2) assertEquals(original, width(face()), 0f)
+                if (i < 2) {
+                    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(10))
+                    assertEquals(original, width(face()), 0f)
+                    drain()
+                    assertEquals("304 and malformed fonts are terminal", i + 2, requests.size)
+                }
             }
             val updated = width(face())
             assertNotEquals(original, updated)
