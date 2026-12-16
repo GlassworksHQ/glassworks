@@ -175,7 +175,7 @@ class RecorderChromeTest {
         assertEquals(16.59f, y, 0.3f)
     }
 
-    private fun picker(dark: Boolean, vars: Map<String, String> = emptyMap()): TargetPickerView {
+    private fun picker(dark: Boolean, vars: Map<String, String> = emptyMap(), sheet: Boolean = true): TargetPickerView {
         val ctx = testContext(activity, theme = testTheme(dark).copy(vars = vars))
         val states = mapOf(
             "light.ceiling" to JSONObject("""{"state":"on","attributes":{"brightness":200}}"""),
@@ -186,7 +186,28 @@ class RecorderChromeTest {
         )
         val inputs = TargetPickerItems.Inputs(states, JSONObject(), JSONObject(), JSONObject(), JSONObject(),
             JSONArray(), emptyMap(), { key, _ -> key })
-        return TargetPickerView(ctx, true, null, { inputs }, { _, _ -> }, {})
+        return TargetPickerView(ctx, sheet, null, { inputs }, { _, _ -> }, {})
+    }
+
+    @Test fun pickerPopoverUsesTheQuietBorderOnlyOnTheOuterPixel() {
+        // HA 20261125.1 wa.globals.ts:62–63. At 1.5× the popover starts at x24, the fill at x25.
+        fun check(dark: Boolean, expected: Int, vars: Map<String, String> = emptyMap(), sheet: Boolean = false) {
+            val surface = picker(dark, vars, sheet).sheetSurface
+            val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            surface.background.setBounds(0, 0, 96, 96)
+            surface.background.draw(Canvas(bitmap))
+            for (edge in listOf(0, 95)) {
+                assertEquals(expected, bitmap.getPixel(edge, 48))
+                assertEquals(expected, bitmap.getPixel(48, edge))
+            }
+            assertEquals(testTheme(dark).cardBackgroundColor, bitmap.getPixel(1, 48))
+        }
+        check(true, Color.rgb(94, 94, 94))
+        check(false, Color.rgb(230, 230, 230))
+        check(true, Color.rgb(18, 52, 86), mapOf("ha-color-border-neutral-quiet" to "#123456"))
+        val overrides = mapOf("wa-color-surface-border" to "#456789", "ha-color-border-neutral-quiet" to "#123456")
+        check(false, Color.rgb(69, 103, 137), overrides)
+        check(false, testTheme(false).cardBackgroundColor, overrides, sheet = true)
     }
 
     @Test fun pickerBadgesUseTheLightColorAndBrightness() {
