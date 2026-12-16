@@ -224,6 +224,61 @@ test("a spilling section ends its row, so its spill runs onto no other case; the
 const parityRoot = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
 const corpusDir = decodeURIComponent(parityRoot.pathname).replace(/^\/([A-Za-z]:)/, '$1');
 
+const corpusCase = (id) => ({ id, ...JSON.parse(readFileSync(new URL(`corpus/${id}.json`, parityRoot), 'utf8')) });
+
+function planPair(pair) {
+  const screens = planBatches(pair, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)) });
+  const orders = screens.map((b) => sectionOrder(pair.filter((c) => b.cases.includes(c.id))));
+  for (const c of pair) {
+    const widths = orders.flat().filter((s) => s.case === c.id).map((s) => s.width);
+    assert.deepEqual(widths.sort((a, b) => a - b), widthsOf(c).map((w) => w.css));
+  }
+  return orders;
+}
+
+test('a centered layout-card column cannot spill left into the Living Room stack (#2707)', () => {
+  const stack = corpusCase('s-horizontal-stack-title-living-room');
+  const layout = corpusCase('s-layout-layout-card-margin-16px-4px');
+  const pair = [stack, layout];
+  const narrow = (s) => s.case === layout.id && s.width === GRID.column;
+  const row = planPair(pair).flatMap((order) => flowRows(order)).find((r) => r.items.some(narrow));
+  assert.ok(narrow(row.items[0]), 'the centered column needs clear space on its left');
+  assert.equal(row.items.length, 1, 'the same column also overhangs on the right');
+  layout.card.layout.width = GRID.column;
+  assert.equal(planPair(pair).length, 1, 'a column fitting the slot can share the screen');
+});
+
+test('a wide layout-card column has a row to itself at every width where it overhangs (#2707)', () => {
+  const layout = corpusCase('s-layout-layout-card-margin-16px-4px');
+  for (const width of [400, 372, 546, 547, 720, 721]) {
+    layout.card.layout.width = width;
+    const [screen] = planBatches([layout], { heightOf: () => 200 });
+    const sections = batchSections([layout]);
+    assert.deepEqual(sections.map((s) => s.width).sort((a, b) => a - b), [150, 324, 498, 672]);
+    const order = screen.view.sections.map((s, i) => ({ span: s.column_span, width: sections[i].width }));
+    const rows = flowRows(order, screen.view.max_columns).map((r) => r.items.map((s) => s.width));
+    for (const row of rows) {
+      for (const slot of row) {
+        if (width > slot + 48) assert.deepEqual(row, [slot], `${width}px column overhangs the ${slot}px slot`);
+      }
+    }
+    if (width === 372) assert.deepEqual(rows, [[498], [672, 324], [150]], 'exactly one gap on either side still fits');
+  }
+});
+
+test('a fixed-row ApexCharts island cannot paint down through a transparent Mushroom title (#2704)', () => {
+  const chart = corpusCase('x-census-apexcharts-card-day-power-annotated');
+  const title = corpusCase('x-census-mushroom-title-cardmod');
+  const pair = [chart, title];
+  for (const order of planPair(pair)) {
+    for (const row of flowRows(order).slice(0, -1)) {
+      assert.ok(!row.items.some((s) => s.case === chart.id), 'the chart must have clear space below it');
+    }
+  }
+  chart.card.grid_options.rows = 'auto';
+  assert.equal(planPair(pair).length, 1, 'an auto-height chart can still share the screen');
+});
+
 test('Bubble Card scrolling and wrapping stay distinct even at the widest device width', () => {
   const name = (arm) => refOf(corpusDir, `s-bubble-scrolling_effect-${arm}`).texts[0];
   const wrapped = name('false');

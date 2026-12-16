@@ -445,7 +445,10 @@ export function planBatches(cases, {
       }
       continue;
     }
-    if (c.view_config || c.more_info || c.dialog) {
+    // A fixed grid slot can be shorter than the chart and its header. Keep its two widths side by side
+    // on their own screen so the chart cannot paint through a transparent island in the next row (#2704).
+    const spillsDown = inIslands(c) && c.card?.type === 'custom:apexcharts-card' && c.card.grid_options?.rows > 0;
+    if (c.view_config || c.more_info || c.dialog || spillsDown || needsClearSides(c).length) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       for (const vp of caseViewports(c)) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
@@ -595,8 +598,22 @@ function mergeIn(into, fx) {
   return into;
 }
 
-/** The columns one row of [WIDTHS] takes: the view's `max_columns`. */
+/** The default number of columns in a screen's Sections view (`max_columns`). */
 export const ROW_COLUMNS = GRID.columns;
+
+/**
+ * A column layout centers its minimum column width (300 px by default) even in a narrower slot.
+ * Once the overhang exceeds the section gap, either neighbour can end up under it (#2707).
+ * Island pages clip at their left edge. Grid layouts have their own right-spill rule below.
+ */
+function needsClearSides(c) {
+  const card = c.card;
+  if (inIslands(c) || card?.type !== 'custom:layout-card') return [];
+  if (['grid', 'grid-layout', 'custom:grid-layout'].includes(card.layout_type)) return [];
+  const width = Number(card.layout?.width);
+  const column = width > 0 ? width : 300;
+  return widthsOf(c).filter((w) => w.css + 2 * GRID.gap < column);
+}
 
 /**
  * Whether [c]'s section at [width] paints past its right edge, onto the section after it in its row:
@@ -628,11 +645,11 @@ export function spillsRight(c, width) {
  * section after the one before it when it fits there, else at the next row's start, never back in an earlier row's
  * gap (HA's sections view, Vitro's HaGridLayout).
  */
-export function flowRows(order) {
+export function flowRows(order, columns = GRID.columns) {
   const rows = [];
   let row = null;
   for (const s of order) {
-    if (row && row.used + s.span <= GRID.columns) { row.items.push(s); row.used += s.span; } else { row = { used: s.span, items: [s] }; rows.push(row); }
+    if (row && row.used + s.span <= columns) { row.items.push(s); row.used += s.span; } else { row = { used: s.span, items: [s] }; rows.push(row); }
   }
   return rows;
 }
@@ -675,7 +692,7 @@ function fillColumns(pool, room) {
 }
 
 /**
- * The sections of [cases] ([widthsOf] each), in the order that lays them out in rows of six columns. HA and Vitro place
+ * The sections of [cases] ([widthsOf] each), in the order that lays them out in the view. HA and Vitro place
  * a section after the one before it when it fits there and on the next row when it doesn't ([flowRows]).
  *   - A section that spills past its right edge ([spillsRight]) ends a row, so its spill runs into the canvas's margin
  *     or the row's empty columns, never onto another case: each gets a row of its own, filled from the other sections
@@ -687,6 +704,22 @@ function fillColumns(pool, room) {
  * [{case, width, span}]; DeviceParityReportTest pairs each side's slots by their index here, wherever a section lands.
  */
 export function sectionOrder(cases) {
+  return sectionPlan(cases).order;
+}
+
+function sectionPlan(cases) {
+  const overhang = cases.length === 1 ? needsClearSides(cases[0]) : [];
+  if (overhang.length) {
+    // With six columns, 3 | 4+2 | 1 keeps the narrowest section alone. If the second
+    // also spills, use four columns: each adjacent pair in 3 | 2 | 4 | 1 exceeds four.
+    const [one, two, three, four] = WIDTHS;
+    const isolateAll = overhang.length > 1;
+    const widths = isolateAll ? [three, two, four, one] : [three, four, two, one];
+    return {
+      columns: isolateAll ? four.span : ROW_COLUMNS,
+      order: widths.map((w) => ({ case: cases[0].id, width: w.css, span: w.span })),
+    };
+  }
   const items = cases.flatMap((c) => widthsOf(c).map((w) => ({ case: c.id, width: w.css, span: w.span, spills: spillsRight(c, w.css) })));
   const pool = items.filter((s) => !s.spills).sort((a, b) => b.span - a.span);
   const spillRows = items.filter((s) => s.spills).map((s) => {
@@ -701,7 +734,7 @@ export function sectionOrder(cases) {
   // the corpus: test/batches.test.mjs) goes last, where nothing follows it.
   const blocked = (o) => flowRows(o).flatMap((r) => r.items.slice(0, -1)).filter((s) => s.spills);
   for (const s of blocked(order)) order = [...order.filter((x) => x !== s), s];
-  return order.map(({ spills, ...s }) => s);
+  return { columns: ROW_COLUMNS, order: order.map(({ spills, ...s }) => s) };
 }
 
 /**
@@ -725,13 +758,14 @@ export function batchView(id, cases) {
   if (cases.length === 1 && cases[0].panel) return { title: id, path: id, cards: [] };
   if (cases.length === 1 && cases[0].view_config) return { ...cases[0].view_config, title: id, path: id };
   const c0 = cases[0];
+  const { columns, order } = sectionPlan(cases);
   return {
     title: id,
     path: id,
     type: 'sections',
-    max_columns: ROW_COLUMNS,
+    max_columns: columns,
     theme: gridTheme(c0.theme).name,
-    sections: sectionOrder(cases).map((s) => ({ type: 'grid', column_span: s.span, cards: [sizedCard(cases.find((c) => c.id === s.case).card, s.span)] })),
+    sections: order.map((s) => ({ type: 'grid', column_span: s.span, cards: [sizedCard(cases.find((c) => c.id === s.case).card, s.span)] })),
   };
 }
 
