@@ -37,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -534,6 +535,40 @@ class HacsParityWaveTest {
         val view = AutoEntitiesCardView(context(st), config, builder(st))
         assertEquals(listOf("light.desk"), view.matchedEntities)
         assertEquals(listOf("light.porch"), (view.getChildAt(0).tag as CardConfig).entities().map { it.entity })
+    }
+
+    @Test fun autoEntitiesRetainsFixedRowsWhileTheFilterChanges() {
+        val st = store(entity("light.desk", "on"), entity("light.porch", "off"))
+        fun fixed(showEmpty: Boolean) = AutoEntitiesCardView(
+            context(st),
+            card("""{"type":"custom:auto-entities","card":{"entities":["light.porch"]},"show_empty":$showEmpty,
+                "filter":{"include":[{"domain":"light","state":"on"}]}}"""),
+            builder(st),
+        )
+        val always = fixed(true)
+        val conditional = fixed(false)
+        val rows = always.getChildAt(0)
+        val conditionalRows = conditional.getChildAt(0)
+
+        st.putLocal(entity("light.hall", "on"))
+        idle()
+        assertEquals(listOf("light.desk", "light.hall"), always.matchedEntities)
+        assertSame(rows, always.getChildAt(0))
+        assertSame(conditionalRows, conditional.getChildAt(0))
+
+        st.putLocal(entity("light.desk", "off"))
+        st.putLocal(entity("light.hall", "off"))
+        idle()
+        assertTrue(always.matchedEntities.isEmpty())
+        assertSame(rows, always.getChildAt(0))
+        assertEquals(View.GONE, conditional.visibility)
+
+        st.putLocal(entity("light.hall", "on"))
+        idle()
+        assertSame(rows, always.getChildAt(0))
+        assertEquals(listOf("light.hall"), conditional.matchedEntities)
+        assertEquals(View.VISIBLE, conditional.visibility)
+        assertNotNull(conditional.getChildAt(0))
     }
 
     @Test fun autoEntitiesKeepsTheInnerGridEvenWhenItsCardsAreEmpty() {
