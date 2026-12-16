@@ -605,6 +605,7 @@ NULL_AXIS = (
     "card:tile", "card:entity", "card:button", "card:heading", "row:*",
     "card:custom:mushroom-*", "chip:*",
     "card:clock", "card:date",
+    "card:custom:mini-media-player",
     "card:light", "card:thermostat", "card:humidifier", "card:alarm-panel", "card:media-control",
     "card:weather-forecast", "card:gauge", "card:sensor", "card:plant-status", "card:entity-button",
     "card:alert", "card:empty-state", "card:home-summary", "card:shortcut",
