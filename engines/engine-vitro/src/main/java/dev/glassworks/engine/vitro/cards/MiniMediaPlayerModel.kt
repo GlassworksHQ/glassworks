@@ -25,7 +25,8 @@ internal class MmpConfig(private val raw: JSONObject) {
     /** `this.config.name || this.player.name` (main.ts:107-109): any truthy value, as the template writes it (`2`). */
     val name: String? = raw.opt("name").takeIf { truthy(it) }?.let { MmpPlayer.jsString(it) }
     val icon: String? = (raw.opt("icon") as? String)?.ifEmpty { null }
-    val artwork: String = (raw.opt("artwork") as? String) ?: "default"
+    // config.ts:35 spreads a present null over "default". Lit sets the artwork attribute to "" (main.ts:168).
+    val artwork: String = if (raw.has("artwork")) (raw.opt("artwork") as? String).orEmpty() else "default"
     val group: Boolean = truthy(raw.opt("group"))
     val volumeStateless: Boolean = truthy(raw.opt("volume_stateless"))
     /** `volume_step`: the slider's step (`step=${volume_step || 1}`) and, stateless, the step volumeUp/Down set. */
