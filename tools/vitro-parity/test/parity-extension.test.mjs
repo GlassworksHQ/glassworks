@@ -46,7 +46,7 @@ function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefine
   const window = {};
   const stored = { ...storedInit };
   const context = createContext({
-    window, FontFace,
+    window, FontFace, Element: class { attachShadow() { return {}; } },
     // The extension's storage (the run's control server, for the island pages); never rejects here.
     browser: { storage: { local: {
       set: (v) => { Object.assign(stored, v); return Promise.resolve(); },
@@ -818,4 +818,43 @@ test('gw_chrome=1 keeps HA header and action items visible and gw_sidebar sets d
   assert.equal(normal.context.localStorage.getItem('dockedSidebar'), '"always_hidden"');
   tick(normal.timers, 100);
   assert.equal(appended.length, 1, 'ordinary screen still hides header with style#gw-kiosk');
+});
+
+test('ApexCharts requests and plots the same window after different clock reads on HA and the island', () => {
+  const instant = AT - AT % 1000;
+  const day = 86400000;
+  for (const [pathname, reads] of [['/', 25], ['/__vitro/island/chart', 28]]) {
+    const { context } = boot({ pathname, held: instant });
+    if (pathname !== '/') {
+      const resource = '../../../engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/island/island-held-clock.js';
+      const clock = readFileSync(new URL(resource, import.meta.url), 'utf8');
+      inPage(context, `${clock}\nvitroHoldClock(globalThis, ${instant});`);
+    }
+    // apexcharts-card 2.2.3 reads the window once per update, for both the request and the x axis.
+    inPage(context, `
+      class Chart extends Element {
+        localName = 'apexcharts-card';
+        _offset = 0;
+        _config = {};
+        _getSpanDates() {
+          const end = this._config.span ? new Date(123456789) : new Date();
+          end.setTime(end.getTime() + this._offset);
+          return { start: new Date(end.getTime() - ${day} + 1), end };
+        }
+      }
+      const chart = new Chart();
+      chart.attachShadow();
+      for (let i = 0; i < ${reads}; i++) Date.now();
+    `);
+    for (const offset of [0, -3600123]) {
+      const { start, end } = inPage(context, `chart._offset = ${offset}; chart._getSpanDates()`);
+      assert.equal(end.getTime(), instant + offset, pathname);
+      assert.equal(start.getTime(), instant + offset - day + 1);
+    }
+    for (const boundary of ['start', 'end']) {
+      const end = inPage(context, `chart._offset = 0; chart._config.span = { ${boundary}: "day" }; chart._getSpanDates().end`);
+      assert.equal(end.getTime(), 123456789, 'leave calendar boundaries intact');
+    }
+    assert.ok(inPage(context, 'Date.now() < Date.now()'), 'history reads must still advance');
+  }
 });
