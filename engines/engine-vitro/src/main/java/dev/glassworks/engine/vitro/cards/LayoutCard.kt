@@ -433,6 +433,28 @@ class LayoutCardView(
                 // `minmax(auto, 200px)`: the automatic minimum is clamped by the fixed maximum.
                 else if (t.autoMin && t.maxDp > 0f) base[item.first] = maxOf(base[item.first], minOf(min, t.maxDp))
             }
+            // §11.5 step 3: a card spanning tracks with no flexible one raises the base sizes of those with an `auto`
+            // minimum, by span (fewest first). Its automatic minimum is clamped to the sum of the tracks' fixed maxima
+            // (§6.6); what the tracks lack goes to them equally, each stopping at its growth limit, then past it.
+            fun fixedMax(i: Int) = if (tracks[i].maxDp > 0f) tracks[i].maxDp else tracks[i].fixedDp
+            for (item in items.filter { it.span > 1 && it.first + it.span <= n }.sortedBy { it.span }) {
+                val spanned = item.first until item.first + item.span
+                if (spanned.any { tracks[it].fr > 0f }) continue
+                val auto = spanned.filter { tracks[it].autoMin && tracks[it].maxDp > 0f }
+                if (auto.isEmpty()) continue
+                val gaps = gap * (item.span - 1)
+                val min = if (item.explicitMinDp > 0f) item.explicitMinDp else minOf(item.minContentDp, spanned.sumOf { fixedMax(it).toDouble() }.toFloat() + gaps)
+                var lack = min - (spanned.sumOf { base[it].toDouble() }.toFloat() + gaps)
+                while (lack > 1e-3f) {
+                    val open = auto.filter { base[it] < tracks[it].maxDp }.ifEmpty { auto }
+                    val share = lack / open.size
+                    for (i in open) {
+                        val add = if (base[i] < tracks[i].maxDp) minOf(share, tracks[i].maxDp - base[i]) else share
+                        base[i] += add
+                        lack -= add
+                    }
+                }
+            }
             for (item in items) {
                 val first = item.first
                 val span = item.span
