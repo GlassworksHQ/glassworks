@@ -1208,8 +1208,9 @@ class WebFontsTest {
     private fun interAt(file: File, weight: Int, size: Int): Typeface =
         Typeface.Builder(file).setFontVariationSettings("'wght' $weight, 'opsz' $size").setWeight(weight).build()!!
 
+    // A space would come from Pacifico in the composite and from Inter in the control.
     private fun greekWidth(tf: Typeface) =
-        Paint().apply { typeface = tf; textSize = 64f }.measureText("Ωμέγα Ωμέγα")
+        Paint().apply { typeface = tf; textSize = 64f }.measureText("ΩμέγαΩμέγα")
 
     @Test
     fun aDeclaredWeightRangeVariesTheGreekFileAtTheRequestedWeight() {
@@ -1280,7 +1281,7 @@ class WebFontsTest {
         resolve()
         drain()
         val face = resolve()
-        assertEquals(measure(Typeface.createFromFile(inter), "Ωμέγα"), measure(face, "Ωμέγα"), 0f)
+        assertEquals(measure(interAt(inter, 400, 40), "Ωμέγα"), measure(face, "Ωμέγα"), 0f)
         assertEquals(measure(Typeface.createFromFile(File(fonts, "pacifico.ttf")), "Cafe"), measure(face, "Cafe"), 0f)
         assertTrue(fetched.contains("$base/local/greek.ttf"))
         WebFonts.lookup("Other", 400, false)
