@@ -135,6 +135,7 @@ jobs:
       parity_ffmpeg: ${{ steps.pick.outputs.parity_ffmpeg }}
       perf_webrtc: ${{ steps.pick.outputs.perf_webrtc }}
       vitro_parity: ${{ steps.pick.outputs.vitro_parity }}
+      nspanel_radio: ${{ steps.pick.outputs.nspanel_radio }}
       root: ${{ steps.pick.outputs.root }}
       size: ${{ steps.pick.outputs.size }}
       size_generic: ${{ steps.pick.outputs.size_generic }}
@@ -1454,6 +1455,21 @@ jobs:
               ;;
             *) echo "::error::no such part: $PART"; exit 1 ;;
           esac
+
+  nspanel-radio:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.nspanel_radio != 'false') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Rebuild the NSPanel Pro 120 radio files and check the release pins
+        working-directory: frames/sonoff-nspanel-pro-120/tools/radio
+        run: |
+          ./build.sh "$RUNNER_TEMP/nspanel-radio"
+          python3 pins.py "$RUNNER_TEMP/nspanel-radio"
 
   root:
     needs: changes

@@ -267,7 +267,7 @@ jobs:
             sudo systemctl restart systemd-binfmt 2>/dev/null || true
           fi
           frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64 --out "$RUNNER_TEMP/nspanel-bridge"
-          frames/sonoff-nspanel-pro-120/tools/radio/build.sh "$RUNNER_TEMP/nspanel-radio"
+          python3 frames/sonoff-nspanel-pro-120/tools/radio/pins.py --fetch "$RUNNER_TEMP/nspanel-radio"
 
       - name: The bundle key
         env:

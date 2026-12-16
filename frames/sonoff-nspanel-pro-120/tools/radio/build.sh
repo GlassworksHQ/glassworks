@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Assemble only our application firmware and arm64 hosts, before signing keys are loaded.
+# Reproduce the application firmware and arm64 hosts pinned in kiln/assets.lock.json.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:?output directory}
@@ -44,7 +44,8 @@ docker run --rm --platform linux/arm64 -v "$repo:/repo" "$builder" \
 cp "$repo/artifacts/ns120_none_3.1.1.1_GitHub-fb274efe6_gsdk_2026.6.1.gbl" "$out/rcp.gbl"
 pin=$(sed -n 's/^ZR_RCP_SHA=//p' "$here/../root/glassworks_modes.sh")
 [ "$(shasum -a 256 "$out/rcp.gbl" | cut -d' ' -f1)" = "$pin" ] || { echo "RCP digest mismatch" >&2; exit 1; }
-docker run --rm --platform linux/arm64 -v "$repo:/repo" "$builder" \
+# SLC 6.0.22 takes milliseconds. Allow three minutes for the router's ZAP generation on busy runners.
+docker run --rm --platform linux/arm64 -e SLC_GENERATION_TIMEOUT_OVERRIDE=180000 -v "$repo:/repo" "$builder" \
   --manifest ns120_router.yaml --build-dir work_router --build-timestamp 20261215000000 \
   --output gbl --output out --output-dir artifacts
 cp "$repo/artifacts/ns120_router_2026.6.1.gbl" "$out/router.gbl"
