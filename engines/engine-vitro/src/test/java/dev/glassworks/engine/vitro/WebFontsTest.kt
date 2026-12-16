@@ -538,6 +538,54 @@ class WebFontsTest {
     private fun brand() = (WebFonts.lookup("Brand", 400, false) as WebFonts.Lookup.Ready).typeface
 
     @Test
+    fun aWarmSubsetRefreshRebuildsOnlyCompositesUsingThatFile() {
+        fun family(name: String, latin: String) = """
+            @font-face {font-family: $name;src:url(greek.ttf);unicode-range:U+0370-03FF}
+            @font-face {font-family: $name;src:$latin;unicode-range:U+0-FF}
+        """.trimIndent()
+        css("fonts.css", listOf(
+            family("Brand", "url(shared.ttf)"),
+            family("Alias", "url(shared.ttf), url(extra.ttf)"),
+            family("Other", "url(other.ttf)"),
+        ).joinToString("\n"))
+        font("shared.ttf", "comic-neue-400.ttf")
+        font("other.ttf", "comic-neue-700.ttf")
+        served["$base/local/greek.ttf"] = File(RepoFiles.root, "core/src/main/res/font/inter.ttf").readBytes()
+        val checks = mutableListOf<String>()
+        WebFonts.fetcher = WebFonts.Fetcher { url, _, headers ->
+            if (headers.isEmpty()) served[url]?.let { WebFonts.Fetched(it, url, mapOf("If-None-Match" to "one")) }
+            else {
+                checks += url.substringAfterLast('/')
+                if (url.endsWith("/shared.ttf")) WebFonts.Fetched(File(fonts, "pacifico.ttf").readBytes(), url)
+                else WebFonts.Fetched(ByteArray(0), url, notModified = true)
+            }
+        }
+        val families = listOf("Brand", "Alias", "Other")
+        fun lookup(name: String) = WebFonts.lookup(name, 400, false)
+        fun resolved(): List<Typeface> {
+            families.forEach { lookup(it) }
+            drainLoader()
+            return families.map { (lookup(it) as WebFonts.Lookup.Ready).typeface }
+        }
+        configure("fonts.css")
+        resolved()
+        WebFonts.reset()
+        configure("fonts.css")
+        drainLoader()
+        val before = resolved()
+        drain()
+        assertEquals(listOf("greek.ttf", "other.ttf", "shared.ttf"), checks.sorted())
+        assertSame("unrelated composite remains ready", before[2], (lookup("Other") as WebFonts.Lookup.Ready).typeface)
+        val after = resolved()
+        for (i in 0..1) {
+            assertNotSame(before[i], after[i])
+            assertNotEquals(width(before[i]), width(after[i]))
+        }
+        assertSame(before[2], after[2])
+        assertTrue(conditionalJobs.isEmpty())
+    }
+
+    @Test
     fun twoFamiliesSharingOneFileAdoptOneRefresh() {
         css("fonts.css", """
             @font-face { font-family: Brand; src:url(shared.ttf) }
