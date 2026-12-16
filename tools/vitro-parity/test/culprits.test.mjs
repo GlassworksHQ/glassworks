@@ -34,12 +34,12 @@ test("a screen's hand-over line is its own: b070 isn't b070a", () => {
   assert.match(handoverLine(`${line('b070', '`a-b`')}\n${line('b070', '`c-d`')} with its dialog`, 'b070'), /c-d/);
 });
 
-test('the view hand-off logged by VitroEngine identifies the island without bisecting', async () => {
+test('a redacted island hand-off still identifies the screen for bisection', async () => {
   // WebFallbackTest checks this message against the actual engine log.
   const message = readFileSync(new URL('./frontend-handoff.txt', import.meta.url), 'utf8').trim();
   const island = { id: 'dial', card: { type: 'custom:better-thermostat-normal-climate-card' } };
   const { result, reads } = await run([island, tile('lamp')], [message]);
-  assert.deepEqual(result, { named: ['dial'], how: 'log' });
+  assert.deepEqual(result, { named: [], how: 'none' });
   assert.equal(reads.length, 1);
 });
 

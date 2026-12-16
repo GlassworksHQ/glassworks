@@ -1051,31 +1051,45 @@ class WebFallbackTest {
             "Vitro doesn't draw `custom:mushroom-template-card`; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
             fallbackLog(url, WebFallback.Decision(reason, "custom:mushroom-template-card")),
         )
-        for (type in listOf(null, "tile` from a private title")) {
-            assertEquals("Vitro doesn't draw this view; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
-                fallbackLog(url, WebFallback.Decision(reason, type)))
-        }
+        assertEquals("Vitro doesn't draw this view; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
+            fallbackLog(url, WebFallback.Decision(reason)))
         assertEquals("Routing non-dashboard URL to fallback engine: http://…/vitro-harness/b400?…", fallbackLog(url, null))
+    }
+
+    @Test fun handOffLogNamesOnlySupportedTypesAndNumberedHarnessScreens() {
+        for ((type, safe) in listOf(
+            "custom:private-room-192-0-2-7" to "custom:other", "custom:a\nb" to "custom:other",
+            "tile" to "tile", "custom:auto-entities" to "custom:auto-entities",
+            "private-room" to "unknown", "tile` from a private title" to "unknown",
+        )) {
+            val decision = WebFallback.Decision("private reason", type)
+            assertEquals("Vitro doesn't draw `$safe`; Home Assistant's frontend shows http://…/vitro-harness/b070a-1b",
+                fallbackLog("$base/vitro-harness/b070a-1b", decision))
+            for (path in listOf("private-dashboard/study", "vitro-harness/private-room", "vitro-harness/b012/private")) {
+                assertFalse("dashboard path", "private" in fallbackLog("$base/$path", decision))
+                assertFalse("non-dashboard URL", "private" in fallbackLog("$base/$path", null))
+            }
+        }
     }
 
     private fun loggedHandOff(path: String) = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
         .map { it.msg }.single { "/vitro-harness/$path" in it }
 
     @Test fun handOffLogUsesTheFailedCardEvenWhenTheViewNameIsACardType() {
-        server.dashboardConfig = views(climateView.replace("Climate", "tile"))
+        server.dashboardConfig = views(climateView.replace("Climate", "tile").replace("\"climate\"", "\"b072\""))
         val p = page()
-        p.load("$base/vitro-harness/climate")
+        p.load("$base/vitro-harness/b072")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
         val view = vitroView(p)
         org.robolectric.shadows.ShadowLog.clear()
         view.cardFailedInIsland(view.dashboard!!.views.single().cards.single(), "view `tile`: the island failed")
         idle()
-        val line = loggedHandOff("climate")
-        assertTrue(line, "`custom:better-thermostat-normal-climate-card`" in line)
+        val line = loggedHandOff("b072")
+        assertTrue(line, "`custom:other`" in line)
         assertFalse(line, "`tile`" in line)
     }
 
-    @Test fun handOffLogNamesANestedMapEvenWithoutANativeRenderer() {
+    @Test fun handOffLogRedactsANestedMapOutsideTheCoreCardSet() {
         server.dashboardConfig = views(living, """{"title":"Map","path":"b071","cards":[
             {"type":"vertical-stack","cards":[{"type":"tile"},{"type":"map"}]}]}""")
         val p = page()
@@ -1085,10 +1099,10 @@ class WebFallbackTest {
         tab(vitroView(p), "Map").performClick()
         idle()
         val line = loggedHandOff("b071")
-        assertTrue(line, "`map`" in line)
+        assertTrue(line, "`unknown`" in line)
     }
 
-    @Test fun islandHandOffNamesTheCardAndBatchOnceInTheParityLog() {
+    @Test fun islandHandOffRedactsTheTypeButKeepsTheBatchOnceInTheParityLog() {
         server.dashboardConfig = views(climateView.replace("\"climate\"", "\"b070\""))
         val p = page()
         p.load("$base/vitro-harness/b070")
@@ -1103,7 +1117,27 @@ class WebFallbackTest {
         val line = loggedHandOff("b070")
         val sample = java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/test/frontend-handoff.txt")
         assertEquals(sample.readText().trim(), line)
-        assertTrue(line, "`custom:better-thermostat-normal-climate-card`" in line)
+        assertTrue(line, "`custom:other`" in line)
+    }
+
+    @Test fun islandBuildAndFailureLogsKeepPrivateConfigOutOfLogcat() {
+        val type = "custom:private-room-192-0-2-7"
+        server.dashboardConfig = views("""{"title":"private title","path":"private-room","cards":[{"type":"$type"}]}""")
+        val p = page()
+        org.robolectric.shadows.ShadowLog.clear()
+        p.load("$base/private-dashboard/private-room")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(p)
+        val card = view.dashboard!!.views.single().cards.single()
+        assertEquals(type, card.type)
+        islandOf(view, type).showWaitingError("private script")
+        view.cardFailedInIsland(card, "private details")
+        idle()
+        val lines = org.robolectric.shadows.ShadowLog.getLogs().map { it.msg }
+        assertTrue(lines.toString(), lines.any { "built in " in it && "islands=1" in it })
+        assertTrue(lines.toString(), lines.any { "Island custom:other: its script" in it })
+        assertTrue(lines.toString(), lines.any { "Island custom:other: handed to HA's frontend" in it })
+        assertTrue(lines.toString(), lines.none { "private" in it })
     }
 
     @Test fun noCustomCardIsNamedTheIslandsReportIsWhatSendsOne() {
