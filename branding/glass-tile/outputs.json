@@ -12,9 +12,9 @@
   },
   "inputs": {
     "branding/boot/generate.py": "662bbff05a34b5a1fa160772614c554f1a2b84c69a94e9f201af7cdb0e83dc11",
-    "branding/boot/stack.py": "9fb0bc0c19541b111d1a00c3333819830e0ac10e40f19d6230dba918f1818e17",
-    "branding/boot/formats.py": "456d5d716db769e5ec6f36d675e17ee5676088b2ca0a4838efb4675aca6d198e",
-    "branding/boot/target.py": "de5ff39da36da6ae29c23fd95cf809a00278fab862b2387aa671b577795f9e96",
+    "branding/boot/stack.py": "bdc08a1f1691b17f8fbb871e28e80eb51a58571e2446b489511cbc0327b45e83",
+    "branding/boot/formats.py": "3c7cc0927b13d817c9dbbd6adb0e2f0dba2ead274ff884a6083238fa7879818d",
+    "branding/boot/target.py": "814758f78c55748f263988feabaa3ef10c9f102f22560f149cae44a2708584c5",
     "branding/boot/compact.py": "e2f072c40e9afb163c31361767e53f26e033a1d2f000d1044ad9acb34ae72f82",
     "Inter": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
   },

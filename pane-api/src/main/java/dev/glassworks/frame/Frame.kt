@@ -99,6 +99,9 @@ interface Frame {
      */
     val bootRest: BootRest? get() = null
 
+    /** Minimum screen pixels per design pixel (frame.json's boot.scaleFloor), or zero to fit the viewport. */
+    val bootScaleFloor: Float get() = 0f
+
     /**
      * The frame's agent (docs/frame-agent.md): what it asks of the root side, by capability, never by frame id.
      * [NoAgent] (the default) for a frame without one.

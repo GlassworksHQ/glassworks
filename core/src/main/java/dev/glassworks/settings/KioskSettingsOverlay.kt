@@ -58,7 +58,7 @@ import dev.glassworks.ui.Wrap
  * slider when let go, a duration or a time window when picked, a typed value on Save. A change that only
  * takes effect at start shows #33's banner with Restart now.
  *
- * A narrow screen (a phone held upright, under [NARROW_DP] wide) has no room for both: the sidebar fills it as a list,
+ * A screen under [NARROW_DP] wide has no room for both: the sidebar fills it as a list,
  * a row opens its page across the whole width under a bar with "‹ Settings" and Done, and Back goes from the page to
  * the list. Which one it is follows the screen as it turns (a phone turns without a new activity).
  *
@@ -101,9 +101,13 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** A change that needs a restart was made since the app started. */
     private var restartPending = false
 
+    private val listDone = g.primary("Done").apply {
+        setPadding(0, px(12f), 0, px(12f))
+        setOnClickListener { hide() }
+    }
     private val sidebar = SettingsSidebar(context).apply {
         onTap = { id -> select(id) }
-        foot.addView(g.primary("Done").apply { setPadding(0, px(12f), 0, px(12f)); setOnClickListener { hide() } }, FrameLayout.LayoutParams(-1, -2))
+        foot.addView(listDone, FrameLayout.LayoutParams(-1, -2))
     }
 
     /** The Overview's tiles go two to a row until [onMeasure] knows the page's width. */
@@ -148,18 +152,23 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
     private val sheet = Sheet()
 
+    private fun pageButton(label: String) = g.plain(label).apply {
+        minimumHeight = px(NAV_TARGET_DP)
+        minimumWidth = px(NAV_TARGET_DP)
+        setPadding(px(16f), px(14f), px(16f), px(14f))
+    }
+
     /** On a narrow screen, over a page: back to the list, and Done. */
     private val pageBar = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(g.plain("‹  Settings").apply {
+        addView(pageButton("‹  Settings").apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setPadding(px(16f), px(14f), px(16f), px(14f))
             contentDescription = "Back to Settings"
             setOnClickListener { toList() }
         })
         addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
-        addView(g.plain("Done").apply { setTextColor(TX); setPadding(px(16f), px(14f), px(16f), px(14f)); setOnClickListener { hide() } })
+        addView(pageButton("Done").apply { setTextColor(TX); setOnClickListener { hide() } })
         visibility = View.GONE
     }
     private val divider = View(context).apply { setBackgroundColor(BD) }
@@ -363,9 +372,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         // The screen's own size, not the room left beside the keyboard: typing a value doesn't change the layout.
         val c = resources.configuration
         val n = c.screenWidthDp < NARROW_DP
-        if (n != narrow) { narrow = n; place() }
+        if (n != narrow) {
+            narrow = n
+            listDone.minimumHeight = if (n) px(NAV_TARGET_DP) else 0
+            title.setSingleLine(!n)
+            if (n) title.maxLines = 2
+            place()
+        }
         if (c.screenWidthDp != laidOutFor) {
             laidOutFor = c.screenWidthDp
+            banner.stackButton(c.screenWidthDp < 420)
             // Wide screens get a wider sidebar: about a fifth of the width.
             val side = (c.screenWidthDp * 0.22f).coerceIn(200f, 300f)
             if (!n) (sidebar.layoutParams as LinearLayout.LayoutParams).width = px(side)
@@ -830,19 +846,34 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /** A name on the left, its value on the right and, when it opens something, a chevron (the approved layout's rows). */
-    private fun valueRow(name: String, value: String, chevron: Boolean, dim: Boolean, onClick: (() -> Unit)?) = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = px(OverviewPage.ROW_MIN)
-        setPadding(0, px(10f), 0, px(10f))
-        addView(g.text(16.5f, if (dim) MU else TX).apply { text = name }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
-        // Always there, gone while empty: a row that follows a change ([follow]) can fill it later.
-        addView(g.text(15f, MU).apply {
-            text = value; tag = VALUE; gravity = Gravity.END; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; maxWidth = valueMax
+    private fun valueRow(name: String, value: String, chevron: Boolean, dim: Boolean, onClick: (() -> Unit)?) = object : LinearLayout(context) {
+        // Measure against this row, including after rotation. Leave half the text space for a wrapping label.
+        private val end = if (chevron) chevron() else null
+        private val detail = g.text(15f, MU).apply {
+            text = value; tag = VALUE; gravity = Gravity.END; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
-        })
-        if (chevron) addView(chevron())
-        if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val limit = if (narrow == true) {
+                end?.let { measureChild(it, widthMeasureSpec, heightMeasureSpec) }
+                (MeasureSpec.getSize(widthMeasureSpec) - px(16f) - (end?.measuredWidth ?: 0)).coerceAtLeast(0) / 2
+            } else valueMax
+            if (detail.maxWidth != limit) detail.maxWidth = limit
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        init {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(OverviewPage.ROW_MIN)
+            setPadding(0, px(10f), 0, px(10f))
+            addView(g.text(16.5f, if (dim) MU else TX).apply { text = name }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
+            // Always there, gone while empty: a row that follows a change ([follow]) can fill it later.
+            addView(detail)
+            end?.let { addView(it) }
+            if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
+        }
     }
 
     private fun chevron() = g.text(24f, FA, Inter.LIGHT).apply { text = "›"; setPadding(px(12f), 0, 0, 0) }
@@ -984,6 +1015,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** #33's "restart needed": an amber line with the one white button, while a change waits for it. */
     private inner class Banner {
+        private val message = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(g.dot(AMBER), LinearLayout.LayoutParams(px(9f), px(9f)).apply { marginEnd = px(13f) })
+            addView(g.text(15.5f, TX).apply { text = RESTART_TEXT; setLineSpacing(0f, 1.2f) }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
         val view = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -993,9 +1029,17 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 setStroke(px(1f).coerceAtLeast(1), Color.argb(90, 251, 191, 36))
             }
             setPadding(px(18f), px(10f), px(10f), px(10f))
-            addView(g.dot(AMBER), LinearLayout.LayoutParams(px(9f), px(9f)).apply { marginEnd = px(13f) })
-            addView(g.text(15.5f, TX).apply { text = RESTART_TEXT; setLineSpacing(0f, 1.2f) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) })
+            addView(message, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) })
             addView(g.primary("Restart now").apply { setPadding(px(22f), px(11f), px(22f), px(11f)); setOnClickListener { onRestart?.invoke() } })
+        }
+
+        // On a small phone the button would leave less than 200 dp for the message.
+        fun stackButton(stack: Boolean) {
+            if (stack == (view.orientation == LinearLayout.VERTICAL)) return
+            view.orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            view.gravity = if (stack) Gravity.END else Gravity.CENTER_VERTICAL
+            message.layoutParams = if (stack) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(10f) }
+                else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) }
         }
 
         fun bind() { view.visibility = if (restartPending) View.VISIBLE else View.GONE }
@@ -1295,11 +1339,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     companion object {
-        /**
-         * Narrower than this, in dp, the menu shows its list or a page, not both: a phone held upright (360 to 430 dp).
-         * A 480 dp screen still has room for the sidebar beside a page of one tile to a row.
-         */
-        const val NARROW_DP = 480
+        /** Below 600 dp the sidebar leaves too little room for a page, so the list and page take turns. */
+        const val NARROW_DP = 600
+        /** About 7.5 mm on a 4.7-inch panel reporting 500 dp across. */
+        private const val NAV_TARGET_DP = 64f
         /** The least an Overview tile gets before four to a row become two, in dp. */
         const val OVERVIEW_TILE_DP = 150f
         const val RESTART_TEXT = SettingsChange.RESTART_TEXT

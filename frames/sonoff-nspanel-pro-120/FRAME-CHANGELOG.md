@@ -8,6 +8,9 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 
 ## [Unreleased]
 
+### Changed
+- **The startup logo and device name are larger on the portrait display.**
+
 ## [0.3.0] - 2026-12-13
 
 **USB and Network ADB can be managed from Manage → Security.**

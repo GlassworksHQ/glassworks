@@ -400,7 +400,7 @@ class Scene:
     24 KB in every frame: with them the zip is 19.9 MB and the boot image doesn't fit (README)."""
 
     def __init__(self, target):
-        L = self.layout = Layout.for_screen(target.width, target.height)
+        L = self.layout = Layout.for_screen(target.width, target.height, target.scale_floor)
         h, w = L.screen[::-1]
         self.base = np.empty((h, w, 3))
         self.base[:] = BG
