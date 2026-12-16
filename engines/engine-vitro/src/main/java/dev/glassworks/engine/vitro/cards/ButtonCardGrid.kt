@@ -168,6 +168,19 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private var colSizes = IntArray(0)
     private var rowSizes = IntArray(0)
     private var contentTop = 0
+    private var paddingCorrection = 0f
+
+    /** The surface needs whole pixels, but a centered child depends on the difference
+     * between the exact left and right insets. Preserve the part lost by snapSides. */
+    fun horizontalPadding(left: Float, right: Float): Pair<Int, Int> {
+        val snapped = CustomButtonCardView.snapSides(left, right)
+        val correction = (left - snapped.first) - (right - snapped.second)
+        if (paddingCorrection != correction) {
+            paddingCorrection = correction
+            requestLayout()
+        }
+        return snapped
+    }
 
     fun spec(
         areas: List<List<String>>,
@@ -287,7 +300,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         contentTop = if (alignContentCenter && definiteH != null) ((definiteH - total) / 2).coerceAtLeast(0) else 0
 
         // The section may round its track to a wider device pixel (497.8 CSS px → 747 at hdpi).
-        // A full-width grid area inherits that fraction even after subtracting whole-pixel padding.
+        // Only a full-width area inherits the track and padding remainders.
         val slot = card.parent as? ContainedCard ?: card
         val track = (slot.layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(dp)
         val remainder = if (track != null && track.isFinite()) track - track.roundToInt() else 0f
@@ -315,7 +328,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
                 "end", "right", "self-end", "flex-end" -> areaW - m[1] - m[3] - iw
                 "center" -> {
                     val free = areaW - m[1] - m[3] - iw
-                    val fraction = if (areaW == w) remainder else 0f
+                    val fraction = if (areaW == w) remainder + paddingCorrection else 0f
                     ((free + fraction) / 2f).roundToInt()
                 }
                 else -> 0

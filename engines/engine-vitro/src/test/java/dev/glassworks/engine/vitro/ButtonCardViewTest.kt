@@ -237,6 +237,9 @@ class ButtonCardViewTest {
     fun aFractionalTrackKeepsTheStartAndEndAgainstTheBorder() {
         assertEquals(1, cellLeft(497.8f, "start"))
         assertEquals(674, cellLeft(497.8f, "end"))
+        // The two 1.5 px paddings occupy three pixels altogether.
+        assertEquals(3, cellLeft(324f, "start", "0 1px"))
+        assertEquals(412, cellLeft(324f, "end", "0 1px"))
     }
 
     @Test
