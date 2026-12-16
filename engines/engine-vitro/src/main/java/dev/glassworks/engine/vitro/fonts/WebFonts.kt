@@ -254,6 +254,10 @@ object WebFonts {
         val request = Request(key, weight, italic, generic, sizeSp)
         val existing = if (subsets.isEmpty()) null else subsets[request.copy(size = 0f)] ?: subsets[request]
         existing?.let { group ->
+            // The same retry-on-use rule as a single face. Shared files coalesce in checkCached.
+            if (group.result is Lookup.Ready) {
+                for (id in group.sources.keys) (loads[id] as? Face.Ready)?.let(::checkCached)
+            }
             if (group.result !== Lookup.Absent) return group.result ?: Lookup.Loading
         }
         val declared = faces[key]?.filter { it.source != null }.orEmpty()
@@ -322,6 +326,7 @@ object WebFonts {
         if (group.result != null || group.sources.keys.any { loads[it] === Face.Loading }) return
         val files = group.sources.map { (id, face) ->
             val state = loads[id] as? Face.Ready ?: return abandon(group)
+            checkCached(state)
             SubsetFont(face, state.file, state.axes)
         }
         // Coalesce even simultaneous sizes once we know the files have no optical-size axis.
@@ -535,6 +540,11 @@ object WebFonts {
                         if (previous.file != check.file) continue
                         CssLineBoxSpan.forgetWebFace(previous.base)
                         entry.setValue(replacement)
+                    }
+                    // Different source lists can resolve to this same file. A queued build of an old
+                    // group also loses ownership, so its completion cannot restore the old typeface.
+                    subsets.entries.removeAll { (_, group) ->
+                        group.sources.keys.any { (loads[it] as? Face.Ready)?.file == check.file }
                     }
                     FontVariants.clear()
                     notifyChanged()
