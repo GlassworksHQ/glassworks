@@ -87,7 +87,8 @@ class MdStyle {
     var justifyContent: String? = null
 
     /** Custom properties in force here (`--name` without the dashes), inherited like the browser does. */
-    var custom: Map<String, String> = emptyMap()
+    // A null entry is a guaranteed-invalid value. It shadows inherited and theme values.
+    var custom: Map<String, String?> = emptyMap()
 
     /**
      * The CSS line height in device px. `normal` is [normalPx], the font's own ascent + descent + line gap as the
@@ -619,12 +620,16 @@ object MdCascade {
         inherit(s, parent)
         if (isRoot) s.display = "block"
 
-        // 1. Custom properties, in cascade order.
-        val custom = LinkedHashMap(s.custom)
-        for (d in decls) if (d.name.startsWith("--")) {
-            custom[d.name.substring(2)] = resolveVars(d.value, custom, ctx.themeVars) ?: d.value
+        // 1. Cascade before substitution. Every reference sees the same winners, including forward
+        // references. Children inherit the computed values, so they can't revive an invalid reference.
+        if (decls.any { it.name.startsWith("--") }) {
+            val winners = LinkedHashMap(parent.custom)
+            for (d in decls) if (d.name.startsWith("--")) winners[d.name.substring(2)] = d.value
+            s.custom = winners.mapValues { (name, value) ->
+                if (value == null || "var(" !in value) value
+                else resolveVars(value, winners, ctx.themeVars, visiting = listOf(name))
+            }
         }
-        s.custom = custom
 
         // 2. Everything else as longhands; later declarations win.
         // `revert` outside the browser's sheet rolls back to the browser's value (sorted first, so already known).
@@ -633,7 +638,7 @@ object MdCascade {
         for (d in decls) {
             if (d.name.startsWith("--")) continue
             // A failed substitution makes the declaration `unset`, for each longhand of a shorthand too.
-            val v = resolveVars(d.value, custom, ctx.themeVars) ?: "unset"
+            val v = resolveVars(d.value, s.custom, ctx.themeVars) ?: "unset"
             expand(d.name, v).forEach { (n, value) ->
                 if (d.origin == 0) browser[n] = value
                 specified[n] = if (d.origin > 0 && value.trim().equals("revert", ignoreCase = true)) browser[n] ?: "unset" else value
@@ -968,7 +973,7 @@ object MdCascade {
      */
     fun resolveVars(
         value: String,
-        custom: Map<String, String>,
+        custom: Map<String, String?>,
         themeVars: Map<String, String>,
         depth: Int = 0,
         /** The properties being resolved around this value, outermost first: one met again closes a cycle. */
@@ -1002,7 +1007,7 @@ object MdCascade {
                 cycle += visiting.subList(at, visiting.size)
                 return null
             }
-            val found = custom[name] ?: themeVars[name] ?: HA_DEFAULT_VARS[name]
+            val found = if (name in custom) custom[name] else themeVars[name] ?: HA_DEFAULT_VARS[name]
             val resolved = found?.let { resolveVars(it, custom, themeVars, depth + 1, visiting + name, cycle) }
             // Inside a cycle member's own value nothing rescues it: no fallback there.
             if (resolved == null && visiting.lastOrNull()?.let { it in cycle } == true) return null
