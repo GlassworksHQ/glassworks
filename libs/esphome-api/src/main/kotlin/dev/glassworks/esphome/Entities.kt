@@ -303,7 +303,13 @@ public class TextEntity(
     override fun shownState(): String? = get()?.let { if (mode == 1) "••••••" else it }
 }
 
-/** A calendar date with named fields, so year, month, and day cannot be swapped accidentally. */
+/**
+ * A calendar date with named fields, so year, month, and day cannot be swapped accidentally.
+ *
+ * @property year The year, 1 through 9999.
+ * @property month The month, 1 through 12.
+ * @property day The day of the month, 1 through the month's last day.
+ */
 public data class DateData(public val year: Int, public val month: Int, public val day: Int)
 
 /**
