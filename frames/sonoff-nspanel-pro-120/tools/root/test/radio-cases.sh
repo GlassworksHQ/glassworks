@@ -262,6 +262,8 @@ mode off; zr_check
 g=$(cat "$T/pids/guard"); kill -CONT "$g"; kill -KILL "$g"; wait "$g" 2>/dev/null
 for f in "$T"/pids/zgateway.*; do [ -e "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null; done
 until_true 30 eval '! running zgateway'
+va_home_ok() { [ ! -e "$T/vendor-home" ]; }
+# shellcheck disable=SC2034  # The sourced radio script uses this to detect stock 4.x.
 ZR_HOST_BIN="$T/no-zgateway-on-4x"
 sh "$T/bin/com.eWeLinkControlPanel" &
 until_true 30 running com.eWeLinkControlPanel
@@ -279,6 +281,15 @@ until_true 30 running com.eWeLinkControlPanel
 zr_check
 check "4.x: SONOFF's app started again is stopped again" eval '! running com.eWeLinkControlPanel'
 check "...still ok" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+touch "$T/vendor-home"
+sh "$T/bin/com.eWeLinkControlPanel" &
+until_true 30 running com.eWeLinkControlPanel
+zr_check; zr_check
+check "4.x: restoring SONOFF HOME releases the bridge" eval '[ -z "$ZR_BRIDGE_PID" ]'
+check "...persisted zigbee_tcp leaves the launcher running" running com.eWeLinkControlPanel
+rm "$T/vendor-home"
+zr_check
+check "...Glassworks HOME reclaims the bridge" status_is "ok zigbee_tcp: EZSP on tcp:6638"
 mode off
 zr_check
 check "4.x off: ok off at once, no wait for a zgateway that doesn't exist" status_is "ok off"

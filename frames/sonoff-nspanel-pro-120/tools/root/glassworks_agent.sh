@@ -97,7 +97,7 @@ VA_STATUS=sys.glassworks.vendor_app.status
 VA_OTA=${GWA_VA_OTA:-/data/data/$VA_PKG/files/ota}
 VA_ZGATEWAY=${GWR_HOST_BIN:-/vendor/bin/siliconlabs_host/zgateway}   # 3.x's Zigbee host; 4.x moved it into the app
 VA_HOME=dev.glassworks.nspanel_pro_120/
-VA_SHOWN=-; VA_STOPS=0; VA_OTA_DONE=""
+VA_SHOWN=-; VA_STOPS=0; VA_ACTIVE=""; VA_OTA_DONE=""
 # Stock firmware runs SONOFF's SuperSU-style daemonsu as root, and /system/xbin/su then gives any app root without
 # asking (read on stock 4.5.3, 2026-12-15). rootsudaemon.sh (init's rootservice) starts it and also clears the
 # five-boot counter, so the agent leaves rootservice alone and ends daemonsu once rootservice is done.
@@ -125,16 +125,19 @@ va_wanted() { # 0 when the app should stay stopped
   [ "$(getprop persist.glassworks.radio_mode)" = zigbee_tcp ] && [ ! -e "$VA_ZGATEWAY" ]
 }
 va_check() {
-  if ! va_home_ok; then va_say "running: Glassworks isn't the home screen"; return 0; fi
-  if ! va_wanted; then va_say running; return 0; fi
-  if [ -n "$(gw_find "$VA_PKG")" ]; then
+  if ! va_home_ok; then VA_ACTIVE=""; va_say "running: Glassworks isn't the home screen"; return 0; fi
+  if ! va_wanted; then VA_ACTIVE=""; va_say running; return 0; fi
+  if [ -z "$VA_ACTIVE" ] || [ -n "$(gw_find "$VA_PKG")" ]; then
     if ! am force-stop "$VA_PKG" >/dev/null 2>&1; then va_say "error: force-stop failed"; return 0; fi
+    VA_ACTIVE=1; VA_OTA_DONE=""
     VA_STOPS=$((VA_STOPS+1))
     [ "$VA_STOPS" = 1 ] || [ $((VA_STOPS % 50)) = 0 ] && say "SONOFF's app: stopped it ($VA_STOPS this boot)"
   fi
   if [ -z "$VA_OTA_DONE" ]; then
     for f_ in "$VA_OTA"/*.apk "$VA_OTA"/*.zip "$VA_OTA"/*.tmp; do
-      [ -f "$f_" ] && rm -f "$f_" && say "SONOFF's app: removed downloaded update ${f_##*/}"
+      [ -f "$f_" ] || continue
+      rm -f "$f_" || { va_say "error: update cleanup failed"; return 0; }
+      say "SONOFF's app: removed downloaded update ${f_##*/}"
     done
     VA_OTA_DONE=1
   fi

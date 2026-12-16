@@ -280,6 +280,13 @@ test "$(getprop service.adb.tcp.port)" = -1
 # daemonsu (unprompted root for any app on stock) ends once init's rootservice is done.
 cat > "$tmp/cmd" <<'MOCK'
 #!/bin/sh
+if [ -e "$STATE/cycle" ]; then
+  echo pass >> "$STATE/cycle"
+  case $(wc -l < "$STATE/cycle" | tr -d ' ') in
+    3) test ! -e "$GWA_VA_OTA/retry.tmp" && touch "$STATE/retried"; setprop persist.glassworks.vendor_app running; touch "$GWA_VA_OTA/new.zip" ;;
+    4) setprop persist.glassworks.vendor_app '' ;;
+  esac
+fi
 cat "$STATE/home" 2>/dev/null
 MOCK
 cat > "$tmp/am" <<'MOCK'
@@ -309,6 +316,23 @@ test "$(getprop sys.glassworks.vendor_app.status)" = stopped
 grep -qx 'force-stop com.eWeLinkControlPanel' "$STATE/am.log"
 sleep 0.3; ! app_alive
 test ! -e "$GWA_VA_OTA/app_4.11.0.apk"; test ! -e "$GWA_VA_OTA/rom_4.10.0.zip"; test -e "$GWA_VA_OTA/keep.json"
+# No visible process. Fail one removal and retry it on the next pass without another force-stop.
+rm -f "$STATE/app.pid" "$STATE/am.log"
+touch "$GWA_VA_OTA/retry.tmp"
+cat > "$tmp/rm" <<'MOCK'
+#!/bin/sh
+if [ "$2" = "$GWA_VA_OTA/retry.tmp" ] && mkdir "$STATE/failed-once" 2>/dev/null; then exit 1; fi
+exec /bin/rm "$@"
+MOCK
+chmod +x "$tmp/rm"
+touch "$STATE/cycle"
+GWA_ONCE="" GWA_LOOPS=4 GWA_SLEEP=1 agent
+test -d "$STATE/failed-once"
+test -e "$STATE/retried"
+test ! -e "$GWA_VA_OTA/retry.tmp"
+test ! -e "$GWA_VA_OTA/new.zip"
+test "$(grep -cx 'force-stop com.eWeLinkControlPanel' "$STATE/am.log")" = 2
+rm "$tmp/rm" "$STATE/cycle"
 setprop persist.glassworks.vendor_app running
 rm -f "$STATE/app.pid" "$STATE/am.log"; app_up
 agent

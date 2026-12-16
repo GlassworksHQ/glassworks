@@ -121,6 +121,7 @@ zr_in_app() { [ ! -e "$ZR_HOST_BIN" ]; } # 0 on 4.x, where SONOFF's Zigbee stack
 zr_vendor_stop() {
   mkdir -p "$ZR_RUN" && chmod 700 "$ZR_RUN"
   if zr_in_app; then
+    va_home_ok || return 1
     : >> "$ZR_RUN/vendor-stopped"
     [ -z "$(zr_find "$ZR_APP")" ] && return 0
     ZR_KILLS=$((ZR_KILLS+1))
@@ -443,6 +444,8 @@ zr_find_unpaused() { # guards that run and that we haven't paused
 
 zr_check() {
   m_=$(getprop $ZR_MODE_PROP); m_=${m_:-off}
+  # Undo can restore SONOFF HOME before clearing the persisted radio mode. Release the UART immediately.
+  if [ "$m_" = zigbee_tcp ] && zr_in_app && ! va_home_ok; then m_=off; fi
   [ "$ZR_LAST_MODE" = - ] && zr_orphan
   [ "$m_" = "$ZR_LAST_MODE" ] || { ZR_LAST_MODE=$m_; ZR_GAVE_UP=""; ZR_KILLS=0; ZR_BRIDGE_FAILS=0; }
   case "$m_" in
