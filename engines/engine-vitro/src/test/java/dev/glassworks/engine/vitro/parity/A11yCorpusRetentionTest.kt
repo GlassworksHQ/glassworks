@@ -4,9 +4,15 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import android.app.Activity
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import android.view.View
+import dev.glassworks.engine.vitro.awaitImageLoads
+import dev.glassworks.engine.vitro.cards.LiveCameraFeed
+import dev.glassworks.engine.vitro.testContext
+import dev.glassworks.engine.vitro.testTheme
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -15,9 +21,13 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -94,6 +104,62 @@ class A11yCorpusRetentionTest {
     }
 
     @Test
+    fun aDeferredImageBelongsToTheCaseThatPostedIt() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        val case = A11yWalk.corpus(root, frame, selected = false).first { it.id == "more-info-media-playing" }
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val before = VitroCardContext.pendingImageLoads.get()
+        val png = root.resolve("fixtures/images/album.png").readBytes()
+        val album = "data:image/png;base64," + Base64.getEncoder().encodeToString(png)
+        var delivered = false
+        lateinit var ctx: VitroCardContext
+        try {
+            A11yWalk.case(root, frame, shared, case, onBeforeClose = {
+                // An unattached picture asks whenShown on the next turn. It isn't in the count yet.
+                ctx.loadImage(album, View(ctx.context)) { delivered = it != null }
+            }) { view ->
+                ctx = requireNotNull(view.cardContext(testTheme(), -1))
+            }
+            assertTrue("the closing case must deliver its queued picture", delivered)
+            assertEquals(before, VitroCardContext.pendingImageLoads.get())
+        } finally {
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+            awaitImageLoads(before)
+        }
+    }
+
+    @Test
+    fun aCameraPollIsNotPartOfDrainingAnInFlightImage() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val renderer = ParityRenderer(activity, frame, root, shared)
+        val main = shadowOf(Looper.getMainLooper())
+        val ctx = testContext(activity)
+        var requests = 0
+        val feed = LiveCameraFeed(ctx, "camera.porch", { requests++; null }) {}
+        val before = VitroCardContext.pendingImageLoads.get()
+        try {
+            feed.start()
+            main.idle()
+            assertTrue(feed.isPolling)
+            main.idleFor(Duration.ofMillis(LiveCameraFeed.POLL_MS - 1))
+            assertEquals(1, requests)
+            VitroCardContext.pendingImageLoads.incrementAndGet()
+            ctx.main.post { VitroCardContext.pendingImageLoads.decrementAndGet() }
+            renderer.drainPending(View(activity))
+            assertEquals("delivering an image must not start the next snapshot", 1, requests)
+            main.idleFor(Duration.ofMillis(1))
+            assertEquals("the camera still polls on its own deadline", 2, requests)
+        } finally {
+            feed.stop()
+            main.idle()
+            awaitImageLoads(before)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
     fun aFinalDrainFailurePropagatesInsteadOfBeingSwallowed() {
         val (root, shared, frame) = A11yWalk.setUp()
         val case = A11yWalk.corpus(root, frame, selected = false).first {
@@ -112,6 +178,7 @@ class A11yCorpusRetentionTest {
                 fail("expected final drainPending failure to propagate instead of being swallowed")
             } catch (e: IllegalStateException) {
                 assertTrue("unexpected message: ${e.message}", "1 image" in (e.message ?: ""))
+                assertTrue("timeout must name its case: ${e.message}", case.id in e.message.orEmpty())
             }
         } finally {
             if (leaked) VitroCardContext.pendingImageLoads.decrementAndGet()
