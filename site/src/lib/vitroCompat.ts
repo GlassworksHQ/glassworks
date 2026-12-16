@@ -45,6 +45,7 @@ const BENIGN_PSEUDO_CLASSES: Record<string, string> = manifest.benignPseudoClass
 const BENIGN_PSEUDO_ELEMENTS: Record<string, string> = manifest.benignPseudoElements;
 const BENIGN_PROPERTIES: Record<string, string> = manifest.benignProperties;
 const BENIGN_VALUES: Record<string, string[]> = manifest.benignValues;
+const LIVE_SURFACE_CLASSES: Record<string, string[]> = manifest.liveSurfaceClasses;
 const KNOWN_GAPS: Record<string, string> = manifest.knownGaps;
 const UNDRAWN_MARKDOWN_TAGS: Record<string, string> = manifest.undrawnMarkdownTags;
 
@@ -1275,6 +1276,8 @@ function hasCombinator(s: string): boolean {
 }
 
 /** True when a selector styles the card itself: `ha-card`, `:host`, `:host ha-card`, `ha-card.x` (ThemeResolver.isHostSelector). */
+const CLASS_TARGET = /^(?::host\((?:\.[\w-]+)+\)(?:(?:\s*>\s*|\s+)ha-card)?|ha-card(?:\.[\w-]+)+)$/i;
+
 function isHostSelector(selector: string): boolean {
   return splitTopLevel(selector, ",").some((raw) => {
     const s = raw.trim().toLowerCase().replace(/\s+/g, " ");
@@ -1284,7 +1287,7 @@ function isHostSelector(selector: string): boolean {
       s === "." ||
       s === ":host ha-card" ||
       s === ":host > ha-card" ||
-      /^:host\((?:\.[\w-]+)+\)(?:\s+(?:>\s*)?ha-card)?$/.test(s) ||
+      CLASS_TARGET.test(s) ||
       (s.startsWith("ha-card") &&
         s.length > 7 &&
         ".[#".includes(s[7]) &&
@@ -1394,7 +1397,16 @@ function checkSheet(type: string, key: string, rawCss: string, sheet: Sheet, rea
     verdicts: splitTopLevel(selector, ",")
       .map((p) => p.trim())
       .filter((p) => p !== "")
-      .map((p) => classifySelector(p, sheet)),
+      .map((p) => {
+        if (key === "." && /(?:ha-card|:host)(?=[.#:\[(])[^{}]*\./i.test(p) && isHostSelector(p)) {
+          if (!CLASS_TARGET.test(p)) {
+            notes.add(`card_mod on ${type}: Vitro skips this compound class selector`);
+          } else if (/^ha-card\./i.test(p) && p.split(".").slice(1).some((name) => LIVE_SURFACE_CLASSES[type]?.includes(name))) {
+            notes.add(`card_mod on ${type}: Vitro cannot track a class that depends on state or layout`);
+          }
+        }
+        return classifySelector(p, sheet);
+      }),
   }));
   // Every rule on the card itself merges into one style, so the position that wins there pins the card for all of
   // them; as in the browser, the last `!important` one wins, else the last one. The offsets settle the same way.

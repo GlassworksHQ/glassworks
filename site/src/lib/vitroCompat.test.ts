@@ -66,6 +66,7 @@ describe("the published compatibility manifest", () => {
     expect(published.benignPseudoClasses).toEqual(kotlinStringMap("BENIGN_PSEUDO_CLASSES"));
     expect(published.benignPseudoElements).toEqual(kotlinStringMap("BENIGN_PSEUDO_ELEMENTS"));
     expect(published.benignProperties).toEqual(kotlinStringMap("BENIGN_PROPERTIES"));
+    expect(published.liveSurfaceClasses).toEqual(kotlinSetMap("LIVE_SURFACE_CLASSES"));
     expect(published.benignValues).toEqual(kotlinSetMap("BENIGN_VALUES"));
     expect(published.knownGaps).toEqual(kotlinStringMap("KNOWN_GAP_PROPERTIES"));
     expect(published.undrawnMarkdownTags).toEqual(kotlinStringMap("UNDRAWN_MARKDOWN_TAGS"));

@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.cards.MdNode
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -383,6 +384,15 @@ object CardCompat {
         }
         val rules = ThemeResolver.cssRulesImportant(css).map { (selector, decls) ->
             val parts = CssSelector.splitTopLevel(selector, ',').map { it.trim() }.filter { it.isNotEmpty() }
+            if (key == ".") for (part in parts) {
+                if (!CardModClasses.hasClassTest(part) || !ThemeResolver.isHostSelector(part)) continue
+                if (!CardModClasses.targetsCard(part)) {
+                    notes += "card_mod on $type: Vitro skips this compound class selector"
+                } else if (part.startsWith("ha-card.", true) &&
+                    part.split('.').drop(1).any { it in VitroSupport.LIVE_SURFACE_CLASSES[type].orEmpty() }) {
+                    notes += "card_mod on $type: Vitro cannot track a class that depends on state or layout"
+                }
+            }
             Triple(selector, decls, parts.map { classifySelector(it, sheet) })
         }
         // Vitro merges every rule on the card itself into one style, so the `position` that wins there pins the card

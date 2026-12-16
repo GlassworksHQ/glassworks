@@ -419,6 +419,18 @@ object VitroSupport {
         "contain" to setOf("none", "layout", "paint", "style", "content", "layout paint", "paint layout", "layout style", "paint style", "layout paint style"),
     )
 
+    /** The frontend adds these to ha-card after reading state or measuring the card.
+     * A static card-mod selector cannot track them across updates. */
+    val LIVE_SURFACE_CLASSES = mapOf(
+        "tile" to setOf("active"),
+        "alert" to setOf("pulse"),
+        "plant-status" to setOf("has-plant-image"),
+        "entity" to setOf("with-fixed-footer"),
+        "gauge" to setOf("fixed-height"),
+        "weather-forecast" to setOf("unavailable", "regular", "narrow", "very-narrow", "very-very-narrow", "tall", "short"),
+        "custom:mini-media-player" to setOf("--responsive", "--initial", "--has-artwork", "--rtl", "--progress", "--runtime", "--inactive"),
+    )
+
     /**
      * Supported properties with values Vitro draws natively but not exactly yet. They're notes, never a fallback:
      * either the difference only shows in rare content, or an island couldn't do better.

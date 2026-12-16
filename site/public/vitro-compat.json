@@ -398,6 +398,41 @@
       "layout paint style"
     ]
   },
+  "liveSurfaceClasses": {
+    "tile": [
+      "active"
+    ],
+    "alert": [
+      "pulse"
+    ],
+    "plant-status": [
+      "has-plant-image"
+    ],
+    "entity": [
+      "with-fixed-footer"
+    ],
+    "gauge": [
+      "fixed-height"
+    ],
+    "weather-forecast": [
+      "unavailable",
+      "regular",
+      "narrow",
+      "very-narrow",
+      "very-very-narrow",
+      "tall",
+      "short"
+    ],
+    "custom:mini-media-player": [
+      "--responsive",
+      "--initial",
+      "--has-artwork",
+      "--rtl",
+      "--progress",
+      "--runtime",
+      "--inactive"
+    ]
+  },
   "knownGaps": {
     "!important": "Vitro keeps the value at normal precedence here, so HA's own rule can win where card-mod's wins in HA",
     "backdrop-filter": "Vitro doesn't blur what's behind a card; an island can't blur native views either",

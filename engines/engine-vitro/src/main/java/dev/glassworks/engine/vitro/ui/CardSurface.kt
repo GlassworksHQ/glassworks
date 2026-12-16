@@ -789,15 +789,14 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
+            apply(null)
             val entity = config.entity
             val tpl = if (entity != null && ENTITY_WORD.containsMatchIn(rawStyle)) "{% set entity = '$entity' %}$rawStyle" else rawStyle
             renewing { ctx.subscribeTemplate(tpl) { r -> ctx.main.post { apply(r) } } }
         } else apply(rawStyle)
     }
 
-    /**
-     * The island already applies padding, opacity and translucent fills. Draw only its border, radius, shadow and opaque fill here.
-     */
+    /** The island applies its own padding, opacity and translucent fills. */
     private var cardModSurfaceOnly = false
 
     /** The card's own `card_mod` CSS as last applied (templates rendered), for cards that read more of it. */

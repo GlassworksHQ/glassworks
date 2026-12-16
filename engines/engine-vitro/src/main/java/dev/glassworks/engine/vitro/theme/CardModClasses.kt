@@ -11,7 +11,7 @@ import org.json.JSONObject
  * live on the host. The extra wrapper in button-card lets the inner ha-card patch run too. */
 internal object CardModClasses {
     private const val CLASSES = """(?:\.[\w-]+)+"""
-    private val qualified = Regex("""(?i)(?::host\(($CLASSES)\)(?:\s+(?:>\s*)?ha-card)?|ha-card($CLASSES))""")
+    private val qualified = Regex("""(?i)(?::host\(($CLASSES)\)(?:(?:\s*>\s*|\s+)ha-card)?|ha-card($CLASSES))""")
 
     fun targetsCard(selector: String): Boolean = qualified.matches(selector)
 
@@ -23,43 +23,123 @@ internal object CardModClasses {
         card?.optString("type")?.takeIf { it.isNotEmpty() }?.let { add("type-" + it.replaceFirst(':', '-')) }
     }
 
-    private fun inner(card: JSONObject?, host: Set<String>): Set<String> = when (card?.optString("type")) {
-        "custom:button-card" -> host
-        "markdown" -> when {
-            card.optBoolean("text_only") -> setOf("text-only")
-            card.has("title") -> setOf("with-header")
-            else -> emptySet()
+    // These are the classes the cards render on ha-card itself. HA's hui-stack-card.ts:88
+    // wraps each child in hui-card, so stacking alone never copies the host's classes here.
+    private fun inner(card: JSONObject?, host: Set<String>): Set<String> {
+        if (card == null) return emptySet()
+        val type = card.optString("type")
+        return buildSet {
+            when (type) {
+                "custom:button-card" -> {
+                    addAll(host)
+                    if (card.optString("color_type") == "blank-card") {
+                        add("disabled")
+                    } else {
+                        add("button-card-main")
+                        if (card.optBoolean("section_mode")) add("section")
+                        if (!buttonClickable(card)) add("disabled")
+                    }
+                }
+                "custom:mini-graph-card" -> add("flex")
+                "custom:mini-media-player" -> addMediaClasses(card)
+                "custom:clock-weather-card" -> if (card.enabled("tap_action", true)) add("clickable")
+                "custom:modern-circular-gauge" -> {
+                    if (card.optString("header_position") == "top") add("flex-column-reverse")
+                    if (card.hasAction()) add("action")
+                    if (!card.optBoolean("show_state") && card.optBoolean("show_icon", true)) add("icon-center")
+                }
+                "custom:mushroom-title-card" -> {
+                    add("header")
+                    card.optString("alignment").takeIf { it.isNotEmpty() }?.let { add("align-$it") }
+                }
+                "custom:mushroom-chips-card", "custom:mushroom-empty-card", "custom:mushroom-template-card" -> Unit
+                "markdown" -> {
+                    if (card.optBoolean("text_only")) add("text-only")
+                    if (card.optString("title").isNotEmpty()) add("with-header")
+                    if (card.hasAction(defaultTap = false)) add("action")
+                }
+                "clock", "date" -> if (card.optBoolean("no_background")) add("no-background")
+                "empty-state" -> if (card.optBoolean("content_only")) add("content-only")
+                "entity", "gauge" -> if (card.hasAction()) add("action")
+                "picture" -> if (card.hasAction()) add("clickable")
+                "weather-forecast" -> if (!card.hasAction()) add("no-action")
+                "home-summary" -> if (card.optString("summary") == "alerts") add("alert")
+                "iframe" -> if (card.optBoolean("hide_background")) add("hide-background")
+                "logbook" -> if (card.optString("title").isEmpty()) add("no-header")
+                "todo-list", "shopping-list" -> if (card.has("title")) add("has-header")
+                else -> if (type.startsWith("custom:mushroom-") && card.optBoolean("fill_container")) add("fill-container")
+            }
         }
-        "clock" -> if (card.optBoolean("no_background")) setOf("no-background") else emptySet()
-        else -> emptySet()
     }
 
-    enum class Mode { LOCAL, THEME, DEFAULTS }
+    // HA's common/has-action.ts defaults the tap to more-info. Markdown requires an explicit action.
+    private fun JSONObject.enabled(key: String, default: Boolean = false) =
+        optJSONObject(key)?.let { it.optString("action") != "none" } ?: default
 
-    /** Theme defaults apply once to the dashboard. Qualified theme rules and the card's local
-     * rules are selected per card. Keep the common case free of selector parsing. */
-    fun select(css: String, mod: JSONObject?, card: JSONObject?, mode: Mode = Mode.LOCAL): String {
-        if (!css.contains(":host(", true) && !css.contains("ha-card.", true)) return if (mode == Mode.THEME) "" else css
+    private fun JSONObject.hasAction(defaultTap: Boolean = true) =
+        enabled("tap_action", defaultTap) || enabled("hold_action") || enabled("double_tap_action")
+
+    private fun buttonClickable(card: JSONObject): Boolean {
+        if (card.hasAction(defaultTap = card.optString("entity").isNotEmpty())) return true
+        if (card.enabled("press_action") || card.enabled("release_action")) return true
+        val fields = card.optJSONObject("custom_fields") ?: return false
+        return fields.keys().asSequence().any { fields.optJSONObject(it)?.has("card") == true }
+    }
+
+    private fun MutableSet<String>.addMediaClasses(card: JSONObject) {
+        if (card.optBoolean("group")) add("--group")
+        if (card.optString("background").isNotEmpty()) add("--bg")
+        if (card.enabled("tap_action", true)) add("--more-info")
+        val hide = card.optJSONObject("hide") ?: return
+        if (hide.optBoolean("controls") || hide.optBoolean("volume")) add("--collapse")
+        if (hide.optBoolean("icon") && hide.optBoolean("name") && hide.optBoolean("info")) add("--flow")
+    }
+
+    // A class test can also follow an attribute or occur inside a pseudo-class. Never
+    // let a compound we cannot evaluate fall through as an unconditional surface rule.
+    private val classTest = Regex("""(?i)(?:ha-card|:host)(?=[.#:\[(])[^{}]*\.""")
+    fun hasClassTest(css: String) = '.' in css && classTest.containsMatchIn(css)
+
+    /** Plain theme rules contribute to the dashboard defaults once. Only class rules
+     * re-enter the cascade on each card, before local rules of equal specificity. */
+    fun defaults(theme: String): String =
+        if (!hasClassTest(theme)) theme else collect(theme, null, null, null, defaults = true)
+
+    fun select(theme: String?, local: String?, mod: JSONObject?, card: JSONObject?): String? {
+        val perCard = theme?.takeIf(::hasClassTest)
+        if (perCard == null && (local == null || !hasClassTest(local))) return local
+        val result = collect(perCard, local, mod, card, defaults = false)
+        // An empty local result resets styles from a previous template render.
+        return result.takeUnless { local == null && it.isEmpty() }
+    }
+
+    private fun collect(theme: String?, local: String?, mod: JSONObject?, card: JSONObject?, defaults: Boolean): String {
         val host = classes(mod, card)
         val surface = inner(card, host)
-        // Group by specificity before removing the class tests. Within a group, source order
-        // wins. The declaration parser still gives !important precedence over every group.
         val rules = sortedMapOf<Int, StringBuilder>()
-        ThemeResolver.forEachRule(ThemeResolver.stripCssComments(css)) { selector, sheet, start, end ->
-            val selected = ThemeResolver.selectorList(selector).mapNotNull { raw ->
-                match(raw.trim(), mode, host, surface)
-            }
-            if (selected.isNotEmpty()) {
-                val group = rules.getOrPut(selected.maxOf { it.first }) { StringBuilder() }
-                group.append(selected.joinToString(",") { it.second }).append('{').append(sheet, start, end).append("}\n")
+        fun append(css: String, fromTheme: Boolean) {
+            ThemeResolver.forEachRule(ThemeResolver.stripCssComments(css)) { selector, sheet, start, end ->
+                val selected = ThemeResolver.selectorList(selector).mapNotNull { raw ->
+                    val part = raw.trim()
+                    when {
+                        hasClassTest(part) -> if (defaults) null else match(part, host, surface)
+                        fromTheme && !defaults -> null
+                        else -> 0 to part
+                    }
+                }
+                if (selected.isNotEmpty()) {
+                    val group = rules.getOrPut(selected.maxOf { it.first }) { StringBuilder() }
+                    group.append(selected.joinToString(",") { it.second }).append('{').append(sheet, start, end).append("}\n")
+                }
             }
         }
+        if (theme != null) append(theme, true)
+        if (local != null) append(local, false)
         return rules.values.joinToString("")
     }
 
-    private fun match(part: String, mode: Mode, host: Set<String>, surface: Set<String>): Pair<Int, String>? {
-        val match = qualified.matchEntire(part) ?: return if (mode == Mode.THEME) null else 0 to part
-        if (mode == Mode.DEFAULTS) return null
+    private fun match(part: String, host: Set<String>, surface: Set<String>): Pair<Int, String>? {
+        val match = qualified.matchEntire(part) ?: return null
         val onHost = match.groups[1] != null
         val names = if (onHost) host else surface
         val required = (match.groups[1] ?: match.groups[2]!!).value.drop(1).split('.')
