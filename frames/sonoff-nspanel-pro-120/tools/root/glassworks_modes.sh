@@ -127,6 +127,9 @@ zr_switch() {
     router) zr_digest "$ZR_RUN/router.gbl" "$ZR_ROUTER_SHA" || return 1 ;;
     *) return 1 ;;
   esac
+  WHY="SONOFF cube service did not stop, no write"
+  zr_cube_down || return 1
+  if [ -d "$ZR_SV_DIR/cube" ]; then zr_sv down cube || return 1; fi
   zr_say applying "$ZR_LAST_MODE" "checking radio firmware"
   WHY="unrecognized radio, no write"
   before_=$(zr_tool probe) || return 1
@@ -354,6 +357,7 @@ zr_modes() {
     if [ "$target_" != ncp ] && ! zr_image "$target_"; then
       zr_say error "$ZR_LAST_MODE" "missing or incorrect $target_ image"; return 1
     fi
+    if ! zr_cube_down; then zr_say error "$ZR_LAST_MODE" "waiting for SONOFF cube to stop"; return 1; fi
     if ! zr_vendor_stop; then zr_say error "$ZR_LAST_MODE" "SONOFF did not stop"; return; fi
     [ -f "$ZR_RUN/tty.mode" ] || stat -c %a "$ZR_TTY" > "$ZR_RUN/tty.mode"
     if [ ! -s "$ZR_RUN/tty.mode" ] || ! chmod 600 "$ZR_TTY"; then zr_say error "$ZR_LAST_MODE" "cannot reserve UART"; return; fi

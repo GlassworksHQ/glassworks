@@ -20,6 +20,12 @@ The router stores Thread settings separately from the border router. **Leave Thr
 
 **Keep all border routers for one Thread network on the same infrastructure link (the same VLAN).** On separate VLANs, both routers advertised the same on-link prefix derived from the extended PAN ID. The panel sent replies out the wrong link and every probe failed. An mDNS reflector made the service visible across VLANs but could not fix the return route.
 
+## SONOFF services on stock 4.x
+
+While Glassworks is HOME, the radio supervisor asks Termux runit to stop SONOFF’s `cube` Zigbee bridge and its `mosquitto` broker, including in Off. The agent runs `sv` as the Termux user and requires confirmation that `cube` is down before claiming the UART. It leaves `ssh-agent` and `sshd` alone. If runit is still starting, the supervisor retries.
+
+Select Off and wait for `ok off` before Undo or setting `persist.glassworks.vendor_app=running`. Both the opt-out and a change away from Glassworks HOME release the services. Kiln restores eWeLink HOME before removing Glassworks. The supervisor asks runit to start the broker and bridge again, and records its changes only in RAM. No Termux startup files change, so a stock reboot also starts the services normally.
+
 ## Hardware and firmware
 
 The 120's SM-044 module connects USART0 to `/dev/ttyS5`, TX PD01, RX PD00, CTS PC03, RTS PC04. The tested transfers use 115200 8N1 without flow control. Stock 3.x used XON/XOFF. See [hardware](../research/hardware.md) and [stock 4.x](../research/firmware-4x.md).

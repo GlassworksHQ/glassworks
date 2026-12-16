@@ -274,9 +274,39 @@ until_true 30 eval '! running zgateway'
 va_home_ok() { [ ! -e "$T/vendor-home" ]; }
 # shellcheck disable=SC2034  # The sourced radio script uses this to detect stock 4.x.
 ZR_HOST_BIN="$T/no-zgateway-on-4x"
+mkdir -p "$GWR_TERMUX/files/usr/bin"
+for T_service in cube mosquitto ssh-agent sshd; do
+  mkdir -p "$ZR_SV_DIR/$T_service/supervise"
+  echo up > "$ZR_SV_DIR/$T_service/supervise/stat"
+done
+cat > "$GWR_TERMUX/files/usr/bin/sv" <<'MOCK'
+#!/bin/sh
+[ "$1 $2" = "-w 3" ] || exit 1
+echo "$3 ${4##*/}" >> "$T/state/sv"
+[ ! -e "$4/fail" ] || exit 1
+echo "$3" > "$4/supervise/stat"
+MOCK
+chmod +x "$GWR_TERMUX/files/usr/bin/sv"
+services_are() {
+  [ "$(cat "$ZR_SV_DIR/cube/supervise/stat")" = "$1" ] &&
+    [ "$(cat "$ZR_SV_DIR/mosquitto/supervise/stat")" = "$1" ]
+}
 sh "$T/bin/com.eWeLinkControlPanel" &
 until_true 30 running com.eWeLinkControlPanel
 zr_check
+check "pause both Termux services even in Off" services_are down
+zr_check
+check "one pause log per transition" eq "$(grep -c 'cube service: paused' "$T/state/log")" 1
+setprop persist.glassworks.vendor_app running
+zr_check
+check "opt-out resumes services" services_are up
+setprop persist.glassworks.vendor_app ""
+touch "$ZR_SV_DIR/cube/fail"
+zr_check
+check "unconfirmed cube blocks UART" eq "$(zr_tty_owners)" cube
+rm "$ZR_SV_DIR/cube/fail"
+zr_check
+check "retry after runsv starts" services_are down
 check "4.x off: ok off, SONOFF's app left alone" status_is "ok off"
 check "...it still runs" running com.eWeLinkControlPanel
 check "...no force-stop" eval '[ ! -e "$T/state/am.log" ]'
@@ -294,6 +324,8 @@ touch "$T/vendor-home"
 sh "$T/bin/com.eWeLinkControlPanel" &
 until_true 30 running com.eWeLinkControlPanel
 zr_check; zr_check
+check "Undo resumes both services" services_are up
+check "never control SSH services" eq "$(grep -c ssh "$T/state/sv")" 0
 check "4.x: restoring SONOFF HOME releases the bridge" eval '[ -z "$ZR_BRIDGE_PID" ]'
 check "...persisted zigbee_tcp leaves the launcher running" running com.eWeLinkControlPanel
 rm "$T/vendor-home"
@@ -368,6 +400,10 @@ check "bad destination blocked" eval '! zr_image rcp'
 check "nothing touched" test ! -s "$T_flash"
 printf rcp > "$RBUNDLE/radio/rcp.gbl"
 check "stage validated RCP" zr_image rcp
+touch "$ZR_SV_DIR/cube/fail"
+check "cube must still be down before a switch" eval '! zr_switch rcp'
+check "no UART operation when runsv fails" test ! -s "$T_flash"
+rm "$ZR_SV_DIR/cube/fail"
 T_empty=no
 zr_switch rcp; T_result=$?
 check "network present or unknown requires confirmation" eq "$T_result" 2
