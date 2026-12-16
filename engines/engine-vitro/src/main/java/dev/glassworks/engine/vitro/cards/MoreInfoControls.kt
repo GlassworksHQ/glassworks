@@ -49,7 +49,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * its 120 px `min-width`, and its name ellipsizes. Narrower still, the control overflows the row's end.
  */
 @SuppressLint("ViewConstructor")
-internal class StateCardRow(context: Context, private val badge: View, private val labels: View, private val dp: Float) : android.view.ViewGroup(context) {
+internal class StateCardRow(context: Context, private val badge: View, private val labels: NumberStateLabels, private val dp: Float) : android.view.ViewGroup(context) {
     private var control: View? = null
 
     /** The row's width and the `.flex`'s, as last measured (px): what the slider shares. */
@@ -110,6 +110,7 @@ internal class StateCardRow(context: Context, private val badge: View, private v
         }
         center(badge, 0)
         center(labels, badge.measuredWidth + Math.round(8f * dp))
+        labels.snap(h)
         // `.flex { justify-content: flex-end }`: the control at the `.flex`'s end, which is the row's unless it overflows.
         control?.let { c -> center(c, infoPx + flexWidthPx - c.measuredWidth) }
     }

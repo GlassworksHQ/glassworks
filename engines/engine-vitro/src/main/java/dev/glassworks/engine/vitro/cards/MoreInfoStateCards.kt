@@ -465,3 +465,32 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         }
     }
 }
+
+/**
+ * state-info.ts:122-134 condenses only the name. state-card-number.ts:156-159 installs haStyle
+ * (1.6), but state-card-input_number.ts:116 inherits the dialog's normal line height.
+ */
+@SuppressLint("ViewConstructor")
+internal class NumberStateLabels(
+    ctx: VitroCardContext, private val name: TextView, private val time: TextView, inputNumber: Boolean,
+) : LinearLayout(ctx.context) {
+    private val normal = if (inputNumber) time.paint.fontMetrics.let {
+        CssLineBoxSpan.normalLine(-it.ascent, it.descent, time.textSize, time.typeface)
+    } else null
+    private val nameHeight = if (inputNumber) 1.2f * name.textSize else 16.8f * ctx.dp
+
+    init {
+        orientation = VERTICAL
+        addView(name, LayoutParams(LayoutParams.MATCH_PARENT, nameHeight.roundToInt()))
+        addView(time, LayoutParams(LayoutParams.MATCH_PARENT, (normal?.get(0) ?: (22.4f * ctx.dp)).roundToInt()))
+    }
+
+    fun snap(rowHeight: Int) {
+        val (height, above) = normal ?: return
+        // Center the unrounded stack first. The two baselines can round in opposite directions.
+        val start = (rowHeight - nameHeight - height) / 2f - top
+        val fm = name.paint.fontMetrics
+        name.baselineAt((start + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, name.textSize, nameHeight)).roundToInt())
+        time.baselineAt((start + nameHeight + above).roundToInt())
+    }
+}
