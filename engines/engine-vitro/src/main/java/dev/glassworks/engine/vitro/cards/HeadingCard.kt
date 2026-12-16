@@ -309,6 +309,9 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (t != title && headingAction.action != "none") {
                 val au = GeckoSnap.perPx(ctx.dp)
                 row.chevronAdvance = GeckoSnap.snap(GeckoTextCut.cachedAdvances(t, hView.paint, au).sum(), ctx.dp)
+                // A weighted TextView can reuse its width when setText keeps the same height.
+                // Clear its measurement cache too so the row gets the new intrinsic width.
+                hView.requestLayout()
             }
             title = t
             val titleBox = maxOf(rowHeight * ctx.dp, titleLine)
