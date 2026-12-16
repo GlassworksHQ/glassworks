@@ -672,8 +672,10 @@ internal class GapRow(context: Context) : LinearLayout(context) {
      */
     var geckoBox: (() -> DoubleArray?)? = null
 
-    /** The shown cells' snapped (left, right) in content px, when [geckoBox] applies to them; else null. */
-    private fun snappedCells(): List<Pair<View, Pair<Int, Int>>>? {
+    private data class Cell(val view: View, val left: Int, val right: Int, val center: Double)
+
+    /** Snap the button edges once, retaining the unsnapped center for the glyph. */
+    private fun snappedCells(): List<Cell>? {
         val box = geckoBox?.invoke() ?: return null
         val cells = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
         if (cells.isEmpty()) return null
@@ -689,7 +691,7 @@ internal class GapRow(context: Context) : LinearLayout(context) {
             val left = kotlin.math.floor(x + 0.5).toInt()
             x += share
             val right = kotlin.math.floor(x + 0.5).toInt()
-            c to (left to right)
+            Cell(c, left, right, x - share / 2)
         }
     }
 
@@ -708,8 +710,8 @@ internal class GapRow(context: Context) : LinearLayout(context) {
         }
         shrinkToFit(widthMeasureSpec)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        snappedCells()?.forEach { (c, edges) ->
-            val w = edges.second - edges.first
+        snappedCells()?.forEach { (c, left, right) ->
+            val w = right - left
             if (c.measuredWidth != w) {
                 c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(c.measuredHeight, MeasureSpec.EXACTLY))
             }
@@ -718,8 +720,16 @@ internal class GapRow(context: Context) : LinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        snappedCells()?.forEach { (c, edges) ->
-            c.layout(paddingLeft + edges.first, c.top, paddingLeft + edges.second, c.bottom)
+        snappedCells()?.forEach { (c, left, right, center) ->
+            c.layout(paddingLeft + left, c.top, paddingLeft + right, c.bottom)
+            val icon = (c as? FrameLayout)?.getChildAt(0) as? MdiIconView ?: return@forEach
+            if (icon.glyphPx > 0f) {
+                // MdiIconView floors its inset inside the snapped button. Restore the position
+                // of the same glyph centered in the fractional cell without moving the hit box.
+                val inset = floor((icon.width - icon.glyphPx) / 2f).toInt()
+                val x = (center - icon.glyphPx / 2).roundToInt() - left - inset
+                icon.offsetLeftAndRight(x - icon.left)
+            }
         }
     }
 
