@@ -76,6 +76,22 @@ class KioskForeground(
     }
 
     companion object {
+        internal fun startService(platform: PlatformApi, ordinary: () -> Unit, foreground: () -> Unit) {
+            if (!platform.hasForegroundServiceStart) return ordinary()
+            // On O and P, AMS can time out a foreground start while the activity is still
+            // opening its first dashboard on the same looper. An ordinary start lets us
+            // promote in onCreate without that deadline. A background receiver may need
+            // the timed start if Android refuses the ordinary one.
+            if (!platform.hasForegroundServiceTypes) {
+                try {
+                    return ordinary()
+                } catch (_: IllegalStateException) {
+                    // Background service start denied.
+                }
+            }
+            foreground()
+        }
+
         const val MICROPHONE = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         const val LOCATION = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         const val CONNECTED_DEVICE = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE

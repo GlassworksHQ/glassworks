@@ -187,7 +187,13 @@ zygote's `overlays.list`. For Manage's Security page, the agent configures the s
 (`ADB_LOG_TAG=UsbDebuggingManager`, `ADB_SVC=usb`, `ADB_ALLOW_TX=17`, `ADB_HAS_TIMEOUT=0`), answers Allow / Allow once
 through `IUsbManager.allowUsbDebugging`, dismisses `UsbDebuggingActivity`, keeps `/data/misc/adb/adb_keys` and
 non-revoked installer keys in sync, enforces `ro.adb.secure=1` with port `5555` permanently closed, and supports opt-in
-Network ADB on port `5556` with timed or until-disabled leases. While Glassworks is HOME it keeps SONOFF's app
+Network ADB on port `5556` with timed or until-disabled leases.
+
+Android 8.1 can clear the preferred launcher after a crash. If the Glassworks launcher still resolves for its
+package, the NSPanel agent sets it back as HOME, checks Android's choice and opens HOME to leave the chooser.
+Kiln creates `/data/local/tmp/glassworks-home-hold` before installing the APK or handing HOME back to eWeLink.
+Recovery stays paused through rollback or an interrupted handover until Kiln verifies installation or removal
+and deletes the file. While Glassworks is HOME the agent keeps SONOFF's app
 (`com.eWeLinkControlPanel`) stopped, because that app downloads SONOFF's firmware updates by itself, and removes update
 packages it downloaded earlier (`sys.glassworks.vendor_app.status`; `persist.glassworks.vendor_app=running` opts out,
 except while a radio role owns the UART or SONOFF firmware needs restoring on 4.x). It also ends SONOFF's `daemonsu`, which otherwise gives any app

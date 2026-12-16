@@ -2,8 +2,8 @@
 # glassworks_agent: the NSPanel Pro 120's frame agent (docs/frame-agent.md, frame-agent/README.md), over the shared
 # frame-agent/glassworks_agent_lib.sh core: time-zone, bluetooth-address, hotspot-portal, hotspot-name, USB ADB
 # hardening (TCP ADB closed, ro.adb.secure=1: stock 3.7.0 opens network ADB on 5555 and doesn't ask for keys), and
-# radio modes (glassworks_radio.sh and signed glassworks_modes.sh). It never changes HOME or device
-# policy. While Glassworks is HOME it keeps SONOFF's app stopped (it downloads SONOFF's firmware updates by itself) and
+# radio modes (glassworks_radio.sh and signed glassworks_modes.sh). It restores Glassworks HOME after a crash and leaves device
+# policy alone. While Glassworks is HOME it keeps SONOFF's app stopped (it downloads SONOFF's firmware updates by itself) and
 # ends SONOFF's daemonsu (unprompted root for any app); see va_check and vs_check below. With radio_mode off it leaves
 # SONOFF's 3.x Zigbee stack (zgateway) alone; on 4.x that stack lives in SONOFF's app.
 #
@@ -101,7 +101,9 @@ VA_PROP=persist.glassworks.vendor_app
 VA_STATUS=sys.glassworks.vendor_app.status
 VA_OTA=${GWA_VA_OTA:-/data/data/$VA_PKG/files/ota}
 VA_ZGATEWAY=${GWR_HOST_BIN:-/vendor/bin/siliconlabs_host/zgateway}   # 3.x's Zigbee host; 4.x moved it into the app
-VA_HOME=dev.glassworks.nspanel_pro_120/
+VA_APP=dev.glassworks.nspanel_pro_120
+VA_HOME=$VA_APP/dev.glassworks.nspanel120.Launcher
+VA_HOLD=${GWA_HOME_HOLD:-/data/local/tmp/glassworks-home-hold}
 VA_SHOWN=-; VA_STOPS=0; VA_ACTIVE=""; VA_OTA_DONE=""
 # Stock firmware runs SONOFF's SuperSU-style daemonsu as root, and /system/xbin/su then gives any app root without
 # asking (read on stock 4.5.3, 2026-12-15). rootsudaemon.sh (init's rootservice) starts it and also clears the
@@ -119,11 +121,23 @@ gw_find() { # pattern: pids whose program (or script, when run by a shell) match
 }
 
 va_say() { [ "$1" = "$VA_SHOWN" ] && return 0; VA_SHOWN=$1; setp $VA_STATUS "$1"; say "SONOFF's app: $1"; }
-va_home_ok() { # 0 when Glassworks is the HOME app
-  case "$(cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1)" in
-    "$VA_HOME"*) return 0 ;;
-  esac
-  return 1
+va_resolve() {
+  cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN "$@" 2>/dev/null | tail -1
+}
+# Radio checks only observe HOME. Only the main loop repairs it.
+va_home_ok() { [ "$(va_resolve)" = "$VA_HOME" ]; }
+va_ensure_home() {
+  va_home_ok && return 0
+  # Kiln holds HOME during install, rollback and Undo, including across an interrupted handover.
+  [ ! -e "$VA_HOLD" ] || return 1
+  [ "$(va_resolve -p "$VA_APP")" = "$VA_HOME" ] || return 1
+  [ ! -e "$VA_HOLD" ] || return 1
+  cmd package set-home-activity "$VA_HOME" >/dev/null 2>&1 || return 1
+  va_home_ok || return 1
+  # A changed preference alone leaves the chooser on screen.
+  am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1
+  say "Restored Glassworks as the home screen"
+  return 0
 }
 va_wanted() { # 0 when the app should stay stopped
   [ "$(getprop $VA_PROP)" != running ] && return 0
@@ -135,7 +149,7 @@ va_wanted() { # 0 when the app should stay stopped
   return 1
 }
 va_check() {
-  if ! va_home_ok; then VA_ACTIVE=""; va_say "running: Glassworks isn't the home screen"; return 0; fi
+  if ! va_ensure_home; then VA_ACTIVE=""; va_say "running: Glassworks isn't the home screen"; return 0; fi
   if ! va_wanted; then VA_ACTIVE=""; va_say running; return 0; fi
   if [ -z "$VA_ACTIVE" ] || [ -n "$(gw_find "$VA_PKG")" ]; then
     if ! am force-stop "$VA_PKG" >/dev/null 2>&1; then va_say "error: force-stop failed"; return 0; fi

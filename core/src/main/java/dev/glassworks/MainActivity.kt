@@ -359,7 +359,6 @@ open class MainActivity : Activity() {
         SetupSignals.addListener(setupSignalListener)
         wifiStatus.observe { refreshSetup() }
         ImprovController.inlineHost = improvHost
-        KioskService.start(this)
         glassworks.screen.start(this)
         glassworks.screen.onKeepScreenOn = { on ->
             if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -383,6 +382,8 @@ open class MainActivity : Activity() {
         // The app's upkeep on each start (the S1's direct-boot splash).
         Thread({ runtime.app.activityStarted(applicationContext) }, "glassworks-boot-splash").start()
         hideSystemUi()
+        // Service.onCreate shares this looper. Finish opening the engine before requesting a timed start.
+        KioskService.start(this)
     }
 
     private fun startSession() {

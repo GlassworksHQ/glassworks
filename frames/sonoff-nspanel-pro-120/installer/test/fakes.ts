@@ -136,6 +136,7 @@ export class SimPanel implements PanelShell {
     if (cat) return cat[1]! in this.files ? ok(this.files[cat[1]!]) : { code: 1, out: '' };
     const echo = /^echo (\S+) > (\/data\/local\/tmp\/\S+)$/.exec(cmd);
     if (echo) { this.files[echo[2]!] = `${echo[1]}\n`; return ok(); }
+    if (cmd === 'touch /data/local/tmp/glassworks-home-hold') { this.files[cmd.slice(6)] = ''; return ok(); }
     const rm = /^rm -f (\/data\/local\/tmp\/\S+)$/.exec(cmd);
     if (rm) { delete this.files[rm[1]!]; return ok(); }
     if (cmd === `dpm set-active-admin ${a.admin}`) { this.admin = true; return ok(); }
