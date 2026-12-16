@@ -199,14 +199,15 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             return
         }
         loadArt(if (p.hasArtwork) p.picture else null)
-        val fullArt = c.artwork == "cover" || c.artwork.startsWith("full-cover")
-        onArt = p.hasArtwork && bitmap != null && fullArt
+        // main.ts:240–254 draws non-default artwork behind the player. Only cover modes recolor its controls.
+        val backgroundArt = p.hasArtwork && bitmap != null && c.artwork != "default"
+        onArt = backgroundArt && (c.artwork == "cover" || c.artwork.startsWith("full-cover"))
         val text = if (onArt) themeColor("mini-media-player-overlay-base-color") ?: Color.WHITE else baseText
         val iconColor = if (onArt) text else themeColor("mini-media-player-icon-color") ?: themeColor("mini-media-player-base-color") ?: themeColor("paper-item-icon-color") ?: ctx.theme.stateIconColor
         val iconActive = if (onArt) text else themeColor("paper-item-icon-active-color") ?: text
 
-        art.visibility = if (onArt) VISIBLE else GONE
-        art.bitmap = if (onArt) bitmap else null
+        art.visibility = if (backgroundArt) VISIBLE else GONE
+        art.bitmap = if (backgroundArt) bitmap else null
         art.setOverlay(themeColor("mini-media-player-overlay-color"), ctx.theme.vars["mini-media-player-overlay-color-stop"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
 
         // The icon (main.ts:283-311): the art's thumbnail while active with `artwork: default`, else the state's icon.
@@ -460,7 +461,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (url == null || url == artUrl) return
         artUrl = url
         // main.ts:366-376: the old art stays until the new one has loaded.
-        ctx.loadImage(url, this) { bmp -> artArrived(url, bmp) }
+        // Only the untinted background exposes the full gradient behind the text. Keep thumbnails compact.
+        ctx.loadImage(url, this, fullColor = c.artwork.isEmpty()) { bmp -> artArrived(url, bmp) }
     }
 
     /** An image load's answer, from the loader's callback: under the card's guard, so a throw shows HA's error card. */

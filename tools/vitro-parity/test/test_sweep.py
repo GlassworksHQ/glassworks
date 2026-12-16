@@ -105,6 +105,15 @@ class SweepTest(unittest.TestCase):
                     self.assertEqual({"type": card, field: None}, case["card"])
                     self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
 
+    def test_mini_media_player_keeps_explicit_null_options(self):
+        # The card spreads config over its defaults. A present null and an omitted key can take different paths.
+        for field in ("artwork", "entity", "icon", "info", "name", "replace_mute", "source"):
+            with self.subTest(field=field):
+                case = self.cases[f"s-mini-media-player-{field}-null"]
+                self.assertEqual("custom:mini-media-player", case["card"]["type"])
+                self.assertIsNone(case["card"][field])
+                self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
+
     def test_entity_cards_get_explicit_nulls_for_their_string_options(self):
         # #1880: keep the key in the config, even when it is required (entity) or has a default (unit).
         extra = {
