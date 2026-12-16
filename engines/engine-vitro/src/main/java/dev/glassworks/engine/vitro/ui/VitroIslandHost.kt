@@ -56,7 +56,7 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
         ?: learnedDecision(view, resourcesList)
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
             ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
-        ?: WebFallback.haIframeReason(view, haOrigin())?.let { WebFallback.Decision(it, "iframe") }
+        ?: WebFallback.haIframeDecision(view, haOrigin())
         ?: islands.scriptVerdict(view, resourcesList).let { v ->
             IslandBudget.reason(v.islands, islandBudget)?.let { WebFallback.Decision(it) }
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }

@@ -51,8 +51,17 @@ import org.json.JSONObject
  *   goes to HA's page, as it would with that row in its config. It's checked again whenever the matches change.
  */
 object WebFallback {
+    enum class Rule(val code: String) {
+        VIEW_CONFIG("view-config"), UNSUPPORTED_CARD("unsupported-card"), CARD_OPTIONS("card-options"), HA_IFRAME("ha-iframe"),
+    }
+
     /** The card type that triggered the hand-off, if any, and the explanation shown in Labs. */
-    data class Decision(val reason: String, val cardType: String? = null)
+    data class Decision(
+        val reason: String,
+        val cardType: String? = null,
+        val position: String? = null,
+        val rule: Rule = if (cardType == null) Rule.VIEW_CONFIG else Rule.CARD_OPTIONS,
+    )
 
     /** Why the whole [dashboard] goes to HA's page, or null when Vitro draws it. */
     fun dashboardReason(dashboard: DashboardConfig): String? =
@@ -70,7 +79,9 @@ object WebFallback {
         if (view.allSections.any { it.strategy }) return Decision("a strategy section (HA's frontend generates its cards)")
         NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return Decision(it) }
         // Only the cards the view builds: a panel view's first card, a sections view's section cards.
-        for (root in CardRouter.viewRoots(view)) cardDecision(root.card, learned, true)?.let { return it }
+        for (root in CardRouter.viewRoots(view)) {
+            cardDecision(root.card, learned, true)?.let { return it.copy(position = CompatChecker.position(root)) }
+        }
         return null
     }
 
@@ -84,33 +95,37 @@ object WebFallback {
      * [cardReason]; [options]: false for a config Vitro made itself (entity-filter's and auto-entities' inner card),
      * whose keys aren't all the user's.
      */
-    private fun ownReason(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): String? {
+    private fun ownDecision(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): Decision? {
         val type = card.type
-        if (!type.startsWith("custom:") && type !in VitroSupport.CORE_CARD_TYPES) return "the built-in `$type` card"
-        learned?.invoke(card)?.let { return it }
-        if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
-            wrappedBuiltIn(card.raw)?.let { return "a `$type` card wrapping the built-in `$it` card" }
+        if (!type.startsWith("custom:") && type !in VitroSupport.CORE_CARD_TYPES) {
+            return Decision("the built-in `$type` card", type, rule = Rule.UNSUPPORTED_CARD)
         }
-        if (type == "shortcut") shortcutReason(card)?.let { return it }
+        learned?.invoke(card)?.let { return Decision(it, type) }
+        if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
+            wrappedBuiltIn(card.raw)?.let { return Decision("a `$type` card wrapping the built-in `$it` card", type) }
+        }
+        if (type == "shortcut") shortcutReason(card)?.let { return Decision(it, type) }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.
-        if (type == "iframe" && sameOriginIframe(card.raw.optString("url", ""))) return HA_IFRAME
+        if (type == "iframe" && sameOriginIframe(card.raw.optString("url", ""))) {
+            return Decision(HA_IFRAME, type, rule = Rule.HA_IFRAME)
+        }
         // The island can't draw this card (it's built in, or holds built-in cards): what its native card doesn't draw
         // as HA does goes to HA's frontend.
         if (options && card.nativeOnly) {
-            card.unsupportedOptions.firstOrNull()?.let { return it }
+            card.unsupportedOptions.firstOrNull()?.let { return Decision(it, type) }
             // A mod-card exists to style its wrapped card: when it holds a built-in card, an island can't draw it
             // and keeping it native would drop the wrapper's unsupported card_mod (shadow paths, pseudo-elements,
             // at-rules, border-image, keyframes, etc.), so the view goes to HA's frontend.
-            if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return it }
+            if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return Decision(it, type) }
         }
-        if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return it }
+        if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return Decision(it, type) }
         return null
     }
 
     private fun cardDecision(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): Decision? {
         val type = card.type
-        ownReason(card, learned, options)?.let { return Decision(it, type) }
+        ownDecision(card, learned, options)?.let { return it }
         // auto-entities' inner card holds what it matched in its `card_param` field, which Vitro wrote: the user's own
         // options are the rest of it, and the explicit `entities:` entries, which it always lists there (the ones a
         // filter adds depend on live states). Under `card_param: cards` those entries are cards, checked on their own.
@@ -228,13 +243,18 @@ object WebFallback {
      * does a relative one ([cardReason]). Null when there is none, or [haBase] isn't known. Apart from [viewReason]:
      * that one is the view's own, kept with its config, and it can't know the server.
      */
-    fun haIframeReason(view: ViewConfig, haBase: String?): String? {
+    fun haIframeReason(view: ViewConfig, haBase: String?): String? = haIframeRoot(view, haBase)?.let { HA_IFRAME }
+
+    internal fun haIframeDecision(view: ViewConfig, haBase: String?): Decision? =
+        haIframeRoot(view, haBase)?.let { Decision(HA_IFRAME, "iframe", CompatChecker.position(it), Rule.HA_IFRAME) }
+
+    private fun haIframeRoot(view: ViewConfig, haBase: String?): CardRouter.ViewRoot? {
         if (haBase.isNullOrEmpty()) return null
         fun holds(card: CardConfig): Boolean =
             (card.type == "iframe" && sameOriginIframe(card.raw.optString("url", ""), haBase)) ||
                 CardRouter.producedCards(card).any { holds(it.value) } ||
                 (card.type == "entity-filter" && holds(EntityFilterConfig.innerCard(card)))
-        return if (CardRouter.viewRoots(view).any { holds(it.card) }) HA_IFRAME else null
+        return CardRouter.viewRoots(view).firstOrNull { holds(it.card) }
     }
 
     private val ABSOLUTE = Regex("""^[A-Za-z][A-Za-z0-9+.\-]*://""")

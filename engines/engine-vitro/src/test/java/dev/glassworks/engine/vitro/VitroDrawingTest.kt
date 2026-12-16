@@ -8,13 +8,19 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.os.Looper
+import android.util.Log
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.compat.CompatChecker
+import dev.glassworks.engine.vitro.compat.CompatWarmup
 import dev.glassworks.engine.vitro.compat.IslandFrontend
+import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.configRoute
 import android.view.ViewGroup
 import org.json.JSONObject
 import org.junit.After
@@ -29,6 +35,9 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * What Vitro tells Settings → Labs about the page ([VitroEngine.drawing]): the view on screen with its islands and why,
@@ -292,18 +301,126 @@ class VitroDrawingTest {
         ready(page, "$base/wall-test/plan")
         try {
             assertNull(engine.drawing()!!.shown!!.frontend)
-            org.robolectric.shadows.ShadowLog.clear()
+            ShadowLog.clear()
             dev.glassworks.engine.vitro.ui.SvgFallback.record("$base/local/plan.svg?token=s3cr3t", "a filter")
             // A URL with credentials in it too (`user:pass@`): the log names the path alone (#1811 review).
             vitroView(page).session!!.svgNeedsFrontend("http://u:s3cr3t@192.0.2.10:8123/local/plan.svg?token=s3cr3t", "a filter")
             awaitMain("the view on screen went to HA's frontend") { engine.drawing()?.shown?.frontend != null }
             assertTrue(engine.drawing()!!.shown!!.frontend!!.contains("is an SVG with a filter"))
             // A picture's query can carry a token: the log names the path only (CodeRabbit on #1811).
-            val logged = org.robolectric.shadows.ShadowLog.getLogs().map { it.msg }
+            val logged = ShadowLog.getLogs().map { it.msg }
             assertTrue(logged.toString(), logged.any { "/local/plan.svg" in it } && logged.none { "s3cr3t" in it })
         } finally {
             dev.glassworks.engine.vitro.ui.SvgFallback.clear()
         }
+    }
+
+    private fun plan(): List<String> {
+        // Queue behind the diagnostic so that absence and duplicate counts are deterministic too.
+        CompatWarmup.afterWarmup {}.get(10, TimeUnit.SECONDS)
+        return ShadowLog.getLogsForTag(VitroView.TAG).map { it.msg }.filter { it.startsWith("Config view ") }
+    }
+
+    @Test fun debugPlanIncludesUnopenedViewsAndTheFirstBlockerWithoutPrivateValues() {
+        ShadowLog.setLoggable(VitroView.TAG, Log.DEBUG)
+        val hidden = """{"visible":false,"title":"Private","path":"private","type":"sections","sections":[
+            {"type":"grid","cards":[{"type":"tile","entity":"light.secret"}]},
+            {"type":"grid","cards":[{"type":"tile","entity":"light.secret"},
+              {"type":"vertical-stack","cards":[{"type":"map"}]},{"type":"unknown"}]}]}"""
+        val detail = """{"subview":true,"title":"Detail","cards":[{"type":"entities",
+            "entities":[{"type":"custom:private-row","entity":"light.secret"}]}]}"""
+        server.dashboardConfig = views(living, wall, hidden, detail, map)
+        val engine = engine()
+        ready(open(engine), "$base/wall-test/living")
+        assertEquals(
+            listOf(
+                "Config view 1 native islands=0",
+                "Config view 2 native islands=2",
+                "Config view 3 frontend rule=unsupported-card section 2 › card 2 type=unknown",
+                "Config view 4 subview frontend rule=card-options card 1 type=entities",
+                "Config view 5 frontend rule=unsupported-card card 1 type=unknown",
+            ),
+            plan(),
+        )
+        assertEquals(listOf("Living", "Wall", "Map"), engine.drawing()!!.views.map { it.name })
+    }
+
+    @Test fun debugPlanRunsOnlyWhenEnabledAndOnlyOncePerConfigAndResourceChange() {
+        val bubble = """{"cards":[{"type":"custom:bubble-card","entity":"switch.fan","sub_button":[{"entity":"switch.fan"}]}]}"""
+        server.dashboardConfig = views(living, bubble)
+        ShadowLog.setLoggable(VitroView.TAG, Log.INFO)
+        val engine = engine()
+        val page = open(engine)
+        ready(page, "$base/wall-test/living")
+        assertEquals(emptyList<String>(), plan())
+        ShadowLog.setLoggable(VitroView.TAG, Log.DEBUG)
+        val view = vitroView(page)
+        view.resourcesList = listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module"))
+        val initial = listOf("Config view 1 native islands=0", "Config view 2 native islands=1")
+        assertEquals(initial, plan())
+        view.navigateToView("living")
+        view.resourcesList = view.resourcesList.toList()
+        assertEquals(initial, plan())
+        view.resourcesList = emptyList()
+        assertEquals(initial + listOf(initial.first(), "Config view 2 frontend rule=bubble-resource card 1 type=custom:bubble-card"), plan())
+    }
+
+    private fun expectQueuedPlanCancelled(cancel: (Page, VitroView) -> Unit) {
+        ShadowLog.setLoggable(VitroView.TAG, Log.INFO)
+        server.dashboardConfig = views(living)
+        val page = open(engine())
+        ready(page, "$base/wall-test/living")
+        val view = vitroView(page)
+        val release = CountDownLatch(1)
+        CompatWarmup.afterWarmup { check(release.await(10, TimeUnit.SECONDS)) }
+        try {
+            ShadowLog.setLoggable(VitroView.TAG, Log.DEBUG)
+            view.resourcesList = listOf(LovelaceResource("/local/example.js", "module"))
+            cancel(page, view)
+        } finally {
+            release.countDown()
+        }
+        assertEquals(emptyList<String>(), plan())
+    }
+
+    @Test fun debugPlanStopsWhenThePageCancelsPendingBuilds() = expectQueuedPlanCancelled { _, view ->
+        view.cancelPendingBuilds()
+    }
+
+    @Test fun debugPlanStopsWhenTheViewDetaches() = expectQueuedPlanCancelled { _, view ->
+        (view.parent as ViewGroup).removeView(view)
+    }
+
+    @Test fun debugPlanStopsWhenResourcesAreDiscarded() = expectQueuedPlanCancelled { _, view ->
+        view.awaitFreshResources()
+    }
+
+    @Test fun debugPlanStopsWhenAnotherDashboardIsRequested() = expectQueuedPlanCancelled { page, _ ->
+        page.load("$base/wall-other/living")
+    }
+
+    @Test fun debugPlanDistinguishesIframeOptionsFromHomeAssistantPages() {
+        fun route(card: String) = configRoute(
+            LovelaceParser.parseView(0, JSONObject("""{"cards":[$card]}""")),
+            IslandScripts.ANY, 3, "https://homeassistant.local",
+        )
+        assertEquals("frontend rule=card-options card 1 type=iframe",
+            route("""{"type":"iframe","url":"https://example.org/","hide_background":"false"}"""))
+        assertEquals("frontend rule=ha-iframe card 1 type=iframe", route("""{"type":"iframe","url":"/local/page"}"""))
+    }
+
+    @Test fun debugPlanHandlesOriginAndBudgetAndNeverPrintsArbitraryConfig() {
+        fun route(raw: String, budget: Int = 3) =
+            configRoute(LovelaceParser.parseView(0, JSONObject(raw)), IslandScripts.ANY, budget, "https://homeassistant.local")
+        assertEquals("frontend rule=ha-iframe card 1 type=iframe",
+            route("""{"cards":[{"type":"iframe","url":"https://homeassistant.local/hidden"}]}"""))
+        assertEquals("frontend rule=island-budget card 2 type=custom:other",
+            route("""{"cards":[{"type":"custom:first"},{"type":"custom:john-smith-192-0-2-7"}]}""", budget = 1))
+        assertEquals("frontend rule=island-budget card 1 type=custom:bubble-card",
+            route("""{"cards":[{"type":"custom:bubble-card","card_type":"pop-up"}]}""", budget = 0))
+        assertEquals("frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"named-room"}]}"""))
+        assertEquals("frontend rule=view-config", route("""{"type":"private-view"}"""))
+        assertEquals("frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"light.private"}]}"""))
     }
 
     @Test fun subviewsAndViewsHiddenFromThisUserAreNotListedUnlessOnScreen() {

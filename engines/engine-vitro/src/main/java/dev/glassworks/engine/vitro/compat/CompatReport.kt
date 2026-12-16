@@ -73,10 +73,12 @@ object CompatChecker {
     }
 
     /** Where [root] is, as a report names it: "Home › sidebar › section 1 › card 2", "Home › header › card". */
-    private fun location(root: CardRouter.ViewRoot, viewName: String?): String = when (root.place) {
-        CardRouter.Place.HEADER -> "$viewName › header › card"
-        CardRouter.Place.SIDEBAR -> "$viewName › sidebar › section ${(root.section ?: 0) + 1} › card ${root.index + 1}"
-        CardRouter.Place.MAIN -> root.section?.let { "$viewName › section ${it + 1} › card ${root.index + 1}" } ?: "$viewName › card ${root.index + 1}"
+    private fun location(root: CardRouter.ViewRoot, viewName: String?): String = "$viewName › ${position(root)}"
+
+    internal fun position(root: CardRouter.ViewRoot): String = when (root.place) {
+        CardRouter.Place.HEADER -> "header › card"
+        CardRouter.Place.SIDEBAR -> "sidebar › section ${(root.section ?: 0) + 1} › card ${root.index + 1}"
+        CardRouter.Place.MAIN -> root.section?.let { "section ${it + 1} › card ${root.index + 1}" } ?: "card ${root.index + 1}"
     }
 
     /**

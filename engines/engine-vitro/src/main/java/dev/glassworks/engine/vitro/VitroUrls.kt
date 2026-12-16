@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.auth.OAuth
+import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
@@ -35,6 +36,13 @@ internal fun forLog(text: String): String =
     text.replace(LOG_QUERY, "?…").replace(LOG_CAPABILITY, "/…").replace(LOG_PROXIED) { "/${it.groupValues[1]}/…" }
         .replace(LOG_AUTHORITY) { "${it.groupValues[1]}…" }
         .replace(LOG_IPV4, "…").replace(LOG_IPV6, "…").replace(LOG_HOST, "…")
+
+/** Even a syntactically valid custom element name can contain private text. */
+internal fun logCardType(type: String): String = when {
+    type in VitroSupport.CORE_CARD_TYPES || type in VitroSupport.HACS_CARD_TYPES -> type
+    type.startsWith("custom:") -> "custom:other"
+    else -> "unknown"
+}
 
 private val LOG_CARD_TYPE = Regex("(?:custom:)?[a-z][a-z0-9_-]*")
 

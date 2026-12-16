@@ -185,6 +185,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         updateCardsHidden()
         return
     }
+    scheduler.routeLog.onResourcesReady(this, cfg)
     // Before anything is selected or built: the page leaves for HA's frontend, and this view stays as it was. No
     // build follows, so no island a rebuild gave up waits for one.
     onWebView?.let { show ->
