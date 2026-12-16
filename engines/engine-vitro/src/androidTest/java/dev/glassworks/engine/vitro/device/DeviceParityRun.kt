@@ -244,15 +244,6 @@ class DeviceParityRun {
         VitroDump.findActionDialogTarget(card, kind)?.performClick() == true
     }
 
-    /** Hide soft keyboard and blinking cursor on an open [HaCodeDialog] without clearing focus so focused field styles stay intact. */
-    private fun stabilizeCodeDialogInput(activity: ParityActivity) = onMain {
-        val codeView = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastView ?: return@onMain
-        codeView.codeInput.isCursorVisible = false
-        codeView.codeInput.showSoftInputOnFocus = false
-        val imm = activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-        imm?.hideSoftInputFromWindow(codeView.windowToken, 0)
-    }
-
     /** One engine's screen of [batch], posted to the control server; its slot count when it was ready, else null. */
     private fun runOne(control: String, activity: ParityActivity, batch: JSONObject, engine: String, impl: Engine, otherSlots: Int?): Int? {
         val id = batch.getString("id")
@@ -717,7 +708,7 @@ class DeviceParityRun {
                 since = SystemClock.elapsedRealtime()
                 ready = awaitReady(1, otherSlots = null)
                 if (engine == "vitro" && ready && (actionDialog == "code-number" || actionDialog == "code-text")) {
-                    stabilizeCodeDialogInput(activity)
+                    onMain { VitroDump.holdCodeDialogKeyboardDown() }
                 }
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: action dialog '$actionDialog' didn't open")
             }

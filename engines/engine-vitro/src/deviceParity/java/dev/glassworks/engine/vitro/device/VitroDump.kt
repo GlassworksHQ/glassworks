@@ -767,6 +767,21 @@ object VitroDump {
     }
 
     /**
+     * Keeps an open [HaCodeDialog]'s soft keyboard down for the capture, with no blinking cursor, and leaves the field
+     * focused so its focused style stays as HA draws it. Returns false when no code dialog is open.
+     */
+    fun holdCodeDialogKeyboardDown(): Boolean {
+        val dialog = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown ?: return false
+        val view = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastView ?: return false
+        if (!dialog.isShowing) return false
+        view.codeInput.isCursorVisible = false
+        view.codeInput.showSoftInputOnFocus = false
+        view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(view.windowToken, 0)
+        return true
+    }
+
+    /**
      * Each calendar's month grid held at the outcome HA's page drew on the same screen, where that's one of
      * FullCalendar's others ([CalendarScrollPick]): [web] is the web dump's scrolls by section, paired with Vitro's
      * calendars in order within each section (a section whose counts differ is left alone). Returns what it held,

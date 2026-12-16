@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
+import android.view.WindowManager
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -24,6 +25,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -149,6 +151,37 @@ class DeviceActionDialogReportTest {
         val visible = (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") }
         assertTrue("expected Unlock title/button in dump: $visible", visible.any { it == "Unlock" })
         assertTrue("expected Cancel button in dump: $visible", visible.any { it == "Cancel" })
+    }
+
+    /**
+     * #2806: on CI the text code dialog's keyboard opened after the runner had hidden it, because the window asks for it
+     * (`SOFT_INPUT_STATE_VISIBLE`) when it gains focus, and that can come after the dialog is laid out. The keyboard
+     * lifted the centered dialog by half its height in Vitro's capture. Holding it down has to take that request off
+     * the window, not only hide a keyboard that's already open.
+     */
+    @Test
+    @Config(qualifiers = "w720dp-h1200dp")
+    fun holdingTheCodeTextKeyboardDownTakesTheWindowsRequestOff() {
+        assertFalse("no code dialog is open", VitroDump.holdCodeDialogKeyboardDown())
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val (_, ctx) = testCardContext(activity)
+        HaCodeDialog.ask(ctx, codeFormat = "text", title = "Unlock", submitText = "Unlock") {}
+        shadowOf(Looper.getMainLooper()).idle()
+        val view = HaCodeDialog.lastView!!
+        val window = HaCodeDialog.lastShown!!.window!!
+        fun state() = window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE
+        fun adjust() = window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+        assertTrue("the text field autofocuses at this size", view.autofocus)
+        assertEquals("as shown, the window opens the keyboard when it gains focus",
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE, state())
+
+        assertTrue(VitroDump.holdCodeDialogKeyboardDown())
+
+        assertEquals("a window focus after the hold must not open the keyboard",
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN, state())
+        assertEquals("the dialog still resizes for a keyboard", WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, adjust())
+        assertFalse(view.codeInput.showSoftInputOnFocus)
+        assertFalse(view.codeInput.isCursorVisible)
     }
 
     @Test
