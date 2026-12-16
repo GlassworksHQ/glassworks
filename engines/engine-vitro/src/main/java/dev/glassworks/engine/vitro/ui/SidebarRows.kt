@@ -6,13 +6,16 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
 import android.os.SystemClock
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -70,6 +73,7 @@ internal class SidebarRows(
         FrameLayout.LayoutParams(w, h, align or Gravity.CENTER_VERTICAL).apply { marginStart = px(offset) }
 
     private fun menu() = SidebarMenu(context) { owner.sidebar.editSidebar() }.apply {
+        val name = "Home Assistant"
         setBackgroundColor(color("sidebar-menu-button-background-color", 0))
         val bar = FrameLayout(context)
         if (!drawer) {
@@ -79,10 +83,16 @@ internal class SidebarRows(
             button.setIcon(if (expanded) "mdi:menu-open" else "mdi:menu", iconColor)
             if (owner.layoutDirection == View.LAYOUT_DIRECTION_RTL) button.scaleX = -1f
             bar.addView(button, frame(px(48), px(48), 4))
+            holdFrom(button)
+        } else {
+            // The drawer's header has no button: it is the node TalkBack reaches for the hold, named as HA's title.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            contentDescription = name
+            holdFrom(this)
         }
         if (expanded) {
             // ha-sidebar's menu clips a single line at the drawer edge, without an ellipsis.
-            val title = label("Home Assistant", theme.headerSize(true), 400,
+            val title = label(name, theme.headerSize(true), 400,
                 color("sidebar-menu-button-text-color", theme.primaryTextColor))
             labels += title
             title.ellipsize = null
@@ -188,6 +198,7 @@ internal class SidebarMenu(context: Context, private val onHold: () -> Unit) : F
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
+    private var keyHeld = false
     // The cancel also ends this layout's own touch target: the rest of the gesture reaches no child.
     private val hold = Runnable {
         val now = SystemClock.uptimeMillis()
@@ -216,6 +227,45 @@ internal class SidebarMenu(context: Context, private val onHold: () -> Unit) : F
     override fun onDetachedFromWindow() {
         removeCallbacks(hold)
         super.onDetachedFromWindow()
+    }
+
+    /**
+     * The hold for those who don't touch: TalkBack's "double-tap and hold" (a long-click action named as HA's editor)
+     * and a long press of the D-pad's centre or Enter on [target], the header's focusable view. [target] never becomes
+     * long-clickable, so View's own long press can't run beside the touch hold: one [onHold] per gesture either way.
+     */
+    fun holdFrom(target: View) {
+        target.accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, HeaderAction.EDIT_SIDEBAR.label))
+            }
+
+            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+                if (action != AccessibilityNodeInfo.ACTION_LONG_CLICK) return super.performAccessibilityAction(host, action, args)
+                onHold()
+                return true
+            }
+        }
+        target.setOnKeyListener { view, code, event ->
+            if (code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER && code != KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                return@setOnKeyListener false
+            }
+            when {
+                event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 -> { keyHeld = false; false }
+                // The first repeat past the long-press timeout carries FLAG_LONG_PRESS.
+                event.action == KeyEvent.ACTION_DOWN && event.flags and KeyEvent.FLAG_LONG_PRESS != 0 && !keyHeld -> {
+                    keyHeld = true
+                    view.isPressed = false
+                    onHold()
+                    true
+                }
+                event.action == KeyEvent.ACTION_DOWN -> keyHeld
+                // After a hold the release isn't a click: the button would also toggle the dock.
+                event.action == KeyEvent.ACTION_UP && keyHeld -> { keyHeld = false; true }
+                else -> false
+            }
+        }
     }
 
     companion object {
