@@ -176,6 +176,26 @@ class MoreInfoStateRowsTest {
     // ---- number, input_number ----
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun numberBoxCentersTheNameAndTimestampLikeStateInfo() {
+        // more-info-input-number-box at 1.5x: the GeckoView row starts at y198. The two
+        // 26 px text ranges start at y219 and y246, with their baselines 20 px below.
+        val id = "input_number.guest_room_target"
+        val state = EntityState(id, "21.5", mapOf(
+            "friendly_name" to "Guest Room Target", "mode" to "box", "min" to 5, "max" to 30, "step" to 0.5,
+        ), lastChanged = now / 1000.0 - 108000)
+        val sheet = open(store(state), id)
+        val row = all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.StateCardRow>().single()
+        val labels = all(row.getChildAt(1)).filterIsInstance<TextView>()
+        assertEquals(96, row.height)
+        assertEquals("Guest Room Target", labels.first().text.toString())
+        assertTrue(labels.last().text.isNotEmpty())
+        fun baselines() = labels.map { (it.parent as View).top + it.top + it.baseline }
+        assertEquals(listOf(41, 68), baselines())
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: the name is wider than the row
     fun aLongNumberNameGivesWayToItsControl() {
         // state-info shrinks to its 120 px min-width and ellipsizes; the `.flex` keeps its content (the slider, the box).
