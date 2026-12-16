@@ -1470,6 +1470,19 @@ jobs:
         run: |
           ./build.sh "$RUNNER_TEMP/nspanel-radio"
           python3 pins.py "$RUNNER_TEMP/nspanel-radio"
+      # The files that matched the pins, for the blobs/nspanel-radio pre-release (docs/releasing.md).
+      - name: Keep the pinned radio files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nspanel-radio
+          path: |
+            ${{ runner.temp }}/nspanel-radio/radio-tool
+            ${{ runner.temp }}/nspanel-radio/otbr-agent
+            ${{ runner.temp }}/nspanel-radio/ot-ctl
+            ${{ runner.temp }}/nspanel-radio/rcp.gbl
+            ${{ runner.temp }}/nspanel-radio/router.gbl
+          if-no-files-found: error
+          retention-days: 30
 
   root:
     needs: changes
