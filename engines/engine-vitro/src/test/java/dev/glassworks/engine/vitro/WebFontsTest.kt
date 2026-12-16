@@ -8,7 +8,10 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.Sfnt
 import dev.glassworks.engine.vitro.fonts.WebFonts
@@ -16,9 +19,12 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroFontContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.testing.RepoFiles
 import java.io.File
 import java.nio.ByteBuffer
@@ -135,6 +141,46 @@ class WebFontsTest {
         VitroFonts.typeface(activity, 400, 14f, fontFamily = "Pacifico, sans-serif")
         drain()
         assertTrue(fetched.isEmpty())
+    }
+
+    @Test @Config(sdk = [29], qualifiers = "hdpi")
+    fun theCardModTileCentersItsTallStateFontOnlyOnce() {
+        val fixture = JSONObject(File(RepoFiles.root, "engines/engine-vitro/src/test/parity/corpus/font-cardmod.json").readText())
+        val card = LovelaceParser.parseCard(fixture.getJSONObject("card"))
+        val id = requireNotNull(card.entity)
+        val entity = fixture.getJSONObject("fixture").getJSONObject("states").getJSONObject(id)
+        val store = EntityStore().apply { putLocal(EntityStore.stateOf(id, entity)) }
+        val view = VitroView(activity, store, 0).apply { useTestSession(haBase = base) }
+        css("cardmod.css", File(fonts, "cardmod.css").readText())
+        font("pacifico.ttf", "pacifico.ttf")
+        configure("cardmod.css")
+        drain()
+        val ctx = requireNotNull(view.cardContext(ThemeResolver.resolve(ThemeCatalog(), true), 0))
+        // First build requests Pacifico. Rebuild once the font has arrived.
+        view.buildCard(card, ctx, false, "grid")
+        drain()
+        val tile = view.buildCard(card, ctx, false, "grid")
+        val state = ParityViews.all(tile).filterIsInstance<GeckoCutText>().single { it.text.toString() == "Off" }
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        for (width in listOf(150, 324, 498, 672)) {
+            tile.measure(exact(width * 3 / 2), exact(180))
+            tile.layout(0, 0, tile.measuredWidth, tile.measuredHeight)
+            assertEquals(18f, state.textSize)
+            assertEquals(22, state.height)
+            assertTrue(state.lineBoxShiftPx < 0)
+            // Compare the painted baseline in API 29 device coordinates. Pacifico's 23.454 px
+            // ascent rounds out to 24 on the emulator, while Robolectric's layout uses 23.
+            val deviceAscent = kotlin.math.ceil(-state.paint.ascent()).toInt()
+            assertEquals(24, deviceAscent)
+            val baseline = GeckoSnap.topIn(state, tile) + state.baseline + state.lineBoxShiftPx
+            assertEquals("Off at w$width", 51, baseline - deviceAscent)
+        }
+        // When the row has an extra pixel, keep the line boxes adjacent. Snapping even a
+        // shift-adjusted baseline can round the state independently of the title.
+        tile.measure(exact(1008), exact(181))
+        tile.layout(0, 0, 1008, 181)
+        val title = (state.parent as ViewGroup).getChildAt(0)
+        assertEquals("Pacifico line boxes", title.bottom, state.top)
     }
 
     @Test

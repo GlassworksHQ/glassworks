@@ -3,7 +3,8 @@
 // check capture.mjs runs first passes. Needs Chromium and a CJK font (Ubuntu: fonts-noto-cjk), so it runs only with
 // GW_VITRO_CAPTURE_ENV_E2E=1 (CI's Node step has no browser and skips it).
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { interBytes } from '../lib/inter.mjs';
@@ -67,13 +68,48 @@ test('the capture\'s browser draws as a panel: no scrollbar gutter, a CJK font',
   }
 });
 
-// HA's ha-marquee-text puts an inline block at vertical-align: middle in a normal line.
-test('revision 3 adds panel leading only to normal Roboto lines', { skip }, async () => {
+function robotoDir() {
   const pin = fileURLToPath(new URL('../frontend_pin.py', import.meta.url));
   const root = execFileSync('python3', [pin], { encoding: 'utf8' }).trim();
+  return join(root, 'static/fonts/roboto');
+}
+
+test('island shots match the captured Roboto line across revisions in one worker', { skip }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'island-lines-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const roboto = robotoDir();
+  const shot = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/js/island-shot.mjs', import.meta.url));
+  const html = '<!doctype html><body style="margin:0;font:16.8px Roboto"><div id="mount"><div>House Movie Time</div></div>';
+  const url = 'data:text/html,' + encodeURIComponent(html);
+  const jobs = [2, 3, undefined].map((captureEnv) => ({
+    captureEnv, roboto,
+    islands: [{ name: 'title', url, width: 300, density: 1, png: join(dir, `${captureEnv}.png`) }],
+  }));
+  execFileSync(process.execPath, [shot, '--worker'], {
+    input: jobs.map((job) => JSON.stringify(job)).join('\n') + '\n', timeout: 60000,
+  });
+  const browser = await launchForCapture();
+  t.after(() => browser.close());
+  const faces = [{ family: 'Roboto', weight: '400', data: readFileSync(join(roboto, 'Roboto-Regular.woff2')).toString('base64') }];
+  for (const { captureEnv, islands } of jobs) {
+    const page = await browser.newPage({ viewport: { width: 300, height: 100 } });
+    await page.addInitScript(installCaptureFonts, { faces, captureEnv });
+    await page.goto(url);
+    const height = await page.locator('#mount').evaluate((el) => el.offsetHeight);
+    const png = readFileSync(islands[0].png);
+    assert.equal(png.readUInt32BE(20), height, `island line height at revision ${captureEnv}`);
+    const capture = await page.locator('#mount').screenshot({ omitBackground: true });
+    assert.ok(png.equals(capture), `island text placement at revision ${captureEnv}`);
+    await page.close();
+  }
+});
+
+// HA's ha-marquee-text puts an inline block at vertical-align: middle in a normal line.
+test('revision 3 adds panel leading only to normal Roboto lines', { skip }, async () => {
+  const roboto = robotoDir();
   const faces = ROBOTO_FACES.map(([name, weight]) => ({
     family: 'Roboto', weight,
-    data: readFileSync(join(root, 'static/fonts/roboto', `Roboto-${name}.woff2`)).toString('base64'),
+    data: readFileSync(join(roboto, `Roboto-${name}.woff2`)).toString('base64'),
   }));
   faces.push({ family: 'Inter', weight: '100 900', data: interBytes().toString('base64') });
   const browser = await launchForCapture();

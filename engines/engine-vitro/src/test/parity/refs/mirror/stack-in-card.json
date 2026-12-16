@@ -2,7 +2,8 @@
  "case": "stack-in-card",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "f739e2d58668aedd30e324b2c2a72619ddbe7a16d83ff492870f8fd6e78ccccd",
+ "pngSha256": "2276a3939f7a2d3549fb3498b5b9a1665c963763c35c0d392258f6f891b2226c",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Climate",
    "x": 5,
    "y": 3,
-   "w": 34.97,
+   "w": 36,
    "h": 11,
    "size": 9.38,
    "weight": 700,
@@ -50,7 +51,7 @@
    "text": "Heat pump",
    "x": 57,
    "y": 35.61,
-   "w": 74.3,
+   "w": 73.91,
    "h": 17,
    "size": 14,
    "weight": 500,
@@ -63,7 +64,7 @@
    "text": "Off",
    "x": 57,
    "y": 55,
-   "w": 18.8,
+   "w": 18.2,
    "h": 15,
    "size": 12,
    "weight": 400,
@@ -76,7 +77,7 @@
    "text": "Ceiling fan",
    "x": 57,
    "y": 99.61,
-   "w": 72.44,
+   "w": 73.11,
    "h": 17,
    "size": 14,
    "weight": 500,
@@ -89,7 +90,7 @@
    "text": "On",
    "x": 57,
    "y": 119,
-   "w": 17.08,
+   "w": 16.81,
    "h": 15,
    "size": 12,
    "weight": 400,
@@ -373,5 +374,24 @@
     "component.zha.entity.fan.fan.state_attributes.preset_mode.state.smart": "Smart"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

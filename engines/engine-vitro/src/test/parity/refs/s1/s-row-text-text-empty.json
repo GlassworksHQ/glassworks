@@ -2,7 +2,8 @@
  "case": "s-row-text-text-empty",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "608a7f75a2caf1197dd5b13cc416123a559607d1b3aa46fd0a3110e9933065bb",
+ "pngSha256": "973825c9b1981dcfd7c7e6c7c35752d416a69246dcde1a586a32a1441d9d41cd",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Configuration error",
    "x": 65,
    "y": 36.95,
-   "w": 119.92,
+   "w": 122,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -251,6 +251,8 @@ data class ParityCase(
     val panelAction: String? = null,
     val panelSearch: String? = null,
     val recorder: JSONObject? = null,
+    /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
+    val frontendFixture: JSONObject? = null,
 ) {
     /** Mount with the same saved selections for route classification and rendering. */
     fun recorderQuery(now: Long): HistoryQuery {
@@ -315,6 +317,7 @@ data class ParityCase(
                 route = o.optString("route", ParityRoute.NATIVE).also {
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
+                frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
                 compareRouteOnly = when (val c = o.optString("compare", "render")) {
                     "render" -> false
                     "route" -> true.also {

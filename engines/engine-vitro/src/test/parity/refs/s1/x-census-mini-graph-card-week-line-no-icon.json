@@ -2,7 +2,8 @@
  "case": "x-census-mini-graph-card-week-line-no-icon",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ae857d996dd59c49d29c4ef9b4c854bf03c61ed1f346d0447d66757e1535b522",
+ "pngSha256": "05f26752681c96c5d68ccdd13ea77e44f68d090ea7bf5ee75b08f874e950c389",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Load, last week",
    "x": 17,
    "y": 20,
-   "w": 116.14,
+   "w": 118,
    "h": 20,
    "size": 16.8,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "2,026.3",
    "x": 17,
    "y": 56.52,
-   "w": 107.53,
+   "w": 110,
    "h": 39,
    "size": 33.6,
    "weight": 300,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "W",
-   "x": 128.03,
+   "x": 130.5,
    "y": 69.47,
-   "w": 17.39,
+   "w": 18,
    "h": 23,
    "size": 19.6,
    "weight": 400,
@@ -132,12 +133,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "rest/history/period",

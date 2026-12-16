@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -50,7 +51,7 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
         gravity = Gravity.CENTER_HORIZONTAL
         addView(header, MATCH_PARENT, WRAP_CONTENT)
         MoreInfoFlex.addGap(this)
-        addView(control, ctx.px(130f), host.controlHeightPx)
+        addView(control, MATCH_PARENT, host.controlHeightPx)
         host.onResize { control.layoutParams = control.layoutParams.apply { height = host.controlHeightPx } }
         more?.let { addView(it, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(24f) }) }
         MoreInfoFlex.addGap(this)
@@ -81,7 +82,7 @@ internal class HaStateControlToggle(
     private val entityId: String,
     private val iconOn: String,
     private val iconOff: String,
-) : LinearLayout(host.ctx.context) {
+) : ViewGroup(host.ctx.context) {
     private val ctx = host.ctx
     private val domain = entityId.substringBefore('.')
     // ha-state-control-toggle._callService routes group commands through homeassistant.
@@ -89,18 +90,13 @@ internal class HaStateControlToggle(
     private val toggle = HaControlSwitchView(ctx, iconOn, iconOff)
     private val turnOn = command(true)
     private val turnOff = command(false)
-    private val buttons = LinearLayout(context).apply {
-        orientation = VERTICAL
-        val gap = ctx.px(6f)
-        setPadding(gap, gap, gap, gap)
-        addView(turnOn, LayoutParams(MATCH_PARENT, 0, 1f).apply { bottomMargin = gap })
-        addView(turnOff, LayoutParams(MATCH_PARENT, 0, 1f))
-    }
+    private val track = ctx.px(130f)
+    private val gap = ctx.px(6f)
 
     init {
-        orientation = VERTICAL
-        addView(toggle, MATCH_PARENT, MATCH_PARENT)
-        addView(buttons, MATCH_PARENT, MATCH_PARENT)
+        addView(toggle)
+        addView(turnOn)
+        addView(turnOff)
         VitroAccess.role(toggle, A11yRole.SWITCH) { ctx.store[entityId]?.state == "on" }
         toggle.onToggle = { on ->
             val state = ctx.store[entityId]
@@ -119,6 +115,39 @@ internal class HaStateControlToggle(
             true
         }
         gestures()
+    }
+
+    // state-control-styles.ts: center the 130px column, then snap its edges and the
+    // flex split independently. Android weights give an odd pixel to the last button.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        fun exact(px: Int) = MeasureSpec.makeMeasureSpec(px.coerceAtLeast(0), MeasureSpec.EXACTLY)
+        if (toggle.visibility == VISIBLE) {
+            toggle.measure(exact(track), exact(measuredHeight))
+        } else {
+            val width = exact(track - 2 * gap)
+            val available = measuredHeight - 3 * gap
+            turnOn.measure(width, exact((available + 1) / 2))
+            turnOff.measure(width, exact(available / 2))
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val x = Math.round((width - track) / 2f)
+        if (toggle.visibility == VISIBLE) {
+            toggle.layout(x, 0, x + track, height)
+        } else {
+            val half = (height - 3 * gap) / 2f
+            place(turnOn, x + gap, gap, gap + half / 2)
+            place(turnOff, x + gap, height - gap - turnOff.measuredHeight, height - gap - half / 2)
+        }
+    }
+
+    // Center the SVG in the original flex box, before rounding the button's own bounds.
+    private fun place(button: HaControlButton, x: Int, y: Int, center: Float) {
+        button.layout(x, y, x + button.measuredWidth, y + button.measuredHeight)
+        val icon = button.iconView
+        icon.offsetTopAndBottom(Math.round(center - icon.height / 2f) - y - icon.top)
     }
 
     // ha-control-switch uses Hammer's vertical Swipe, Tap and Press (on release). A swipe sets a direction even when already there.
@@ -166,7 +195,8 @@ internal class HaStateControlToggle(
         val pair = state != null && explicit(state)
         val enabled = state != null && state.state != "unavailable"
         toggle.visibility = if (pair) GONE else VISIBLE
-        buttons.visibility = if (pair) VISIBLE else GONE
+        turnOn.visibility = if (pair) VISIBLE else GONE
+        turnOff.visibility = turnOn.visibility
         val on = state?.let { HaStateColor.of(ctx, it, "on") } ?: ctx.theme.activeColor(domain)
         val off = state?.let { HaStateColor.of(ctx, it, "off") } ?: disabledColor(ctx)
         toggle.bind(state?.state == "on", on, off, enabled)

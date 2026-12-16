@@ -2,7 +2,8 @@
  "case": "x-census-mini-graph-card-weekly-bars",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0f33138c6d9c137982689578d8a5663564226d1a538765a91059a6cc09b29ef0",
+ "pngSha256": "02c4aa4b2eb87e4501c322d3ef938b2d7ef70232135aedd5e108d72d8f3299a6",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Watering, last week",
    "x": 17,
    "y": 20.39,
-   "w": 146.17,
+   "w": 148,
    "h": 20,
    "size": 16.8,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "14",
    "x": 17,
    "y": 57.3,
-   "w": 37.23,
+   "w": 38,
    "h": 39,
    "size": 33.6,
    "weight": 300,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "min",
-   "x": 57.73,
+   "x": 58.5,
    "y": 70.25,
-   "w": 32.75,
+   "w": 34,
    "h": 23,
    "size": 19.6,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "18",
    "x": 13.72,
    "y": 123.08,
-   "w": 11.91,
+   "w": 12,
    "h": 13,
    "size": 10.6,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "0",
    "x": 13.72,
    "y": 188.8,
-   "w": 5.95,
+   "w": 6,
    "h": 13,
    "size": 10.6,
    "weight": 400,
@@ -160,6 +161,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "rest/history/period",

@@ -20,6 +20,7 @@
   ]
  },
  "fixture": {
+  "oracle_patch": "#2554",
   "states": {
    "alarm_control_panel.house": {
     "state": "disarmed",
