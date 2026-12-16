@@ -1912,7 +1912,7 @@ class VitroEngineTest {
         assertTrue(html.contains("window.addEventListener('hass-action'"))
         assertTrue(html.contains("sendBridge({ type: 'navigate', path, replace: replace === true })"))
         // Resizes are debounced, and a 0 px measurement is sent only once the card rendered (island-hass.test.mjs).
-        assertTrue(html.contains("timer = setTimeout(reportSize, 50);"))
+        assertTrue(html.contains("timer = setTimeout(reportSize, Math.min(50, deadline - now));"))
         assertTrue(html.contains("if (h === 0 && !cardSettled) return;"))
         assertTrue(html.contains("if (h === lastH && minW === lastMin && end === lastEnd && bottom === lastBottom) return;"))
     }
