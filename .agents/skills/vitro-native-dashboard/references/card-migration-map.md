@@ -1,89 +1,99 @@
 # Vitro Native Card, Feature, and Theme Migration Reference
 
-Vitro draws every card below natively, without GeckoView, when its config stays within the options listed (Vitro is experimental, so check the result on the panel). The exception is `iframe`. With an absolute URL on another origin, its view stays native but the frame's own page runs in a GeckoView island, so leave it out of a dashboard that must run with no browser at all. With a relative or root-relative URL, or an absolute URL on Home Assistant's own origin, the whole view opens in Home Assistant's frontend instead. The engine's own list is `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt`, and its routing rules are in `CardCompat.kt` and `WebFallback.kt` next to it. Which options and values each card draws is `engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json`, which the auditor reads too. This page follows them; the notes below are the options that most often send a card off.
+Use these lists to choose a replacement, then run the dashboard auditor on the actual configuration. A supported card can still fall back because of an option, a child card or a row. Check the result on the panel, especially for cards that select entities at runtime.
 
-Cards marked *(not yet compared with HA)* draw natively but haven't been checked against Home Assistant's own render in the parity harness. Prefer a compared card when either would do.
+The lists and the [fallback reasons](#why-a-configuration-can-fall-back) come from `engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json`. After editing the rules, run `python3 tools/vitro/generate_skill_map.py` from the repository root. The scripts job checks the generated sections with `--check`.
 
-## Tier 1: Native Core Lovelace Cards (46, plus `iframe`)
+Two cases need extra care.
 
-The count is the engine's `VitroSupport.CORE_CARD_TYPES` (47 types with `iframe`). It counts HA's legacy names `entity-button`, `shopping-list` and `section` (HA's error card) on their own.
+- `iframe` keeps its view native for an absolute URL on another origin, but the frame itself runs in a GeckoView island. A relative URL or one on Home Assistant's origin sends the view to HA's frontend. Omit iframes if the dashboard must run without a browser.
+- `custom:button-card` has a separate Tier 2 checker, `ButtonCardCompat`, outside the JSON lists. Vitro merges `button_card_templates` before checking the card. Use `state:` rules, plain-text `custom_fields` and supported styles. JavaScript templates (`[[[ ]]]`), nested cards, HTML and `extra_styles` need an island.
 
-- **Controls & summaries:** `tile` (features below; a tile of some domains falls back, such as `device_tracker`, `humidifier`, `valve`, `event`, `camera`, `image`, `date`, `datetime`, `time` or `input_datetime`), `entities` (rows below; no `header` or `footer`), `glance` (1 to 6 `columns`), `button` (also as `entity-button`), `toggle-group`, `shortcut` (give it its own `label` and `icon` when it opens a page or runs an action. Assist keeps the view native and opens HA's dialog temporarily if the panel can't handle the request), `alert`, `entity`, `light`, `thermostat` (a heat/cool range shows both targets, as in HA; no `features`), `humidifier` *(not yet compared with HA)*, `alarm-panel`, `media-control`, `todo-list` (also as `shopping-list`; only with `item_tap_action: toggle`, because HA's default opens an edit dialog Vitro doesn't draw), `area` (no `features`, no `show_camera`), `plant-status`
-- **Information & media:** `heading`, `clock` (digital only: `clock_style: analog` falls back), `date`, `statistic` (not on the energy date picker), `sensor`, `gauge` (severity, `segments`, `needle`), `weather-forecast` (daily, hourly and twice-daily), `history-graph`, `statistics-graph` (line charts only), `calendar` (the month grid only: `initial_view: dayGridMonth`, no `show_add_event`), `logbook` (no `state_filter`), `markdown` (rendered natively: headings, tables, lists, quotes, rules, `<font color>`, `<center>` and inline `<ha-icon>`, with HA server-side Jinja2 templates via `render_template`; `<ha-alert>`, `<ha-qr-code>`, `<details>`, `<audio>`, `<video>`, `<picture>`, checkboxes and a Jinja comment `{# #}` send the view to HA's frontend)
-- **Images & floorplans:** `iframe` (its page in a browser island of its own), `picture`, `picture-entity`, `picture-glance`, `picture-elements` (`state-icon`, `state-label` and `icon` elements; `state-badge`, `service-button`, `image` and `conditional` elements send the view to HA's frontend). A `data:` picture draws natively when it's a png, jpeg, gif or webp up to 2 MB, or an SVG made only of shapes, groups and Roboto text
-- **HA's Home dashboard:** `home-summary` (the alerts, lights, climate, security, media players, maintenance, energy and persons summaries), `updates`, `repairs`, `discovered-devices`, `empty-state`, `starting`. HA's Home panel generates these, so you rarely write them by hand
-- **Layout & filtering:** `grid` (1 to 6 `columns`), `horizontal-stack`, `vertical-stack`, `conditional`, `entity-filter` (drawn as an `entities` card: put its title under `card:`), plus the Tier 2 containers `custom:stack-in-card`, `custom:vertical-stack-in-card`, `custom:layout-card`, `custom:swipe-card` and `custom:mod-card`, whose children are audited like any stack's
-- **Not native:** any other built-in card (`map`, `energy-*`, `recovery-mode`, ...). Its whole view opens in Home Assistant's frontend instead of drawing natively. Replace it to keep the view native.
+<!-- BEGIN native-options support -->
 
-### Supported `entities` Rows
+## Tier 1 built-in cards
 
-- **Plain entity rows** of these domains: `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `counter`, `device_tracker`, `event`, `fan`, `group`, `input_boolean`, `input_button`, `input_number`, `input_select`, `light`, `lock`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `timer`, `todo`, `update`, `vacuum`, `zone`.
-- **Special rows:** `divider`, `section`, `attribute` (not `attribute: device_class`), `simple-entity`, `toggle-entity`, `button`, `call-service`, `perform-action`, `text`, `weblink`, `buttons` and `conditional`.
-- **Falls back:** a row of another domain (`cover`, `valve`, `climate`, `water_heater`, `humidifier`, `media_player`, the date, time and text inputs), a `cast` or custom row, `state_color: false`, and a `weblink` with `new_tab: true`.
+`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `entities`, `entity`, `entity-button`, `entity-filter`, `gauge`, `glance`, `grid`, `heading`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `weather-forecast`
 
-### Supported `tile` Features (15, `features_position: bottom | inline`)
+## Tier 2 custom cards with native option rules
 
-- `light-brightness`
-- `light-color-temp`
-- `fan-speed` (`style: buttons | slider`)
-- `cover-open-close`
-- `cover-position`
-- `climate-hvac-modes` (`style: icons | dropdown`, `hvac_modes`)
-- `target-temperature` (`style: buttons | slider`)
-- `select-options` (`style: dropdown | buttons`, `options`)
-- `alarm-modes` (`modes`)
-- `lock-commands`
-- `media-player-volume-slider` (`show_mute_button`)
-- `toggle`
-- `media-player-playback` (`controls`, `hide_disabled_controls`)
-- `numeric-input` (`style: slider | buttons`; slider by default)
-- `vacuum-commands` (`commands`)
+`custom:auto-entities`, `custom:bar-card`, `custom:bubble-card`, `custom:clock-weather-card`, `custom:layout-card`, `custom:mini-graph-card`, `custom:mini-media-player`, `custom:mod-card`, `custom:modern-circular-gauge`, `custom:mushroom-alarm-control-panel-card`, `custom:mushroom-chips-card`, `custom:mushroom-climate-card`, `custom:mushroom-cover-card`, `custom:mushroom-empty-card`, `custom:mushroom-entity-card`, `custom:mushroom-fan-card`, `custom:mushroom-humidifier-card`, `custom:mushroom-light-card`, `custom:mushroom-lock-card`, `custom:mushroom-media-player-card`, `custom:mushroom-number-card`, `custom:mushroom-person-card`, `custom:mushroom-select-card`, `custom:mushroom-template-card`, `custom:mushroom-title-card`, `custom:mushroom-vacuum-card`, `custom:stack-in-card`, `custom:swipe-card`, `custom:vertical-stack-in-card`, `custom:weather-card`
 
-Any other feature, `light-color-favorites` included, opens the tile's view in Home Assistant's frontend. `custom:mushroom-template-card` takes the same features.
+**Mushroom chips** — `action`, `conditional`, `entity`, `spacer`, `template`, `weather`
 
-### Supported Views & Conditions
+## Tile features
 
-- View types: `sections` (recommended), `masonry` (Home Assistant's columns and card placement), `sidebar`, `panel` (only if its card is Tier 1 or Tier 2!), and layout-card's `custom:masonry-layout`, `custom:grid-layout`, `custom:horizontal-layout` and `custom:vertical-layout`. Any other view type opens in Home Assistant's frontend, and so does a view `strategy:` other than `original-states`
-- Sections views: `max_columns` 1 to 6, sections of `type: grid` with `column_span` 1 to 4, the view `header` (its card, `layout`, `badges_position`, `badges_wrap`) and the `sidebar`. A view `footer`, `dense_section_placement: true` and `top_margin: true` fall back
-- View `badges`: entity badges (`display_type: standard`, the state as their content, no entity picture). A badge of some domains falls back, such as `climate`, `humidifier`, `valve`, `timer`, `update` or `camera`, because HA's badge shows more than the state for the first five. A badge with a `name:` but no `show_name` falls back too: HA hides the name there, and Vitro would show it
-- `subview: true` (back-arrow navigation) and `back_path`
-- `visibility:` on sections and cards (`state`, `numeric_state`, `screen`, `user`, `time` with fixed `HH:MM` times, `view_columns`, `and`, `or`, `not`)
+**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `climate`, `counter`, `cover`, `fan`, `group`, `humidifier`, `input_boolean`, `input_button`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `timer`, `todo`, `update`, `vacuum`, `water_heater`, `weather`, `zone`
 
-## Tier 2: Native HACS Fast-Path Cards (31)
+**`features_position`** — `bottom`, `inline`
 
-The count is the engine's `VitroSupport.HACS_CARD_TYPES`. The Mushroom entity, light, fan, cover, climate, alarm, vacuum and number cards draw Mushroom's default look only: `primary_info: name`, `secondary_info: state`, `icon_type: icon` and no `fill_container`. The person, media player, lock, humidifier and select cards draw every layout, info and icon type.
+| Feature | Allowed `style` | Other options |
+| --- | --- | --- |
+| `alarm-modes` | — | `modes` |
+| `climate-hvac-modes` | `dropdown`, `icons` | `hvac_modes` |
+| `cover-open-close` | — | — |
+| `cover-position` | — | — |
+| `fan-speed` | `buttons`, `slider` | — |
+| `light-brightness` | — | — |
+| `light-color` | — | `controls` |
+| `light-color-temp` | — | — |
+| `lock-commands` | — | — |
+| `media-player-playback` | — | `controls`, `hide_disabled_controls` |
+| `media-player-volume-slider` | — | `show_mute_button` |
+| `numeric-input` | `buttons`, `slider` | — |
+| `select-options` | `buttons`, `dropdown` | `options` |
+| `target-temperature` | `buttons`, `slider` | — |
+| `toggle` | — | — |
+| `trend-graph` | — | `detail`, `hours_to_show` |
+| `vacuum-commands` | — | `commands` |
 
-- `custom:mushroom-entity-card` (no entity picture, `hide_name` or `hide_icon`)
-- `custom:mushroom-light-card` (`show_brightness_control`, `use_light_color`, `collapsible_controls`; the color and color-temperature controls go to an island)
-- `custom:mushroom-title-card`
-- `custom:mushroom-chips-card` (entity, template, weather, action, spacer and conditional chips). A light, menu or back chip, or another chip type, sends the card to an island. A chip's own `card_mod` draws natively when it only sets `--chip-*` variables; the chips card's own `card_mod` isn't applied yet (a note, not a fallback)
-- `custom:mushroom-template-card` (templated `icon_color`, `badge_icon`, `badge_text`, `badge_color`, `picture`, `layout`, `multiline_secondary`, and the tile `features` above)
-- `custom:mushroom-climate-card` (`show_temperature_control`, `hvac_modes`, `collapsible_controls`; no vertical layout)
-- `custom:mushroom-fan-card` (`show_percentage_control`; the oscillate and direction controls and `icon_animation` go to an island)
-- `custom:mushroom-cover-card` (`show_buttons_control`, `show_position_control`, `show_tilt_position_control`)
-- `custom:mushroom-person-card` (the home, away, zone and unknown badge; a `person` or `device_tracker` entity)
-- `custom:bubble-card` with `card_type: button` (`button_type: switch | state | name`, not the slider) or `separator`. Sub-buttons, `styles`, `state_content`, a pop-up and the other card types, and a climate, humidifier, water heater or timer entity go to an island. On a Home Assistant that uses Bubble Card modules, every Bubble card goes to an island. Don't keep one of those expecting it native
-- `custom:mini-graph-card` (the line graph with its fill, points, labels, legend, extrema, average, `color_thresholds`, several entities and the bounds; bars and `group_by: date | hour` go to an island)
-- `custom:clock-weather-card` (only with still icons: set `sections: {header: {animated_icons: false}}` or hide the header, because animated icons are its default. Custom header rows, `additional_sensors`, time patterns and font sizes go to an island)
-- `custom:modern-circular-gauge` (the standard gauge: `min`, `max`, `segments`, `start_from_zero`, `name`, `icon`, `unit`, `decimals`, the `show_*` options; a half or full gauge, `needle`, `smooth_segments`, `secondary`, `tertiary`, `show_graph` and templates go to an island)
-- `custom:bar-card` (`entity` or `entities`, `columns`, `min`, `max`, `height`, `color`, `severity: [{from, to, color}]`, `positions: {icon, indicator, name, value}`, `decimal`, `limit_value`, `complementary`; the change animation, `target`, `positions.minmax`, `width`, `stack`, `entity_row` and `direction: up` go to an island)
-- `custom:mushroom-media-player-card` (`use_media_info`, `show_volume_level`, `collapsible_controls`, `media_controls`, `volume_controls`: Mushroom's buttons for what the player supports, one control at a time)
-- `custom:mushroom-lock-card` (Mushroom's buttons for each state: unlock while locked, lock and open while unlocked, a pending clock)
-- `custom:mushroom-alarm-control-panel-card` (`states:` arm pills, disarm)
-- `custom:mushroom-vacuum-card` (`commands`: `on_off`, `start_pause`, `stop`, `locate`, `clean_spot`, `return_home`; no `icon_animation`)
-- `custom:mushroom-humidifier-card` (`show_target_humidity_control`, `collapsible_controls`; a tap toggles it)
-- `custom:mushroom-number-card` (`display_mode: slider` only; buttons go to an island)
-- `custom:mushroom-select-card` (dropdown of the entity's options)
-- `custom:mini-media-player` (`artwork: default | cover | full-cover | full-cover-fit | none`, `hide:`, `volume_stateless`, `group`, `scale` up to 1.25, live progress; `artwork: material`, `adaptive_color`, `info: scroll`, `background`, `speaker_group`, `shortcuts`, `tts` and the sound menu go to an island)
-- `custom:auto-entities` (`filter.include` / `exclude` on `domain`, `entity_id`, `state`, `name`, `attributes`, `group`, `not`/`or`/`and`; globs, `/regex/`, `< > <= >= != ==`; `sort`; `card`, `card_param`, `show_empty`, `unique`). Other filter keys (`area`, `device`, `integration`, `label`, `template`, ...) send it to an island, or its view to HA's frontend when its card is a built-in one (the default `entities` is): list those entities explicitly instead. The rows it matches are only known at run time, so the auditor warns about them and the panel checks them
-- `custom:stack-in-card` (`mode: vertical | horizontal`, `title`, `keep: {background, border_radius, margin}`)
-- `custom:vertical-stack-in-card` (`title`, `horizontal` with each card's `grid_options.columns`; `styles`, a title over a horizontal one, a child's `visibility`, and conditional, divider or custom-container children fall back)
-- `custom:button-card` *(not yet compared with HA)* without JavaScript templates (`[[[ ]]]`): layouts, `state:` rules, `color` / `color_type`, `size`, `aspect_ratio`, `show_*`, labels, `lock`, plain-text `custom_fields`, tap/hold/double-tap actions, and `styles` for card, icon, img_cell, name, state, label, grid and custom fields. `button_card_templates` are merged first. JavaScript, cards or HTML in it, `extra_styles`, the spinner, live streams, protected or icon actions and styles outside the subset send it to an island
-- `custom:swipe-card` *(not yet compared with HA)* (`pagination` bullets or fraction, `slidesPerView`, `spaceBetween`, `centeredSlides`, `loop`, `autoplay`, `start_card`, `reset_after`). Other Swiper parameters send it to an island unless a built-in card sits inside it
-- `custom:weather-card` *(not yet compared with HA)* (bramkragten's: current conditions and details; needs `entity`)
-- `custom:mushroom-empty-card` *(not yet compared with HA)* (a spacer)
-- `custom:layout-card` (`custom:masonry-layout`, the default; `custom:grid-layout` with `grid-template-columns`, `grid-gap`, `mediaquery`, `view_layout.grid-column`; `custom:horizontal-layout` with `max_cols` / `width`; `custom:vertical-layout` with `column_break` and `custom:layout-break`). Any other `layout_type` sends it to an island unless a built-in card sits inside it
-- `custom:mod-card` (card-mod 4.2.1's wrapper: one `card:` in an unstyled `ha-card`, with the wrapper's own `card_mod` and `report_size`; a legacy top-level `style:`, or a `visibility` on its card, falls back)
+## Entities rows and picture elements
+
+**Plain row domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `counter`, `device_tracker`, `event`, `fan`, `group`, `input_boolean`, `input_button`, `input_number`, `input_select`, `light`, `lock`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `timer`, `todo`, `update`, `vacuum`, `zone`
+
+**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`
+
+**Entities headers and footers** — `buttons`, `graph`, `picture`
+
+**Picture elements** — `icon`, `state-icon`, `state-label`
+
+## Views and conditions
+
+**View types** — `custom:grid-layout`, `custom:horizontal-layout`, `custom:masonry-layout`, `custom:vertical-layout`, `masonry`, `panel`, `sections`, `sidebar`
+
+**`max_columns`** — `1`, `2`, `3`, `4`, `5`, `6`
+
+**Section `column_span`** — `1`, `2`, `3`, `4`
+
+**Condition types** — `and`, `not`, `numeric_state`, `or`, `screen`, `state`, `time`, `user`, `view_columns`
+
+<!-- END native-options support -->
+
+## Configuration tips
+
+### Built-in cards and views
+
+- Prefer `sections` with `type: grid` sections. Use `subview: true` and `back_path` for detail pages. Check view badges separately from rows. For example, set `show_name` explicitly when supplying a badge `name`.
+- For `shortcut`, give a navigation or action button its own `label` and `icon`. An Assist shortcut can open HA's dialog temporarily if the panel can't handle the request.
+- For `todo-list` or `shopping-list`, set `item_tap_action: toggle`. HA's default opens an edit dialog. For `entity-filter`, put the title under `card:`. Check each row against the row domains above, even if its domain works on a tile.
+- Pick a digital clock, `initial_view: dayGridMonth` for a calendar and a line chart for `statistics-graph`. Keep `area` and `thermostat` free of card features.
+- In `markdown`, use headings, tables, lists, quotes, rules, `<font color>`, `<center>` and inline `<ha-icon>`. HA renders Jinja2 templates via `render_template`. Checkboxes, embedded audio or video and `<details>` send the view to HA's frontend.
+- For `data:` pictures use PNG, JPEG, GIF or WebP up to 2 MB, or a simple SVG with shapes, groups and Roboto text.
+
+### Mushroom and card-mod
+
+The built-in `tile` and the Mushroom entity, light, fan, cover, person, media player, lock, alarm control panel, vacuum, humidifier, number and select cards honor card-level `font-size`. Mushroom 5 sets its own text sizes on `custom:mushroom-template-card`, so changing `font-size` on `ha-card` has no effect there. The template card takes the tile features listed above.
+
+- Keep a chip's own `card_mod` to `--chip-*` variables. Conditional chips wrap a single inner chip.
+- Use `show_brightness_control` and `use_light_color` on a Mushroom light. Color and color-temperature controls require an island. A fan can show percentage, but its oscillation and direction controls require an island.
+- Choose `display_mode: slider` for a Mushroom number. Keep climate controls in the default or horizontal layout. The person card accepts a `person` or `device_tracker`.
+
+### Other custom cards
+
+- Keep Bubble Card to buttons or separators. Check for Bubble Card modules on the server, which can require an island even for those cards.
+- Use `sections: {header: {animated_icons: false}}` on `custom:clock-weather-card` or hide its header. The default animated icons require an island.
+- For `custom:auto-entities`, prefer a domain, entity ID, state or attribute filter. The panel checks matched rows at runtime. A filter or row the engine can't draw can send the whole view to HA when the wrapped card is built in, as the default `entities` card is.
+- Check the children of custom containers too. An island can't render built-in cards. For `custom:layout-card` grids, put placement in `view_layout.grid-column`. For `custom:mod-card` use `card_mod` on the wrapper and a single `card:` inside it.
 
 ## Tier 3 → Native Migration Map
 
@@ -92,7 +102,7 @@ The count is the engine's `VitroSupport.HACS_CARD_TYPES`. The Mushroom entity, l
 | Full-screen custom JS panel (a `custom:*` card Vitro doesn't draw natively that draws the whole view) | `type: sections` + `clock`, `weather-forecast`, `tile`, `media-control`, `calendar`, `todo-list`, `markdown`, `custom:mushroom-chips-card` + YAML theme | Use `visibility:` conditions for presence-driven layout switching |
 | `custom:button-card` with JavaScript templates (`[[[ ]]]`) | The same button-card without JavaScript (drawn natively), or `tile`, `button`, `custom:mushroom-template-card` | Move `[[[ ]]]` logic to `state:` rules, or to `custom:mushroom-template-card` / `markdown` for Jinja2 labels and icons |
 | `custom:apexcharts-card` | `custom:mini-graph-card`, `history-graph`, or `statistics-graph` | Line charts only: a `statistics-graph` bar chart sends its view to HA's frontend, and mini-graph-card's bars go to an island |
-| card-mod that reaches inside a card (`$` shadow-root selectors, `ha-card .primary`, `::before`) | HA YAML theme + card-level `card-mod` on `ha-card`, or a `custom:mod-card` wrapper (native) | Vitro natively applies backgrounds (colors, linear gradients), solid borders and side borders, `border-radius`, `box-shadow`, `opacity`, `padding`, `margin`, `font-family` and a pinned `position: fixed` on `ha-card`; `font-size` on the tile and most Mushroom cards. SKILL.md step 3 has the full list |
+| card-mod that reaches inside a card (`$` shadow-root selectors, `ha-card .primary`, `::before`) | HA YAML theme + card-level `card-mod` on `ha-card`, or a `custom:mod-card` wrapper (native) | Vitro natively applies backgrounds (colors, linear gradients), solid borders and side borders, `border-radius`, `box-shadow`, `opacity`, `padding`, `margin`, `font-family` and a pinned `position: fixed` on `ha-card`. See [Mushroom and card-mod](#mushroom-and-card-mod) for `font-size` and SKILL.md step 3 for the full list. |
 | `map`, `energy-*` and other built-in cards Vitro doesn't draw | `picture-elements`, `picture-entity`, `tile`, `history-graph` or `statistics-graph` | The view holding one opens in Home Assistant's frontend, so replace it to keep the view native |
 | `custom:ha-floorplan` | `picture-elements` | Supports `state-icon`, `state-label` and `icon` overlays |
 
@@ -198,3 +208,214 @@ views:
                 icon: mdi:clock-outline
                 content: "{{ now().strftime('%H:%M') }}"
 ```
+
+<!-- BEGIN native-options reasons -->
+
+## Why a configuration can fall back
+
+Each path points to a rule in `native-options.json`. Look up shared rules under `defs`. A `gap` always falls back. A `why` explains what happens when a value fails its rule.
+
+| Rule | Reason |
+| --- | --- |
+| `defs.configString.why` | HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it |
+| `defs.action.cases.fire-dom-event.keys.home_panel.keys.type.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
+| `defs.action.cases.fire-dom-event.keys.home_panel.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
+| `defs.action.cases.fire-dom-event.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
+| `defs.action.cases.navigate.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
+| `defs.namePart.why` | a name part HA's name picker doesn't write |
+| `defs.entitylessAction.why` | a card without an entity has nothing to toggle or show More-Info for |
+| `defs.entitylessAction.cases.navigate.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
+| `defs.noAction.why` | Vitro doesn't run this action on this card |
+| `defs.miniGraphAction.why` | mini-graph-card runs only more-info, navigate, url and call-service (handleClick.js) |
+| `defs.miniGraphAction.cases.navigate.keys.navigation_path.why` | a path that isn't absolute resolves against the current page |
+| `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
+| `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
+| `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `defs.rowEntity.why` | HA draws this domain's row with its own control or picture |
+| `defs.rowTimeFormat.why` | a timestamp format Vitro doesn't draw as HA does |
+| `defs.plainRow.keys.state_color.why` | Vitro always colors an active row's icon |
+| `defs.plainRow.keys.color.why` | Vitro always colors an active row's icon by its state |
+| `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (cast, another explicit *-entity type or a custom row) |
+| `defs.rowConfig.cases.attribute.keys.state_color.why` | Vitro always colors an active row's icon |
+| `defs.rowConfig.cases.attribute.keys.color.why` | Vitro always colors an active row's icon by its state |
+| `defs.rowConfig.cases.simple-entity.keys.state_color.why` | Vitro always colors an active row's icon |
+| `defs.rowConfig.cases.simple-entity.keys.color.why` | Vitro always colors an active row's icon by its state |
+| `defs.rowConfig.cases.toggle-entity.keys.state_color.why` | Vitro always colors an active row's icon |
+| `defs.rowConfig.cases.toggle-entity.keys.color.why` | Vitro always colors an active row's icon by its state |
+| `defs.rowConfig.cases.weblink.keys.new_tab.why` | Vitro opens a dashboard path in place |
+| `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type |
+| `defs.entitiesHeaderFooter.cases.buttons.keys.entities.why` | HA's processConfigEntities throws on entities that aren't a list |
+| `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
+| `defs.buttonsHeaderEntry.anyOf[1].keys.entity.why` | HA's processConfigEntities throws on an invalid entity id |
+| `defs.glanceEntityId.why` | HA shows this domain's state as a relative time or a formatted date, or the entity's picture instead of its icon |
+| `defs.glanceEntity.anyOf[1].keys.show_state.why` | Vitro reads the card's show_state, not an entity's |
+| `defs.glanceEntity.anyOf[1].keys.show_last_changed.why` | Vitro always shows the state |
+| `defs.stateTextEntity.why` | HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value |
+| `defs.buttonColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
+| `defs.buttonIconHeight.why` | Vitro reads icon_height in px only |
+| `defs.buttonCard.why` | show_state takes true or false |
+| `defs.buttonCard.cases.false.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `defs.buttonCard.cases.true.keys.entity.why` | HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value |
+| `defs.buttonCard.cases.true.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `defs.stateContent.why` | Vitro doesn't show a device's or a floor's name as a state |
+| `defs.tileFeature.why` | a tile feature Vitro doesn't draw as HA does |
+| `defs.filterCondition.why` | only state and numeric_state conditions on the row's own entity are drawn |
+| `defs.filterConditionValue.list.why` | a value that is an entity id also matches that entity's state |
+| `defs.stateFilter.anyOf[0].why` | a number compares as a number in HA; Vitro compares the text |
+| `defs.stateFilter.anyOf[1].why` | Vitro compares the state with the value only: other operators and attributes aren't evaluated |
+| `defs.stateFilter.anyOf[1].cases.==.keys.value.why` | a number compares as a number in HA |
+| `defs.filterCard.why` | Vitro draws the filtered entities as an entities card only |
+| `defs.badgeEntity.why` | HA's badge shows its state differently for this domain (a relative time) |
+| `defs.viewBadgeEntity.why` | HA's badge shows more than the state for this domain (a climate's temperature, a humidifier's humidity, a timer's countdown, an update's progress, a valve's position) |
+| `defs.headingBadge.why` | a heading badge type Vitro doesn't draw |
+| `defs.badgeCondition.why` | a heading badge's time or user condition, which a badge doesn't follow yet |
+| `defs.hexColor.why` | only a plain hex color is read the same as HA's theme2hex |
+| `defs.cssHexColor.why` | a CSS name, var() or theme color name is resolved differently from HA's raw CSS |
+| `defs.graphFooter.why` | only a graph footer is drawn |
+| `defs.graphHeaderFooter.keys.entity.why` | HA shows an error for another domain or an invalid entity id |
+| `defs.clockDatePart.why` | HA 2026.12's presets and separator-comma aren't drawn yet |
+| `defs.todoOptions.keys.display_order.why` | Vitro doesn't sort the items |
+| `defs.todoOptions.keys.item_tap_action.why` | a row tap toggles in Vitro; HA's edit dialog isn't there |
+| `defs.bool.why` | Vitro reads a YAML boolean; HA treats any non-empty string (even "false") as true |
+| `defs.cssColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
+| `defs.imageUrl.dataImage.otherwise.why` | a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804) |
+| `defs.imageUrl.why` | Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly |
+| `defs.aspectRatio.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
+| `defs.percent.why` | Vitro places an element by a 0-100% left/top only |
+| `defs.elementStyle.why` | Vitro reads only the element's left and top |
+| `defs.unboundAction.why` | the picture card binds no actions natively (it has no entity to bind them to) |
+| `defs.pictureGlanceEntity.anyOf[1].keys.show_state.why` | Vitro draws no state under the icons |
+| `defs.pictureElement.cases.state-icon.keys.state_color.why` | Vitro always colors the icon by state |
+| `defs.pictureElement.cases.state-badge.gap` | HA draws a label badge with the name under it; Vitro draws the circle only |
+| `defs.pictureElement.cases.service-button.gap` | Vitro's pill and its 'Run' default aren't HA's ha-call-service-button |
+| `defs.pictureElement.cases.image.gap` | image elements aren't drawn |
+| `defs.pictureElement.cases.conditional.gap` | conditional elements aren't drawn |
+| `defs.entityBadge.cases.(unset).why` | without show_name HA hides the name; Vitro shows a set name |
+| `defs.section.keys.column_span.why` | Vitro clamps a section to 4 columns |
+| `defs.section.keys.title.why` | HA shows a heading's text as it is; Vitro would render it as a template |
+| `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
+| `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `defs.bubbleLayout.why` | Vitro draws Bubble's normal and large layouts |
+| `defs.bubbleRows.why` | a row size Vitro doesn't lay out |
+| `defs.bubbleSeparatorRows.why` | a row size Vitro doesn't lay out |
+| `defs.bubbleGridOptions.keys.rows.why` | a row size Vitro doesn't lay out |
+| `defs.bubbleSeparatorGridOptions.keys.rows.why` | a row size Vitro doesn't lay out |
+| `defs.bubbleButton.keys.entity.why` | Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way |
+| `defs.bubbleButton.keys.attribute.why` | Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way |
+| `defs.mushroomTemplate.why` | a template reading user, config or area renders differently without Mushroom's variables |
+| `defs.mushroomTemplateIcon.why` | as mushroomTemplate; an icon `weather-<name>` (no mdi: prefix) outside Mushroom's 14 weather pictures is a bare name ha-state-icon draws nothing for, and Vitro a stand-in glyph |
+| `defs.mushroomRgbColor.why` | Vitro reads Mushroom's color names and #hex only |
+| `defs.mushroomCssColor.why` | the template card (Mushroom 5) uses HA's computeCssColor: a theme color name or any CSS color |
+| `defs.mushroomChipInner.why` | a chip type Vitro doesn't draw as Mushroom does (a chip without `type` is an error in Mushroom) |
+| `defs.mushroomChipInner.cases.light.gap` | Vitro's light chip taps, holds and colors differently from Mushroom's |
+| `defs.mushroomChipInner.cases.back.gap` | Vitro's back chip does nothing on tap |
+| `defs.mushroomChipInner.cases.menu.gap` | Vitro's menu chip does nothing on tap |
+| `defs.mushroomChipCardMod.keys.style.why` | a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro) |
+| `defs.mushroomLightCard.keys.hide_name.why` | the tile path (no controls) doesn't read it |
+| `defs.mushroomLightCard.keys.hide_icon.why` | the tile path doesn't read it |
+| `defs.mushroomLightCardVertical.why` | only the tile path draws layout: vertical; the controls card draws it as default |
+| `defs.autoEntitiesValue.why` | a match Vitro doesn't evaluate as auto-entities does |
+| `defs.autoEntitiesState.why` | auto-entities also matches the translated state; Vitro matches the raw state only |
+| `defs.autoEntitiesSort.cases.(unset).keys.reverse.why` | without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list |
+| `defs.autoEntitiesSort.cases.(unset).keys.count.why` | count: 0 is falsy and ignored by auto-entities; Vitro shows nothing |
+| `defs.autoEntitiesSort.cases.none.keys.reverse.why` | the 'none' comparator returns 0, so the real card never reverses; Vitro does |
+| `defs.autoEntitiesSort.cases.entity_id.keys.reverse.why` | entity ids never tie, so reversing the sorted list equals the reversed comparator |
+| `defs.autoEntitiesSort.cases.entity_id.keys.numeric.why` | numeric: Vitro treats non-numbers as equal (no order); the real card compares them as strings |
+| `defs.autoEntitiesSort.cases.domain.keys.reverse.why` | Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties) |
+| `defs.autoEntitiesSort.cases.last_changed.keys.reverse.why` | many entities share last_changed after an HA restart: ties |
+| `defs.mcgName.anyOf[0].why` | modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here |
+| `defs.cwcStrip.keys.animated_icons.why` | Vitro draws clock-weather-card's still icons, not its animated ones |
+| `defs.cwcList.keys.animated_icons.why` | Vitro draws clock-weather-card's still icons, not its animated ones |
+| `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma rgb()/hsl(), CSS names and a var() of the theme |
+| `defs.barCardHeight.why` | a bar's height as a number or in px |
+| `defs.barCardPositions.keys.minmax.why` | Vitro doesn't draw bar-card's min and max |
+| `defs.barCardEntity.anyOf[1].keys.severity.why` | bar-card calls severity.forEach: a single range isn't a list |
+| `defs.barCardEntity.anyOf[1].keys.direction.why` | Vitro draws bar-card's horizontal bars only (`direction: up` stands them up) |
+| `defs.barCardEntity.anyOf[1].keys.animation.keys.state.why` | Vitro doesn't run bar-card's change animation |
+| `defs.modCardChild.keys.visibility.gap` | mod-card builds its card without hui-card, so HA shows it whatever its visibility says |
+| `defs.vsicCard.keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
+| `defs.vsicRowCard.keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
+| `defs.vsicRowCard.keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
+| `defs.vsicCardType.why` | vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet |
+| `defs.vsicOwnGrid.keys.rows.why` | vertical-stack-in-card is drawn at its own height |
+| `defs.vsicOwnLayout.keys.grid_rows.why` | vertical-stack-in-card is drawn at its own height |
+| `defs.stackInCardKeep.why` | Vitro draws only these combinations of stack-in-card's keep options as it does |
+| `defs.cssBox.why` | paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does |
+| `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
+| `defs.layoutCardGrid.keys.grid-gap.why` | one px value; Vitro uses the first number for both row and column gap |
+| `defs.layoutCardColumns.keys.max_cols.why` | 0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1 |
+| `defs.layoutCardColumns.keys.min_height.why` | 0 is falsy in layout-card (default 5); Vitro uses 0 |
+| `cards.tile.keys.entity.why` | HA's tile adds a badge, a countdown, a position or a date Vitro doesn't draw for this domain |
+| `cards.tile.keys.time_format.why` | an object time format (a type and a style) isn't drawn |
+| `cards.entities.keys.show_header_toggle.why` | Vitro shows the header toggle only under a title |
+| `cards.entities.keys.state_color.why` | Vitro always colors an active row's icon |
+| `cards.entities.keys.color.why` | Vitro always colors an active row's icon by its state |
+| `cards.glance.keys.columns.why` | Vitro lays out 1 to 6 whole columns |
+| `cards.entity-filter.keys.show_empty.why` | Vitro shows the card when no entity passes |
+| `cards.heading.keys.heading.why` | HA shows a heading's text as it is; Vitro would render it as a template |
+| `cards.sensor.keys.entity.why` | HA shows an error for another domain |
+| `cards.statistics-graph.keys.period.why` | the month axis isn't drawn |
+| `cards.thermostat.keys.entity.why` | HA shows an error for another domain |
+| `cards.thermostat.keys.features.list.gap` | Vitro's hvac mode bar isn't HA's card feature yet (mode order, colors, style, hvac_modes) |
+| `cards.humidifier.keys.entity.why` | HA shows an error for another domain |
+| `cards.humidifier.keys.features.list.gap` | humidifier card features aren't drawn |
+| `cards.weather-forecast.cases.true.keys.forecast_type.why` | only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn |
+| `cards.weather-forecast.cases.true.keys.forecast_slots.why` | HA's editor starts at 1; 0 or negative slices nothing or from the end |
+| `cards.light.keys.entity.why` | HA shows an error for another domain |
+| `cards.alarm-panel.keys.entity.why` | HA shows an error for another domain |
+| `cards.media-control.keys.entity.why` | HA shows an error for another domain |
+| `cards.clock.keys.clock_style.why` | the analog clock isn't drawn |
+| `cards.clock.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
+| `cards.markdown.keys.content.why` | a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables) |
+| `cards.markdown.keys.card_size.why` | a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it |
+| `cards.calendar.keys.initial_view.why` | the day and list views aren't drawn as HA does |
+| `cards.logbook.keys.target.why` | a target's devices, areas, floors and labels aren't resolved to entities natively |
+| `cards.logbook.keys.state_filter.list.gap` | the state filter isn't applied |
+| `cards.picture-entity.keys.fit_mode.why` | stills are always cropped to cover |
+| `cards.picture-glance.keys.fit_mode.why` | stills are always cropped to cover |
+| `cards.picture-glance.keys.show_state.why` | Vitro draws no state under the icons |
+| `cards.area.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
+| `cards.area.keys.display_type.why` | the camera picture isn't refreshed every 10 s as hui-image does |
+| `cards.area.keys.features.list.gap` | area card features aren't drawn yet |
+| `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `cards.empty-state.keys.icon_color.why` | an empty color is none, the icon in --secondary-text-color |
+| `cards.empty-state.keys.buttons.list.keys.appearance.why` | Vitro draws HA's accent (the default), filled and plain buttons |
+| `cards.empty-state.keys.buttons.list.keys.variant.why` | Vitro draws HA's brand buttons |
+| `cards.empty-state.keys.buttons.list.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `cards.iframe.keys.url.why` | a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN) |
+| `cards.grid.keys.columns.why` | Vitro clamps the grid to 1-6 whole columns |
+| `cards.custom:mushroom-template-card.keys.fill_container.why` | Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it |
+| `cards.custom:mushroom-vacuum-card.keys.commands.why` | same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure |
+| `cards.custom:bubble-card.why` | a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does |
+| `cards.custom:bubble-card.cases.button.why` | Vitro draws Bubble's switch, state and name buttons, not its slider |
+| `cards.custom:mini-graph-card.keys.entities.list.anyOf[0].why` | the card graphs numeric states only |
+| `cards.custom:mini-graph-card.keys.entities.list.anyOf[1].keys.entity.why` | the card graphs numeric states only |
+| `cards.custom:mini-graph-card.keys.group_by.why` | a `date` or `hour` group ends the window at the next midnight or hour |
+| `cards.custom:mini-graph-card.keys.show.keys.graph.why` | Vitro draws the line graph only |
+| `cards.custom:clock-weather-card.keys.time_zone.why` | an IANA time zone |
+| `cards.custom:clock-weather-card.keys.locale.why` | a BCP 47 language tag |
+| `cards.custom:modern-circular-gauge.keys.entity.why` | modern-circular-gauge counts down a timer, a button or a scene, and Vitro draws only a number |
+| `cards.custom:modern-circular-gauge.keys.min.why` | a number, not a template |
+| `cards.custom:modern-circular-gauge.keys.max.why` | a number, not a template |
+| `cards.custom:modern-circular-gauge.keys.gauge_type.why` | Vitro draws the standard 270° gauge only |
+| `cards.custom:bar-card.keys.severity.why` | bar-card calls severity.forEach: a single range isn't a list |
+| `cards.custom:bar-card.keys.direction.why` | Vitro draws bar-card's horizontal bars only (`direction: up` stands them up) |
+| `cards.custom:bar-card.keys.animation.keys.state.why` | Vitro doesn't run bar-card's change animation |
+| `cards.custom:bar-card.keys.entities.why` | bar-card loops over entities: a single entity there isn't a list |
+| `cards.custom:bar-card.keys.columns.why` | a whole number of bars per row |
+| `cards.custom:mini-media-player.keys.volume_step.why` | a step under 0.01 % is finer than the native slider takes |
+| `cards.custom:mini-media-player.keys.scale.why` | a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet |
+| `cards.custom:mini-media-player.keys.tap_action.why` | the card runs its own tap actions (src/utils/handleClick.js) |
+| `cards.custom:vertical-stack-in-card.why` | vertical-stack-in-card stacks its cards horizontally only for `horizontal: true` |
+| `cards.custom:vertical-stack-in-card.cases.true.keys.title.gap` | a title over a horizontal vertical-stack-in-card spills its row past the card in HA |
+| `cards.custom:auto-entities.keys.entities.why` | an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through |
+| `cards.custom:mod-card.keys.report_size.why` | mod-card returns report_size from getCardSize as a number |
+| `cards.custom:layout-card.why` | a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view) |
+| `cards.custom:swipe-card.keys.reset_after.why` | 0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once |
+| `view.keys.background.why` | the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image) |
+| `view.keys.max_columns.why` | Vitro clamps to 1-6 whole columns |
+| `view.keys.visible.why` | only the tab bar reads it; the view is drawn the same |
+| `view.keys.show_icon_and_title.why` | only the tab bar reads it; the view is drawn the same |
+| `view.keys.footer.gap` | the view footer isn't drawn |
+
+<!-- END native-options reasons -->
