@@ -731,14 +731,7 @@ internal class GapRow(context: Context) : LinearLayout(context) {
         super.onLayout(changed, l, t, r, b)
         snappedCells()?.forEach { (c, left, right, center) ->
             c.layout(paddingLeft + left, c.top, paddingLeft + right, c.bottom)
-            val icon = (c as? FrameLayout)?.getChildAt(0) as? MdiIconView ?: return@forEach
-            if (icon.glyphPx > 0f) {
-                // MdiIconView floors its inset inside the snapped button. Restore the position
-                // of the same glyph centered in the fractional cell without moving the hit box.
-                val inset = floor((icon.width - icon.glyphPx) / 2f).toInt()
-                val x = (center - icon.glyphPx / 2).roundToInt() - left - inset
-                icon.offsetLeftAndRight(x - icon.left)
-            }
+            c.snapMushroomButtonGlyph(center, left)
         }
     }
 
@@ -762,6 +755,16 @@ internal class GapRow(context: Context) : LinearLayout(context) {
             if (lp.width != want) c.layoutParams = lp.apply { width = want }
         }
     }
+}
+
+/** MdiIconView floors its inset inside the snapped button. Center its glyph on the original
+ * fractional box without moving the hit target. [center] and [snappedLeft] share an origin. */
+internal fun View.snapMushroomButtonGlyph(center: Double, snappedLeft: Int) {
+    val icon = (this as? FrameLayout)?.getChildAt(0) as? MdiIconView ?: return
+    if (icon.glyphPx <= 0f) return
+    val inset = floor((icon.width - icon.glyphPx) / 2f).toInt()
+    val x = (center - icon.glyphPx / 2).roundToInt() - snappedLeft - inset
+    icon.offsetLeftAndRight(x - icon.left)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -107,7 +107,9 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
         val row = button.parent as View
         if (row.layoutDirection == LAYOUT_DIRECTION_RTL || row.width < button.width + actionsGap) return
         val box = actionsTrackBox() ?: return
-        button.offsetLeftAndRight(row.width + (box[0] + box[1]).roundToInt() - button.right)
+        val end = row.width + box[0] + box[1]
+        button.offsetLeftAndRight(end.roundToInt() - button.right)
+        button.snapMushroomButtonGlyph(end - controlHeight * ctx.dp / 2, button.left)
     }
 
     /**
