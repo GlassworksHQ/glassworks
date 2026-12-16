@@ -134,7 +134,7 @@ class MoreInfoMediaTest {
         // more-info-media_player.ts:361–366, 834–854 lets the flex text extend beyond the cover.
         for (dark in listOf(true, false)) {
             val ctx = context(dark)
-            val cover = MediaCover(ctx)
+            val cover = MediaCover(ctx) { _, _, _ -> }
             activity.setContentView(cover, ViewGroup.LayoutParams(ctx.px(960f), cover.boxHeight))
             cover.bind(artwork("unavailable"))
             ShadowLooper.idleMainLooper()
@@ -151,6 +151,14 @@ class MoreInfoMediaTest {
             val center = start[0] - origin[0] - label.scrollX + (line.getLineLeft(0) + line.getLineRight(0)) / 2f
             assertEquals("center of the S1 cover", 720f, center, 0.5f)
             assertTrue("text extends past the tile", line.getLineWidth(0) > tile.width)
+
+            for (state in listOf("idle", "playing")) {
+                cover.bind(artwork("unavailable"))
+                assertTrue(label.isShown)
+                cover.bind(artwork(state))
+                ShadowLooper.idleMainLooper()
+                assertTrue("artwork in $state", visible(cover).none { it is TextView })
+            }
         }
     }
 
