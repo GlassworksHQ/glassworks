@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro.parity
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import dev.glassworks.engine.vitro.awaitImageLoads
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -90,6 +93,31 @@ class A11yCorpusRetentionTest {
             posted.await(2, TimeUnit.SECONDS)
             org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
             Locale.setDefault(locale)
+        }
+    }
+
+    @Test
+    fun aDeferredImageBelongsToTheCaseThatPostedIt() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        val case = A11yWalk.corpus(root, frame, selected = false).first { it.id == "more-info-media-playing" }
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val before = VitroCardContext.pendingImageLoads.get()
+        var delivered = false
+        lateinit var ctx: VitroCardContext
+        try {
+            A11yWalk.case(root, frame, shared, case, onBeforeClose = {
+                // An unattached picture asks whenShown on the next turn. It isn't in the count yet.
+                ctx.loadImage(ParityCase.FIXTURE_PREFIX + "images/album.png?late", android.view.View(ctx.context)) {
+                    delivered = true
+                }
+            }) { view ->
+                ctx = requireNotNull(view.cardContext(ThemeResolver.resolve(ThemeCatalog(), true), -1))
+            }
+            assertTrue("the closing case must deliver its queued picture", delivered)
+            assertEquals(before, VitroCardContext.pendingImageLoads.get())
+        } finally {
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+            awaitImageLoads(before)
         }
     }
 
