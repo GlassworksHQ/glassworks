@@ -128,6 +128,24 @@ class MushroomMediaPlayerNarrowTest {
         return card
     }
 
+    @Test fun theFixedSwitchSharesTheExactEndOfTheActionsRow() {
+        // GeckoView's mushroom-media-vertical, measured at the middle of the switch, right exclusive.
+        for ((track, left) in listOf(150f to 145, 324f to 406, 497.8f to 666, 672f to 928)) {
+            val card = mediaCard(track, true)
+            fun checkSwitch(icon: String): View {
+                val button = card.button(icon)
+                assertEquals(View.VISIBLE, button.visibility)
+                val x = origin(card, button).first
+                assertEquals("$icon at $track", left to left + 63, x to x + button.width)
+                return button
+            }
+            val volume = checkSwitch("mdi:volume-high")
+            assertTrue(volume.performClick())
+            relayout(card)
+            checkSwitch("mdi:play-pause")
+        }
+    }
+
     @Test fun filledMediaHitBoxesMatchGeckoAtWholeAndFractionalTrackWidths() {
         // Opaque button edges on the center scanline of the two GeckoView fixtures, right exclusive.
         fun bounds(track: Float, vertical: Boolean): List<Pair<Int, Int>> {
