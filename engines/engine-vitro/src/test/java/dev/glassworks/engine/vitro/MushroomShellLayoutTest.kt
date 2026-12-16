@@ -291,7 +291,8 @@ class MushroomShellLayoutTest {
             val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
             val menu = arrow.parent as View
             val value = all(view).filterIsInstance<TextView>().single { it.text.toString() == "Eco" && it.parent === menu }
-            assertEquals(width - 35, menu.width)
+            // GeckoView's fill is 711 px at 497.8 CSS px, where its host snaps short of Vitro's whole-px card.
+            assertEquals("menu at $track", width - if (track == 497.8f) 36 else 35, menu.width)
             assertEquals("arrow at $track", x, leftIn(view, arrow))
             // The first visible column of "Eco" in GeckoView, inside the menu and clear of the arrow.
             val bitmap = Bitmap.createBitmap(width, view.height, Bitmap.Config.ARGB_8888)
@@ -300,6 +301,37 @@ class MushroomShellLayoutTest {
             leftIn(view, value) to ink
         }
         assertEquals(List(4) { 47 to 49 }, starts)
+    }
+
+    /**
+     * #2786: GeckoView's filled dropdown spans [18, 729) at 497.8 CSS px (746.7 device px): its host ends at the exact
+     * card end plus the 0.5 px overhang, snapped to 747, where Vitro's whole-px card puts it at 748. At 150, 324 and 672
+     * the two agree. The fill ends with the dropdown's box, so the box and the drawn fill both stop there.
+     */
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theSelectFillEndsAtTheExactEndOfTheTrack() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val spans = listOf(150f, 324f, 497.8f, 672f).map { track ->
+            val view = MushroomSelectCardView(ctx(), card(
+                """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+            view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+            val width = Math.round(track * density())
+            place(view, width, 180)
+            val menu = all(view).filterIsInstance<HaSelectMenuBox>().single()
+            val left = leftIn(view, menu)
+            val right = left + menu.width
+            // The drawn fill on the menu's middle scanline: its last column differs from the card past it.
+            val bitmap = Bitmap.createBitmap(width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val y = topIn(view, menu) + menu.height / 2
+            val card = bitmap.getPixel(width - 6, y)
+            // Inside the card's own border, which differs from its background too.
+            val lastFill = (left until width - 3).last { bitmap.getPixel(it, y) != card }
+            Triple(left, right, lastFill + 1)
+        }
+        assertEquals(listOf(Triple(18, 208, 208), Triple(18, 469, 469), Triple(18, 729, 729), Triple(18, 991, 991)), spans)
     }
 
     @Test
