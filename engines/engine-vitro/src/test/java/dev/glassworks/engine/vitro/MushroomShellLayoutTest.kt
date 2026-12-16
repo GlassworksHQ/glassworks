@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
+import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
 import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
@@ -308,7 +309,7 @@ class MushroomShellLayoutTest {
         val view = MushroomSelectCardView(ctx(), card(
             """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
         place(view, 324, 120)
-        val value = all(view).filterIsInstance<TextView>().single { it.text.toString() == "Eco" && it.parent is dev.glassworks.engine.vitro.cards.HaSelectMenuBox }
+        val value = all(view).filterIsInstance<TextView>().single { it.text.toString() == "Eco" && it.parent is HaSelectMenuBox }
         assertEquals(32, leftIn(view, value))
     }
 

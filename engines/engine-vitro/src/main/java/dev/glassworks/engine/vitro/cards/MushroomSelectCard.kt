@@ -103,7 +103,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
         contentDescription = "Choose option"
-        setPadding(ctx.px(20f), 0, ctx.px(10f), 0)
+        setPadding(ctx.px(VALUE_INSET_DP), 0, ctx.px(10f), 0)
     }
 
     init {
@@ -125,6 +125,12 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         val overhang = ctx.theme.cardBorderWidthDp * ctx.dp - drawnBorderPx
         val shift = Math.round(fraction + overhang) - Math.round(overhang)
         arrow.offsetLeftAndRight(dropdown.width - dropdown.paddingRight + shift - arrow.right)
+
+        // GeckoView starts the value at 47.5 px at hdpi. Resolve a half-pixel tie toward
+        // the start so the first ink of "Eco" lands at x=49. Only move the label's box.
+        val actions = actionsExactBox() ?: return
+        val start = actions[0] + VALUE_INSET_DP * ctx.dp
+        current.offsetLeftAndRight(kotlin.math.ceil(start - 0.5).toInt() - current.left)
     }
 
     /** `formatEntityState(entity, option)`: the option's label as HA translates it, else the option itself. */
@@ -184,6 +190,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     }
 
     private companion object {
+        const val VALUE_INSET_DP = 20f
         val BLUE = 0xFF2196F3.toInt()
     }
 }
