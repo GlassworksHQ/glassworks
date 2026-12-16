@@ -1276,6 +1276,7 @@ function hasCombinator(s: string): boolean {
 }
 
 /** True when a selector styles the card itself: `ha-card`, `:host`, `:host ha-card`, `ha-card.x` (ThemeResolver.isHostSelector). */
+const CLASS_TEST = /(?:ha-card|:host)(?=[.#:\[(])[^{}]*\./i;
 const CLASS_TARGET = /^(?::host\((?:\.[\w-]+)+\)(?:(?:\s*>\s*|\s+)ha-card)?|ha-card(?:\.[\w-]+)+)$/i;
 
 function isHostSelector(selector: string): boolean {
@@ -1389,7 +1390,9 @@ function classifySelector(sel: string, sheet: Sheet): Sel {
 
 // Same two targets and specificity as CardModClasses. Only matching rules can pin a card.
 function placementRank(selector: string, card: Obj, type: string): number {
-  if (!CLASS_TARGET.test(selector)) return isHostSelector(selector) ? 0 : -1;
+  if (!CLASS_TARGET.test(selector)) {
+    return isHostSelector(selector) && !CLASS_TEST.test(selector) ? 0 : -1;
+  }
   const names = isObj(card.card_mod) ? card.card_mod.class : null;
   const host = new Set(typeof names === "string" ? names.split(" ") : Array.isArray(names) ? names : []);
   host.add("type-" + type.replace(":", "-"));
@@ -1456,7 +1459,7 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
       .map((p) => p.trim())
       .filter((p) => p !== "")
       .map((p) => {
-        if (key === "." && /(?:ha-card|:host)(?=[.#:\[(])[^{}]*\./i.test(p) && isHostSelector(p)) {
+        if (key === "." && CLASS_TEST.test(p) && isHostSelector(p)) {
           if (!CLASS_TARGET.test(p)) {
             notes.add(`card_mod on ${type}: Vitro skips this compound class selector`);
           } else if (/^ha-card\./i.test(p) && p.split(".").slice(1).some((name) => LIVE_SURFACE_CLASSES[type]?.includes(name))) {
@@ -1470,8 +1473,14 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
   // them; as in the browser, the last `!important` one wins, else the last one. The offsets settle the same way.
   const hostDecls = rules
     .filter((r) => r.verdicts.some((v) => v.kind === "honored" && v.host))
-    .map((r) => ({ ...r, rank: Math.max(...splitTopLevel(r.selector, ",").map((p) => placementRank(p.trim(), card, type))) }))
-    .filter((r) => r.rank >= 0).sort((a, b) => a.rank - b.rank).flatMap((r) => r.decls);
+    .filter((r) => r.decls.some((d) => PLACEMENT.has(d.name)))
+    .map((r) => ({
+      decls: r.decls,
+      rank: splitTopLevel(r.selector, ",").reduce((best, part) => Math.max(best, placementRank(part.trim(), card, type)), -1),
+    }))
+    .filter((r) => r.rank >= 0)
+    .sort((a, b) => a.rank - b.rank)
+    .flatMap((r) => r.decls);
   const hostPlacement: Record<string, string> = {};
   for (const name of PLACEMENT) {
     const all = hostDecls.filter((d) => d.name === name);

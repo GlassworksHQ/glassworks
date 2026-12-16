@@ -144,13 +144,14 @@ internal object CardModClasses {
     // host declaration is important. Leave ordinary declarations in cascade order.
     fun declarations(css: String): Pair<String, Boolean> {
         val body = StringBuilder()
+        val separate = "--" in css && css.contains(":host", ignoreCase = true)
         val inherited = mutableListOf<String>()
         val direct = mutableSetOf<String>()
         var other = false
         ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
             if (!ThemeResolver.isHostSelector(selector)) {
                 other = true
-            } else if ("--" !in css || ":host" !in css) {
+            } else if (!separate) {
                 body.append(sheet, start, end).append(";\n")
             } else {
                 val hostOnly = ThemeResolver.selectorList(selector).filter(ThemeResolver::isHostSelector)

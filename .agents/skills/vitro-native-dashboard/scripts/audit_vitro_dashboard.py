@@ -1046,7 +1046,8 @@ LEGACY_PSEUDO = re.compile(r":(before|after|first-line|first-letter)\b", re.I)
 # A selector for the card itself (ha-card, :host, :host > ha-card), compounded with classes, ids, attributes
 # (ha-card.compact) and interaction states at most. A structural pseudo-class (:nth-child(1)) isn't applied natively.
 OWN_CARD_SELECTOR = re.compile(
-    r"^(?::host(?:\((?:\.[\w-]+)+\))?(?:(?:\s*>\s*|\s+)ha-card)?|ha-card)"
+    r"^:host\((?:\.[\w-]+)+\)(?:(?:\s*>\s*|\s+)ha-card)?$|"
+    r"^(?::host(?:\s*>?\s*ha-card)?|ha-card)"
     r"(?:\.[\w-]+|#[\w-]+|\[[^\]]*\]|:(?:hover|active|focus|focus-visible|focus-within)(?![\w-]))*$",
     re.I,
 )

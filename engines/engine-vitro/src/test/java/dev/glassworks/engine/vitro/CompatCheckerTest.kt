@@ -628,6 +628,14 @@ class CompatCheckerTest {
     }
 
     @Test
+    fun cardModClassCenteringChecksTheWinningOffset() {
+        fun config(left: String) = """{"type":"custom:button-card","card_mod":{"class":"hero",
+            "style":":host(.hero) { position: fixed; top: 0; left: $left; transform: translateX(-50%) } :host { position: static; transform: none }"}}"""
+        assertIsland(config("20px"), "only centering")
+        assertNative(config("50%"))
+    }
+
+    @Test
     fun aClassOnTheHostCanTargetTheCardButNotAnArbitraryDescendant() {
         fun config(selector: String) = """{"type":"tile","card_mod":{"class":["hero","warn"],"style":"$selector { opacity: 0.5; }"}}"""
         val checked = assertNative(config(":host(.hero.warn) ha-card"))

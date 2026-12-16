@@ -394,7 +394,10 @@ views:
   it("honors a stack host class and ignores its absent ha-card", () => {
     const style = ":host(.hero) { padding: 4px } :host(.hero)>ha-card { opacity: .2 }";
     const card = { type: "vertical-stack", cards: [], card_mod: { class: "hero", style } };
-    expect(auditDashboard(JSON.stringify({ views: [{ cards: [card] }] })).warnings).toEqual([]);
+    const warnings = () => auditDashboard(JSON.stringify({ views: [{ cards: [card] }] })).warnings;
+    expect(warnings()).toEqual([]);
+    card.card_mod.style = ":host(.hero) { background: red }";
+    expect(warnings().join()).toContain("background");
   });
 
   it("checks the geometry of the matching placement rule with highest specificity", () => {
@@ -854,6 +857,18 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom('@charset "utf-8"; @layer base { ha-card { padding: 0 } }'), "`@layer`");
     expect(native(mushroom('@charset "utf-8"; ha-card { opacity: 0.5 }'))).toEqual([]);
     expect(topLevelAtRules("a { b: url(x@y) } @media x { @supports y { } } c[d='@e'] { }")).toEqual(["media"]);
+  });
+
+  it("checks centering against the winning offset on the host", () => {
+    const button = (left: string) => ({
+      type: "custom:button-card",
+      card_mod: {
+        class: "hero",
+        style: `:host(.hero) { position: fixed; top: 0; left: ${left}; transform: translateX(-50%) } :host { position: static; transform: none }`,
+      },
+    });
+    island(button("20px"), "only centering");
+    native(button("50%"));
   });
 
   it("falls back for unknown cards and for card_mod Vitro can't draw on a custom card", () => {
