@@ -39,6 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** hui-root, ha-tab-group and ha-tab-group-tab, frontend 20261125.1. */
 @RunWith(RobolectricTestRunner::class)
@@ -159,10 +160,9 @@ class DashboardHeaderTest {
                     val boxes = row.getJSONArray("tabs")
                     val visible = dashboard!!.views.indices.filter { !dashboard!!.views[it].subview && tab(it).isShown }
                     assertEquals((0 until boxes.length()).map { boxes.getJSONArray(it).getInt(0) }, visible)
-                    // At mdpi every inset and gap here is an integral pixel. Compare them exactly.
-                    // TextView rounds a run up to a whole pixel. Account for that measured difference
-                    // in later positions without giving the tab padding or the icon gap any slack.
-                    var advance = 0
+                    // Use HA's unhinted advances for the text, retaining the exact measured
+                    // icon, gap and padding. Only the cumulative tab edges land on pixels.
+                    var edge = boxes.getJSONArray(0).getDouble(1)
                     for (k in visible.indices) {
                         val box = boxes.getJSONArray(k)
                         val item = tab(visible[k])
@@ -178,10 +178,12 @@ class DashboardHeaderTest {
                             // TextView rounds the unhinted run up to a pixel, independently of the tab.
                             assertEquals("label width of ${label.text}", ceil(css.getDouble("advance")).toInt(), textWidth)
                         }
-                        assertEquals("tab ${visible[k]} at $w", box.getInt(1) + advance, left(item))
-                        assertEquals("non-text width of tab ${visible[k]} at $w", box.getInt(2) - haText, item.width - textWidth)
+                        val fixed = box.getInt(2) - haText
+                        assertEquals("tab ${visible[k]} at $w", edge.roundToInt(), left(item))
+                        if (label != null) assertEquals("label inset", fixed - 16, left(label) - left(item))
                         assertEquals("text width of tab ${visible[k]} at $w", haText.toDouble(), textWidth.toDouble(), 1.0)
-                        advance += textWidth - haText
+                        edge += fixed + (box.optJSONObject(6)?.getDouble("advance") ?: 0.0)
+                        assertEquals("end of tab ${visible[k]} at $w", edge.roundToInt(), left(item) + item.width)
                         assertEquals(box.getInt(3), item.height)
                     }
                     val indicator = ParityViews.all(tab(0)).single { it.height == 2 && it.isShown }
@@ -205,6 +207,25 @@ class DashboardHeaderTest {
         // hui-root.ts:1506, 84 px toolbar minus a 1 px rule and a 72 px button.
         // GeckoView snaps the resulting 5.5 px top to 6, including the leading toggle or Back.
         for (icon in icons) assertEquals(icon.icon, 6, y(icon) - y(bar))
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun tabStripCarriesTheFractionPastHiddenTabsInBothDirections() {
+        // Five 66.13 px runs. The fourth visible label takes the accumulated pixel.
+        val views = (0..5).joinToString { if (it == 1) """{"title":"Hidden","visible":false}""" else """{"title":"Rooms"}""" }
+        for (rtl in listOf(false, true)) dashboard(views) {
+            val info = context.applicationInfo
+            info.flags = info.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            header.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            measureAt(1008)
+            assertEquals(View.GONE, tab(1).visibility)
+            val visible = listOf(0, 2, 3, 4, 5).map { tab(it) }
+            assertEquals(listOf(114, 114, 114, 115, 114), visible.map { it.width })
+            val strip = visible.first().parent as View
+            assertEquals(571, strip.width)
+            assertEquals(listOf(0, 114, 228, 342, 457), visible.map { if (rtl) strip.width - it.right else it.left })
+        }
     }
 
     @Test
