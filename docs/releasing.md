@@ -183,6 +183,12 @@ frame-agent/verify/build.sh --pq --arch aarch64      # the Shelly XL's: ab497999
 Until a new pin is uploaded, the hosted installer's build fails at
 `stage-assets.mjs --remote` with a download error; local builds use `frames/aqara-s1-plus/tools/root/out/` directly.
 
+For the NSPanel Pro 120, update any changed image hashes in `glassworks_modes.sh` and run `frames/sonoff-nspanel-pro-120/tools/radio/build.sh OUT` on Linux arm64.
+Publish `radio-tool`, `otbr-agent`, `ot-ctl`, `rcp.gbl` and `router.gbl` from that directory under a new
+`blobs/nspanel-radio/v<version>` pre-release. In the same PR as the source changes, update the five
+`ns-` URLs and SHA-256 pins in `kiln/assets.lock.json`. The `nspanel-radio` check rebuilds all five and compares their hashes. Frame releases
+download and verify the pinned files before signing.
+
 ## Release
 
 One button releases everything: **Actions → Release → Run workflow**, on `main`, with a version. That is the only

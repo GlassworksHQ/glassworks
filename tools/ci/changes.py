@@ -15,6 +15,7 @@ Patterns: a pattern matches a path and everything under it; `*` matches within o
 `**` across folders, and `{a,b}` either. A pattern starting with `!` takes a path back out (the last match wins).
 """
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -182,6 +183,9 @@ RULES = {
         # ... but the device run's comparison and gate are JVM tests the job runs on its shards: the report, the known
         # list's rules, the gates it scores with and the neighbours' spill it masks (NeighbourSpill).
         'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff,IslandFrames}.kt')),
+    'nspanel_radio': Rule('nspanel-radio', when=(
+        'frames/sonoff-nspanel-pro-120/tools/radio', 'frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh',
+        'kiln/assets.lock.json')),
     'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/lululemon-mirror-1.1/tools/root', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge',
                          # the suites run from Kiln's assembled boot overlay
                          'frames/*/installer/src/overlay.ts', 'frames/*/installer/src/recipe.ts', 'kiln/scripts/stage-assets.mjs',
@@ -258,6 +262,16 @@ def everything(why):
     return {k: (True, why) for k in RULES}
 
 
+# The five lockfile entries the release signs (frames/sonoff-nspanel-pro-120/tools/radio/pins.py), matched by name so a
+# duplicate or a moved URL still counts as a change.
+RADIO_PINS = ('ns-radio-tool', 'ns-otbr-agent', 'ns-ot-ctl', 'ns-rcp', 'ns-router')
+
+
+def radio_pins(revision):
+    lock = subprocess.check_output(['git', 'show', '--end-of-options', f'{revision}:kiln/assets.lock.json'])
+    return [a for a in json.loads(lock)['assets'] if a['name'] in RADIO_PINS]
+
+
 def from_git(base, head):
     try:
         if not base or set(base) == {'0'}:
@@ -270,7 +284,16 @@ def from_git(base, head):
     changed = [p for _, p in pairs]
     if not changed:
         return everything('git diff found no change')
-    return select(changed, [p for s, p in pairs if s == 'D'])
+    jobs = select(changed, [p for s, p in pairs if s == 'D'])
+    # Only skip a lockfile-only match when both revisions prove the radio entries identical.
+    lock = 'kiln/assets.lock.json'
+    if lock in changed and not select([p for p in changed if p != lock])['nspanel_radio'][0]:
+        try:
+            if radio_pins(base) == radio_pins(head):
+                jobs['nspanel_radio'] = (False, 'radio pins unchanged')
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    return jobs
 
 
 def table():

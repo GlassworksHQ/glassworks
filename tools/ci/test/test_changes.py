@@ -5,6 +5,7 @@ import re
 import subprocess
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('changes', ROOT / 'tools/ci/changes.py')
@@ -237,6 +238,30 @@ class Patterns(unittest.TestCase):
     def test_the_last_match_wins(self):
         self.assertFalse(changes.matches('core/a.kt', ['**/*.kt', '!core/**']))
         self.assertTrue(changes.matches('core/a.kt', ['!core/**', '**/*.kt']))
+
+
+class NSPanelRadio(unittest.TestCase):
+    def test_inputs_select_the_build(self):
+        for path in ('radio/radio-tool.c', 'radio/build-otbr.sh', 'radio/config/zcl/zcl_config.zap',
+                     'root/glassworks_modes.sh'):
+            self.assertIn('nspanel_radio', running('frames/sonoff-nspanel-pro-120/tools/' + path))
+
+    def test_only_radio_lock_changes_select_the_build(self):
+        radio = {'name': 'ns-router', 'url': '/blobs/nspanel-radio/v1/router.gbl', 'sha256': 'old'}
+        bridge = {'name': 'ns-serial-bridge', 'url': '/blobs/nspanel-serial-bridge/v1/bridge'}
+
+        def runs(assets, extra=''):
+            diff = subprocess.CompletedProcess([], 0, stdout='M\0kiln/assets.lock.json\0' + extra)
+            locks = [json.dumps({'assets': a}) for a in ([radio, bridge], assets)]
+            with patch.object(subprocess, 'run', return_value=diff), patch.object(subprocess, 'check_output', side_effect=locks):
+                return changes.from_git('base', 'head')['nspanel_radio'][0]
+
+        self.assertFalse(runs([radio]))
+        self.assertTrue(runs([bridge]))
+        self.assertTrue(runs([dict(radio, sha256='new'), bridge]))
+        self.assertTrue(runs([radio], 'M\0frames/sonoff-nspanel-pro-120/tools/radio/build.sh\0'))
+        # a second entry under a radio name runs the build, wherever its URL points
+        self.assertTrue(runs([radio, bridge, dict(radio, url='/elsewhere/router.gbl')]))
 
 
 class FailsClosed(unittest.TestCase):
