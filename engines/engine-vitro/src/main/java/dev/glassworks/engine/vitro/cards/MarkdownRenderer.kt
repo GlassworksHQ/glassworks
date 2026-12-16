@@ -543,8 +543,16 @@ class CssLineBoxSpan(
         private val webFaces = java.util.concurrent.CopyOnWriteArrayList<GeckoFace>()
 
         // Two versions can have identical ascenders and descenders but different line gaps.
-        // Keep the exact metrics for as long as the corresponding Typeface is in use.
+        // Weak keys also release discarded candidates and styles after a dashboard reset.
         private val byTypeface = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Typeface, GeckoFace>())
+
+        // Retire only this version and its derived styles. Another file can have equal metrics.
+        internal fun forgetWebFace(typeface: Typeface) = synchronized(byTypeface) {
+            val old = byTypeface.remove(typeface) ?: return@synchronized
+            byTypeface.entries.removeAll { it.value === old }
+        }
+
+        internal fun hasWebFace(typeface: Typeface) = byTypeface.containsKey(typeface)
 
         internal fun inheritWebFace(base: Typeface, variant: Typeface) {
             byTypeface[base]?.let { byTypeface[variant] = it }

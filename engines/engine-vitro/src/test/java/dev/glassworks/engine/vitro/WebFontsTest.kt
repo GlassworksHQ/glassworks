@@ -12,6 +12,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.ClockCardView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MdStyle
@@ -588,6 +590,77 @@ class WebFontsTest {
     }
 
     @Test
+    fun aFailedCheckBetweenDroppingAndReloadingTheSameSourceDoesNotStrandIt() {
+        var checks = 0
+        warmBrand {
+            checks++
+            null
+        }
+        css("fonts.css", "@font-face { font-family: Brand; src:url(warm.ttf),url(extra.ttf) }")
+        brand()
+        // The new source list drops the old key before the failed request comes back.
+        drainLoader()
+        drain()
+        assertEquals(1, checks)
+        assertSame(WebFonts.Lookup.Loading, WebFonts.lookup("Brand", 400, false))
+        drain()
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(30))
+        brand()
+        drain()
+        assertEquals(2, checks)
+    }
+
+    @Test
+    fun aReloadedSourceGetsItsOwnCheckWhileThePreviousAnswerIsInFlight() {
+        var checks = 0
+        warmBrand {
+            if (++checks == 1) WebFonts.Fetched(File(fonts, "pacifico.ttf").readBytes(), "$base/local/warm.ttf")
+            else WebFonts.Fetched(byteArrayOf(), "$base/local/warm.ttf", notModified = true)
+        }
+        css("fonts.css", "@font-face { font-family: Brand; src:url(warm.ttf),url(extra.ttf) }")
+        brand()
+        drainLoader()
+        assertSame(WebFonts.Lookup.Loading, WebFonts.lookup("Brand", 400, false))
+        drainLoader()
+        val successor = brand()
+        assertEquals("a new owner must not inherit the old request", 2, conditionalJobs.size)
+        drain()
+        assertSame("the old response must not replace the new owner's face", successor, brand())
+    }
+
+    @Test
+    fun aQueuedReplacementCannotOverwriteARefillOfTheSamePath() {
+        val response = File(fonts, "pacifico.ttf").readBytes()
+        warmBrand { WebFonts.Fetched(response, "$base/local/warm.ttf") }
+        val original = brand()
+        // Let the response queue its publish, then simulate a refill before the loader commits it.
+        conditionalJobs.removeAt(0).run()
+        posted.removeAt(0).run()
+        val file = File(cache, "vitro-fonts").listFiles()!!.single { it.extension == "font" }
+        val refill = file.readBytes().apply { this[lastIndex] = (last() + 1).toByte() }
+        file.writeBytes(refill)
+        drain()
+        assertArrayEquals(refill, file.readBytes())
+        assertSame(original, brand())
+    }
+
+    @Test
+    fun aResetDuringDownloadDoesNotEvictTheNextDashboardsFiles() {
+        val dir = File(cache, "vitro-fonts").apply { mkdirs() }
+        val offline = File(dir, "offline.font")
+        configure("fonts.css")
+        drain()
+        WebFonts.fetcher = WebFonts.Fetcher { url, _, _ ->
+            WebFonts.reset()
+            java.io.RandomAccessFile(offline, "rw").use { it.setLength(WebFonts.MAX_DISK_BYTES) }
+            WebFonts.Fetched("/* old dashboard */".toByteArray(), url)
+        }
+        WebFonts.lookup("Brand", 400, false)
+        drain()
+        assertTrue(offline.isFile)
+    }
+
+    @Test
     fun validatorsDoNotFollowAFileRewrittenOutsideTheCache() {
         warmBrand { error("a stale validator was sent") }
         val file = File(cache, "vitro-fonts").listFiles()!!.single { it.extension == "font" }
@@ -599,8 +672,7 @@ class WebFontsTest {
         assertNull(FontValidators.read(file))
     }
 
-    @Test
-    fun replacingOnlyTheLineGapChangesMarkdownLineHeight() {
+    private fun warmBrandWithExtraLineGap() {
         val update = File(fonts, "comic-neue-400.ttf").readBytes()
         val b = ByteBuffer.wrap(update)
         val os2 = (0 until b.getShort(4).toInt()).map { 12 + 16 * it }.single { b.getInt(it) == 0x4f532f32 }
@@ -608,6 +680,34 @@ class WebFontsTest {
         val metrics = requireNotNull(Sfnt.metrics(update))
         b.putShort(gap, (metrics.typoLineGap + metrics.unitsPerEm).toShort())
         warmBrand { WebFonts.Fetched(update, "$base/local/warm.ttf") }
+    }
+
+    @Test
+    fun aClockWithANormalDateLineCentersUsingTheRefreshedGap() {
+        warmBrandWithExtraLineGap()
+        val ctx = chartTestContext(0L)
+        val config = LovelaceParser.parseCard(JSONObject("""{
+            "type":"clock", "time_format":"24", "date_format":["year-numeric"],
+            "card_mod":{"style":{"hui-clock-card-digital$":"div.date { font-family: Brand; font-size: 40px; line-height: normal; }"}}
+        }"""))
+        fun colonY(): Float {
+            val clock = ClockCardView(ctx, config)
+            clock.renderAt(java.util.Date(0))
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            clock.measure(exact(500), exact(300))
+            clock.layout(0, 0, 500, 300)
+            val colon = ParityViews.all(clock).filterIsInstance<TextView>().single { it.text.toString() == ":" }
+            return generateSequence<View>(colon) { it.parent as? View }.sumOf { it.y.toDouble() }.toFloat()
+        }
+        val before = colonY()
+        drain()
+        // The centered stack grows one em below the digits, lifting them by half an em.
+        assertEquals(20f * ctx.dp, before - colonY(), 1f)
+    }
+
+    @Test
+    fun replacingOnlyTheLineGapChangesMarkdownLineHeight() {
+        warmBrandWithExtraLineGap()
         val style = MdStyle().apply { fontFamily = "Brand"; fontSize = 40f }
         fun height(weight: Int): Int {
             style.fontWeight = weight
@@ -617,8 +717,10 @@ class WebFontsTest {
         }
         val old = brand()
         val before = height(400)
+        assertTrue(CssLineBoxSpan.hasWebFace(old))
         drain()
         assertNotSame(old, brand())
+        assertFalse("the replaced face was retired", CssLineBoxSpan.hasWebFace(old))
         val after = height(400)
         assertTrue("one extra em of line gap: $before to $after", after >= before + 38)
         assertEquals("synthetic bold uses the same metrics", after, height(700))
@@ -735,7 +837,7 @@ class WebFontsTest {
         val data = FontValidators.metadata(file)
         val values = mapOf("If-None-Match" to "\"abc\"", "If-Modified-Since" to "Wed, 21 Oct 2015 07:28:00 GMT")
         data.writeBytes(checkNotNull(FontValidators.encode(values, file.readBytes())))
-        assertEquals(values, FontValidators.read(file))
+        assertEquals(values, FontValidators.read(file)?.headers)
         val digest = data.readText().substringBefore('\n')
         for (invalid in listOf("single", "one\ntwo\nthree", "invalid\tvalue\n", "x".repeat(2048) + "\n")) {
             data.writeText("$digest\n$invalid")

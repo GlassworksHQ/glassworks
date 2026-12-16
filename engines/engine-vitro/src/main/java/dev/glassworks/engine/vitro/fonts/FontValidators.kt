@@ -33,12 +33,16 @@ internal object FontValidators {
         return lines.toByteArray().takeIf { it.size <= MAX_BYTES }
     }
 
-    fun read(font: File): Map<String, String>? {
+    class Snapshot(val headers: Map<String, String>, private val sha256: String) {
+        fun matches(font: File) = font.length() in 1..WebFonts.MAX_FONT_BYTES.toLong() && digest(font.readBytes()) == sha256
+    }
+
+    fun read(font: File): Snapshot? {
         val file = metadata(font)
         if (file.length() !in 1..MAX_BYTES.toLong()) return null
         val lines = file.readText().split('\n')
-        if (lines.size != 3 || font.length() !in 1..WebFonts.MAX_FONT_BYTES.toLong()) return null
-        if (lines[0] != digest(font.readBytes())) return null
-        return headers(lines[1], lines[2]).takeIf { it.isNotEmpty() }
+        if (lines.size != 3) return null
+        val values = headers(lines[1], lines[2]).takeIf { it.isNotEmpty() } ?: return null
+        return Snapshot(values, lines[0]).takeIf { it.matches(font) }
     }
 }
