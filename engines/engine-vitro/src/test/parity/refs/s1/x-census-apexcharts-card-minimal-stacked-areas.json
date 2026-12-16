@@ -2,7 +2,8 @@
  "case": "x-census-apexcharts-card-minimal-stacked-areas",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "319fdf9e43ffad5cf0a32cd7757d6b924468518e4286449a14f34a60c754536b",
+ "pngSha256": "bf31dc1ae9d24c368e2c43dd4447212cec4a1aa261479ea72fe3d443baa40150",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Down:",
-   "x": 150.61,
-   "y": 9,
-   "w": 34.02,
+   "x": 150.5,
+   "y": 10,
+   "w": 34,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "275.5 Mbit/s",
-   "x": 187.97,
-   "y": 9,
-   "w": 68.03,
+   "x": 187.5,
+   "y": 10,
+   "w": 69,
    "h": 14,
    "size": 12,
    "weight": 700,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Up:",
-   "x": 281,
-   "y": 9,
-   "w": 18.69,
+   "x": 281.5,
+   "y": 10,
+   "w": 18,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "27.6 Mbit/s",
-   "x": 303.02,
-   "y": 9,
-   "w": 61.36,
+   "x": 302.5,
+   "y": 10,
+   "w": 62,
    "h": 14,
    "size": 12,
    "weight": 700,
@@ -162,12 +163,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.data_rate.name": "Data rate"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "rest/history/period",
