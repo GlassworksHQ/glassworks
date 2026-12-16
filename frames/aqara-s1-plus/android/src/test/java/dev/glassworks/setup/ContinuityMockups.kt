@@ -106,4 +106,15 @@ class ContinuityMockups {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_000))
         save("03-kiosk-connecting-ha", draw(o))
     }
+
+    @Test
+    @Config(qualifiers = "w500dp-h889dp-port-hdpi")
+    fun nsPanelConnecting() {
+        assumeTrue(Mockup.dir != null)
+        val o = Mockup.show(LoadingOverlay(Mockup.activity(), scaleFloor = 1.5f))
+        o.show(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, "homeassistant.local"))
+        o.previewBoot(LoadingOverlay.BOOT_END_MS)
+        Mockup.idle()
+        Mockup.save("connecting", o, 750, 1334)
+    }
 }

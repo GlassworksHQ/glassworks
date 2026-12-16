@@ -12,6 +12,7 @@ Home Assistant shows on the update card.
 - **Choose Zigbee or Thread in Settings or Home Assistant.** The new frame bundle on stock 4.x with SONOFF’s rollback GBL adds experimental Zigbee repeater, Thread border router and Thread repeater roles.
 
 ### Changed
+- **The connecting screen has a larger logo and status line.** Settings opens one page at a time so labels and values have more room.
 - **Switching Screen mode to Always in Home Assistant wakes the panel and keeps it awake.** You can still turn the screen off explicitly.
 
 ### Fixed

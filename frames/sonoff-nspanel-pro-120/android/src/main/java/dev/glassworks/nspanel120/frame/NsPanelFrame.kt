@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import dev.glassworks.frame.AgentCapability
+import dev.glassworks.frame.BootRest
 import dev.glassworks.frame.Capability
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
@@ -12,6 +13,7 @@ import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.frame.Hardware
 import dev.glassworks.frame.NamedBy
 import dev.glassworks.frame.Orientation
+import dev.glassworks.nspanel_pro_120.R
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.SettingsSection
@@ -23,6 +25,7 @@ import dev.glassworks.update.SilentUpdates
 import java.util.concurrent.ScheduledExecutorService
 
 class NsPanelFrame(
+    override val bootScaleFloor: Float,
     override val agent: NsPanelAgent = NsPanelAgent(),
     private val prop: (String) -> String = DeviceFrame::systemProperty,
 ) : Frame {
@@ -33,6 +36,8 @@ class NsPanelFrame(
     // frame.json's `provides`: on-board EFR32MG21 radio, microphones, speaker, BLE.
     override val provides = setOf(Capability.MICROPHONE, Capability.SPEAKER, Capability.BLUETOOTH_LE, Capability.SILABS_RADIO)
     override val orientation = Orientation.PORTRAIT_FIXED
+    // Cover the whole screen while the live wordmark settles, including pixels outside the trimmed PNG.
+    override val bootRest = BootRest(R.drawable.launch_backdrop, 0, 0, "On $displayName")
     override val mayHaveBattery = false
     override val mayAutoRotate = false
     // STK3A5x on the 120P reports an inverted binary presence flag: 0.0 (far / resting) and 1.0 (near / detected),

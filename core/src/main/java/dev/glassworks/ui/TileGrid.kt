@@ -12,13 +12,19 @@ import android.view.ViewGroup
  * its tallest tile. Worked out at each measure, so a turn of the screen that keeps the activity re-flows them, and a
  * phone gets fewer to a row than a panel instead of tiles too narrow for their words. [gap] and [minWidth] in px.
  */
-class TileGrid(context: Context, private val asked: Int, private val gap: Int, private val minWidth: Int) : ViewGroup(context) {
+class TileGrid(
+    context: Context,
+    private val asked: Int,
+    private val gap: Int,
+    private val minWidth: Int,
+    private val singleColumn: (Int) -> Boolean = { false },
+) : ViewGroup(context) {
     private var columns = 1
     private var tileWidth = 0
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val width = MeasureSpec.getSize(widthSpec)
-        columns = columns(asked, width, minWidth, gap)
+        columns = if (singleColumn(width)) 1 else columns(asked, width, minWidth, gap)
         tileWidth = (width - gap * (columns - 1)) / columns
         var height = 0
         for (row in shown().chunked(columns)) {
@@ -54,7 +60,7 @@ class TileGrid(context: Context, private val asked: Int, private val gap: Int, p
 
         /**
          * The most tiles, up to [asked], that fit a row [width] wide at [minWidth] each with [gap] between them; one
-         * at least. The Mirror's page in portrait, 268 dp: one.
+         * at least.
          */
         fun columns(asked: Int, width: Int, minWidth: Int, gap: Int): Int =
             (asked downTo 1).firstOrNull { n -> n * minWidth + (n - 1) * gap <= width } ?: 1

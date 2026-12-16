@@ -45,6 +45,7 @@
   },
   "boot": {
     "androidApi": 27,
+    "scaleFloor": 1.5,
     "splash": "rockchip-rsce-rgb8"
   },
   "app": {

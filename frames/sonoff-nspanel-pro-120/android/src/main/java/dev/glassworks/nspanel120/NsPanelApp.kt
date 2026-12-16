@@ -124,7 +124,7 @@ class NsPanelApp : Application(), GlassworksApp {
         }
 
         fun frame(app: Application, device: String, productVersion: String): Frame =
-            if (NsPanelFrame.matches(device, productVersion)) NsPanelFrame()
+            if (NsPanelFrame.matches(device, productVersion)) NsPanelFrame(bootScaleFloor = BuildConfig.BOOT_SCALE_FLOOR)
             else GenericAndroid(app, presence = ProximityPresence("Glassworks.Screen"), light = AmbientLight("Glassworks.Screen"))
     }
 }

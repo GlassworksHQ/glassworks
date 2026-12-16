@@ -15,6 +15,9 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
   downloaded. Set `persist.glassworks.vendor_app` to `running` to leave it alone. It's never touched while SONOFF's app is
   the home screen, so Undo works as before.
 
+### Changed
+- **The startup logo and device name are larger on the portrait display.**
+
 ### Fixed
 - **Apps on the panel can no longer get root without asking.** Stock firmware runs SONOFF's `daemonsu`, which hands root
   to any app. The frame agent ends it once SONOFF's boot accounting is done.
