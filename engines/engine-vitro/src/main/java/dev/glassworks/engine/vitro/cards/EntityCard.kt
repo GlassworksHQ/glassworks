@@ -96,7 +96,12 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), 0)
             addView(nameView, LinearLayout.LayoutParams(0, ctx.px(40f), 1f))
-            addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)))
+            // hui-entity-card's .icon inherits the body font on a 40px line. ha-svg-icon
+            // aligns to the baseline minus half the x-height, independently of the title.
+            addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
+                gravity = Gravity.TOP
+                topMargin = SpecialRows.inlineIconTop(EntityRowView.paint(ctx), ctx.dp, 40f)
+            })
         }
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.info`: baseline-aligned value and unit, line-height 1.2, 4 px up into the header's padding.

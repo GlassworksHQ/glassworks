@@ -210,8 +210,7 @@ internal object SpecialRows {
      * units. `vertical-align: middle` puts the icon's top `(xHeight + height) / 2` over the baseline (`nsLineLayout`,
      * integer division), the x-height rounded to app units as `nsFontMetrics` rounds it.
      */
-    private fun haIconParts(paint: android.graphics.Paint, dp: Float): IntArray {
-        val line = GeckoSnap.lineAu(paint, dp)
+    private fun haIconParts(paint: android.graphics.Paint, dp: Float, line: Int = GeckoSnap.lineAu(paint, dp)): IntArray {
         val strutAbove = GeckoSnap.baselineInLine(paint, line, dp)
         val x = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
         val bounds = android.graphics.RectF().also { x.computeBounds(it, true) }
@@ -249,6 +248,12 @@ internal object SpecialRows {
     internal fun badgeIconInsetAu(paint: android.graphics.Paint, dp: Float): Int {
         val parts = haIconParts(paint, dp)
         return (GeckoSnap.au(40f * dp, dp) - lineAuOf(parts)) / 2 + offsetAuOf(parts)
+    }
+
+    /** Device pixel offset of the inline SVG when its parent specifies a CSS line height. */
+    internal fun inlineIconTop(paint: android.graphics.Paint, dp: Float, lineCss: Float): Int {
+        val line = GeckoSnap.au(lineCss * dp, dp)
+        return GeckoSnap.snap(offsetAuOf(haIconParts(paint, dp, line)), dp)
     }
 
     /** How far below the top of `ha-icon`'s line box ([haIconLineAu]) the icon starts, app units. */
