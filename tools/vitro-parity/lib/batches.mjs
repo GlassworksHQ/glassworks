@@ -446,7 +446,7 @@ export function planBatches(cases, {
     // A fixed grid slot can be shorter than the chart and its header. Keep its two widths side by side
     // on their own screen so the chart cannot paint through a transparent island in the next row (#2704).
     const spillsDown = inIslands(c) && c.card?.type === 'custom:apexcharts-card' && c.card.grid_options?.rows > 0;
-    if (c.view_config || c.more_info || c.dialog || spillsDown) {
+    if (c.view_config || c.more_info || c.dialog || spillsDown || needsClearSides(c)) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       for (const vp of caseViewports(c)) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
@@ -600,6 +600,19 @@ function mergeIn(into, fx) {
 export const ROW_COLUMNS = GRID.columns;
 
 /**
+ * A column layout centers its minimum column width (300 px by default) even in a narrower slot.
+ * Once the overhang exceeds the section gap, either neighbour can end up under it (#2707).
+ * Island pages clip at their left edge. Grid layouts have their own right-spill rule below.
+ */
+function needsClearSides(c) {
+  const card = c.card;
+  if (inIslands(c) || card?.type !== 'custom:layout-card') return false;
+  if (['grid', 'grid-layout', 'custom:grid-layout'].includes(card.layout_type)) return false;
+  const width = Number(card.layout?.width);
+  return (width > 0 ? width : 300) > GRID.column + 2 * GRID.gap;
+}
+
+/**
  * Whether [c]'s section at [width] paints past its right edge, onto the section after it in its row:
  * - at 150 px, a layout-card grid (`custom:grid-layout`) of two or more cards lays its later columns out at their
  *   min-content width, wider than the section, on both sides (HA's page and Vitro). A neighbour there was scored with
@@ -688,6 +701,12 @@ function fillColumns(pool, room) {
  * [{case, width, span}]; DeviceParityReportTest pairs each side's slots by their index here, wherever a section lands.
  */
 export function sectionOrder(cases) {
+  if (cases.length === 1 && needsClearSides(cases[0])) {
+    // The three-column section forces the four-column one onto a new row. Four plus two
+    // fills that row, so the one-column section gets the last row entirely to itself.
+    const [one, two, three, four] = WIDTHS;
+    return [three, four, two, one].map((w) => ({ case: cases[0].id, width: w.css, span: w.span }));
+  }
   const items = cases.flatMap((c) => widthsOf(c).map((w) => ({ case: c.id, width: w.css, span: w.span, spills: spillsRight(c, w.css) })));
   const pool = items.filter((s) => !s.spills).sort((a, b) => b.span - a.span);
   const spillRows = items.filter((s) => s.spills).map((s) => {
