@@ -461,7 +461,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (url == null || url == artUrl) return
         artUrl = url
         // main.ts:366-376: the old art stays until the new one has loaded.
-        ctx.loadImage(url, this) { bmp -> artArrived(url, bmp) }
+        // Only the untinted background exposes the full gradient behind the text. Keep thumbnails compact.
+        ctx.loadImage(url, this, fullColor = c.artwork.isEmpty()) { bmp -> artArrived(url, bmp) }
     }
 
     /** An image load's answer, from the loader's callback: under the card's guard, so a throw shows HA's error card. */
