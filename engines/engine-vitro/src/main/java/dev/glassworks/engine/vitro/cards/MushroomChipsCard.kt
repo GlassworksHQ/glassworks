@@ -39,6 +39,7 @@ import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.model.truthyText
 
 /**
  * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, action, menu, back
