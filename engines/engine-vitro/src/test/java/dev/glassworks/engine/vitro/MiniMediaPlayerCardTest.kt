@@ -833,6 +833,28 @@ class MiniMediaPlayerCardTest {
     }
 
     @Test
+    fun nullArtworkDrawsThePictureBehindTheOrdinaryControls() {
+        // 1.16.12 config.ts:35 spreads null over "default". main.ts:240–254 draws the image, but
+        // style.ts:40–48,215–220 only change the colors and add a veil for named cover modes.
+        fun withArt(extra: String) = card(store(entity("playing", *playing, "entity_picture" to "/local/a.png")), extra).also {
+            it.onArtLoaded("/local/a.png", whiteArt())
+            laidOut(it, 324f)
+        }
+        val ordinary = withArt("")
+        val blank = withArt(""", "artwork": null""")
+        fun View.thumb() = all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpThumbView>().single()
+        fun View.nameColor() = all().filterIsInstance<TextView>().single { it.text == "Den Speaker" }.currentTextColor
+        assertEquals(View.VISIBLE, ordinary.thumb().visibility)
+        assertEquals(View.VISIBLE, withArt(""", "artwork": "default"""").thumb().visibility)
+        val art = blank.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpArtView>().single()
+        assertEquals("full background", View.VISIBLE, art.visibility)
+        assertPixel("no cover veil", android.graphics.Color.WHITE, art, art.width / 2, art.height / 2)
+        assertEquals(View.GONE, blank.thumb().visibility)
+        assertTrue(blank.all().any { it is dev.glassworks.engine.vitro.ui.MdiIconView && it.parent === blank && it.visibility == View.VISIBLE })
+        assertEquals(ordinary.nameColor(), blank.nameColor())
+    }
+
+    @Test
     fun aThumbNoLongerShownLetsItsBitmapGo() {
         val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
         val v = card(st)
