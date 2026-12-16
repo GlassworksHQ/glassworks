@@ -7,19 +7,20 @@
  */
 
 /**
- * The page's deepest focused element, through open shadow roots: `{ tag, hosts }`, where `hosts` lists the shadow
- * hosts it sits in, innermost first. Null when nothing is focused.
+ * [doc]'s deepest focused element, through open shadow roots: `{ tag, hosts }`, where `hosts` lists the shadow
+ * hosts it sits in, innermost first. Null when nothing is focused. Runs in the page (`page.evaluate(deepestFocus)`
+ * sends its source there), so it uses nothing from this module.
  */
-export const FOCUS_JS = `(() => {
-  let a = document.activeElement;
+export function deepestFocus(doc = document) {
+  let a = doc.activeElement;
   while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
   if (!a) return null;
   const hosts = [];
   for (let r = a.getRootNode(); r && r.host; r = r.host.getRootNode()) hosts.push(r.host.localName);
   return { tag: a.localName, hosts };
-})()`;
+}
 
-/** Whether [focus] ([FOCUS_JS]) is the picker's search field: the `input` inside its `ha-input-search`. */
+/** Whether [focus] ([deepestFocus]) is the picker's search field: the `input` inside its `ha-input-search`. */
 export function searchHasFocus(focus) {
   return !!focus && focus.tag === 'input' && focus.hosts.includes('ha-input-search') && focus.hosts.includes('ha-picker-combo-box');
 }
@@ -35,7 +36,7 @@ export function searchHasFocus(focus) {
  */
 export async function typePickerSearch(page, search, { valueJs, focusTimeoutMs = 5000, valueTimeoutMs = 5000, now = Date.now } = {}) {
   const t0 = now();
-  while (!searchHasFocus(await page.evaluate(FOCUS_JS))) {
+  while (!searchHasFocus(await page.evaluate(deepestFocus))) {
     if (now() - t0 > focusTimeoutMs) throw new Error(`HA's picker search field never took focus, so "${search}" wasn't typed`);
     await page.waitForTimeout(50);
   }

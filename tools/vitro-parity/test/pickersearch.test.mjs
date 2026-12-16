@@ -4,7 +4,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FOCUS_JS, searchHasFocus, typePickerSearch } from '../lib/pickersearch.mjs';
+import { deepestFocus, searchHasFocus, typePickerSearch } from '../lib/pickersearch.mjs';
 
 // The deepest focused elements the host capture logged on the History picker (#2815).
 const SEARCH_INPUT = { tag: 'input', hosts: ['wa-input', 'ha-input-search', 'ha-picker-combo-box', 'ha-generic-picker', 'ha-target-picker', 'ha-sources-picker', 'ha-panel-history', 'home-assistant-main', 'home-assistant'] };
@@ -33,10 +33,10 @@ function latePage(focusAtMs, { takes = true } = {}) {
         }
       },
     },
-    async evaluate(js) {
-      if (js === FOCUS_JS) return focused() ? SEARCH_INPUT : POPOVER_DIALOG;
-      if (js === VALUE_JS) return value;
-      throw new Error(`unexpected script ${js}`);
+    async evaluate(script) {
+      if (script === deepestFocus) return focused() ? SEARCH_INPUT : POPOVER_DIALOG;
+      if (script === VALUE_JS) return value;
+      throw new Error(`unexpected script ${script}`);
     },
     async waitForTimeout(ms) { clock += ms; },
   };
@@ -77,7 +77,7 @@ test('a focused field that never holds the search fails by name within its bound
 });
 
 /**
- * A document graph as FOCUS_JS reads it: each element's localName, its root node (the document or a shadow root,
+ * A document graph as deepestFocus reads it: each element's localName, its root node (the document or a shadow root,
  * whose host is the element that owns it) and its own shadow root's activeElement.
  */
 function focusGraph(names) {
@@ -99,19 +99,17 @@ function focusGraph(names) {
   if (parent) parent.shadowRoot = null;
   return document;
 }
-const readFocus = (document) => new Function('document', `return ${FOCUS_JS}`)(document);
-
-test('FOCUS_JS follows focus through nested shadow roots to the search input and names each host', () => {
-  const focus = readFocus(focusGraph(['home-assistant', 'ha-generic-picker', 'ha-picker-combo-box', 'ha-input-search', 'wa-input', 'input']));
+test('deepestFocus follows focus through nested shadow roots to the search input and names each host', () => {
+  const focus = deepestFocus(focusGraph(['home-assistant', 'ha-generic-picker', 'ha-picker-combo-box', 'ha-input-search', 'wa-input', 'input']));
   assert.deepEqual(focus, { tag: 'input', hosts: ['wa-input', 'ha-input-search', 'ha-picker-combo-box', 'ha-generic-picker', 'home-assistant'] });
   assert.equal(searchHasFocus(focus), true);
 });
 
-test("FOCUS_JS stops at the popover's dialog while it holds focus", () => {
-  const focus = readFocus(focusGraph(['home-assistant', 'ha-generic-picker', 'wa-popover', 'dialog']));
+test("deepestFocus stops at the popover's dialog while it holds focus", () => {
+  const focus = deepestFocus(focusGraph(['home-assistant', 'ha-generic-picker', 'wa-popover', 'dialog']));
   assert.deepEqual(focus, { tag: 'dialog', hosts: ['wa-popover', 'ha-generic-picker', 'home-assistant'] });
   assert.equal(searchHasFocus(focus), false);
-  assert.equal(readFocus(focusGraph([])), null, 'nothing focused');
+  assert.equal(deepestFocus(focusGraph([])), null, 'nothing focused');
 });
 
 test('a field focused from the start is typed into at once', async () => {
