@@ -65,7 +65,14 @@ class ScreenPolicy(
     /** How the frame's screen sleeps ([dev.glassworks.frame.Frame.sleepMode]). */
     private val sleepMode: SleepMode = SleepMode.LOCK,
     private val screenButton: ScreenButtonSource? = null,
+    /**
+     * The frame's screen takes a tap ([dev.glassworks.frame.Frame.input]), read once at the first sleep that asks. Only
+     * then does [ScreenSettings.blackSleep] count: without touch nothing could end the black screen but a wake from
+     * elsewhere, so a value copied in or set over adb is ignored.
+     */
+    touch: () -> Boolean = { false },
 ) {
+    private val hasTouch by lazy(touch)
     internal companion object {
         const val TICK_MS = 1000L
         /**
@@ -194,10 +201,13 @@ class ScreenPolicy(
 
     /**
      * Sleeps are a [blackout]: the frame's own [SleepMode.BACKLIGHT_OFF], or a black screen picked in the settings
-     * ([ScreenSettings.blackSleep]) on a touch monitor that can't wake Android once its display is off.
+     * ([ScreenSettings.blackSleep]) on a touch frame that would turn the display off, where a tap ends it. The same
+     * frames the Screen page offers the choice on ([ScreenHardware.blackSleepChoice]).
      */
-    val sleepsBlack: Boolean get() =
-        sleepMode == SleepMode.BACKLIGHT_OFF || (::prefs.isInitialized && prefs.blackSleep)
+    val sleepsBlack: Boolean get() = when (sleepMode) {
+        SleepMode.BACKLIGHT_OFF -> true
+        SleepMode.LOCK -> ::prefs.isInitialized && prefs.blackSleep && hasTouch
+    }
 
     /**
      * [VISIBLE_FLOOR] on a [SleepMode.BACKLIGHT_OFF] frame, where 0 is the backlight off; none elsewhere, a picked

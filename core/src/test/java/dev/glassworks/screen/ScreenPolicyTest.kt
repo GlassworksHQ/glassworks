@@ -69,9 +69,11 @@ class ScreenPolicyTest {
         settings: Settings = Settings(),
         sleepMode: SleepMode = SleepMode.LOCK,
         screenButton: ScreenButtonSource? = null,
+        touch: Boolean = true,
     ) = ScreenPolicy(
         presence, light, admin = Application::class.java, settings = { settings },
         logTag = "Test.Screen", wakeLockTag = "test:wake", sleepMode = sleepMode, screenButton = screenButton,
+        touch = { touch },
     )
 
     @Test fun screenButtonTogglesWhilePresenceStaysNearAndNewApproachesStillWake() {
@@ -1196,6 +1198,18 @@ class ScreenPolicyTest {
         screen.sleep("home assistant")
         assertFalse(screen.blackout)
         assertTrue("Android's display off again", lockedNow())
+        screen.stop()
+    }
+
+    /** Without touch nothing could end a black screen: a saved Black screen (copied in, or set over adb) is ignored. */
+    @Test fun aBlackScreenWithoutTouchStaysAndroidsDisplayOff() {
+        activeAdmin()
+        val screen = policy(settings = Settings().apply { blackSleep = true }, touch = false)
+        screen.start(context)
+        assertFalse(screen.sleepsBlack)
+        screen.sleep("home assistant")
+        assertFalse(screen.blackout)
+        assertTrue(lockedNow())
         screen.stop()
     }
 
