@@ -21,6 +21,8 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
@@ -930,37 +932,6 @@ class VitroClarity internal constructor(
 
     // ---- the more-info dialog: Vitro's own sheet, opened as a tile's tap opens it
 
-    /** What one sheet did, as [MoreInfoSheet] tells it (main thread). */
-    private class Sheet : MoreInfoSheet.Trace {
-        @Volatile var opened = false
-        @Volatile var shown = false
-        @Volatile var closed = false
-        @Volatile var chart: View? = null
-        @Volatile var wide: Boolean? = null
-        @Volatile var showMs: Long? = null
-
-        override fun entered(wide: Boolean, durationMs: Long) {
-            opened = true
-            this.wide = wide
-            showMs = durationMs
-        }
-
-        override fun shown() {
-            shown = true
-        }
-
-        override fun graph(chart: View) {
-            this.chart = chart
-        }
-
-        override fun closed() {
-            closed = true
-        }
-
-        /** The history graph laid out with its data. Main thread. */
-        fun graphDrawn(): Boolean = chart?.let { it.height > 0 && it.isShown } == true
-    }
-
     private fun reducedMotion(): Boolean = try {
         Settings.Global.getFloat(view.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     } catch (_: Exception) {
@@ -971,7 +942,7 @@ class VitroClarity internal constructor(
         val d = c.getJSONObject("DIALOG")
         val entity = spec.getString("entity")
         val hasGraph = spec.optBoolean("graph")
-        val sheet = Sheet()
+        val sheet = ClaritySheet()
         val t0 = now()
         onMain { view.openMoreInfo(entity, sheet) }
         val frames = ArrayList<Double>()
@@ -1337,5 +1308,30 @@ class VitroClarity internal constructor(
 
         /** For the followed entities' states to land (the page batches its resubscription for 150 ms). */
         private const val FOLLOW_MS = 1_000.0
+    }
+}
+
+/** How Clarity's harness reaches the fake Home Assistant: a GET, its status and (on 200) its body. */
+fun interface ClarityHttp {
+    fun get(url: String, timeoutMs: Int): Pair<Int, String?>
+
+    companion object {
+        /**
+         * HTTP to the fake on the loopback. No redirect is followed (CWE-918): whatever else answered on the port can't
+         * send the harness, its nonce or its reads to another host; a 3xx is any other non-200, with no body read.
+         */
+        val Loopback = ClarityHttp { url, timeoutMs ->
+            val conn = URL(url).openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout = timeoutMs
+                conn.readTimeout = timeoutMs
+                conn.useCaches = false
+                conn.instanceFollowRedirects = false
+                val code = conn.responseCode
+                code to (if (code == 200) conn.inputStream.bufferedReader().readText() else null)
+            } finally {
+                conn.disconnect()
+            }
+        }
     }
 }
