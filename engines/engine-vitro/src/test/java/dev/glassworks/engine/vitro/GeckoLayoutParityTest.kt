@@ -121,6 +121,31 @@ class GeckoLayoutParityTest {
 
     // --- heading: hui-heading-card's `.container` ---
 
+    private fun chevronGap(title: String, width: Float, leading: Boolean = false): Pair<Int, Int> {
+        val json = JSONObject().put("type", "heading").put("heading_style", "subtitle")
+            .put("heading", title).put("tap_action", JSONObject().put("action", "more-info"))
+        if (leading) json.put("icon", "mdi:home")
+        val h = HeadingCardView(ctx(), LovelaceParser.parseCard(json)).measureAt(width)
+        val label = all(h).filterIsInstance<TextView>().single()
+        val chevron = all(h).filterIsInstance<MdiIconView>().last()
+        return (leftIn(chevron, h) - leftIn(label, h)) to label.width
+    }
+
+    @Test
+    fun headingChevronSnapsAfterTheFractionalTitleAndGap() {
+        // GeckoView at 1.5x: 38.375, 72.275, 68.2 and 37.65 device px, then a 12 px gap.
+        for ((title, x) in listOf("Loft" to 50, "Kitchen" to 84, "Garage" to 80, "Hall" to 50)) {
+            assertEquals(title, x, chevronGap(title, 324f).first)
+        }
+        assertEquals(50, chevronGap("Loft", 324f, leading = true).first)
+    }
+
+    @Test
+    fun headingChevronKeepsTheGapAfterAShrunkenTitle() {
+        val (x, box) = chevronGap("Kitchen and dining room", 100f)
+        assertEquals(box + 12, x)
+    }
+
     private fun heading(): HeadingCardView = HeadingCardView(ctx(), card(
         """{"type": "heading", "heading": "Living room", "icon": "mdi:sofa", "badges": [
              {"type": "entity", "entity": "sensor.living_room_temperature"}, {"type": "entity", "entity": "light.desk_lamp"}]}""",
