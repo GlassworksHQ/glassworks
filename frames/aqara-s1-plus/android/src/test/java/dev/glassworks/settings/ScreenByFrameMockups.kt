@@ -82,7 +82,7 @@ class ScreenByFrameMockups {
 
     /** The app's real blueprint list, for an administrator whose Home Assistant has none of them yet. */
     private fun card(id: String): SettingsItem.Blueprints? {
-        val list = Blueprint.parse(File(RepoFiles.s1App, "src/main/assets/${Blueprint.ASSET}").readText()).filter { it.pane == id }
+        val list = Blueprint.parse(File(RepoFiles.root, "core/src/main/assets/${Blueprint.ASSET}").readText()).filter { it.pane == id }
         if (list.isEmpty()) return null
         val ha = "http://homeassistant.local:8123"
         return SettingsItem.Blueprints(list, { s -> blueprintCard(list, s, BlueprintAccess.Admin(emptyList()), ha, "v0.5.0") }, {})
