@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
+import dev.glassworks.engine.vitro.cards.truthyText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -260,8 +261,8 @@ object WebFallback {
         val raw = card.raw
         val tap = raw.optJSONObject("tap_action")
         val action = tap?.optString("action", "none") ?: "none"
-        val needsLabel = raw.optString("label", "").isEmpty()
-        val needsIcon = raw.optString("icon", "").isEmpty()
+        val needsLabel = raw.truthyText("label") == null
+        val needsIcon = raw.truthyText("icon") == null
         if (!needsLabel && !needsIcon) return null
         return when (action) {
             "perform-action", "call-service" -> "a `shortcut` card that shows its action's name or icon"

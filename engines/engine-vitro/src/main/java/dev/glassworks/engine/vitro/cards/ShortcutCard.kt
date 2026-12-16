@@ -32,11 +32,11 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
         get() = ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") != "auto"
 
     init {
-        val color = HaStateColor.cssColor(ctx, raw.optString("color", "").ifEmpty { null }) ?: ctx.theme.primaryColor
-        val label = raw.optString("label", "").ifEmpty { null } ?: defaultLabel()
-        val description = raw.optString("description", "").ifEmpty { null }
+        val color = HaStateColor.cssColor(ctx, raw.truthyText("color")) ?: ctx.theme.primaryColor
+        val label = raw.truthyText("label") ?: defaultLabel()
+        val description = raw.truthyText("description")
         setLines(label, description)
-        paintIcon(raw.optString("icon", "").ifEmpty { null } ?: defaultIcon(), color, withDisc = false)
+        paintIcon(raw.truthyText("icon") ?: defaultIcon(), color, withDisc = false)
         val doubleTap = ActionConfig.doubleTap(raw)
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             isClickable = true

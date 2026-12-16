@@ -587,8 +587,11 @@ class NativeCardsAndRowsTest {
     }
 
     @Test fun aBlankShortcutDescriptionAddsNoSecondLine() {
-        val shortcut = ShortcutCardView(ctx(), card("""{"type":"shortcut","label":"Kitchen","description":null}"""))
-        assertEquals(listOf("Kitchen"), texts(shortcut))
+        for (description in listOf("null", "\"\"")) {
+            val shortcut = ShortcutCardView(ctx(), card("""{"type":"shortcut","label":"Kitchen","description":$description}"""))
+            assertEquals(listOf("Kitchen"), texts(shortcut))
+            assertEquals(1, all(shortcut).filterIsInstance<TextView>().count { it.isShownIn(shortcut) })
+        }
     }
 
     @Test fun aBlankShortcutColorCannotSelectAThemeColorNamedNull() {
