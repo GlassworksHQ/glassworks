@@ -111,14 +111,6 @@ class MushroomMediaPlayerNarrowTest {
         assertTrue("the repeat icon draws right of the button group, in the gap before the volume button ($right lit columns)", right >= 3)
     }
 
-    /**
-     * A filled button group whose buttons come out a fraction of a px wide: at a 324 px card (density 1.5) mushroom-card's
-     * host starts at -0.5 px and is 487 px wide, so the actions' content runs from 17.5 px for 451 px and its four buttons
-     * are (451 - 3 x 15) / 4 = 101.5 px. GeckoView snaps each box's edges to the nearest px (half up): from the group's
-     * left, 0, 116, 233 and 349 (HA's icons 116, 117 and 116 px apart on the device). Android's weights truncate each
-     * share and give the rest to the last cell: 0, 116, 232 and 349, the third button and its icon a px left of HA's
-     * (device parity run 47921266114, `w324/s-mushroom-media-player-media_controls-…`, ink 19.5 %).
-     */
     @Test fun transportGlyphsSnapAtTheirOwnCenters() {
         store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den", "supported_features" to 152511,
             "volume_level" to 0.3)))
@@ -148,6 +140,14 @@ class MushroomMediaPlayerNarrowTest {
         assertEquals(listOf(153, 456, 758), leftEdges(672f, true))
     }
 
+    /**
+     * A filled button group whose buttons come out a fraction of a px wide: at a 324 px card (density 1.5) mushroom-card's
+     * host starts at -0.5 px and is 487 px wide, so the actions' content runs from 17.5 px for 451 px and its four buttons
+     * are (451 - 3 x 15) / 4 = 101.5 px. GeckoView snaps each box's edges to the nearest px (half up): from the group's
+     * left, 0, 116, 233 and 349 (HA's icons 116, 117 and 116 px apart on the device). Android's weights truncate each
+     * share and give the rest to the last cell: 0, 116, 232 and 349, the third button and its icon a px left of HA's
+     * (device parity run 47921266114, `w324/s-mushroom-media-player-media_controls-…`, ink 19.5 %).
+     */
     @Test fun filledButtonsSnapTheirEdgesAsGeckoViewDoes() {
         store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den Speaker", "supported_features" to 152511)))
         val ctx = ctx()
