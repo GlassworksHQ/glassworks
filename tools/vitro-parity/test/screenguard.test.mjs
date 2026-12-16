@@ -9,6 +9,8 @@ test('a screen whose canvas size never took fails, named with the size it asked 
   guard.refused('b001', '1620x8100', '1620x2160');
   guard.drew('b001', 'web', 0, 4);
   guard.drew('b001', 'vitro', 0, 4);
+  // Kept and empty on both sides, but the canvas is the cause: said once, not again as two empty captures.
+  guard.kept('b001', { frontend: false });
   assert.equal(guard.failed, true);
   assert.deepEqual(guard.failures({ b001: ['tile-a', 'tile-b'] }), {
     'tile-a': { why: 'its screen b001 drew on a 1620x2160 display: wm size 1620x8100 never took', batch: 'b001', log: '' },
@@ -23,6 +25,7 @@ test('a planned screen that captured no slots fails, on each side that drew none
   const guard = new ScreenGuard();
   guard.drew('b002', 'web', 0, 8);
   guard.drew('b002', 'vitro', 8, 8);
+  guard.kept('b002', { frontend: false });
   assert.equal(guard.failed, true);
   assert.deepEqual(guard.failures({ b002: ['button'] }), {
     button: { why: 'its screen b002 captured no slots in web, where 8 were planned', batch: 'b002', log: '' },
@@ -35,6 +38,7 @@ test('the last draw of a screen decides: a redraw that captured its slots clears
   guard.drew('b003', 'vitro', 0, 4);
   guard.drew('b003', 'vitro', 4, 4);
   guard.drew('b003', 'web', 4, 4);
+  guard.kept('b003', { frontend: false });
   assert.equal(guard.failed, false);
   assert.deepEqual(guard.failures({ b003: ['x'] }), {});
   assert.deepEqual(guard.errors(), []);
@@ -47,6 +51,7 @@ test('a screen with no planned count, or none planned, never fails for being emp
   // A case whose reference has no slot (expect 0), and one the result came for without a plan.
   guard.drew('b005', 'vitro', 0, 0);
   guard.drew('b006', 'vitro', 0, undefined);
+  for (const b of ['b004', 'b005', 'b006']) guard.kept(b, { frontend: false });
   assert.equal(guard.failed, false);
   assert.deepEqual(guard.errors(), []);
 });
@@ -54,8 +59,29 @@ test('a screen with no planned count, or none planned, never fails for being emp
 test('a card the run already failed keeps its own reason', () => {
   const guard = new ScreenGuard();
   guard.drew('b007', 'web', 0, 2);
+  guard.kept('b007', { frontend: false });
   const failures = { a: { why: 'the app crashed', batch: 'b007', log: 'stack' } };
   Object.assign(failures, guard.failures({ b007: ['a', 'b'] }, failures));
   assert.equal(failures.a.why, 'the app crashed');
   assert.equal(failures.b.why, 'its screen b007 captured no slots in web, where 2 were planned');
+});
+
+// CI's nightly (run 49819160419, shards 4 and 5): a screen with a card Vitro hands to HA's frontend draws no slot in
+// Vitro and isn't kept, but split until that card is alone; the lone card's screen is kept, drawn by HA's frontend.
+test('a screen split for another draw is judged by its parts, and a kept hand-off to HA\'s frontend by none', () => {
+  const guard = new ScreenGuard();
+  guard.drew('b570', 'web', 48, 48);
+  guard.drew('b570', 'vitro', 0, 48);
+  guard.drew('b570a', 'web', 44, 44);
+  guard.drew('b570a', 'vitro', 44, 44);
+  guard.kept('b570a', { frontend: false });
+  guard.drew('b570b', 'web', 4, 4);
+  guard.drew('b570b', 'vitro', 0, 4);
+  guard.kept('b570b', { frontend: true });
+  assert.equal(guard.failed, false);
+  assert.deepEqual(guard.errors(), []);
+  // A kept part that drew nothing natively still fails.
+  guard.drew('b570c', 'vitro', 0, 4);
+  guard.kept('b570c', { frontend: false });
+  assert.deepEqual(guard.errors(), ['::error title=Vitro device parity::b570c: vitro captured no slots (4 planned)']);
 });

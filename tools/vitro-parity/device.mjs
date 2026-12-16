@@ -750,6 +750,7 @@ async function main() {
           }
           done[r.batch] = Date.now() - currentStart;
           if (r.dump && r.dump.native === false) frontend[batch.cases[0]] = batch.id;
+          guard.kept(batch.id, { frontend: r.dump?.native === false });
           current = null;
         }
         return send(res, 200, {});

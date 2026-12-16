@@ -10,6 +10,9 @@ export class ScreenGuard {
   /** Each screen's last result per side: `${batch} ${engine}` -> { batch, engine, slots, expect }. */
   #drawn = new Map();
 
+  /** The screens whose result the run kept (not split or drawn again), by id: true for one drawn by HA's frontend. */
+  #kept = new Map();
+
   /** `wm size [want]` didn't take for screen [batch]: the display stayed [actual] (or it couldn't be read). */
   refused(batch, want, actual) {
     this.#refused.set(batch, { want, actual: actual || 'unknown' });
@@ -23,9 +26,22 @@ export class ScreenGuard {
     this.#drawn.set(`${batch} ${engine}`, { batch, engine, slots: slots ?? 0, expect });
   }
 
-  /** Planned screens a side drew empty, but for a refused canvas, which is their cause and is said once. */
+  /**
+   * The run kept screen [batch]'s result. [frontend]: Vitro handed its card to HA's frontend, so it draws no slot of its
+   * own there by design (`native: false`). Only kept screens are judged: one split or drawn again is judged by the
+   * screens that replaced it.
+   */
+  kept(batch, { frontend = false } = {}) {
+    this.#kept.set(batch, frontend);
+  }
+
+  /**
+   * Kept planned screens a side drew empty: not a hand-off to HA's frontend, and not a refused canvas, which is their
+   * cause and is said once.
+   */
   #empty() {
-    return [...this.#drawn.values()].filter((d) => !this.#refused.has(d.batch) && Number.isFinite(d.expect) && d.expect > 0 && d.slots === 0);
+    return [...this.#drawn.values()].filter((d) => this.#kept.get(d.batch) === false && !this.#refused.has(d.batch)
+      && Number.isFinite(d.expect) && d.expect > 0 && d.slots === 0);
   }
 
   /** Whether the run has a refused canvas or an empty planned screen. */
