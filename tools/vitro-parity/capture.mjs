@@ -49,6 +49,7 @@ import { buttonCardTemplates } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
+import { typePickerSearch } from './lib/pickersearch.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureFrames, fixtureResources } from './lib/fixtures.mjs';
@@ -553,14 +554,8 @@ async function panelAction(page, action, search) {
     await page.waitForTimeout(100);
   }
   if (search) {
-    // The picker focuses its search field as it opens: typed as keys, as a user types.
-    await page.keyboard.type(search, { delay: 20 });
-    const value = `((p) => { const box = p && (${find})(p.shadowRoot, 'ha-picker-combo-box'); const f = box && box.shadowRoot.querySelector('ha-input-search'); return f ? f.value : null; })(${picker})`;
-    const t1 = Date.now();
-    while ((await page.evaluate(value)) !== search) {
-      if (Date.now() - t1 > 5000) throw new Error(`HA's picker search didn't take "${search}"`);
-      await page.waitForTimeout(100);
-    }
+    const valueJs = `((p) => { const box = p && (${find})(p.shadowRoot, 'ha-picker-combo-box'); const f = box && box.shadowRoot.querySelector('ha-input-search'); return f ? f.value : null; })(${picker})`;
+    await typePickerSearch(page, search, { valueJs });
     // Its list follows the field after a debounce.
     await page.waitForTimeout(400);
   }
