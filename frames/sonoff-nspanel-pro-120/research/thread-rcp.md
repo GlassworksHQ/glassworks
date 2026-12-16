@@ -5,12 +5,12 @@ evidence: verified
 
 # Can the NSPanel Pro 120 run a Thread radio and return to Zigbee?
 
-**Status (2026-12-15): flash and rollback verified on one panel; Thread traffic untested.**
+**Status (2026-12-15): functional flash-and-return cycle passed on one panel (no flash read-back); Thread traffic untested.**
 - **The RCP runs:** our 115200 no-flow OpenThread RCP boots on the radio, answers Spinel and reboots into Gecko 2.5.2 on request (step 6).
 - **Rollback works:** SONOFF's EZSP 8.0.2 reinstalled from that menu.
 - **The other bench's RCP too:** its image did the same at 115200 RTS/CTS.
 - **Not covered:** we had no SWD, so there was no flash read-back, and nothing exercised an actual Thread network.
-- **Still the gate:** without SWD, a silent image can only be recovered through PD02, which is unproven here. Only images that have already passed this cycle should go on a panel.
+- **Still the gate:** without SWD, a silent image can only be recovered through PD02, which is unproven here. This unit's maintainer chose not to use SWD, so the rule here is narrower than step 2: only images that have already passed this functional cycle go on a panel. That is a smoke test, not a verified recovery. A unit with a probe should still follow step 2's backup and read-back.
 
 Device under study (read): SONOFF NSPanel Pro 120, SM-044 / EFR32MG21 on RK3326 UART5, Android 8.1, stock 4.5.3.
 Tools (verified offline): radare2 6.2.2, Python, Docker 29.4.0 on Apple silicon, universal-silabs-flasher (USF) 1.3.0.
@@ -183,7 +183,7 @@ The maintainer has no SWD probe and doesn't plan to get one, so step 2's read-ba
 - **Power:** the MG21 has no DC-DC converter, so a DC-DC mismatch can't happen.
 - **Part:** the pack doesn't publish the build settings or the part suffix.
 
-### 6. Flash both RCPs and return to SONOFF (2026-12-15, verified on one panel, radio application flash)
+### 6. Flash both RCPs and return to SONOFF (2026-12-15, functional smoke test on one panel, no read-back)
 
 **Verified on the same panel, with the maintainer's explicit approval and no SWD.** The preconditions from step 4 held, and the three GBL hashes were checked just before use. Every upload went through USF from the Gecko menu at 115200, no flow. The bridge was restarted with `--flow rtscts` only for their RCP.
 
@@ -327,15 +327,18 @@ if __name__ == '__main__':
 With explicit approval, set `IMAGE` to the no-flow GBL and `EXPECTED` to its independently recorded SHA-256 in the result table. Use the same steps for rollback with the stock file and stock hash. Check the pending hash against the result table or the stock digest before invoking the uploader. Never use a wildcard to select firmware.
 
 ```sh
+set -eu
+run=$(date +%Y%m%d%H%M%S)   # fresh names for every pass: a failed read never leaves an older file to compare
 python bench.py menu
 python bench.py upload "$IMAGE" "$EXPECTED"
 python bench.py menu
-commander readmem --region @mainflash --outfile after.bin
-commander readmem --region @userdata --outfile user-after.bin
-cmp userdata.a.bin user-after.bin
+commander readmem --region @mainflash --outfile "after.$run.bin"
+commander readmem --region @userdata --outfile "user-after.$run.bin"
+test -s "after.$run.bin" && test -s "user-after.$run.bin"
+cmp userdata.a.bin "user-after.$run.bin"
 ```
 
-Require XMODEM completion (`Serial upload complete` parsed by USF), the menu again and independent byte comparison. For these exact hashed GBLs, compare every program record and every untouched byte. Confirm 8 KiB erase pages and 512 KiB main flash first. Use fresh output filenames for each read. Save as `readback.py`.
+Require XMODEM completion (`Serial upload complete` parsed by USF), the menu again and independent byte comparison. For these exact hashed GBLs, compare every program record and every untouched byte. Confirm 8 KiB erase pages and the main flash size first (SONOFF's NVM3 at 0xb6000 points to the 768 KiB part). Stop on any failure; the `set -eu` and per-pass names above make a failed read stop the run instead of comparing a stale file. Save as `readback.py`.
 
 ```python
 from pathlib import Path
