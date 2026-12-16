@@ -1,0 +1,180 @@
+{
+ "case": "auto-entities-native-sorted",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "5a9d8adf1a61c2ae0ad3f897111f10f5b4c5d889a8f07336d6f02c393ccf30d0",
+ "captureEnv": 3,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 187
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 170.8,
+   "type": "auto-entities"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Active outlets",
+   "x": 17,
+   "y": 21,
+   "w": 143.97,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bookcase",
+   "x": 73,
+   "y": 77.59,
+   "w": 61,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Desk",
+   "x": 73,
+   "y": 125.59,
+   "w": 30,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "switch.desk": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Desk"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "switch.study": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Bookcase"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "switch.hall": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Hall"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "switch.radio": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Radio"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "switch.desk",
+    "pl": "template",
+    "en": "Desk"
+   },
+   {
+    "ei": "switch.hall",
+    "pl": "template",
+    "en": "Hall"
+   },
+   {
+    "ei": "switch.radio",
+    "pl": "template",
+    "en": "Radio"
+   },
+   {
+    "ei": "switch.study",
+    "pl": "template",
+    "en": "Bookcase"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "switch"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}
