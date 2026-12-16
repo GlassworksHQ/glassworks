@@ -206,6 +206,7 @@ class VitroView(
 
     /** Re-enter the bounded first-build wait. Even a timeout must not reuse the previous scripts. */
     internal fun awaitFreshResources() {
+        scheduler.routeLog.invalidate()
         scheduler.dropResourceHold()
         dropBuiltViews(keepIslands = false)
         closePooledIslands()
@@ -1172,6 +1173,7 @@ class VitroView(
     }
 
     override fun onDetachedFromWindow() {
+        scheduler.routeLog.invalidate(replan = false)
         surfaceRecovery.detach()
         removeCallbacks(periodicTick)
         super.onDetachedFromWindow()

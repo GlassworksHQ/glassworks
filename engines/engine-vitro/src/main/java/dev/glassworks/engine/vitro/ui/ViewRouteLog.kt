@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.util.Log
-import dev.glassworks.engine.vitro.LOG_CARD_TYPE
 import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.CompatWarmup
@@ -13,6 +12,7 @@ import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.logCardType
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
@@ -23,9 +23,9 @@ internal class ViewRouteLog {
     @Volatile private var revision = 0
     private var pending = false
 
-    fun invalidate() {
+    fun invalidate(replan: Boolean = true) {
         revision++
-        pending = true
+        pending = replan
     }
 
     /** Main thread, after the same resource wait (or timeout) as the first build. Never retain the Android view. */
@@ -49,7 +49,7 @@ internal class ViewRouteLog {
     }
 }
 
-/** Use only structural positions, validated types and fixed codes. Even a fallback reason can contain private data. */
+/** Use only structural positions, engine-known types and fixed codes. Even a fallback reason can contain private data. */
 internal fun configRoute(view: ViewConfig, scripts: IslandScripts, budget: Int, origin: String?): String {
     view.webFallback?.let { decision ->
         val type = decision.cardType ?: return "frontend rule=view-config"
@@ -58,7 +58,7 @@ internal fun configRoute(view: ViewConfig, scripts: IslandScripts, budget: Int, 
             type !in VitroSupport.CORE_CARD_TYPES && !type.startsWith("custom:") -> "unsupported-card"
             else -> "card-options"
         }
-        return "frontend rule=$rule ${decision.position} type=${type.takeIf(LOG_CARD_TYPE::matches) ?: "unknown"}"
+        return "frontend rule=$rule ${decision.position} type=${logCardType(type)}"
     }
     WebFallback.haIframeRoot(view, origin)?.let {
         return "frontend rule=ha-iframe ${CompatChecker.position(it)} type=iframe"
@@ -68,7 +68,7 @@ internal fun configRoute(view: ViewConfig, scripts: IslandScripts, budget: Int, 
     for (root in roots) {
         islands += IslandBudget.islandsIn(root.card, scripts)
         if (islands > budget) {
-            val type = root.card.type.takeIf(LOG_CARD_TYPE::matches) ?: "unknown"
+            val type = logCardType(root.card.type)
             return "frontend rule=island-budget ${CompatChecker.position(root)} type=$type"
         }
     }

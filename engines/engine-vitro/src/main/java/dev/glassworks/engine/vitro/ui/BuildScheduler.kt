@@ -281,6 +281,7 @@ internal class BuildScheduler(private val view: VitroView) {
      */
     fun cancelPending() {
         VitroThreads.assertMain("BuildScheduler.cancelPending")
+        routeLog.invalidate(replan = false)
         cancelBuild(dropPartial = false)
         holding?.cancel?.invoke()
         holding = null
