@@ -617,6 +617,9 @@ class CompatCheckerTest {
         fun config(selector: String) = """{"type":"tile","card_mod":{"class":["hero","warn"],"style":"$selector { opacity: 0.5; }"}}"""
         val checked = assertNative(config(":host(.hero.warn) ha-card"))
         assertTrue(checked.notes.toString(), checked.notes.isEmpty())
+        assertTrue(assertNative(config(":host(.hero)>ha-card")).notes.isEmpty())
+        assertTrue(assertNative(config("ha-card.hero[foo]")).notes.any { "compound" in it })
+        assertTrue(assertNative(config("ha-card.active")).notes.any { "state or layout" in it })
         assertIsland(config(":host(.hero.warn) ha-card .label"), "selector")
     }
 

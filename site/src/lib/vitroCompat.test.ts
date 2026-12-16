@@ -395,6 +395,9 @@ views:
       views: [{ cards: [{ type: "tile", card_mod: { class: ["hero", "warn"], style: selector + " { opacity: 0.5; }" } }] }],
     }));
     expect(check(":host(.hero.warn) ha-card").warnings).toEqual([]);
+    expect(check(":host(.hero)>ha-card").warnings).toEqual([]);
+    expect(check("ha-card.hero[foo]").warnings.join()).toContain("compound");
+    expect(check("ha-card.active").warnings.join()).toContain("state or layout");
     expect(check(":host(.hero.warn) ha-card .label").warnings).not.toEqual([]);
   });
 

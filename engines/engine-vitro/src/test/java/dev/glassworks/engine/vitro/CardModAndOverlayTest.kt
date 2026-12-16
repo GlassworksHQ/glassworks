@@ -60,12 +60,12 @@ class CardModAndOverlayTest {
         }
     }
 
-    private fun context(store: EntityStore, templates: Templates = Templates()) =
+    private fun context(store: EntityStore, templates: Templates = Templates(), catalog: ThemeCatalog = ThemeCatalog()) =
         VitroCardContext(
             context = activity,
             haBase = FakeHaServer.BASE,
             store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            theme = ThemeResolver.resolve(catalog, true),
             resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> },
@@ -371,6 +371,65 @@ class CardModAndOverlayTest {
     }
 
     @Test
+    fun cardModClassUnsupportedCompoundsNeverBecomePlainSurfaceRules() {
+        for (selector in listOf("ha-card.hero:not(.x)", "ha-card.hero[foo]", "ha-card[foo].hero", ":host(.hero) ha-card:hover")) {
+            val css = "$selector { border-width: 7px }"
+            val local = JSONObject().put("style", css)
+            assertNull(selector, ThemeResolver.parseCardMod(local, emptyMap()).borderWidthDp)
+            assertNull(selector, ThemeResolver.parseCardMod(mapOf("card-mod-card" to css)).borderWidthDp)
+        }
+    }
+
+    @Test
+    fun cardModClassCascadeComparesThemeAndLocalTogether() {
+        val theme = mapOf("card-mod-card" to ":host(.hero) ha-card { border-width: 6px; opacity: 0.6; padding: 9px }")
+        val mod = JSONObject().put("class", "hero").put("style",
+            "ha-card { border-width: 1px; padding: 2px !important } :host(.hero) ha-card { opacity: 0.3 }")
+        val result = ThemeResolver.parseCardMod(mod, theme)
+        assertEquals(6f, result.borderWidthDp)
+        assertEquals(0.3f, result.opacity)
+        assertEquals(2f, result.paddingDp)
+    }
+
+    @Test
+    fun cardModClassChildCombinatorDoesNotRequireSpaces() {
+        for (space in listOf(">", " > ", "> ", " >")) {
+            val mod = JSONObject().put("class", "hero").put("style", ":host(.hero)${space}ha-card { opacity: 0.4 }")
+            assertEquals(space, 0.4f, ThemeResolver.parseCardMod(mod, emptyMap()).opacity)
+        }
+    }
+
+    @Test
+    fun cardModClassThemeAppliesWhileTheTemplateIsPendingAndAfterEachUpdate() {
+        val sheet = ":host(.hero) ha-card { opacity: 0.4 }"
+        val catalog = ThemeCatalog(defaultTheme = "test", themes = mapOf(
+            "test" to ThemeCatalog.ThemeDefinition(base = mapOf("card-mod-card" to sheet)),
+        ))
+        val templates = Templates()
+        val ctx = context(EntityStore(), templates, catalog)
+        val cfg = card("""{"type":"tile","entity":"light.kitchen","card_mod":{"class":"hero","style":"{{ 1 }}"}}""")
+        val tile = TileCardView(ctx, cfg).apply { applyCardMod(cfg) }
+        assertEquals(0.4f, tile.alpha)
+        templates.push("{{ 1 }}", ":host(.hero) ha-card { opacity: 0.8 }")
+        assertEquals(0.8f, tile.alpha)
+        templates.push("{{ 1 }}", "ha-card { opacity: 0.2 }")
+        assertEquals(0.4f, tile.alpha)
+    }
+
+    @Test
+    fun cardModClassStackChildrenKeepConfiguredClassesOnTheHost() {
+        // hui-stack-card.ts:88 creates a hui-card for each child in all three layouts.
+        val child = """{"type":"tile","entity":"light.kitchen","card_mod":{"class":"hero",
+            "style":":host(.hero) ha-card { border-width: 4px } ha-card.hero { opacity: 0.2 }"}}"""
+        for (stack in listOf("horizontal-stack", "vertical-stack", "grid")) {
+            val view = vitroView(EntityStore(), """{"views":[{"cards":[{"type":"$stack","cards":[$child]}]}]}""")
+            val tile = view.all().filterIsInstance<TileCardView>().single()
+            assertEquals(stack, 4f, tile.activeCardMod.borderWidthDp)
+            assertNull(stack, tile.activeCardMod.opacity)
+        }
+    }
+
+    @Test
     fun cardModClassIncludesButtonCardsOwnClassAlongsideConfiguredClasses() {
         val ctx = context(EntityStore())
         fun render(colorType: String): CardSurface {
@@ -400,7 +459,7 @@ class CardModAndOverlayTest {
         assertTrue(matches("custom:mini-graph-card", "flex"))
         assertTrue(matches("custom:button-card", "disabled"))
         assertFalse(matches("custom:button-card", "disabled", """{"entity":"light.kitchen"}"""))
-        assertTrue(matches("custom:mini-media-player", "--group.--flow", """{"group":true,"flow":true}"""))
+        assertTrue(matches("custom:mini-media-player", "--group.--flow", """{"group":true,"hide":{"icon":true,"name":true,"info":true}}"""))
         assertTrue(matches("custom:clock-weather-card", "clickable"))
         assertTrue(matches("custom:modern-circular-gauge", "flex-column-reverse", """{"header_position":"top"}"""))
         assertTrue(matches("date", "no-background", """{"no_background":true}"""))
