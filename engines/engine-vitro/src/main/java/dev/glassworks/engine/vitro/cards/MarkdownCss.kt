@@ -7,11 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
 
-/** A CSS length that may be a percentage of its container. */
-data class CssLen(val value: Float, val percent: Boolean) {
-    fun resolve(base: Float): Float = if (percent) base * value / 100f else value
-}
-
 /**
  * The computed style of one [MdNode], in CSS px. Only the properties Vitro's Markdown layout draws are kept:
  * typography, color and opacity, the box (margin, padding, width, height, background, radius, borders) and the
@@ -1013,7 +1008,7 @@ object MdCascade {
     /** A CSS length in px: px, em (of [em]), rem (16 px), %, pt, a bare 0, and simple `calc()`. */
     fun length(v: String, em: Float, percentBase: Float): Float? {
         val t = v.trim().lowercase(Locale.ROOT)
-        if (t.startsWith("calc(") && t.endsWith(")")) return calc(t.substring(5, t.length - 1), em, percentBase)
+        if (t.startsWith("calc(") && t.endsWith(")")) return calc(t, em)?.pixelsAt(percentBase)
         val m = LEN.matchEntire(t) ?: return null
         val n = m.groupValues[1].toFloatOrNull() ?: return null
         return when (m.groupValues[2]) {
@@ -1032,47 +1027,10 @@ object MdCascade {
 
     private fun cssLen(v: String, em: Float): CssLen? {
         val t = v.trim()
-        if (t.endsWith("%")) return t.dropLast(1).trim().toFloatOrNull()?.let { CssLen(it, true) }
-        return length(t, em, 0f)?.let { CssLen(it, false) }
+        if (t.startsWith("calc(") && t.endsWith(")")) return calc(t, em)
+        if (t.endsWith("%")) return t.dropLast(1).trim().toFloatOrNull()?.let { CssLen(0f, it) }
+        return length(t, em, 0f)?.let { CssLen(it) }
     }
 
-    /** `calc()` with + - * / over px/em/unitless terms, * and / binding tighter. */
-    private fun calc(expr: String, em: Float, percentBase: Float): Float? =
-        CalcParser(CALC_TOKEN.findAll(expr).map { it.value }.toList(), em, percentBase).sum()
-
-    private val CALC_TOKEN = Regex("""[()*/+]|-(?=\s)|[+-]?(?:\d+\.?\d*|\.\d+)(?:px|em|rem|%|pt)?""")
-
-    private class CalcParser(val tokens: List<String>, val em: Float, val percentBase: Float) {
-        var pos = 0
-
-        fun term(): Float? {
-            val t = tokens.getOrNull(pos++) ?: return null
-            if (t == "(") {
-                val v = sum() ?: return null
-                if (tokens.getOrNull(pos) == ")") pos++
-                return v
-            }
-            return t.toFloatOrNull() ?: length(t, em, percentBase)
-        }
-
-        fun product(): Float? {
-            var v = term() ?: return null
-            while (pos < tokens.size && (tokens[pos] == "*" || tokens[pos] == "/")) {
-                val op = tokens[pos++]
-                val r = term() ?: return null
-                v = if (op == "*") v * r else if (r != 0f) v / r else return null
-            }
-            return v
-        }
-
-        fun sum(): Float? {
-            var v = product() ?: return null
-            while (pos < tokens.size && (tokens[pos] == "+" || tokens[pos] == "-")) {
-                val op = tokens[pos++]
-                val r = product() ?: return null
-                v = if (op == "+") v + r else v - r
-            }
-            return v
-        }
-    }
+    private fun calc(t: String, em: Float) = MarkdownCalc(t.substring(5, t.length - 1), em).parse()
 }

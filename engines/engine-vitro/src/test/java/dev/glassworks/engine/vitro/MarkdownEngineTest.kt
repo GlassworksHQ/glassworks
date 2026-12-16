@@ -306,6 +306,57 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun calcWidthTracksTheContainingBlockOnEveryMeasure() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render("Text", into, renderer.defaultRootStyle(),
+            MdSheet.parse("ha-markdown-element p { width: calc(50% - 8px) }"))
+        val paragraph = into.getChildAt(0) as MdBox
+        for ((available, expected) in listOf(320 to 152, 200 to 92, 12 to 0, 320 to 152)) {
+            measure(into, available)
+            assertEquals("container width $available", expected, paragraph.width)
+        }
+    }
+
+    @Test
+    fun calcMaxWidthCombinesRelativeAndFixedTermsBeforeClamping() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render("Text", into, renderer.defaultRootStyle(),
+            MdSheet.parse("ha-markdown-element p { font-size: 16px; width: 180px; max-width: calc((100% - 2em) / 2 + 4px) }"))
+        val paragraph = into.getChildAt(0) as MdBox
+        for ((available, expected) in listOf(240 to 108, 500 to 180, 160 to 68)) {
+            measure(into, available)
+            assertEquals("container width $available", expected, paragraph.width)
+        }
+    }
+
+    @Test
+    fun calcKeepsBothTermsWhenScaledFromEitherSide() {
+        fun width(expression: String) = styled("Text", "ha-markdown-element p { width: calc($expression) }")
+            .find("p")!!.style!!.width
+        assertEquals(92f, width("2 * (25% - 4px)")!!.resolve(200f))
+        assertEquals(92f, width("(25% - 4px) * 2")!!.resolve(200f))
+        assertEquals(80f, width("100px - 10%")!!.resolve(200f))
+        assertNull(width("50% / 0"))
+        assertEquals(-8f, MdCascade.length("calc(10% - 28px)", 16f, 200f))
+    }
+
+    @Test
+    fun calcMixingPixelsAndPercentDoesNotSetATableColumnHint() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render(
+            "<table role=\"presentation\"><tr><td>A</td><td>B</td></tr></table>", into, renderer.defaultRootStyle(),
+            MdSheet.parse("ha-markdown-element table { width: 100%; table-layout: fixed; border-spacing: 0 } " +
+                "ha-markdown-element td:first-child { width: calc(25% - 8px); padding: 0 }"),
+        )
+        measure(into, 320)
+        val table = into.getChildAt(0) as MdTableView
+        assertEquals(160, table.getChildAt(0).width)
+    }
+
+    @Test
     fun fixedTableLayoutSplitsPercentagesAfterSpacing() {
         val into = LinearLayout(activity)
         MarkdownRenderer(context()).render(
