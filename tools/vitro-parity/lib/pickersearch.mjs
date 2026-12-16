@@ -26,9 +26,19 @@ export function searchHasFocus(focus) {
 
 /**
  * Types [search] into the open picker's search field as keys, as a user types, and waits until the field holds it.
- * [valueJs] reads the field's value in the page. Throws when it doesn't take within [valueTimeoutMs].
+ * [valueJs] reads the field's value in the page.
+ *
+ * The picker focuses its field as it opens, but not at once everywhere. On the tablet frame it opens as a popover
+ * that focuses its own dialog first, and keys typed then go to the dialog: "kit" lost its "k" (#2815). So the keys
+ * wait until the field's input holds focus. Throws when it doesn't within [focusTimeoutMs], or when the field doesn't
+ * hold the search within [valueTimeoutMs].
  */
-export async function typePickerSearch(page, search, { valueJs, valueTimeoutMs = 5000, now = Date.now } = {}) {
+export async function typePickerSearch(page, search, { valueJs, focusTimeoutMs = 5000, valueTimeoutMs = 5000, now = Date.now } = {}) {
+  const t0 = now();
+  while (!searchHasFocus(await page.evaluate(FOCUS_JS))) {
+    if (now() - t0 > focusTimeoutMs) throw new Error(`HA's picker search field never took focus, so "${search}" wasn't typed`);
+    await page.waitForTimeout(50);
+  }
   await page.keyboard.type(search, { delay: 20 });
   const t1 = now();
   while ((await page.evaluate(valueJs)) !== search) {
