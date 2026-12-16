@@ -441,6 +441,7 @@ async function main() {
       if (req.method === 'POST' && u.pathname === '/probe/result') {
         const r = JSON.parse(await body(req));
         if (r.error) console.warn(`  probe error: ${String(r.error).slice(0, 500)}`);
+        if (r.result?.lockPulse) console.log(`  ${current?.id} web: lock probe ${JSON.stringify(r.result.lockPulse)}`);
         probeAnswers.set(r.id, r);
         if (probeAnswers.size > 50) probeAnswers.delete(probeAnswers.keys().next().value);
         return send(res, 200, {});
@@ -601,6 +602,8 @@ async function main() {
           console.warn(`  ${r.batch} ${r.engine}: the capture stayed blank`);
         }
         if (r.engine === 'web' && r.dump) {
+          // The dump paired with the retained screenshot, even when a later capture was discarded (#1309).
+          if (r.dump.lockPulse) console.log(`  ${r.batch} web: retained lock probe ${JSON.stringify(r.dump.lockPulse)}`);
           // The parity extension's strategy config hold, out of time or broken: said where CI shows it (#1874).
           const hold = configHoldNote(r.batch, r.dump.configHold);
           if (hold) {
