@@ -306,6 +306,33 @@ class VitroDrawingTest {
         }
     }
 
+    @Test fun debugPlanIncludesUnopenedViewsAndTheFirstBlockerWithoutPrivateValues() {
+        val tag = "Glassworks.Vitro"
+        org.robolectric.shadows.ShadowLog.setLoggable(tag, android.util.Log.DEBUG)
+        val hidden = """{"visible":false,"title":"Private","path":"private","type":"sections","sections":[
+            {"type":"grid","cards":[{"type":"tile","entity":"light.secret"}]},
+            {"type":"grid","cards":[{"type":"tile","entity":"light.secret"},
+              {"type":"vertical-stack","cards":[{"type":"map"}]},{"type":"unknown"}]}]}"""
+        val detail = """{"subview":true,"title":"Detail","cards":[{"type":"entities",
+            "entities":[{"type":"custom:private-row","entity":"light.secret"}]}]}"""
+        server.dashboardConfig = views(living, wall, hidden, detail, map)
+        val engine = engine()
+        ready(open(engine), "$base/wall-test/living")
+        fun plan() = org.robolectric.shadows.ShadowLog.getLogsForTag(tag).map { it.msg }.filter { it.startsWith("Config view ") }
+        awaitMain("all five route summaries") { plan().size >= 5 }
+        assertEquals(
+            listOf(
+                "Config view 1 native islands=0",
+                "Config view 2 native islands=2",
+                "Config view 3 frontend rule=unsupported-card section 2 › card 2 type=map",
+                "Config view 4 subview frontend rule=card-options card 1 type=entities",
+                "Config view 5 frontend rule=unsupported-card card 1 type=map",
+            ),
+            plan(),
+        )
+        assertEquals(listOf("Living", "Wall", "Map"), engine.drawing()!!.views.map { it.name })
+    }
+
     @Test fun subviewsAndViewsHiddenFromThisUserAreNotListedUnlessOnScreen() {
         val secret = """{"title": "Secret", "path": "secret", "visible": false, "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
         val sub = """{"title": "Detail", "path": "detail", "subview": true, "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
