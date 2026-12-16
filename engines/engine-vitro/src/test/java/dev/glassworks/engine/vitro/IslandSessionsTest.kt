@@ -1292,6 +1292,20 @@ class IslandSessionsTest {
         next.release()
     }
 
+    @Test fun cardModClassIslandKeepsThemePropertiesWithoutALocalRule() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val parent = context(EntityStore(), islands, dark = true, ArrayList())
+        val vars = parent.theme.vars + ("card-mod-card" to ":host(.hero) { --hero-color: red }")
+        val ctx = VitroCardContext(parent.session, parent.scope.withTheme(parent.theme.copy(vars = vars)))
+        ctx.cardVars = mapOf("hero-color" to "red")
+        val card = LovelaceParser.parseCard(JSONObject("""{"type":"custom:mushroom-media-player-card",
+            "entity":"media_player.study","card_mod":{"class":"hero"}}"""))
+        WebIslandCardView(ctx, card)
+        val sent = ArrayList<JSONObject>()
+        slots(islands).values.single().onConnected { sent += it }
+        assertTrue(sent.first().getString("css").contains("--hero-color: red;"))
+    }
+
     @Test fun anIslandInAStackInCardGetsTheStacksLookAndTheVariablesAroundIt() {
         // 2026-11-28, a real dashboard: a Mushroom media player in a stack-in-card, an island, drew its own card where
         // HA draws it transparent. stack-in-card styles the ha-card of every card it holds, and the variables the cards

@@ -343,6 +343,53 @@ class CardModAndOverlayTest {
     }
 
     @Test
+    fun cardModClassKeepsDescendantsForTheMarkdownAndClockCascades() {
+        for ((type, selector) in listOf("markdown" to "ha-card.text-only ha-markdown", "clock" to "ha-card.no-background .time-wrapper")) {
+            val raw = JSONObject().put("type", type)
+            val css = ThemeResolver.cardStyle(raw, emptyMap(), "$selector { padding: 0 }")
+            assertTrue(type, selector in css.orEmpty())
+            assertNull(ThemeResolver.parseCardMod(css!!).paddingDp)
+        }
+    }
+
+    @Test
+    fun cardModClassThemeStillCompetesWithPlainImportantRules() {
+        val theme = mapOf("card-mod-card" to "ha-card { border-width: 8px !important } :host(.hero) ha-card { border-width: 2px }")
+        val mod = JSONObject().put("class", "hero")
+        assertEquals(8f, ThemeResolver.parseCardMod(mod, theme).borderWidthDp)
+    }
+
+    @Test
+    fun cardModClassSurfaceInheritsOnlyUnsetHostProperties() {
+        val css = ":host(.hero) { --stack-card-gap: 20px !important; --space: 9px } ha-card { --stack-card-gap: 4px }"
+        val style = ThemeResolver.parseCardMod(JSONObject().put("class", "hero").put("style", css), emptyMap())
+        assertEquals("4px", style.customProperties["stack-card-gap"])
+        assertEquals("9px", style.customProperties["space"])
+    }
+
+    @Test
+    fun cardModClassSurfaceReadsTheParentStacksVariables() {
+        val ctx = context(EntityStore()).apply { cardVars = mapOf("custom-gap" to "12px") }
+        val cfg = card("""{"type":"tile","entity":"light.room","card_mod":{"class":"hero",
+            "style":":host(.hero) { padding: var(--custom-gap, 4px) }"}}""")
+        val tile = TileCardView(ctx, cfg).apply { applyCardMod(cfg) }
+        assertEquals(12f, tile.activeCardMod.paddingDp)
+    }
+
+    @Test
+    fun cardModClassPinningUsesTheThemeChosenByTheCard() {
+        val vv = VitroView(activity, EntityStore(), 0xFF000000.toInt())
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        val css = ":host(.hero) ha-card { position: fixed; top: 0; left: 0; width: 132px }"
+        vv.setThemes(ThemeCatalog(themes = mapOf("pinned" to ThemeCatalog.ThemeDefinition(mapOf("card-mod-card" to css)))))
+        val dashboard = """{"views":[{"type":"sections","sections":[{"type":"grid","cards":[
+            {"type":"tile","theme":"pinned","entity":"light.room","card_mod":{"class":"hero"}}
+        ]}]}]}"""
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
+        assertEquals(1, vv.overlayLayer.all().filterIsInstance<TileCardView>().size)
+    }
+
+    @Test
     fun cardModClassOnAStandardCardBelongsToTheHost() {
         val ctx = context(EntityStore())
         val style = ":host(.hero.warn) ha-card { border-width: 5px } ha-card.hero { opacity: 0.2 }"

@@ -613,6 +613,21 @@ class CompatCheckerTest {
     }
 
     @Test
+    fun cardModClassStackHostsAcceptClassesWithoutAnInnerSurface() {
+        val stack = """{"type":"vertical-stack","cards":[],"card_mod":{"class":"hero",
+            "style":":host(.hero) { padding: 4px } :host(.hero)>ha-card { opacity: 0.2 }"}}"""
+        assertTrue(assertNative(stack).notes.isEmpty())
+    }
+
+    @Test
+    fun cardModClassPlacementUsesTheMatchingRuleWithHighestSpecificity() {
+        fun config(name: String) = """{"type":"custom:button-card","card_mod":{"class":"$name",
+            "style":":host(.hero) ha-card { position: fixed; left: 10px; right: 10px } :host { position: static }"}}"""
+        assertIsland(config("hero"), "stretch it between them")
+        assertNative(config("plain"))
+    }
+
+    @Test
     fun aClassOnTheHostCanTargetTheCardButNotAnArbitraryDescendant() {
         fun config(selector: String) = """{"type":"tile","card_mod":{"class":["hero","warn"],"style":"$selector { opacity: 0.5; }"}}"""
         val checked = assertNative(config(":host(.hero.warn) ha-card"))
