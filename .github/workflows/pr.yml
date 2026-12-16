@@ -1465,7 +1465,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      # Docker Hub refuses and rate-limits pulls from the runners at times (2026-12-16). The images are pinned by
+      # Docker Hub refused and rate-limited pulls from the runners (2026-12-16). The images are pinned by
       # digest, so Google's Docker Hub mirror serves the same bytes; the daemon still falls back to Docker Hub.
       - name: Pull Docker Hub images through mirror.gcr.io
         run: |
@@ -1474,6 +1474,10 @@ jobs:
           sudo mv "$f.new" "$f"
           sudo systemctl restart docker
           docker info --format 'Registry mirrors: {{.RegistryConfig.Mirrors}}'
+          # The runners' saved Docker Hub login was refused ("incorrect username or password", then "too many failed
+          # login attempts"); public images need none.
+          docker logout || true
+          sudo docker logout || true
       - name: Rebuild the NSPanel Pro 120 radio files and check the release pins
         working-directory: frames/sonoff-nspanel-pro-120/tools/radio
         run: |
@@ -1503,7 +1507,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      # Docker Hub refuses and rate-limits pulls from the runners at times (2026-12-16). The images are pinned by
+      # Docker Hub refused and rate-limited pulls from the runners (2026-12-16). The images are pinned by
       # digest, so Google's Docker Hub mirror serves the same bytes; the daemon still falls back to Docker Hub.
       - name: Pull Docker Hub images through mirror.gcr.io
         run: |
@@ -1512,6 +1516,10 @@ jobs:
           sudo mv "$f.new" "$f"
           sudo systemctl restart docker
           docker info --format 'Registry mirrors: {{.RegistryConfig.Mirrors}}'
+          # The runners' saved Docker Hub login was refused ("incorrect username or password", then "too many failed
+          # login attempts"); public images need none.
+          docker logout || true
+          sudo docker logout || true
 
       # The image build-verify.sh builds in. armv8l: the CPU runs it (AArch32); armv7l: QEMU does.
       - name: Does this CPU run 32-bit ARM?
@@ -1971,7 +1979,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      # Docker Hub refuses and rate-limits pulls from the runners at times (2026-12-16). The images are pinned by
+      # Docker Hub refused and rate-limited pulls from the runners (2026-12-16). The images are pinned by
       # digest, so Google's Docker Hub mirror serves the same bytes; the daemon still falls back to Docker Hub.
       - name: Pull Docker Hub images through mirror.gcr.io
         run: |
@@ -1980,6 +1988,10 @@ jobs:
           sudo mv "$f.new" "$f"
           sudo systemctl restart docker
           docker info --format 'Registry mirrors: {{.RegistryConfig.Mirrors}}'
+          # The runners' saved Docker Hub login was refused ("incorrect username or password", then "too many failed
+          # login attempts"); public images need none.
+          docker logout || true
+          sudo docker logout || true
 
       # The versions are the ones in branding/boot/README.md; the outputs are byte-identical on
       # macOS arm64 and in this image (checked 2026-11-13).
