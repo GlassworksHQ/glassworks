@@ -586,6 +586,34 @@ class WebFontsTest {
     }
 
     @Test
+    fun anAbandonedSubsetCannotPublishItsPendingRefresh() {
+        css("fonts.css", """
+            @font-face {font-family: Seed;src:url(old.ttf)}
+            @font-face {font-family: Mixed;src:url(latin.ttf);unicode-range:U+0-FF}
+            @font-face {font-family: Mixed;src:url(missing.ttf);unicode-range:U+0370-03FF}
+            @font-face {font-family: Mixed;src:url(old.ttf);unicode-range:U+0400-04FF}
+        """.trimIndent())
+        font("old.ttf", "comic-neue-400.ttf")
+        font("latin.ttf", "comic-neue-700.ttf")
+        WebFonts.fetcher = WebFonts.Fetcher { url, _, _ ->
+            served[url]?.let { WebFonts.Fetched(it, url, mapOf("If-None-Match" to "one")) }
+        }
+        configure("fonts.css")
+        WebFonts.lookup("Seed", 400, false)
+        drain()
+        val old = File(cache, "vitro-fonts").listFiles()!!.single { it.extension == "font" }
+        val original = old.readBytes()
+        WebFonts.reset()
+        configure("fonts.css")
+        drain()
+        font("old.ttf", "pacifico.ttf")
+        WebFonts.lookup("Mixed", 400, false)
+        drainLoader() // The missing source leaves only the Latin fallback in use.
+        drain()
+        assertArrayEquals(original, old.readBytes())
+    }
+
+    @Test
     fun twoFamiliesSharingOneFileAdoptOneRefresh() {
         css("fonts.css", """
             @font-face { font-family: Brand; src:url(shared.ttf) }
