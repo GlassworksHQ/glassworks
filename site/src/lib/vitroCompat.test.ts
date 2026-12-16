@@ -66,6 +66,7 @@ describe("the published compatibility manifest", () => {
     expect(published.benignPseudoClasses).toEqual(kotlinStringMap("BENIGN_PSEUDO_CLASSES"));
     expect(published.benignPseudoElements).toEqual(kotlinStringMap("BENIGN_PSEUDO_ELEMENTS"));
     expect(published.benignProperties).toEqual(kotlinStringMap("BENIGN_PROPERTIES"));
+    expect(published.liveSurfaceClasses).toEqual(kotlinSetMap("LIVE_SURFACE_CLASSES"));
     expect(published.benignValues).toEqual(kotlinSetMap("BENIGN_VALUES"));
     expect(published.knownGaps).toEqual(kotlinStringMap("KNOWN_GAP_PROPERTIES"));
     expect(published.undrawnMarkdownTags).toEqual(kotlinStringMap("UNDRAWN_MARKDOWN_TAGS"));
@@ -388,6 +389,35 @@ views:
     );
     expect(r.warnings).toEqual([]);
     expect(r.isFullyNative).toBe(true);
+  });
+
+  it("honors a stack host class and ignores its absent ha-card", () => {
+    const style = ":host(.hero) { padding: 4px } :host(.hero)>ha-card { opacity: .2 }";
+    const card = { type: "vertical-stack", cards: [], card_mod: { class: "hero", style } };
+    const warnings = () => auditDashboard(JSON.stringify({ views: [{ cards: [card] }] })).warnings;
+    expect(warnings()).toEqual([]);
+    card.card_mod.style = ":host(.hero) { background: red }";
+    expect(warnings().join()).toContain("background");
+  });
+
+  it("checks the geometry of the matching placement rule with highest specificity", () => {
+    const style = ":host(.hero) ha-card { position: fixed; left: 10px; right: 10px } :host { position: static }";
+    const check = (name: string) => auditDashboard(JSON.stringify({
+      views: [{ cards: [{ type: "custom:button-card", card_mod: { class: name, style } }] }],
+    })).triggers;
+    expect(check("hero")[0]?.reasons.join()).toContain("stretch it between them");
+    expect(check("plain")).toEqual([]);
+  });
+
+  it("recognizes a card-mod class on the host and keeps descendant checks", () => {
+    const check = (selector: string) => auditDashboard(JSON.stringify({
+      views: [{ cards: [{ type: "tile", card_mod: { class: ["hero", "warn"], style: selector + " { opacity: 0.5; }" } }] }],
+    }));
+    expect(check(":host(.hero.warn) ha-card").warnings).toEqual([]);
+    expect(check(":host(.hero)>ha-card").warnings).toEqual([]);
+    expect(check("ha-card.hero[foo]").warnings.join()).toContain("compound");
+    expect(check("ha-card.active").warnings.join()).toContain("state or layout");
+    expect(check(":host(.hero.warn) ha-card .label").warnings).not.toEqual([]);
   });
 
   it("reads a card_mod style map's own entry as native, and warns on the rest", () => {
@@ -827,6 +857,18 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom('@charset "utf-8"; @layer base { ha-card { padding: 0 } }'), "`@layer`");
     expect(native(mushroom('@charset "utf-8"; ha-card { opacity: 0.5 }'))).toEqual([]);
     expect(topLevelAtRules("a { b: url(x@y) } @media x { @supports y { } } c[d='@e'] { }")).toEqual(["media"]);
+  });
+
+  it("checks centering against the winning offset on the host", () => {
+    const button = (left: string) => ({
+      type: "custom:button-card",
+      card_mod: {
+        class: "hero",
+        style: `:host(.hero) { position: fixed; top: 0; left: ${left}; transform: translateX(-50%) } :host { position: static; transform: none }`,
+      },
+    });
+    island(button("20px"), "only centering");
+    native(button("50%"));
   });
 
   it("falls back for unknown cards and for card_mod Vitro can't draw on a custom card", () => {

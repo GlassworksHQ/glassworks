@@ -398,6 +398,41 @@
       "layout paint style"
     ]
   },
+  "liveSurfaceClasses": {
+    "tile": [
+      "active"
+    ],
+    "alert": [
+      "pulse"
+    ],
+    "plant-status": [
+      "has-plant-image"
+    ],
+    "entity": [
+      "with-fixed-footer"
+    ],
+    "gauge": [
+      "fixed-height"
+    ],
+    "weather-forecast": [
+      "unavailable",
+      "regular",
+      "narrow",
+      "very-narrow",
+      "very-very-narrow",
+      "tall",
+      "short"
+    ],
+    "custom:mini-media-player": [
+      "--responsive",
+      "--initial",
+      "--has-artwork",
+      "--rtl",
+      "--progress",
+      "--runtime",
+      "--inactive"
+    ]
+  },
   "knownGaps": {
     "!important": "Vitro keeps the value at normal precedence here, so HA's own rule can win where card-mod's wins in HA",
     "backdrop-filter": "Vitro doesn't blur what's behind a card; an island can't blur native views either",
@@ -406,7 +441,6 @@
     "white-space: nowrap": "the clock may wrap the line; it only shows when the text doesn't fit",
     "position: relative": "Vitro ignores the small offset (`top`, `left`, ...)",
     "box-shadow: glow": "drawn as an elevation shadow, not a colored glow",
-    "card_mod.class": "Vitro ignores card_mod classes; they only matter with a card-mod theme",
     "card variable": "Vitro doesn't read this custom property on this card; HA's card may",
     "templated selector": "a selector built by a template isn't checked",
     ":link": "Vitro doesn't apply rules for unvisited links (`:link`); its links keep their own style"

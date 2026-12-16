@@ -126,7 +126,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             subscriptions.clear()
         }
         // card_mod's padding on the chips card's `ha-card` (Mushroom's own is none).
-        ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), ctx.theme.vars).paddingInsets?.let { p ->
+        ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars).paddingInsets?.let { p ->
             setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
         }
         val chips = config.raw.optJSONArray("chips")
@@ -140,12 +140,11 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      * and the card's other declarations (a second pass, so `--a: var(--b)` on the same card works).
      */
     private fun ownVars(ctx: VitroCardContext, config: CardConfig): Map<String, String> {
-        val mod = config.raw.optJSONObject("card_mod")
         // The same scopes as `theme + card vars` and `+ its own`, reusing a map when there's nothing to add, so a
         // parse already made (by the card's surface, or the first pass) is reused.
         val outer = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
-        val first = ThemeResolver.parseCardMod(mod, outer).customProperties
-        return if (first.isEmpty()) first else ThemeResolver.parseCardMod(mod, outer + first).customProperties
+        val first = ThemeResolver.cardStyleForLayout(config.raw, outer).customProperties
+        return if (first.isEmpty()) first else ThemeResolver.cardStyleForLayout(config.raw, outer + first).customProperties
     }
 
     /**

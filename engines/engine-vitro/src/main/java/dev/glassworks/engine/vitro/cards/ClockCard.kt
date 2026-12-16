@@ -122,7 +122,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         // (hui-clock-card.ts's styles, hui-clock-card-digital.ts's `.clock-container`).
         contentSpills = true
         addView(wrapper, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        cardCss = ThemeResolver.cardModStyleString(raw.optJSONObject("card_mod"))?.takeIf { "{{" !in it && "{%" !in it }
+        cardCss = ThemeResolver.cardStyle(raw, ctx.theme.vars)?.takeIf { "{{" !in it && "{%" !in it }
         build()
     }
 
