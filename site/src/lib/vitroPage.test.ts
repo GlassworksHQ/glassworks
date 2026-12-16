@@ -16,8 +16,8 @@ it("reads the story frame's two engines from its committed Clarity summaries", (
   expect(f.vitro.restartMs).toBeLessThan(f.web.restartMs);
   expect(f.vitro.updatesMs).toBeLessThan(f.web.updatesMs);
   expect(f.vitro.scrollFps).toBeGreaterThan(f.web.scrollFps);
-  expect(f.web.grade).toMatch(/^[A-E]\+?$/);
-  expect(f.vitro.grade).toMatch(/^[A-E]\+?$/);
+  expect(f.web.grade).toBeNull();
+  expect(f.vitro.grade).toBeNull();
 });
 
 it("words a factor the way the blog does", () => {

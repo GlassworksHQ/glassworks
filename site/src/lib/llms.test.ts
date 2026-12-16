@@ -11,7 +11,7 @@ it("includes live frames, panes, libraries, and technical overview links", () =>
   expect(txt).toContain("https://www.glassworks.dev/frames/lululemon-mirror");
   expect(txt).toContain("https://www.glassworks.dev/panes/assist");
   expect(txt).toContain("https://www.glassworks.dev/docs/libraries/esphome-api");
-  expect(txt).toContain("Clarity D");
+  expect(txt).toContain("Clarity unmeasured");
   expect(txt).toContain("https://github.com/GlassworksHQ/glassworks/issues/790");
 });
 
