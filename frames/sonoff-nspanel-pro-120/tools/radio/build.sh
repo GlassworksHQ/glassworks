@@ -53,5 +53,5 @@ pin=$(sed -n 's/^ZR_ROUTER_SHA=//p' "$here/../root/glassworks_modes.sh")
 docker run --rm --platform linux/arm64 -v "$here:/src:ro" -v "$out:/out" \
   alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -ec '
   apk add --no-cache musl-dev clang compiler-rt binutils
-  clang --rtlib=compiler-rt -std=c99 -Wall -Wextra -Werror -static -Os -s -o /out/radio-tool /src/radio-tool.c'
+  SOURCE_DATE_EPOCH=1797292800 clang -ffile-prefix-map=/src=. -Wl,--build-id=sha1 --rtlib=compiler-rt -std=c99 -Wall -Wextra -Werror -static -Os -s -o /out/radio-tool /src/radio-tool.c'
 "$here/build-otbr.sh" "$out"
