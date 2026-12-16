@@ -14,7 +14,10 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.platform.SubsetFont
 import dev.glassworks.platform.subsetTypeface
 import dev.glassworks.web.HaPageData
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -76,9 +79,11 @@ object WebFonts {
     const val MAX_FONT_BYTES = 4 * 1024 * 1024
     const val MAX_DISK_BYTES = 24L * 1024 * 1024
 
+    /** A plain browser user agent: Google Fonts answers it with TrueType, not WOFF2. Nothing about the panel. */
+    private const val USER_AGENT = "Mozilla/5.0"
     private const val TAG = "Glassworks.Vitro"
 
-    var fetcher: Fetcher = Fetcher(FontRequests::httpFetch)
+    var fetcher: Fetcher = Fetcher(::httpFetch)
     var executor: Executor = worker("vitro-fonts")
     internal var checkExecutor: Executor = worker("vitro-font-checks")
     private fun worker(name: String) = Executors.newSingleThreadExecutor { r ->
@@ -119,6 +124,10 @@ object WebFonts {
 
     /** [generation], readable from the loader thread: a job of an older one fetches and pins nothing more. */
     @Volatile private var liveGeneration = 0
+    private val stylesheets = FontSheets(
+        liveGeneration = { liveGeneration }, hash = ::hash, fetch = ::fetch,
+        publish = { file, bytes, gen -> publish(file, bytes, gen) },
+    )
     private var sheets = Sheets.NONE
     private var sheetsText: String? = null
     private var faces: Map<String, List<FontFace>> = emptyMap()
@@ -166,8 +175,8 @@ object WebFonts {
         val gen = generation
         submit({
             FontDiskBudget.trim(dir)
-            val text = readSheets(urls, dir, network = false, gen = gen)
-            val parsed = text?.let { parseAll(it) }.orEmpty()
+            val text = stylesheets.readSheets(urls, dir, network = false, gen = gen)
+            val parsed = text?.let { stylesheets.parseAll(it) }.orEmpty()
             // Every face read before has its file here: load them now, so the first view finds them ready.
             val ready = HashMap<String, Face>()
             for (face in parsed.values.flatten()) {
@@ -375,8 +384,8 @@ object WebFonts {
         val urls = cssUrls
         val dir = cacheDir
         submit({
-            val text = readSheets(urls, dir, network = true, gen = gen)
-            val parsed = text?.let { parseAll(it) }
+            val text = stylesheets.readSheets(urls, dir, network = true, gen = gen)
+            val parsed = text?.let { stylesheets.parseAll(it) }
             ({
                 if (gen == generation) {
                     sheets = Sheets.FRESH
@@ -637,65 +646,6 @@ object WebFonts {
         return Face.Ready(target, tf, metrics?.axes ?: Sfnt.Axes(), cachedSource)
     }
 
-    /**
-     * Every sheet of [urls] and the ones they import, joined in the order the browser applies them (an imported sheet
-     * where its `@import` stands, before the rules of the sheet that imports it), or null when none could be read.
-     * A cached copy that can't be read is a cache miss.
-     */
-    private fun readSheets(urls: List<String>, dir: File?, network: Boolean, gen: Int): String? {
-        val out = StringBuilder()
-        // Each sheet is read once ([MAX_SHEETS] of them), but every place it's imported counts, in order: the cascade
-        // sees `common.css` again after `a.css`'s overrides when `b.css` imports it too. Only a cycle is cut.
-        val read = HashMap<String, Pair<String, String>?>()
-        val open = HashSet<String>()
-        var occurrences = 0
-        var any = false
-        // A cached sheet keeps the URL it came from in the end (its first line): its URLs resolve against that.
-        fun cached(file: File?): Pair<String, String>? = file?.takeIf { it.isFile }?.let { f ->
-            runCatching { f.readText() }.getOrNull()?.let { it.substringBefore('\n') to it.substringAfter('\n', "") }
-        }
-        fun load(url: String): Pair<String, String>? {
-            if (url in read) return read[url]
-            if (read.size >= MAX_SHEETS) return null
-            val file = dir?.let { File(it, hash(url) + ".css") }
-            val sheet = if (network) {
-                fetch(url, MAX_CSS_BYTES)?.let { f ->
-                    val t = f.bytes.toString(Charsets.UTF_8)
-                    if (file != null) runCatching { publish(file, (f.url + "\n" + t).toByteArray(), gen) }
-                    f.url to t
-                } ?: cached(file)
-            } else {
-                cached(file)
-            }
-            read[url] = sheet
-            return sheet
-        }
-        fun visit(url: String) {
-            if (gen != liveGeneration || url in open || occurrences >= MAX_SHEET_OCCURRENCES) return
-            val (base, text) = load(url) ?: return
-            occurrences++
-            any = true
-            open += url
-            // After a redirect, the sheet's URLs resolve against where it came from, as in the browser.
-            CssFontFaces.parse(text, base).imports.forEach(::visit)
-            open -= url
-            // Each sheet's URLs resolve against that sheet: kept as a marker the parser splits on.
-            out.append(SHEET_MARK).append(base).append('\n').append(text).append('\n')
-        }
-        urls.forEach(::visit)
-        return if (any) out.toString() else null
-    }
-
-    private fun parseAll(joined: String): Map<String, List<FontFace>> {
-        val all = ArrayList<FontFace>()
-        for (part in joined.split(SHEET_MARK)) {
-            if (part.isBlank()) continue
-            val url = part.substringBefore('\n')
-            all += CssFontFaces.parse(part.substringAfter('\n'), url).faces
-        }
-        return all.groupBy { it.family }
-    }
-
     fun decodeDataUri(uri: String, maxBytes: Int) = FontRequests.decodeDataUri(uri, maxBytes)
 
     private fun fetch(url: String, maxBytes: Int): Fetched? {
@@ -775,8 +725,57 @@ object WebFonts {
     private fun hash(url: String): String =
         MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
 
-    private const val SHEET_MARK = "\u0000sheet:"
+    /**
+     * A plain GET, as the browser's `<link>` and `@font-face` requests are: no Home Assistant token (HA serves
+     * `/local/` and `/hacsfiles/` without one, and a third-party host must never see it), and no cookies.
+     */
+    private fun httpFetch(url: String, maxBytes: Int, validators: Map<String, String>): Fetched? = try {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 20_000
+            // A validator belongs to one URL. Never forward it through a redirect.
+            instanceFollowRedirects = validators.isEmpty()
+            validators.forEach { (name, value) -> setRequestProperty(name, value) }
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        // The timeouts bound each wait; this bounds the whole request, so a slow trickle can't hold the one loader
+        // thread for minutes. Checked between reads, and enforced while one blocks (connecting, the headers, a body
+        // read): at the deadline the connection is closed under it, and the request fails.
+        val deadline = System.nanoTime() + REQUEST_DEADLINE_MS * 1_000_000L
+        val cutOff = DEADLINES.schedule({ runCatching { conn.disconnect() } }, REQUEST_DEADLINE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        try {
+            val status = conn.responseCode
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && validators.isNotEmpty()) {
+                Fetched(ByteArray(0), url, notModified = true)
+            } else if (status != HttpURLConnection.HTTP_OK) null
+            else if (conn.contentLength > maxBytes) null
+            else conn.inputStream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > maxBytes || System.nanoTime() > deadline) return null
+                }
+                // conn.url is where the redirects ended.
+                val finalUrl = conn.url.toString()
+                val next = if (url == finalUrl) FontValidators.headers(conn) else emptyMap()
+                Fetched(out.toByteArray(), finalUrl, next)
+            }
+        } finally {
+            cutOff.cancel(false)
+            conn.disconnect()
+        }
+    } catch (_: Exception) {
+        null
+    }
 
-    /** How many times sheets may appear in the cascade in all, imports repeated included. */
-    private const val MAX_SHEET_OCCURRENCES = 32
+    /** The longest a stylesheet or font request may take in all. */
+    private const val REQUEST_DEADLINE_MS = 30_000L
+
+    /** Closes a request still running at its deadline ([httpFetch]). */
+    private val DEADLINES = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "vitro-font-deadline").apply { isDaemon = true }
+    }
 }
