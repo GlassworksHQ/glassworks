@@ -60,6 +60,28 @@ object ScreenReadiness {
         mjpegPending: Boolean = false,
     ): Boolean = dialogOpen && (mjpegPending || (dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)))
 
+    /** Diagnostics only (#1333). A statistics scene can change within a frame with identical slot bounds. */
+    fun recordAxisChange(before: JSONObject?, after: JSONObject?) {
+        if (before != null && after != null && axes(before) != axes(after)) {
+            after.put("statisticsAxisChanged", true)
+        }
+    }
+
+    private data class Axis(val section: Int, val gridLeft: Double?, val ticks: List<Double>)
+
+    private fun axes(dump: JSONObject): List<Axis> {
+        val charts = dump.optJSONArray("charts") ?: return emptyList()
+        return (0 until charts.length()).mapNotNull { i ->
+            val chart = charts.getJSONObject(i)
+            val axis = chart.optJSONObject("axis") ?: return@mapNotNull null
+            val ticks = axis.getJSONArray("tickXCss")
+            Axis(
+                chart.getInt("section"), axis.optDouble("gridLeftCss").takeIf { it.isFinite() },
+                List(ticks.length()) { ticks.getDouble(it) },
+            )
+        }
+    }
+
     /** A screenshot can only show the stream if the frame was ready around the capture. */
     fun mjpegPending(before: JSONObject?, after: JSONObject?): Boolean =
         before?.optBoolean("mjpegPending") == true || after?.optBoolean("mjpegPending") == true

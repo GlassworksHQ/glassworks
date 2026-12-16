@@ -14,6 +14,26 @@ import org.junit.Test
 /** When the device parity run captures a screen (DeviceParityRun's rule), on made-up polls. */
 class ScreenReadinessTest {
     @Test
+    fun statisticsTicksCanMoveWithoutChangingTheSlotOrGrid() {
+        // #1333, b551 section 0. Compare the two snapshots without prescribing either position.
+        fun sample(x: Double, grid: Double = 25.48828125) = JSONObject("""
+            {"slots":[{"x":45,"y":36,"w":1008,"h":583}],
+             "charts":[{"section":0,"axis":{"gridLeftCss":$grid,"tickXCss":[$x,$x,$x,$x,$x,$x]}}]}
+        """)
+        fun changed(before: JSONObject, after: JSONObject): Boolean {
+            ScreenReadiness.recordAxisChange(before, after)
+            return after.optBoolean("statisticsAxisChanged")
+        }
+        val nightly = sample(17.48828125)
+        val shifted = sample(25.48828125)
+        assertTrue("tick positions changed", changed(nightly, sample(25.48828125)))
+        assertTrue("the grid moved", changed(nightly, sample(17.48828125, grid = 26.0)))
+        assertFalse(changed(nightly, sample(17.48828125)))
+        assertFalse(changed(shifted, sample(25.48828125)))
+        assertFalse(changed(JSONObject(), JSONObject()))
+    }
+
+    @Test
     fun aCameraWithNoDecodedFrameNeverSettlesOnTheSpinnerOrLateSlotFallback() {
         for (elapsed in listOf(15_500L, 45_000L, 60_000L)) {
             assertTrue(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, mjpegPending = true))
