@@ -306,6 +306,22 @@ class MarkdownEngineTest {
     }
 
     @Test
+    @Config(qualifiers = "hdpi")
+    fun mixedBlockLengthsMatchGeckosPaintedEdgesAcrossTheFourCardWidths() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val css = "ha-markdown-element h2 { margin: 0; width: calc(50% + 48px) } " +
+            "ha-markdown-element p { margin: 0; width: 100%; max-width: calc(75% + 24px) }"
+        renderer.render("## Width\n\nMax", into, renderer.defaultRootStyle(), MdSheet.parse(css))
+        // The four F83 captures at 1.5x have 25 device px of padding and border on each side.
+        val actual = listOf(150, 324, 498, 672).map { width ->
+            measure(into, (width * 1.5f).roundToInt() - 50)
+            into.getChildAt(0).width to into.getChildAt(1).width
+        }
+        assertEquals(listOf(159 to 167, 290 to 363, 420 to 559, 551 to 755), actual)
+    }
+
+    @Test
     fun calcWidthTracksTheContainingBlockOnEveryMeasure() {
         val renderer = MarkdownRenderer(context())
         val into = LinearLayout(activity)
