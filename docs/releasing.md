@@ -186,7 +186,8 @@ Until a new pin is uploaded, the hosted installer's build fails at
 For the NSPanel Pro 120, update any changed image hashes in `glassworks_modes.sh` and run `frames/sonoff-nspanel-pro-120/tools/radio/build.sh OUT` on Linux arm64.
 Publish `radio-tool`, `otbr-agent`, `ot-ctl`, `rcp.gbl` and `router.gbl` from that directory under a new
 `blobs/nspanel-radio/v<version>` pre-release. In the same PR as the source changes, update the five
-`ns-` URLs and SHA-256 pins in `kiln/assets.lock.json`. The `nspanel-radio` check rebuilds all five and compares their hashes. Frame releases
+`ns-` URLs and SHA-256 pins in `kiln/assets.lock.json`. The `nspanel-radio` check rebuilds all five, compares their hashes and
+keeps the matching files as its `nspanel-radio` artifact, so the pre-release can carry exactly the files CI checked. Frame releases
 download and verify the pinned files before signing.
 
 ## Release

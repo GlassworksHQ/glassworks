@@ -20,6 +20,12 @@ The router stores Thread settings separately from the border router. **Leave Thr
 
 **Keep all border routers for one Thread network on the same infrastructure link (the same VLAN).** On separate VLANs, both routers advertised the same on-link prefix derived from the extended PAN ID. The panel sent replies out the wrong link and every probe failed. An mDNS reflector made the service visible across VLANs but could not fix the return route.
 
+## SONOFF services on stock 4.x
+
+While Glassworks is HOME, the radio supervisor asks Termux runit to stop SONOFF’s `cube` Zigbee bridge and its `mosquitto` broker, including in Off. The agent runs `sv` as the Termux user and requires confirmation that `cube` is down before claiming the UART. It leaves `ssh-agent` and `sshd` alone. If runit is still starting, the supervisor retries.
+
+Select Off and wait for `ok off` before Undo or setting `persist.glassworks.vendor_app=running`. Both the opt-out and a change away from Glassworks HOME release the services. Kiln restores eWeLink HOME before removing Glassworks. The supervisor asks runit to start the broker and bridge again, and records its changes only in RAM. No Termux startup files change, so a stock reboot also starts the services normally.
+
 ## Hardware and firmware
 
 The 120's SM-044 module connects USART0 to `/dev/ttyS5`, TX PD01, RX PD00, CTS PC03, RTS PC04. The tested transfers use 115200 8N1 without flow control. Stock 3.x used XON/XOFF. See [hardware](../research/hardware.md) and [stock 4.x](../research/firmware-4x.md).
@@ -40,7 +46,11 @@ The supervisor stops the previous host and stages the rollback and requested ima
 
 Leaving the NCP requires a fresh, mode-specific backup confirmation or an explicit empty-network result. After an ASH reset, `networkState` alone can be misleading. The helper requires `networkInit` to report not joined and then `networkState` to report no network. Uncertain state prompts for confirmation. The app's single-use confirmation expires after two minutes.
 
-Before entering Gecko, the agent persists a recovery marker. The [native tool](../tools/radio/radio-tool.c) requests EZSP `launchStandaloneBootloader` mode 1, Spinel RESET reason 3, or router `bootloader reboot`. Gecko 2.5.2 must answer before XMODEM-CRC. Each upload needs the completion message and menu, then Run and a matching application probe. On failure the supervisor makes one recovery attempt with the verified NCP if it can reach Gecko. A successful fallback still reports a failed switch. Select Off before Undo or downgrading the frame, and wait for `ok off`.
+Before entering Gecko, the agent persists a recovery marker. The [native tool](../tools/radio/radio-tool.c) checks the bootloader while the current application can still answer. It reads the major version from the SONOFF NCP with EZSP `getStandaloneBootloaderVersionPlatMicroPhy` (0x91) or from the router with `bootloader info`. If it cannot confirm Gecko 2.x, it refuses the switch before sending `launchStandaloneBootloader` mode 1 or `bootloader reboot`. The RCP has no equivalent query in our Spinel interface. The tool requires the known RCP version to answer before sending Spinel RESET reason 3.
+
+**Only Gecko 2.5.2 has been tested on hardware.** It prints `v2.05.02`. Accepting other 2.x versions is a judgment call based on the stable UART/XMODEM menu and GBL3 format across 2.x. The tool requires a Gecko 2.x banner, the upload and run options, and the bootloader prompt. If Gecko refuses an image because it requires signing or encryption, or because a larger bootloader leaves too little room, we expect Gecko to remain reachable for recovery.
+
+Each XMODEM-CRC upload needs the completion message and menu, then Run and a matching application probe. If entry fails before upload, the supervisor first tries Run and checks for the previous application. If Gecko still answers instead, it can restore the verified NCP. After a possible partial upload, it cancels the transfer and checks the radio before attempting rollback. A successful fallback still reports a failed switch. Select Off before Undo or downgrading the frame, and wait for `ok off`.
 
 **No flash read-back.** The standalone Gecko UART menu has no flash read command. Gecko checks the GBL CRC during upload. After Run, the supervisor requires the expected version from EZSP, Spinel or the router CLI. This verifies the running application but cannot establish a byte-for-byte flash match. A silent application with no reachable menu has no proven software recovery. Neither GPIO reset nor a bootloader strap is used here. Do not substitute another GBL, including the untested high-speed RCP.
 
