@@ -131,10 +131,12 @@ va_start_home() {
 }
 va_after_stop() {
   # Android 8.1 can leave a finishing eWeLink activity above the resumed launcher
-  # with no focused window. Check once after either loop stops the app.
+  # with no focused window. Check once per stop and leave other windows alone.
+  [ ! -e "$VA_HOLD" ] || return 0
   sleep 0.5
   case "$(adb_focus)" in
-    ""|*" $VA_APP/"*|*" $VA_APP}") return 0 ;;
+    *mCurrentFocus=null|*"mCurrentFocus=Window{"*" $VA_PKG/"*|*"mCurrentFocus=Window{"*" $VA_PKG}") ;;
+    *) return 0 ;;
   esac
   va_home_ok && [ ! -e "$VA_HOLD" ] || return 0
   say "Glassworks lost focus after stopping SONOFF's app, starting HOME"

@@ -222,8 +222,9 @@ zr_rule_off() {
 }
 zr_rule() {
   routes_=$(ip -6 route show table all dev "$3" 2>/dev/null) || return 1
-  # Before adoption wpan0 can have only local routes. Failed queries and unrecognized routes are errors.
-  routes_=$(printf '%s\n' "$routes_" | sed '/ table local /d') || return 1
+  # An up wpan0 also gets a main-table link-local route before adoption.
+  # Keep explicit nonlocal tables and let unknown routes fail below.
+  routes_=$(printf '%s\n' "$routes_" | sed -e '/ table local /d' -e '/ table /b' -e '/^fe80::\/64 dev wpan0 /d') || return 1
   if [ "$3" = wpan0 ] && [ -z "$routes_" ]; then
     ZR_WAIT_WPAN=1
     return 1
@@ -235,6 +236,9 @@ zr_rule() {
   ip -6 rule show | grep -q "^$1:" && return 1
   echo "$table_" > "$ZR_RUN/rule.$1" && ip -6 rule add pref "$1" iif "$2" lookup "$table_"
 }
+zr_note_adoption() {
+  [ -e "$ZR_RUN/thread-adopted" ] || touch "$ZR_RUN/thread-adopted"
+}
 zr_net_on() {
   ZR_WAIT_WPAN=""
   for key_ in wlan0/accept_ra all/forwarding; do
@@ -242,9 +246,11 @@ zr_net_on() {
     [ -s "$save_" ] || cat "$ZR_V6/$key_" > "$save_" || return 1
   done
   echo 2 > "$ZR_V6/wlan0/accept_ra" && echo 1 > "$ZR_V6/all/forwarding" &&
-    zr_rule 14500 wlan0 wpan0 && zr_rule 14501 wpan0 wlan0
+    zr_rule 14500 wlan0 wpan0 && zr_note_adoption && zr_rule 14501 wpan0 wlan0
 }
 zr_net_off() {
+  # Also called during OTBR retries. Only leaving border-router mode resets adoption.
+  [ "$ZR_LAST_MODE" = thread ] || rm -f "$ZR_RUN/thread-adopted"
   if ! zr_rule_off 14500 wlan0 || ! zr_rule_off 14501 wpan0; then
     WHY="IPv6 rule cleanup failed, retrying"
     ZR_CLEANUP=1
@@ -311,9 +317,12 @@ zr_thread() {
   # Replenish the budget only after a healthy minute, never on launch alone.
   if [ $((now_ - OT_STARTED)) -ge 60 ]; then OT_RETRIES=0; fi
   if [ "$ZR_LAST_MODE" = thread ]; then
+    # Attachment and the mesh route can arrive in either order.
+    case "$role_" in child|router|leader) zr_note_adoption ;; esac
     if zr_net_on; then
       zr_say ok thread "REST :8081 ($role_)"
-    elif [ -n "$ZR_WAIT_WPAN" ] && { [ "$role_" = disabled ] || [ "$role_" = detached ]; }; then
+    elif [ -n "$ZR_WAIT_WPAN" ] && [ ! -e "$ZR_RUN/thread-adopted" ] &&
+         { [ "$role_" = disabled ] || [ "$role_" = detached ]; }; then
       zr_say ok thread "REST :8081, waiting for Home Assistant to add this border router"
     else
       zr_say error thread "REST :8081 ($role_), IPv6 forwarding not ready"

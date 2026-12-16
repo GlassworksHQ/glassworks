@@ -348,13 +348,22 @@ cat > "$STATE/focus" <<'MOCK'
   mCurrentFocus=null
   mFocusedApp=AppWindowToken{ActivityRecord{u0 com.eWeLinkControlPanel/.MainActivity STOPPING finishing=true visible=true}}
 MOCK
-agent
+# A second pass with no new stop must not start HOME again, even if focus is still null.
+GWA_ONCE="" GWA_LOOPS=2 GWA_SLEEP=1 agent
 test "$(cat "$STATE/am.log")" = "$(printf '%s\n' 'force-stop com.eWeLinkControlPanel' 'start -a android.intent.action.MAIN -c android.intent.category.HOME')"
 touch "$GWA_HOME_HOLD"
 : > "$STATE/am.log"
 agent
 test "$(cat "$STATE/am.log")" = 'force-stop com.eWeLinkControlPanel'
 rm "$GWA_HOME_HOLD"
+echo '  mCurrentFocus=Window{1234 u0 com.eWeLinkControlPanel/.MainActivity EXITING}' > "$STATE/focus"
+: > "$STATE/am.log"
+agent
+test "$(cat "$STATE/am.log")" = "$(printf '%s\n' 'force-stop com.eWeLinkControlPanel' 'start -a android.intent.action.MAIN -c android.intent.category.HOME')"
+echo '  mCurrentFocus=Window{1234 u0 com.android.settings/.Settings}' > "$STATE/focus"
+: > "$STATE/am.log"
+agent
+test "$(cat "$STATE/am.log")" = 'force-stop com.eWeLinkControlPanel'
 echo "  mCurrentFocus=Window{1234 u0 $(cat "$STATE/installed")}" > "$STATE/focus"
 : > "$STATE/am.log"
 agent
