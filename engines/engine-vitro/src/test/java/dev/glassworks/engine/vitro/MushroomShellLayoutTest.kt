@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -273,6 +274,64 @@ class MushroomShellLayoutTest {
     private fun place(v: View, w: Int, h: Int) {
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         v.layout(0, 0, w, h)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun theSelectArrowFollowsTheExactEndOfTheTrack() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        for ((track, x) in listOf(150f to 163, 324f to 424, 497.8f to 684, 672f to 946)) {
+            val view = MushroomSelectCardView(ctx(), card(
+                """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+            view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+            val width = Math.round(track * density())
+            place(view, width, 180)
+            val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
+            val menu = arrow.parent as View
+            val value = all(view).filterIsInstance<TextView>().single { it.text.toString() == "Eco" && it.parent === menu }
+            assertEquals(48, leftIn(view, value))
+            assertEquals(width - 35, menu.width)
+            assertEquals("arrow at $track", x, leftIn(view, arrow))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun theSelectArrowKeepsItsLeftEdgeInRtl() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val bounds = listOf(497.8f, 324f).map { track ->
+                val view = MushroomSelectCardView(ctx(), card(
+                    """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+                view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+                view.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                place(view, Math.round(track * density()), 180)
+                val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
+                assertEquals(View.LAYOUT_DIRECTION_RTL, (arrow.parent as View).layoutDirection)
+                arrow.left to arrow.right
+            }
+            // LinearLayout puts the 20 CSS px arrow after the menu's physical 20 CSS px left padding.
+            assertEquals(listOf(30 to 60, 30 to 60), bounds)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun theSelectArrowIgnoresAStaleGridWidthAfterResize() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val view = MushroomSelectCardView(ctx(), card(
+            """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+        view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 497.8f }
+        place(view, 747, 180)
+        val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
+        place(view, 486, 180)
+        assertEquals(424, leftIn(view, arrow))
+        place(view, 747, 180)
+        assertEquals(684, leftIn(view, arrow))
     }
 
     /**
