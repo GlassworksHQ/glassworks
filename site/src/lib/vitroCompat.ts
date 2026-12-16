@@ -1048,9 +1048,8 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
   const cardMod = card.card_mod;
   if (!isObj(cardMod)) return;
   for (const key of Object.keys(cardMod)) {
-    if (key === "style") continue;
-    if (key === "class") notes.add(gap("card_mod.class", "`card_mod.class`"));
-    else if (!has(CARD_MOD_OTHER_KEYS, key)) notes.add(`card_mod \`${key}:\` is ignored`);
+    if (key === "style" || key === "class") continue;
+    if (!has(CARD_MOD_OTHER_KEYS, key)) notes.add(`card_mod \`${key}:\` is ignored`);
   }
   const style = cardMod.style;
   const sheets: [string, string][] = [];
@@ -1285,6 +1284,7 @@ function isHostSelector(selector: string): boolean {
       s === "." ||
       s === ":host ha-card" ||
       s === ":host > ha-card" ||
+      /^:host\((?:\.[\w-]+)+\)(?:\s+(?:>\s*)?ha-card)?$/.test(s) ||
       (s.startsWith("ha-card") &&
         s.length > 7 &&
         ".[#".includes(s[7]) &&

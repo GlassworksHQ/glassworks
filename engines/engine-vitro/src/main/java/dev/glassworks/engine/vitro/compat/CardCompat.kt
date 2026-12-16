@@ -267,8 +267,7 @@ object CardCompat {
         val cardMod = card.raw.optJSONObject("card_mod") ?: return
         for (key in cardMod.keys()) {
             when (key) {
-                "style" -> Unit
-                "class" -> notes += gap("card_mod.class", "`card_mod.class`")
+                "style", "class" -> Unit
                 else -> if (key !in VitroSupport.CARD_MOD_OTHER_KEYS) notes += "card_mod `$key:` is ignored"
             }
         }

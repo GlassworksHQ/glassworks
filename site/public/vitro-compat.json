@@ -406,7 +406,6 @@
     "white-space: nowrap": "the clock may wrap the line; it only shows when the text doesn't fit",
     "position: relative": "Vitro ignores the small offset (`top`, `left`, ...)",
     "box-shadow: glow": "drawn as an elevation shadow, not a colored glow",
-    "card_mod.class": "Vitro ignores card_mod classes; they only matter with a card-mod theme",
     "card variable": "Vitro doesn't read this custom property on this card; HA's card may",
     "templated selector": "a selector built by a template isn't checked",
     ":link": "Vitro doesn't apply rules for unvisited links (`:link`); its links keep their own style"
