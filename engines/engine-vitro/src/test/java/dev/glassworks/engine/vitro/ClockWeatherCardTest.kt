@@ -6,9 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.ClockWeatherCardModel
 import dev.glassworks.engine.vitro.cards.ClockWeatherCardView
+import dev.glassworks.engine.vitro.cards.ListGrid
 import dev.glassworks.engine.vitro.cards.MeteoconSvg
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -210,6 +213,49 @@ class ClockWeatherCardTest {
         clock = minute + 2
         ShadowLooper.idleMainLooper(5L, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals("10:09 AM", view.timeView.text.toString())
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "hdpi")
+    fun narrowForecastRowsSnapFromTheHeaderAndStripTogether() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        fun rows(strip: String): List<Int> {
+            val store = EntityStore()
+            store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 3)))
+            store.putLocal(EntityState("sun.sun", "above_horizon", mapOf("next_setting" to iso(11))))
+            val pushes = ArrayList<(JSONObject) -> Unit>()
+            val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> pushes += onEvent; {} })
+            val sections = JSONObject().put("header", JSONObject().put("hide", strip == "daily").put("animated_icons", false))
+                .put("forecast_strip", if (strip == "none") JSONObject().put("hide", true) else JSONObject().put("forecast_type", strip))
+            val view = ClockWeatherCardView(testContext(activity, store, session = session),
+                CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC").put("sections", sections)))
+            activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(225, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+            ShadowLooper.idleMainLooper()
+            val days = org.json.JSONArray()
+                .put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))
+                .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 12.5).put("templow", 8.7))
+            pushes.forEach { it(JSONObject().put("forecast", days)) }
+            ShadowLooper.idleMainLooper()
+            fun grid(v: View): ListGrid? = when (v) {
+                is ListGrid -> v
+                is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { grid(v.getChildAt(it)) }
+                else -> null
+            }
+            val list = requireNotNull(grid(view))
+            val here = IntArray(2)
+            list.getLocationInWindow(here)
+            val top = here[1]
+            view.getLocationInWindow(here)
+            val y = top - here[1]
+            val today = list.getChildAt(0)
+            println("$strip y=$y exact=${view.exacts.top(list, view)} label=${today.top} h=${today.height} baseline=${today.baseline}")
+            return listOf(y + today.top + today.baseline, y + list.getChildAt(1).top, list.getChildAt(4).top - today.top)
+        }
+        // GeckoView's 14 px Roboto line has a 20 device px ascent. Today starts at 133.4, 188.225
+        // and 270.275 respectively, with the next label exactly one 42 device px row below it.
+        assertEquals(listOf(listOf(153, 125, 42), listOf(208, 180, 42), listOf(290, 262, 42)),
+            listOf("none", "daily", "hourly").map(::rows))
     }
 
     @Test
