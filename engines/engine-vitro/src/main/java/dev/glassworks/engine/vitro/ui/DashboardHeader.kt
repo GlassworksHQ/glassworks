@@ -313,9 +313,11 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
             tab.isSelected = current
             tab.alpha = if (current) 1f else .8f
             tab.getChildAt(1).visibility = if (current) VISIBLE else INVISIBLE
-            if (current) active = tab
+            if (current && active !== tab) {
+                active = tab
+                reveal = true
+            }
         }
-        reveal = true
         requestLayout()
     }
 
@@ -323,10 +325,12 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
         super.onLayout(changed, l, t, r, b)
         updateControls()
         val tab = active ?: return
-        if (reveal || changed) {
-            reveal = false
-            if (tab.left == 0 || tab.left < scrollX) scrollTo(tab.left, 0)
-            else if (tab.right > scrollX + width) scrollTo(tab.right - width, 0)
-        }
+        if (width == 0 || (!reveal && !changed)) return
+        // Web Awesome scrolls a new selection into view, even if its left edge
+        // is already flush. On resize, don't flip edges if it fills the strip.
+        if (!reveal && tab.left <= scrollX && tab.right >= scrollX + width) return
+        reveal = false
+        if (tab.left < scrollX) scrollTo(tab.left, 0)
+        else if (tab.right > scrollX + width) scrollTo(tab.right - width, 0)
     }
 }

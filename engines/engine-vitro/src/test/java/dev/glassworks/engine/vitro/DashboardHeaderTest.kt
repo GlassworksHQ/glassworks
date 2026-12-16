@@ -580,6 +580,43 @@ class DashboardHeaderTest {
     }
 
     @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun firstRevealOfAWiderHomeTabExposesTheClippedEdgeOnlyOnce() {
+        for (rtl in listOf(false, true)) for (dark in listOf(false, true)) dashboard(tabs, dark) {
+            if (rtl) {
+                val info = context.applicationInfo
+                info.flags = info.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+                header.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            // Open directly at 150 CSS px. The header oracle instead resizes an already open dashboard.
+            fun layoutHeader() {
+                header.measure(MeasureSpec.makeMeasureSpec(225, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(84, MeasureSpec.EXACTLY))
+                header.layout(0, 0, 225, 84)
+            }
+            layoutHeader()
+            val scroll = ParityViews.all(header).filterIsInstance<HorizontalScrollView>().single()
+            fun button(name: String) = ParityViews.all(header).single { it.contentDescription == name }
+            val start = if (rtl) scroll.getChildAt(0).width - scroll.width else 0
+            val forward = if (rtl) -1 else 1
+            assertEquals(69, scroll.width)
+            assertEquals(84, tab(0).width)
+            assertEquals("first reveal rtl=$rtl", start + forward * 15, scroll.scrollX)
+            assertEquals(if (rtl) 120 else 105, scroll.left + tab(0).left + tab(0).width / 2 - scroll.scrollX)
+            assertTrue(button("Next").isShown && button("Previous").isShown)
+            button("Previous").performClick()
+            assertEquals(start, scroll.scrollX)
+            assertFalse(button("Previous").isShown)
+            refreshHeader()
+            layoutHeader()
+            assertEquals("refresh preserves manual scroll", start, scroll.scrollX)
+            button("Next").performClick()
+            assertEquals(start + forward * 69, scroll.scrollX)
+            assertEquals(0, currentViewIndex)
+        }
+    }
+
+    @Test
     fun rtlOverflowStartsOnTheRightWithNextOnTheLeft() = dashboard(tabs) {
         val info = context.applicationInfo
         info.flags = info.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
