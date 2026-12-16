@@ -46,7 +46,7 @@ class AutoEntitiesCorpusTest {
         assertTrue(doc.optBoolean("device", true))
         val view = LovelaceParser.parseView(0, case.dashboardJson(root).getJSONArray("views").getJSONObject(0))
         assertTrue(view.hasAutoEntities)
-        assertNull(WebFallback.viewReason(view))
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(case, root)?.first)
 
         val data = doc.getJSONObject("fixture").getJSONObject("states")
         val states = data.keys().asSequence().associateWith { key ->
