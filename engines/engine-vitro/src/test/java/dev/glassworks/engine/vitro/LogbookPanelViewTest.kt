@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.panels.LogbookPanelView
 import dev.glassworks.engine.vitro.panels.RecorderCauses
 import dev.glassworks.engine.vitro.panels.RecorderFilterView
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
@@ -56,7 +57,7 @@ class LogbookPanelViewTest {
 
     private fun panel(
         path: String = url, wide: Boolean = false, budget: Long = Long.MAX_VALUE, causes: List<String> = emptyList(),
-        store: EntityStore = EntityStore(),
+        store: EntityStore = EntityStore(), theme: ResolvedTheme = testTheme(),
         reroute: (String) -> String? = { null }, worker: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
     ): LogbookPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -74,7 +75,7 @@ class LogbookPanelViewTest {
             subs += sub
             ({ sub.closed = true })
         })
-        val ctx = testContext(activity, store, session = session, viewIndex = -1)
+        val ctx = testContext(activity, store, theme = theme, session = session, viewIndex = -1)
         val panel = LogbookPanelView(ctx, HistoryQuery.of(path, now).copy(
             filters = dev.glassworks.engine.vitro.panels.RecorderFilters(causes = causes)), { handedOff += it }, { moved += it }, { backs++ }, wide,
             reroute, budget = { budget }, worker = worker)
@@ -141,6 +142,24 @@ class LogbookPanelViewTest {
         assertTrue(HaText.ui("ui.panel.logbook.change_sources") !in texts(v))
     }
 
+    private fun changeSources(panel: View) = all(panel).filterIsInstance<TextView>()
+        .single { it.text.toString() == HaText.ui("ui.panel.logbook.change_sources") }
+
+    @Test
+    fun changeSourcesUsesTheLightLabelColorAndRespectsTheThemeOverride() {
+        fun labelColor(theme: ResolvedTheme): Int {
+            val view = panel(theme = theme)
+            subs.last().event(events(0), true)
+            settle(view)
+            return changeSources(view).currentTextColor
+        }
+
+        val light = testTheme(dark = false)
+        val custom = light.copy(vars = light.vars + ("ha-color-on-primary-normal" to "#123456"))
+        assertEquals(0xFF009AC7.toInt(), labelColor(light))
+        assertEquals(0xFF123456.toInt(), labelColor(custom))
+    }
+
     @Test
     fun theRangeIsFixedAndAnEmptySelectionOffersChangeSources() {
         val v = panel()
@@ -151,7 +170,7 @@ class LogbookPanelViewTest {
         assertEquals("2025-12-10T18:00:00.000Z", sub.msg.getString("end_time"))
         sub.event(events(0), true)
         settle(v)
-        val change = all(v).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.panel.logbook.change_sources") }
+        val change = changeSources(v)
         assertEquals(0xFF37C8FD.toInt(), change.currentTextColor)
         change.performClick()
         assertEquals(listOf(v.shown.path()), handedOff)
