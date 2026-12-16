@@ -96,9 +96,9 @@ printf '#!/bin/sh\necho "$GW_SOURCE" > "$STATE/update-ran"\n' > "$tmp/glassworks
 loader run update
 test "$(cat "$STATE/update-ran")" = boot
 rm "$tmp/glassworks_update.sh"
-# the config the loader and the shared scripts source: frame 0.3.0 (verifier and keyring), the slots, ADB enforced
+# the config the loader and the shared scripts source: frame 0.5.0 (verifier and keyring), the slots, ADB enforced
 ( . "$tmp/glassworks_frame.sh"
-  test "$FRAME_ID $BOOT_FRAME_VERSION" = 'sonoff-nspanel-pro-120 0.3.0'
+  test "$FRAME_ID $BOOT_FRAME_VERSION" = 'sonoff-nspanel-pro-120 0.5.0'
   test "$LONG_SLOTS|$ONESHOT_SLOTS|$LOADER_ADB_SECURE" = 'agent|firstboot update|1' )
 setprop ro.glassworks.frame.id sonoff-nspanel-pro-120
 agent
@@ -389,7 +389,8 @@ unset GWA_VA_OTA GWR_HOST_BIN
 # Contract 3 depends on a rollback candidate and no zgateway, independent of version.
 mkdir -p "$tmp/modes/services" "$tmp/oem"
 cp "$tmp/glassworks_radio.sh" "$tmp/modes/services/radio.sh"
-cp "$here/glassworks_modes.sh" "$tmp/modes/services/modes.sh"
+cp "$scripts/glassworks_modes.sh" "$tmp/modes/services/modes.sh"
+cp "$scripts/glassworks_modes.sh" "$tmp/"
 setprop ro.product.version NSPanel120P_4.2.0
 for scenario in missing zgateway available; do
   expected=2
@@ -397,8 +398,10 @@ for scenario in missing zgateway available; do
     zgateway) touch "$tmp/oem/ncp-uart-hw_nspanelpro86-120_other.gbl" "$tmp/zgateway" ;;
     available) rm "$tmp/zgateway"; expected=3 ;;
   esac
-  GW_BOOT="$tmp" GW_BUNDLE="$tmp/modes" GWR_HOST_BIN="$tmp/zgateway" GWR_OEM="$tmp/oem" "$GW_SH" "$tmp/glassworks_agent.sh"
-  test "$(getprop sys.glassworks.agent.version)" = "$expected"
+  for bundle in "" "$tmp/modes"; do
+    GW_BOOT="$tmp" GW_BUNDLE="$bundle" GWR_HOST_BIN="$tmp/zgateway" GWR_OEM="$tmp/oem" "$GW_SH" "$tmp/glassworks_agent.sh"
+    test "$(getprop sys.glassworks.agent.version)" = "$expected"
+  done
 done
 setprop ro.product.version NSPanel120P_3.7.0
 

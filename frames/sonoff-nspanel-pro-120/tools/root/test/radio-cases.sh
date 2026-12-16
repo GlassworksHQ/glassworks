@@ -404,6 +404,17 @@ touch "$ZR_SV_DIR/cube/fail"
 check "cube must still be down before a switch" eval '! zr_switch rcp'
 check "no UART operation when runsv fails" test ! -s "$T_flash"
 rm "$ZR_SV_DIR/cube/fail"
+# The same digest and validator must work with the boot image's flat, root-only directory.
+(
+  BOOT=$T/boot
+  mkdir "$BOOT"
+  cp "$ZR_BIN/radio-tool" "$BOOT/"
+  cp "$RBUNDLE/radio/rcp.gbl" "$BOOT/"
+  RBUNDLE=
+  . "$T/glassworks_modes.sh"
+  ZR_RCP_SHA=$(shasum -a 256 "$BOOT/rcp.gbl" | cut -d' ' -f1)
+  zr_image rcp
+) || { echo "FAIL boot overlay cannot validate its RCP"; exit 1; }
 T_empty=no
 zr_switch rcp; T_result=$?
 check "network present or unknown requires confirmation" eq "$T_result" 2

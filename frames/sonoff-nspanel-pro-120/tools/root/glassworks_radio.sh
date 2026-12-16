@@ -12,7 +12,7 @@
 #                  zgateway's own files, checks nobody holds the UART, then runs glassworks_serial_bridge on it.
 #                  Until a backup of the radio's network exists the bridge listens on loopback only, so the app
 #                  (or a computer through `adb forward`) can take one; then on every address, behind the firewall.
-# The signed bundle also sources glassworks_modes.sh for thread, thread_router and zigbee_router.
+# The agent also sources glassworks_modes.sh for thread, thread_router and zigbee_router.
 #
 # The serial settings are what SONOFF's zgateway sets on ttyS5, read on the first unit (research/hardware.md,
 # "Radio probe"): 115200 8N1 with XON/XOFF, not RTS/CTS. ZIGBEE_BAUD and ZIGBEE_FLOW in $ZR_DIR/radio.conf

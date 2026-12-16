@@ -81,6 +81,12 @@ const assets = [
   { name: 'ns-frame-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
   { name: 'ns-agent-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
   { name: 'ns-radio-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_radio.sh'), license: 'MIT', source: SRC },
+  { name: 'ns-modes-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh'), license: 'MIT', source: SRC },
+  { name: 'ns-radio-tool', file: repo('frames/sonoff-nspanel-pro-120/tools/radio/out/radio-tool'), license: 'MIT AND (Apache-2.0 WITH LLVM-exception)', source: SRC },
+  { name: 'ns-otbr-agent', file: repo('frames/sonoff-nspanel-pro-120/tools/radio/out/otbr-agent'), license: 'BSD-3-Clause AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-exception)', source: SRC },
+  { name: 'ns-ot-ctl', file: repo('frames/sonoff-nspanel-pro-120/tools/radio/out/ot-ctl'), license: 'BSD-3-Clause AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-exception)', source: SRC },
+  { name: 'ns-rcp', file: repo('frames/sonoff-nspanel-pro-120/tools/radio/out/rcp.gbl'), license: 'LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause', source: SRC },
+  { name: 'ns-router', file: repo('frames/sonoff-nspanel-pro-120/tools/radio/out/router.gbl'), license: 'LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause', source: SRC },
   { name: 'ns-serial-bridge', file: repo('frames/sonoff-nspanel-pro-120/tools/serial-bridge/out/glassworks_serial_bridge-aarch64'), license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/tools/serial-bridge (static musl aarch64, built with frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64)` },
   { name: 'ns-rro-hotspot-name', file: repo('frames/sonoff-nspanel-pro-120/tools/root/overlays/out/hotspot-name.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/tools/root/overlays/hotspot-name` },
   // the frame's own first boot (tools/root/test/run.sh), not the shared one: it only enables USB debugging for the key the loader already authorized

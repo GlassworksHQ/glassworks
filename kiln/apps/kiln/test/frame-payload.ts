@@ -41,14 +41,6 @@ export const BUNDLE_ONLY: Record<string, Record<string, string>> = {
     'sisdk/': "Silicon Labs' zigbeed 8.2.2 runtime: release-built, never in the boot image",
     'bootwriter/': 'boot writer files that give 0.4.3 boot images the frame loader over the air (#139)',
   },
-  'sonoff-nspanel-pro-120': {
-    'services/modes.sh': 'radio roles (#2661): ships with the release-built radio images until Kiln stages them too',
-    'radio/rcp.gbl': 'OpenThread RCP image: release-built (tools/radio/build.sh), not in the boot image yet',
-    'radio/router.gbl': 'Zigbee router image: release-built (tools/radio/build.sh), not in the boot image yet',
-    'bin/radio-tool': 'radio flasher: release-built (tools/radio/build.sh), not in the boot image yet',
-    'bin/otbr-agent': 'OpenThread border router: release-built (tools/radio/build.sh), not in the boot image yet',
-    'bin/ot-ctl': 'OpenThread CLI: release-built (tools/radio/build.sh), not in the boot image yet',
-  },
 };
 
 const SBIN = `${FRAME_AGENT_OVERLAY.sbin}/`;
@@ -60,9 +52,13 @@ const IN_BIN = new Set(['glassworks_serial_bridge']);
  * Where a boot image file lives in a bundle, at the path its consumer opens: the loader's services/<slot>.sh,
  * bootanimation.zip, bin/ for the IN_BIN binaries, else the same name at the bundle root.
  */
-export function bundlePathsFor(bootPath: string): string[] {
+export function bundlePathsFor(bootPath: string, frame: string): string[] {
   if (!bootPath.startsWith(SBIN)) return [];
   const name = bootPath.slice(SBIN.length);
+  if (frame === 'sonoff-nspanel-pro-120') {
+    if (['radio-tool', 'otbr-agent', 'ot-ctl'].includes(name)) return [`bin/${name}`];
+    if (name.endsWith('.gbl')) return [`radio/${name}`];
+  }
   const slot = /^glassworks_([A-Za-z0-9_-]+)\.sh$/.exec(name);
   if (slot) return [`services/${slot[1]}.sh`];
   if (bootPath === FRAME_AGENT_OVERLAY.bootAnimation) return ['bootanimation.zip'];
@@ -152,9 +148,9 @@ export function payloadParityProblems(i: ParityInput): string[] {
 
   for (const f of i.boot) {
     if (BOOT_ONLY.has(f.path) || !f.path.startsWith(SBIN)) continue;
-    const dest = bundlePathsFor(f.path).find((d) => byDest.has(d));
+    const dest = bundlePathsFor(f.path, i.id).find((d) => byDest.has(d));
     if (!dest) {
-      out.push(`${i.id}: the boot image carries ${f.path}, which the frame bundle doesn't (want ${bundlePathsFor(f.path).join(' or ')} in its frame-bundle.sh)`);
+      out.push(`${i.id}: the boot image carries ${f.path}, which the frame bundle doesn't (want ${bundlePathsFor(f.path, i.id).join(' or ')} in its frame-bundle.sh)`);
       continue;
     }
     matched.add(dest);

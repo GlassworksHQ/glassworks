@@ -565,7 +565,7 @@ and shipped in its signed frame bundle (`bin/glassworks_serial_bridge`).
 
 ### NSPanel Pro 120 radio hosts and application images
 
-The [radio build](frames/sonoff-nspanel-pro-120/tools/radio/build.sh) produces the following for the signed frame bundle.
+The [radio build](frames/sonoff-nspanel-pro-120/tools/radio/build.sh) produces the following for the signed frame bundle and Kiln’s boot image.
 
 - `radio-tool` is this project's MIT code. Like `otbr-agent` and `ot-ctl`, it uses static musl (MIT, Rich Felker and contributors). The arm64 hosts use LLVM 20.1.8 compiler-rt, and the C++ hosts use libc++, libc++abi and libunwind (LLVM contributors, [Apache-2.0](LICENSES/Apache-2.0.txt) with the [LLVM exception](LICENSES/LLVM-exception.txt)).
 - The [OpenThread build](frames/sonoff-nspanel-pro-120/tools/radio/build-otbr.sh) uses the same ot-br-posix, OpenThread, Mbed TLS, cJSON and cpp-httplib revisions and notices as the S1 table above ([BSD-3-Clause](LICENSES/BSD-3-Clause.txt), Apache-2.0 and [MIT](LICENSES/MIT.txt)). No CPC components are linked.

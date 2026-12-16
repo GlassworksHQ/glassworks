@@ -212,6 +212,7 @@ async function probeWizardRecipe(
           if (lock && /(?:glassworks|s1kiosk)_verify/.test(lock.url)) {
             return /aarch64|arm64/i.test(lock.url) ? STUB_HYBRID_VERIFY_ARM64 : STUB_HYBRID_VERIFY_ARM;
           }
+          if (lock?.url.includes('/blobs/nspanel-radio/')) return elfStub(EM_AARCH64, `stub:${name}`);
           if (lock && /\.apk$/i.test(lock.url)) return STUB_RRO_APK;
           return elfStub(lock && /aarch64|arm64/i.test(lock.url) ? EM_AARCH64 : EM_ARM, `stub:${name}`);
         },
@@ -405,6 +406,25 @@ describe('cross-layer frame-update contract', () => {
       released: changelog && existsSync(join(REPO, changelog)) ? newestRelease(readFileSync(join(REPO, changelog), 'utf8')) : undefined,
       bundleOnly: BUNDLE_ONLY[id],
     })).toEqual([]);
+  });
+
+  it('pins exactly the NSPanel radio builds used by the frame bundle and its mode helper', () => {
+    const root = join(FRAMES_DIR, 'sonoff-nspanel-pro-120/tools/root');
+    const path = join(root, 'frame-bundle.sh');
+    const signed = bundleEntries(path, readFileSync(path, 'utf8'), REPO).map(e => e.dest);
+    const modes = readFileSync(join(root, 'glassworks_modes.sh'), 'utf8');
+    const radio = [...locked.values()].filter(a => a.url.includes('/blobs/nspanel-radio/'));
+    expect(radio.map(a => basename(a.url)).sort()).toEqual(['ot-ctl', 'otbr-agent', 'radio-tool', 'rcp.gbl', 'router.gbl']);
+    expect(signed).toContain('services/modes.sh');
+    for (const asset of radio) {
+      const file = basename(asset.url);
+      expect(asset.name).toBe(`ns-${basename(file, '.gbl')}`);
+      expect(signed).toContain(file.endsWith('.gbl') ? `radio/${file}` : `bin/${file}`);
+      if (file.endsWith('.gbl')) {
+        const role = basename(file, '.gbl').toUpperCase();
+        expect(modes).toContain(`ZR_${role}_SHA=${asset.sha256}`);
+      }
+    }
   });
 
   // The frames' root shell suites (tools/root/test/run.sh) run their scripts from this overlay in CI's root job
