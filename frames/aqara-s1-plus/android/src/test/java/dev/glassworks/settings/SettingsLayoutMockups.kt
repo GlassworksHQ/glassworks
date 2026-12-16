@@ -231,4 +231,25 @@ class SettingsLayoutMockups {
             shadowOf(app.packageManager).setSystemFeature(f, true)
         }
     }
+
+    @Test
+    @Config(qualifiers = "w500dp-h889dp-port-hdpi")
+    fun nsPanelPortrait() {
+        assumeTrue(Mockup.dir != null)
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        KioskPrefs(app).apply {
+            urlSetting = KioskPrefs.AUTO
+            setHaUrl("http://192.0.2.100:8123", "mdns")
+            zoom = 0f
+        }
+        o.show(MenuFixture.model(app, radioDefinition(app, FixedReadout(null, running = true))).copy(frame = "SONOFF NSPanel Pro 120"))
+        Mockup.idle()
+        o.previewSection("dashboard")
+        Mockup.idle()
+        Mockup.save("dashboard", o, 750, 1334)
+        o.previewSection(CoreSettings.LABS)
+        o.previewRestart()
+        Mockup.idle()
+        Mockup.save("labs", o, 750, 1334)
+    }
 }

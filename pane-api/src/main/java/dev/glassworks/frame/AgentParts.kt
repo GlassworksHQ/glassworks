@@ -46,6 +46,9 @@ enum class RadioFile { THREAD_DATASET, THREAD_LEAVE, FIRMWARE_REQUEST, ZIGBEED, 
  * radio pane talks to the radio only through this; the names behind it are the frame's.
  */
 interface RadioAgent {
+    /** A mode-switching supervisor polls for changes and drives the standalone router itself. */
+    val modeCommandFile: String? get() = null
+
     /** The agent's own name, for status texts ("s1kiosk_radio"). */
     val name: String
 

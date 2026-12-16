@@ -1900,7 +1900,7 @@ class LiveCameraFeedTest {
         live(WEB_RTC).listener!!.onError("start_failed: webrtc_offer_failed: rtsp://user:secret@192.0.2.7/stream")
         idle()
         val lines = org.robolectric.shadows.ShadowLog.getLogsForTag("VitroCamera").map { it.msg }
-        assertEquals(listOf("camera.porch: web_rtc fell back (start_failed: webrtc_offer_failed)"), lines)
+        assertEquals(listOf("camera.…: web_rtc fell back (start_failed: webrtc_offer_failed)"), lines)
         assertEquals("error", LiveCameraFeed.codeOf("Something: else"))
     }
 }

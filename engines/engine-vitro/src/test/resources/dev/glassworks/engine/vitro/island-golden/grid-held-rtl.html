@@ -3232,7 +3232,11 @@ function connectBridge() {
         const mount = document.getElementById('mount');
         const h = Number(m.height);
         if (mount) {
+          const wasFixed = vitroSlotFixed;
           vitroSlotFixed = m.height !== null && Number.isFinite(h) && h >= 0;
+          // Auto clears the panel's below-overflow. Even a switch back before the next measure needs
+          // one fresh answer. An unchanged grid reply must never schedule another answer.
+          if (wasFixed !== vitroSlotFixed && resizeNow) resizeNow(true);
           mount.style.height = vitroSlotFixed ? h + 'px' : 'auto';
           // body fills the viewport, which reaches as far below as the card runs (vitroOverflowBottom), or clips it.
           if (!VITRO_FILL && document.documentElement && document.documentElement.classList) document.documentElement.classList.toggle('vitro-slot-fixed', vitroSlotFixed);
@@ -3785,13 +3789,15 @@ function vitroReportCover() {
 }
 // What the resize observer watches of the card besides #mount: its element, its ha-card and that card's element children
 // (or its shadow root's, with no ha-card), where a part that draws late (a chart's legend) grows. At most 32 children.
-function vitroCardBoxes(el) {
+function vitroCardHolder(el) {
+  const root = el && el.shadowRoot;
+  const card = root && typeof root.querySelector === 'function' ? root.querySelector('ha-card') : null;
+  return card || root;
+}
+function vitroCardBoxes(el, holder) {
   if (!el || el.nodeType !== 1) return [];
   const boxes = [el];
-  const root = el.shadowRoot;
-  const card = root && typeof root.querySelector === 'function' ? root.querySelector('ha-card') : null;
-  if (card) boxes.push(card);
-  const holder = card || root;
+  if (holder && holder !== el.shadowRoot) boxes.push(holder);
   const kids = holder && holder.children ? Array.from(holder.children).slice(0, 32) : [];
   for (const k of kids) if (k && k.nodeType === 1) boxes.push(k);
   return boxes;
@@ -3841,19 +3847,38 @@ function wireResize() {
     // Sent on an open bridge only, like the reports above: one that opens later measures it again (resizeAgain).
     sendIfOpen(msg);
   };
+  // Wait for 50 ms of quiet, but keep measuring even when children change on every frame.
+  let deadline = 0;
   const scheduleResize = () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(reportSize, 50);
+    const now = globalThis.performance?.now() ?? Date.now();
+    if (timer === null) deadline = now + 250;
+    else if (now >= deadline) return; // The pending report is already due.
+    else clearTimeout(timer);
+    timer = setTimeout(reportSize, Math.min(50, deadline - now));
   };
   const observer = window.ResizeObserver ? new ResizeObserver(() => scheduleResize()) : null;
   if (observer) observer.observe(mount);
   // The card's own boxes too (vitroCardBoxes), kept current at each report: a fixed slot's #mount never resizes, so
   // content that grows late inside the card (a chart's legend after the settle's last recheck) was measured only on
   // the card's next update.
+  // A new child can overflow a fixed box without any of the observed boxes changing size.
+  let children = !VITRO_FILL && observer && window.MutationObserver ? new MutationObserver(scheduleResize) : null;
+  let holder = null;
+  if (children) window.addEventListener('pagehide', (event) => {
+    if (event.persisted) return;
+    children?.disconnect();
+    children = null;
+  });
   let observed = [];
   watchCard = () => {
     if (!observer || VITRO_FILL) return;
-    const now = vitroCardBoxes(cardEl);
+    const next = vitroCardHolder(cardEl);
+    if (children && next !== holder) {
+      children.disconnect();
+      if (next) children.observe(next, { childList: true });
+    }
+    holder = next;
+    const now = vitroCardBoxes(cardEl, holder);
     for (const b of observed) if (!now.includes(b) && typeof observer.unobserve === 'function') observer.unobserve(b);
     for (const b of now) if (!observed.includes(b)) observer.observe(b);
     observed = now;

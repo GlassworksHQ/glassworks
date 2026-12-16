@@ -8,11 +8,19 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
+**Experimental Zigbee repeater and Thread roles on stock 4.x, SONOFF's app no longer updates the panel, and apps no longer get root without asking.**
+
 ### Added
+- **The signed frame bundle can switch between three radio images on stock 4.x with SONOFF’s rollback GBL.** Experimental roles check the rollback image first and return to SONOFF firmware on Off.
 - **SONOFF's app stays stopped while Glassworks is your home screen.** It downloads SONOFF's firmware updates by itself
   (about 315 MB for 4.5.3 to 4.10.0) and offers to install them. The frame agent stops it and removes packages it already
   downloaded. Set `persist.glassworks.vendor_app` to `running` to leave it alone. It's never touched while SONOFF's app is
   the home screen, so Undo works as before.
+
+### Changed
+- **The startup logo and device name are larger on the portrait display.**
 
 ### Fixed
 - **Apps on the panel can no longer get root without asking.** Stock firmware runs SONOFF's `daemonsu`, which hands root

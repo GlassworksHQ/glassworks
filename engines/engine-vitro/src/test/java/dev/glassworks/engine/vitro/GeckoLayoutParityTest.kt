@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -32,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import kotlin.math.abs
 
 /**
@@ -52,12 +54,15 @@ class GeckoLayoutParityTest {
         store.putLocal(EntityState("light.desk_lamp", "off", mapOf("friendly_name" to "Desk Lamp")))
     }
 
-    private fun ctx(haConfig: JSONObject = JSONObject()) = VitroCardContext(
+    private fun ctx(
+        haConfig: JSONObject = JSONObject(),
+        subscribe: (String, (String) -> Unit) -> () -> Unit = { _, _ -> {} },
+    ) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = subscribe,
         haConfig = { haConfig },
     )
 
@@ -120,6 +125,72 @@ class GeckoLayoutParityTest {
     }
 
     // --- heading: hui-heading-card's `.container` ---
+
+    private fun chevronGap(title: String, width: Float, leading: Boolean = false): Pair<Int, Int> {
+        val json = JSONObject().put("type", "heading").put("heading_style", "subtitle")
+            .put("heading", title).put("tap_action", JSONObject().put("action", "more-info"))
+        if (leading) json.put("icon", "mdi:home")
+        val h = HeadingCardView(ctx(), LovelaceParser.parseCard(json)).measureAt(width)
+        val label = all(h).filterIsInstance<TextView>().single()
+        val chevron = all(h).filterIsInstance<MdiIconView>().last()
+        return (leftIn(chevron, h) - leftIn(label, h)) to label.width
+    }
+
+    @Test
+    fun headingChevronSnapsAfterTheFractionalTitleAndGap() {
+        // GeckoView at 1.5x: 38.375, 72.275, 68.2 and 37.65 device px, then a 12 px gap.
+        for ((title, x) in listOf("Loft" to 50, "Kitchen" to 84, "Garage" to 80, "Hall" to 50)) {
+            assertEquals(title, x, chevronGap(title, 324f).first)
+        }
+        assertEquals(50, chevronGap("Loft", 324f, leading = true).first)
+    }
+
+    @Test
+    fun headingChevronKeepsTheGapAfterAShrunkenTitle() {
+        val (x, box) = chevronGap("Kitchen and dining room", 100f)
+        assertEquals(box + 12, x)
+    }
+
+    @Test
+    fun headingChevronMovesWhenATemplateChangesWithoutGrowingTaller() {
+        lateinit var render: (String) -> Unit
+        val h = HeadingCardView(ctx(subscribe = { _, onText -> render = onText; {} }), card(
+            """{"type":"heading","heading":"{{ title }}","heading_style":"subtitle","tap_action":{"action":"more-info"}}"""))
+        activity.setContentView(h)
+        val label = all(h).filterIsInstance<TextView>().single()
+        val arrow = all(h).filterIsInstance<MdiIconView>().single()
+        fun show(title: String): Int {
+            render(title)
+            // Only the traversal requested by the card can move the arrow.
+            ShadowLooper.idleMainLooper()
+            assertEquals(title, label.text.toString())
+            return arrow.left - label.left
+        }
+        assertEquals(50, show("Loft"))
+        val height = label.height
+        assertEquals(84, show("Kitchen"))
+        assertEquals(height, label.height)
+        assertEquals(50, show("Hall"))
+    }
+
+    @Test
+    fun headingChevronSnapsTowardTheTitleInRtl() {
+        val info = activity.applicationInfo
+        val flags = info.flags
+        try {
+            info.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            val h = HeadingCardView(ctx(), card(
+                """{"type":"heading","heading":"Loft","heading_style":"subtitle","tap_action":{"action":"more-info"}}"""))
+            h.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            h.measureAt(324f)
+            val label = all(h).filterIsInstance<TextView>().single()
+            val arrow = all(h).filterIsInstance<MdiIconView>().single()
+            assertEquals(View.LAYOUT_DIRECTION_RTL, arrow.layoutDirection)
+            assertEquals(50, label.right - arrow.right)
+        } finally {
+            info.flags = flags
+        }
+    }
 
     private fun heading(): HeadingCardView = HeadingCardView(ctx(), card(
         """{"type": "heading", "heading": "Living room", "icon": "mdi:sofa", "badges": [

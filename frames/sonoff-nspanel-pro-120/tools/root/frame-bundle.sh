@@ -12,6 +12,7 @@
 #                 overlays/build.sh builds it from source.
 #   BRIDGE_BIN    optional pre-built aarch64 glassworks_serial_bridge binary (for tests without Docker, or CI);
 #                 otherwise tools/serial-bridge/build.sh builds the static musl aarch64 binary from source.
+#   RADIO_DIR     output of tools/radio/build.sh (release builds before loading signing keys).
 #   SOURCE_DATE_EPOCH  (environment) the time written as the manifest's "created"; else "unknown".
 #
 # As the Wall Display XL's, with only the hotspot-name overlay (Android 8.1's, tools/root/overlays), and with this
@@ -47,11 +48,27 @@ else
 fi
 { [ -f "$BRIDGE" ] && [ ! -L "$BRIDGE" ] && [ -s "$BRIDGE" ]; } ||
   { echo "frame-bundle: $BRIDGE is missing (or not a regular file)" >&2; exit 1; }
+if [ -z "${RADIO_DIR:-}" ]; then
+  RADIO_DIR="$W/radio"
+  "$HERE/../radio/build.sh" "$RADIO_DIR"
+fi
+check_image() {
+  local image=$1 pin
+  pin=$(sed -n "s/^ZR_${2}_SHA=//p" "$HERE/glassworks_modes.sh")
+  [ "${#pin}" = 64 ] && [ "$(shasum -a 256 "$image" | cut -d' ' -f1)" = "$pin" ] ||
+    { echo "unapproved radio image: $image" >&2; exit 1; }
+}
+check_image "$RADIO_DIR/rcp.gbl" RCP
+radio=(--file "services/modes.sh=$HERE/glassworks_modes.sh:0644" --file "radio/rcp.gbl=$RADIO_DIR/rcp.gbl:0600")
+for bin in radio-tool otbr-agent ot-ctl; do radio+=(--file "bin/$bin=$RADIO_DIR/$bin:0700"); done
+check_image "$RADIO_DIR/router.gbl" ROUTER
+radio+=(--file "radio/router.gbl=$RADIO_DIR/router.gbl:0600")
 CREATED=$(python3 -c 'import datetime, os; e = os.environ.get("SOURCE_DATE_EPOCH"); print(datetime.datetime.fromtimestamp(int(e), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if e else "unknown")')
 python3 "$FRAME_AGENT/make-bundle.py" --frame sonoff-nspanel-pro-120 --frame-version "$V" \
   --key "$KEY" --pq-key "$PQ_KEY" --keyring "$KEYRING" --out "$W" --created "$CREATED" \
   --file "services/frame.sh=$HERE/glassworks_frame.sh:0644" \
   --file "services/agent_lib.sh=$FRAME_AGENT/glassworks_agent_lib.sh:0644" \
+  "${radio[@]}" \
   --file "services/radio.sh=$HERE/glassworks_radio.sh:0644" \
   --file "services/agent.sh=$HERE/glassworks_agent.sh:0700" \
   --file "services/firstboot.sh=$HERE/glassworks_firstboot.sh:0700" \

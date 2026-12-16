@@ -163,7 +163,7 @@ class RadioPane(
                 onChange = ctx.publishStates,
                 panelIp = panelIp,
                 filesDir = app.filesDir,
-                routerHostFactory = if (!hasRouter) null else { onStatus ->
+                routerHostFactory = if (!hasRouter || agent.radio?.modeCommandFile != null) null else { onStatus ->
                     ZigbeeRouterHost(log = { Log.i(RadioController.TAG, it) }, onStatus = { onStatus() })
                 },
                 allow = prefs,

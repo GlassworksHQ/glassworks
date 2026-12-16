@@ -81,7 +81,7 @@ internal fun VitroView.sectionSlices(
     }
     val cols = columnsFor(sections.indices.sumOf { if (sectionShown[it]) sections[it].columnSpan else 0 })
     val pinned = sections.map { s ->
-        BooleanArray(s.cards.size) { ThemeResolver.parseCardMod(s.cards[it].raw.optJSONObject("card_mod"), vars).positionFixed }
+        BooleanArray(s.cards.size) { layoutStyle(s.cards[it], ctx).positionFixed }
     }
     // Only for the cards with `rows: auto` (a placeholder's height, the plan's row), once.
     val autoHeights = sections.map { s -> IntArray(s.cards.size) { -1 } }

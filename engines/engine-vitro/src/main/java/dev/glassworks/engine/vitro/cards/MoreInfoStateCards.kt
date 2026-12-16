@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -463,5 +464,38 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             val badge = 40f - 48f * 40f / (40f + rowCss)
             return badge to (rowCss - 8f - badge).coerceAtLeast(0f)
         }
+    }
+}
+
+/**
+ * state-info.ts:122-134 condenses only the name. state-card-number.ts:156-159 installs haStyle
+ * (1.6), but state-card-input_number.ts:116 inherits the dialog's normal line height.
+ */
+@SuppressLint("ViewConstructor")
+internal class NumberStateLabels(
+    ctx: VitroCardContext, private val name: TextView, private val time: TextView, inputNumber: Boolean,
+) : LinearLayout(ctx.context) {
+    private val normal = if (inputNumber) time.paint.fontMetrics.let {
+        CssLineBoxSpan.normalLine(-it.ascent, it.descent, time.textSize, time.typeface)
+    } else null
+    private val nameHeight = if (inputNumber) 1.2f * name.textSize else 16.8f * ctx.dp
+
+    init {
+        orientation = VERTICAL
+        addView(name, LayoutParams(LayoutParams.MATCH_PARENT, nameHeight.roundToInt()))
+        addView(time, LayoutParams(LayoutParams.MATCH_PARENT, (normal?.get(0) ?: (22.4f * ctx.dp)).roundToInt()))
+    }
+
+    fun snap(rowHeight: Int) {
+        val (height, above) = normal ?: return
+        // Center the unrounded stack first. The two baselines can round in opposite directions.
+        val start = (rowHeight - nameHeight - height) / 2f - top
+        // GeckoCutText already centers tall fonts that overflow the condensed name line.
+        if (name !is GeckoCutText || name.lineBoxShiftPx == 0) {
+            val fm = name.paint.fontMetrics
+            val nameAbove = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, name.textSize, nameHeight)
+            name.baselineAt((start + nameAbove).roundToInt())
+        }
+        time.baselineAt((start + nameHeight + above).roundToInt())
     }
 }

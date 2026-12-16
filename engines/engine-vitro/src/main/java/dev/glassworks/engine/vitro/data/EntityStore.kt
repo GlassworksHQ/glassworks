@@ -30,9 +30,8 @@ data class EntityState(
                 .replaceFirstChar { it.titlecase(Locale.ROOT) }
 
     /**
-     * The name HA's cards show for this entity when their config sets none (2026's entity naming): its device and its
-     * own name ("LED Strip" + "Window"), or [friendlyName] for an entity on no device. Filters and sorts that match on
-     * `friendly_name` keep [friendlyName].
+     * HA's default card label follows the registry's name links and falls back to [friendlyName].
+     * Filters and sorts that match on `friendly_name` keep [friendlyName].
      */
     val displayName: String get() = HaDisplay.deviceEntityName(entityId) ?: friendlyName
 

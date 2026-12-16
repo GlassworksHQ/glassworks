@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.logCardType
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
@@ -150,7 +151,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
             val losses = (retriedLosses[key] ?: 0) + 1
             if (losses < MAX_ISLAND_LOSSES) { retriedLosses[key] = losses; return null }
             retriedLosses.remove(key)
-            Log.w(TAG, "Island ${card.type}: its page stopped $MAX_ISLAND_LOSSES times since Reload tried it again; HA's frontend draws it from now on")
+            Log.w(TAG, "Island ${logCardType(card.type)}: its page stopped $MAX_ISLAND_LOSSES times since Reload tried it again; HA's frontend draws it from now on")
             return giveUp(card, key)
         }
         val times = islandLosses.getOrPut(key) { ArrayDeque() }
@@ -159,7 +160,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         while (times.size > MAX_ISLAND_LOSSES) times.removeFirst()
         if (times.size < MAX_ISLAND_LOSSES) return null
         islandLosses.remove(key)
-        Log.w(TAG, "Island ${card.type}: its page stopped $MAX_ISLAND_LOSSES times within ${ISLAND_LOSS_WINDOW_MS / 60_000} min; handing it to HA's frontend")
+        Log.w(TAG, "Island ${logCardType(card.type)}: its page stopped $MAX_ISLAND_LOSSES times within ${ISLAND_LOSS_WINDOW_MS / 60_000} min; handing it to HA's frontend")
         return giveUp(card, key)
     }
 
@@ -269,7 +270,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         for (type in owners.ifEmpty { listOf(card.type) }) {
             if (IslandFrontend.record(resources, type, tags)) {
                 learned = true
-                Log.i(TAG, "Island ${card.type}: $type draws with ${tags.joinToString()}, which only HA's frontend has")
+                Log.i(TAG, "Island ${logCardType(card.type)}: ${logCardType(type)} needs ${tags.size} HA frontend elements")
             }
         }
         // An inner card that doesn't go to an island where it stands alone (a native type) would blame no card: the
@@ -288,7 +289,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         VitroThreads.assertMain("IslandCoordinator.cardFailedInIsland")
         // Only what's new: a reason already learned sent its views to HA's frontend then (see [cardNeedsFrontend]).
         if (!IslandFrontend.recordReason(resources, card.type, reason)) return
-        Log.w(TAG, "Island ${card.type}: handed to HA's frontend: $reason")
+        Log.w(TAG, "Island ${logCardType(card.type)}: handed to HA's frontend after a card failure")
         view.leaveForFrontend()
     }
 
@@ -304,15 +305,12 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * and every other view with it is decided as it's shown. Posted, as for [matchedNeedFrontend].
      */
     fun svgNeedsFrontend(url: String, reason: String) {
-        // The path only: a picture's query can carry a token (`?token=`), its authority a user and password
-        // (`user:pass@`), and neither has a place in the log.
-        val path = runCatching { java.net.URI(url).rawPath }.getOrNull() ?: "(a URL Vitro can't read)"
-        Log.i(TAG, "SVG picture $path: $reason, which Vitro doesn't draw as HA does")
+        Log.i(TAG, "SVG picture requires HA's frontend")
         view.mainHandler.post { view.leaveForFrontend() }
     }
 
     fun matchedNeedFrontend(card: CardConfig, reason: String) {
-        Log.i(TAG, "${card.type}: $reason")
+        Log.i(TAG, "${logCardType(card.type)}: matched rows require HA's frontend")
         view.mainHandler.post { view.leaveForFrontend() }
     }
 
@@ -334,7 +332,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         for ((i, c) in masonry) {
             val after = HaMasonry.place(c.cards, width, v::peekState, v.sidebar.docked).let { (p, n) -> p.toList() to n }
             if (after == before[i]) continue
-            Log.i(TAG, "View '${c.path ?: i}': ${card.type} weighs $size (its getCardSize): its masonry columns are placed again")
+            Log.i(TAG, "View '${i + 1}': ${logCardType(card.type)} weighs $size (its getCardSize): its masonry columns are placed again")
             if (i == v.currentViewIndex && v.webViewIndex == null) v.renderView(i, forceRebuild = true, pushHistory = false) else v.viewCache.staleViews += i
         }
     }

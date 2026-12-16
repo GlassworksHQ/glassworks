@@ -194,6 +194,7 @@ class VitroView(
                 return
             }
             loadedResources = v
+            scheduler.routeLog.invalidate()
             // The islands load the resources into their page: new resources need new pages, pooled ones too.
             dropBuiltViews(keepIslands = false)
             closePooledIslands()
@@ -205,6 +206,7 @@ class VitroView(
 
     /** Re-enter the bounded first-build wait. Even a timeout must not reuse the previous scripts. */
     internal fun awaitFreshResources() {
+        scheduler.routeLog.invalidate()
         scheduler.dropResourceHold()
         dropBuiltViews(keepIslands = false)
         closePooledIslands()
@@ -506,7 +508,7 @@ class VitroView(
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {
-        if (header.menu.close() || closeMoreInfo()) return true
+        if (header.menu.close() || backFromMoreInfo()) return true
         if (viewBackStack.isEmpty()) return false
         val prev = viewBackStack.removeLast()
         renderView(prev, forceRebuild = false, pushHistory = false)
@@ -731,11 +733,10 @@ class VitroView(
         LiveCameraFeed.connectionRestored(store)
     }
 
-    /**
-     * Counts More Info requests: a script's fields lookup ([openMoreInfo]) acts only if no newer request came, nor a
-     * close or a new dashboard, meanwhile.
-     */
+    /** A new request, close or dashboard change invalidates pending script field lookups in [openMoreInfo]. */
     private var moreInfoRequest = 0
+
+    internal fun backFromMoreInfo() = moreInfo?.exitCameraFullscreen() == true || closeMoreInfo()
 
     fun closeMoreInfo(): Boolean {
         moreInfoRequest++
@@ -1171,6 +1172,7 @@ class VitroView(
     }
 
     override fun onDetachedFromWindow() {
+        scheduler.routeLog.invalidate(replan = false)
         surfaceRecovery.detach()
         removeCallbacks(periodicTick)
         super.onDetachedFromWindow()

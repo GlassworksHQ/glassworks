@@ -61,6 +61,7 @@ The defaults play on any Android from 6.0 on (read from source, not tried on a d
 |---|---|---|
 | `androidApi` | unknown | From 25 (Android 7.1) each frame is trimmed to the pixels that aren't background (`trim.txt`): a smaller zip and a cheaper decode per frame. Older players don't read `trim.txt`, so without it every frame is full screen |
 | `splash` | none | `allwinner-boot-resource`: the Allwinner bootloader's `BOOTLOGO.BMP`, the landscape picture rotated 90° clockwise, 24-bit, swapped into the stock file's place. Needs a height that is a multiple of 4. `rockchip-rsce`: Rockchip U-Boot's `logo.bmp` and `logo_kernel.bmp` in the boot image's resource container, the landscape picture rotated 90° clockwise to fill the portrait panel, as an 8-bit RLE8 BMP. `rockchip-rsce-rgb8` keeps the screen upright and writes an uncompressed 8-bit indexed BMP with four-byte row alignment. |
+| `scaleFloor` | none | Minimum screen pixels per CSS pixel, shared with the app’s connecting screen. The NSPanel Pro 120 uses 1.5 at its stock 240 dpi. |
 | `zipBudget` | no limit | The build fails when the zip is bigger, e.g. when it rides in a boot image |
 | `rotate` | none | `90` or `270`: the boot animation plays in the panel's own framebuffer, not in the turned screen Android's UI uses. `display` stays the screen as people see it; each frame is drawn upright, then turned this many degrees counter-clockwise, and `desc.txt` gets the panel's size. The preview and `splash-landscape.png` stay upright. The Mirror needs it (below) |
 | `compactBudget` | none | Also build `bootanimation-compact.zip` within this many bytes: the size of the stock `bootanimation.zip` an install writes over in place. See [The compact animation](#the-compact-animation) |
@@ -81,10 +82,10 @@ background color.
 ## Layout
 
 The design's reference page lays the screen out at 960x480 CSS px. One CSS px becomes
-`min(width / 960, height / 480)` screen px, so that viewport always fits. The stack and wordmark
+`min(width / 960, height / 480)` screen px unless the frame sets a larger `scaleFloor`. The stack and wordmark
 stay centred, and the device line stays 30 CSS px from the bottom. On a landscape 2:1 screen this is
 the reference page scaled up; the S1 gets exactly 1.5, and its output is byte for byte what it was
-before the generator took parameters (checked 2026-11-12). On a portrait screen the stack keeps the
+before the generator took parameters (checked 2026-11-12). On a portrait screen without a floor the stack keeps the
 same share of the width and gets more room above and below.
 
 The build fails when the device line doesn't fit the screen's width.

@@ -23,6 +23,7 @@ trap cleanup EXIT
 mkdir -p "$T"/{bin,state,ipt,pids,proc/net,run,data,app/files/radio,vendor-data/db}
 cp "$shared/glassworks_agent_lib.sh" "$scripts/glassworks_radio.sh" "$T/"
 
+cp "$here/glassworks_modes.sh" "$T/"
 # Android's property and log commands.
 cat > "$T/bin/getprop" <<'MOCK'
 #!/bin/sh
@@ -45,7 +46,7 @@ fmt, path = sys.argv[2], sys.argv[3]
 try: st = os.lstat(path)
 except OSError: sys.exit(1)
 uid = 10050 if st.st_uid == os.getuid() else st.st_uid
-print({'%u': uid, '%s': st.st_size, '%h': st.st_nlink, '%Y': int(st.st_mtime)}[fmt])
+print({'%a': format(st.st_mode & 0o777,'o'), '%u': uid, '%s': st.st_size, '%h': st.st_nlink, '%Y': int(st.st_mtime)}[fmt])
 MOCK
 # iptables, ip6tables and their -save/-restore, on files in $T/ipt (filter table only). Calls are logged.
 cat > "$T/ipt.py" <<'PY'
@@ -162,4 +163,5 @@ export GWR_BRIDGE="$T/bin/glassworks_serial_bridge" GWR_VENDOR_DATA="$T/vendor-d
 # 3.x (zgateway) unless a case says otherwise: the 4.x cases point this at a path that doesn't exist
 export GWR_HOST_BIN="$T/bin/zgateway"
 export GWA_DIR="$T/data/agent" GWA_APP_DATA="$T/app" GWA_VERIFY="$T/no-verify" GWA_PROC_NET="$T/proc/net"
+python3 "$here/../radio/test-tool.py"
 "$GW_SH" "$here/test/radio-cases.sh"

@@ -1,0 +1,18 @@
+{
+ "title": "Cover position uses the state color for a blank tile color",
+ "frames": ["s1"],
+ "card": {
+  "type": "tile",
+  "entity": "cover.study_blind",
+  "color": null,
+  "features": [{"type": "cover-position"}]
+ },
+ "fixture": {
+  "states": {
+   "cover.study_blind": {
+    "state": "open",
+    "attributes": {"friendly_name": "Study blind", "device_class": "blind", "current_position": 40, "supported_features": 15}
+   }
+  }
+ }
+}

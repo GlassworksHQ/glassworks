@@ -209,7 +209,7 @@ class NsPanelAppTest {
             org.robolectric.Shadows.shadowOf(it).setMaximumRange(9f)
             org.robolectric.Shadows.shadowOf(sm).addSensor(it)
         }
-        val frame = NsPanelFrame()
+        val frame = NsPanelFrame(bootScaleFloor = 1.5f)
         val seen = mutableListOf<Pair<Boolean, Float>>()
         frame.presence.start(app) { near, raw -> seen += near to raw }
         fun send(v: Float) = org.robolectric.Shadows.shadowOf(sm).sendSensorEventToListeners(

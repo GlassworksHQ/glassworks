@@ -1,3 +1,5 @@
+import { enterCase } from './harness.mjs';
+
 // What HA's page shows, read in the page itself: the card slots and every text as it is shown, ellipsis and clamped
 // lines included. The device parity run (device.mjs, DeviceParityRun on the emulator) runs it in GeckoView through
 // the test's web extension; it uses nothing but the DOM, so headless Chromium can run it too (capture.mjs's strict
@@ -24,9 +26,34 @@
  * bottom-sheet), and only the texts inside it count; the cards under its scrim aren't slots. No slot until it's open.
  */
 export async function pageProbe(opts, topLevelViewCards) {
+  let lockPulse;
   if (opts && opts.freeze) {
     const roots = [document];
     for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+    // #1309: DeviceParityRun brackets each screenshot with frozen probes. Read the unlocking glyph
+    // before cancelling anything, including on the probe immediately after the screenshot.
+    const traceLock = opts.referenceBatch && opts.moreInfo?.startsWith('lock.');
+    const toggle = traceLock && roots.find((root) => {
+      if (root.host?.localName !== 'ha-state-control-lock-toggle') return false;
+      for (let node = root.host; node; node = node.parentNode || node.host) {
+        if (node.localName === 'ha-more-info-dialog') return true;
+      }
+      return false;
+    });
+    const readPulse = () => {
+      const icon = toggle?.querySelector('ha-state-icon[slot="icon-off"]');
+      if (!icon) return null;
+      return {
+        at: performance.now(),
+        opacity: Number(getComputedStyle(icon).opacity),
+        animations: icon.getAnimations().map((animation) => ({
+          name: animation.animationName === 'pulse' ? 'pulse' : 'other',
+          playState: animation.playState,
+          currentTime: animation.currentTime,
+        })),
+      };
+    };
+    if (traceLock) lockPulse = { before: readPulse() };
     const seen = new Set();
     for (const root of roots) {
       for (const a of root.getAnimations ? root.getAnimations() : []) {
@@ -38,6 +65,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         } catch (e) { /* not ours to stop */ }
       }
     }
+    if (lockPulse) lockPulse.after = readPulse();
     // HA's own marquee, `ha-marquee-text` (the clock card's date, frontend 20261125.1), isn't a CSS animation: `_animate`
     // moves its text a step each `requestAnimationFrame`, with a `setTimeout` pause at either end, so the cancel above
     // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
@@ -1146,6 +1174,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     addReg('view-header', viewHeaderRect, true);
   }
   return {
+    ...(lockPulse ? { lockPulse } : {}),
     loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
@@ -1811,9 +1840,11 @@ export function panelState(opts) {
     );
     const overlayReady = comboVisible && (rowCount > 0 || hasEmpty);
     if (overlayReady) {
+      const sf = combo.shadowRoot.querySelector('ha-input-search');
+      const input = sf && sf.shadowRoot && find(sf.shadowRoot, 'input');
+      // The caret blinks even with an empty query. Keep the focused field and its styling (#2220).
+      if (opts.freeze && input?.style) input.style.caretColor = 'transparent';
       if (opts.panelSearch && window.__gwPanelSearched !== opts.panelSearch) {
-        const sf = combo.shadowRoot.querySelector('ha-input-search');
-        const input = sf && sf.shadowRoot && find(sf.shadowRoot, 'input');
         if (sf) {
           if (typeof sf.focus === 'function') sf.focus();
           sf.value = opts.panelSearch;
@@ -2338,6 +2369,7 @@ export function probeSource(topLevelViewCards) {
       }
       document.__gwReferenceBatch = opts.referenceBatch;
     }
+    if (opts?.navigation && !(${enterCase})(opts.navigation)) return { loaded: false, slots: [], texts: [] };
     const m = await (${masonrySettle})(opts);
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);

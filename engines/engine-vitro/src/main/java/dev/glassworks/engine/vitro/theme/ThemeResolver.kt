@@ -407,7 +407,7 @@ object ThemeResolver {
     /**
      * Which characters of [css] are quoted text: a string, its quotes included, or a backslash escape and the
      * character after it. A brace, `;` or `,` there isn't structure (`--label: "{ ; }"`), so the rule readers
-     * ([cssRulesImportant], [hostDeclarations]) skip it. A string ends as in [stripCssComments].
+     * ([cssRulesImportant], [CardModClasses.declarations]) skip it. A string ends as in [stripCssComments].
      */
     private fun quotedChars(css: String): BooleanArray {
         val quoted = BooleanArray(css.length)
@@ -437,7 +437,7 @@ object ThemeResolver {
     }
 
     /** A rule body split into declarations at each `;` outside quoted text and parentheses (`url(data:…;base64,…)`). */
-    private fun splitDeclarations(body: String): List<String> {
+    internal fun splitDeclarations(body: String): List<String> {
         val quoted = quotedChars(body)
         val out = ArrayList<String>()
         var parens = 0
@@ -966,14 +966,14 @@ object ThemeResolver {
 
     /** Extracts safe container CSS properties from `card-mod-card` / `card-mod-card-yaml` and flags complex rules. */
     fun parseCardMod(vars: Map<String, String>): CardModStyle {
-        val css = vars["card-mod-card"].orEmpty() + "\n" + vars["card-mod-card-yaml"].orEmpty()
+        val css = CardModClasses.defaults(themeSheet(vars))
         if (css.isBlank()) return CardModStyle()
         val complex = "$" in css || "::part" in css || "@keyframes" in css || "{{" in css || "ha-state-icon" in css
         val lowerCss = css.lowercase(Locale.ROOT)
         fun prop(name: String): String? = if (name !in lowerCss) null else
             themeVarProp(name).find(css)?.groupValues?.get(1)?.trim()
 
-        val bg = prop("background-color")?.let(::parseColor) ?: prop("background")?.let(::parseColor)
+        val bg = prop("background-color")?.let(CssColors::parse) ?: prop("background")?.let(CssColors::parse)
         val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
         val blur = prop("backdrop-filter")?.let { bf ->
@@ -1009,9 +1009,9 @@ object ThemeResolver {
         val colorWin = winner("border-color", "border")
         val bc: Int? = when {
             colorWin == null -> null
-            colorWin.first == "border-color" -> parseColor(colorWin.second)
+            colorWin.first == "border-color" -> CssColors.parse(colorWin.second)
             noBorder(colorWin.second) -> null
-            else -> colorWin.second.split(WHITESPACE).lastOrNull()?.let(::parseColor)
+            else -> shorthandColor(colorWin.second)
         }
 
         return CardModStyle(bg, radius, bw, bc, opacity, blur, complex)
@@ -1019,16 +1019,15 @@ object ThemeResolver {
 
     /**
      * False for a border declaration CSS would drop as invalid before the cascade. Other properties, and values with
-     * `var()` (whose validity is known only after substitution), pass. A name Vitro doesn't know as a color
-     * (`rebeccapurple`) passes beside a width or a style, so a valid border isn't lost to the short color table, but
-     * alone it's no border at all.
+     * `var()` (whose validity is known only after substitution), pass. An unknown identifier beside a width or style
+     * preserves the parts Vitro can draw.
      */
     private fun borderDeclValid(name: String, value: String): Boolean {
         if (value.isEmpty()) return false
         val lower = value.lowercase(Locale.ROOT)
         if ("var(" in lower || lower in CSS_WIDE_KEYWORDS) return true
         fun width(t: String) = t in BORDER_WIDTH_KEYWORDS || BORDER_LENGTH.matches(t) || t.startsWith("calc(")
-        fun color(t: String) = parseColor(t) != null || t == "currentcolor" || t == "transparent" ||
+        fun color(t: String) = CssColors.parse(t) != null || t == "currentcolor" || t == "transparent" ||
             COLOR_FUNCTION.containsMatchIn(t)
         val tokens = splitTopLevelSpaces(lower)
         return when (name) {
@@ -1056,6 +1055,9 @@ object ThemeResolver {
         if (token != null && UNITLESS_ZERO.matches(token)) return 0f
         return PX_NUMBER.find(token ?: value)?.groupValues?.get(1)?.toFloatOrNull()
     }
+
+    /** The three parts can appear in any order. Keep spaces inside color functions together. */
+    private fun shorthandColor(value: String): Int? = splitTopLevelSpaces(value).firstNotNullOfOrNull(CssColors::parse)
 
     private val UNITLESS_ZERO = Regex("""0*\.?0+""")
 
@@ -1102,7 +1104,7 @@ object ThemeResolver {
     private fun parseCardModUncached(css: String, vars: Map<String, String>): CardModStyle {
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
-        val (decls, otherRules) = hostDeclarations(cleaned)
+        val (decls, otherRules) = CardModClasses.declarations(cleaned)
         // The card's declarations in source order, split as the browser splits them ([splitDeclarations]): a `;` in a
         // string (`content: "a; opacity: 0"`) doesn't start another one. The value keeps a trailing `!important`,
         // which wins below as it does in the browser. A property's name is ASCII case-insensitive; a custom one's isn't.
@@ -1163,7 +1165,7 @@ object ThemeResolver {
             ?.let { parseBackground(it, 0) as? ThemeBackground.LinearGradient }
         val layers = gradientText?.let(CssBackground::parse)
         // `background: none` (the dashboard's usual "bare card") is a transparent fill.
-        fun fill(v: String): Int? = if (v.trim().equals("none", ignoreCase = true)) 0 else parseColor(v)
+        fun fill(v: String): Int? = if (v.trim().equals("none", ignoreCase = true)) 0 else CssColors.parse(v)
         val color = winner("background-color", "background")
         val bg = when {
             color == null -> null
@@ -1192,9 +1194,9 @@ object ThemeResolver {
         val colorWin = winner("border-color", "border")
         val bc: Int? = when {
             colorWin == null -> null
-            colorWin.first == "border-color" -> parseColor(colorWin.second)
+            colorWin.first == "border-color" -> CssColors.parse(colorWin.second)
             noBorder(colorWin.second) -> null
-            else -> splitTopLevelSpaces(colorWin.second).lastOrNull()?.let(::parseColor)
+            else -> shorthandColor(colorWin.second)
         }
 
         val paddingInsets = parseEdgeInsets(
@@ -1261,7 +1263,7 @@ object ThemeResolver {
             fixedToViewport = position == "fixed",
             fixedCenterY = centerY,
             fixedCenterX = centerX,
-            textColor = prop("color")?.let(::parseColor),
+            textColor = prop("color")?.let(CssColors::parse),
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = custom,
             marginInsets = parseEdgeInsets(
@@ -1275,7 +1277,7 @@ object ThemeResolver {
             borderSides = parseBorderSides(
                 declList,
                 resolve = { resolveValue(it, scope, 0) },
-                currentColor = prop("color")?.let(::parseColor) ?: parseColor(resolveValue("var(--primary-text-color)", scope, 0)),
+                currentColor = prop("color")?.let(CssColors::parse) ?: parseColor(resolveValue("var(--primary-text-color)", scope, 0)),
             ),
         )
     }
@@ -1339,7 +1341,7 @@ object ThemeResolver {
                 win[part][side] = value
             }
         }
-        fun color(t: String): Int? = if (t == "currentcolor") currentColor else parseColor(t)
+        fun color(t: String): Int? = if (t == "currentcolor") currentColor else CssColors.parse(t)
         for ((index, decl) in decls.withIndex()) {
             val (name, raw) = decl
             if (name != "border" && name != "border-width" && name != "border-color" && name !in SIDE_BORDER_NAMES) continue
@@ -1478,12 +1480,25 @@ object ThemeResolver {
 
     /** Static parse of a card's `card_mod` (templates stripped), for layout decisions such as pinning. */
     fun parseCardMod(cardMod: JSONObject?, vars: Map<String, String>): CardModStyle =
-        cardModStyleString(cardMod)?.let { parseCardMod(it, vars) } ?: CardModStyle()
+        selectedStyle(cardMod, null, vars, cardModStyleString(cardMod))?.let { parseCardMod(it, vars) } ?: CardModStyle()
 
-    /** Declarations of the card's own `ha-card` / `:host` rules, and whether any other rule exists. */
-    private fun hostDeclarations(css: String): Pair<String, Boolean> {
-        val host = StringBuilder()
-        var other = false
+    private fun themeSheet(vars: Map<String, String>): String =
+        vars["card-mod-card"].orEmpty() + "\n" + vars["card-mod-card-yaml"].orEmpty()
+
+    fun cardStyle(raw: JSONObject, vars: Map<String, String>, css: String? = cardModStyleString(raw.optJSONObject("card_mod"))): String? =
+        selectedStyle(raw.optJSONObject("card_mod"), raw, vars, css)
+
+    private fun selectedStyle(mod: JSONObject?, raw: JSONObject?, vars: Map<String, String>, css: String?): String? {
+        val theme = if ("card-mod-card" in vars || "card-mod-card-yaml" in vars) themeSheet(vars) else null
+        return CardModClasses.select(theme, css, mod, raw)
+    }
+
+    fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>): CardModStyle =
+        cardStyle(raw, vars)?.let { parseCardMod(it, vars) } ?: CardModStyle()
+
+    internal fun selectorList(selector: String) = CssSelector.splitTopLevel(selector, ',')
+
+    internal inline fun forEachRule(css: String, visit: (String, String, Int, Int) -> Unit) {
         var depth = 0
         var segStart = 0
         var bodyStart = 0
@@ -1502,7 +1517,7 @@ object ThemeResolver {
                 '}' -> if (depth > 0) {
                     depth--
                     if (depth == 0) {
-                        if (isHostSelector(selector)) host.append(css, bodyStart, i).append(";\n") else other = true
+                        visit(selector, css, bodyStart, i)
                         segStart = i + 1
                     }
                 }
@@ -1510,8 +1525,6 @@ object ThemeResolver {
                 ';' -> if (depth == 0) segStart = i + 1
             }
         }
-        // `!important` stays on each declaration: [parseCardMod] lets it win, as the browser does.
-        return host.toString() to other
     }
 
     /**
@@ -1521,7 +1534,7 @@ object ThemeResolver {
      */
     internal fun isHostSelector(selector: String): Boolean = CssSelector.splitTopLevel(selector, ',').any { raw ->
         val s = raw.trim().lowercase(Locale.ROOT).replace(WHITESPACE, " ")
-        s == "ha-card" || s == ":host" || s == "." || s == ":host ha-card" || s == ":host > ha-card" ||
+        s == "ha-card" || s == ":host" || s == "." || CardModClasses.targetsCard(s) || s == ":host ha-card" || s == ":host > ha-card" ||
             (s.startsWith("ha-card") && s.length > 7 && s[7] in ".[#" && !INTERACTION.containsMatchIn(s) &&
                 !hasCombinator(s) && !PSEUDO_ELEMENT.containsMatchIn(s.replace(ATTRIBUTE, "[]")))
     }
@@ -1538,7 +1551,7 @@ object ThemeResolver {
     private val PSEUDO_ELEMENT = Regex("""::|:(before|after|first-line|first-letter)\b""")
 
     /** True when [s] has a combinator (whitespace, `>`, `+`, `~`) outside brackets, parentheses and quotes. */
-    private fun hasCombinator(s: String): Boolean {
+    internal fun hasCombinator(s: String): Boolean {
         var depth = 0
         var quote: Char? = null
         for (c in s) {

@@ -201,6 +201,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun panelParams(): LayoutParams {
+        if (panel.fullscreen) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
         if (!wide) return LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
         if (fillWindow) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
         val width = minOf(ctx.px(DIALOG_WIDTH), (viewportDp.first * ctx.dp * 0.95f).toInt())
@@ -350,6 +351,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) {
                 when {
+                    exitCameraFullscreen() -> Unit
                     child != null -> closeChild()
                     showingHistory && event.keyCode == android.view.KeyEvent.KEYCODE_BACK -> closeHistory()
                     else -> dismiss()
@@ -473,7 +475,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** Swallows touches while the sheet is closing so nothing under the fading panel reacts; takes a sheet's drag. */
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
-        dismissed || (!wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
+        dismissed || (!panel.fullscreen && !wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean = when {
@@ -540,6 +542,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun release() {
         header.setCamera(null)
+        leaveCamera = null
         clockTick.cancel()
         words.release()
         unsub?.invoke()
@@ -615,6 +618,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** The members section under the dialog's control ([withMembersSection]), while the info view shows. */
     private var members: MoreInfoMembersView? = null
 
+    private var leaveCamera: (() -> Unit)? = null
+
+    internal fun exitCameraFullscreen(): Boolean {
+        val leave = leaveCamera ?: return false
+        leave()
+        return true
+    }
+
     private fun setDialogWidth(widthDp: Float) {
         if (!wide || fillWindow) return
         val width = minOf(ctx.px(widthDp), (viewportDp.first * ctx.dp * 0.95f).toInt())
@@ -627,7 +638,17 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** What the sheet gives a [MoreInfoPresenter]. */
     private inner class SheetHost : MoreInfoHost {
+        override fun cameraFullscreen(exit: (() -> Unit)?) {
+            val full = exit != null
+            leaveCamera = exit
+            panel.fullscreen = full
+            panel.clipToOutline = !full
+            header.bar.visibility = if (full) GONE else VISIBLE
+            panel.layoutParams = panelParams()
+        }
+
         override fun cameraBounds(aspect: Float, microphone: Boolean): Int {
+            if (panel.fullscreen) return ctx.px(viewportDp.second) - (if (microphone) ctx.px(CameraTalkRow.HEIGHT_DP) else 0)
             // ha-more-info-dialog.ts: --video-max-height reserves the dialog margin, header and Talk row.
             val height = (viewportDp.second - DIALOG_MARGIN - MoreInfoSheetHeader.HEIGHT_DP -
                 (if (microphone) CameraTalkRow.HEIGHT_DP else 0f)).coerceAtLeast(0f)
@@ -1168,7 +1189,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // computeShowLogBookComponent: the Activity section after the history (`ha-more-info-logbook`).
         val logbook = HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
         if (stateRow) {
-            // state-info: a 40 px badge with its 24 px icon, the name (16.8 px line) over the time (22.4 px line).
+            // state-info: a 40 px badge with its 24 px icon and the name over the time.
             val row = LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1177,7 +1198,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val icon = MdiIconView(ctx.context)
             badge.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             row.addView(badge, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
-            val labels = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
             val name = cssText(ctx, 14f, theme.primaryTextColor).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -1189,8 +1209,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
             }
-            labels.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, Math.round(16.8f * ctx.dp)))
-            labels.addView(time, LinearLayout.LayoutParams(MATCH_PARENT, Math.round(22.4f * ctx.dp)))
             val number = id.substringBefore('.') in NUMBER_DOMAINS
             val value = cssText(ctx, 14f, theme.primaryTextColor).apply {
                 maxLines = 1
@@ -1202,6 +1220,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // state-card-number / state-card-input_number: state-info, then the slider and its state (or the box)
                 // in the `.flex` that takes the rest of the row.
                 row.removeView(badge)
+                val labels = NumberStateLabels(ctx, name, time, inputNumber = id.startsWith("input_number."))
                 val card = StateCardRow(ctx.context, badge, labels, ctx.dp)
                 val c = EntityRowControls.stateCardNumber(ctx, id, { HaDisplay.nameParts(id, ctx.store[id]?.friendlyName ?: id).let { it.entity ?: it.device ?: id } },
                     rowWidthCss = { card.rowWidthPx / ctx.dp }, flexWidthCss = { card.flexWidthPx / ctx.dp })

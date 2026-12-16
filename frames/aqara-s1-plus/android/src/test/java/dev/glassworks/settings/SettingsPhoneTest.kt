@@ -3,6 +3,7 @@ package dev.glassworks.settings
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.KioskPrefs
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.ui.Mockup
@@ -12,6 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The settings menu on a phone held upright (360 dp wide): no room for the sidebar beside a page, so the list fills
@@ -110,6 +112,74 @@ class SettingsPhoneTest {
         Mockup.layout(o, 720, 1280)
         val r = android.graphics.Rect().also { card.getDrawingRect(it); (o as ViewGroup).offsetDescendantRectToMyCoords(card, it) }
         assertTrue("upright, the card is ${card.width} px at ${r.left}..${r.right} of 720", r.left >= 0 && r.right <= 720)
+    }
+
+    @Test
+    @Config(qualifiers = "w500dp-h889dp-port-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun portraitPanelLeavesRoomForLabelsAndTheRestartMessage() {
+        Mockup.interFromSources()
+        val o = open()
+        assertFalse(o.pageShown)
+        KioskPrefs(o.context).setHaUrl("http://192.0.2.100:8123", "mdns")
+        o.refresh()
+        row(o, CoreSettings.DASHBOARD_TITLE).performClick()
+        Mockup.idle()
+        Mockup.layout(o, 750, 1334)
+        assertTrue(o.pageShown)
+        fun checkTarget(text: String) {
+            val button = views(o).filterIsInstance<android.widget.TextView>().single { it.isShown && it.text == text }
+            assertTrue("$text is ${button.width} × ${button.height} px", button.isClickable && button.width >= 96 && button.height >= 96)
+        }
+        checkTarget("‹  Settings")
+        checkTarget("Done")
+        val heading = views(o).filterIsInstance<android.widget.TextView>().single { it.isShown && it.text == CoreSettings.DASHBOARD_TITLE }
+        assertTrue((0 until heading.lineCount).all { heading.layout.getEllipsisCount(it) == 0 })
+        for (name in listOf("Home Assistant", "Secure hosts")) {
+            val label = Mockup.label(o, name)
+            assertTrue("$name has room to wrap", label.width >= (label.parent as View).width * 0.4f)
+            assertTrue("$name fits", label.lineCount in 1..2)
+        }
+        assertTrue(shown(o, "192.0.2.100 · found automatically"))
+        o.back()
+        Mockup.idle()
+        assertFalse(o.pageShown)
+        checkTarget("Done")
+        row(o, "Labs").performClick()
+        o.previewRestart()
+        Mockup.idle()
+        Mockup.layout(o, 750, 1334)
+        assertTrue(shown(o, "Restart now"))
+        val message = Mockup.label(o, KioskSettingsOverlay.RESTART_TEXT)
+        assertTrue("restart message takes ${message.lineCount} lines", message.lineCount in 1..3)
+    }
+
+    @Test fun aPhonePutsRestartBelowItsMessage() {
+        val o = open()
+        o.previewSection(CoreSettings.LABS)
+        o.previewRestart()
+        Mockup.idle()
+        val message = Mockup.label(o, KioskSettingsOverlay.RESTART_TEXT)
+        val button = Mockup.label(o, "Restart now")
+        val bounds = android.graphics.Rect()
+        message.getDrawingRect(bounds)
+        (button.parent as ViewGroup).offsetDescendantRectToMyCoords(message, bounds)
+        assertTrue(button.top > bounds.bottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w599dp-h900dp-port-mdpi")
+    fun justBelow600ShowsTheList() {
+        assertFalse(open().pageShown)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port-mdpi")
+    fun at600BothPanesStayVisible() {
+        val o = open()
+        assertTrue(o.pageShown)
+        assertTrue(shown(o, "Screen"))
+        assertFalse(shown(o, "‹  Settings"))
     }
 
     /** The S1's 960 dp: the sidebar and the page side by side, no bar. */

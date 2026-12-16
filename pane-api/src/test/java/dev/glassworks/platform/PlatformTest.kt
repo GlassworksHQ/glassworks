@@ -145,6 +145,11 @@ class PlatformOnDeviceTest {
 @Config(sdk = [23], application = Application::class)
 class PlatformApi23Test {
     @Test
+    fun `a variable font keeps its default face on Android 6`() {
+        assertEquals(null, Platform.typefaceAtWeight(java.io.File("variable.ttf"), 500, false))
+    }
+
+    @Test
     fun `the default-network callback falls back to an internet request on Android 6`() {
         assertEquals(23, Platform.apiLevel)
         val app = RuntimeEnvironment.getApplication()

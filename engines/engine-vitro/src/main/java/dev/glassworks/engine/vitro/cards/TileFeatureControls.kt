@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import java.util.Locale
+import dev.glassworks.engine.vitro.model.truthyText
 
 // What HA 2026.12's tile features share (frontend 20261125.1): `ha-control-button-group`, the feature bits they read,
 // and the tables HA builds the playback, vacuum and climate-mode controls from. Their views are in TileCardFeatures.kt.
@@ -310,7 +311,7 @@ internal fun TileCardView.coverPositionColor(s: EntityState): Int {
  */
 internal fun TileCardView.featureCssColor(): Int? = when {
     config.type == MUSHROOM_TEMPLATE -> templateTileColor
-    isTile -> config.raw.optString("color", "").takeIf { it.isNotEmpty() }?.let { HaStateColor.cssColor(cardContext, it) }
+    isTile -> HaStateColor.cssColor(cardContext, config.raw.truthyText("color"))
     else -> null
 }
 

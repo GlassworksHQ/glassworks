@@ -588,6 +588,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     ): VitroRender {
         // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
         // callbacks run under the default display and locale (the last render's `finally` reset them), not this case's.
+        caseId = case.id
         imagesAtStart = landInFlightImages()
         // HaDisplay and HaLocale are process-wide: hold the case's display data and its user's language and formats
         // while it renders, and nothing after. The browser's own locale and zone are the harness's (en-US, HA's zone),
@@ -1064,6 +1065,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
      * ([landInFlightImages]).
      */
     private var imagesAtStart = 0
+    private var caseId = "parity"
 
     /**
      * Runs the main looper until every picture load already counted has landed, for up to [landingMs] (none of this
@@ -1100,12 +1102,19 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         while (hasPendingWork(view)) {
             if (System.nanoTime() > deadline) {
                 throw IllegalStateException(
-                    "${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $timeoutMs ms" +
+                    "$caseId: ${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $timeoutMs ms" +
                         (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
                         (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else ""),
                 )
             }
-            step(view, 10L)
+            if (VitroCardContext.pendingImageLoads.get() > imagesAtStart) {
+                // Delivery is a main-thread post. Advancing virtual time here can start the next
+                // LiveCameraFeed poll while waiting for this snapshot to finish in real time.
+                shadowOf(Looper.getMainLooper()).idle()
+                if (VitroCardContext.pendingImageLoads.get() > imagesAtStart) Thread.sleep(10L)
+            } else {
+                step(view, 10L)
+            }
         }
     }
 

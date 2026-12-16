@@ -42,6 +42,25 @@ class LoadingOverlayTest {
         (0 until ms / stepMs).map { after(stepMs); o.state }.fold(emptyList()) { acc, s -> if (acc.lastOrNull() == s) acc else acc + s }
 
     @Test
+    fun theLiveStackAndTypeFollowTheBootScale() {
+        fun check(w: Int, h: Int, expected: Float, floor: Float = 0f) {
+            val o = LoadingOverlay(Mockup.activity(), scaleFloor = floor)
+            o.show(loading)
+            o.previewBoot(LoadingOverlay.BOOT_END_MS)
+            Mockup.layout(o, w, h)
+            val children = (0 until o.childCount).map { o.getChildAt(it) }
+            assertEquals((150 * expected).toInt(), children.single { it is dev.glassworks.ui.StackView }.width)
+            assertEquals(46 * expected, Mockup.label(o, LoadingOverlay.WORDMARK).textSize, 0f)
+            assertEquals(14 * expected, Mockup.label(o, o.lineText).textSize, 0f)
+        }
+        check(1440, 720, 1.5f)
+        check(1080, 1920, 1.125f)
+        check(750, 1334, 750f / 960)
+        check(750, 1334, 1.5f, floor = 1.5f)
+        check(1920, 1080, 2f, floor = 1.5f)
+    }
+
+    @Test
     fun theFirstFrameIsTheBootsThenTheState() {
         val o = overlay()
         o.show(loading)

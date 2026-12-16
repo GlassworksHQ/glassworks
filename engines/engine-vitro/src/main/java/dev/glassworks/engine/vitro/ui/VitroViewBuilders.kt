@@ -53,7 +53,7 @@ internal fun VitroView.pinIfFixed(
     layout: String? = null,
 ): Boolean {
     val sink = scheduler.pendingPinned ?: return false
-    val mod = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), ctx.theme.vars)
+    val mod = layoutStyle(card, ctx)
     if (!mod.positionFixed) return false
     // A fixed card still lives in its section: when the section hides, so does the card.
     val view = wrapVisibility(card, buildCard(card, ctx, fillViewport = false, layout = layout), ctx, sectionVisibility)

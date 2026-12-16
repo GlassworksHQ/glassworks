@@ -18,6 +18,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -33,6 +34,7 @@ import android.system.OsConstants
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import java.io.File
 
 /**
  * What the running Android can do. This is the only place in the app that reads
@@ -550,6 +552,13 @@ enum class HotspotKind {
 
 /** The queries for the Android this app runs on. */
 object Platform : PlatformApi(Build.VERSION.SDK_INT) {
+    /** Build the requested weight when supported. Older Android keeps the file's default face. */
+    fun typefaceAtWeight(file: File, weight: Int, italic: Boolean): Typeface? {
+        if (Build.VERSION.SDK_INT < 26) return null
+        return Typeface.Builder(file).setFontVariationSettings("'wght' $weight").setWeight(weight)
+            .setItalic(italic).build()
+    }
+
     /**
      * The ABIs this device runs, preferred first (`Build.SUPPORTED_ABIS`). The S1's 32-bit userspace
      * gives `armeabi-v7a, armeabi`; an arm64 device gives `arm64-v8a` first.

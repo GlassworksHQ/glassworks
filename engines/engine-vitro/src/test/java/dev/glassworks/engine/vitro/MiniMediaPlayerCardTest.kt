@@ -833,6 +833,51 @@ class MiniMediaPlayerCardTest {
     }
 
     @Test
+    fun nullArtworkDrawsThePictureBehindTheOrdinaryControls() {
+        // 1.16.12 config.ts:35 spreads null over "default". main.ts:240–254 draws the image, but
+        // style.ts:40–48,215–220 only change the colors and add a veil for named cover modes.
+        fun withArt(extra: String) = card(store(entity("playing", *playing, "entity_picture" to "/local/a.png")), extra).also {
+            it.onArtLoaded("/local/a.png", whiteArt())
+            laidOut(it, 324f)
+        }
+        fun View.thumb() = all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpThumbView>().single()
+        fun View.nameColor() = all().filterIsInstance<TextView>().single { it.text.toString() == "Den Speaker" }.currentTextColor
+        val ordinary = withArt("")
+        assertEquals(View.VISIBLE, ordinary.thumb().visibility)
+        val usualColor = ordinary.nameColor()
+        assertEquals(View.VISIBLE, withArt(""", "artwork": "default"""").thumb().visibility)
+        val blank = withArt(""", "artwork": null""")
+        val art = blank.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MmpArtView>().single()
+        assertEquals("full background", View.VISIBLE, art.visibility)
+        assertPixel("no cover veil", android.graphics.Color.WHITE, art, art.width / 2, art.height / 2)
+        assertEquals(View.GONE, blank.thumb().visibility)
+        assertTrue(blank.all().any { it is dev.glassworks.engine.vitro.ui.MdiIconView && it.parent === blank && it.visibility == View.VISIBLE })
+        assertEquals(usualColor, blank.nameColor())
+    }
+
+    @Test
+    fun theUntintedBackgroundKeepsTheAlbumGradientAndThumbnailsStayCompact() {
+        val png = java.io.File("src/test/parity/fixtures/images/album.png").readBytes()
+        val uri = "data:image/png;base64," + android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP)
+        fun decoded(extra: String): android.graphics.Bitmap {
+            val v = card(store(entity("playing", *playing, "entity_picture" to uri)), extra)
+            laidOut(v, 672f)
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (v.shownArt == null && System.nanoTime() < deadline) {
+                ShadowLooper.idleMainLooper()
+                Thread.sleep(5)
+            }
+            return checkNotNull(v.shownArt)
+        }
+        val thumb = decoded("")
+        val background = decoded(""", "artwork": null""")
+        assertEquals(android.graphics.Bitmap.Config.RGB_565, thumb.config)
+        assertEquals(android.graphics.Bitmap.Config.ARGB_8888, background.config)
+        assertEquals(300 * 300 * 2, thumb.byteCount)
+        assertEquals(300 * 300 * 4, background.byteCount)
+    }
+
+    @Test
     fun aThumbNoLongerShownLetsItsBitmapGo() {
         val st = store(entity("playing", *playing, "entity_picture" to "/local/a.png"))
         val v = card(st)

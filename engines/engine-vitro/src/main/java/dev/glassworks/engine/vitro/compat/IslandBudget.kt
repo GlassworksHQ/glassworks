@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.truthyText
 
 /**
  * How many island pages one view may open before Home Assistant's frontend draws it instead.
@@ -55,15 +56,19 @@ object IslandBudget {
 
     /**
      * The island pages Vitro opens to build [view] with [scripts]: one per card that goes to an island (the cards inside
-     * it draw in its page) and one per iframe card, through every container Vitro draws natively (stacks, grids,
+     * it draw in its page) and one per iframe with a URL, through every container Vitro draws natively (stacks, grids,
      * conditionals, swipe and layout cards, auto-entities' cards: one per rule, the least it builds).
      */
     fun islandCount(view: ViewConfig, scripts: IslandScripts): Int =
         CardRouter.viewRoots(view).sumOf { islandsIn(it.card, scripts) }
 
-    private fun islandsIn(card: CardConfig, scripts: IslandScripts): Int = when {
+    // hui-iframe-card.ts:54–57 (20261125.1) throws "URL required" for every falsy URL.
+    // The empty string routes to HA. Missing and null URLs draw a native error without a browser.
+    internal fun hasIframePage(card: CardConfig): Boolean = card.type == "iframe" && card.raw.truthyText("url") != null
+
+    internal fun islandsIn(card: CardConfig, scripts: IslandScripts): Int = when {
         CardRouter.tier(card, scripts) == CardTier.WEB_ISLAND -> 1
-        card.type == "iframe" -> 1
+        hasIframePage(card) -> 1
         // Not per entity: auto-entities' generated cards are the inner card's children, counted through it once.
         else -> CardRouter.producedCards(card, perEntity = false).sumOf { islandsIn(it.value, scripts) }
     }

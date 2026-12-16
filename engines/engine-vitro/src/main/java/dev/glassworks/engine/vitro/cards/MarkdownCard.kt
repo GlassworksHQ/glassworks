@@ -72,7 +72,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         val cardMod = config.raw.optJSONObject("card_mod")
-        ThemeResolver.cardModStyleString(cardMod)?.takeIf { !isTemplate(it) }?.let { css ->
+        ThemeResolver.cardStyle(config.raw, ctx.theme.vars)?.takeIf { !isTemplate(it) }?.let { css ->
             cardCss = css
             cardSheet = MdSheet.parse(css)
         }

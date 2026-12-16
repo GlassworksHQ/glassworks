@@ -14,9 +14,15 @@ import org.json.JSONObject
  * Resolved `color` / `state_color` mode for an entities card or row (`entity-color-config.ts` + `state-badge.ts`):
  * - [STATE]: explicitly state-colored (`color: "state"` or `state_color: true`).
  * - [NONE]: explicitly uncolored (`color: "none"`, `state_color: false`, or `state_color: null`).
- * - [UNSET]: explicit `color: null` (skips card default; `<state-badge>` falls back to domain default: `"light"` only).
+ * - [UNSET]: null or empty color skips the card default. The badge colors only lights by state.
+ * - [Custom]: a theme or CSS color for active icons.
  */
-enum class RowStateColor { STATE, NONE, UNSET }
+sealed interface RowStateColor {
+    object STATE : RowStateColor
+    object NONE : RowStateColor
+    object UNSET : RowStateColor
+    data class Custom(val value: String) : RowStateColor
+}
 
 data class EntityRowConfig(
     val entity: String,
@@ -249,15 +255,15 @@ data class EntityRowConfig(
 
         /**
          * HA's `migrateStateColorConfig` + `applyDefaultColor` (`entity-color-config.ts:16-34`):
-         * `color !== undefined` wins (`"state"` -> [RowStateColor.STATE], `null` -> [RowStateColor.UNSET] so `<state-badge>`
-         * falls back to its domain default, other values -> [RowStateColor.NONE]); else `state_color !== undefined` maps
-         * truthy -> [RowStateColor.STATE], falsy/`null` -> [RowStateColor.NONE]; else null (inherit parent/card default).
+         * An explicit color overrides legacy state_color, including an empty or null color.
+         * Only a row with neither key inherits the parent or card default.
          */
         fun explicitStateColor(obj: JSONObject): RowStateColor? = when {
-            obj.has("color") -> when {
-                obj.isNull("color") -> RowStateColor.UNSET
-                obj.optString("color") == "state" -> RowStateColor.STATE
-                else -> RowStateColor.NONE
+            obj.has("color") -> when (val color = obj.opt("color") as? String) {
+                null, "" -> RowStateColor.UNSET
+                "state" -> RowStateColor.STATE
+                "none" -> RowStateColor.NONE
+                else -> RowStateColor.Custom(color)
             }
             obj.has("state_color") -> if (!obj.isNull("state_color") && obj.optBoolean("state_color", false)) RowStateColor.STATE else RowStateColor.NONE
             else -> null

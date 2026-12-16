@@ -16,6 +16,8 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -70,6 +72,9 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(4f))
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // hui-glance-card spreads config over color: "state". An explicit null or empty color reaches state-badge,
+        // which colors only lights by default. An entity's own color takes precedence over the card's.
+        val cardColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         val entities = config.entities().filter { it.isEntity }
         val cols = config.raw.optInt("columns", minOf(entities.size.coerceAtLeast(1), 5)).coerceIn(1, 6)
         val line = (22.4f * ctx.dp).roundToInt()
@@ -145,6 +150,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         icon.layoutParams = lp
                     }
                 }
+                val color = e.stateColor ?: cardColor
                 observe(e.entity) { s ->
                     warn(s == null && ctx.store.isMissing(e.entity))
                     if (warned) {
@@ -153,8 +159,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         ctx.showTimestampOr(state, null, e.entity)
                         return@observe
                     }
-                    // HA's <state-badge> with the glance card's `color: "state"`.
-                    icon.setIcon(MdiIcons.resolveIconName(e.icon, s), stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true)))
+                    val tint = HaStateColor.badge(ctx, s, color) {
+                        stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
+                    }
+                    icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tint)
                     val label = e.nameFor(s) ?: s?.displayName ?: e.entity
                     // A fixed-height line: new text never lays the card out, but setting the same one builds its layout again.
                     name.setTextIfChanged(label)

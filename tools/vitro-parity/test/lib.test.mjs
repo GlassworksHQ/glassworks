@@ -124,6 +124,96 @@ test('run.sh rejects an empty or missing operand instead of selecting everything
   }
 });
 
+test('a warm-up view loads the requested element before navigating to the unmodified case', async () => {
+  const { warmup, enterCase } = await import('../lib/harness.mjs');
+  const card = { type: 'shopping-list', entity: 'todo.chores' };
+  assert.equal(warmup('plain'), null);
+  const { view, navigation } = warmup('b001', card);
+  assert.deepEqual(view.cards[0].cards, [card]);
+  assert.equal(navigation.from, '/vitro-harness/' + view.path);
+  const visits = [];
+  const location = { pathname: navigation.from, search: '?gw_batch=b001' };
+  const page = {
+    location,
+    customElements: new Map(),
+    history: { pushState: (_, __, path) => { visits.push(path); location.pathname = path.split('?')[0]; } },
+    dispatchEvent: (ev) => visits.push(ev.type),
+  };
+  const bounds = { width: 300, height: 120 };
+  const style = { visibility: 'visible' };
+  const element = {
+    localName: 'hui-shopping-list-card', isConnected: true, children: [],
+    getBoundingClientRect: () => bounds,
+  };
+  const stack = { children: [element] };
+  const panel = { children: [{ children: [], shadowRoot: stack }] };
+  page.document = { children: [{ children: [], shadowRoot: { children: [panel] } }] };
+  page.getComputedStyle = () => style;
+  const pending = (reason) => {
+    assert.equal(enterCase({ ...navigation, checkOnly: true }, page), false, reason);
+    assert.equal(enterCase(navigation, page), false, reason);
+    assert.deepEqual(visits, [], reason);
+  };
+  pending('mounted before registration');
+  page.customElements.set('hui-shopping-list-card', class {});
+  stack.children = [];
+  pending('registered but unmounted');
+  stack.children = [{ ...element, localName: 'hui-error-card' }];
+  pending('a different card is visible');
+  stack.children = [element];
+  element.isConnected = false;
+  pending('detached');
+  element.isConnected = true;
+  bounds.height = 0;
+  pending('no height');
+  bounds.height = 120;
+  bounds.width = 0;
+  pending('no width');
+  bounds.width = 300;
+  style.visibility = 'hidden';
+  pending('hidden');
+  style.visibility = 'visible';
+  assert.equal(enterCase({ ...navigation, checkOnly: true }, page), true);
+  assert.deepEqual(visits, [], 'the host can reset its recorder before navigating');
+  assert.equal(enterCase(navigation, page), false);
+  assert.deepEqual(visits, ['/vitro-harness/b001?gw_batch=b001', 'location-changed']);
+  assert.equal(enterCase(navigation, page), true);
+  assert.equal(visits.length, 2, 'another probe must not navigate again');
+});
+
+test('a warm-up subscription cannot supply the measured view’s replay', async () => {
+  const { enterCase, navigateFromWarmup, warmup } = await import('../lib/harness.mjs');
+  const { wsRecorder } = await import('../lib/wsdata.mjs');
+  const { navigation } = warmup('b001', { type: 'shopping-list' });
+  const graphs = wsRecorder();
+  const socket = graphs.socket();
+  const page = {
+    async waitForFunction(fn, options) {
+      assert.equal(fn, enterCase);
+      const id = options.checkOnly ? 1 : 2;
+      socket.sent({ type: 'todo/item/subscribe', entity_id: 'todo.chores', id });
+    },
+  };
+  await navigateFromWarmup(page, navigation, graphs);
+  socket.received({ type: 'event', id: 1, event: 'late warm-up' });
+  socket.received({ type: 'event', id: 2, event: 'target' });
+  assert.deepEqual(graphs.calls.map((call) => call.events), [['target']]);
+});
+
+test('the device probe returns no slots or text while waiting on the warm-up view', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { warmup } = await import('../lib/harness.mjs');
+  const { probeSource } = await import('../lib/devicepage.mjs');
+  const { topLevelViewCards } = await import('../lib/slots.mjs');
+  const { navigation } = warmup('b001', { type: 'shopping-list' });
+  const window = { location: { pathname: navigation.from }, customElements: new Map() };
+  const probe = runInNewContext(probeSource(topLevelViewCards), { window });
+  const result = await probe({ navigation });
+  assert.equal(result.loaded, false);
+  assert.equal(result.slots.length, 0);
+  assert.equal(result.texts.length, 0);
+});
+
 test('a vitro-harness dashboard the tool did not make is never overwritten', async () => {
   const { notOurs, HARNESS_META, MARKER_KEY, MARKER_VALUE } = await import('../lib/harness.mjs');
   const entry = { ...HARNESS_META, id: 'x' };
@@ -577,6 +667,36 @@ test('scrubStates keeps a made-up fixture\'s attributes whole', () => {
   const st = { 'media_player.a': { s: 'playing', a: { media_title: 'Evening Tide', entity_picture: '/local/x.png', user_id: 'u' } } };
   assert.deepEqual(scrubStates(st, null, { keepPictures: true, synthetic: true })['media_player.a'].a, st['media_player.a'].a);
   assert.deepEqual(scrubStates(st, null)['media_player.a'].a, {});
+});
+
+test('a masonry iframe can load a fixture on a different origin at the fake HA port', async () => {
+  const { fixtureFrames } = await import('../lib/fixtures.mjs');
+  const src = 'http://localhost:0/local/vitro-harness-fixtures/frame.html';
+  const view = { cards: [
+    { type: 'iframe', url: src, aspect_ratio: null },
+    { type: 'iframe', url: 'http://localhost:0/history' },
+    { type: 'iframe', url: 'http://localhost:0/local/vitro-harness-fixtures/../private' },
+    { type: 'iframe', url: null },
+    { type: 'picture', url: src },
+  ] };
+  const bound = fixtureFrames(view, 8123);
+  assert.deepEqual(bound.cards[0], { ...view.cards[0], url: 'http://localhost:8123/local/vitro-harness-fixtures/frame.html' });
+  assert.deepEqual(bound.cards.slice(1), view.cards.slice(1));
+  assert.equal(view.cards[0].url, src);
+});
+
+test('only the exact localhost:0 fixture prefix changes a fake dashboard view', async () => {
+  const { fixtureFrames, FIXTURE_PREFIX } = await import('../lib/fixtures.mjs');
+  const path = FIXTURE_PREFIX + 'frame.html';
+  const untouched = [
+    'https://example.com', 'http://example.com:0', 'http://127.0.0.1:0',
+    'http://localhost:8123', 'http://localhost:01', 'https://localhost:0', '',
+  ].map((origin) => ({ type: 'iframe', url: origin + path }));
+  const view = { type: 'masonry', cards: untouched };
+  assert.equal(fixtureFrames(view, 8123), view);
+  const mixed = fixtureFrames({ cards: [...untouched, { type: 'iframe', url: 'http://localhost:0' + path }] }, 8123);
+  for (const [i, card] of untouched.entries()) assert.equal(mixed.cards[i], card);
+  assert.equal(mixed.cards.at(-1).url, 'http://localhost:8123' + path);
 });
 
 test('a fixture picture is served to the capture with its image type', async () => {

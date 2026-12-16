@@ -302,9 +302,13 @@ open class MainActivity : Activity() {
                 Orientation.ANY -> Backdrop.prewarm(real.x, real.y)
             }
         }
-        // Only carry on the landscape boot-animation frame when starting in Default or Landscape.
-        val bootRest = glassworks.frame.bootRest.takeIf { rotation == ScreenRotation.DEFAULT || rotation == ScreenRotation.LANDSCAPE }
-        loadingOverlay = LoadingOverlay(this, bootRest).apply { onAction = ::openWifiSettings }
+        // The baked frame only lines up in the screen's original orientation.
+        val bootRotation = when (orientation) {
+            Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> ScreenRotation.PORTRAIT
+            else -> ScreenRotation.LANDSCAPE
+        }
+        val bootRest = glassworks.frame.bootRest.takeIf { rotation == ScreenRotation.DEFAULT || rotation == bootRotation }
+        loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply { onAction = ::openWifiSettings }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)

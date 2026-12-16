@@ -43,6 +43,58 @@ class SweepTest(unittest.TestCase):
             self.assertTrue(c["branches"], cid)
             self.assertEqual(c["frames"], ["s1"], cid)
 
+    def test_shopping_list_selects_its_own_list_after_navigation(self):
+        base = self.cases["s-shopping-list-base"]["card"]
+        for arm in ("null", "unset"):
+            with self.subTest(arm=arm):
+                case = self.cases[f"s-shopping-list-entity-{arm}"]
+                expected = {"type": "shopping-list", "item_tap_action": "toggle"}
+                if arm == "null":
+                    expected["entity"] = None
+                self.assertEqual(expected, case["card"])
+                self.assertEqual(base, case["warmup_card"])
+                self.assertEqual({"todo.chores": "3"}, case["expect"])
+        titled = self.cases["s-shopping-list-title-null"]
+        self.assertIsNone(titled["card"]["title"])
+        self.assertNotIn("warmup_card", titled)
+
+    def test_shopping_list_replay_only_records_the_measured_view(self):
+        # A warm visit has one subscription in the target view. Recording from page load
+        # would include two more from the lazy upgrade in the first view (#2431).
+        for arm in ("null", "unset"):
+            cid = f"s-shopping-list-entity-{arm}"
+            with open(os.path.join(PARITY, "refs", "s1", cid + ".json"), encoding="utf-8") as ref:
+                snapshot = json.load(ref)
+            self.assertEqual(["hui-shopping-list-card"], [slot["type"] for slot in snapshot["slots"]])
+            item = self.cases[cid]["fixture"]["todo"]["todo.chores"][0]["summary"]
+            self.assertIn(item, [text["text"] for text in snapshot["texts"]])
+            requests = [call["request"] for call in snapshot["ws"]]
+            self.assertEqual(["todo.chores"], [req["entity_id"] for req in requests if req["type"] == "todo/item/subscribe"])
+
+    def assert_null_option(self, card, field):
+        with self.subTest(card=card, field=field):
+            case = self.cases[f"s-{card}-{field}-null"]
+            self.assertEqual(card, case["card"]["type"])
+            self.assertIsNone(case["card"][field])
+            self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
+
+    def test_containers_and_multi_entity_cards_keep_explicit_nulls(self):
+        fields = {
+            "entities": ("color", "title"),
+            "glance": ("color", "title"),
+            "toggle-group": ("color", "title"),
+            "grid": ("title",),
+            "history-graph": ("label_position", "title"),
+            "logbook": ("name_detail", "title"),
+            "calendar": ("add_event_size", "add_event_style", "title"),
+            "todo-list": ("entity", "title"),
+            "statistic": ("name", "period"),
+            "statistics-graph": ("chart_type", "period", "stat_types", "unit"),
+        }
+        for card, keys in fields.items():
+            for field in keys:
+                self.assert_null_option(card, field)
+
     def test_a_field_left_out_is_a_case(self):
         # Mushroom 5.3.0's template card without `icon` draws none; Vitro drew a house (2026-11-28).
         base = self.cases["s-mushroom-template-base"]
@@ -91,7 +143,7 @@ class SweepTest(unittest.TestCase):
             self.assertTrue(any(fnmatch.fnmatchcase(a["target"], g) for g in S.NULL_AXIS), a)
         # a boolean field gets none, nor does a target off the axis
         self.assertNotIn("s-tile-hide_state-null", self.cases)
-        self.assertNotIn("s-entities-title-null", self.cases)
+        self.assertFalse(S.null_arm("card:unlisted", "title", {"kind": "string"}, {"title"}))
         # #1880: the Mushroom cards and chips are on it, the template card's own fields too
         self.assertIsNone(self.cases["s-mushroom-template-primary-null"]["card"]["primary"])
         self.assertIsNone(self.cases["s-chip-entity-content_info-null"]["card"]["chips"][0]["content_info"])
@@ -105,6 +157,15 @@ class SweepTest(unittest.TestCase):
                     self.assertEqual({"type": card, field: None}, case["card"])
                     self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
 
+    def test_mini_media_player_keeps_explicit_null_options(self):
+        # The card spreads config over its defaults. A present null and an omitted key can take different paths.
+        for field in ("artwork", "entity", "icon", "info", "name", "replace_mute", "source"):
+            with self.subTest(field=field):
+                case = self.cases[f"s-mini-media-player-{field}-null"]
+                self.assertEqual("custom:mini-media-player", case["card"]["type"])
+                self.assertIsNone(case["card"][field])
+                self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
+
     def test_entity_cards_get_explicit_nulls_for_their_string_options(self):
         # #1880: keep the key in the config, even when it is required (entity) or has a default (unit).
         extra = {
@@ -117,11 +178,7 @@ class SweepTest(unittest.TestCase):
         for card in ("light", "thermostat", "humidifier", "alarm-panel", "media-control", "weather-forecast",
                      "gauge", "sensor", "plant-status", "entity-button"):
             for field in ("entity", "name", *extra.get(card, ())):
-                with self.subTest(card=card, field=field):
-                    case = self.cases[f"s-{card}-{field}-null"]
-                    self.assertEqual(card, case["card"]["type"])
-                    self.assertIsNone(case["card"][field])
-                    self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
+                self.assert_null_option(card, field)
 
     def test_home_cards_keep_explicit_null_options(self):
         # Required keys (entity, content, summary) need a real null too, even if HA rejects the card.

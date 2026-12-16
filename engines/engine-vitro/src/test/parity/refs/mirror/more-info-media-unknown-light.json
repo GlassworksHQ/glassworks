@@ -2,8 +2,8 @@
  "case": "more-info-media-unknown-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "ca599b316bac229bb85cd5289252adb96cf0560088ee2943ada7b35c073ed46f",
- "captureEnv": 3,
+ "pngSha256": "321e83d7b27db5801af27e07aaf57395421c405f0ec0b314249d377db6569f72",
+ "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -39,7 +40,7 @@
    "text": "Lounge",
    "x": 60,
    "y": 18,
-   "w": 48,
+   "w": 46.56,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -52,7 +53,7 @@
    "text": "Speaker",
    "x": 60,
    "y": 34,
-   "w": 73,
+   "w": 72.89,
    "h": 24,
    "size": 20,
    "weight": 500,

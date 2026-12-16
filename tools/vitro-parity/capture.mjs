@@ -50,8 +50,8 @@ import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, s
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
-import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, notOurs } from './lib/harness.mjs';
-import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
+import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
+import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureFrames, fixtureResources } from './lib/fixtures.mjs';
 import { masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { installCaptureFonts, ROBOTO_FACES } from './lib/panel-fonts.mjs';
@@ -807,15 +807,6 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts, capture
   return { ctx, page, states, images, graphs };
 }
 
-/** The element HA renders a card type as: hui-tile-card, or the custom element's own name. */
-/**
- * The element HA's page shows for a card: its `hui-<type>-card`, a custom card's own tag, or HA's error card for a type
- * HA always loads but has no element for (`section`: `setConfig` on a plain element throws).
- */
-const ERROR_CARD_TYPES = new Set(['section']);
-const cardElement = (card) => (card.type.startsWith('custom:') ? card.type.slice(7)
-  : ERROR_CARD_TYPES.has(card.type) ? 'hui-error-card' : `hui-${card.type}-card`);
-
 /** The pages of touch frames (`hasTouch`), whose screenshots must keep HA's coarse-pointer styling. */
 const touchPages = new WeakSet();
 
@@ -1078,7 +1069,13 @@ srv.serve_forever()`;
   if (!existsSync(homeFile)) fail(`no ${homeFile}: the fake HA's shared inputs (now, config, themes, user)`);
   const home = JSON.parse(readFileSync(homeFile, 'utf8'));
   fakeHomeProfile = home.user_data?.language ?? null;
-  const res = await fakePost('/vitro-parity/home', { ...home, fixtures_dir: join(corpusRoot, 'fixtures'), dashboard: harnessConfig(cases) });
+  const dashboard = harnessConfig(cases);
+  for (const c of cases) {
+    const start = warmup(c.id, c.warmup_card);
+    if (start) dashboard.views.push(start.view);
+  }
+  dashboard.views = dashboard.views.map((view) => fixtureFrames(view, port));
+  const res = await fakePost('/vitro-parity/home', { ...home, fixtures_dir: join(corpusRoot, 'fixtures'), dashboard });
   log(`fake HA on 127.0.0.1, frontend pinned (tools/vitro-parity/frontend_pin.py), now ${new Date(res.now * 1000).toISOString()}`);
   return Math.round(res.now * 1000);
 }
@@ -1260,7 +1257,9 @@ async function capture() {
           // A More Info case too: its dialog stays open on the page, so it starts from a fresh one and leaves it.
           // A panel case too: HA's panel reads its URL as it starts, and the next case starts from the harness again.
           if (fakeMode || !loaded || c.dashboard || resources.length || c.more_info || c.panel) {
-            await openCaptureDocument(page, creds.origin + path, fakeMode);
+            const start = fakeMode && warmup(c.id, c.warmup_card);
+            await openCaptureDocument(page, creds.origin + (start ? start.navigation.from : path), fakeMode);
+            if (start) await navigateFromWarmup(page, start.navigation, graphs);
             loaded = !c.dashboard && !resources.length && !c.more_info && !c.panel;
           } else {
             await page.evaluate((p) => { history.pushState(null, '', p); window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } })); scrollTo(0, 0); }, path);

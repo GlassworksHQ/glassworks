@@ -49,7 +49,7 @@ class NsPanelParts(manage: AppManage.Own = NSPANEL_MANAGE) : PanelParts(manage) 
             setUpBefore = { SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped) },
             agent = runtime.frame.agent,
             panelIp = { PanelAddress.now(context) },
-            supportedModes = NsPanelFrame.RADIO_MODES,
+            supportedModes = NsPanelFrame.radioModes(runtime.frame.agent.version()),
         ) { prefs.haBase }
         return super.paneDefinitions(context, runtime, listOf(radio) + frameDefinitions)
     }
@@ -124,7 +124,7 @@ class NsPanelApp : Application(), GlassworksApp {
         }
 
         fun frame(app: Application, device: String, productVersion: String): Frame =
-            if (NsPanelFrame.matches(device, productVersion)) NsPanelFrame()
+            if (NsPanelFrame.matches(device, productVersion)) NsPanelFrame(bootScaleFloor = BuildConfig.BOOT_SCALE_FLOOR)
             else GenericAndroid(app, presence = ProximityPresence("Glassworks.Screen"), light = AmbientLight("Glassworks.Screen"))
     }
 }

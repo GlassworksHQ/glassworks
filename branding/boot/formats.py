@@ -247,7 +247,7 @@ def desc_txt(target):
     frame, holds after that."""
     bg = "#%02x%02x%02x" % BG
     w, h = target.panel
-    lines = [f"{w} {h} {FPS}", f"c 1 0 part0 {bg}"]
+    lines = [f"{w} {h} {target.fps or FPS}", f"c 1 0 part0 {bg}"]
     lines += [f"p 1 0 part1 {bg}"] * LOOP_REPEATS
     lines += [f"p 0 0 part2 {bg}"]
     return "\n".join(lines) + "\n"
@@ -260,6 +260,8 @@ class AnimationZip:
 
     def __init__(self, target, path):
         self.target, self.n, self.part, self.rects = target, 0, None, []
+        # target.fps keeps one rendered frame in `step`, counted from each part's first
+        self.step, self.rendered = FPS // (target.fps or FPS), 0
         self.z = zipfile.ZipFile(path, "w", zipfile.ZIP_STORED)
         self._add("desc.txt", desc_txt(target).encode())
 
@@ -277,10 +279,13 @@ class AnimationZip:
 
     def start(self, part):
         self._end_part()
-        self.part, self.n = part, 0
+        self.part, self.n, self.rendered = part, 0, 0
         self._add(part + "/", b"", is_dir=True)
 
     def frame(self, img):
+        self.rendered += 1
+        if (self.rendered - 1) % self.step:
+            return
         img = to_panel(self.target, img)
         if self.target.trim:
             img, rect = trim(img)
@@ -338,10 +343,15 @@ OUTPUTS = ("bootlogo.bmp", "bootanimation.zip", "bootanimation-compact.zip", "sp
 def write_manifest(target, out):
     import importlib.metadata as md
     import PIL
+    fields = dataclasses.asdict(target)
+    if target.scale_floor is None:
+        del fields["scale_floor"]  # Keep the original target for frames that fit the viewport.
+    if target.fps is None:
+        del fields["fps"]  # And for frames at the full 30 fps.
     doc = {
         "about": "What branding/boot/generate.py last wrote here: the target, the SHA-256 of the generator, "
                  "its font and each output. Rebuild and commit them together; branding.test.ts compares.",
-        "target": dataclasses.asdict(target),
+        "target": fields,
         "inputs": {**{f"branding/boot/{f}": sha256_file(os.path.join(HERE, f)) for f in INPUTS},
                    "Inter": FONTS["inter"][1]},
         "outputs": {f: sha256_file(os.path.join(out, f)) for f in OUTPUTS if os.path.exists(os.path.join(out, f))},

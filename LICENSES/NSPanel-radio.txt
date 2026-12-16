@@ -1,0 +1,21 @@
+NSPanel Pro 120 radio applications
+
+Nabu Casa silabs-firmware-builder, revision dc4bdba54a8ed1bdcb255e0e19dd7577a12317c7
+https://github.com/NabuCasa/silabs-firmware-builder
+Apache-2.0.txt covers the builder's own code. Upstream SDK files retain
+their individual notices.
+
+Silicon Labs Simplicity SDK 2026.6.1, including EmberZNet and RAIL
+Copyright Silicon Laboratories Inc. www.silabs.com
+Silicon Labs Master Software License Agreement
+https://www.silabs.com/about-us/legal/master-software-license-agreement
+See LicenseRef-Silabs-MSLA.txt for the SDK source notice and Zlib.txt
+for SDK files marked Zlib. The OpenThread RCP build changes the default
+NVM3 initializer to leave the coordinator storage closed.
+
+OpenThread
+Copyright The OpenThread Authors
+See BSD-3-Clause.txt.
+
+The app images target only the EFR32MG21 in the NSPanel Pro 120.
+The signed bundle contains neither an SDK distribution nor SONOFF firmware.

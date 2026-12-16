@@ -30,15 +30,19 @@ import java.nio.file.Files
 @Config(sdk = [27], application = android.app.Application::class)
 class NsPanelRadioTest {
 
+    @Test fun oldBundlesKeepTheirTwoRoles() {
+        assertEquals(setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP), NsPanelFrame.radioModes(2))
+    }
+
     private fun props() = mutableMapOf(
         FrameRelease.ID_PROP to NsPanelFrame.ID,
         NsPanelAgent.SERVICE to "running",
-        NsPanelAgent.VERSION to "2",
+        NsPanelAgent.VERSION to "3",
         NsPanelAgent.AGENT_SOURCE to "bundle 0.2.0",
         NsPanelAgent.RADIO_STATUS to "ok off",
     )
 
-    @Test fun nspanelOffersOnlyOffAndZigbeeCoordinatorWithBackupHandoff() {
+    @Test fun modeSwitchDoesNotRestartTheSupervisorAndCoordinatorStillBacksUp() {
         val map = props()
         val pub = Files.createTempDirectory("nspanel-radio-pub").toFile()
         val files = Files.createTempDirectory("nspanel-radio-files").toFile()
@@ -60,7 +64,7 @@ class NsPanelRadioTest {
             panelIp = { "192.0.2.50" },
             filesDir = files,
             allow = allow,
-            supportedModes = NsPanelFrame.RADIO_MODES,
+            supportedModes = NsPanelFrame.radioModes(agent.version()),
             coordinatorBackup = {
                 backupsTaken++
                 """{"metadata":{"format":"zigpy/open-coordinator-backup","version":1}}"""
@@ -69,24 +73,34 @@ class NsPanelRadioTest {
         ctrl.start()
         assertEquals(RadioMode.OFF, ctrl.mode)
         assertTrue(ctrl.helperInstalled())
-        assertEquals("v2, running the bundle 0.2.0 agent", ctrl.helperStatusText())
+        assertEquals("v3, running the bundle 0.2.0 agent", ctrl.helperStatusText())
 
-        // Thread and router roles are refused on the 120 without touching the agent.
+        // A mode request alone never confirms a coordinator backup.
         var accepted = true
         ctrl.request(RadioMode.THREAD.label) { accepted = it }
-        assertFalse(accepted)
-        assertEquals(RadioMode.OFF, ctrl.mode)
-        assertEquals("off", map[NsPanelAgent.RADIO_MODE_PROP])
+        assertTrue(accepted)
+        assertEquals("thread", map[NsPanelAgent.RADIO_MODE_PROP])
+        val command = File(files, "radio/mode-command")
+        ctrl.confirmBackup(RadioMode.THREAD) { assertTrue(it != null) }
+        assertFalse(command.exists())
+        map[NsPanelAgent.RADIO_STATUS] = "applying thread: confirm ZHA/Z2M backup in Settings"
+        ctrl.confirmBackup(RadioMode.THREAD) { assertTrue(it == null) }
+        assertEquals("thread backup", command.readText().trim())
+        ctrl.request(RadioMode.ZIGBEE_ROUTER.label)
+        ctrl.routerJoin()
+        assertEquals("zigbee_router join", command.readText().trim())
+        ctrl.routerLeave()
+        assertEquals("zigbee_router leave", command.readText().trim())
 
         // HA connects -> allow-list records its address.
         ctrl.homeAssistantConnected(InetAddress.getByName("192.0.2.10"))
         assertEquals("192.0.2.10", map[NsPanelAgent.RADIO_ALLOW_PROP])
 
-        // Switching to Zigbee coordinator writes the mode prop and restarts the agent.
+        // Switching to Zigbee coordinator writes the mode prop without interrupting the agent.
         ctrl.request(RadioMode.ZIGBEE_TCP.label) { accepted = it }
         assertTrue(accepted)
         assertEquals("zigbee_tcp", map[NsPanelAgent.RADIO_MODE_PROP])
-        assertEquals("glassworks_agent", map["ctl.restart"])
+        assertFalse(map.containsKey("ctl.restart"))
 
         // Agent waits for the loopback backup -> app captures it and writes files/radio/zigbee-backup.json.
         map[NsPanelAgent.RADIO_STATUS] = "applying zigbee_tcp: waiting for a backup of SONOFF's Zigbee network (loopback only)"
@@ -106,7 +120,7 @@ class NsPanelRadioTest {
         assertFalse(ctrl.statusText(), ctrl.statusText().contains("has no firewall"))
     }
 
-    @Test fun nspanelPaneExposesOnlyCoordinatorAndFirewallEntities() {
+    @Test fun nspanelPaneExposesFiveRolesWithoutS1FirmwareControls() {
         val map = props()
         val pub = Files.createTempDirectory("nspanel-pane-pub").toFile()
         val agent = NsPanelAgent(
@@ -130,15 +144,16 @@ class NsPanelRadioTest {
             sendEvent = { _, _ -> },
             build = AppBuild("0.2.0", 200, debug = true),
         )
-        val pane = RadioPane(ctx, RunningRadio(), { "192.0.2.50" }, agent, supportedModes = NsPanelFrame.RADIO_MODES)
+        val pane = RadioPane(ctx, RunningRadio(), { "192.0.2.50" }, agent, supportedModes = NsPanelFrame.radioModes(agent.version()))
         assertEquals(
-            listOf("radio_mode", "radio_status", "radio_allowed_clients", "radio_connected", "radio_helper"),
+            listOf("radio_mode", "radio_status", "radio_allowed_clients", "radio_connected", "radio_helper",
+                "zigbee_router_join", "zigbee_router_leave", "thread_leave", "thread_join_ha", "thread_join", "thread_dataset"),
             pane.entities().map { it.objectId },
         )
         val modeSelect = pane.entities().first { it.objectId == "radio_mode" } as SelectEntity
-        assertEquals(listOf("Off", "Zigbee coordinator (TCP)"), ProtoMessage(modeSelect.info().toByteArray()).strings(6))
+        assertEquals(RadioMode.LABELS, ProtoMessage(modeSelect.info().toByteArray()).strings(6))
 
-        val opts = RadioDefinition.channelOptions(NsPanelFrame.RADIO_MODES)
-        assertEquals(listOf("off", "zigbee_tcp"), (0 until opts.length()).map { opts.getJSONObject(it).getString("id") })
+        val opts = RadioDefinition.channelOptions(NsPanelFrame.radioModes(agent.version()))
+        assertEquals(listOf("off", "zigbee_tcp", "thread", "zigbee_router", "thread_router"), (0 until opts.length()).map { opts.getJSONObject(it).getString("id") })
     }
 }

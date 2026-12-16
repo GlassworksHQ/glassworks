@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -26,7 +27,7 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
         (0 until arr.length()).mapNotNull { i ->
             when (val e = arr.opt(i)) {
                 is String -> e.takeIf { it.isNotBlank() }
-                is JSONObject -> e.optString("entity", "").ifEmpty { null }
+                is JSONObject -> e.truthyText("entity")
                 else -> null
             }
         }
@@ -60,9 +61,9 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
             total -> haUi("ui.card.toggle-group.all_on", "All on")
             else -> haUi("ui.card.toggle-group.some_on", "{on_count} of {total_count} on", "on_count" to on.size, "total_count" to total)
         }
-        val title = config.raw.optString("title", "").ifEmpty { null }
+        val title = config.raw.truthyText("title")
         setLines(title ?: label, if (title != null) label else null)
-        val color = if (on.isEmpty()) null else HaStateColor.cssColor(ctx, config.raw.optString("color", "").ifEmpty { null })
+        val color = if (on.isEmpty()) null else HaStateColor.cssColor(ctx, config.raw.truthyText("color"))
             ?: HaStateColor.of(ctx, on.first())
         paintIcon("mdi:power", color ?: ctx.theme.stateInactiveColor, withDisc = true)
         val turnOn = on.isEmpty()

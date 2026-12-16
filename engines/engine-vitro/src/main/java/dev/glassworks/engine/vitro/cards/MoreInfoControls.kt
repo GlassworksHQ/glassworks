@@ -49,7 +49,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * its 120 px `min-width`, and its name ellipsizes. Narrower still, the control overflows the row's end.
  */
 @SuppressLint("ViewConstructor")
-internal class StateCardRow(context: Context, private val badge: View, private val labels: View, private val dp: Float) : android.view.ViewGroup(context) {
+internal class StateCardRow(context: Context, private val badge: View, private val labels: NumberStateLabels, private val dp: Float) : android.view.ViewGroup(context) {
     private var control: View? = null
 
     /** The row's width and the `.flex`'s, as last measured (px): what the slider shares. */
@@ -110,6 +110,7 @@ internal class StateCardRow(context: Context, private val badge: View, private v
         }
         center(badge, 0)
         center(labels, badge.measuredWidth + Math.round(8f * dp))
+        labels.snap(h)
         // `.flex { justify-content: flex-end }`: the control at the `.flex`'s end, which is the row's unless it overflows.
         control?.let { c -> center(c, infoPx + flexWidthPx - c.measuredWidth) }
     }
@@ -152,6 +153,8 @@ internal class DialogSurface(
     private val hasChildFooter: () -> Boolean,
 ) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
+    var fullscreen = false
+
     fun style(theme: ResolvedTheme, dialog: Boolean, radius: Float) {
         wide = dialog
         background = GradientDrawable().apply {
@@ -160,7 +163,7 @@ internal class DialogSurface(
             if (wide) cornerRadius = radius
             else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
         }
-        clipToOutline = true
+        clipToOutline = !fullscreen
         handle = if (wide) null else GradientDrawable().apply {
             cornerRadius = 8f * dp
             setColor(theme.dividerColor)
@@ -171,7 +174,7 @@ internal class DialogSurface(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val offered = MeasureSpec.getSize(heightMeasureSpec)
-        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || offered <= 0) {
+        if (fullscreen || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || offered <= 0) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return
         }
@@ -190,7 +193,7 @@ internal class DialogSurface(
     }
 
     private fun computeHandleBounds(out: android.graphics.Rect): Boolean {
-        if (handle == null || width <= 0) return false
+        if (fullscreen || handle == null || width <= 0) return false
         val w = Math.round(40f * dp)
         val left = (width - w) / 2
         val top = Math.round(6f * dp)

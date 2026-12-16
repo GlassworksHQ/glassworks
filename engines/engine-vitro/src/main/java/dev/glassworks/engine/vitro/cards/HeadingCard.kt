@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -56,6 +57,9 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  * spare the badges sit at the row's end.
  */
 internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
+    /** Rounded width of a full, actionable title. Its TextView can be a pixel wider. */
+    var chevronAdvance: Int? = null
+
     /** `.content`, its items centered in the row's own line box ([centerIn]). */
     val content: LinearLayout = object : LinearLayout(ctx.context) {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -64,6 +68,14 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
                 val c = getChildAt(i)
                 val y = centerIn(c.measuredHeight) - top
                 c.layout(c.left, y, c.right, y + c.measuredHeight)
+            }
+            // Only the trailing chevron follows the fractional title. A clipped title
+            // uses the space LinearLayout actually gave it, including the ellipsis.
+            val advance = chevronAdvance ?: return
+            val title = getChildAt(childCount - 2)
+            val extra = title.width - advance
+            if (extra > 0) {
+                getChildAt(childCount - 1).offsetLeftAndRight(if (layoutDirection == LAYOUT_DIRECTION_RTL) extra else -extra)
             }
         }
     }.apply {
@@ -233,7 +245,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
         // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
         val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
-        val modHeight = ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), vars)
+        val modHeight = ThemeResolver.cardStyleForLayout(config.raw, vars)
             .fixedHeight?.let(::parseLiteralHeightDp)
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
         minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
@@ -291,8 +303,16 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // in a 20 px row of badges), so the title's box is the row's, and only the baseline is rounded, once: 2.4 + 19.6
         // px is 22, where rounding each would give 23.
         val titleLine = hView.textSize * (if (isSubtitle) 1.2f else 1.6f)
+        val headingAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none")
         var title = ""
         fun setTitle(t: String) {
+            if (t != title && headingAction.action != "none") {
+                val au = GeckoSnap.perPx(ctx.dp)
+                row.chevronAdvance = GeckoSnap.snap(GeckoTextCut.cachedAdvances(t, hView.paint, au).sum(), ctx.dp)
+                // A weighted TextView can reuse its width when setText keeps the same height.
+                // Clear its measurement cache too so the row gets the new intrinsic width.
+                hView.requestLayout()
+            }
             title = t
             val titleBox = maxOf(rowHeight * ctx.dp, titleLine)
             val fm = hView.paint.fontMetrics
@@ -310,7 +330,6 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         content.addView(hView, LayoutParams(0, WRAP_CONTENT, 1f))
         // HA's heading tap_action: `.content` (the icon, the heading and an ha-icon-next chevron after it) is one
         // button, as wide as what it holds; the badges stay at the end.
-        val headingAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none")
         if (headingAction.action != "none") {
             content.addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", textColor) },
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginStart = ctx.px(8f) })

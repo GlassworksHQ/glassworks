@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import dev.glassworks.frame.AgentCapability
+import dev.glassworks.frame.BootRest
 import dev.glassworks.frame.Capability
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
@@ -12,6 +13,7 @@ import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.frame.Hardware
 import dev.glassworks.frame.NamedBy
 import dev.glassworks.frame.Orientation
+import dev.glassworks.nspanel_pro_120.R
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.SettingsSection
@@ -23,6 +25,7 @@ import dev.glassworks.update.SilentUpdates
 import java.util.concurrent.ScheduledExecutorService
 
 class NsPanelFrame(
+    override val bootScaleFloor: Float,
     override val agent: NsPanelAgent = NsPanelAgent(),
     private val prop: (String) -> String = DeviceFrame::systemProperty,
 ) : Frame {
@@ -30,9 +33,11 @@ class NsPanelFrame(
     override val namedBy = NamedBy.FRAME
     override val displayName = "SONOFF NSPanel Pro 120"
     override val hardware = Hardware("SONOFF", "NSPanel Pro 120", "Rockchip RK3326-S")
-    // frame.json's `provides`: on-board EFR32MG21 EZSP v8 radio, microphones, speaker, BLE.
+    // frame.json's `provides`: on-board EFR32MG21 radio, microphones, speaker, BLE.
     override val provides = setOf(Capability.MICROPHONE, Capability.SPEAKER, Capability.BLUETOOTH_LE, Capability.SILABS_RADIO)
     override val orientation = Orientation.PORTRAIT_FIXED
+    // Cover the whole screen while the live wordmark settles, including pixels outside the trimmed PNG.
+    override val bootRest = BootRest(R.drawable.launch_backdrop, 0, 0, "On $displayName")
     override val mayHaveBattery = false
     override val mayAutoRotate = false
     // STK3A5x on the 120P reports an inverted binary presence flag: 0.0 (far / resting) and 1.0 (near / detected),
@@ -71,8 +76,9 @@ class NsPanelFrame(
         /** First NSPanel boot image carrying `glassworks_verify` and `glassworks_bundle.keys` (glassworks_frame.sh). */
         val MIN_OTA_FRAME_VERSION = AppVersion(0, 2, 0)
 
-        /** Radio modes offered on the NSPanel Pro 120 (on-chip EFR32MG21 EZSP v8 coordinator over TCP, or Off). */
-        val RADIO_MODES: Set<RadioMode> = setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP)
+        /** Radio modes offered on the NSPanel Pro 120 (one protocol at a time). */
+        fun radioModes(contract: Int?): Set<RadioMode> =
+            if ((contract ?: 0) >= 3) RadioMode.entries.toSet() else setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP)
 
         // Both the square 86 and portrait 120 use the same Rockchip board name.
         private val product = Regex("""NSPanel120P_[0-9]+\.[0-9]+\.[0-9]+""")

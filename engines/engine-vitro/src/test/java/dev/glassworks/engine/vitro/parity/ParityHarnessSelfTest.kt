@@ -857,6 +857,9 @@ class ParityHarnessSelfTest {
         // The whole hostname: a longer name that starts with an allowed one is another host, and a bare origin at the
         // end of a JSON string counts.
         assertFalse(FixtureScan.externalHost("""{"u": "http://homeassistant.local:8123/x", "v": "http://127.0.0.1/y"}"""))
+        assertFalse(FixtureScan.externalHost("http://localhost:0/local/vitro-harness-fixtures/frame.html"))
+        assertTrue(FixtureScan.externalHost("http://localhost.example.com:0/x"))
+        assertTrue(FixtureScan.externalHost("http://evil-localhost:0/x"))
         assertTrue(FixtureScan.externalHost("""{"u": "http://homeassistant.local.example.test/x"}"""))
         assertTrue(FixtureScan.externalHost("""{"u": "https://example.test"}"""))
         // An IPv6 origin, which the IPv4 check can't see.
@@ -1009,7 +1012,8 @@ internal object FixtureScan {
     private val TOKEN_PARAM = Regex("""[?&](token|access_token|authSig)=([^&"'\s#]*)""")
     // The whole authority, up to the path, query, fragment or the end of the string (schemes in any case).
     private val URL_AUTHORITY = Regex("""(?i)https?://([^/\s"'?#\\]*)""")
-    private val ALLOWED_HOSTS = setOf("127.0.0.1", "homeassistant.local")
+    // The Webpage fixture uses localhost and 127.0.0.1 for two origins on the same loopback server.
+    private val ALLOWED_HOSTS = setOf("127.0.0.1", "localhost", "homeassistant.local")
 
     /** A token parameter with any value but exactly `redacted`. */
     fun tokenParameter(text: String): Boolean = TOKEN_PARAM.findAll(text).any { it.groupValues[2] != "redacted" }

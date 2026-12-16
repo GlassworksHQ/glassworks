@@ -49,7 +49,7 @@ export interface FrameRun { timed_out?: boolean; lost?: boolean; p95_ms?: number
 export interface UpdateRun { timed_out?: boolean; lost?: boolean; latency_n?: number | null; latency_median_ms?: number | null; latency_p95_ms?: number | null; frames?: FrameRun | null }
 
 /** One run's live camera streams (#174), the worst stream's numbers. */
-export interface CameraRun { timed_out?: boolean; lost?: boolean; stalls_reported?: boolean; uncovered_ms?: number | null; first_frame_ms?: number | null; shown_pct?: number | null; max_gap_ms?: number | null; stall_total_ms?: number | null }
+export interface CameraRun { occluded?: boolean; timed_out?: boolean; lost?: boolean; stalls_reported?: boolean; uncovered_ms?: number | null; first_frame_ms?: number | null; shown_pct?: number | null; max_gap_ms?: number | null; stall_total_ms?: number | null }
 
 /** One run's more-info dialogs (rubric 3, #211): how many ran and failed, the slowest to settle
  * (null when one failed), and the open animations' frames. */
@@ -203,7 +203,7 @@ export function dialogLevel(run: DialogRun | null | undefined, rubric: Rubric): 
 /** One run's camera level from its worst stream: first frame, frames shown, the longest gap and the
  * gaps over 500 ms added up; `below` when a stream showed no frame; null without a camera record. */
 export function cameraLevel(run: CameraRun | null | undefined, rubric: Rubric): string | null {
-  if (!run) return null;
+  if (!run || run.occluded) return null;
   if (failedRun(run)) return rubric.grade.below;
   if (run.first_frame_ms === null || run.first_frame_ms === undefined || run.shown_pct === null || run.shown_pct === undefined) return rubric.grade.below;
   if (run.stalls_reported === false) {
