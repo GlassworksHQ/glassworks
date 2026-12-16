@@ -111,11 +111,12 @@ object WebFonts {
 
     // Source lists can differ yet resolve to the same file. One check owns that file until
     // adoption, including while the loader has a new version queued for publication.
-    private class Check {
+    private class Check(val file: File) {
         var retryAt = 0L
         var backoff = 30_000L
     }
-    private val checks = HashMap<File, Check>()
+    // The single writer checks identity just before eviction. Only the main thread changes the map.
+    private val checks: MutableMap<File, Check> = java.util.concurrent.ConcurrentHashMap()
 
     private var cssUrls: List<String> = emptyList()
     private var cacheDir: File? = null
@@ -442,7 +443,7 @@ object WebFonts {
                 continue
             }
             val saved = try {
-                if (dir != null) publish(dir, file, sfnt, gen, pinFont = true) else file.writeBytes(sfnt).let { true }
+                if (dir != null) publish(file, sfnt, gen, font = true) else file.writeBytes(sfnt).let { true }
             } catch (e: Exception) {
                 Log.w(TAG, "Web font not saved: ${e.javaClass.simpleName}")
                 false
@@ -456,12 +457,10 @@ object WebFonts {
         return null
     }
 
-    private fun uses(file: File) = loads.values.any { it is Face.Ready && it.file == file }
-
     /** Only retry on use. A detached dashboard has no timer or network retry loop. */
     private fun checkCached(face: Face.Ready) {
         val url = face.cachedSource ?: return
-        val check = checks.getOrPut(face.file) { Check() }
+        val check = checks.getOrPut(face.file) { Check(face.file) }
         if (check.retryAt == Long.MAX_VALUE || android.os.SystemClock.elapsedRealtime() < check.retryAt) return
         check.retryAt = Long.MAX_VALUE // In flight or finished. Only a transient failure re-arms it.
         val gen = generation
@@ -477,21 +476,21 @@ object WebFonts {
             ({
                 if (snapshot != null && checks[face.file] === check) {
                     if (response == null) retry()
-                    else if (!response.notModified) replaceCached(face, response, gen, snapshot)
+                    else if (!response.notModified) replaceCached(check, response, gen, snapshot)
                 }
             })
         }, onError = ::retry, worker = checkExecutor)
     }
 
     /** Validation, eviction and publication stay on the single loader alongside cold writes. */
-    private fun replaceCached(face: Face.Ready, response: Fetched, gen: Int, snapshot: FontValidators.Snapshot) {
+    private fun replaceCached(check: Check, response: Fetched, gen: Int, snapshot: FontValidators.Snapshot) {
         submit({
-            val replacement = refresh(face.file, response, gen, snapshot)
+            val replacement = refresh(check, response, gen, snapshot)
             ({
-                if (gen == generation && replacement != null && uses(face.file)) {
+                if (gen == generation && replacement != null && checks[check.file] === check) {
                     for (entry in loads.entries) {
                         val previous = entry.value as? Face.Ready ?: continue
-                        if (previous.file != face.file) continue
+                        if (previous.file != check.file) continue
                         CssLineBoxSpan.forgetWebFace(previous.base)
                         entry.setValue(replacement)
                     }
@@ -502,36 +501,37 @@ object WebFonts {
         }, onError = {})
     }
 
-    private fun refresh(file: File, response: Fetched, gen: Int, snapshot: FontValidators.Snapshot): Face.Ready? {
+    private fun refresh(check: Check, response: Fetched, gen: Int, snapshot: FontValidators.Snapshot): Face.Ready? {
         if (gen != liveGeneration) return null
         val sfnt = Sfnt.toSfnt(response.bytes, MAX_FONT_BYTES) ?: return null
         // Check the new bytes with Android before replacing a file the current view still uses.
         var typeface: Typeface? = null
-        val dir = file.parentFile ?: return null
-        val saved = publish(dir, file, sfnt, gen, pinFont = true) { tmp ->
+        val file = check.file
+        val saved = publish(file, sfnt, gen, font = true, owner = check) { tmp ->
             typeface = loadTypeface(tmp)
             // The single writer serializes this comparison with refills and the rename.
             typeface != null && gen == liveGeneration && snapshot.matches(file)
         }
         if (!saved) return null
-        saveValidators(file, response, sfnt, gen)
+        saveValidators(file, response, sfnt, gen, check)
         return Face.Ready(file, checkNotNull(typeface))
     }
 
-    private fun saveValidators(file: File, response: Fetched, sfnt: ByteArray, gen: Int) {
+    private fun saveValidators(file: File, response: Fetched, sfnt: ByteArray, gen: Int, owner: Check? = null) {
         val bytes = FontValidators.encode(response.validators, sfnt) ?: return
-        val dir = file.parentFile ?: return
-        runCatching { publish(dir, FontValidators.metadata(file), bytes, gen) }
+        runCatching { publish(FontValidators.metadata(file), bytes, gen, owner = owner) }
     }
 
     /**
      * Writes [bytes] to [file] in the cache folder only if the folder stays under [MAX_DISK_BYTES]: the files used
      * longest ago go first, never a [pinned] one. False when it can't fit: the font then draws in its fallback, like
-     * one past any other cap. [pinFont] pins [file] once written, for that generation's job. Loader thread only.
+     * one past any other cap. A refresh borrows its owner's existing pin and never takes a new one.
      */
     private fun publish(
-        dir: File, file: File, bytes: ByteArray, gen: Int, pinFont: Boolean = false, validate: ((File) -> Boolean)? = null,
+        file: File, bytes: ByteArray, gen: Int, font: Boolean = false, owner: Check? = null,
+        validate: ((File) -> Boolean)? = null,
     ): Boolean {
+        val dir = file.parentFile ?: return false
         dir.mkdirs()
         val tmp = File(file.path + ".part")
         tmp.writeBytes(bytes)
@@ -539,13 +539,15 @@ object WebFonts {
             tmp.delete()
             return false
         }
-        val keep = synchronized(pinned) { if (gen == liveGeneration) pinned.toSet() else null }
+        val keep = synchronized(pinned) {
+            if (gen == liveGeneration && (owner == null || checks[owner.file] === owner)) pinned.toSet() else null
+        }
         if (keep == null || !FontDiskBudget.makeRoom(dir, file, bytes.size, keep)) {
             tmp.delete()
             return false
         }
         // A crash between the two writes must never pair new bytes with the old validator.
-        if (pinFont) {
+        if (font) {
             val previous = FontValidators.metadata(file)
             if (previous.exists() && !previous.delete()) {
                 tmp.delete()
@@ -556,7 +558,7 @@ object WebFonts {
             tmp.delete()
             return false
         }
-        if (pinFont) pin(file, gen)
+        if (font && owner == null) pin(file, gen)
         return true
     }
 
@@ -605,7 +607,7 @@ object WebFonts {
             val sheet = if (network) {
                 fetch(url, MAX_CSS_BYTES)?.let { f ->
                     val t = f.bytes.toString(Charsets.UTF_8)
-                    if (dir != null && file != null) runCatching { publish(dir, file, (f.url + "\n" + t).toByteArray(), gen) }
+                    if (file != null) runCatching { publish(file, (f.url + "\n" + t).toByteArray(), gen) }
                     f.url to t
                 } ?: cached(file)
             } else {

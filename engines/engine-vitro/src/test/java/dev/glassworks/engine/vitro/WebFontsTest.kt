@@ -628,6 +628,67 @@ class WebFontsTest {
         assertSame("the old response must not replace the new owner's face", successor, brand())
     }
 
+    private fun queueRefreshBehindSheetChange(publishBeforeDrop: Boolean = false): File {
+        val update = File(fonts, "pacifico.ttf").readBytes()
+        warmBrand { WebFonts.Fetched(update, "$base/local/warm.ttf") }
+        css("fonts.css", """
+            @font-face { font-family: Alias; src:url(warm.ttf),url(extra.ttf) }
+            @font-face { font-family: New; src:url(new.ttf) }
+        """.trimIndent())
+        brand()
+        conditionalJobs.removeAt(0).run()
+        posted.removeAt(0).run() // Queue the refresh behind the sheet read.
+        queued.removeAt(0).run()
+        if (publishBeforeDrop) queued.removeAt(0).run()
+        posted.removeAt(0).run() // Drop Brand while the refresh or its adoption is queued.
+        return File(cache, "vitro-fonts").listFiles()!!.single { it.extension == "font" }
+    }
+
+    private fun fillCache(): File {
+        val dir = File(cache, "vitro-fonts")
+        val room = WebFonts.MAX_DISK_BYTES - dir.listFiles()!!.sumOf { it.length() }
+        val offline = File(dir, "offline.font")
+        java.io.RandomAccessFile(offline, "rw").use { it.setLength(room) }
+        return offline
+    }
+
+    @Test
+    fun aDisownedRefreshCannotEvictOfflineFilesOrReplaceTheFont() {
+        val file = queueRefreshBehindSheetChange()
+        val original = file.readBytes()
+        val offline = fillCache().apply { setLastModified(1_000L) }
+        drain()
+        assertTrue("obsolete refresh evicted an offline font", offline.isFile)
+        assertArrayEquals(original, file.readBytes())
+    }
+
+    @Test
+    fun aDisownedRefreshLeavesTheFileEvictable() {
+        val file = queueRefreshBehindSheetChange()
+        drain()
+        fillCache()
+        file.setLastModified(1_000L)
+        WebFonts.lookup("New", 400, false)
+        drain()
+        assertTrue(WebFonts.lookup("New", 400, false) is WebFonts.Lookup.Ready)
+        assertFalse("a queued refresh pinned its abandoned font", file.exists())
+    }
+
+    @Test
+    fun aDisownedRefreshCannotReleaseASuccessorLoadPin() {
+        val file = queueRefreshBehindSheetChange(publishBeforeDrop = true)
+        assertSame(WebFonts.Lookup.Loading, WebFonts.lookup("Alias", 400, false))
+        // The loader reads and pins Alias before the main thread handles the abandoned refresh.
+        queued.removeAt(0).run()
+        drain()
+        fillCache()
+        file.setLastModified(1_000L)
+        WebFonts.lookup("New", 400, false)
+        drain()
+        assertTrue(WebFonts.lookup("New", 400, false) is WebFonts.Lookup.Ready)
+        assertTrue("the new owner still needs the same path", file.isFile)
+    }
+
     @Test
     fun aQueuedReplacementCannotOverwriteARefillOfTheSamePath() {
         val response = File(fonts, "pacifico.ttf").readBytes()
