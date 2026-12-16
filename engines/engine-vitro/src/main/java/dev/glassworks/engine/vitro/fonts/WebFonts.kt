@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * - **No font is fetched until it's drawn.** The stylesheets are read the first time text asks for a family (a sheet
  *   may declare even "Roboto"), and a face only when a weight and style of it is drawn. A dashboard with no `type: css`
  *   resource makes no request.
- * - Stylesheets and fonts load on one background thread, and both are kept on disk ([configure]'s cache folder), so a
+ * - One loader reads stylesheets and fonts and writes the cache. Conditional requests run separately. On a
  *   restart draws from disk: the sheets as they were last read, and every face read before, are loaded before the
  *   first view asks. The sheets are read again once per run, in the background, in case they changed.
  * - Caps: [MAX_SHEETS] stylesheets of [MAX_CSS_BYTES], [MAX_FACES] font files of [MAX_FONT_BYTES] per server, and
@@ -670,7 +670,7 @@ object WebFonts {
     }
 
     /**
-     * Runs [work] on [executor] and its result on the main thread. If [work] throws, [onError] runs there instead, so
+     * Runs [work] on [worker] and its result on the main thread. If [work] throws, [onError] runs there instead, so
      * the loader never stays in a state that waits for an answer that won't come.
      */
     private fun submit(work: () -> (() -> Unit), onError: () -> Unit, worker: Executor = executor) {

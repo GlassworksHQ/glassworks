@@ -61,7 +61,7 @@ class WebFontsTest {
     /** A URL the fake server answers from another one (where the redirects end). */
     private val redirects = HashMap<String, String>()
     private val queued = ArrayList<Runnable>()
-    private val checks = ArrayList<Runnable>()
+    private val conditionalJobs = ArrayList<Runnable>()
     private val posted = ArrayList<Runnable>()
     private var notified = 0
     private val listener: () -> Unit = { notified++ }
@@ -81,7 +81,7 @@ class WebFontsTest {
             served[url]?.takeIf { it.size <= max }?.let { WebFonts.Fetched(it, redirects[url] ?: url) }
         }
         WebFonts.executor = Executor { queued += it }
-        WebFonts.checkExecutor = Executor { checks += it }
+        WebFonts.checkExecutor = Executor { conditionalJobs += it }
         WebFonts.postToMain = { posted += it }
         WebFonts.addListener(listener)
         VitroFonts.family = VitroFonts.HA_DEFAULT
@@ -104,9 +104,9 @@ class WebFontsTest {
     /** Runs the background work and then what it posts back, until nothing is left. */
     private fun drain() {
         do {
-            checks.toList().also { checks.clear() }.forEach { it.run() }
+            conditionalJobs.toList().also { conditionalJobs.clear() }.forEach { it.run() }
             drainLoader()
-        } while (checks.isNotEmpty())
+        } while (conditionalJobs.isNotEmpty())
     }
 
     private fun drainLoader() {
@@ -489,7 +489,10 @@ class WebFontsTest {
     @Test
     fun aNewFaceCanFinishWhileAWarmFaceWaitsForTheNetwork() {
         var checks = 0
-        warmBrand { checks++; null }
+        warmBrand {
+            checks++
+            null
+        }
         brand()
         WebFonts.lookup("New", 400, false)
         // Only let the loader run. A conditional check could be offline for its whole deadline.
@@ -510,7 +513,10 @@ class WebFontsTest {
         val before = notified
         val old = brand()
         drain()
-        repeat(5) { assertSame(old, brand()); drain() }
+        repeat(5) {
+            assertSame(old, brand())
+            drain()
+        }
         assertEquals(1, checks)
         assertEquals(before, notified)
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(1))
@@ -519,6 +525,29 @@ class WebFontsTest {
         assertEquals(2, checks)
         assertNotEquals(width(old), width(brand()))
         assertEquals(before + 1, notified)
+    }
+
+    @Test
+    fun failedChecksBackOffToFiveMinutesAndOnlyRetryWhenUsed() {
+        var attempts = 0
+        warmBrand {
+            attempts++
+            null
+        }
+        val original = brand()
+        drain()
+        listOf(30L, 60L, 120L, 240L, 300L, 300L).forEachIndexed { i, delay ->
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(delay - 1))
+            assertSame(original, brand())
+            drain()
+            assertEquals(i + 1, attempts)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+            drain()
+            assertEquals("no timer", i + 1, attempts)
+            assertSame(original, brand())
+            drain()
+            assertEquals(i + 2, attempts)
+        }
     }
 
     @Test
