@@ -320,31 +320,36 @@ class DashboardSidebarTest {
         dock.frontendAction = { actions += it }
         fun menu() = all(dock).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarMenu>().single()
         fun button() = all(menu()).first { it.contentDescription == HeaderAction.SIDEBAR.label }
-        assertEquals(56, dock.inset)
+        fun title() = all(menu()).filterIsInstance<TextView>().single { it.text == "Home Assistant" }
+        assertEquals(256, dock.inset)
         val held = button()
         press(menu(), held, 600)
         assertFalse("the hold ends the button's press (and its ripple)", held.isPressed)
         layout()
         assertEquals("a hold on the button", listOf(HeaderAction.EDIT_SIDEBAR), actions)
-        assertEquals("the hold doesn't also widen the rail", 56, dock.inset)
-        // A tap still toggles, and opens nothing in HA.
+        assertEquals("the hold doesn't also collapse the dock", 256, dock.inset)
+        assertFalse(dock.motion.running)
+        // The title holds too; a short press there does nothing.
+        press(menu(), title(), 300)
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        press(menu(), title(), 600)
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR, HeaderAction.EDIT_SIDEBAR), actions)
+        // A move past the touch slop before 500 ms is a drag, not a hold.
+        press(menu(), title(), 600, moveBy = 40f)
+        assertEquals(2, actions.size)
+        layout()
+        assertEquals(256, dock.inset)
+        // A tap still toggles, and opens nothing in HA; on the rail, a hold on the button still opens the editor.
         press(menu(), button(), 100)
         layout()
         animation(dock).end()
         layout()
-        assertEquals(256, dock.inset)
-        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
-        // The expanded dock's title holds too, and a short press there does nothing.
-        fun title() = all(menu()).filterIsInstance<TextView>().single { it.text == "Home Assistant" }
-        press(menu(), title(), 300)
-        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
-        press(menu(), title(), 600)
-        layout()
-        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR, HeaderAction.EDIT_SIDEBAR), actions)
-        assertEquals(256, dock.inset)
-        // A move past the touch slop before 500 ms is a drag, not a hold.
-        press(menu(), title(), 600, moveBy = 40f)
+        assertEquals(56, dock.inset)
         assertEquals(2, actions.size)
+        press(menu(), button(), 600)
+        layout()
+        assertEquals(3, actions.size)
+        assertEquals("the hold doesn't widen the rail", 56, dock.inset)
     }
 
     @Test @Config(qualifiers = "w324dp-h640dp-mdpi")

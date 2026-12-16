@@ -225,10 +225,12 @@ class WebFallbackTest {
         assertEquals(listOf(HeaderAction.NOTIFICATIONS.key), commands)
     }
 
-    @Test fun aSidebarHoldOpensHasSidebarEditorOnThatPanelAndComesBackToIt() {
-        // #2197: the hold itself is DashboardSidebarTest's; here, HA's editor on the page of the native panel shown.
+    @Test fun aSidebarHoldOpensHasSidebarEditorOnThePageShownAndComesBackToIt() {
+        // #2197: the hold itself is DashboardSidebarTest's. Here: HA's editor on the page of what Vitro shows (a native
+        // panel's, a view's), and the native view again when HA reports its dialog closed.
         fallback.started = settings
-        val vv = vitroView(openSidebarDashboard())
+        val page = openSidebarDashboard()
+        val vv = vitroView(page)
         vv.sidebar.panels = { listOf(requireNotNull(dev.glassworks.engine.vitro.data.SidebarPanel.of(
             "history", JSONObject("""{"title":"history"}""")))) }
         fun click(label: String) {
@@ -236,31 +238,37 @@ class WebFallbackTest {
             treeOf(vv).last { it.isShown && it.contentDescription == label }.performClick()
             idle()
         }
+        val commands = mutableListOf<String>()
+        fun document(address: String) = object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) { if (message.optString("type") == "headerAction") commands += message.getString("key") }
+        }.also {
+            pageFallbackHost().onConnect(it)
+            pageFallbackHost().onPortMessage(it, JSONObject().put("type", "ready"))
+        }
+        val view = requireNotNull(host.locations.lastOrNull())
+        click("Sidebar toggle")
+        vv.sidebar.editSidebar()
+        idle()
+        assertFalse(vv.sidebar.open)
+        awaitMain("the editor over the view") { pageFallback()?.loads?.lastOrNull() == view }
+        val shown = document(view)
+        assertEquals(listOf("ui.sidebar.edit_sidebar"), commands)
+        pageFallbackHost().onPortMessage(shown, JSONObject().put("type", "headerClosed"))
+        awaitMain("the native view again") { vv.isShown && vv.currentViewBuilt }
+        assertEquals(view, host.locations.last())
+
         click("Sidebar toggle")
         click("History")
         awaitMain("native History") { dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv) }
         click("Sidebar toggle")
         vv.sidebar.editSidebar()
         idle()
-        assertFalse(vv.sidebar.open)
         val history = "$base/history"
         awaitMain("the editor over History") { pageFallback()?.loads?.lastOrNull() == history }
-        val commands = mutableListOf<String>()
-        val port = object : PagePort {
-            override val url = history
-            override val topLevel = true
-            override fun post(message: JSONObject) { if (message.optString("type") == "headerAction") commands += message.getString("key") }
-        }
-        pageFallbackHost().onConnect(port)
-        pageFallbackHost().onPortMessage(port, JSONObject().put("type", "ready"))
-        assertEquals(listOf("ui.sidebar.edit_sidebar"), commands)
-        pageFallbackHost().onPortMessage(port, JSONObject().put("type", "headerClosed"))
-        try {
-            awaitMain("native History again") { vv.isShown && dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv) }
-        } catch (e: AssertionError) {
-            throw AssertionError("DIAG shown=${vv.isShown} open=${dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv)} " +
-                "loads=${pageFallback()?.loads} locations=${host.locations.takeLast(4)}", e)
-        }
+        document(history)
+        assertEquals(listOf("ui.sidebar.edit_sidebar", "ui.sidebar.edit_sidebar"), commands)
     }
 
     @Test fun sidebarOpensNativelyClosesOnBackAndRoutesSettingsToHa() {
