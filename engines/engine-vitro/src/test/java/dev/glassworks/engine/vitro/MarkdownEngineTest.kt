@@ -306,6 +306,27 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun deviceHalfPixelsFollowGeckosLayoutStepBeforePainting() {
+        fun width(dp: Float, available: Int, expression: String): Int {
+            val style = styled("Test", "p { font-size: 16px; width: calc($expression) }").find("p")!!.style!!
+            val box = MdBox(activity, dp).apply { cssWidth = requireNotNull(style.width) }
+            measure(box, available)
+            return box.width
+        }
+
+        // Firefox 142, painted background widths. All five expressions have a mathematical half-pixel
+        // edge. The last two land just below it when Gecko quantizes the CSS box to whole app units.
+        val actual = listOf(
+            width(1f, 700, "66.7% + 0.1em"),
+            width(1.5f, 196, "35% + 1px + 0.1em"),
+            width(2f, 1500, "66.7% + 0px"),
+            width(2.625f, 276, "50% + 4px + 0.5em"),
+            width(3f, 322, "35% + 1px + 0.1em"),
+        )
+        assertEquals(listOf(469, 73, 1001, 169, 120), actual)
+    }
+
+    @Test
     @Config(qualifiers = "hdpi")
     fun mixedBlockLengthsMatchGeckosPaintedEdgesAcrossTheFourCardWidths() {
         val renderer = MarkdownRenderer(context())
