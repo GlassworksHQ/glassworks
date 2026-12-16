@@ -260,6 +260,8 @@ class NSPanelRadio(unittest.TestCase):
         self.assertTrue(runs([bridge]))
         self.assertTrue(runs([dict(radio, sha256='new'), bridge]))
         self.assertTrue(runs([radio], 'M\0frames/sonoff-nspanel-pro-120/tools/radio/build.sh\0'))
+        # a second entry under a radio name runs the build, wherever its URL points
+        self.assertTrue(runs([radio, bridge, dict(radio, url='/elsewhere/router.gbl')]))
 
 
 class FailsClosed(unittest.TestCase):

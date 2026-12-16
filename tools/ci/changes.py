@@ -262,10 +262,14 @@ def everything(why):
     return {k: (True, why) for k in RULES}
 
 
+# The five lockfile entries the release signs (frames/sonoff-nspanel-pro-120/tools/radio/pins.py), matched by name so a
+# duplicate or a moved URL still counts as a change.
+RADIO_PINS = ('ns-radio-tool', 'ns-otbr-agent', 'ns-ot-ctl', 'ns-rcp', 'ns-router')
+
+
 def radio_pins(revision):
-    lock = subprocess.check_output(['git', 'show', f'{revision}:kiln/assets.lock.json'])
-    return [a for a in json.loads(lock)['assets']
-            if a['name'].startswith('ns-') and '/blobs/nspanel-radio/' in a['url']]
+    lock = subprocess.check_output(['git', 'show', '--end-of-options', f'{revision}:kiln/assets.lock.json'])
+    return [a for a in json.loads(lock)['assets'] if a['name'] in RADIO_PINS]
 
 
 def from_git(base, head):
