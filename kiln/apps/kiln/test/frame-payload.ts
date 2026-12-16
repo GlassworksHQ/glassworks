@@ -41,6 +41,14 @@ export const BUNDLE_ONLY: Record<string, Record<string, string>> = {
     'sisdk/': "Silicon Labs' zigbeed 8.2.2 runtime: release-built, never in the boot image",
     'bootwriter/': 'boot writer files that give 0.4.3 boot images the frame loader over the air (#139)',
   },
+  'sonoff-nspanel-pro-120': {
+    'services/modes.sh': 'radio roles (#2661): ships with the release-built radio images until Kiln stages them too',
+    'radio/rcp.gbl': 'OpenThread RCP image: release-built (tools/radio/build.sh), not in the boot image yet',
+    'radio/router.gbl': 'Zigbee router image: release-built (tools/radio/build.sh), not in the boot image yet',
+    'bin/radio-tool': 'radio flasher: release-built (tools/radio/build.sh), not in the boot image yet',
+    'bin/otbr-agent': 'OpenThread border router: release-built (tools/radio/build.sh), not in the boot image yet',
+    'bin/ot-ctl': 'OpenThread CLI: release-built (tools/radio/build.sh), not in the boot image yet',
+  },
 };
 
 const SBIN = `${FRAME_AGENT_OVERLAY.sbin}/`;
@@ -85,9 +93,15 @@ export function bundleEntries(scriptPath: string, scriptText: string, repo: stri
     if (!/\\\s*$/.test(line)) break;
   }
   let live = call.join('\n');
-  const expanded = new Set([...live.matchAll(/\$\{([A-Z_][A-Z0-9_]*)\[@\]/g)].map((m) => m[1]!));
-  for (const a of scriptText.matchAll(/^\s*([A-Z_][A-Z0-9_]*)=\((.*)\)\s*$/gm)) {
+  const expanded = new Set([...live.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]/g)].map((m) => m[1]!));
+  // NAME=(...) and NAME+=(...), any case, plus one-line `for x in a b; do NAME+=(... $x ...); done` appends.
+  for (const a of scriptText.matchAll(/^\s*([A-Za-z_][A-Za-z0-9_]*)\+?=\((.*)\)\s*$/gm)) {
     if (expanded.has(a[1]!)) live += `\n${a[2]}`;
+  }
+  for (const f of scriptText.matchAll(/^\s*for ([A-Za-z_][A-Za-z0-9_]*) in ([^;]+); do ([A-Za-z_][A-Za-z0-9_]*)\+=\((.*)\); done\s*$/gm)) {
+    if (!expanded.has(f[3]!)) continue;
+    const loopVar = new RegExp(`\\$\\{?${f[1]}\\}?(?![A-Za-z0-9_])`, 'g');
+    for (const word of f[2]!.trim().split(/\s+/)) live += `\n${f[4]!.replace(loopVar, word)}`;
   }
   const out: BundleEntry[] = [];
   for (const m of live.matchAll(/--(file|dir)\s+"([^"=]+)=([^"]+)"/g)) {
