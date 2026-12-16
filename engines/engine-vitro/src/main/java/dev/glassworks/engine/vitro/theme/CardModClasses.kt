@@ -34,26 +34,38 @@ internal object CardModClasses {
         else -> emptySet()
     }
 
-    /** Resolve only class-qualified surface rules. Leave all other selectors to their existing
-     * parsers. The theme's unqualified rules already supply the defaults for every card. */
-    fun select(css: String, mod: JSONObject?, card: JSONObject?, theme: Boolean = false, defaults: Boolean = false): String {
-        if (!css.contains(":host(", true) && !css.contains("ha-card.", true)) return if (theme) "" else css
+    enum class Mode { LOCAL, THEME, DEFAULTS }
+
+    /** Theme defaults apply once to the dashboard. Qualified theme rules and the card's local
+     * rules are selected per card. Keep the common case free of selector parsing. */
+    fun select(css: String, mod: JSONObject?, card: JSONObject?, mode: Mode = Mode.LOCAL): String {
+        if (!css.contains(":host(", true) && !css.contains("ha-card.", true)) return if (mode == Mode.THEME) "" else css
         val host = classes(mod, card)
         val surface = inner(card, host)
-        return buildString {
-            ThemeResolver.forEachRule(ThemeResolver.stripCssComments(css)) { selector, sheet, start, end ->
-                val selected = ThemeResolver.selectorList(selector).mapNotNull { raw ->
-                    val part = raw.trim()
-                    val match = qualified.matchEntire(part) ?: return@mapNotNull part.takeUnless { theme }
-                    if (defaults) return@mapNotNull null
-                    val onHost = match.groups[1] != null
-                    val names = if (onHost) host else surface
-                    val required = if (onHost) match.groupValues[1] else match.groupValues[2]
-                    if (!required.drop(1).split('.').all { it in names }) return@mapNotNull null
-                    if (onHost && part.endsWith(')')) ":host" else "ha-card"
-                }
-                if (selected.isNotEmpty()) append(selected.joinToString(",")).append('{').append(sheet, start, end).append("}\n")
+        // Group by specificity before removing the class tests. Within a group, source order
+        // wins. The declaration parser still gives !important precedence over every group.
+        val rules = sortedMapOf<Int, StringBuilder>()
+        ThemeResolver.forEachRule(ThemeResolver.stripCssComments(css)) { selector, sheet, start, end ->
+            val selected = ThemeResolver.selectorList(selector).mapNotNull { raw ->
+                match(raw.trim(), mode, host, surface)
+            }
+            if (selected.isNotEmpty()) {
+                val group = rules.getOrPut(selected.maxOf { it.first }) { StringBuilder() }
+                group.append(selected.joinToString(",") { it.second }).append('{').append(sheet, start, end).append("}\n")
             }
         }
+        return rules.values.joinToString("")
+    }
+
+    private fun match(part: String, mode: Mode, host: Set<String>, surface: Set<String>): Pair<Int, String>? {
+        val match = qualified.matchEntire(part) ?: return if (mode == Mode.THEME) null else 0 to part
+        if (mode == Mode.DEFAULTS) return null
+        val onHost = match.groups[1] != null
+        val names = if (onHost) host else surface
+        val required = (match.groups[1] ?: match.groups[2]!!).value.drop(1).split('.')
+        if (!required.all { it in names }) return null
+        val hostOnly = onHost && part.endsWith(')')
+        val classes = required.size + if (onHost) 1 else 0
+        return if (hostOnly) classes * 2 to ":host" else classes * 2 + 1 to "ha-card"
     }
 }

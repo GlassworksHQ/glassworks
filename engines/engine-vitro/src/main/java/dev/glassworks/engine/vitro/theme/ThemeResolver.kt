@@ -966,7 +966,7 @@ object ThemeResolver {
 
     /** Extracts safe container CSS properties from `card-mod-card` / `card-mod-card-yaml` and flags complex rules. */
     fun parseCardMod(vars: Map<String, String>): CardModStyle {
-        val css = CardModClasses.select(themeSheet(vars), null, null, defaults = true)
+        val css = CardModClasses.select(themeSheet(vars), null, null, CardModClasses.Mode.DEFAULTS)
         if (css.isBlank()) return CardModStyle()
         val complex = "$" in css || "::part" in css || "@keyframes" in css || "{{" in css || "ha-state-icon" in css
         val lowerCss = css.lowercase(Locale.ROOT)
@@ -1490,7 +1490,7 @@ object ThemeResolver {
 
     private fun selectedStyle(mod: JSONObject?, raw: JSONObject?, vars: Map<String, String>, css: String?): String? {
         val themed = if ("card-mod-card" in vars || "card-mod-card-yaml" in vars) {
-            CardModClasses.select(themeSheet(vars), mod, raw, theme = true)
+            CardModClasses.select(themeSheet(vars), mod, raw, CardModClasses.Mode.THEME)
         } else ""
         val local = css?.let { CardModClasses.select(it, mod, raw) }
         return if (themed.isEmpty()) local else themed + local.orEmpty()

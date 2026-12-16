@@ -796,8 +796,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     /**
-     * An island applies its own padding, opacity and translucent fills. Repeating them underneath
-     * would count them twice. Only the border, radius, shadow and opaque fill belong here.
+     * The island already applies padding, opacity and translucent fills. Draw only its border, radius, shadow and opaque fill here.
      */
     private var cardModSurfaceOnly = false
 
