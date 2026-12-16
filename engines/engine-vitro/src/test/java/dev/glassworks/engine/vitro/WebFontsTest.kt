@@ -1021,6 +1021,78 @@ class WebFontsTest {
     }
 
     @Test
+    fun aSheetRefreshRebuildsOnlyTheChangedSubsetFamilyOnTheLoader() {
+        fun sheet(file: String) = css("fonts.css", """
+            @font-face {font-family: A;src:url($file);unicode-range:U+00E9}
+            @font-face {font-family: A;src:url(latin.ttf);unicode-range:U+0-FF}
+            @font-face {font-family: B;src:url(extra.ttf);unicode-range:U+0100-017F}
+            @font-face {font-family: B;src:url(latin.ttf);unicode-range:U+0-FF}
+        """.trimIndent())
+        fun lookup(name: String) = WebFonts.lookup(name, 400, false)
+        fun ready(name: String) = (lookup(name) as WebFonts.Lookup.Ready).typeface
+        sheet("extra.ttf")
+        font("latin.ttf", "comic-neue-400.ttf")
+        font("extra.ttf", "pacifico.ttf")
+        font("new.ttf", "comic-neue-400.ttf")
+        configure("fonts.css")
+        lookup("A")
+        lookup("B")
+        drain()
+        WebFonts.reset()
+        configure("fonts.css")
+        drain()
+        // The files are warm. Hold the network response until both old families are in use.
+        assertSame(WebFonts.Lookup.Loading, lookup("A"))
+        assertSame(WebFonts.Lookup.Loading, lookup("B"))
+        val refresh = queued.removeAt(0)
+        drain()
+        val a = ready("A")
+        val b = ready("B")
+        sheet("new.ttf")
+        refresh.run()
+        drain()
+        assertSame(b, ready("B"))
+        assertSame(WebFonts.Lookup.Loading, lookup("A"))
+        drain()
+        assertNotSame(a, ready("A"))
+        assertSame(b, ready("B"))
+        assertTrue(queued.isEmpty())
+    }
+
+    @Test
+    fun anOverBudgetSubsetUsesTheUsualFaceEvenWhenOtherSubsetsAreReady() {
+        val padded = File(fonts, "pacifico.ttf").readBytes().copyOf(WebFonts.MAX_FONT_BYTES)
+        val extras = (1..7).joinToString("\n") {
+            served["$base/local/$it.ttf"] = padded
+            "@font-face {font-family: Large; src:url($it.ttf); unicode-range: U+00E9}"
+        }
+        css("fonts.css", "@font-face {font-family: Large;src:url(l.ttf);unicode-range:U+0-FF}\n$extras")
+        font("l.ttf", "comic-neue-400.ttf")
+        configure("fonts.css")
+        WebFonts.lookup("Large", 400, false)
+        drain()
+        val face = (WebFonts.lookup("Large", 400, false) as WebFonts.Lookup.Ready).typeface
+        assertEquals(width(Typeface.createFromFile(File(fonts, "comic-neue-400.ttf"))), width(face), 0f)
+        assertTrue(cache.walk().filter { it.isFile }.sumOf { it.length() } <= WebFonts.MAX_DISK_BYTES)
+        assertTrue(fetched.contains("$base/local/1.ttf"))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun olderAndroidKeepsTheOrdinaryLatinFace() {
+        css("fonts.css", """
+            @font-face {font-family: Old;src:url(greek.ttf);unicode-range:U+0370-03FF}
+            @font-face {font-family: Old;src:url(latin.ttf);unicode-range:U+0-FF}
+        """.trimIndent())
+        font("latin.ttf", "comic-neue-400.ttf")
+        configure("fonts.css")
+        WebFonts.lookup("Old", 400, false)
+        drain()
+        assertTrue(WebFonts.lookup("Old", 400, false) is WebFonts.Lookup.Ready)
+        assertEquals(listOf("$base/local/fonts.css", "$base/local/latin.ttf"), fetched)
+    }
+
+    @Test
     fun aMixedLabelUsesBothSubsetFilesAndKeepsTheTypefaceAcrossOtherLoads() {
         css("fonts.css", """
             @font-face {font-family: Mixed;src:url(greek.ttf);unicode-range:U+0370-03FF}
