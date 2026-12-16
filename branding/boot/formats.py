@@ -338,10 +338,13 @@ OUTPUTS = ("bootlogo.bmp", "bootanimation.zip", "bootanimation-compact.zip", "sp
 def write_manifest(target, out):
     import importlib.metadata as md
     import PIL
+    fields = dataclasses.asdict(target)
+    if target.scale_floor is None:
+        del fields["scale_floor"]  # Keep the original target for frames that fit the viewport.
     doc = {
         "about": "What branding/boot/generate.py last wrote here: the target, the SHA-256 of the generator, "
                  "its font and each output. Rebuild and commit them together; branding.test.ts compares.",
-        "target": dataclasses.asdict(target),
+        "target": fields,
         "inputs": {**{f"branding/boot/{f}": sha256_file(os.path.join(HERE, f)) for f in INPUTS},
                    "Inter": FONTS["inter"][1]},
         "outputs": {f: sha256_file(os.path.join(out, f)) for f in OUTPUTS if os.path.exists(os.path.join(out, f))},

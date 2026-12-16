@@ -27,6 +27,14 @@ class FramesTest(unittest.TestCase):
                 self.assertTrue(t.name)
                 Layout.for_screen(t.width, t.height)
 
+    def test_only_the_nspanel_raises_the_scale(self):
+        for frame, scale in (("aqara-s1-plus", 1.5), ("lululemon-mirror", 1.125), ("sonoff-nspanel-pro-120", 1.5)):
+            with self.subTest(frame=frame):
+                t = from_frame(frame)
+                self.assertEqual(Layout.for_screen(*t.screen, t.scale_floor).scale, scale)
+        self.assertEqual(Layout.for_screen(750, 1334).scale, 750 / 960)
+        self.assertEqual(Layout.for_screen(1920, 1080, 1.5).scale, 2)
+
     def test_s1(self):
         t = from_frame("aqara-s1-plus")
         self.assertEqual((t.name, t.screen), ("Aqara S1 Plus", (1440, 720)))
@@ -67,6 +75,7 @@ class TargetTest(unittest.TestCase):
                    {"zip_budget": True}, {"android_api": True}, {"width": True}, {"name": " "},
                    {"splash": "allwinner-boot-resource", "height": 722}, {"rotate": 180}, {"rotate": "90"},
                    {"rotate": 90, "splash": "allwinner-boot-resource"},
+                   {"scale_floor": 0}, {"scale_floor": True}, {"scale_floor": "1.5"}, {"scale_floor": float("inf")},
                    {"compact_budget": 0}, {"compact_budget": True}, {"compact_budget": "22901"},
                    {"rotate": 90, "splash": "rockchip-rsce"}, {"splash": "rockchip"}):
             with self.subTest(**kw), self.assertRaises(ValueError):
