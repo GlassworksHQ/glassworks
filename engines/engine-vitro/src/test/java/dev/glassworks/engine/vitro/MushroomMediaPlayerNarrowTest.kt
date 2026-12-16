@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.MushroomMediaPlayerCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -143,6 +144,32 @@ class MushroomMediaPlayerNarrowTest {
         assertEquals(listOf(18 to 119, 134 to 236, 251 to 352, 367 to 469), bounds(324f, false))
         assertEquals(listOf(18 to 218, 233 to 433, 448 to 648), bounds(497.8f, true))
         assertEquals(listOf(18 to 184, 199 to 366, 381 to 548, 563 to 729), bounds(497.8f, false))
+    }
+
+    private fun relayout(row: ViewGroup) {
+        row.measure(View.MeasureSpec.makeMeasureSpec(row.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(row.height, View.MeasureSpec.EXACTLY))
+        row.layout(row.left, row.top, row.right, row.bottom)
+    }
+
+    @Test fun aHiddenPowerButtonTakesNoCellOrLeadingGap() {
+        val card = mediaCard(324f, false)
+        val power = card.button("mdi:power")
+        power.visibility = View.GONE
+        val row = power.parent as ViewGroup
+        relayout(row)
+        val buttons = listOf("mdi:skip-previous", "mdi:pause", "mdi:skip-next").map { card.button(it) }
+        assertEquals(listOf(0 to 140, 155 to 295, 310 to 451), buttons.map { (it.left - row.paddingLeft) to (it.right - row.paddingLeft) })
+    }
+
+    @Test fun unequalWeightsKeepTheAndroidLayout() {
+        val card = mediaCard(324f, false)
+        val power = card.button("mdi:power")
+        val row = power.parent as ViewGroup
+        power.layoutParams = (power.layoutParams as LinearLayout.LayoutParams).apply { weight = 2f }
+        relayout(row)
+        // Two of five shares of 451 px less three 15 px gaps.
+        assertEquals(162, power.width)
     }
 
     @Test fun transportGlyphsSnapAtTheirOwnCenters() {
