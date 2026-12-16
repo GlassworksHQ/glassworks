@@ -234,10 +234,14 @@ private class TabChevron(context: Context, private val right: Boolean, color: In
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val em = 14f * resources.displayMetrics.density
-        val inset = ((w - em * 5 / 8) / 2).roundToInt()
+        // The 1.5 em button is anchored to the outside edge of the tab strip.
+        // Gecko snaps the SVG's origin and keeps the fractional width (13.125 px at 1.5×).
+        val center = if (right) w - .75f * em else .75f * em
+        val viewport = em * 5 / 8
+        val left = (center - viewport / 2).roundToInt()
         val mid = ((h - em) / 2).roundToInt() + em / 2
         val unit = em / 16
-        val tip = if (right) w - inset - unit else inset + unit
+        val tip = if (right) left + viewport - unit else left + unit
         val tail = tip + (if (right) -6 else 6) * unit
         stroke.strokeWidth = 2 * unit
         line.rewind()
