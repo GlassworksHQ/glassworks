@@ -575,7 +575,7 @@ class WebFontsTest {
         val before = resolved()
         drain()
         assertEquals(listOf("greek.ttf", "other.ttf", "shared.ttf"), checks.sorted())
-        assertSame("unrelated composite remains ready", before[2], (lookup("Other") as WebFonts.Lookup.Ready).typeface)
+        assertSame("unrelated composite remains ready", before[2], (lookup("Other") as? WebFonts.Lookup.Ready)?.typeface)
         val after = resolved()
         for (i in 0..1) {
             assertNotSame(before[i], after[i])
