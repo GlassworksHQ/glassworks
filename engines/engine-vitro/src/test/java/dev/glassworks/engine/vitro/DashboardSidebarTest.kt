@@ -367,6 +367,74 @@ class DashboardSidebarTest {
         assertFalse("the drawer closes as the editor opens in HA", drawer.open)
     }
 
+    /** [target]'s accessibility actions: id to label. */
+    private fun actionsOf(target: View) = target.createAccessibilityNodeInfo().actionList.associate { it.id to it.label?.toString() }
+
+    @Test @Config(qualifiers = "w960dp-h640dp-mdpi")
+    fun talkBackAndTheDpadHoldTheDockButtonOnceWithoutTogglingIt() = withSidebar(960) { owner, layout ->
+        // Codacy on #2833: the hold was touch only. TalkBack's "double-tap and hold" is the button's long-click
+        // action, named as HA's editor; the D-pad's centre held past the long-press timeout is the same hold.
+        val dock = owner.sidebar
+        val actions = mutableListOf<HeaderAction>()
+        dock.frontendAction = { actions += it }
+        fun button() = all(dock).first { it.contentDescription == HeaderAction.SIDEBAR.label }
+        assertEquals("Edit sidebar", actionsOf(button())[android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK])
+        assertTrue(button().performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, null))
+        ShadowLooper.idleMainLooper()
+        layout()
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        assertEquals("TalkBack's hold doesn't collapse the dock", 256, dock.inset)
+        // DPAD_CENTER: down, the long-press repeat, one more repeat, up. One hold, and the release clicks nothing.
+        val key = button()
+        fun send(action: Int, repeat: Int, flags: Int = 0) =
+            key.dispatchKeyEvent(android.view.KeyEvent(0L, repeat * 50L, action, android.view.KeyEvent.KEYCODE_DPAD_CENTER, repeat, 0, -1, 0, flags))
+        send(android.view.KeyEvent.ACTION_DOWN, 0)
+        send(android.view.KeyEvent.ACTION_DOWN, 1, android.view.KeyEvent.FLAG_LONG_PRESS)
+        send(android.view.KeyEvent.ACTION_DOWN, 2)
+        send(android.view.KeyEvent.ACTION_UP, 0)
+        ShadowLooper.idleMainLooper()
+        layout()
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR, HeaderAction.EDIT_SIDEBAR), actions)
+        assertFalse(key.isPressed)
+        assertEquals("the D-pad's hold doesn't collapse the dock", 256, dock.inset)
+        // A plain press of the centre still toggles.
+        send(android.view.KeyEvent.ACTION_DOWN, 0)
+        send(android.view.KeyEvent.ACTION_UP, 0)
+        ShadowLooper.idleMainLooper()
+        layout()
+        dock.motion.animator?.end()
+        layout()
+        assertEquals(56, dock.inset)
+        assertEquals(2, actions.size)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h640dp-mdpi")
+    fun aLongTouchHoldStillOpensTheEditorOnce() = withSidebar(960) { owner, _ ->
+        // Exactly one hold per gesture: no long press of View's own beside the 500 ms one.
+        val actions = mutableListOf<HeaderAction>()
+        owner.sidebar.frontendAction = { actions += it }
+        val menu = all(owner.sidebar).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarMenu>().single()
+        press(menu, all(menu).first { it.contentDescription == HeaderAction.SIDEBAR.label }, 1500)
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+    }
+
+    @Test @Config(qualifiers = "w324dp-h640dp-mdpi")
+    fun talkBackHoldsTheDrawerHeaderByHasTitle() = withSidebar(324) { owner, layout ->
+        val drawer = owner.sidebar
+        val actions = mutableListOf<HeaderAction>()
+        drawer.frontendAction = { actions += it }
+        drawer.toggle()
+        layout()
+        animation(drawer).end()
+        // The drawer's header has no button: the header itself is the node, named as HA's title.
+        val header = all(drawer).single { it.contentDescription == "Home Assistant" }
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, header.importantForAccessibility)
+        assertEquals("Edit sidebar", actionsOf(header)[android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK])
+        assertTrue(header.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, null))
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        assertFalse(drawer.open)
+    }
+
     @Test fun drawerClosesOnAHorizontalSwipeButLeavesVerticalScrollingAlone() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val owner = VitroView(activity.get(), EntityStore(), 0)
