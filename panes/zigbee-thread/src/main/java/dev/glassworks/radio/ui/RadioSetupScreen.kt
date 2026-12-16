@@ -31,7 +31,12 @@ class RadioSetupScreen(
     private var phase = Phase.CHOOSE
     private var problem: String? = null
 
-    private val picker = RadioTechPicker(context, def.supportedModes).apply { onPick = { host.redraw() } }
+    // Setup has no status beside the icon. Put the name there to make room for two rows of roles.
+    private val picker = RadioTechPicker(context, def.supportedModes, compactHeader = true).apply { onPick = { host.redraw() } }
+    private val choices = android.widget.ScrollView(context).apply {
+        setPadding(0, 0, 0, SetupStyle(context).px(16f))
+        addView(picker, android.widget.FrameLayout.LayoutParams(-1, -2))
+    }
     /** The follow-up card. In a preview every request is inert: nothing reaches the radio or Home Assistant. */
     val section = RadioSectionView(context, def.supportedModes).apply {
         onRun = { r, done -> if (host.preview) done(PREVIEW_INERT) else def.run(r, "setup screen", done) { host.redraw() } }
@@ -59,7 +64,8 @@ class RadioSetupScreen(
             Phase.CHOOSE, Phase.APPLYING -> {
                 card.title("Choose a radio mode")
                 card.body(null)
-                card.content(picker)
+                card.content(choices)
+                card.tightButtons()
                 picker.isEnabled = phase == Phase.CHOOSE
                 when {
                     phase == Phase.APPLYING -> card.status("Starting radio…", SetupCard.Tone.AMBER)
