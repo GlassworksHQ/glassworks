@@ -144,6 +144,28 @@ class StackGridLayoutTest {
     }
 
     @Test
+    fun aHorizontalStackRoundsEachCardsEdgesAsGeckoViewDoes() {
+        // #2206: hui-horizontal-stack-card's cards are `flex: 1 1 0` shares of the width less the 8 px gap. In 151 px
+        // each is 71.5 px: GeckoView rounds each edge, [0, 72) and [80, 151); a LinearLayout's weights floored the
+        // first share, [0, 71) and [79, 151) (the census card at w150 and 1.5x: the second stack a device px left).
+        val vv = render(store(), gridView("""{"type": "horizontal-stack", "cards": [{"type": "tile", "entity": "light.a"}, {"type": "tile", "entity": "light.b"}]}"""))
+        val first = tiles(vv).first()
+        var parent = first.parent
+        while (!(parent is android.widget.LinearLayout && parent.orientation == android.widget.LinearLayout.HORIZONTAL && parent.childCount == 2)) parent = (parent as View).parent
+        val stack = parent as android.widget.LinearLayout
+        fun place(rtl: Boolean): List<Pair<Int, Int>> {
+            stack.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            val width = 151 + stack.paddingLeft + stack.paddingRight
+            stack.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+            stack.layout(0, 0, width, 200)
+            return (0 until 2).map { stack.getChildAt(it) }.map { it.left - stack.paddingLeft to it.right - stack.paddingLeft }
+        }
+        assertEquals(listOf(0 to 72, 80 to 151), place(rtl = false))
+        // Mirrored: the first card is the rightmost, [79.5, 151), and its left edge rounds to 80.
+        assertEquals(listOf(80 to 151, 0 to 72), place(rtl = true))
+    }
+
+    @Test
     fun stacksAndTheGridShowTheirTitleAsHaDoes() {
         for (type in listOf("vertical-stack", "horizontal-stack", "grid")) {
             val vv = render(store(), gridView("""{"type": "$type", "title": "Lights", "cards": [{"type": "tile", "entity": "light.a"}, {"type": "tile", "entity": "light.b"}]}"""))

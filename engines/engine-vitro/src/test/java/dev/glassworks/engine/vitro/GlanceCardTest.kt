@@ -130,6 +130,24 @@ class GlanceCardTest {
     }
 
     @Test
+    fun anIconWiderThanItsItemDrawsWholeOverBothItsEdges() {
+        // #2206: two items in a 71 px glance card (a column of a horizontal stack at 150 px) are 11.5 px inside their
+        // 4 px padding. HA's 24 px icon overflows `.entity` (which has no overflow of its own), centered, and draws
+        // whole; Vitro clipped it to its item, cutting a timer's arcs on both sides.
+        val card = glance(""", "columns": 2""", entities = """[{"entity": "light.kitchen", "icon": "mdi:timer-outline"}, "switch.patio"]""", cssWidth = 71)
+        val icon = icons(card).first()
+        val item = icon.parent as View
+        fun draw() = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888).also { card.draw(android.graphics.Canvas(it)) }
+        val with = draw()
+        icon.visibility = View.INVISIBLE
+        val without = draw()
+        val box = android.graphics.Rect(0, 0, item.width, item.height)
+        card.offsetDescendantRectToMyCoords(item, box)
+        val ink = (0 until card.width).filter { x -> (0 until card.height).any { y -> with.getPixel(x, y) != without.getPixel(x, y) } }
+        assertTrue("the icon's ink $ink, its item [${box.left}, ${box.right})", ink.first() < box.left && ink.last() >= box.right)
+    }
+
+    @Test
     fun aSqueezedItemShowsItsFirstLettersCutAsGeckoViewDoes() {
         val six = """["sensor.living_temp", "light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
         val narrow = texts(glance(entities = six, cssWidth = 150)).first { it.text.toString() == "Living Room Temperature" }
