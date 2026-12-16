@@ -8,6 +8,18 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 
 ## [Unreleased]
 
+### Added
+- **SONOFF's app stays stopped while Glassworks is your home screen.** It downloads SONOFF's firmware updates by itself
+  (about 315 MB for 4.5.3 to 4.10.0) and offers to install them. The frame agent stops it and removes packages it already
+  downloaded. Set `persist.glassworks.vendor_app` to `running` to leave it alone. It's never touched while SONOFF's app is
+  the home screen, so Undo works as before.
+
+### Fixed
+- **Apps on the panel can no longer get root without asking.** Stock firmware runs SONOFF's `daemonsu`, which hands root
+  to any app. The frame agent ends it once SONOFF's boot accounting is done.
+- **Zigbee over TCP on stock 4.x.** 4.x has no `zgateway`: its Zigbee stack runs inside SONOFF's app, so Zigbee over TCP
+  now stops that app instead, and switching back to Off no longer waits for a `zgateway` that never comes.
+
 ## [0.3.0] - 2026-12-13
 
 **USB and Network ADB can be managed from Manage → Security.**

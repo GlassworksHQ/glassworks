@@ -275,6 +275,63 @@ printf 'ns3 net-on 1800\n' > "$GWA_APP_DATA/files/adb/request"
 GWA_UPTIME=2000 GWA_BOOT_ID_VAL=ns-1 GWA_NET_NOW=1800001900 agent
 case "$(cat "$GWA_PUB/adb-result")" in "ns3 error insecure:"*) ;; *) echo "expected insecure refusal, got: $(cat "$GWA_PUB/adb-result")"; exit 1 ;; esac
 test "$(getprop service.adb.tcp.port)" = -1
+# SONOFF's app: kept stopped while Glassworks is HOME (it downloads SONOFF's firmware updates by itself), its
+# downloaded update packages removed; left alone when Glassworks isn't HOME or persist.glassworks.vendor_app=running.
+# daemonsu (unprompted root for any app on stock) ends once init's rootservice is done.
+cat > "$tmp/cmd" <<'MOCK'
+#!/bin/sh
+cat "$STATE/home" 2>/dev/null
+MOCK
+cat > "$tmp/am" <<'MOCK'
+#!/bin/sh
+echo "$*" >> "$STATE/am.log"
+[ "$1" = force-stop ] || exit 1
+[ -f "$STATE/app.pid" ] && kill "$(cat "$STATE/app.pid")" 2>/dev/null
+exit 0
+MOCK
+printf '#!/bin/sh\necho $$ > "$STATE/app.pid"\nwhile :; do sleep 1; done\n' > "$tmp/com.eWeLinkControlPanel"
+printf '#!/bin/sh\necho $$ > "$STATE/su.pid"\nwhile :; do sleep 1; done\n' > "$tmp/daemonsu"
+chmod +x "$tmp/cmd" "$tmp/am" "$tmp/com.eWeLinkControlPanel" "$tmp/daemonsu"
+export GWA_VA_OTA="$tmp/ota" GWR_HOST_BIN="$tmp/no-zgateway"
+mkdir -p "$GWA_VA_OTA"; : > "$GWA_VA_OTA/app_4.11.0.apk"; : > "$GWA_VA_OTA/rom_4.10.0.zip"; : > "$GWA_VA_OTA/keep.json"
+app_up() { sh "$tmp/com.eWeLinkControlPanel" & for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$STATE/app.pid" ] && return 0; sleep 0.1; done; }
+app_alive() { kill -0 "$(cat "$STATE/app.pid")" 2>/dev/null; }
+rm -f "$STATE/app.pid"; app_up
+echo 'com.eWeLinkControlPanel/com.coolkit.nspanelpro.ui.activity.MainActivity' > "$STATE/home"
+agent
+test "$(getprop sys.glassworks.vendor_app.status)" = "running: Glassworks isn't the home screen"
+app_alive
+test ! -e "$STATE/am.log"
+test -e "$GWA_VA_OTA/app_4.11.0.apk"
+echo 'dev.glassworks.nspanel_pro_120/dev.glassworks.nspanel120.Launcher' > "$STATE/home"
+agent
+test "$(getprop sys.glassworks.vendor_app.status)" = stopped
+grep -qx 'force-stop com.eWeLinkControlPanel' "$STATE/am.log"
+sleep 0.3; ! app_alive
+test ! -e "$GWA_VA_OTA/app_4.11.0.apk"; test ! -e "$GWA_VA_OTA/rom_4.10.0.zip"; test -e "$GWA_VA_OTA/keep.json"
+setprop persist.glassworks.vendor_app running
+rm -f "$STATE/app.pid" "$STATE/am.log"; app_up
+agent
+test "$(getprop sys.glassworks.vendor_app.status)" = running
+app_alive
+test ! -e "$STATE/am.log"
+# ...except while Zigbee over TCP needs the UART on 4.x, where SONOFF's Zigbee stack is the app
+setprop persist.glassworks.radio_mode zigbee_tcp
+agent
+test "$(getprop sys.glassworks.vendor_app.status)" = stopped
+sleep 0.3; ! app_alive
+setprop persist.glassworks.radio_mode off
+setprop persist.glassworks.vendor_app ''
+sh "$tmp/daemonsu" & for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$STATE/su.pid" ] && break; sleep 0.1; done
+setprop init.svc.rootservice running
+agent
+test "$(getprop sys.glassworks.vendor_su.status)" = 'waiting for rootservice'
+kill -0 "$(cat "$STATE/su.pid")"
+setprop init.svc.rootservice stopped
+agent
+test "$(getprop sys.glassworks.vendor_su.status)" = off
+! kill -0 "$(cat "$STATE/su.pid")" 2>/dev/null
+unset GWA_VA_OTA GWR_HOST_BIN
 # Fresh Kiln boot image without glassworks_radio.sh: agent still starts cleanly at contract v1 (#2410)
 rm -f "$tmp/glassworks_radio.sh" "$STATE/sys.glassworks.agent.version" "$STATE/sys.glassworks.radio.status"
 setprop ro.adb.secure 1

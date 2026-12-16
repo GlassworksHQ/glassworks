@@ -257,4 +257,32 @@ mode off
 check "...and follows a change within its interval" until_true 40 status_is "ok off"
 zr_stop
 
+echo "--- stock 4.x: no zgateway, SONOFF's app runs the Zigbee stack"
+mode off; zr_check
+g=$(cat "$T/pids/guard"); kill -CONT "$g"; kill -KILL "$g"; wait "$g" 2>/dev/null
+for f in "$T"/pids/zgateway.*; do [ -e "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null; done
+until_true 30 eval '! running zgateway'
+ZR_HOST_BIN="$T/no-zgateway-on-4x"
+sh "$T/bin/com.eWeLinkControlPanel" &
+until_true 30 running com.eWeLinkControlPanel
+zr_check
+check "4.x off: ok off, SONOFF's app left alone" status_is "ok off"
+check "...it still runs" running com.eWeLinkControlPanel
+check "...no force-stop" eval '[ ! -e "$T/state/am.log" ]'
+mode zigbee_tcp
+zr_check
+check "4.x zigbee_tcp: SONOFF's app force-stopped" eval 'grep -qx "force-stop com.eWeLinkControlPanel" "$T/state/am.log"'
+check "...it's gone" eval '! running com.eWeLinkControlPanel'
+check "...the bridge holds the UART" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+sh "$T/bin/com.eWeLinkControlPanel" &
+until_true 30 running com.eWeLinkControlPanel
+zr_check
+check "4.x: SONOFF's app started again is stopped again" eval '! running com.eWeLinkControlPanel'
+check "...still ok" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+mode off
+zr_check
+check "4.x off: ok off at once, no wait for a zgateway that doesn't exist" status_is "ok off"
+check "...the bridge is stopped" eval '[ -z "$ZR_BRIDGE_PID" ]'
+check "...nothing left recorded as stopped" eval '[ ! -e "$GWR_RUN/vendor-stopped" ]'
+
 echo "NSPanel Pro 120 radio tests passed ($n checks)"
