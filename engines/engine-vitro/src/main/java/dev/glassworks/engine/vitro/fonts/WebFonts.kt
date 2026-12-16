@@ -133,6 +133,7 @@ object WebFonts {
     private data class Request(val family: String, val weight: Int, val italic: Boolean, val generic: String)
     private val waiting = HashMap<String, MutableSet<Request>>()
     private class Subsets(val sources: Map<String, FontFace>) {
+        // Null until every file is ready, Loading while the worker builds the family.
         var result: Lookup? = null
     }
     private val subsets = HashMap<Request, Subsets>()
@@ -254,16 +255,20 @@ object WebFonts {
     fun lookup(family: String, weight: Int, italic: Boolean, generic: String = "sans-serif"): Lookup {
         if (cssUrls.isEmpty()) return Lookup.Absent
         val key = family.lowercase()
+        val request = Request(key, weight, italic, generic)
+        subsets[request]?.let { group ->
+            if (group.result !== Lookup.Absent) return group.result ?: Lookup.Loading
+        }
         val declared = faces[key]?.filter { it.source != null }.orEmpty()
         if (declared.isEmpty()) {
             return when (sheets) {
                 Sheets.FRESH -> Lookup.Absent
                 Sheets.PRELOADING, Sheets.LOADING -> {
-                    waiting.getOrPut(key) { HashSet() } += Request(key, weight, italic, generic)
+                    waiting.getOrPut(key) { HashSet() } += request
                     Lookup.Loading
                 }
                 Sheets.NONE, Sheets.CACHED -> {
-                    waiting.getOrPut(key) { HashSet() } += Request(key, weight, italic, generic)
+                    waiting.getOrPut(key) { HashSet() } += request
                     startSheets()
                     Lookup.Loading
                 }
@@ -272,8 +277,8 @@ object WebFonts {
         // Drawn from sheets read off disk: read them again once this run, in case they changed.
         if (sheets == Sheets.CACHED) startSheets()
         val face = match(candidates(declared, Platform.hasTypefaceBuilder), weight, italic) ?: return Lookup.Absent
-        if (Platform.hasFontBuilder && declared.size > 1 && face.unicodeRanges.isNotEmpty()) {
-            splitFace(Request(key, weight, italic, generic), face, declared)?.let { return it }
+        if (Platform.hasFontBuilder && declared.size > 1 && face.unicodeRanges.isNotEmpty() && request !in subsets) {
+            splitFace(request, face, declared)?.let { return it }
         }
         val id = faceKey(face) ?: return Lookup.Absent
         return when (val state = loads[id]) {
@@ -293,29 +298,23 @@ object WebFonts {
 
     /** CSS searches matching @font-face rules last first. Reserve the entire set or use the ordinary face. */
     private fun splitFace(request: Request, selected: FontFace, declared: List<FontFace>): Lookup? {
-        val group = subsets[request] ?: run {
-            val sources = linkedMapOf<String, FontFace>()
-            for (face in declared.asReversed()) {
-                if (face.italic != selected.italic || face.weightMin != selected.weightMin ||
-                    face.weightMax != selected.weightMax || face.unicodeRanges.isEmpty()) continue
-                val id = faceKey(face) ?: continue
-                if (id !in sources) sources[id] = face
-                if (sources.size > MAX_FACES) return null
-            }
-            if (sources.size < 2 || loads.size + sources.keys.count { it !in loads } > MAX_FACES) return null
-            val group = Subsets(sources)
-            subsets[request] = group
-            // The ordinary face gets disk space first if a later subset exceeds the byte budget.
-            val primary = faceKey(selected) ?: return null
-            if (primary !in loads) startFace(primary, selected.supportedUrls)
-            for ((id, face) in sources) if (id !in loads) startFace(id, face.supportedUrls)
-            assemble(request, group)
-            group
+        val sources = linkedMapOf<String, FontFace>()
+        for (face in declared.asReversed()) {
+            if (face.italic != selected.italic || face.weightMin != selected.weightMin ||
+                face.weightMax != selected.weightMax || face.unicodeRanges.isEmpty()) continue
+            val id = faceKey(face) ?: continue
+            if (id !in sources) sources[id] = face
+            if (sources.size > MAX_FACES) return null
         }
-        return when (val result = group.result) {
-            Lookup.Absent -> null
-            else -> result ?: Lookup.Loading
-        }
+        if (sources.size < 2 || loads.size + sources.keys.count { it !in loads } > MAX_FACES) return null
+        val group = Subsets(sources)
+        subsets[request] = group
+        // The ordinary face gets disk space first if a later subset exceeds the byte budget.
+        val primary = faceKey(selected) ?: return null
+        if (primary !in loads) startFace(primary, selected.supportedUrls)
+        for ((id, face) in sources) if (id !in loads) startFace(id, face.supportedUrls)
+        assemble(request, group)
+        return if (group.result === Lookup.Absent) null else Lookup.Loading
     }
 
     /** Bind and draw only read the finished typeface. Android selects glyphs in its normal text layout. */
@@ -468,7 +467,9 @@ object WebFonts {
             loads[key] = result
             for ((request, group) in subsets) if (key in group.sources) assemble(request, group)
             // One redraw for the fonts asked together: the last of them to arrive calls it.
-            if (loads.values.none { it === Face.Loading }) notifyChanged()
+            if (loads.values.none { it === Face.Loading } && subsets.values.none { it.result === Lookup.Loading }) {
+                notifyChanged()
+            }
         }
         submit({
             val ready = loadFace(urls, dir, gen)

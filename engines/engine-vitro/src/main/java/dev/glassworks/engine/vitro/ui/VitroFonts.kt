@@ -105,7 +105,13 @@ object VitroFonts {
             val face = faceOfList[list] ?: builtInFace(families).also { remember(faceOfList, list, it) }
             return builtIn(context, face, weight, sizeSp, italic)
         }
-        val generic = families.firstOrNull { it.generic }?.name?.lowercase() ?: "sans-serif"
+        val fallback = families.firstOrNull { it.generic }
+        val generic = when (fallback?.let { it.known ?: genericFace(it.name) }) {
+            Face.SERIF -> "serif"
+            Face.MONOSPACE -> "monospace"
+            Face.CURSIVE -> "cursive"
+            else -> "sans-serif"
+        }
         for (f in families) {
             // A bare generic keyword (serif) is the platform's face, never a web font of that name; a quoted one
             // ("serif") is a family like any other, and a stylesheet may declare it.
