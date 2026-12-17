@@ -28,12 +28,13 @@
 // draws less than the whole corpus says so in its manifest (`partial`), and report_issues.py never closes an issue
 // from it.
 import { createServer } from 'node:http';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
+import { byRelease, frontendAppOf, ReleaseFakes } from './lib/fakerelease.mjs';
 import { HARNESS, warmup } from './lib/harness.mjs';
 import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
 import { ScreenGuard } from './lib/screenguard.mjs';
@@ -198,6 +199,9 @@ function slotsBefore(id) {
 }
 
 async function main() {
+  // The fake serves a pinned frontend only, as the capture's does: GW_PERF_FRONTEND's stub would be served under the
+  // release its home reply names (#2882), and each screen compared against a frontend no reference was drawn with.
+  if (process.env.GW_PERF_FRONTEND) fail('GW_PERF_FRONTEND is set: the device run serves the pinned frontend only (unset it)');
   const [si, sn] = args.shard.split('/').map((x) => parseInt(x, 10));
   if (!(sn >= 1 && si >= 0 && si < sn)) fail(`--shard ${args.shard}: i/n with 0 <= i < n`);
   if (!args.apk || !existsSync(args.apk)) fail(`no androidTest APK at ${args.apk}: ./gradlew :engine-vitro:assembleDebugAndroidTest`);
@@ -230,14 +234,33 @@ async function main() {
   let templates;
   try { templates = buttonCardTemplates(cases); } catch (e) { fail(e.message); }
   const dashboardTemplates = Object.keys(templates).length ? { button_card_templates: templates } : {};
-  const mine = sortByViewport(shardOf(all, si, sn));
   const byId = new Map(cases.map((c) => [c.id, c]));
+  // Each screen's HA release (#2882): its cases' (`"ha"`, which batchKey keeps to one per screen), else the corpus's
+  // default. The fake serves one at a time, so the default release's screens come first, then each other's
+  // (lib/fakerelease.mjs), and the fake starts again once per release, as the host compare's references were captured.
+  const pinPy = join(ROOT, 'tools', 'vitro-parity', 'frontend_pin.py');
+  const pinnedRelease = (release) => execFileSync(process.env.PYTHON || 'python3', [pinPy, ...(release ? ['--version'] : ['--default'])], {
+    encoding: 'utf8', env: release ? { ...process.env, GW_VITRO_PARITY_HA: release } : process.env,
+  }).trim();
+  const DEFAULT_RELEASE = pinnedRelease(null);
+  const releaseOf = (b) => byId.get(b.cases[0]).ha || DEFAULT_RELEASE;
+  const mine = byRelease(sortByViewport(shardOf(all, si, sn)), releaseOf, DEFAULT_RELEASE);
   const out = resolve(args.out);
   mkdirSync(out, { recursive: true });
   // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
   for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
   console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info && !c.dialog && !c.toast)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
 
+  // Every release the shard draws is one frontend_pin.py pins: an unknown one fails here, not mid-run.
+  for (const release of new Set(mine.map(releaseOf))) {
+    try { pinnedRelease(release); } catch { fail(`HA ${release} (${mine.filter((b) => releaseOf(b) === release).flatMap((b) => b.cases).join(', ')}): not a release frontend_pin.py pins`); }
+    // Its frontend fetched and checked now (frontend_pin.py, no flag): a switch to it is then only the fake's start.
+    if (release !== DEFAULT_RELEASE) {
+      try {
+        execFileSync(process.env.PYTHON || 'python3', [pinPy], { encoding: 'utf8', env: { ...process.env, GW_VITRO_PARITY_HA: release } });
+      } catch (e) { fail(`HA ${release}'s frontend couldn't be fetched: ${e.message}`); }
+    }
+  }
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
   if (!/1/.test(qemu)) fail(`${SERIAL || 'the attached device'} isn't an emulator: refusing`);
@@ -263,25 +286,52 @@ async function main() {
   if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
 
   // The fake HA with every screen of this shard as one view of the harness dashboard.
-  const fake = await startFakeServer(ROOT);
+  let fake = await startFakeServer(ROOT, { release: mine.length ? releaseOf(mine[0]) : DEFAULT_RELEASE });
+  /** The run's fake across HA releases (#2882), set once the first fake has its home (ReleaseFakes). */
+  let fakes = null;
   const views = new Map(mine.map((b) => [b.id, b]));
   // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
   const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
   const fakePort = new URL(fake.origin).port;
   const startView = (b) => warmup(b.id, byId.get(b.cases[0]).warmup_card);
-  const postHome = () => {
+  // With no fake given (a redraw's recovery), the one that serves once any switch under way is done (ReleaseFakes):
+  // never the one a switch just stopped.
+  const postHome = async (f) => {
+    if (!f) {
+      await fakes?.idle();
+      f = fakes ? fakes.fake : fake;
+    }
     const screens = [...views.values()];
     const dashboardViews = screens.map((b) => b.view);
     for (const b of screens) {
       const start = startView(b);
       if (start) dashboardViews.push(start.view);
     }
-    return fake.post('/vitro-parity/home', {
+    return f.post('/vitro-parity/home', {
       ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'),
       dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: dashboardViews.map((view) => fixtureFrames(view, fakePort)) },
     });
   };
   const res = await postHome();
+  if (res.release !== fake.release) fail(`the fake HA serves HA ${res.release}, not ${fake.release}`);
+  // The frontend build the fake's HA serves (its index's app bundle): every screen waits until Vitro's strings are this
+  // build's (#2882), not the ones Vitro cached from another release's build on this origin (the run's last switch, or
+  // an earlier run on a reused emulator: adb install -r keeps the app's data).
+  const appOf = async (f) => {
+    const app = frontendAppOf(await (await fetch(f.origin + '/')).text());
+    if (!app) throw new Error(`the fake HA's index (HA ${f.release}) names no frontend build`);
+    return app;
+  };
+  // Read with the first screen (ReleaseFakes.ready), as after a switch: an index that can't be read is that screen's
+  // unreadable build (it waits, then is not ready) and is read again for the next, never the run's end (#2927 review).
+  let fakeApp = null;
+  fakes = new ReleaseFakes(fake, {
+    start: (release) => startFakeServer(ROOT, { port: fakePort, release }),
+    setup: (f) => postHome(f),
+    appOf, app: null, log: (m) => console.log(`  ${m}`),
+  });
+  // The screen /next took while the fake starts again for its release, handed out once it serves it.
+  let waiting = null;
   const nowEpoch = Math.round(res.now);
   // The instant (epoch ms) a screen's clocks stand at: the fake's, for every screen but one of cases that keep the
   // emulator's running clock (`live_clock`, lib/batches.mjs holdsClock).
@@ -474,8 +524,32 @@ async function main() {
         return send(res, 200, Object.fromEntries([...islandStates].map(([k, v]) => [k, { ...v, age: now - v.at }])));
       }
       if (req.method === 'GET' && u.pathname === '/next') {
-        current = queue.shift() || null;
-        if (!current) return send(res, 200, { done: true });
+        const screen = waiting || queue.shift() || null;
+        waiting = null;
+        current = screen;
+        if (!screen) return send(res, 200, { done: true });
+        // A screen of another HA release (#2882): the fake starts again on its port, serving that one. The test asks
+        // again until it does, never waiting on one request (ReleaseFakes).
+        let ready;
+        try {
+          ready = await fakes.ready(releaseOf(screen));
+        } catch (e) {
+          // No fake for that release: its screens can't be drawn. They fail now, said as such, and the run goes on.
+          const release = releaseOf(screen);
+          const lost = [screen, ...queue.filter((b) => releaseOf(b) === release)];
+          for (let k = queue.length - 1; k >= 0; k--) if (releaseOf(queue[k]) === release) queue.splice(k, 1);
+          for (const b of lost) for (const id of b.cases) failures[id] = { why: `the fake HA didn't start serving HA ${release} (${e.message})`, batch: b.id, log: '' };
+          console.warn(`  the fake HA didn't start serving HA ${release} (${e.message}): ${lost.length} screen(s) failed`);
+          current = null;
+          return send(res, 200, { wait: true, retryMs: 0 });
+        }
+        if (!ready) {
+          waiting = screen;
+          current = null;
+          return send(res, 200, { wait: true, retryMs: 1000 });
+        }
+        fake = ready.fake;
+        fakeApp = ready.app;
         currentStart = Date.now();
         drawStart = currentStart;
         const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;
@@ -489,6 +563,9 @@ async function main() {
           id: current.id,
           url: fake.origin + (current.panel || navigation?.from || target),
           harnessUrl: fake.origin + target,
+          // Vitro's strings must be this build's before its screen counts (DeviceParityRun, #2882): after a switch, and
+          // on a reused emulator, whose app kept the strings it cached from another release's build on this origin.
+          frontendApp: fakeApp,
           dark: c0.dark !== false,
           expect: current.expectSlots, timeoutMs,
           canvasW: Math.round(canvas.width * canvas.density),
@@ -864,7 +941,7 @@ async function main() {
   };
   let heapFailure;
   try {
-    while (queue.length || current) {
+    while (queue.length || current || waiting) {
       const { code, log, stopped, screenDrops, crashed, launchLog } = await heap.run(launch, restart);
       // A screen can take Android's whole system down (out of memory): wait for it, set the emulator up again (a
       // restarted adbd forgets its reverse ports), and only then draw the next screen.
@@ -936,8 +1013,9 @@ async function main() {
     } else {
       // The emulator is gone for good: every card not drawn yet is one the run couldn't draw, said as such.
       console.error(`device parity: ${e.message}`);
-      for (const b of [current, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
+      for (const b of [current, waiting, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
       current = null;
+      waiting = null;
       queue.length = 0;
     }
   } finally {
@@ -948,6 +1026,9 @@ async function main() {
       await withTimeout(cleanup(), 15000).catch(() => {});
     }
     server.close();
+    // Whatever fake ReleaseFakes owns now, one a switch under way just started included (#2927 review); the kill stays as
+    // the last resort.
+    await withTimeout(fakes ? fakes.stop() : fake.stop(), 30000).catch(() => {});
     try { fake.child.kill(); } catch {}
   }
   // What the app, Gecko and the page logged, app start by app start, with what Android said about a crash (the

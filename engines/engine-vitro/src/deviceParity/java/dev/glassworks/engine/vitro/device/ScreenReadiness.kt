@@ -62,6 +62,31 @@ object ScreenReadiness {
         mjpegPending: Boolean = false,
     ): Boolean = dialogOpen && (mjpegPending || (dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)))
 
+    /**
+     * How long one count of HA's page's pending flags ([webFlagsPending]) may hold before it is what the page keeps: a
+     * card's code the fake doesn't serve stays undefined for good.
+     */
+    const val FLAGS_KEPT_MS = 3_000L
+
+    /**
+     * Whether HA's page still waits on the web probe's pending [flags] (lib/devicepage.mjs: icons, Lit updates,
+     * undefined elements, charts, card-mod, formats, media measures, masonry, graphs): any above 0, up to half the
+     * screen's budget ([waitedMs] < [timeoutMs] / 2), and only while the counts have held for under [FLAGS_KEPT_MS]
+     * ([heldMs]). Counts that hold longer are what the page keeps.
+     */
+    fun webFlagsPending(flags: List<Int>, heldMs: Long, waitedMs: Long, timeoutMs: Long): Boolean =
+        waitedMs < timeoutMs / 2 && flags.any { it > 0 } && heldMs < FLAGS_KEPT_MS
+
+    /**
+     * Whether HA's page still waits on a mini-media-player's artwork ([mediaArtPending]: lib/devicepage.mjs's count of
+     * cards whose art hasn't been fetched, decoded, colored, drawn or faded in yet, #2939): up to half the screen's
+     * budget, like a picture Vitro still loads, however long the count has held. Not one of [webFlagsPending]'s flags:
+     * a slow screen's fetch, and `artwork: material`'s 4 s fade-in, hold one count for longer than [FLAGS_KEPT_MS],
+     * and the page then has its art to draw, not a state it keeps (CI's b558 captured four islands without it).
+     */
+    fun mediaArtStillPending(mediaArtPending: Int, waitedMs: Long, timeoutMs: Long): Boolean =
+        mediaArtPending > 0 && waitedMs < timeoutMs / 2
+
     /** Diagnostics only (#1333). A statistics scene can change within a frame with identical slot bounds. */
     fun recordAxisChange(before: JSONObject?, after: JSONObject?) {
         if (before != null && after != null && axes(before) != axes(after)) {

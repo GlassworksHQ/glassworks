@@ -670,6 +670,22 @@ def need_ffmpeg(test, x264=False):
     test.skipTest(f"no {what} here (CI's scripts job has it)")
 
 
+class Release(unittest.TestCase):
+    """The device run starts the fake again for a case of another HA release (#2882, lib/fakerelease.mjs) and checks
+    that the fake it then talks to serves that release: the home's reply says which."""
+
+    def tearDown(self):
+        H.HOME["fixtures_dir"] = None
+
+    def test_the_home_reply_names_the_release_the_fake_serves(self):
+        import frontend_pin
+        status, body, _ = H.http_post("/vitro-parity/home", json.dumps({"now": "2026-11-12T10:08:00", "config": {"time_zone": "America/Chicago"}}))
+        self.assertEqual(status, 200)
+        doc = json.loads(body)
+        self.assertEqual((doc["release"], doc["ha"]), (frontend_pin.release(), frontend_pin.HA_VERSION))
+        self.assertIn("now", doc)
+
+
 class Cameras(unittest.TestCase):
     """A camera shows one still on every path HA's frontend and Vitro take (#1275): its snapshot, its MJPEG stream and
     its HLS stream, so the device run compares the card around one picture instead of two streams' moments."""

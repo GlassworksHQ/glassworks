@@ -7,7 +7,8 @@ HTTP on 127.0.0.1:
 
   POST /vitro-parity/home   {"now", "config", "themes", "user", "fixtures_dir", "dashboard"}: the shared inputs
                             (the corpus's home.json), the harness dashboard (one view per case) and where the
-                            corpus's fixtures/ folder is (served at /local/vitro-harness-fixtures/)
+                            corpus's fixtures/ folder is (served at /local/vitro-harness-fixtures/). Answers {"now", "release", "ha"}:
+                            the HA release this fake serves (#2882)
   POST /vitro-parity/transition {"states": {entity_id: state | null}}: a transition case's change, pushed to the page
   POST /vitro-parity/case   {"id", "fixture", "resources"?}: the case whose fixture the home serves from now on (its
                             states, registries, history, statistics, to-do items, logbook, forecast, calendar events),
@@ -1376,7 +1377,8 @@ def _hub():
 def http_post(path, body):
     if path == "/vitro-parity/home":
         set_home(json.loads(body))
-        return 200, json.dumps({"now": NOW}).encode(), "application/json"
+        # Which HA release this fake serves (frontend_pin.py, fixed when it starts): the device run checks it (#2882).
+        return 200, json.dumps({"now": NOW, "release": _frontend.release(), "ha": HA_VERSION}).encode(), "application/json"
     if path == "/vitro-parity/case":
         doc = json.loads(body)
         try:

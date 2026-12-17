@@ -53,6 +53,33 @@ class HaFrontendTest {
     }
 
     @Test
+    fun theAppliedBuildFollowsWhatHaServesAfterACachedStartFromTheBuildBefore() {
+        // #2882: the device run's fake switches HA releases on one origin. A new client's start installs the build this
+        // origin served last, from the cache; its connection's read then installs the build HA serves now.
+        val first = Any()
+        HaFrontend.claim(first, origin)
+        HaFrontend.ensure(first, origin, "de") {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("abc123", HaFrontend.appliedApp())
+        served["$origin/"] = served.getValue("$origin/").replace("app.abc123.js", "app.def456.js")
+        served["$origin/frontend_latest/app.def456.js"] = served.getValue("$origin/frontend_latest/app.abc123.js").replace("\"d1\"", "\"d9\"")
+        for (path in listOf("", "lovelace/", "config/", "history/", "logbook/", "map/")) {
+            served["$origin/static/translations/${path}de-d9.json"] = served["$origin/static/translations/${path}de-d1.json"] ?: "{}"
+        }
+        val next = Any()
+        HaFrontend.claim(next, origin)
+        HaFrontend.ensureCached(next, origin, "de") {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("the cached start: the build before", "abc123", HaFrontend.appliedApp())
+        // As every connection asks (HaBootstrapMetadata.onAuthenticatedBeforeEntities): HA's index read again.
+        HaFrontend.ensure(next, origin, "de", revalidate = true) {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("def456", HaFrontend.appliedApp())
+        HaText.reset()
+        assertNull("strings that changed since aren't that build's", HaFrontend.appliedApp())
+    }
+
+    @Test
     fun theInstalledTableHasBothRecorderPanelsEvenWithoutTheHostFixtures() {
         assertTrue(HaFrontend.load(origin, "de"))
         // HaText.ui would silently supply a missing translation from the host test classpath.

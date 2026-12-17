@@ -260,6 +260,8 @@ export function batchKey(c) {
     // A single page visits one warm-up view before entering this batch.
     ...(c.warmup_card ? { warmup_card: c.warmup_card } : {}),
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
+    // The fake serves one HA release at a time (#2882, lib/fakerelease.mjs): a case of another has screens of its own.
+    ...(c.ha ? { ha: c.ha } : {}),
     // All the cards on a screen run the same frontend modules.
     ...(fx.oracle_patch !== undefined ? { oraclePatch: fx.oracle_patch } : {}),
     // A stylesheet reaches every card on its page (a font it declares, a rule it sets): only cases with the same ones

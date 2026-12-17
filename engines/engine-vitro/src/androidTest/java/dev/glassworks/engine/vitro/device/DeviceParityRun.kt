@@ -171,6 +171,8 @@ class DeviceParityRun {
         try {
             while (true) {
                 val batch = JSONObject(http("GET", "$control/next"))
+                // The run's fake starting again for another HA release (#2882, lib/fakerelease.mjs): ask again shortly.
+                if (batch.optBoolean("wait")) { SystemClock.sleep(batch.optLong("retryMs", 1_000L)); continue }
                 if (batch.optBoolean("done")) break
                 // The web side first: an empty Vitro screen is ready at once when the web's was empty too.
                 val webSlots = runOne(control, activity, batch, "web", gecko, otherSlots = null)
@@ -368,6 +370,15 @@ class DeviceParityRun {
                     (if (panel != null) "&gw_recorder=" + java.net.URLEncoder.encode(recorder?.toString() ?: "{}", "UTF-8") else "") +
                     (if (chrome != null) "&gw_chrome=1&gw_sidebar=" + java.net.URLEncoder.encode(chromeSidebar, "UTF-8") else "")
             onMain { page.load(url) }
+            // Vitro's start installs the strings of the frontend build this origin served last (#2882): after the run's
+            // fake switched HA releases, or on a reused emulator whose app kept an earlier run's, another release's.
+            // Wait for the build its HA serves now (the batch's `frontendApp`) before anything is judged; the readiness
+            // below then waits for the screen drawn with them.
+            val stringsError = if (engine == "vitro") FrontendStringsGate.await(
+                batch.optString("frontendApp").takeIf { it.isNotEmpty() },
+                { dev.glassworks.engine.vitro.data.HaFrontend.appliedApp() },
+                SystemClock::elapsedRealtime, SystemClock::sleep, STRINGS_WAIT_MS,
+            )?.also { Log.w(TAG, "$id: $it") } else null
             val density = activity.resources.displayMetrics.density
             fun pinClock() {
                 runCatching { http("POST", "$control/clock", ByteArray(0)) }
@@ -473,7 +484,10 @@ class DeviceParityRun {
                     // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
                     val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "mediaPending", "masonryPending", "graphsPending").map { d.optInt(it) }
                     if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
-                    if (webSurface() && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
+                    if (webSurface() && ScreenReadiness.webFlagsPending(flags, SystemClock.elapsedRealtime() - flagsSince, waited, timeoutMs)) continue
+                    // Nor while a mini-media-player hasn't drawn its art (mediaArtPending, #2939): a slow screen's fetch and
+                    // material's 4 s fade-in hold one count past the 3 s above, and the page has its art still to draw.
+                    if (webSurface() && ScreenReadiness.mediaArtStillPending(d.optInt("mediaArtPending"), waited, timeoutMs)) continue
                     // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
                     // history) has no flag to wait on.
                     if (webSurface() && waited < WEB_SETTLE_MS) continue
@@ -904,6 +918,7 @@ class DeviceParityRun {
                     else "$engine: camera dialog has no decoded MJPEG frame for the current source"
             }
             if (passive && (!dialogOpen || finalDump.optJSONArray("slots")?.length() != 1)) ready = false
+            if (stringsError != null) ready = false
             if (engine == "web" && !dialogOpen && !toastOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
@@ -988,6 +1003,7 @@ class DeviceParityRun {
                 .apply {
                     islandWait?.let { put("islands", it.json()) }
                     dialogError?.let { put("dialogError", it) }
+                    stringsError?.let { put("stringsError", it) }
                 }
                 .put("framed", !ready || framed || engine != "vitro")
             http("POST", "$control/result", result.toString().toByteArray())
@@ -1209,27 +1225,9 @@ class DeviceParityRun {
             .put("passes", passes).put("shotMs", shotMs).put("shotMaxMs", shotMaxMs)
     }
 
-    /**
-     * Whether island page [id] is done with its card, from its last report [st]: HA's error card or a page that handed
-     * its card to HA's frontend has nothing more to draw; otherwise the page isn't hidden (a hidden page paints nothing),
-     * its card has settled and none of its icons is still loading. Lit updates queued and elements not defined yet count as the web probe's do (a count that has held for
-     * [ISLAND_KEPT_MS] is what the page keeps: a card's code the fake doesn't serve stays undefined). [held] keeps
-     * when each page's counts last changed.
-     */
-    private fun islandDone(id: String, st: JSONObject?, held: MutableMap<String, Pair<String, Long>>, now: Long): Boolean {
-        if (st == null) return false
-        if (st.optBoolean("error") || st.optBoolean("waiting") || st.optBoolean("needsFrontend")) return true
-        // A hidden page paints nothing, whatever its DOM holds: its island shows an older frame (Vitro asks it to show
-        // again, WebIslandCardView.showPageAgain).
-        if (st.optBoolean("hidden")) return false
-        // Nor while a mini-media-player in it hasn't measured the card it draws (`mediaPending`, the parity extension's
-        // islandReport: it keeps a wide layout at 150 px until it does, #1701).
-        if (!st.optBoolean("card") || !st.optBoolean("settled") || st.optInt("iconsPending") > 0 || st.optInt("mediaPending") > 0) return false
-        val key = "${st.optInt("updating")}/${st.optInt("undefinedElements")}"
-        if (key == "0/0") return true
-        val since = held[id]?.takeIf { it.first == key }?.second ?: now.also { held[id] = key to it }
-        return now - since >= ISLAND_KEPT_MS
-    }
+    /** Whether island page [id] is done with its card, from its last report [st] ([IslandReadiness.done]). */
+    private fun islandDone(id: String, st: JSONObject?, held: MutableMap<String, Pair<String, Long>>, now: Long): Boolean =
+        IslandReadiness.done(id, st, held, now)
 
     /** A fingerprint of a rect of [b] (every third pixel), to tell whether it changed between two screenshots. */
     private fun cropHash(b: Bitmap, x: Int, y: Int, w: Int, h: Int): Long {
@@ -1310,6 +1308,9 @@ class DeviceParityRun {
         /** The least a web screen waits before it can be captured, whatever its flags say. */
         const val WEB_SETTLE_MS = 5_000L
 
+        /** How long a screen of another HA release waits for Vitro's strings of its frontend build (#2882). */
+        const val STRINGS_WAIT_MS = 20_000L
+
         /**
          * How long a transition screen's states before hold after the cards are in, before the change: HA's page and
          * Vitro both draw a state within a frame or two of it arriving, and the icons and fonts the first draw asked
@@ -1328,9 +1329,6 @@ class DeviceParityRun {
 
         /** How long islands that are otherwise in may keep changing on the screen (an animation) before the capture. */
         const val ISLAND_HOLD_MS = 5_000L
-
-        /** How long an island page's Lit updates or undefined elements may hold one count before they count as kept. */
-        const val ISLAND_KEPT_MS = 3_000L
 
         /** How long an island whose page is done may stay one flat fill before it counts as drawing nothing. */
         const val ISLAND_EMPTY_MS = 5_000L

@@ -587,6 +587,43 @@ test("a wide island mini-media-player is not narrow, and one with no card drawn 
   assert.equal(posts.at(-1).state.mediaNudged, 0);
 });
 
+test("an island's mini-media-player still without its art is pending, until its art decodes and its colors are in (#2939)", async () => {
+  // CI's b558 (run 50132061550, shard 9): four islands settled with mediaPending 0 drew the default speaker on a plain
+  // card, the art's fetch and colors not in yet. The report counts the card (DeviceParityRun's islandDone waits).
+  const mmp = Object.assign(miniMediaPlayer({ width: 498, height: 120, broke: false, cardHeight: 120 }), {
+    config: { artwork: 'material' }, player: { picture: '/art.jpg', hasArtwork: true },
+    picture: '/art.jpg', thumbnail: undefined, foregroundColor: undefined, isUpdatePending: false, hasUpdated: true,
+    shouldExtractColors() { return true; },
+  });
+  const decodes = [];
+  class Image { decode() { return new Promise((resolve) => decodes.push(resolve)); } }
+  const { context, timers } = boot({ pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [mmp], stored: { gw_control: 'http://127.0.0.1:18444' }, extra: { Image } });
+  await new Promise((r) => setTimeout(r, 0));
+  const posts = [];
+  context.fetch = (url, init) => { posts.push(JSON.parse(init.body)); return Promise.resolve({}); };
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  let t = 0;
+  context.performance = { now: () => (t += 2500) };
+  const report = async () => { timers.find((x) => x.ms === 400).fn(); await new Promise((r) => setTimeout(r, 0)); return posts.at(-1).state; };
+  let st = await report();
+  assert.equal(st.mediaArtPending, 1);
+  assert.deepEqual(st.mediaArt, [{ wait: 'fetch', artwork: 'material' }]);
+  assert.equal(st.mediaPending, 0, 'measured as drawn: only the art waits');
+  mmp.thumbnail = 'url(data:image/jpeg;base64,AAAA)';
+  st = await report();
+  assert.deepEqual(st.mediaArt, [{ wait: 'decode', artwork: 'material' }]);
+  decodes[0]();
+  await new Promise((r) => setTimeout(r, 0));
+  st = await report();
+  assert.deepEqual(st.mediaArt, [{ wait: 'colors', artwork: 'material' }]);
+  mmp.foregroundColor = '#fafafa';
+  st = await report();
+  assert.equal(st.mediaArtPending, 0);
+  assert.deepEqual(st.mediaArt, [{ wait: null, artwork: 'material' }]);
+  assert.equal(decodes.length, 1, 'decoded once');
+});
+
 test("an island's report says how each mini-media-player lays out, its fonts, its undefined elements and its clock (#1721)", async () => {
   // CI's failing 150 px islands drew the info and power strip sharing their row unlike HA's page, with every measure
   // settled: the report now carries what decides that row, so the next failing run says which part differed.
