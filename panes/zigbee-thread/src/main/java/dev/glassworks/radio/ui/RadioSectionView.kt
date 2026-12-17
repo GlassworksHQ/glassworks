@@ -503,7 +503,7 @@ class RadioSectionView(
 
         val actions = c.actions.filter { a -> onAsk != null || RadioFollowUp.ask(Request.Act(a), f) == null }
         // Three actions (Join, Leave Zigbee, Leave Thread) don't fit side by side on a 500 dp portrait panel: stack them.
-        val stacked = stackActions(actions.size, resources.configuration.screenWidthDp)
+        val stacked = stackActions(actions.size, context.resources.configuration.screenWidthDp)
         val wantOrientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         if (actionRow.orientation != wantOrientation || actionRow.childCount != actions.size ||
             actions.withIndex().any { (i, a) -> actionRow.getChildAt(i) !== actionButtons[a] }) {
