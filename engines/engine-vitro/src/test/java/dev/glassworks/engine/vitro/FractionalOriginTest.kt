@@ -318,6 +318,9 @@ class FractionalOriginTest {
         try {
             val r = HorizontalStackRow(activity, 12).apply {
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
+                // The 12 px gap is the row's divider, as a horizontal stack's is (gapBetweenShown).
+                dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(12, 0) }
+                showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
                 repeat(2) { addView(View(activity), LinearLayout.LayoutParams(0, 20, 1f)) }
             }
             val card = FrameLayout(activity).apply {
