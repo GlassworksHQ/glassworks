@@ -239,3 +239,38 @@ test("on a More Info capture the dump lists the dialog's videos only, not the da
   // With no More Info asked for, the page's videos, at most 10.
   assert.equal((await pageProbe({}, () => [])).videos.length, 10);
 });
+
+test("a play the next capture's pause cuts short is no refusal: the video stays held (#2891 review)", async () => {
+  const v = video(4, false, true);
+  page([v]);
+  await pageProbe({ freeze: true }, () => []);
+  let reject;
+  v.play = () => { v.plays++; v.paused = false; return new Promise((_, r) => { reject = r; }); };
+  await pageProbe({}, () => []); // asks it to play: the play is on its way
+  // As the spec has it, pause() rejects a play still on its way (AbortError).
+  const pause = v.pause;
+  v.pause = () => { pause(); reject(new Error('AbortError')); };
+  await pageProbe({ freeze: true }, () => []); // the next capture holds it again first
+  await new Promise((r) => setImmediate(r));
+  const [state] = (await pageProbe({ freeze: true }, () => [])).videos;
+  assert.deepEqual([state.paused, state.held, state.refused], [true, true, false]);
+});
+
+test("a play that resolves after the next capture held the video again leaves that capture's hold as it is (#2891 review)", async () => {
+  const v = video(4, false, true);
+  page([v]);
+  await pageProbe({ freeze: true }, () => []);
+  let resolve;
+  v.play = () => { v.plays++; v.paused = false; return new Promise((r) => { resolve = r; }); };
+  await pageProbe({}, () => []);
+  await pageProbe({ freeze: true }, () => []);
+  resolve();
+  await new Promise((r) => setImmediate(r));
+  let [state] = (await pageProbe({ freeze: true }, () => [])).videos;
+  assert.deepEqual([state.paused, state.held], [true, true]);
+  // The next probe that isn't a capture lets it go.
+  v.play = () => { v.plays++; v.paused = false; return Promise.resolve(); };
+  await pageProbe({}, () => []);
+  [state] = (await pageProbe({}, () => [])).videos;
+  assert.deepEqual([state.paused, state.held], [false, false]);
+});
