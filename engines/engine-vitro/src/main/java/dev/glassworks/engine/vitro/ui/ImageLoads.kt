@@ -39,6 +39,12 @@ internal object ImageLoads {
     val size: Int get() = loads.size
 
     /**
+     * How many loads counted in now started at or after [nanos] ([System.nanoTime]): a test's own loads by identity, so
+     * one an earlier test left in flight can't stand in for them when it lands (#2199). Test harness only.
+     */
+    fun startedSince(nanos: Long): Int = loads.count { it.startedNanos >= nanos }
+
+    /**
      * Each load counted in now: its kind, its source as [name] gives it, when it started and how long ago, oldest
      * first. A count with no load behind it (a test counting one in itself) is said as a number.
      */

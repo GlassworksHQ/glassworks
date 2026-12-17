@@ -595,7 +595,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
         // callbacks run under the default display and locale (the last render's `finally` reset them), not this case's.
         caseId = case.id
-        imagesAtStart = landInFlightImages()
+        landInFlightImages()
+        takeImageFloor()
         // HaDisplay and HaLocale are process-wide: hold the case's display data and its user's language and formats
         // while it renders, and nothing after. The browser's own locale and zone are the harness's (en-US, HA's zone),
         // as capture.mjs gives Chromium.
@@ -1053,7 +1054,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     private fun hasPendingWork(view: View): Boolean =
-        VitroCardContext.pendingImageLoads.get() > imagesAtStart ||
+        ownImageLoads() > 0 ||
             WebFonts.pending.get() > 0 ||
             GraphWork.pending.get() > 0 ||
             dev.glassworks.engine.vitro.cards.MediaControlCardView.pendingColorExtractions.get() > 0 ||
@@ -1074,8 +1075,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
-     * The picture loads counted when this render started that will never be counted down ([lostImageLoads]): [settle]
-     * waits for the count to come back to it, not to 0.
+     * Where this renderer's own picture loads start ([ownImageLoads]): [settle] and [drainPending] wait for those, not
+     * for every load counted in the process.
      *
      * [VitroCardContext.pendingImageLoads] is one count for the whole test process. A load hands its picture back
      * through the main looper, and Robolectric drops a test's pending main-looper messages when the test ends, so a load
@@ -1085,8 +1086,33 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
      * ended, or when an earlier case in the same test timed out on it, does land, in this render's looper: a floor taken
      * before it landed would let its count-down stand in for this render's own picture, so it's waited for first
      * ([landInFlightImages]).
+     *
+     * Landing waits only [landingMs], though, and a load can stay in flight longer (a fetch's redirects and timeouts, the
+     * spool's wait): counted as lost, it lands later and its count-down could still stand in for this render's own. So
+     * the floor is by identity: Vitro's loads are named ([ImageLoads]), each with its start, and this renderer's own are
+     * the named ones started since [loadsSince]. Counts a test makes without a name are taken by difference from
+     * [unnamedAtStart].
+     *
+     * The floor is taken when this renderer is made and again when a render starts. A drain with no render first
+     * (A11yCorpusRetentionTest) once took a floor of 0 and waited for every load earlier tests had lost, timing out
+     * with all of them named (#2199, CI run 50015989377).
      */
-    private var imagesAtStart = 0
+    private var loadsSince = 0L
+    private var unnamedAtStart = 0
+
+    private fun unnamedImageLoads(): Int = VitroCardContext.pendingImageLoads.get() - ImageLoads.size
+
+    private fun takeImageFloor() {
+        loadsSince = System.nanoTime()
+        unnamedAtStart = unnamedImageLoads()
+    }
+
+    /** This renderer's own picture loads still in flight: named ones started since its floor, and unnamed counts above it. */
+    private fun ownImageLoads(): Int = ImageLoads.startedSince(loadsSince) + maxOf(0, unnamedImageLoads() - unnamedAtStart)
+
+    init {
+        takeImageFloor()
+    }
     private var caseId = "parity"
 
     /**
@@ -1124,18 +1150,18 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         while (hasPendingWork(view)) {
             if (System.nanoTime() > deadline) {
                 throw IllegalStateException(
-                    "$caseId: ${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $timeoutMs ms" +
+                    "$caseId: ${ownImageLoads()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $timeoutMs ms" +
                         (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
                         (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else "") +
                         // Which pictures, from where, since when: the count alone can't say which load hung (#2199).
                         "; image loads: ${ImageLoads.describe()}",
                 )
             }
-            if (VitroCardContext.pendingImageLoads.get() > imagesAtStart) {
+            if (ownImageLoads() > 0) {
                 // Delivery is a main-thread post. Advancing virtual time here can start the next
                 // LiveCameraFeed poll while waiting for this snapshot to finish in real time.
                 shadowOf(Looper.getMainLooper()).idle()
-                if (VitroCardContext.pendingImageLoads.get() > imagesAtStart) Thread.sleep(10L)
+                if (ownImageLoads() > 0) Thread.sleep(10L)
             } else {
                 step(view, 10L)
             }
