@@ -80,10 +80,19 @@ export function withMjpegToken(moreInfo, fixture) {
 }
 
 /**
- * [states] without the access token [withMjpegToken] gave More Info's camera. Skeleton (#2948 review).
+ * A reference's recorded [states] (`{s, a, …}` per entity) without the access token [withMjpegToken] gave More Info's
+ * camera [moreInfo] when the case was served: a reference records the case's own states, as its [fixture] has them,
+ * not what the harness adds (a token in a committed reference is a private attribute, and a state out of step with
+ * its fixture: #2948 review). A copy when it takes one out; [states] as they are otherwise, a token of the case's
+ * own included.
  */
 export function withoutMjpegToken(states, moreInfo, fixture) {
-  return states;
+  if (withMjpegToken(moreInfo, fixture) === fixture) return states;
+  const shown = states?.[moreInfo];
+  if (!shown?.a || !('access_token' in shown.a)) return states;
+  const a = { ...shown.a };
+  delete a.access_token;
+  return { ...states, [moreInfo]: { ...shown, a } };
 }
 
 export function caseViewports(c) {

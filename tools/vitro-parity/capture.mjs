@@ -45,7 +45,7 @@ import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, pickerDeviceKeys, scrubGraphCalls } from './lib/scrub.mjs';
 import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
-import { buttonCardTemplates, withMjpegToken } from './lib/batches.mjs';
+import { buttonCardTemplates, withMjpegToken, withoutMjpegToken } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
@@ -1446,7 +1446,8 @@ async function capture() {
           const shownStates = drawnStates; // the states the PNG shows
           // The fake's states are the case's own made-up fixture: kept whole (artwork, media titles, a person's user),
           // so Vitro gets what HA drew. A real HA's lose what scrubStates drops.
-          const caseStates = scrubStates(shownStates, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode });
+          // The case's own states: not the token the harness gave More Info's camera to serve it (withMjpegToken).
+          const caseStates = withoutMjpegToken(scrubStates(shownStates, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), c.more_info, c.fixture);
           // A local corpus also keeps the pictures its entities show (plants, artwork), for Vitro's fixture server.
           if (!committed) {
             for (const id of ids) {
