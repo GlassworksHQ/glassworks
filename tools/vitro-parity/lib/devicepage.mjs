@@ -40,9 +40,12 @@ export async function pageProbe(opts, topLevelViewCards) {
       // One taken off the page is let go, not played: no stream restarted for nothing.
       if (v.isConnected === false) { release(); continue; }
       try {
+        // Each hold has its number: a play that answers after a later capture held the video again is that hold's
+        // business no longer, and lets nothing go (#2886 review).
+        const hold = v.__gwHold;
         const p = v.play();
         // Held until it plays: a refused play is tried again on the next probe.
-        if (p && typeof p.then === 'function') p.then(release, () => {}); else release();
+        if (p && typeof p.then === 'function') p.then(() => { if (v.__gwHold === hold) release(); }, () => {}); else release();
       } catch (e) { /* tried again on the next probe */ }
     }
   }
@@ -121,6 +124,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         if (v.paused || !(v.readyState >= 2)) continue;
         try {
           v.pause(); if (!held.includes(v)) held.push(v);
+          v.__gwHold = (v.__gwHold || 0) + 1;
           if (v.controls) { v.__gwHidControls = true; v.controls = false; }
         } catch (e) { /* not a media element */ }
       }
