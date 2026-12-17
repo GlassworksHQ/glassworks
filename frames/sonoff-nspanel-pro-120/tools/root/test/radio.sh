@@ -23,7 +23,7 @@ trap cleanup EXIT
 mkdir -p "$T"/{bin,state,ipt,pids,proc/net,run,data,app/files/radio,vendor-data/db}
 cp "$shared/glassworks_agent_lib.sh" "$scripts/glassworks_radio.sh" "$T/"
 
-cp "$here/glassworks_modes.sh" "$T/"
+cp "$scripts/glassworks_modes.sh" "$T/"
 # Android's property and log commands.
 cat > "$T/bin/getprop" <<'MOCK'
 #!/bin/sh

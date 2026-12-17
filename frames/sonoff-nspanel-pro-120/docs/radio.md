@@ -2,7 +2,7 @@
 
 **Experimental.** Choose one role in Settings → Radio or the Home Assistant **Radio mode** select. A role change can reprogram the radio. Keep power connected until **Radio status** finishes. Before switching away from a coordinator, save a current ZHA or Zigbee2MQTT backup. If asked, confirm it on the panel under **Coordinator backup**. The automatic loopback backup alone does not authorize a switch.
 
-The signed frame bundle needs SONOFF's NCP GBL in `/oem/firmware/` to switch back. Stock 4.x has it. Stock 3.x lacks it and uses a separate `zgateway` process, so 3.x and earlier agents retain Off and Zigbee coordinator only. Panel testing used 4.5.3. See the [S1 rationale](../../aqara-s1-plus/docs/radio.md) for avoiding multi-PAN. This frame has one UART owner and one protocol at a time.
+Frame 0.5.0 needs SONOFF's NCP GBL in `/oem/firmware/` to switch back. Stock 4.x has it. Stock 3.x lacks it and uses a separate `zgateway` process, so 3.x and earlier agents retain Off and Zigbee coordinator only. Panel testing used 4.5.3. See the [S1 rationale](../../aqara-s1-plus/docs/radio.md) for avoiding multi-PAN. This frame has one UART owner and one protocol at a time.
 
 ![Role picker with the signed frame bundle](radio-after.png)
 
@@ -82,6 +82,6 @@ The supervisor now requires a `Done` response to each of `srp server disable`, `
 
 ## Builds and checks
 
-Run `tools/radio/build.sh OUT` from the frame directory. The [builder](../tools/radio/build.sh) pins Nabu Casa's source and image, Simplicity SDK 2026.6.1, GCC 14.2.1.20241119 and the build timestamp. The [ZAP override](../tools/radio/config/zcl/zcl_config.zap) changes only the Basic cluster manufacturer and model. The router retains router_nvram_reset, eui64_unique, beacon_filter and bootloader_cli. Its generated HFXO configuration is 38.4 MHz with CTUNE 140 fallback. The [arm64 OTBR build](../tools/radio/build-otbr.sh) follows S1's pinned REST profile and uses `spinel+hdlc+uart:///dev/ttyS5?uart-baudrate=115200` without CPC. The signed frame bundle includes both application images. The NCP stays on the panel.
+Run `tools/radio/build.sh OUT` from the frame directory. The [builder](../tools/radio/build.sh) pins Nabu Casa's source and image, Simplicity SDK 2026.6.1, GCC 14.2.1.20241119 and the build timestamp. The [ZAP override](../tools/radio/config/zcl/zcl_config.zap) changes only the Basic cluster manufacturer and model. The router retains router_nvram_reset, eui64_unique, beacon_filter and bootloader_cli. Its generated HFXO configuration is 38.4 MHz with CTUNE 140 fallback. The [arm64 OTBR build](../tools/radio/build-otbr.sh) follows S1's pinned REST profile and uses `spinel+hdlc+uart:///dev/ttyS5?uart-baudrate=115200` without CPC. Kiln and the signed frame bundle include both application images. The NCP stays on the panel.
 
 **Still untested on the panel.** The maintainer approved merging with the integrated supervisor run owed at the next Kiln install. Exercise switching and recovery, joined v14 coordinator backup, UART ownership, reboot and Off. Isolate forwarding through this border router and check netd rules, Wi-Fi reconnect, firewall denial from another host, mDNS goodbyes and restoration of forwarding and RA settings.

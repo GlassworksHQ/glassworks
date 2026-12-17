@@ -9,6 +9,9 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Fixed
+- **Fresh Kiln installs include frame 0.5.0 and skip the extra frame update.** On stock 4.x with SONOFF’s rollback firmware, you can try the Zigbee and Thread roles right away.
+
 ## [0.5.0] - 2026-12-15
 
 **Choose experimental Zigbee or Thread roles in Settings or Home Assistant, plus a larger connecting screen and roomier Settings.**

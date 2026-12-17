@@ -121,7 +121,10 @@ describe('the install', async () => {
         'overlay.d/sbin/glassworks_agent_lib.sh', 'overlay.d/sbin/glassworks_agent.sh', 'overlay.d/sbin/glassworks_update.sh',
         'overlay.d/sbin/glassworks_firstboot.sh', 'overlay.d/sbin/magisk-busybox', 'overlay.d/sbin/glassworks_verify',
         'overlay.d/sbin/glassworks_bundle.keys', 'overlay.d/sbin/glassworks_adb_keys',
-        'overlay.d/sbin/glassworks_radio.sh', 'overlay.d/sbin/glassworks_serial_bridge', 'overlay.d/sbin/hotspot-name.apk',
+        'overlay.d/sbin/glassworks_radio.sh', 'overlay.d/sbin/glassworks_serial_bridge',
+        'overlay.d/sbin/glassworks_modes.sh', 'overlay.d/sbin/radio-tool', 'overlay.d/sbin/otbr-agent',
+        'overlay.d/sbin/ot-ctl', 'overlay.d/sbin/rcp.gbl', 'overlay.d/sbin/router.gbl',
+        'overlay.d/sbin/hotspot-name.apk',
       ],
     }]);
     expect(await isMagiskPatched(x.part('boot'), 0)).toBe(true);

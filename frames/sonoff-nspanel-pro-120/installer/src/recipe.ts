@@ -28,6 +28,7 @@ import { loaderFrom, isTemporaryLoader } from './uboot';
 /** The blobs the install takes (kiln/assets.lock.json once the frame's root side is staged). `ns-apk`: Glassworks. */
 export type AssetName =
   | 'magisk' | 'ns-rc' | 'ns-frame-sh' | 'ns-agent-sh' | 'ns-radio-sh' | 'ns-serial-bridge' | 'loader-sh' | 'agent-lib-sh' | 'update-sh' | 'ns-firstboot-sh'
+  | 'ns-modes-sh' | 'ns-radio-tool' | 'ns-otbr-agent' | 'ns-ot-ctl' | 'ns-rcp' | 'ns-router'
   | 'xl-verify' | 'bundle-keys'
   | 'ns-rro-hotspot-name'
   | 'ns-bootanimation' | 'ns-splash'
@@ -80,7 +81,9 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       },
       // unlock uses only the stock loader read from the device (Copy B), so undo needs no network downloads
       loader: [],
-      installAssets: ['magisk', 'ns-rc', 'ns-frame-sh', 'ns-agent-sh', 'ns-radio-sh', 'ns-serial-bridge', 'loader-sh', 'agent-lib-sh', 'update-sh', 'ns-firstboot-sh', 'xl-verify', 'bundle-keys', 'ns-apk'],
+      installAssets: ['magisk', 'ns-rc', 'ns-frame-sh', 'ns-agent-sh', 'ns-radio-sh', 'ns-serial-bridge',
+        'ns-modes-sh', 'ns-radio-tool', 'ns-otbr-agent', 'ns-ot-ctl', 'ns-rcp', 'ns-router',
+        'loader-sh', 'agent-lib-sh', 'update-sh', 'ns-firstboot-sh', 'xl-verify', 'bundle-keys', 'ns-apk'],
       // without it the setup hotspot keeps Android's AndroidShare_NNNN, as on stock
       optionalInstallAssets: ['ns-rro-hotspot-name'],
       brandingAssets: ['ns-bootanimation', 'ns-splash'],
@@ -131,7 +134,11 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
         asset('magisk'), asset('ns-rc'), asset('ns-frame-sh'), asset('ns-agent-sh'), asset('ns-radio-sh'), asset('ns-serial-bridge'),
         asset('loader-sh'), asset('agent-lib-sh'), asset('update-sh'), asset('ns-firstboot-sh'), asset('xl-verify'), asset('bundle-keys'),
       ]);
+      const [modesSh, radioTool, otbrAgent, otCtl, rcp, router] = await Promise.all([
+        asset('ns-modes-sh'), asset('ns-radio-tool'), asset('ns-otbr-agent'), asset('ns-ot-ctl'), asset('ns-rcp'), asset('ns-router'),
+      ]);
       const overlay = nspanelOverlay({
+        modesSh, radioTool, otbrAgent, otCtl, rcp, router,
         rc, frameSh, agentSh, radioSh, serialBridge, loaderSh, agentLibSh, updateSh, firstbootSh, verify, bundleKeys,
         magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
         adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,

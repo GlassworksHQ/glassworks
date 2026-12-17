@@ -1,10 +1,16 @@
-# Sourced only from a signed frame bundle. Boot-only installs keep the original two modes.
+# The boot overlay is flat. Signed updates keep hosts in bin/ and images in radio/.
 # Each upload uses a fresh digest-checked snapshot in root-only RAM. No app-supplied path or hash.
 ZR_OEM=${GWR_OEM:-/oem/firmware}
 ZR_ROLLBACK=$ZR_DIR/rollback
 ZR_RCP_SHA=366863af322badb52d5735638491d940aa07b6859eaba57031cadbe561cf94fe
 ZR_ROUTER_SHA=5e7d1c8f614517c4a8031e623205e754cca6054383f99e2bf29891364542ce77
-ZR_BIN=$RBUNDLE/bin
+if [ -n "$RBUNDLE" ]; then
+  ZR_BIN=$RBUNDLE/bin
+  ZR_IMAGES=$RBUNDLE/radio
+else
+  ZR_BIN=$BOOT
+  ZR_IMAGES=$BOOT
+fi
 ZR_ACTIVE="" ZR_FAILED="" ZR_PENDING="" ZR_CMD="" OTBR_PID="" JOINED="" JFAILS=0 TSTORED="" DS_FAILED=""
 ZR_CLEANUP="" OT_RETRIES=0 OT_RETRY_AT=0 OT_STARTED=0
 ZR_MARK=$ZR_DIR/nonstock
@@ -54,8 +60,8 @@ zr_prepare_ncp() {
 zr_image() {
   case "$1" in
     ncp) src_=$ZR_NCP; sha_=$ZR_NCP_SHA ;;
-    rcp) src_=$RBUNDLE/radio/rcp.gbl; sha_=$ZR_RCP_SHA ;;
-    router) src_=$RBUNDLE/radio/router.gbl; sha_=$ZR_ROUTER_SHA ;;
+    rcp) src_=$ZR_IMAGES/rcp.gbl; sha_=$ZR_RCP_SHA ;;
+    router) src_=$ZR_IMAGES/router.gbl; sha_=$ZR_ROUTER_SHA ;;
     *) return 1 ;;
   esac
   # shellcheck disable=SC2153  # ZR_RUN is the private RAM directory from glassworks_radio.sh.
