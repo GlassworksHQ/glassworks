@@ -263,20 +263,26 @@ test("two Vitro screens in a row with no frame after their layout start the app 
   const s = frameStall.start();
   assert.deepEqual(frameStall(s, 'b011', vitroResult(false)), { restart: false });
   assert.deepEqual(frameStall(s, 'b011', vitroResult(false)), { restart: true, screens: ['b011'] }, 'its own redraw counts: two in a row');
-  // After the restart the count starts over (DeviceParityRun's new app start).
+  // The run starts over with the restart: the next unframed screen is one, not three.
+  assert.deepEqual(frameStall(s, 'b012', vitroResult(false)), { restart: false });
+  // And over again at the new app start (DeviceParityRun's).
   frameStall.newStart(s);
   assert.deepEqual(frameStall(s, 'b011', vitroResult(false)), { restart: false });
   assert.deepEqual(frameStall(s, 'b014', vitroResult(false)), { restart: true, screens: ['b011', 'b014'] });
 });
 
-test("a framed screen between two unframed ones, a web result or a new app start breaks the run", () => {
+test("a framed screen between two unframed ones, or a new app start, breaks the run; the web side doesn't", () => {
   const s = frameStall.start();
   frameStall(s, 'b001', vitroResult(false));
   frameStall(s, 'b002', vitroResult(true));
   assert.deepEqual(frameStall(s, 'b003', vitroResult(false)), { restart: false });
-  assert.deepEqual(frameStall(s, 'b003', { engine: 'web', framed: true }), { restart: false }, 'the web side says nothing of Vitro\'s window');
+  // Every screen, its redraws too, draws the web side between two Vitro results: it says nothing of Vitro's window.
+  assert.deepEqual(frameStall(s, 'b004', { engine: 'web', framed: true }), { restart: false });
+  assert.deepEqual(frameStall(s, 'b004', vitroResult(false)), { restart: true, screens: ['b003', 'b004'] });
   frameStall.newStart(s);
-  assert.deepEqual(frameStall(s, 'b004', vitroResult(false)), { restart: false });
+  frameStall(s, 'b005', vitroResult(false));
+  frameStall.newStart(s);
+  assert.deepEqual(frameStall(s, 'b006', vitroResult(false)), { restart: false });
 });
 
 test("a shard starts the app again for no frame at most FRAME_RESTARTS times", () => {
