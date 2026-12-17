@@ -27,8 +27,9 @@ import java.io.File
  * - HA's default dialog ([MoreInfoPresenters.fallback]) has a case for some domain without a presenter of its own.
  * - [UNCOVERED] only shrinks: an entry whose domain has a case now, or no presenter any more, fails until it's removed.
  * - Every `supported_features` bit HA's dialog for a drawn domain branches on ([FEATURE_BRANCHES], read from HA's
- *   source at [FEATURES_FRONTEND]) has a case whose entity sets it, or is in [UNCOVERED_FEATURES], which only shrinks.
- *   The list is read again when the pin moves: [FEATURES_FRONTEND] must be the parity harness's pinned frontend.
+ *   source at [FEATURES_FRONTEND]) has a case whose entity sets it. There's no list of exceptions: a bit with no case
+ *   gets one. The list is read again when the pin moves: [FEATURES_FRONTEND] must be the parity harness's pinned
+ *   frontend.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
@@ -116,20 +117,10 @@ class MoreInfoCoverageRatchetTest {
     @Test
     fun everyFeatureBitHasAParityCase() {
         val missing = FEATURE_BRANCHES.flatMap { (d, bits) ->
-            bits.filter { (name, bit) -> featureCases[d]?.get(bit) == null && "$d.$name" !in UNCOVERED_FEATURES }.keys.map { "$d.$it" }
+            bits.filter { (_, bit) -> featureCases[d]?.get(bit) == null }.keys.map { "$d.$it" }
         }
         assertTrue("feature bits HA's dialog branches on with no case setting them (add a corpus case, from HA's source): $missing", missing.isEmpty())
         assertTrue("the scan sees the corpus's feature bits", featureCases["media_player"].orEmpty().size > 10 && featureCases["cover"].orEmpty().size == 8)
-    }
-
-    @Test
-    fun theUncoveredFeatureListOnlyShrinks() {
-        val stale = UNCOVERED_FEATURES.filter { e ->
-            val (d, name) = e.split('.', limit = 2)
-            val bit = FEATURE_BRANCHES[d]?.get(name)
-            bit == null || featureCases[d]?.get(bit) != null
-        }
-        assertTrue("remove from UNCOVERED_FEATURES (a case sets it now, or HA's dialog no longer branches on it): $stale", stale.isEmpty())
     }
 
     @Test
@@ -239,14 +230,6 @@ class MoreInfoCoverageRatchetTest {
                 "CLEAN_SPOT" to 1024, "STATE" to 4096, "START" to 8192, "CLEAN_AREA" to 16384,
             ),
             "weather" to mapOf("FORECAST_DAILY" to 1, "FORECAST_HOURLY" to 2, "FORECAST_TWICE_DAILY" to 4),
-        )
-
-        /** Feature branches with no case yet, as `domain.NAME`: each to get one, then leave the list. */
-        val UNCOVERED_FEATURES = setOf(
-            "alarm_control_panel.ARM_NIGHT",
-            "alarm_control_panel.ARM_CUSTOM_BYPASS",
-            "alarm_control_panel.ARM_VACATION",
-            "update.BACKUP",
         )
     }
 }
