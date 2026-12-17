@@ -156,4 +156,40 @@ class HaButtonGeometryTest {
         val line = label.layout.getLineWidth(0)
         assertTrue("line $line, exact $exact", line - exact > .5f)
     }
+
+    /**
+     * #2267 (Codacy on #2883): the narrowed pill's label runs into the end padding by the fraction, and a ViewGroup
+     * clips its children to the padding. No ink may be cut: drawn with and without that clip, the pill is the same,
+     * and the label's last ink column ends inside the clip. Talk's labels with their icon and spinner, and Start.
+     */
+    @Test
+    fun theNarrowedPillsLabelKeepsAllItsInk() {
+        for ((text, spinner) in listOf("Stop talking" to false, "Stop talking" to true, "Start talking" to false)) {
+            val b = HaButton(testContext(activity, theme = testTheme(false)), accent = true).apply {
+                setLabel(text)
+                if (spinner) setStartSpinner() else setStartIcon("mdi:microphone")
+            }
+            b.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(60, MeasureSpec.EXACTLY))
+            b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+            fun drawn(clip: Boolean): Bitmap {
+                b.clipToPadding = clip
+                return Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888).also { b.draw(Canvas(it)) }
+            }
+            val clipped = drawn(true)
+            val whole = drawn(false)
+            b.clipToPadding = true
+            val case = "$text${if (spinner) " (spinner)" else ""}, ${b.width} px"
+            val label = (0 until b.childCount).map { b.getChildAt(it) }.filterIsInstance<android.widget.TextView>().single()
+            // The label's last ink column: where the label's own drawing differs from the pill without it.
+            label.visibility = View.INVISIBLE
+            val bare = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888).also { b.draw(Canvas(it)) }
+            label.visibility = View.VISIBLE
+            val inkColumns = (0 until b.width).filter { x -> (0 until b.height).any { y -> whole.getPixel(x, y) != bare.getPixel(x, y) } }
+            val lastInk = inkColumns.last()
+            val clipEdge = b.width - b.paddingRight
+            println("INK $case: label ${label.left}..${label.right}, last ink column $lastInk, clip edge $clipEdge")
+            assertTrue("$case: last ink column $lastInk inside the clip at $clipEdge", lastInk < clipEdge)
+            assertTrue("$case: drawn the same with and without the padding clip", clipped.sameAs(whole))
+        }
+    }
 }
