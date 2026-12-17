@@ -216,6 +216,56 @@ class CameraTwoWayHandOffTest {
 
     private fun View.pixels() = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
 
+    @Test fun aCaptureHoldsTheControlsHiddenThroughAStatusChangeAndThenLetsThemGo() {
+        // A device parity capture settles Vitro's camera controls hidden and holds them so (#2930), as the web probe
+        // settles HA's overlay with `_hideControls` and holds `_showControls` aside (#2940). Outside a capture nothing
+        // changes: the next status change shows them again.
+        val button = playerWithBadge()
+        var overlay: Boolean? = null
+        button.onControls = { overlay = it }
+        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+        assertEquals("shown after a status change", 1f, button.alpha, 0f)
+        val hold = dev.glassworks.engine.vitro.device.CameraControlsHold.hold(sequenceOf(button))
+        assertEquals("hidden at once for the capture", 0f, button.alpha, 0f)
+        assertEquals(false, overlay)
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
+        button.reveal()
+        idle()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4))
+        assertEquals("a status change mid-capture doesn't show them", 0f, button.alpha, 0f)
+        assertEquals(false, overlay)
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = true))
+        assertEquals("connecting shows the badge, as HA's does", 1f, button.alpha, 0f)
+        assertEquals("but not the controls", false, overlay)
+        hold.close()
+        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+        assertEquals("after the capture a status change shows them again", 1f, button.alpha, 0f)
+        assertEquals(true, overlay)
+    }
+
+    @Test fun aScreenThatFailsMidCaptureLetsTheControlsGo() {
+        // DeviceParityRun closes the hold in the screen's `finally`: a screen that fails halfway leaves no camera held for
+        // the next, as its Talk player (TalkPlayerTest).
+        val button = playerWithBadge()
+        val halfway = IllegalStateException("the screen failed mid-capture")
+        val thrown = runCatching {
+            dev.glassworks.engine.vitro.device.CameraControlsHold.hold(sequenceOf(button)).use {
+                assertEquals(0f, button.alpha, 0f)
+                throw halfway
+            }
+        }.exceptionOrNull()
+        assertTrue(thrown === halfway)
+        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+        assertEquals("let go: the next status change shows the controls", 1f, button.alpha, 0f)
+    }
+
+    @Test fun nothingOutsideTheHarnessHoldsTheControls() {
+        // The hold is the device parity harness's: product code never turns it on.
+        val setters = java.io.File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { Regex("""captureHold\s*=\s*true""").containsMatchIn(it.readText()) }.map { it.path }.toList()
+        assertEquals(emptyList<String>(), setters)
+    }
+
     @Test @Config(qualifiers = "hdpi")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun badgeBorderBlendsOverTheEntireScrimIncludingTheOuterPixel() {

@@ -342,6 +342,8 @@ class DeviceParityRun {
         val cameraTalk = batch.optString("moreInfoCameraTalk").takeIf { batch.has("moreInfoCameraTalk") && it.isNotEmpty() }
         // Closed in this screen's `finally` (TalkPlayer): a screen that fails halfway leaves no player for the next.
         val talkPlayer = TalkPlayer.open(engine == "vitro" && (cameraTalk != null || batch.optBoolean("cameraCanTalk")))
+        // Vitro's camera controls held hidden for the capture (CameraControlsHold, #2930); let go in this screen's `finally`.
+        var controlsHold: AutoCloseable? = null
         // Cover opening and attachment too. A hidden Gecko page keeps polling, and a Vitro page keeps its socket.
         var opened: Page? = null
         try {
@@ -661,6 +663,12 @@ class DeviceParityRun {
                 val cameraTalkFailed = if (engine == "vitro" && cameraTalk != null) {
                     CameraTalkStep.run(page, id, cameraTalk) { block -> onMain(block) }
                 } else null
+                // Vitro's camera controls settled hidden for the capture, as the web probe settles HA's (#2940).
+                if (engine == "vitro") controlsHold = onMain {
+                    val root = page.view
+                    val sheet = VitroDump.vitroView(root)?.openSheet
+                    CameraControlsHold.hold(VitroDump.all(root) + (sheet?.let { VitroDump.all(it) } ?: emptySequence()))
+                } as AutoCloseable
                 // A More Info History/Activity tab switch (#2226): measured from openMoreInfo, tapping the header
                 // History button once shown and extending the deadline past any in-flight retry click so the abort
                 // cannot beat a retry.
@@ -987,6 +995,7 @@ class DeviceParityRun {
         } finally {
             // First, so nothing below can skip it.
             talkPlayer.close()
+            controlsHold?.let { h -> onMain { h.close() } }
             onMain {
                 handoff = null
                 try {
