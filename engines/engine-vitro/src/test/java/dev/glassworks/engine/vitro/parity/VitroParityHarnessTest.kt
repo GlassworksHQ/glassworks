@@ -194,13 +194,6 @@ internal object ParityHarnessCase {
                 }
                 return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(), listOf(note), null)
             }
-            // A More Info case Vitro hands to HA's dialog (`more_info_handoff`, #1908): checked to hand off (one that
-            // drew a sheet failed in the render), with nothing of Vitro's to compare here. The device run compares HA's
-            // dialog in Vitro's frontend tab with GeckoView's.
-            render.handedOff?.let { reason ->
-                return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(),
-                    listOf("Vitro hands More Info to HA's dialog ($reason): the device run compares that dialog"), null)
-            }
             val notes = ArrayList<String>()
             if (ref != null && !ref.stable) notes += "HA's render was still moving when captured"
             // Collect mode is how templates are found without a reference: they're only checked after it.
@@ -224,6 +217,13 @@ internal object ParityHarnessCase {
             if (render.wsUnmatched.isNotEmpty()) {
                 return ParityResult(label, frame, case, ParityStatus.ERROR, null,
                     listOf("Vitro's graph call differs from every call HA made (or the capture predates it): ${render.wsUnmatched.distinct().joinToString(" | ").take(600)}"), notes, null)
+            }
+            // A More Info case Vitro hands to HA's dialog (`more_info_handoff`, #1908): checked to hand off (one that
+            // drew a sheet failed in the render), and its inputs checked above as any case's, with nothing of Vitro's
+            // to compare here. The device run compares HA's dialog in Vitro's frontend tab with GeckoView's.
+            render.handedOff?.let { reason ->
+                return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(),
+                    notes + "Vitro hands More Info to HA's dialog ($reason): the device run compares that dialog", null)
             }
             val structural = ParityCompare.measureStructure(case, ref, render)
             if (structural.slotsHa != structural.slotsVitro) notes += "HA shows ${structural.slotsHa} card slot(s), Vitro ${structural.slotsVitro}"

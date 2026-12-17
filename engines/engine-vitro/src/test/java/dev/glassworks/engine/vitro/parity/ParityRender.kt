@@ -848,16 +848,16 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             // A More Info case (#885): the sheet opens over the view, as a tap on the card opens it, at the panel's size
             // (HA's dialog is shot in the window as it shows it). Its surface is the one slot.
             case.moreInfo?.let { id ->
-                // HA's dialog is captured with `prefers-reduced-motion: reduce` (capture.mjs): Android's equivalent,
-                // "Remove animations", while the sheet draws (a vacuum's robot stands still, as HA's does).
                 // A hand-off case (#1908): what Vitro hands to HA's dialog, at open or once an answer comes (a camera's
                 // capabilities, replayed from HA's page). Only there: elsewhere the view has no frontend to hand off to.
                 val handedOff = ArrayList<Pair<String, String>>()
-                if (case.moreInfoHandoff) view.onMoreInfoInFrontend = { _, entity, reason, _ -> handedOff += entity to reason }
+                // HA's dialog is captured with `prefers-reduced-motion: reduce` (capture.mjs): Android's equivalent,
+                // "Remove animations", while the sheet draws (a vacuum's robot stands still, as HA's does).
                 val resolver = activity.contentResolver
                 val scale = android.provider.Settings.Global.getFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
                 android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
                 try {
+                    if (case.moreInfoHandoff) view.onMoreInfoInFrontend = { _, entity, reason, _ -> handedOff += entity to reason }
                     view.openMoreInfo(id)
                     settle(view, ref, w, h)
                     // With a reference only: without one (collecting templates) the vacuum has no state, and its view
@@ -875,9 +875,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
                 } finally {
                     android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, scale)
+                    // Whatever the open did, the recorder goes with it: no later case's hand-off lands in this list.
+                    if (case.moreInfoHandoff) view.onMoreInfoInFrontend = null
                 }
                 if (case.moreInfoHandoff) {
-                    view.onMoreInfoInFrontend = null
                     val reason = handedOff.lastOrNull { it.first == id }?.second
                     check(reason != null && view.openSheet == null) {
                         "${case.id}: Vitro drew its own sheet for $id, where the case says it hands More Info to HA's dialog"
