@@ -192,16 +192,23 @@ class GlanceTextOriginTest {
 
     @Test
     fun anItemThatStartsWarningIsCutInTheWarningsOwnBoxAndPlacedAgainOnceItIsBack() {
+        // Two widths: an even row and an odd one, where a row's whole-px widths (while it warns) and its shares split
+        // the odd px differently, so an item back from warning must have its share again.
+        for (width in listOf(600, 601)) warnAndComeBack(width)
+    }
+
+    private fun warnAndComeBack(width: Int) {
         // t-glance-added-to-removed (#2933's device compare): an entity HA stops having turns its item into
         // hui-glance-card's warning, 2 px in from its column and 8 px padded, "Entity not found" and the entity id cut
         // with an ellipsis in that narrower box. Placed at its exact box before it warned, it kept that box, its origin
         // and the exact clip: Vitro cut "Entity" and "light.li" where GeckoView drew "Entit…" and "light…".
-        val (row, _) = stack(600, fromHa = true)
+        stores.clear()
+        val (row, _) = stack(width, fromHa = true)
         val item = grids(row)[0].cells[1]
         val lines = listOf(item.name as GeckoCutText, item.state as GeckoCutText)
         assertEquals("placed at its exact box first", listOf(true, true), lines.map { it.clipAtExactBox })
         stores[0].applyCompressedEvent(JSONObject("""{"r": ["sensor.h"]}"""))
-        pass(row, 600)
+        pass(row, width)
         assertEquals("Entity not found", lines[0].text.toString())
         val cell = lines[0].parent as View
         val inner = (cell.width - cell.paddingLeft - cell.paddingRight).toFloat()
@@ -211,9 +218,19 @@ class GlanceTextOriginTest {
             assertEquals("'${t.text}' is cut in the warning's own box", inner, t.exactBox!!, 1f)
         }
         stores[0].applyCompressedEvent(JSONObject("""{"a": {"sensor.h": $H}}"""))
-        pass(row, 600)
+        pass(row, width)
         assertEquals("Now", lines[0].text.toString())
-        assertEquals("back at its exact box once its entity is back", listOf(true, true), lines.map { it.clipAtExactBox })
+        // Back, it lands where an item that never warned does: the same stack drawn fresh.
+        val (freshRow, _) = stack(width, fromHa = true)
+        val freshItem = grids(freshRow)[0].cells[1]
+        val fresh = listOf(freshItem.name as GeckoCutText, freshItem.state as GeckoCutText)
+        for ((t, f) in lines.zip(fresh)) {
+            assertEquals("'${t.text}' is clipped at its exact box again", true, t.clipAtExactBox)
+            assertEquals("w$width: '${t.text}' has a fresh item's box", f.exactBox!!, t.exactBox!!, 0f)
+            assertEquals("w$width: '${t.text}' starts where a fresh item's does", f.textOriginPx, t.textOriginPx, 0f)
+            assertEquals("w$width: '${t.text}' is laid out where a fresh item's is", leftIn(f, freshRow), leftIn(t, row))
+            assertEquals("w$width: '${t.text}''s item is as wide as a fresh one", (f.parent as View).width, (t.parent as View).width)
+        }
     }
 
     private companion object {
