@@ -86,6 +86,15 @@ object ScreenReadiness {
     fun mjpegPending(before: JSONObject?, after: JSONObject?): Boolean =
         before?.optBoolean("mjpegPending") == true || after?.optBoolean("mjpegPending") == true
 
+    fun streamBox(dump: JSONObject?, cssPage: Boolean): IntArray? = null
+
+    fun streamUnpainted(width: Int, height: Int, box: IntArray?, pixels: (Int, Int, Int, Int) -> IntArray): Boolean = false
+
+    fun streamPending(
+        before: JSONObject?, after: JSONObject?, cssPage: Boolean, width: Int, height: Int,
+        pixels: (Int, Int, Int, Int) -> IntArray,
+    ): Boolean = mjpegPending(before, after)
+
     /**
      * Specific abort reason when a requested More Info tab's dialog never opened (absent for >= [DIALOG_MISSING_MS]
      * from `hass-more-info`) or its History switch exhausted its retries ([dialogSwitchExhausted]). Never fires while
