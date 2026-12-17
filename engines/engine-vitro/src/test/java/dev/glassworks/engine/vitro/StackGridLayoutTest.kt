@@ -172,6 +172,48 @@ class StackGridLayoutTest {
         }
     }
 
+    /** A [HorizontalStackRow] of [n] plain cards with an 8 px gap, laid out [width] px wide: each card's [left, right). */
+    private fun rowEdges(n: Int, width: Int, rtl: Boolean = false, parent: android.widget.FrameLayout? = null): List<Pair<Int, Int>> {
+        val row = dev.glassworks.engine.vitro.ui.HorizontalStackRow(activity, 8).apply {
+            dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(8, 0) }
+            showDividers = android.widget.LinearLayout.SHOW_DIVIDER_MIDDLE
+            repeat(n) { addView(View(activity), android.widget.LinearLayout.LayoutParams(0, 20, 1f)) }
+            layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        }
+        val root: View = parent?.apply { addView(row, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, 20)) } ?: row
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, width, 20)
+        return (0 until n).map { row.getChildAt(it) }.map { it.left to it.right }
+    }
+
+    @Test
+    fun aHorizontalStackRoundsItsEdgesExactlyWhereAFloatWouldMissATie() {
+        // CodeRabbit on #2841: 405 px, an 8 px gap and six cards put the third card's end at exactly 198.5, which a
+        // float reads as 198.49998: 198, a 60 px card, and the fourth a px early. Ties round up, as GeckoView's do.
+        val ltr = listOf(0 to 61, 69 to 130, 138 to 199, 207 to 267, 275 to 336, 344 to 405)
+        assertEquals(ltr, rowEdges(6, 405))
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            assertEquals(ltr.map { (l, r) -> 405 - r to 405 - l }, rowEdges(6, 405, rtl = true))
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    @Test
+    fun aHorizontalStackSharesItsSectionCardsExactWidth() {
+        // A row spanning a section card 150.8 CSS px wide (its track in GeckoView; the card is laid out 151 px) shares
+        // 150.8: [0, 71.4) and [79.4, 150.8), so [0, 71) and [79, 151), where its whole 151 px gives [0, 72) and [80, 151).
+        // At 1.5x a 497.8 CSS px card is 746.7 px: GeckoView's second card there starts at 379, not 380.
+        fun card() = android.widget.FrameLayout(activity).apply {
+            layoutParams = dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12).apply { exactWidthCss = 150.8f }
+        }
+        assertEquals(listOf(0 to 71, 79 to 151), rowEdges(2, 151, parent = card()))
+        // Inside a card not that width (a nested stack's share), the row's own whole px.
+        assertEquals(listOf(0 to 76, 84 to 160), rowEdges(2, 160, parent = card()))
+    }
+
     @Test
     fun aHorizontalStackNarrowerThanItsGapsGivesItsCardsNoWidth() {
         // Three cards and two 8 px gaps in 10 px: CSS's `flex: 1 1 0` cards shrink to nothing and the gaps overflow.
