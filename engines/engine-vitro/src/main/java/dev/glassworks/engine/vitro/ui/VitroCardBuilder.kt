@@ -261,10 +261,6 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
 }
 
 /**
- * CSS `gap` between a stack's shown cards: LinearLayout's middle dividers skip GONE children, so a hidden card
- * leaves no gap behind, as a `[hidden]` flex item leaves none in HA.
- */
-/**
  * hui-horizontal-stack-card's `#root { display: flex }` with each card `flex: 1 1 0`: every shown card an equal share of
  * the width less the gaps, a fraction of a device px at 1.5x (71 CSS px of 150 is 106.5), each edge rounded where it
  * falls, as GeckoView paints them: 107, then 119 past the 12 px gap (#2206). A LinearLayout's weights floor the first
@@ -277,21 +273,36 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-        val shown = (0 until childCount).map(::getChildAt).filter { it.visibility != GONE }
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && shown.isNotEmpty() && inner > 0) {
-            val share = (inner - gap * (shown.size - 1)).toFloat() / shown.size
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-            for ((i, v) in shown.withIndex()) (v.layoutParams as? LayoutParams)?.apply {
-                val start = i * (share + gap)
+        var shown = 0
+        for (i in 0 until childCount) if (getChildAt(i).visibility != GONE) shown++
+        val unspecified = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || inner <= 0
+        val share = if (shown == 0) 0f else (inner - gap * (shown - 1)).toFloat() / shown
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        var n = 0
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            if (v.visibility == GONE) continue
+            val lp = v.layoutParams as? LayoutParams ?: continue
+            if (unspecified) {
+                // No width to share (a parent that measures it unbounded): the plain equal weights, as before.
+                lp.width = 0
+                lp.weight = 1f
+            } else {
+                val start = n * (share + gap)
                 val left = if (rtl) inner - start - share else start
-                width = Math.round(left + share) - Math.round(left)
-                weight = 0f
+                lp.width = Math.round(left + share) - Math.round(left)
+                lp.weight = 0f
             }
+            n++
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }
 
+/**
+ * CSS `gap` between a stack's shown cards: LinearLayout's middle dividers skip GONE children, so a hidden card
+ * leaves no gap behind, as a `[hidden]` flex item leaves none in HA.
+ */
 private fun LinearLayout.gapBetweenShown(gap: Int, vertical: Boolean) {
     if (gap <= 0) return
     dividerDrawable = android.graphics.drawable.GradientDrawable().apply {
