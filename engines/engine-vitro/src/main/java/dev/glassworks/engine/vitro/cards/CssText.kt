@@ -11,12 +11,16 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextDirectionHeuristics
 import android.util.TypedValue
+import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.CardSpill
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -87,7 +91,9 @@ internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, wei
  *
  * While every word fits, it is the TextView it was, breaking greedily ([cssWrap]) at the same spaces CSS does. Once one doesn't, it shows the
  * lines GeckoView breaks ([GeckoWrap.breakLines], in app units), start-aligned, and measures itself as wide as the widest
- * of them, past the width its parent offers, so its own content box doesn't cut the word (its parent, as HA's card, may).
+ * of them, past the width its parent offers, so its own content box doesn't cut the word. A line that runs past that
+ * width, its end padding and all, runs past the card too, and nothing between it and the card clips it ([CardSpill]), as
+ * `ha-card`, which sets no `overflow`, clips nothing: GeckoView draws the ")" of "(הטמפרטורות)" past a 150 px card's edge.
  * [getText] then answers those lines; TalkBack reads the whole text from the content description, unless the caller set
  * one of its own, which it never replaces or clears (#2680). In a right-to-left view, or in a script Gecko breaks
  * between characters, it stays Android's.
@@ -184,16 +190,46 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
             showWhole(mark())
+            spill.unspill()
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        val box = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
+        val offered = MeasureSpec.getSize(widthMeasureSpec)
+        val box = offered - compoundPaddingLeft - compoundPaddingRight
         fit(box)
         if (widest > box) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(widest + compoundPaddingLeft + compoundPaddingRight, MeasureSpec.EXACTLY), heightMeasureSpec)
         } else {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
+        // Past its end padding too, the line runs past what its parent gave it, and past the card (#2679 device parity).
+        if (compoundPaddingLeft + widest > offered && inCard()) spill.spill() else spill.unspill()
+    }
+
+    /** Lets a line past the card run on unclipped ([CardSpill]); [onDetachedFromWindow] lets the card go. */
+    private val spill = CardSpill(this)
+
+    /**
+     * Whether a [CardSurface] holds this view: outside one (More Info's vacuum areas, in a dialog that clips as HA's
+     * `ha-dialog` content does) nothing spills, and no view above it stops clipping.
+     */
+    private fun inCard(): Boolean {
+        var p = parent
+        while (p is ViewGroup && p !is VitroView) {
+            if (p is CardSurface) return true
+            p = p.parent
+        }
+        return false
+    }
+
+    /**
+     * A title that leaves the window no longer spills: its card keeps a list of the views that do, and a card rebuilt
+     * around a new one would stay a spilling card, with no layer, for a title nobody holds. Back in a window, the next
+     * measure spills it again if its line still runs past.
+     */
+    override fun onDetachedFromWindow() {
+        spill.unspill()
+        super.onDetachedFromWindow()
     }
 
     /** Lays [whole] out in a [box] px wide: whole while every word fits, else on GeckoView's lines. */
