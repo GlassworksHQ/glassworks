@@ -229,3 +229,36 @@ test('recovery after a failed switch says no fake serves, and never posts to the
   assert.equal(await fakes.ready('2026.11'), null);
   await assert.rejects(fakes.idle(), /no fake HA serves/);
 });
+
+test("an index that can't be read when the run starts is the first screen's unreadable build, not the run's end (#2927 review)", async () => {
+  // As after a switch: the screen gets a build no strings name (it waits, then is not ready), and the next reads again.
+  const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => {} };
+  let reads = 0;
+  const appOf = async (f) => { if (reads++ === 0) throw new Error('index 503'); return `app-${f.release}`; };
+  const fakes = new ReleaseFakes(first, { start: slowStart(0), setup: async (f) => ({ release: f.release }), appOf, app: null });
+  assert.equal((await fakes.ready('2026.12')).app, 'unreadable');
+  assert.equal((await fakes.ready('2026.12')).app, 'app-2026.12');
+  const { readFileSync } = await import('node:fs');
+  const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(device, /await appOf\(fake\)/, 'device.mjs never reads the first build outside a screen');
+  assert.match(device, /appOf, app: null,/, 'the first screen reads it through ReleaseFakes');
+});
+
+test('a screen waiting for its release is still drawn, or failed, when the app ends first (#2927 review)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
+  assert.match(device, /while \(queue\.length \|\| current \|\| waiting\) \{/, 'the run goes on while one waits');
+  assert.match(device, /for \(const b of \[current, waiting, \.\.\.queue\]\.filter\(Boolean\)\)/, 'a lost emulator fails it too');
+});
+
+test("teardown joins a switch under way and stops the fake it started, never only the one before (#2927 review)", async () => {
+  const log = [];
+  const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => { log.push('stop 2026.12'); } };
+  const fakes = new ReleaseFakes(first, { start: slowStart(200, log), setup: async (f) => ({ release: f.release }), appOf: async () => 'x', app: 'a' });
+  assert.equal(await fakes.ready('2026.11'), null);
+  await fakes.stop();
+  assert.deepEqual(log, ['stop 2026.12', 'start 2026.11', 'stop 2026.11']);
+  const { readFileSync } = await import('node:fs');
+  const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
+  assert.match(device, /fakes \? fakes\.stop\(\) : fake\.stop\(\)/, "device.mjs's teardown stops whatever ReleaseFakes owns");
+});

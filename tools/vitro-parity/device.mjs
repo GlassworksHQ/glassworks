@@ -321,11 +321,13 @@ async function main() {
     if (!app) throw new Error(`the fake HA's index (HA ${f.release}) names no frontend build`);
     return app;
   };
-  let fakeApp = await appOf(fake);
+  // Read with the first screen (ReleaseFakes.ready), as after a switch: an index that can't be read is that screen's
+  // unreadable build (it waits, then is not ready) and is read again for the next, never the run's end (#2927 review).
+  let fakeApp = null;
   fakes = new ReleaseFakes(fake, {
     start: (release) => startFakeServer(ROOT, { port: fakePort, release }),
     setup: (f) => postHome(f),
-    appOf, app: fakeApp, log: (m) => console.log(`  ${m}`),
+    appOf, app: null, log: (m) => console.log(`  ${m}`),
   });
   // The screen /next took while the fake starts again for its release, handed out once it serves it.
   let waiting = null;
@@ -925,7 +927,7 @@ async function main() {
   };
   let heapFailure;
   try {
-    while (queue.length || current) {
+    while (queue.length || current || waiting) {
       const { code, log, stopped, screenDrops, crashed, launchLog } = await heap.run(launch, restart);
       // A screen can take Android's whole system down (out of memory): wait for it, set the emulator up again (a
       // restarted adbd forgets its reverse ports), and only then draw the next screen.
@@ -997,8 +999,9 @@ async function main() {
     } else {
       // The emulator is gone for good: every card not drawn yet is one the run couldn't draw, said as such.
       console.error(`device parity: ${e.message}`);
-      for (const b of [current, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
+      for (const b of [current, waiting, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
       current = null;
+      waiting = null;
       queue.length = 0;
     }
   } finally {
@@ -1009,6 +1012,9 @@ async function main() {
       await withTimeout(cleanup(), 15000).catch(() => {});
     }
     server.close();
+    // Whatever fake ReleaseFakes owns now, one a switch under way just started included (#2927 review); the kill stays as
+    // the last resort.
+    await withTimeout(fakes ? fakes.stop() : fake.stop(), 30000).catch(() => {});
     try { fake.child.kill(); } catch {}
   }
   // What the app, Gecko and the page logged, app start by app start, with what Android said about a crash (the

@@ -77,6 +77,17 @@ export class ReleaseFakes {
   }
 
   /**
+   * Teardown: joins a switch under way, then stops whichever fake serves now, the one that switch just started included,
+   * so none outlives the run holding its port (#2927 review).
+   */
+  async stop() {
+    while (this.switching) await this.switching;
+    const f = this.fake;
+    this.fake = null;
+    if (f) await f.stop();
+  }
+
+  /**
    * `{fake, app}` for a screen of [release] once a fake serves it; null while one starts (the test asks again). A
    * failed start throws, once; the next call starts one again.
    */
