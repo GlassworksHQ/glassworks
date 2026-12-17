@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.awaitImageLoads
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.testContext
 import dev.glassworks.engine.vitro.testTheme
+import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -125,6 +126,64 @@ class A11yCorpusRetentionTest {
         } finally {
             org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
             awaitImageLoads(before)
+        }
+    }
+
+    @Test
+    fun aDrainWithoutARenderWaitsForItsOwnLoadsNotAnEarlierTestsLostOnes() {
+        // #2199, CI run 50015989377: earlier tests in the JVM left 11 loads counted for good (Robolectric dropped their
+        // deliveries with those tests' loopers). A drain on a renderer that never rendered, as the test below does,
+        // waited for them as well and timed out with "parity: 11 image … still pending".
+        val (root, shared, frame) = A11yWalk.setUp()
+        val lost = ImageLoads.start("image", "http://192.0.2.10:8123/local/left-by-an-earlier-test.png")
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val renderer = ParityRenderer(activity, frame, root, shared)
+            // This test's own load, delivered through the main looper as a picture is.
+            val own = ImageLoads.start("image", "http://192.0.2.10:8123/local/own.png")
+            Handler(Looper.getMainLooper()).post { ImageLoads.end(own) }
+            renderer.drainPending(View(activity), 2_000)
+            val left = ImageLoads.describe()
+            assertTrue("the drain waited for its own load: $left", "own.png" !in left)
+            assertTrue("the lost one is still counted, and wasn't waited for: $left", "left-by-an-earlier-test.png" in left)
+        } finally {
+            ImageLoads.end(lost)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun aStaleLoadLandingMidDrainDoesntStandInForTheDrainsOwnLoad() {
+        // An earlier test's load still on the image pool when this renderer is made lands later, through the same main
+        // looper, here after landing gave up on it (a slow fetch outlasts landingMs too). Its count-down must not end a
+        // drain whose own picture hasn't landed (a false pass, not a hang).
+        val (root, shared, frame) = A11yWalk.setUp()
+        val landing = ParityRenderer.landingMs
+        ParityRenderer.landingMs = 100
+        val main = Handler(Looper.getMainLooper())
+        val stale = ImageLoads.start("image", "http://192.0.2.10:8123/local/stale-from-an-earlier-test.png")
+        val staleLands = Thread { Thread.sleep(300); main.post { ImageLoads.end(stale) } }.apply { start() }
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        var own: ImageLoads.Load? = null
+        var ownLands: Thread? = null
+        try {
+            val activity = controller.get()
+            val renderer = ParityRenderer(activity, frame, root, shared)
+            own = ImageLoads.start("image", "http://192.0.2.10:8123/local/own-late.png")
+            val mine = own
+            ownLands = Thread { Thread.sleep(1_000); main.post { ImageLoads.end(mine) } }.apply { start() }
+            renderer.drainPending(View(activity), 5_000)
+            val left = ImageLoads.describe()
+            assertTrue("the drain ended only once its own load had landed: $left", "own-late.png" !in left)
+        } finally {
+            staleLands.join()
+            ownLands?.join()
+            shadowOf(Looper.getMainLooper()).idle()
+            own?.let(ImageLoads::end)
+            ImageLoads.end(stale)
+            controller.pause().stop().destroy()
+            ParityRenderer.landingMs = landing
         }
     }
 
