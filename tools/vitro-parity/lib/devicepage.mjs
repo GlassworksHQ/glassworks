@@ -29,6 +29,13 @@ export async function pageProbe(opts, topLevelViewCards) {
   let lockPulse;
   // The videos a capture's frozen probes paused (below) play again on any probe that isn't one, so a hold never outlives
   // its capture into a later readiness wait or case on the same page (#2863).
+  // HA's camera players a capture held with their overlay hidden (below) get their own `_showControls` back on any probe
+  // that isn't a capture's, so the next stream status change shows the overlay again, as on any page (#2940 review).
+  if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldPlayers) {
+    for (const p of window.__gwHeldPlayers.splice(0)) {
+      try { p._showControls = p.__gwShowControls; delete p.__gwShowControls; } catch (e) { /* not HA's player */ }
+    }
+  }
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
     const held = window.__gwHeldVideos;
     for (const v of held.slice()) {
@@ -92,11 +99,20 @@ export async function pageProbe(opts, topLevelViewCards) {
     // and fullscreen buttons) shows for 3 s after the player starts and after every stream status change
     // (`_statusChanged` calls `_showControls`), then hides; the fake's MJPEG still changes status every 13 s (#2864). Two
     // sides captured at different points of that cycle drew it on one side only (#2934). The capture settles it where
-    // HA's timer would, hidden (`_hideControls`), and waits for it to be drawn so before the screenshot.
+    // HA's timer would, hidden (`_hideControls`), and waits for it to be drawn so before the screenshot. It stays hidden
+    // until the capture is over: a status change between the capture's probes and its screenshot would show it again
+    // (#2940 review), so HA's own `_showControls` (an instance arrow function, set in its constructor) is held aside,
+    // and given back by the next probe that isn't a capture's (above).
     const players = [];
     for (const root of roots) for (const p of root.querySelectorAll('ha-camera-player')) players.push(p);
+    const heldPlayers = window.__gwHeldPlayers || (window.__gwHeldPlayers = []);
     for (const p of players) {
       try {
+        if (!heldPlayers.includes(p) && typeof p._showControls === 'function') {
+          p.__gwShowControls = p._showControls;
+          p._showControls = () => {};
+          heldPlayers.push(p);
+        }
         if (p._controlsVisible) {
           p._hideControls();
           await p.updateComplete;
