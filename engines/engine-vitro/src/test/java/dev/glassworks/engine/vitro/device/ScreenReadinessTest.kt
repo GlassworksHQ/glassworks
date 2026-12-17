@@ -11,6 +11,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** HA's dark dialog surface around the stream's box (#1c1c1c). */
+private val DIALOG = 0xFF1C1C1C.toInt()
+
 /** When the device parity run captures a screen (DeviceParityRun's rule), on made-up polls. */
 class ScreenReadinessTest {
     @Test
@@ -49,6 +52,86 @@ class ScreenReadinessTest {
         assertTrue(ScreenReadiness.mjpegPending(ready, waiting))
         assertFalse(ScreenReadiness.mjpegPending(ready, ready))
         assertFalse(ScreenReadiness.mjpegPending(JSONObject(), JSONObject()))
+    }
+
+    /**
+     * A screenshot, [w] x [h] of HA's dialog surface, with [paint] drawing the stream's box: what
+     * [ScreenReadiness.streamPending] reads (x, y, w, h -> that rect's pixels, row by row).
+     */
+    private class Shot(val w: Int, val h: Int, box: IntArray, paint: (Int, Int) -> Int) {
+        val px = IntArray(w * h) { DIALOG }.also { a ->
+            for (y in box[1] until box[1] + box[3]) for (x in box[0] until box[0] + box[2]) {
+                if (x in 0 until w && y in 0 until h) a[y * w + x] = paint(x - box[0], y - box[1])
+            }
+        }
+        val read: (Int, Int, Int, Int) -> IntArray = { x, y, rw, rh -> IntArray(rw * rh) { i -> px[(y + i / rw) * w + x + i % rw] } }
+    }
+
+    /** The web probe's dump of the CI miss (run 49950614251, narrow/more-info-camera-still): frame decoded, box in CSS px. */
+    private fun decoded(box: String = """{"x":0,"y":116,"w":720,"h":405}""") =
+        JSONObject("""{"mjpegPending":false,"dpr":1.5,"viewX":0,"viewY":0,"mjpegBox":$box}""")
+
+    @Test
+    fun aDecodedFrameGeckoViewNeverPaintedKeepsTheCapturePending() {
+        // CI's web.png: the dialog's header, then the stream's box one solid black fill, then the dialog's surface.
+        val box = intArrayOf(0, 174, 1080, 608)
+        val black = Shot(1080, 1920, box) { _, _ -> 0xFF000000.toInt() }
+        assertTrue(
+            "decoded in the DOM, black on the screen",
+            ScreenReadiness.streamPending(decoded(), decoded(), cssPage = true, width = black.w, height = black.h, pixels = black.read),
+        )
+        // The fixture's still drawn there (a dusk sky over a driveway: no two rows alike): the capture shows the stream.
+        val still = Shot(1080, 1920, box) { x, y -> 0xFF000000.toInt() or ((40 + y / 6) shl 16) or ((50 + y / 8) shl 8) or (90 + x / 20) }
+        assertFalse(ScreenReadiness.streamPending(decoded(), decoded(), cssPage = true, width = still.w, height = still.h, pixels = still.read))
+        // Not decoded either side of the screenshot: pending whatever the screen shows, as before.
+        val waiting = JSONObject().put("mjpegPending", true)
+        assertTrue(ScreenReadiness.streamPending(waiting, decoded(), cssPage = true, width = still.w, height = still.h, pixels = still.read))
+        // METIS's emulator at 10893a3, narrow and compact: decoded, and the image laid out at no size inside the
+        // dialog's black box. Nothing of the frame is on the screen, whatever the pixels there are.
+        val unlaid = decoded("""{"x":0,"y":116,"w":0,"h":0}""")
+        assertTrue(
+            "decoded, laid out at no size",
+            ScreenReadiness.streamPending(unlaid, unlaid, cssPage = true, width = still.w, height = still.h, pixels = still.read),
+        )
+        // No stream on the page (no box): the pixels aren't judged.
+        val none = JSONObject().put("mjpegPending", false)
+        assertFalse(ScreenReadiness.streamPending(none, none, cssPage = true, width = black.w, height = black.h, pixels = black.read))
+    }
+
+    @Test
+    fun theStreamsBoxIsPlacedOnTheScreenAsTheSlotsAre() {
+        // The web probe's CSS px, at the page view's place on the screen, by its device pixel ratio.
+        val web = decoded().put("viewX", 10).put("viewY", 48)
+        assertEquals(listOf(10, 222, 1080, 608), ScreenReadiness.streamBox(web, cssPage = true)?.toList())
+        // Vitro's hand-off tab: HandoffProbe.toScreenPixels already made it screen px.
+        assertEquals(listOf(0, 116, 720, 405), ScreenReadiness.streamBox(decoded(), cssPage = false)?.toList())
+        assertEquals(null, ScreenReadiness.streamBox(JSONObject(), cssPage = true))
+        assertEquals(null, ScreenReadiness.streamBox(null, cssPage = true))
+    }
+
+    @Test
+    fun onlyOneFlatFillIsUnpaintedNotADarkFrame() {
+        val box = intArrayOf(100, 200, 640, 360)
+        fun unpainted(paint: (Int, Int) -> Int) = Shot(1080, 1920, box, paint).let { ScreenReadiness.streamUnpainted(it.w, it.h, box, it.read) }
+        // One fill of any color: what an unpainted box shows is whatever is under it.
+        assertTrue(unpainted { _, _ -> 0xFF000000.toInt() })
+        assertTrue(unpainted { _, _ -> DIALOG })
+        // Within the tolerance of one fill (compression noise of a flat color) is still one fill.
+        assertTrue(unpainted { x, y -> 0xFF000000.toInt() or (((x + y) % 3) shl 8) })
+        // A dark frame with anything in it (a lamp, a gradient, a lit window) is a frame.
+        assertFalse(unpainted { x, y -> if (x in 300..320 && y in 40..60) 0xFF505040.toInt() else 0xFF060606.toInt() })
+        assertFalse(unpainted { _, y -> 0xFF000000.toInt() or (y / 8 * 0x010101) })
+        // The box's own edge (antialiased against the dialog) isn't judged: 2 px in.
+        assertTrue(unpainted { x, y -> if (x < 2 || y < 2 || x >= 638 || y >= 358) 0xFF808080.toInt() else 0xFF000000.toInt() })
+        // Laid out at no size: nothing of the frame is drawn anywhere, so it is unpainted.
+        assertTrue(ScreenReadiness.streamUnpainted(1080, 1920, intArrayOf(0, 174, 0, 0)) { _, _, _, _ -> error("nothing to read") })
+        assertTrue(ScreenReadiness.streamUnpainted(1080, 1920, intArrayOf(0, 174, 1080, 0)) { _, _, _, _ -> error("nothing to read") })
+        // Off the screen, or too small to tell: not judged.
+        val off = intArrayOf(0, 1925, 1080, 608)
+        Shot(1080, 1920, off) { _, _ -> 0xFF000000.toInt() }.let { assertFalse(ScreenReadiness.streamUnpainted(it.w, it.h, off, it.read)) }
+        val tiny = intArrayOf(10, 10, 6, 6)
+        Shot(1080, 1920, tiny) { _, _ -> 0xFF000000.toInt() }.let { assertFalse(ScreenReadiness.streamUnpainted(it.w, it.h, tiny, it.read)) }
+        assertFalse(ScreenReadiness.streamUnpainted(1080, 1920, null) { _, _, _, _ -> error("no box, no read") })
     }
 
     @Test

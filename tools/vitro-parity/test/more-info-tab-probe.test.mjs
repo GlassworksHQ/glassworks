@@ -388,6 +388,40 @@ test('camera More Info waits for this stream image on every page, even for a reu
   }
 });
 
+test("camera More Info hands the run its stream's box, for the screenshot to show it painted (#2846)", async () => {
+  // CI's narrow/more-info-camera-still: GeckoView had the frame decoded (naturalWidth, no `loading`, this src) and
+  // drew its box one black fill. The run checks the box's pixels on the screenshot (ScreenReadiness.streamPending).
+  const entity = 'camera.porch';
+  const src = 'https://homeassistant.local/api/camera_proxy_stream/' + entity + '?token=fixture';
+  for (const passive of [false, true]) {
+    await withDialogProbe(async (dialog) => {
+      const attributes = { supported_features: 0, access_token: 'fixture' };
+      const hass = { states: { [entity]: { state: 'idle', attributes } }, hassUrl: (path) => 'https://homeassistant.local' + path };
+      document.querySelector = (sel) => sel === 'home-assistant' ? { hass } : null;
+      const probe = () => pageProbe({ moreInfo: entity, passive, dialog: { el: dialog } });
+      assert.equal((await probe()).mjpegBox, null, 'no player in the dialog yet: no box');
+      const img = {
+        naturalWidth: 480, naturalHeight: 270, src, currentSrc: src, complete: false, classList: { contains: () => false },
+        getBoundingClientRect: () => ({ x: 0, y: 116, width: 720, height: 405, left: 0, top: 116, right: 720, bottom: 521 }),
+      };
+      const live = makeEl('ha-mjpeg-player', {
+        props: { src }, shadow: { ...makeShadow(), querySelector: (sel) => sel === 'img#stream' ? img : null },
+      });
+      dialog.children.push(live);
+      live.parentNode = dialog;
+      const out = await probe();
+      assert.equal(out.mjpegPending, false, 'decoded');
+      assert.deepEqual(out.mjpegBox, { x: 0, y: 116, w: 720, h: 405 }, 'decoded is not painted: the run looks at this box');
+      img.getBoundingClientRect = () => ({ x: 0, y: 116, width: 0, height: 0, left: 0, top: 116, right: 0, bottom: 116 });
+      // METIS's emulator, 10893a3 at narrow and compact: decoded, and laid out at no size (HA's player shows the image
+      // only once it counts it loaded). Nothing of the frame is on the screen: the run must see that box, not none.
+      assert.deepEqual((await probe()).mjpegBox, { x: 0, y: 116, w: 0, h: 0 }, 'a decoded image laid out at no size is no picture');
+      attributes.supported_features = 2;
+      assert.equal((await probe()).mjpegBox, null, 'STREAM camera: no MJPEG to check');
+    });
+  }
+});
+
 test('pageProbe keeps dialogPending >= 1 while More Info history tab is loading so readiness waits past 15 s (#2226)', async () => {
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;

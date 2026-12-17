@@ -204,6 +204,13 @@ data class ParityCase(
     /** Switch the light group to color mode and wait for its member scrubbers (#1899). */
     val moreInfoLightColor: Boolean = false,
     /**
+     * `more_info_handoff` (#1908): Vitro hands this More Info to HA's own dialog ([dev.glassworks.engine.vitro.cards.MoreInfoRoute]),
+     * at open or once an answer it waits for comes (a camera's capabilities), so it draws no sheet. The host checks
+     * that it hands off, and a sheet drawn instead fails the case, as the device's HandoffProbe fails it there; the
+     * device run compares HA's dialog in Vitro's frontend tab with GeckoView's.
+     */
+    val moreInfoHandoff: Boolean = false,
+    /**
      * `route`: where the strict compat rule sends the case's card ([ParityRoute]): `native` (the default), `island`
      * (a custom card the island draws when its script is a Lovelace resource; without one, the native card is what's
      * compared) or `frontend` (its view opens in HA's frontend, so there is nothing of Vitro's to compare).
@@ -305,6 +312,13 @@ data class ParityCase(
                 moreInfo = o.optString("more_info").ifBlank { null }?.also { require(o.has("card")) { "$id: `more_info` opens over a card's view: the case needs a `card`" } },
                 moreInfoLightColor = o.optBoolean("more_info_light_color").also {
                     require(!it || o.optString("more_info").startsWith("light.")) { "$id: color mode needs a light dialog" }
+                },
+                moreInfoHandoff = o.optBoolean("more_info_handoff").also {
+                    require(!it || o.has("more_info")) { "$id: `more_info_handoff` hands a More Info dialog off: the case needs `more_info`" }
+                    // As the device runner refuses them (batches.mjs): each works the dialog, which a hand-off doesn't draw.
+                    require(!it || listOf("more_info_light_color", "more_info_clean_areas", "more_info_tab").none(o::has)) {
+                        "$id: a hand-off has no sheet of Vitro's to work (`more_info_light_color`, `more_info_clean_areas`, `more_info_tab`)"
+                    }
                 },
                 moreInfoCleanAreas = o.optJSONArray("more_info_clean_areas")?.let { a ->
                     require(o.has("more_info")) { "$id: `more_info_clean_areas` opens a More Info dialog's view: the case needs `more_info`" }

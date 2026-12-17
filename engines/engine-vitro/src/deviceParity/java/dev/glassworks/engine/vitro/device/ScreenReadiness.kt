@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.device
 
 import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * When the device parity run (DeviceParityRun, src/androidTest) captures a screen: its rule, apart so a unit test on
@@ -85,6 +87,77 @@ object ScreenReadiness {
     /** A screenshot can only show the stream if the frame was ready around the capture. */
     fun mjpegPending(before: JSONObject?, after: JSONObject?): Boolean =
         before?.optBoolean("mjpegPending") == true || after?.optBoolean("mjpegPending") == true
+
+    /** How far a pixel may stray from the box's first one, red, green and blue summed, and still be one fill (as DeviceParityRun's `flat`). */
+    const val FLAT_TOLERANCE = 24
+
+    /** How far in from each edge of the stream's box its pixels are read: its edge can be antialiased against the dialog. */
+    private const val EDGE_PX = 2
+
+    /** A box with less than this, px each way, on the screen isn't judged: too little of it to tell a fill from a frame. */
+    private const val MIN_SIDE_PX = 8
+
+    /**
+     * The camera stream's box on the screen, px, from a dump with `mjpegBox` (lib/devicepage.mjs: the stream `<img>`'s
+     * box). [cssPage]: the web probe's dump, CSS px in the page, placed by `dpr` at the page view's `viewX`/`viewY`, as
+     * the slots are. Otherwise already screen px (Vitro's hand-off tab: HandoffProbe.toScreenPixels). Null without one.
+     */
+    fun streamBox(dump: JSONObject?, cssPage: Boolean): IntArray? {
+        val b = dump?.optJSONObject("mjpegBox") ?: return null
+        if (!cssPage) return intArrayOf(b.getInt("x"), b.getInt("y"), b.getInt("w"), b.getInt("h"))
+        val dpr = dump.optDouble("dpr", 1.0)
+        return intArrayOf(
+            (b.getDouble("x") * dpr).roundToInt() + dump.optInt("viewX"), (b.getDouble("y") * dpr).roundToInt() + dump.optInt("viewY"),
+            (b.getDouble("w") * dpr).roundToInt(), (b.getDouble("h") * dpr).roundToInt(),
+        )
+    }
+
+    /**
+     * Whether the stream's [box] (screen px) on a [width] x [height] screenshot is still one flat fill: every pixel
+     * [EDGE_PX] in from its edges within [FLAT_TOLERANCE] of the first. [pixels] reads a rect (x, y, w, h) of the
+     * screenshot, row by row. A box laid out at no size is unpainted: nothing of the frame is drawn anywhere (GeckoView,
+     * METIS at 10893a3: decoded, and HA's player not yet showing the image, inside the dialog's black box). A box off
+     * the screen, or with too little of it on (under [MIN_SIDE_PX]), isn't judged.
+     *
+     * Why a dark real camera can't trip it: the device run only ever draws the fake HA's cameras, whose every MJPEG
+     * part is the case's fixture still (tools/vitro-parity/fakehome.py `camera_still`), and test_fakehome checks that
+     * no still a case's camera can show is one fill by this rule (`test_no_cameras_still_is_one_flat_fill`; the
+     * harness's own, `fixture_images.camera`, is a dusk sky over a driveway). A dark frame with anything in it (a
+     * lamp, a lit window, a gradient) isn't one fill either. A
+     * still that was one would end its screen as not ready, naming why, within the screen's budget: never a wait
+     * without end, nor a capture passed as matching.
+     */
+    fun streamUnpainted(width: Int, height: Int, box: IntArray?, pixels: (Int, Int, Int, Int) -> IntArray): Boolean {
+        if (box == null) return false
+        if (box[2] <= 0 || box[3] <= 0) return true
+        val x0 = (box[0] + EDGE_PX).coerceAtLeast(0)
+        val y0 = (box[1] + EDGE_PX).coerceAtLeast(0)
+        val x1 = (box[0] + box[2] - EDGE_PX).coerceAtMost(width)
+        val y1 = (box[1] + box[3] - EDGE_PX).coerceAtMost(height)
+        if (x1 - x0 < MIN_SIDE_PX || y1 - y0 < MIN_SIDE_PX) return false
+        val px = pixels(x0, y0, x1 - x0, y1 - y0)
+        val first = px[0]
+        return px.all { p ->
+            abs(red(p) - red(first)) + abs(green(p) - green(first)) + abs(blue(p) - blue(first)) <= FLAT_TOLERANCE
+        }
+    }
+
+    /**
+     * Whether a capture can't show the camera stream: its frame not decoded either side of the screenshot
+     * ([mjpegPending]), or decoded and its box on the screenshot still one fill ([streamUnpainted]). Decoded is not
+     * painted: CI's narrow/more-info-camera-still (run 49950614251) had GeckoView hold a decoded frame (naturalWidth,
+     * no `loading`, the player's src) and draw its box black on every screenshot the run took, which then passed as
+     * settled and failed the compare. [cssPage], [width], [height] and [pixels] as [streamBox] and [streamUnpainted],
+     * for the dump taken after the screenshot.
+     */
+    fun streamPending(
+        before: JSONObject?, after: JSONObject?, cssPage: Boolean, width: Int, height: Int,
+        pixels: (Int, Int, Int, Int) -> IntArray,
+    ): Boolean = mjpegPending(before, after) || streamUnpainted(width, height, streamBox(after, cssPage), pixels)
+
+    private fun red(c: Int) = (c shr 16) and 0xFF
+    private fun green(c: Int) = (c shr 8) and 0xFF
+    private fun blue(c: Int) = c and 0xFF
 
     /**
      * Specific abort reason when a requested More Info tab's dialog never opened (absent for >= [DIALOG_MISSING_MS]

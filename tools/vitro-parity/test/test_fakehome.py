@@ -963,6 +963,39 @@ class Corpus(unittest.TestCase):
                     H.HOME["fixtures_dir"] = fixtures
         self.assertEqual(wrong, [])
 
+    def test_no_cameras_still_is_one_flat_fill(self):
+        # The device run takes a camera dialog's stream box as unpainted while it is one fill on the screenshot, every
+        # pixel within 24 of the first, red, green and blue summed (ScreenReadiness.streamUnpainted, #2846). Each still
+        # a case's camera shows (its drawn picture, else the harness's) must then have more in it than one fill, or its
+        # screen would end as not ready.
+        import struct
+        import zlib
+
+        def rgb(path):
+            # fixture_images.png's own format: 8-bit RGB, one IDAT, filter 0 on every row.
+            with open(path, "rb") as f:
+                data = f.read()
+            w, h, depth, kind = struct.unpack(">IIBB", data[16:26])
+            self.assertEqual((depth, kind), (8, 2), path)
+            raw = zlib.decompress(data[data.index(b"IDAT") + 4:data.index(b"IEND") - 8])
+            rows = [raw[y * (3 * w + 1):(y + 1) * (3 * w + 1)] for y in range(h)]
+            self.assertTrue(all(r[0] == 0 for r in rows), path)
+            return [tuple(r[1 + 3 * x:4 + 3 * x]) for r in rows for x in range(w)]
+
+        flat = []
+        stills = set()
+        for _cid, doc in self.cases():
+            for eid, st in ((doc.get("fixture") or {}).get("states") or {}).items():
+                if eid.startswith("camera."):
+                    pic = str((st.get("attributes") or {}).get("entity_picture") or "").split("?")[0]
+                    stills.add(pic[len(H.FIXTURE_PREFIX):] if pic.startswith(H.FIXTURE_PREFIX) else H.CAMERA_STILL)
+        for rel in sorted(stills | {H.CAMERA_STILL}):
+            px = rgb(os.path.join(CORPUS, "fixtures", rel))
+            first = px[0]
+            if all(sum(abs(a - b) for a, b in zip(p, first)) <= 24 for p in px):
+                flat.append(rel)
+        self.assertEqual(flat, [])
+
     # The device run draws each case on an emulator whose clock is set back to the fake's instant every 20 s, and takes
     # HA's capture and Vitro's a few seconds apart. A card that shows an active timer's time left ("12:34") or the
     # seconds of a clock reads that clock, so its text would move between the two captures and the case would be
