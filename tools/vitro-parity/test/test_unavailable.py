@@ -78,7 +78,12 @@ class CoreTableTest(unittest.TestCase):
             if not os.path.exists(path) or hacore.sha256(path) != hacore.WHEELS[core][0]:
                 self.skipTest(f"{core}'s wheel isn't cached")
             with zipfile.ZipFile(path) as z:
-                self.assertEqual(hacore.unavailable_attributes(z), table(release), f"rerun hacore.py for {release}")
+                try:
+                    found = hacore.unavailable_attributes(z)
+                except SyntaxError:
+                    # HA 2026.11.3's source takes Python 3.14 (`except A, B:`): a check for whoever reruns hacore.py with it.
+                    self.skipTest(f"{core}'s source needs a newer Python than {sys.version.split()[0]}")
+                self.assertEqual(found, table(release), f"rerun hacore.py for {release}")
 
 
 class UnavailableStateTest(unittest.TestCase):
