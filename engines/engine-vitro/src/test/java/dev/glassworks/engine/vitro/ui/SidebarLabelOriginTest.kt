@@ -1,0 +1,75 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaPanels
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * The expanded dock's labels start where GeckoView starts them (#2198): ha-sidebar's title at 55 CSS px and each row's
+ * label at 56 (the row's 4 px inset and the label's 52), at every density. Measured on HA 20261125.1 at 1.5×: the
+ * title at 82.5 device px, which Vitro drew at 83, and the rows' two rounded parts drifting to 148 at 2.625× (147).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SidebarLabelOriginTest {
+    private val ref = JSONObject(java.io.File("src/test/resources/dev/glassworks/engine/vitro/dashboard-sidebar.json").readText())
+    private val panels = requireNotNull(HaPanels.parse(JSONObject().put("success", true).put("result", ref.get("panels")))).sidebar
+
+    private fun all(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i))) }
+
+    /** Each expanded label's drawn start, in device px from the sidebar's edge: its view's left plus its shift. */
+    private fun starts(qualifier: String, check: (Float, Map<String, Float>) -> Unit) {
+        RuntimeEnvironment.setQualifiers("w960dp-h640dp-$qualifier")
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            activity.get().setContentView(owner)
+            val d = activity.get().resources.displayMetrics.density
+            val host = FrameLayout(activity.get())
+            val w = Math.round(256 * d)
+            host.addView(SidebarRows(owner, owner.headerTheme(), false, true, "lovelace").build(panels, null, 3, null),
+                FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.MATCH_PARENT))
+            host.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Math.round(640 * d), MeasureSpec.EXACTLY))
+            host.layout(0, 0, w, Math.round(640 * d))
+            fun left(v: View): Int { var x = 0; var c: View? = v; while (c != null && c !== host) { x += c.left; c = c.parent as? View }; return x }
+            val out = LinkedHashMap<String, Float>()
+            for (t in all(host).filterIsInstance<TextView>().filter { it.text.length > 1 }) {
+                out[t.text.toString()] = left(t) + ((t as? SidebarLabel)?.shiftX ?: 0f)
+            }
+            check(d, out)
+        }
+    }
+
+    @Test fun theTitleAndRowLabelsStartAtTheirExactCssOrigin() {
+        for (q in listOf("mdpi", "hdpi", "280dpi", "420dpi")) starts(q) { d, at ->
+            assertEquals("$q: the title at 55 CSS px", 55 * d, at.getValue("Home Assistant"), 0.001f)
+            for (row in listOf("Overview", "Energy", "History", "Notifications")) {
+                assertEquals("$q: $row at 56 CSS px", 56 * d, at.getValue(row), 0.001f)
+            }
+        }
+    }
+
+    @Test fun eachRowLabelSitsOnTheWholePixelItsOwnOriginRoundsTo() {
+        // The plain integer part (#2198 review): one rounding of 56 CSS px, never two rounded parts added (148 at 2.625×).
+        for (q in listOf("hdpi", "280dpi", "420dpi")) starts(q) { d, at ->
+            assertEquals("$q: Overview's view", Math.round(56 * d).toFloat(), at.getValue("Overview") - (56 * d - Math.round(56 * d)), 0.001f)
+        }
+    }
+}
