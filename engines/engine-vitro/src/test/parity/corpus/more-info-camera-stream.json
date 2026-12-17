@@ -1,5 +1,5 @@
 {
- "title": "HA 2026.12: More Info of a streaming camera without two-way audio (#1908): Vitro hands off once camera/capabilities answers; the HLS video is a loop of the fake HA's synthetic still",
+ "title": "HA 2026.12: More Info of a streaming camera without two-way audio (#1908): Vitro hands off once camera/capabilities answers (HLS, no two-way audio: the fake HA's HLS camera); the HLS video is a loop of the fake HA's synthetic still",
  "frames": [
   "s1",
   "tablet",
@@ -8,13 +8,13 @@
  "card": {
   "type": "picture-entity",
   "show_state": false,
-  "entity": "camera.front_porch",
-  "camera_image": "camera.front_porch"
+  "entity": "camera.clarity_hls_1",
+  "camera_image": "camera.clarity_hls_1"
  },
- "more_info": "camera.front_porch",
+ "more_info": "camera.clarity_hls_1",
  "more_info_handoff": true,
  "expect": {
-  "camera.front_porch": "streaming"
+  "camera.clarity_hls_1": "streaming"
  },
  "device_viewports": [
   "narrow",
@@ -24,7 +24,7 @@
  "fixture": {
   "admin": false,
   "states": {
-   "camera.front_porch": {
+   "camera.clarity_hls_1": {
     "state": "streaming",
     "last_changed": -5400,
     "attributes": {
@@ -37,7 +37,7 @@
   },
   "entities": [
    {
-    "ei": "camera.front_porch",
+    "ei": "camera.clarity_hls_1",
     "pl": "onvif",
     "di": "dev-front-porch-camera",
     "en": "Camera",
