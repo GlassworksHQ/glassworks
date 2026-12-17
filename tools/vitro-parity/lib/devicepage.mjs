@@ -115,12 +115,24 @@ export async function pageProbe(opts, topLevelViewCards) {
     // had 2 to 9 frames presented between every pair of the run's screenshots and never settled (#2863). The fake's camera
     // media are stills, so the frame up is the picture Vitro draws: each playing video with one up (HAVE_CURRENT_DATA) is
     // paused for the capture. One with no frame up is left as it is, so a black or missing video still shows.
+    //
+    // HA's player mustn't see the hold's pause: `ha-camera-player` (frontend 20261125.1) follows its video's `pause`
+    // (`_updatePaused`) and draws its 64 px play button over the frame while paused, which a playing camera never shows
+    // and Vitro's own sheet doesn't draw (#2884). So that one `pause` event stops in the capture phase at the video's
+    // root, before it reaches the video's own listeners; any other pause (the page's, the user's) goes through.
     const held = window.__gwHeldVideos || (window.__gwHeldVideos = []);
     for (const root of roots) {
       for (const v of root.querySelectorAll('video')) {
         // One already held that HA's player started again is paused again, and held once.
         if (v.paused || !(v.readyState >= 2)) continue;
         try {
+          if (!root.__gwHoldPauseUnseen && typeof root.addEventListener === 'function') {
+            root.addEventListener('pause', (e) => {
+              if (e.target && e.target.__gwHoldPause) { e.target.__gwHoldPause = false; e.stopImmediatePropagation(); }
+            }, true);
+            root.__gwHoldPauseUnseen = true;
+          }
+          v.__gwHoldPause = true;
           v.pause(); if (!held.includes(v)) held.push(v);
           v.__gwHold = (v.__gwHold || 0) + 1;
         } catch (e) { /* not a media element */ }
