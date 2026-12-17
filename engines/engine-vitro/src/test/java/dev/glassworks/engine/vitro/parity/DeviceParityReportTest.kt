@@ -371,6 +371,8 @@ class DeviceParityReportTest {
                 }
                 val wIdx = ws.indices.filter { si == null || ws[it].optInt("section") == si }
                 val vIdx = vs.indices.filter { si == null || vs[it].optInt("section") == si }
+                // HA's More Info in another mode on each side: what each page's dialog saw as it connected (#2884).
+                if (dialog && wIdx.isNotEmpty() && vIdx.isNotEmpty()) dialogModeNote(ws[wIdx[0]], wd, vs[vIdx[0]], vd)?.let { notes += it }
                 islandFrames = IslandFrames.line(vIdx.map { vs[it] }, islandStates, density)
                 // Unequal slot counts: the unpaired slots aren't scored below, so the count itself is the finding.
                 val slotFinding = if (wIdx.size != vIdx.size) "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}" else null
@@ -1340,6 +1342,27 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val VIEWPORT_UNITS = listOf("narrow", "compact", "wide")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
+
+        /**
+         * When the two sides' More Info dialogs took different modes (HA's dialog against a bottom-sheet), what each
+         * page's `ha-more-info-dialog` saw each time it connected: the parity extension's `dialogMounts` (content.js
+         * recordDialogMounts), where HA's `ha-adaptive-dialog` picks its mode (#2884). Null when the modes agree or a
+         * side has none. A note for the next catch, never a verdict: [judge] reads no notes.
+         */
+        internal fun dialogModeNote(webSlot: JSONObject, webDump: JSONObject, vitroSlot: JSONObject, vitroDump: JSONObject): String? {
+            val web = webSlot.optString("mode"); val vitro = vitroSlot.optString("mode")
+            if (web.isEmpty() || vitro.isEmpty() || web == vitro) return null
+            fun connects(dump: JSONObject): String {
+                val a = dump.optJSONArray("dialogMounts")
+                val mounts = if (a == null) emptyList() else (0 until a.length()).mapNotNull(a::optJSONObject)
+                if (mounts.isEmpty()) return "none noted"
+                return mounts.joinToString(", ") { m ->
+                    "${m.optLong("at")} ms ${m.optInt("w")}x${m.optInt("h")} query ${if (m.optBoolean("sheetQuery")) "yes" else "no"} ${m.optString("mode")}"
+                }
+            }
+            return "More Info's mode differs (diagnostic only): the web's $web, Vitro's $vitro. ha-more-info-dialog connects " +
+                "(ms after navigation, CSS window, HA's bottom-sheet query, mode): web ${connects(webDump)}; Vitro ${connects(vitroDump)}"
+        }
 
         /** A More Info case's one comparison, its dialog, in keys and reports (lib/batches.mjs's DIALOG_KEY). */
         const val DIALOG = "dialog"
