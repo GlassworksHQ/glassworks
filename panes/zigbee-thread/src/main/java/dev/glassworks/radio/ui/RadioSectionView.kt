@@ -502,11 +502,19 @@ class RadioSectionView(
         }
 
         val actions = c.actions.filter { a -> onAsk != null || RadioFollowUp.ask(Request.Act(a), f) == null }
-        if (actionRow.childCount != actions.size || actions.withIndex().any { (i, a) -> actionRow.getChildAt(i) !== actionButtons[a] }) {
+        // Three actions (Join, Leave Zigbee, Leave Thread) don't fit side by side on a 500 dp portrait panel: stack them.
+        val stacked = stackActions(actions.size, resources.configuration.screenWidthDp)
+        val wantOrientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        if (actionRow.orientation != wantOrientation || actionRow.childCount != actions.size ||
+            actions.withIndex().any { (i, a) -> actionRow.getChildAt(i) !== actionButtons[a] }) {
             actionRow.removeAllViews()
+            actionRow.orientation = wantOrientation
+            actionRow.gravity = if (stacked) Gravity.START else Gravity.CENTER_VERTICAL
             actions.forEachIndexed { i, a ->
                 (actionButtons.getValue(a).parent as? LinearLayout)?.removeView(actionButtons.getValue(a))
-                actionRow.addView(actionButtons.getValue(a), LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = s.px(10f) })
+                val lp = if (stacked) LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = s.px(10f) }
+                else LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = s.px(10f) }
+                actionRow.addView(actionButtons.getValue(a), lp)
             }
         }
         actionRow.visibility = if (actions.isEmpty()) GONE else VISIBLE
@@ -735,3 +743,10 @@ class RadioDialog(context: Context) : FrameLayout(context) {
         a?.invoke(ok)
     }
 }
+
+/**
+ * Whether a role card stacks its action buttons full width instead of in one row: three of them (Join, Leave Zigbee
+ * network, Leave Thread network) don't fit side by side on a 500 dp portrait panel, and two don't below 360 dp.
+ * [widthDp] 0 (unknown) keeps the row.
+ */
+internal fun stackActions(count: Int, widthDp: Int): Boolean = count > 2 || (count > 1 && widthDp in 1 until 360)
