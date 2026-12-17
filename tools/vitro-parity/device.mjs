@@ -36,6 +36,7 @@ import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
 import { HARNESS, warmup } from './lib/harness.mjs';
 import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
+import { ScreenGuard } from './lib/screenguard.mjs';
 import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
@@ -358,6 +359,8 @@ async function main() {
   const adbScreens = {};
   const done = {};
   const failures = {};
+  // Screens whose canvas size never took, and planned screens a side drew empty (#2747): they fail the run.
+  const guard = new ScreenGuard();
   const timeoutMs = +args.timeout * 1000;
   const probe = probeSource(topLevelViewCards);
   const inter = interBytes();
@@ -474,6 +477,8 @@ async function main() {
         drawStart = currentStart;
         const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;
         const c0 = byId.get(current.cases[0]);
+        // The slots the screen plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to.
+        current.expectSlots = c0.panel || c0.chrome || c0.toast ? 1 : (c0.view_config ? -1 : expect);
         const navigation = startView(current)?.navigation;
         const target = `/${HARNESS}/${current.id}`;
         const canvas = current.canvas || CANVAS;
@@ -482,7 +487,7 @@ async function main() {
           url: fake.origin + (current.panel || navigation?.from || target),
           harnessUrl: fake.origin + target,
           dark: c0.dark !== false,
-          expect: c0.panel || c0.chrome || c0.toast ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
+          expect: current.expectSlots, timeoutMs,
           canvasW: Math.round(canvas.width * canvas.density),
           canvasH: Math.round(canvas.height * canvas.density),
           ...(current.viewport ? { viewport: current.viewport } : {}),
@@ -534,7 +539,12 @@ async function main() {
           log: (m) => console.log(`${m} (${batch.viewport || 'default'})`),
         });
         currentSizePx = sw.sizePx;
-        if (!sw.ok) {
+        // This side's attempt at the screen: a redraw sets the size again, and its own outcome is what counts.
+        if (sw.ok) {
+          guard.sized(b.batch, b.engine);
+        } else {
+          // Drawn anyway, for what the captures show, but the screen fails: the cards aren't at the canvas's size.
+          guard.refused(b.batch, b.engine, wantSizePx, sw.actual);
           console.warn(`  viewport: wm size ${wantSizePx} did not take effect (actual ${sw.actual || 'unknown'})`);
         }
         // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
@@ -600,6 +610,7 @@ async function main() {
         }
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
         console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
+        guard.drew(r.batch, r.engine, r.dump?.slots?.length ?? 0, views.get(r.batch)?.expectSlots);
         if (r.blank) {
           // A capture of one flat fill while the page held cards (DeviceParityRun): the screen is drawn once more.
           views.get(r.batch).blank = true;
@@ -742,6 +753,7 @@ async function main() {
           }
           done[r.batch] = Date.now() - currentStart;
           if (r.dump && r.dump.native === false) frontend[batch.cases[0]] = batch.id;
+          guard.kept(batch.id, { frontend: r.dump?.native === false });
           current = null;
         }
         return send(res, 200, {});
@@ -929,6 +941,9 @@ async function main() {
   try {
     writeFileSync(join(out, `logcat-${si}-of-${sn}.txt`), launchLogs.join('\n').split('\n').slice(-20000).join('\n'));
   } catch (e) { console.warn(`  logcat: ${e.message}`); }
+  // Before the summary: a refused canvas or an empty planned screen fails its cards by name, as any card failure does.
+  const casesOf = Object.fromEntries([...views].map(([id, b]) => [id, b.cases || []]));
+  Object.assign(failures, guard.failures(casesOf, failures));
   const summary = {
     canvas: CANVAS, widths: WIDTHS.map((w) => w.css), shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
     skipped, failures, frontend, unsettled, screenMs: done,
@@ -948,6 +963,11 @@ async function main() {
   const broken = brokenHoldFailure(configHolds);
   if (broken) {
     console.error(`::error title=Vitro device parity::${broken}`);
+    process.exit(1);
+  }
+  // A screen drawn at a size the emulator refused, or a planned screen captured empty (#2747): named, and the run fails.
+  if (guard.failed) {
+    for (const line of guard.errors()) console.error(line);
     process.exit(1);
   }
 }

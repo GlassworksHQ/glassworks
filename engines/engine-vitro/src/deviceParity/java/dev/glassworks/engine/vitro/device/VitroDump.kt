@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
@@ -50,6 +51,23 @@ object VitroDump {
         "code-number", "code-text" -> dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown
         else -> null
     }?.takeIf { it.isShowing }?.window?.decorView
+
+    /**
+     * The view whose window a Vitro capture waits on for a fresh frame: an open action dialog's own window (its decor
+     * view) when [dialogKind] names one that is showing, else the page's.
+     */
+    internal fun captureWindowView(pageView: View, dialogKind: String?): View = actionDialogRoot(dialogKind) ?: pageView
+
+    /**
+     * The capture's last resort when no frame came: asks the window its frames are awaited on ([captureWindowView]) to
+     * lay out and draw again. Asking the page's window while a dialog's window held a stale frame drew a page frame,
+     * which passed for the dialog's (#2806).
+     */
+    internal fun forceCaptureLayout(pageView: View, dialogKind: String?) {
+        val root = captureWindowView(pageView, dialogKind).rootView
+        root.requestLayout()
+        root.invalidate()
+    }
 
     /** Freeze endless animations on the main thread immediately before each capture. */
     internal fun holdStill(page: View, dialogKind: String? = null) {
@@ -293,12 +311,13 @@ object VitroDump {
             RunBox.cut(b.top, b.bottom, cssLine ?: lineHeight, d.paint.textSize).takeIf { (t, h) -> t != b.top || h != b.height() }
                 ?.let { (t, h) -> Rect(b.left, t, b.right, t + h) }
         }
-        // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length: not something anyone reads.
-        val shown = visible.toString().replace("\uFEFF", "").replace(Regex("[\\s\\u00A0]+"), " ").trim()
+        // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length, and a bidi control (a
+        // CssBlockText's direction mark, #2679) is zero width too: neither is something anyone reads.
+        val shown = readable(visible)
         if (shown.isEmpty()) return null
         return JSONObject()
             .put("slot", slotIndex)
-            .put("text", text.toString().replace("\uFEFF", "").replace(Regex("[\\s\\u00A0]+"), " ").trim())
+            .put("text", readable(text))
             .put("visible", shown)
             .put("lines", lines)
             .put("ellipsized", ellipsized)
@@ -309,6 +328,10 @@ object VitroDump {
             .put("color", String.format("#%08x", d.paint.color))
             .put("view", d.view.javaClass.simpleName)
     }
+
+    /** [text] as a reader reads it: no zero-width U+FEFF or bidi control, each run of white space one space. */
+    internal fun readable(text: CharSequence): String =
+        text.filterNot { it == '\uFEFF' || it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
 
     /**
      * The texts of one slot drawn twice on one spot, the copies underneath: a text goes when another with the same
@@ -764,6 +787,30 @@ object VitroDump {
             }
             sleepMs(pollMs)
         }
+    }
+
+    /**
+     * Keeps an open [HaCodeDialog]'s soft keyboard down for the capture, with no blinking cursor, and leaves the field
+     * focused so its focused style stays as HA draws it. HA's page never shows a keyboard, and one in Vitro lifts the
+     * centered dialog by half its height (#2806). Returns false when no code dialog is open.
+     *
+     * Hiding the keyboard once isn't enough. The text dialog's window asks for it (`SOFT_INPUT_STATE_VISIBLE`) when it
+     * gains focus, which can come after the dialog is laid out and after the hide. So the hold also turns that request
+     * to always-hidden. Its adjust mode stays, so the dialog lays out as it does for a user.
+     */
+    fun holdCodeDialogKeyboardDown(): Boolean {
+        val dialog = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown ?: return false
+        val view = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastView ?: return false
+        if (!dialog.isShowing) return false
+        dialog.window?.let { w ->
+            val adjust = w.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+            w.setSoftInputMode(adjust or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        }
+        view.codeInput.isCursorVisible = false
+        view.codeInput.showSoftInputOnFocus = false
+        view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(view.windowToken, 0)
+        return true
     }
 
     /**

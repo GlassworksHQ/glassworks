@@ -244,15 +244,6 @@ class DeviceParityRun {
         VitroDump.findActionDialogTarget(card, kind)?.performClick() == true
     }
 
-    /** Hide soft keyboard and blinking cursor on an open [HaCodeDialog] without clearing focus so focused field styles stay intact. */
-    private fun stabilizeCodeDialogInput(activity: ParityActivity) = onMain {
-        val codeView = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastView ?: return@onMain
-        codeView.codeInput.isCursorVisible = false
-        codeView.codeInput.showSoftInputOnFocus = false
-        val imm = activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-        imm?.hideSoftInputFromWindow(codeView.windowToken, 0)
-    }
-
     /** One engine's screen of [batch], posted to the control server; its slot count when it was ready, else null. */
     private fun runOne(control: String, activity: ParityActivity, batch: JSONObject, engine: String, impl: Engine, otherSlots: Int?): Int? {
         val id = batch.getString("id")
@@ -421,7 +412,9 @@ class DeviceParityRun {
             // one another (CI: every card under the islands 930 px off its crop, drawn at their placeholder height).
             // So each Vitro screenshot waits for a frame drawn after the dump before it. The web's page draws in
             // Gecko's own compositor, which the probe's readiness covers.
-            fun fresh(): Boolean = webSurface() || awaitFrame(if (dialogOpen && actionDialog != null) (onMain { actionDialogRoot(actionDialog) } ?: page.view) else page.view)
+            // The window a Vitro capture's frames come from: an open action dialog's own, else the page's (#2806).
+            fun captureView(): android.view.View = onMain { VitroDump.captureWindowView(page.view, if (dialogOpen) actionDialog else null) }
+            fun fresh(): Boolean = webSurface() || awaitFrame(captureView())
 
             var last: JSONObject? = null
             var lastFlags: List<Int>? = null
@@ -717,7 +710,7 @@ class DeviceParityRun {
                 since = SystemClock.elapsedRealtime()
                 ready = awaitReady(1, otherSlots = null)
                 if (engine == "vitro" && ready && (actionDialog == "code-number" || actionDialog == "code-text")) {
-                    stabilizeCodeDialogInput(activity)
+                    onMain { VitroDump.holdCodeDialogKeyboardDown() }
                 }
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: action dialog '$actionDialog' didn't open")
             }
@@ -801,6 +794,7 @@ class DeviceParityRun {
                     if (engine == "vitro") missed = if (drawn) 0 else missed + 1
                     val s = screenshot()
                     val after = dump(freeze = true)
+                    ScreenReadiness.recordAxisChange(before, after)
                     val rects = after?.let { rectKey(it) }
                     pairPending = ScreenReadiness.mjpegPending(before, after)
                     val consistent = drawn && !pairPending && before != null && rects != null && rectKey(before) == rects
@@ -855,12 +849,15 @@ class DeviceParityRun {
                 SystemClock.sleep(1500)
                 // A Vitro capture no frame ever followed: a layout pass asked of the whole window, and a longer wait for
                 // the frame it draws, before the capture is taken again on whatever layout there is then.
+                // The same window the capture's frames come from: forcing the page's own while a dialog's window held
+                // a stale frame drew a page frame and passed that frame off as the dialog's (#2806).
                 val unframed = engine == "vitro" && !framed
-                if (unframed) onMain { page.view.rootView.requestLayout(); page.view.rootView.invalidate() }
+                if (unframed) onMain { VitroDump.forceCaptureLayout(page.view, if (dialogOpen) actionDialog else null) }
                 val before = dump(freeze = true)
-                val drawn = if (unframed) awaitFrame(page.view, UNFRAMED_WAIT_MS) else fresh()
+                val drawn = if (unframed) awaitFrame(captureView(), UNFRAMED_WAIT_MS) else fresh()
                 val s = screenshot()
                 val after = dump(freeze = true)
+                ScreenReadiness.recordAxisChange(before, after)
                 val rects = after?.let { rectKey(it) }
                 val consistent = drawn && before != null && rects != null && rectKey(before) == rects &&
                     !ScreenReadiness.mjpegPending(before, after)

@@ -155,9 +155,14 @@ static int router_probe(void) {
     command("version\r\n");
     return expect("stack ver. [9.1.1 GA build 0]", 800) && expect("zigbee_router>", 800);
 }
+// Exit 3 means the running app was left in place, before any reboot command.
+enum { UNSUPPORTED_BOOTLOADER = 3 };
+static int gecko2(void) {
+    return expect("Gecko Bootloader v2.", 1500);
+}
 static int menu(void) {
     command("\n3");
-    return expect("Gecko Bootloader v2.5.2\r\n", 1500) && expect("BL > ", 500);
+    return gecko2() && expect("\r\n1. upload gbl\r\n2. run\r\n", 500) && expect("BL > ", 500);
 }
 static int upload(void) {
     byte block[133] = {1, 0};
@@ -198,7 +203,10 @@ static int transaction(const char *op) {
     } else if (!strcmp(op, "empty")) return ncp_probe() && empty_network();
     else if (!strcmp(op, "enter-ncp")) {
         if (!ncp_probe()) return 0;
-        byte launch[] = {0x22, 2, 0, 1, 0x8f, 0, 1};
+        // EZSP v14 getStandaloneBootloaderVersionPlatMicroPhy: little-endian
+        // version (0x2502 for 2.5.2), then platform, micro and PHY. No status byte.
+        if (ezsp(0x91, 0, 0) != 11 || (reply[7] >> 4) != 2) exit(UNSUPPORTED_BOOTLOADER);
+        byte launch[] = {(byte)(seq * 17), seq, 0, 1, 0x8f, 0, 1};
         frame(0, launch, sizeof launch);
     } else if (!strcmp(op, "enter-rcp")) {
         if (!spinel_probe()) return 0;
@@ -211,7 +219,11 @@ static int transaction(const char *op) {
         command("2");
     } else {
         if (!router_probe()) return 0;
-        if (!strcmp(op, "enter-router")) command("bootloader reboot\r\n");
+        if (!strcmp(op, "enter-router")) {
+            command("bootloader info\r\n");
+            if (!gecko2() || !expect("zigbee_router>", 800)) exit(UNSUPPORTED_BOOTLOADER);
+            command("bootloader reboot\r\n");
+        }
         else if (!strcmp(op, "join")) command("plugin network-steering start 0\r\n");
         else if (!strcmp(op, "leave")) command("network leave\r\n");
         else if (!strcmp(op, "state")) {

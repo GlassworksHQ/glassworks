@@ -125,6 +125,21 @@ class SetupPhoneTest {
         assertEquals(rect(Mockup.label(s, "Continue")).centerY(), rect(Mockup.label(s, "Use another network")).centerY())
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun keyboardResizeKeepsTheAddressFieldAndStepStripInPortrait() {
+        val s = screen(model(SetupFlow.HA).copy(haUrl = null), 750, 1334)
+        val address = views(s).filterIsInstance<android.widget.EditText>().single { it.isShown }
+        address.requestFocus()
+        val width = address.width
+        // adjustResize leaves a shorter window with the same screen configuration.
+        for (h in listOf(600, 1334)) {
+            Mockup.layout(s, 750, h)
+            assertEquals(LinearLayout.HORIZONTAL, views(s).filterIsInstance<GroupedRail>().single().orientation)
+            assertEquals(width, address.width)
+            assertTrue(address.isFocused)
+        }
+    }
+
     @Test fun uprightTheStepsRunAcrossTheTop() {
         val rail = views(screen(steps[1].first, 720, 1280)).filterIsInstance<GroupedRail>().single()
         assertEquals(LinearLayout.HORIZONTAL, rail.orientation)

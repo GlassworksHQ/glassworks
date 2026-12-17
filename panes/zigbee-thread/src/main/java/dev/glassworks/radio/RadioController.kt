@@ -114,8 +114,13 @@ class RadioController(
     /** Downloads Silicon Labs' zigbeed into the given file (tests: a fake). */
     private val zigbeedFetcher: ((dest: File, progress: (String) -> Unit) -> Unit)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
-    /** Modes offered on this frame (default: every mode, as on the S1). */
-    val supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+    /**
+     * Modes offered on this frame now (default: every mode, as on the S1). Read on every use, never kept: a frame whose
+     * roles depend on its agent's version offers more once the agent starts, which may be after the app (#2819).
+     */
+    private val supportedModes: () -> Set<RadioMode> = { RadioMode.entries.toSet() },
+    /** [supportedModes] changed since the last [refresh] (radio thread): the pane's entities follow it. */
+    private val modesChanged: () -> Unit = {},
     /** Takes a read-only EZSP coordinator network backup over loopback when the agent waits for one. */
     private val coordinatorBackup: (() -> String)? = { EzspCoordinatorBackup.capture(log = log) },
 ) {
@@ -155,7 +160,16 @@ class RadioController(
     @Volatile private var backupFailedAt = 0L
     @Volatile private var backupNote: String? = null
 
-    @Volatile var mode: RadioMode = RadioMode.parse(load()).takeIf { it in supportedModes } ?: RadioMode.OFF
+    // Take one snapshot for both the initial choice and the first change check. The agent can
+    // publish its version even between two reads during construction (#2819).
+    private var modesSeen = supportedModes()
+    @Volatile private var desiredMode = RadioMode.parse(load())
+    private var awaitingAgent = false
+
+    @Volatile var mode: RadioMode = desiredMode.takeIf { it in modesSeen } ?: RadioMode.OFF
+        private set
+    /** The mode before the last switch in this process, null before any: where a cancelled backup question goes back to. */
+    @Volatile var switchedFrom: RadioMode? = null
         private set
     private val routerHost: RouterHost? by lazy { routerHostFactory?.invoke { refreshSoon() } }
     /** Local (no-helper) status. */
@@ -188,13 +202,14 @@ class RadioController(
     fun helperVersion(): Int = radio.version()
 
     /** Modes the select can take right now. */
-    fun available(m: RadioMode) = m in supportedModes && (!m.needsHelper || (helperInstalled() && helperVersion() >= m.minHelperVersion))
+    fun available(m: RadioMode) = m in supportedModes() && (!m.needsHelper || (helperInstalled() && helperVersion() >= m.minHelperVersion))
 
     /** Re-apply the stored mode (after app start). Does not bounce a helper already in that mode. */
     fun start() {
         post {
             syncAllow() // before the helper (re)starts, so it never opens the ports to the wrong list
             syncStack()
+            mode = desiredMode.takeIf { it in supportedModes() } ?: RadioMode.OFF
             applyMode(mode, "startup", forceHelperRestart = false)
         }
         bundle?.let { b ->
@@ -286,6 +301,19 @@ class RadioController(
     /** Radio thread (or inline): recompute [shown]; notifies [onChange] when it changed. */
     fun refresh() {
         val helper = helperInstalled()
+        val offered = supportedModes()
+        if (offered != modesSeen) {
+            modesSeen = offered
+            modesChanged()
+        }
+        // Off can stand in for a stored role until the agent starts. An explicit choice made
+        // meanwhile (including Off) supersedes it, even if the agent missed that request.
+        if (helper && (awaitingAgent || mode != desiredMode) && desiredMode in offered) {
+            syncAllow()
+            mode = desiredMode
+            applyViaHelper(mode, "agent ready", forceRestart = false)
+            awaitingAgent = false
+        }
         syncRouterHost(helper)
         if (helper) zigbeedHandOff()
         firmware.cleanup()
@@ -493,13 +521,22 @@ class RadioController(
         refresh()
     }
 
+    /** Re-read the agent on the radio thread. The panel may be a refresh behind Manage. */
+    private fun waitingForBackup(target: RadioMode): Boolean {
+        val report = RadioReports.parseStatus(radio.status(RadioStatus.MODE))
+        return mode == target && report?.mode == target && report.state == "applying" &&
+            report.detail.startsWith("confirm ZHA/Z2M backup")
+    }
+
     /** Confirm only a pending firmware switch, bound to the mode shown to the owner. */
     fun confirmBackup(target: RadioMode, done: (String?) -> Unit) = post {
-        val report = RadioReports.parseStatus(radio.status(RadioStatus.MODE))
-        if (mode != target || report?.mode != target || report.state != "applying" ||
-            !report.detail.startsWith("confirm ZHA/Z2M backup")) {
+        if (!waitingForBackup(target)) {
             done("No switch is waiting for a backup confirmation.")
-        } else done(modeCommand("backup"))
+        } else {
+            val error = modeCommand("backup")
+            if (error == null) switchedFrom = null // The agent may still report the wait until it takes the command.
+            done(error)
+        }
     }
 
     private fun modeCommand(action: String): String? {
@@ -582,10 +619,10 @@ class RadioController(
      * true = accepted and applied (see [statusText] for how it went), false = refused/unknown, with
      * the reason in [statusText].
      */
-    fun request(label: String, why: String = "select", done: ((Boolean) -> Unit)? = null) {
+    fun request(label: String, why: String = "select", cancelBackupFor: RadioMode? = null, done: ((Boolean) -> Unit)? = null) {
         pendingRequests.incrementAndGet()
         try {
-            post { try { requestNow(label, why, done) } finally { pendingRequests.decrementAndGet() } }
+            post { try { requestNow(label, why, cancelBackupFor, done) } finally { pendingRequests.decrementAndGet() } }
         } catch (t: Throwable) {
             pendingRequests.decrementAndGet() // never queued (the radio thread was stopped): nothing pending
             throw t
@@ -598,11 +635,18 @@ class RadioController(
      * start the radio after an Off that was never sent).
      */
     val requestPending: Boolean get() = pendingRequests.get() > 0
+    /** A same-mode choice still needs saving while Off stands in for an unavailable role. */
+    internal val modeChangePending: Boolean get() = requestPending || mode != desiredMode
     private val pendingRequests = java.util.concurrent.atomic.AtomicInteger()
 
-    private fun requestNow(label: String, why: String, done: ((Boolean) -> Unit)?) {
+    private fun requestNow(label: String, why: String, cancelBackupFor: RadioMode?, done: ((Boolean) -> Unit)?) {
         val m = RadioMode.fromLabel(label) ?: run {
             log("unknown radio mode '$label'")
+            done?.invoke(false)
+            return
+        }
+        if (cancelBackupFor != null && (m == mode || m != switchedFrom || !waitingForBackup(cancelBackupFor))) {
+            refresh()
             done?.invoke(false)
             return
         }
@@ -612,7 +656,7 @@ class RadioController(
             refresh(); onChange(); done?.invoke(false)
             return
         }
-        if (m !in supportedModes) {
+        if (m !in supportedModes()) {
             status = "${m.label} is not offered on this panel. Still in ${mode.label}."
             log("refused '${m.label}': not offered on this frame")
             refresh(); onChange(); done?.invoke(false)
@@ -632,7 +676,13 @@ class RadioController(
             done?.invoke(false)
             return
         }
+        if (m != mode) {
+            switchedFrom = if (cancelBackupFor == null) mode else null
+            // Every path that changes the mode (the select, the panel, Manage, setup) ends here: say which one.
+            log("mode ${mode.label} -> ${m.label} ($why)")
+        }
         mode = m
+        desiredMode = m
         if (load() != m.id) store(m.id) // also normalizes labels/retired values stored by older builds
         syncAllow()
         applyMode(m, why, forceHelperRestart = true)
@@ -774,9 +824,16 @@ class RadioController(
 
     private fun applyMode(m: RadioMode, why: String, forceHelperRestart: Boolean) {
         if (helperInstalled()) {
+            awaitingAgent = false
             applyViaHelper(m, why, forceHelperRestart)
             refresh()
             return
+        }
+        // A polling agent reads the property as soon as it starts, before our next refresh.
+        // Publish the choice now, but never persist a temporary Off standing in for a stored role.
+        awaitingAgent = radio.modeCommandFile != null
+        if (awaitingAgent && m == desiredMode && radio.setting(RadioSetting.MODE) != m.id) {
+            radio.set(RadioSetting.MODE, m.id)
         }
         if (m.needsHelper) {
             // The helper was removed (or an image without it): keep the choice, apply Off meanwhile.

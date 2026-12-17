@@ -12,7 +12,7 @@
 #                  zgateway's own files, checks nobody holds the UART, then runs glassworks_serial_bridge on it.
 #                  Until a backup of the radio's network exists the bridge listens on loopback only, so the app
 #                  (or a computer through `adb forward`) can take one; then on every address, behind the firewall.
-# The signed bundle also sources glassworks_modes.sh for thread, thread_router and zigbee_router.
+# The agent also sources glassworks_modes.sh for thread, thread_router and zigbee_router.
 #
 # The serial settings are what SONOFF's zgateway sets on ttyS5, read on the first unit (research/hardware.md,
 # "Radio probe"): 115200 8N1 with XON/XOFF, not RTS/CTS. ZIGBEE_BAUD and ZIGBEE_FLOW in $ZR_DIR/radio.conf
@@ -41,6 +41,9 @@ ZR_GUARD_NAME=${GWR_GUARD_NAME:-guard_process.sh}
 # the frame agent keeps it stopped while zigbee_tcp holds the UART (glassworks_agent.sh, va_wanted).
 ZR_HOST_BIN=${GWR_HOST_BIN:-/vendor/bin/siliconlabs_host/zgateway}
 ZR_APP=${GWR_APP:-com.eWeLinkControlPanel}
+ZR_TERMUX=${GWR_TERMUX:-/data/data/com.termux}
+ZR_SV_DIR=$ZR_TERMUX/files/usr/var/service
+ZR_CUBE_READY=""
 ZR_VENDOR_DATA=${GWR_VENDOR_DATA:-}                          # zgateway's own files; set once the bench finds them
 ZR_RESTORE_WAIT=${GWR_RESTORE_WAIT:-60}                      # seconds for zgateway to come back after Off
 ZR_BACKUP_MAX=262144
@@ -106,12 +109,56 @@ zr_wait_gone() { # pid tenths
   zr_gone "$1"
 }
 
+# Only the radio loop controls runit, so HOME handoff cannot resume cube mid-upload.
+# Drop all supplementary groups and switch to the package owner before running
+# anything from Termux. sv -w waits for runsv to confirm the process state.
+zr_sv() {
+  sv_uid_=$(stat -c %u "$ZR_TERMUX") || return 1
+  case "$sv_uid_" in 1[0-9][0-9][0-9][0-9]) ;; *) return 1 ;; esac
+  "$OV_MAGISK_BB" timeout 6 "$OV_MAGISK_BB" setuidgid "$sv_uid_:$sv_uid_" \
+    "$ZR_TERMUX/files/usr/bin/sv" -w 3 "$1" "$ZR_SV_DIR/$2" </dev/null >/dev/null 2>&1
+}
+
+zr_pause_service() {
+  [ -d "$ZR_SV_DIR/$1" ] || return 0
+  # Record intent first. Even a timed-out down request may reach runsv.
+  if [ ! -f "$ZR_RUN/$1.paused" ] && [ ! -f "$ZR_RUN/$1.pending" ]; then
+    mkdir -p "$ZR_RUN" && chmod 700 "$ZR_RUN" && : > "$ZR_RUN/$1.pending" || return 1
+  fi
+  zr_sv down "$1" || return 1
+  if [ -f "$ZR_RUN/$1.pending" ]; then
+    mv "$ZR_RUN/$1.pending" "$ZR_RUN/$1.paused" || return 1
+    say "SONOFF's $1 service: paused"
+  fi
+}
+
+zr_resume_services() {
+  for sv_ in mosquitto cube; do
+    [ -f "$ZR_RUN/$sv_.paused" ] || [ -f "$ZR_RUN/$sv_.pending" ] || continue
+    if zr_sv up "$sv_"; then
+      rm -f "$ZR_RUN/$sv_.paused" "$ZR_RUN/$sv_.pending"
+      say "SONOFF's $sv_ service: resumed"
+    fi
+  done
+}
+
+zr_cube_down() {
+  zr_in_app && [ -d "$ZR_SV_DIR/cube" ] || return 0
+  [ "$ZR_CUBE_READY" = yes ]
+}
+
 # Every pid with $ZR_TTY open, other than our bridge.
 zr_tty_owners() {
-  for f_ in "$ZR_PROC"/[0-9]*/fd/*; do
-    [ "$(readlink "$f_" 2>/dev/null)" = "$ZR_TTY" ] || continue
-    p_=${f_#"$ZR_PROC"/}; p_=${p_%%/*}
-    [ "$p_" = "$ZR_BRIDGE_PID" ] || echo "$p_"
+  zr_cube_down || { echo cube; return 1; }
+  # Pass directories, not thousands of fd paths. ls omits the header for a single directory.
+  set -- "$ZR_PROC"/[0-9]*/fd/
+  p_=${1#"$ZR_PROC"/}; p_=${p_%%/*}
+  # shellcheck disable=SC2012  # Android ls lists numeric proc entries and their symlink targets in one pass.
+  ls -ln "$@" 2>/dev/null | while IFS= read -r line_; do
+    case "$line_" in
+      "$ZR_PROC"/*/fd:|"$ZR_PROC"/*/fd/:) p_=${line_#"$ZR_PROC"/}; p_=${p_%%/*} ;;
+      l*" -> $ZR_TTY") [ "$p_" = "$ZR_BRIDGE_PID" ] || echo "$p_" ;;
+    esac
   done | sort -u
 }
 
@@ -126,7 +173,7 @@ zr_vendor_stop() {
     : >> "$ZR_RUN/vendor-stopped"
     [ -z "$(zr_find "$ZR_APP")" ] && return 0
     ZR_KILLS=$((ZR_KILLS+1))
-    am force-stop "$ZR_APP" >/dev/null 2>&1
+    am force-stop "$ZR_APP" >/dev/null 2>&1 && va_after_stop
     i_=0; while [ -n "$(zr_find "$ZR_APP")" ] && [ $i_ -lt 30 ]; do sleep 0.1; i_=$((i_+1)); done
     say "radio: stopped SONOFF's app (its Zigbee stack)"
     [ -z "$(zr_find "$ZR_APP")" ]
@@ -417,6 +464,7 @@ zr_zigbee_tcp() {
     zr_say applying zigbee_tcp "stopping SONOFF's Zigbee stack"
     zr_vendor_stop || { zr_give_up "$ZR_HOST_NAME did not stop"; return 0; }
   fi
+  zr_cube_down || { zr_bridge_stop; zr_say error zigbee_tcp "waiting for SONOFF cube to stop"; return 1; }
   zr_backup_host || { zr_give_up "$WHY"; return 0; }
   o_=$(zr_tty_owners | tr '\n' ' '); o_=${o_% }
   [ -z "$o_" ] || { zr_give_up "${ZR_TTY##*/} is held by another process ($o_)"; return 0; }
@@ -445,9 +493,24 @@ zr_find_unpaused() { # guards that run and that we haven't paused
 }
 
 zr_check() {
+  ZR_CUBE_READY=""
+  if zr_in_app && [ -d "$ZR_SV_DIR" ]; then
+    if va_home_ok && [ "$(getprop persist.glassworks.vendor_app)" != running ]; then
+      if [ -d "$ZR_SV_DIR/cube" ] && zr_pause_service cube; then ZR_CUBE_READY=yes; fi
+      zr_pause_service mosquitto
+    else
+      zr_apply release; sv_result_=$?
+      zr_resume_services
+      return "$sv_result_"
+    fi
+  fi
+  zr_apply
+}
+
+zr_apply() {
   m_=$(getprop $ZR_MODE_PROP); m_=${m_:-off}
   # Undo can restore SONOFF HOME before clearing the persisted radio mode. Release the UART immediately.
-  if [ "$m_" = zigbee_tcp ] && zr_in_app && ! va_home_ok; then m_=off; fi
+  if [ "${1:-}" = release ] || { [ "$m_" = zigbee_tcp ] && zr_in_app && ! va_home_ok; }; then m_=off; fi
   [ "$ZR_LAST_MODE" = - ] && zr_orphan
   previous_=$ZR_LAST_MODE; change_=same
   [ "$m_" = "$ZR_LAST_MODE" ] || { change_=changed; ZR_LAST_MODE=$m_; ZR_GAVE_UP=""; ZR_KILLS=0; ZR_BRIDGE_FAILS=0; }

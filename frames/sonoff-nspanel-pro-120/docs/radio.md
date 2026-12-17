@@ -2,7 +2,7 @@
 
 **Experimental.** Choose one role in Settings → Radio or the Home Assistant **Radio mode** select. A role change can reprogram the radio. Keep power connected until **Radio status** finishes. Before switching away from a coordinator, save a current ZHA or Zigbee2MQTT backup. If asked, confirm it on the panel under **Coordinator backup**. The automatic loopback backup alone does not authorize a switch.
 
-The signed frame bundle needs SONOFF's NCP GBL in `/oem/firmware/` to switch back. Stock 4.x has it. Stock 3.x lacks it and uses a separate `zgateway` process, so 3.x and earlier agents retain Off and Zigbee coordinator only. Panel testing used 4.5.3. See the [S1 rationale](../../aqara-s1-plus/docs/radio.md) for avoiding multi-PAN. This frame has one UART owner and one protocol at a time.
+Frame 0.5.0 needs SONOFF's NCP GBL in `/oem/firmware/` to switch back. Stock 4.x has it. Stock 3.x lacks it and uses a separate `zgateway` process, so 3.x and earlier agents retain Off and Zigbee coordinator only. Panel testing used 4.5.3. See the [S1 rationale](../../aqara-s1-plus/docs/radio.md) for avoiding multi-PAN. This frame has one UART owner and one protocol at a time.
 
 ![Role picker with the signed frame bundle](radio-after.png)
 
@@ -19,6 +19,12 @@ The signed frame bundle needs SONOFF's NCP GBL in `/oem/firmware/` to switch bac
 The router stores Thread settings separately from the border router. **Leave Thread network** deletes the router's dataset and settings. Off keeps them. The panel never publishes the dataset. HA and the border router need IPv6 and multicast on the same LAN. The existing radio firewall applies to EZSP and the border router's REST API. REST can reveal network credentials. Keep the default HA-only policy.
 
 **Keep all border routers for one Thread network on the same infrastructure link (the same VLAN).** On separate VLANs, both routers advertised the same on-link prefix derived from the extended PAN ID. The panel sent replies out the wrong link and every probe failed. An mDNS reflector made the service visible across VLANs but could not fix the return route.
+
+## SONOFF services on stock 4.x
+
+While Glassworks is HOME, the radio supervisor asks Termux runit to stop SONOFF’s `cube` Zigbee bridge and its `mosquitto` broker, including in Off. The agent runs `sv` as the Termux user and requires confirmation that `cube` is down before claiming the UART. It leaves `ssh-agent` and `sshd` alone. If runit is still starting, the supervisor retries.
+
+Select Off and wait for `ok off` before Undo or setting `persist.glassworks.vendor_app=running`. Both the opt-out and a change away from Glassworks HOME release the services. Kiln restores eWeLink HOME before removing Glassworks. The supervisor asks runit to start the broker and bridge again, and records its changes only in RAM. No Termux startup files change, so a stock reboot also starts the services normally.
 
 ## Hardware and firmware
 
@@ -40,7 +46,11 @@ The supervisor stops the previous host and stages the rollback and requested ima
 
 Leaving the NCP requires a fresh, mode-specific backup confirmation or an explicit empty-network result. After an ASH reset, `networkState` alone can be misleading. The helper requires `networkInit` to report not joined and then `networkState` to report no network. Uncertain state prompts for confirmation. The app's single-use confirmation expires after two minutes.
 
-Before entering Gecko, the agent persists a recovery marker. The [native tool](../tools/radio/radio-tool.c) requests EZSP `launchStandaloneBootloader` mode 1, Spinel RESET reason 3, or router `bootloader reboot`. Gecko 2.5.2 must answer before XMODEM-CRC. Each upload needs the completion message and menu, then Run and a matching application probe. On failure the supervisor makes one recovery attempt with the verified NCP if it can reach Gecko. A successful fallback still reports a failed switch. Select Off before Undo or downgrading the frame, and wait for `ok off`.
+Before entering Gecko, the agent persists a recovery marker. The [native tool](../tools/radio/radio-tool.c) checks the bootloader while the current application can still answer. It reads the major version from the SONOFF NCP with EZSP `getStandaloneBootloaderVersionPlatMicroPhy` (0x91) or from the router with `bootloader info`. If it cannot confirm Gecko 2.x, it refuses the switch before sending `launchStandaloneBootloader` mode 1 or `bootloader reboot`. The RCP has no equivalent query in our Spinel interface. The tool requires the known RCP version to answer before sending Spinel RESET reason 3.
+
+**Only Gecko 2.5.2 has been tested on hardware.** It prints `v2.05.02`. Accepting other 2.x versions is a judgment call based on the stable UART/XMODEM menu and GBL3 format across 2.x. The tool requires a Gecko 2.x banner, the upload and run options, and the bootloader prompt. If Gecko refuses an image because it requires signing or encryption, or because a larger bootloader leaves too little room, we expect Gecko to remain reachable for recovery.
+
+Each XMODEM-CRC upload needs the completion message and menu, then Run and a matching application probe. If entry fails before upload, the supervisor first tries Run and checks for the previous application. If Gecko still answers instead, it can restore the verified NCP. After a possible partial upload, it cancels the transfer and checks the radio before attempting rollback. A successful fallback still reports a failed switch. Select Off before Undo or downgrading the frame, and wait for `ok off`.
 
 **No flash read-back.** The standalone Gecko UART menu has no flash read command. Gecko checks the GBL CRC during upload. After Run, the supervisor requires the expected version from EZSP, Spinel or the router CLI. This verifies the running application but cannot establish a byte-for-byte flash match. A silent application with no reachable menu has no proven software recovery. Neither GPIO reset nor a bootloader strap is used here. Do not substitute another GBL, including the untested high-speed RCP.
 
@@ -72,6 +82,6 @@ The supervisor now requires a `Done` response to each of `srp server disable`, `
 
 ## Builds and checks
 
-Run `tools/radio/build.sh OUT` from the frame directory. The [builder](../tools/radio/build.sh) pins Nabu Casa's source and image, Simplicity SDK 2026.6.1, GCC 14.2.1.20241119 and the build timestamp. The [ZAP override](../tools/radio/config/zcl/zcl_config.zap) changes only the Basic cluster manufacturer and model. The router retains router_nvram_reset, eui64_unique, beacon_filter and bootloader_cli. Its generated HFXO configuration is 38.4 MHz with CTUNE 140 fallback. The [arm64 OTBR build](../tools/radio/build-otbr.sh) follows S1's pinned REST profile and uses `spinel+hdlc+uart:///dev/ttyS5?uart-baudrate=115200` without CPC. The signed frame bundle includes both application images. The NCP stays on the panel.
+Run `tools/radio/build.sh OUT` from the frame directory. The [builder](../tools/radio/build.sh) pins Nabu Casa's source and image, Simplicity SDK 2026.6.1, GCC 14.2.1.20241119 and the build timestamp. The [ZAP override](../tools/radio/config/zcl/zcl_config.zap) changes only the Basic cluster manufacturer and model. The router retains router_nvram_reset, eui64_unique, beacon_filter and bootloader_cli. Its generated HFXO configuration is 38.4 MHz with CTUNE 140 fallback. The [arm64 OTBR build](../tools/radio/build-otbr.sh) follows S1's pinned REST profile and uses `spinel+hdlc+uart:///dev/ttyS5?uart-baudrate=115200` without CPC. Kiln and the signed frame bundle include both application images. The NCP stays on the panel.
 
 **Still untested on the panel.** The maintainer approved merging with the integrated supervisor run owed at the next Kiln install. Exercise switching and recovery, joined v14 coordinator backup, UART ownership, reboot and Off. Isolate forwarding through this border router and check netd rules, Wi-Fi reconnect, firewall denial from another host, mDNS goodbyes and restoration of forwarding and RA settings.

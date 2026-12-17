@@ -39,6 +39,8 @@ class TileView(context: Context, big: Float, private val graph: Boolean) : Linea
         addView(LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.BOTTOM
+            // The unit's bottom padding already lifts it. Aligning baselines too pushes the taller value above the row.
+            isBaselineAligned = false
             addView(value)
             addView(unit, LayoutParams(0, -2, 1f)) // what the value leaves
         }, LayoutParams(-1, -2).apply { topMargin = g.px(4f) })

@@ -86,6 +86,9 @@ class VoiceOverlayFitTest {
         for ((heard, reply) in REPLIES) s.assertFits(heard, reply)
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun nsPanel() = assertAllFit()
+
     @Test fun s1() = assertAllFit()
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")

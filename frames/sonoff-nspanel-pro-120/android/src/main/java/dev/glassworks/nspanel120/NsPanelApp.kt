@@ -7,6 +7,8 @@ import android.os.Build
 import dev.glassworks.GlassworksApp
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
+import dev.glassworks.auth.SignInServer
+import dev.glassworks.auth.ThreadJoin
 import dev.glassworks.PaneFiles
 import dev.glassworks.VitroSentinel
 import dev.glassworks.device.DeviceHost
@@ -49,7 +51,8 @@ class NsPanelParts(manage: AppManage.Own = NSPANEL_MANAGE) : PanelParts(manage) 
             setUpBefore = { SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped) },
             agent = runtime.frame.agent,
             panelIp = { PanelAddress.now(context) },
-            supportedModes = NsPanelFrame.radioModes(runtime.frame.agent.version()),
+            // Read on every use: the agent may publish its version after the app starts (#2819).
+            supportedModes = { NsPanelFrame.radioModes(runtime.frame.agent.version()) },
         ) { prefs.haBase }
         return super.paneDefinitions(context, runtime, listOf(radio) + frameDefinitions)
     }
@@ -62,12 +65,18 @@ class NsPanelParts(manage: AppManage.Own = NSPANEL_MANAGE) : PanelParts(manage) 
     }
 
     companion object {
-        /** Manage page extras: USB & Network ADB (port 5556) through the frame agent, Radio/Time zone log labels, and root diagnostics. */
+        /**
+         * Manage page extras: the radio's Thread share link and the Thread join's QR pages (#2818, as on the S1), USB &
+         * Network ADB (port 5556) through the frame agent, Radio/Time zone log labels, and root diagnostics.
+         */
         internal fun manage(
             frame: NsPanelFrame? = null,
             prop: (String) -> String = AppManage::prop,
             pubDir: File = File(AgentAdbComputers.PUB),
         ) = AppManage.Own(
+            paneLinks = { id -> if (id == "radio") listOf(THREAD_SHARE to ThreadJoin.PATH) else emptyList() },
+            // Thread repeater's join for a panel user who isn't an administrator: the QR code opens these.
+            qrPaths = setOf(ThreadJoin.PATH, SignInServer.THREAD_CONTINUE, ThreadJoin.CALLBACK),
             diagnostics = {
                 if (frame != null) {
                     appendLine("Frame agent: ${frame.agent.version() ?: "unavailable"}")
@@ -102,6 +111,9 @@ class NsPanelParts(manage: AppManage.Own = NSPANEL_MANAGE) : PanelParts(manage) 
         )
 
         internal val NSPANEL_MANAGE = manage()
+
+        /** The radio row's link on Manage to the Thread join page. */
+        internal const val THREAD_SHARE = "Share Home Assistant's Thread network (start it on the panel first)"
     }
 }
 

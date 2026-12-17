@@ -151,7 +151,8 @@ class NotificationOverlay(
         addView(dialog, LayoutParams(-1, -1))
         addView(footer, LayoutParams(0, 0))
         addView(column, LayoutParams(px(CARD_DP), -2, Gravity.TOP or Gravity.END).apply { topMargin = px(MARGIN_DP); marginEnd = px(MARGIN_DP) })
-        column.addView(stack, LinearLayout.LayoutParams(-1, -2))
+        // Reserve the list pill's height before limiting the front card.
+        column.addView(stack, LinearLayout.LayoutParams(-1, -2, 1f))
         column.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12f) })
         addView(pageBar, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(MARGIN_DP) })
         addView(stage, LayoutParams(-1, -1))
@@ -345,7 +346,7 @@ class NotificationOverlay(
      * The stage's buttons in one centred row, as on the S1. When they don't fit (a narrow portrait screen, or many
      * actions), they go on as many centred rows as it takes, in the same order, so Dismiss keeps its natural width.
      */
-    private class ButtonRows(context: Context, private val gap: Int) : ViewGroup(context) {
+    private class ButtonRows(context: Context, private val gap: Int, private val equalWhenPossible: Boolean = false) : ViewGroup(context) {
         private fun rows(max: Int): List<List<View>> {
             val rows = mutableListOf<MutableList<View>>()
             var x = 0
@@ -360,9 +361,23 @@ class NotificationOverlay(
             val max = MeasureSpec.getSize(widthMeasureSpec)
             for (i in 0 until childCount) getChildAt(i).measure(
                 MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            // Regular cards keep their equal-width buttons when every caption fits.
+            if (equalWhenPossible && childCount > 0) {
+                val share = ((max - gap * (childCount - 1)) / childCount).coerceAtLeast(0)
+                // A very short window may not even fit the rows without the body.
+                val tooTall = MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED &&
+                    rowsHeight(max) > MeasureSpec.getSize(heightMeasureSpec)
+                if (tooTall || (0 until childCount).all { getChildAt(it).measuredWidth <= share }) {
+                    for (i in 0 until childCount) getChildAt(i).measure(
+                        MeasureSpec.makeMeasureSpec(share, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                }
+            }
+            setMeasuredDimension(max, resolveSize(rowsHeight(max), heightMeasureSpec))
+        }
+
+        private fun rowsHeight(max: Int): Int {
             val rows = rows(max)
-            val h = rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * (rows.size - 1).coerceAtLeast(0)
-            setMeasuredDimension(max, h)
+            return rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * (rows.size - 1).coerceAtLeast(0)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -370,7 +385,8 @@ class NotificationOverlay(
             for (row in rows(r - l)) {
                 val rowH = row.maxOf { it.measuredHeight }
                 var x = (r - l - (row.sumOf { it.measuredWidth } + gap * (row.size - 1))) / 2
-                for (c in row) {
+                val ordered = if (layoutDirection == LAYOUT_DIRECTION_RTL) row.asReversed() else row
+                for (c in ordered) {
                     val top = y + (rowH - c.measuredHeight) / 2
                     c.layout(x, top, x + c.measuredWidth, top + c.measuredHeight)
                     x += c.measuredWidth + gap
@@ -525,11 +541,12 @@ class NotificationOverlay(
             elevation = 10 * dp
             setPadding(px(20f), px(8f), px(if (button != null) 8f else 20f), px(8f))
         }
+        // A full view's pill hugs short titles. A long title yields to the countdown and Back now.
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(g.text(15f, TX, Inter.MEDIUM).apply { text = n.title.ifEmpty { n.message }; setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
             addView(g.text(13f, MU).apply { text = barLine(e, half) }.also { pageLine = it })
-        }, if (half) LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(18f) } else LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(18f) })
+        }, LinearLayout.LayoutParams(if (half) 0 else -2, -2, 1f).apply { marginEnd = px(18f) })
         val ends = e.expiresAt
         if (ends != null && n.timeoutS != null) {
             addView(TimeLeft(context, ends, n.timeoutS * 1000L).also { pageTime = it },
@@ -624,20 +641,27 @@ class NotificationOverlay(
                 setOnClickListener { hub.dismiss(e.id) }
             })
         })
-        if (n.title.isNotEmpty()) addView(g.text(19f, TX, Inter.MEDIUM).apply { text = n.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
-        if (n.message.isNotEmpty()) addView(g.text(15.5f, MU).apply { text = n.message; setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
-        if (n.image != null && !compact) addView(picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(12f) })
-        // Home Assistant's buttons need a tap: none without touch.
-        if (n.actions.isNotEmpty() && !compact && touch) addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            n.actions.forEachIndexed { i, a ->
-                addView(smallPill(a.title).apply { setOnClickListener { tap(e, a.id, a.uri) } },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = px(8f) })
-            }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
-        val left = e.expiresAt?.let { (it - now()).coerceAtLeast(0) }
+        // A tall picture and wrapped actions can exceed the S1's height. Only the body scrolls.
+        // Compact cards and panels without touch have no actions to reserve space for.
+        val hasActions = n.actions.isNotEmpty() && !compact && touch
+        val body = if (hasActions) LinearLayout(context).apply { orientation = LinearLayout.VERTICAL } else this
+        body.apply {
+            if (n.title.isNotEmpty()) addView(g.text(19f, TX, Inter.MEDIUM).apply { text = n.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
+            if (n.message.isNotEmpty()) addView(g.text(15.5f, MU).apply { text = n.message; setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
+            if (n.image != null && !compact) addView(picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(12f) })
+        }
+        if (hasActions) {
+            addView(ScrollView(context).apply {
+                addView(body, FrameLayout.LayoutParams(-1, -2))
+            }, LinearLayout.LayoutParams(-1, -2, 1f))
+            addView(ButtonRows(context, px(8f), equalWhenPossible = true).apply {
+                n.actions.forEach { a ->
+                    addView(smallPill(a.title).apply { setOnClickListener { tap(e, a.id, a.uri) } })
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
+        }
         val ends = e.expiresAt
         if (ends != null && n.timeoutS != null && !compact) {
             addView(TimeLeft(context, ends, n.timeoutS * 1000L), LinearLayout.LayoutParams(-1, px(3f)).apply { topMargin = px(14f) })

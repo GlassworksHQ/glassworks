@@ -476,8 +476,11 @@ class SetupOverlay(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val c = resources.configuration
-        val small = minOf(c.screenWidthDp, c.screenHeightDp) in 1 until COMPACT_DP
-        val upright = MeasureSpec.getSize(heightMeasureSpec) > MeasureSpec.getSize(widthMeasureSpec)
+        // The keyboard can leave less height than width while entering the dashboard address.
+        // Keep the step strip above the field until the screen itself turns.
+        val narrowTouch = input == Input.TOUCH && c.screenWidthDp in 1 until 600 && c.screenHeightDp > c.screenWidthDp
+        val upright = narrowTouch || MeasureSpec.getSize(heightMeasureSpec) > MeasureSpec.getSize(widthMeasureSpec)
+        val small = narrowTouch || minOf(c.screenWidthDp, c.screenHeightDp) in 1 until COMPACT_DP
         if (small != compact) { compact = small; arrange(upright) }
         stack(upright)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -489,8 +492,15 @@ class SetupOverlay(
      */
     private fun arrange(upright: Boolean) {
         val k = compact
-        if (k) wizard.setPadding(px(16f), px(if (upright) 18f else 14f), px(16f), px(16f)) else wizard.setPadding(px(49f), px(44f), px(45f), px(40f))
-        if (k) card.setPadding(px(22f), px(20f), px(20f), px(16f)) else card.setPadding(px(41f), px(36f), px(28f), px(30f))
+        // Portrait panels have room to keep the panel's footer clear of the navigation bar.
+        val tall = upright && resources.configuration.screenWidthDp >= COMPACT_DP
+        if (k) {
+            wizard.setPadding(px(16f), px(if (upright) 18f else 14f), px(16f), px(if (tall) 40f else 16f))
+            card.setPadding(px(22f), px(20f), px(20f), px(if (tall) 30f else 16f))
+        } else {
+            wizard.setPadding(px(49f), px(44f), px(45f), px(40f))
+            card.setPadding(px(41f), px(36f), px(28f), px(30f))
+        }
         card.background = g.surface(if (k) 26f else 34f)
         cardTitle.maxLines = if (k) 3 else 2
         cardTitle.textSize = titleSp(titleBig)
@@ -1116,6 +1126,7 @@ class SetupOverlay(
         cardTitle.text = "Choose your panes"
         cardBody.visibility = View.GONE
         if (stepChanged) { panes.load(); panes.view.scrollTo(0, 0) }
+        panes.bindTitles()
         // The tighter gap under the heading leaves the list room to show the top of a row it hides.
         slotLp.topMargin = px(TIGHT_GAP_DP)
         foot.text = "You can change these anytime in Settings."
@@ -1367,6 +1378,7 @@ class SetupOverlay(
          * it marked the live Panes step chosen). Cleared when the screen hides.
          */
         private var previewApplied: BooleanArray? = null
+        private val titles = choices.map { g.text(16.5f, TX, Inter.MEDIUM) }
         private val toggles = ArrayList<Glass.Toggle>()
         var applying = false
             private set
@@ -1408,13 +1420,20 @@ class SetupOverlay(
                 // Names and lines wrap rather than end in "…": a card grows, and its row with it.
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(g.text(16.5f, TX, Inter.MEDIUM).apply { text = c.title })
+                    addView(titles[i])
                     addView(g.text(15f, MU).apply { text = c.detail },
                         LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(5f) })
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(10f) })
                 addView(t)
                 isClickable = true
                 setOnClickListener { t.performClick() }
+            }
+        }
+
+        fun bindTitles() {
+            titles.forEachIndexed { i, view ->
+                val title = choices[i].title
+                if (view.text != title) view.text = title
             }
         }
 
@@ -1461,7 +1480,8 @@ class SetupOverlay(
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val gap = px(CARD_GAP_DP)
-            columns = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || w >= 2 * px(PANE_CARD_MIN_DP) + gap) 2 else 1
+            // On tall screens prefer another row to splitting “Notifications” beside its toggle.
+            columns = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || w >= 2 * px(if (portrait) 216f else PANE_CARD_MIN_DP) + gap) 2 else 1
             val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             rowHeights.clear()
             for (row in (0 until childCount).chunked(columns)) {

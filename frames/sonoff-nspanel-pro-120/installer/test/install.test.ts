@@ -121,7 +121,10 @@ describe('the install', async () => {
         'overlay.d/sbin/glassworks_agent_lib.sh', 'overlay.d/sbin/glassworks_agent.sh', 'overlay.d/sbin/glassworks_update.sh',
         'overlay.d/sbin/glassworks_firstboot.sh', 'overlay.d/sbin/magisk-busybox', 'overlay.d/sbin/glassworks_verify',
         'overlay.d/sbin/glassworks_bundle.keys', 'overlay.d/sbin/glassworks_adb_keys',
-        'overlay.d/sbin/glassworks_radio.sh', 'overlay.d/sbin/glassworks_serial_bridge', 'overlay.d/sbin/hotspot-name.apk',
+        'overlay.d/sbin/glassworks_radio.sh', 'overlay.d/sbin/glassworks_serial_bridge',
+        'overlay.d/sbin/glassworks_modes.sh', 'overlay.d/sbin/radio-tool', 'overlay.d/sbin/otbr-agent',
+        'overlay.d/sbin/ot-ctl', 'overlay.d/sbin/rcp.gbl', 'overlay.d/sbin/router.gbl',
+        'overlay.d/sbin/hotspot-name.apk',
       ],
     }]);
     expect(await isMagiskPatched(x.part('boot'), 0)).toBe(true);
@@ -154,7 +157,17 @@ describe('the install', async () => {
   it('undo: unlocks again, puts the stock boot and loader back, each read back, Copy B untouched', async () => {
     const files = new Map(run.r.saved[0]!.files.map((f) => [f.part, f.data]));
     const miscBefore = x.part('misc');
+    const resetsBefore = x.device.resetLog.length;
     const w = await undo(x, files);
+    // One normal reset into the temporary loader, then one into stock after verifying both copies.
+    expect(x.device.resetLog.slice(resetsBefore)).toEqual([0, 0]);
+    expect(w.r.usb.at(-1)?.kind).toBe('reset');
+    expect(x.device.bootedCopy).toBe('copyA');
+    const lastWrite = w.r.usb.map(e => e.kind).lastIndexOf('write');
+    const verified = w.r.usb.slice(lastWrite + 1, -1);
+    // Copy A also gets a read-back of the last changed sector before the two whole copies.
+    expect(verified.filter(inCopyA).reduce((n, e) => n + e.sectors, 0)).toBeGreaterThanOrEqual(copySectors);
+    expect(verified.filter(inCopyB).reduce((n, e) => n + e.sectors, 0)).toBe(copySectors);
     expect(w.r.usb.filter((e) => e.kind === 'write').filter(inCopyB)).toEqual([]);
     expect(equal(x.part('boot'), stockBoot)).toBe(true);
     expect(equal(x.copyA(), x.stock)).toBe(true);

@@ -16,6 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.s1.PanePrefs
 import dev.glassworks.radio.SysProps
@@ -59,6 +60,47 @@ class TimeZoneViewTest {
         root.addView(view.view)
         Mockup.show(root)
         return view
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = pickerFits()
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = pickerFits()
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun openPickerKeepsASelectionAcrossResizes() {
+        Mockup.interFromSources()
+        val view = page(ArrayList())
+        view.open()
+        Mockup.layout(root)
+        Mockup.label(root, "America").performClick()
+        (Mockup.label(root, "New York").parent as View).performClick()
+        val selected = Mockup.label(root, "New York").parent as View
+        val regions = Mockup.label(root, "America").parent.parent as View
+        val zones = selected.parent.parent as View
+        Mockup.layout(root, 750, 1334)
+        assertTrue(regions.bottom <= zones.top && zones.width == regions.width)
+        assertTrue(selected.isShown && selected.background != null)
+        Mockup.layout(root)
+        assertTrue(regions.right <= zones.left && regions.height == zones.height)
+        assertTrue(selected.isShown && selected.background != null)
+    }
+
+    private fun pickerFits() {
+        Mockup.interFromSources()
+        val queued = ArrayList<Runnable>()
+        val view = page(queued)
+        view.refresh()
+        view.open()
+        queued.single().run()
+        Mockup.idle()
+        Mockup.assertFits("time-zone", root)
+        Mockup.label(root, "America").performClick()
+        Mockup.assertFits("time-zone-america", root)
     }
 
     @Test fun theMatchRunsInTheBackgroundAndItsAnswerShowsAfter() {

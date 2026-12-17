@@ -54,6 +54,7 @@ class RadioSetupScreen(
     }
 
     override fun bind(card: SetupCard, entered: Boolean) {
+        picker.updateModes(def.supportedModes)
         if (entered) {
             // Back on the step: the mode in effect, or the coordinator offered first on a fresh panel.
             phase = if (def.followUpOpen) Phase.FOLLOW_UP else Phase.CHOOSE
@@ -94,6 +95,7 @@ class RadioSetupScreen(
     }
 
     override fun tick(current: Boolean) {
+        if (current && phase == Phase.CHOOSE) picker.updateModes(def.supportedModes)
         if (current && phase == Phase.FOLLOW_UP) {
             if (!host.preview) def.readout.controller()?.refreshSoon() // a preview doesn't poll the helper
             host.redraw()

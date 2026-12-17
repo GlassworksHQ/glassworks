@@ -2,8 +2,9 @@
 # glassworks_agent: the NSPanel Pro 120's frame agent (docs/frame-agent.md, frame-agent/README.md), over the shared
 # frame-agent/glassworks_agent_lib.sh core: time-zone, bluetooth-address, hotspot-portal, hotspot-name, USB ADB
 # hardening (TCP ADB closed, ro.adb.secure=1: stock 3.7.0 opens network ADB on 5555 and doesn't ask for keys), and
-# radio modes (glassworks_radio.sh and signed glassworks_modes.sh). It never changes HOME or device
-# policy. While Glassworks is HOME it keeps SONOFF's app stopped (it downloads SONOFF's firmware updates by itself) and
+# radio modes (glassworks_radio.sh and glassworks_modes.sh, signed or from the boot image). It restores Glassworks HOME
+# after a crash and leaves device policy alone. While Glassworks is HOME it keeps SONOFF's app stopped (it downloads SONOFF's
+# firmware updates by itself) and
 # ends SONOFF's daemonsu (unprompted root for any app); see va_check and vs_check below. With radio_mode off it leaves
 # SONOFF's 3.x Zigbee stack (zgateway) alone; on 4.x that stack lives in SONOFF's app.
 #
@@ -65,6 +66,7 @@ fi
 
 # Load glassworks_radio.sh from dev, the active signed frame bundle, or the boot image. If absent, stay at CONTRACT=1
 # so TZ/BT/hotspot/ADB/updates still work instead of crash-looping.
+modes=
 if [ -n "${GW_RADIO_LIB:-}" ] && [ -f "$GW_RADIO_LIB" ]; then
   # shellcheck disable=SC1090
   . "$GW_RADIO_LIB"
@@ -77,15 +79,18 @@ elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/services/radio.sh" ]; then
   # shellcheck disable=SC1090
   . "$RBUNDLE/services/radio.sh"
   HAS_RADIO=1; CONTRACT=2
-  if [ -f "$RBUNDLE/services/modes.sh" ]; then
-    # shellcheck disable=SC1090
-    . "$RBUNDLE/services/modes.sh"
-    if zr_in_app && zr_ncp_source; then CONTRACT=3; fi
-  fi
+  modes=$RBUNDLE/services/modes.sh
 elif [ -f "$BOOT/glassworks_radio.sh" ]; then
   # shellcheck disable=SC1090
   . "$BOOT/glassworks_radio.sh"
   HAS_RADIO=1; CONTRACT=2
+  RBUNDLE=""  # Never mix boot helpers with hosts from a partial bundle.
+  modes=$BOOT/glassworks_modes.sh
+fi
+if [ -n "$modes" ] && [ -f "$modes" ]; then
+  # shellcheck disable=SC1090
+  . "$modes"
+  if zr_in_app && zr_ncp_source; then CONTRACT=3; fi
 fi
 
 # --- SONOFF's app and daemonsu (research/hardware.md, "Stock 4.5.3 and the 4.10.0 update") -------------------------
@@ -101,7 +106,9 @@ VA_PROP=persist.glassworks.vendor_app
 VA_STATUS=sys.glassworks.vendor_app.status
 VA_OTA=${GWA_VA_OTA:-/data/data/$VA_PKG/files/ota}
 VA_ZGATEWAY=${GWR_HOST_BIN:-/vendor/bin/siliconlabs_host/zgateway}   # 3.x's Zigbee host; 4.x moved it into the app
-VA_HOME=dev.glassworks.nspanel_pro_120/
+VA_APP=dev.glassworks.nspanel_pro_120
+VA_HOME=$VA_APP/dev.glassworks.nspanel120.Launcher
+VA_HOLD=${GWA_HOME_HOLD:-/data/local/tmp/glassworks-home-hold}
 VA_SHOWN=-; VA_STOPS=0; VA_ACTIVE=""; VA_OTA_DONE=""
 # Stock firmware runs SONOFF's SuperSU-style daemonsu as root, and /system/xbin/su then gives any app root without
 # asking (read on stock 4.5.3, 2026-12-15). rootsudaemon.sh (init's rootservice) starts it and also clears the
@@ -119,11 +126,39 @@ gw_find() { # pattern: pids whose program (or script, when run by a shell) match
 }
 
 va_say() { [ "$1" = "$VA_SHOWN" ] && return 0; VA_SHOWN=$1; setp $VA_STATUS "$1"; say "SONOFF's app: $1"; }
-va_home_ok() { # 0 when Glassworks is the HOME app
-  case "$(cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1)" in
-    "$VA_HOME"*) return 0 ;;
+va_resolve() {
+  cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN "$@" 2>/dev/null | tail -1
+}
+# Only the main loop changes the HOME preference.
+va_home_ok() { [ "$(va_resolve)" = "$VA_HOME" ]; }
+va_start_home() {
+  am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1
+}
+va_after_stop() {
+  # Android 8.1 can leave a finishing eWeLink activity above the resumed launcher
+  # with no focused window. Check once per stop and leave other windows alone.
+  [ ! -e "$VA_HOLD" ] || return 0
+  sleep 0.5
+  case "$(adb_focus)" in
+    *mCurrentFocus=null|*"mCurrentFocus=Window{"*" $VA_PKG/"*|*"mCurrentFocus=Window{"*" $VA_PKG}") ;;
+    *) return 0 ;;
   esac
-  return 1
+  va_home_ok && [ ! -e "$VA_HOLD" ] || return 0
+  say "Glassworks lost focus after stopping SONOFF's app, starting HOME"
+  va_start_home
+}
+va_ensure_home() {
+  va_home_ok && return 0
+  # Kiln holds HOME during install, rollback and Undo, including across an interrupted handover.
+  [ ! -e "$VA_HOLD" ] || return 1
+  [ "$(va_resolve -p "$VA_APP")" = "$VA_HOME" ] || return 1
+  [ ! -e "$VA_HOLD" ] || return 1
+  cmd package set-home-activity "$VA_HOME" >/dev/null 2>&1 || return 1
+  va_home_ok || return 1
+  # A changed preference alone leaves the chooser on screen.
+  va_start_home
+  say "Restored Glassworks as the home screen"
+  return 0
 }
 va_wanted() { # 0 when the app should stay stopped
   [ "$(getprop $VA_PROP)" != running ] && return 0
@@ -135,10 +170,11 @@ va_wanted() { # 0 when the app should stay stopped
   return 1
 }
 va_check() {
-  if ! va_home_ok; then VA_ACTIVE=""; va_say "running: Glassworks isn't the home screen"; return 0; fi
+  if ! va_ensure_home; then VA_ACTIVE=""; va_say "running: Glassworks isn't the home screen"; return 0; fi
   if ! va_wanted; then VA_ACTIVE=""; va_say running; return 0; fi
   if [ -z "$VA_ACTIVE" ] || [ -n "$(gw_find "$VA_PKG")" ]; then
     if ! am force-stop "$VA_PKG" >/dev/null 2>&1; then va_say "error: force-stop failed"; return 0; fi
+    va_after_stop
     VA_ACTIVE=1; VA_OTA_DONE=""
     VA_STOPS=$((VA_STOPS+1))
     [ "$VA_STOPS" = 1 ] || [ $((VA_STOPS % 50)) = 0 ] && say "SONOFF's app: stopped it ($VA_STOPS this boot)"

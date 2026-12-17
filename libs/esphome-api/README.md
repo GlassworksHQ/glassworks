@@ -188,7 +188,7 @@ Status words:
 - **Not yet**: no decision either way.
 - **Not planned**: we won't, for the reason given.
 
-**Count for esphome-api** (against ESPHome 2026.10.2): 33 supported, 8 partial, 0 planned, 15 not yet, 15 not planned.
+**Count for esphome-api** (against ESPHome 2026.10.2): 34 supported, 7 partial, 0 planned, 15 not yet, 15 not planned.
 
 `tools/check-parity-tables.py` checks these words and the count. `ParityTableTest` checks that the
 entity types marked Supported or Partial are exactly the ones the server lists.
@@ -227,7 +227,7 @@ entity types marked Supported or Partial are exactly the ones the server lists.
 |---|---|---|---|---|
 | Binary sensor (`binary_sensor`) | 12, 21 | Supported | 0.1.0 | No `is_status_binary_sensor`, which only ESPHome's own `status` sensor sets |
 | Sensor (`sensor`) | 16, 25 | Partial: no `force_update` | 0.1.0 | |
-| Text sensor (`text_sensor`) | 18, 27 | Partial: no `device_class` (`timestamp`, `date`) | 0.1.0 | |
+| Text sensor (`text_sensor`) | 18, 27 | Supported | Unreleased | `TextSensorEntity(deviceClass)`: `timestamp` or `date`, at list field 8 |
 | Switch (`switch`) | 17, 26, 33 | Partial: no `assumed_state` | 0.1.0 | The state is always known, so `missing_state` is never sent |
 | Button (`button`) | 61, 62 | Supported | 0.1.0 | |
 | Number (`number`) | 49–51 | Supported | 0.1.0 | |

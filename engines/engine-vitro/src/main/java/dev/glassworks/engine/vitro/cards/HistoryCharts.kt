@@ -217,20 +217,18 @@ object HaLineChart {
         val top: Float
         var bottom: Float
         var right: Float
-        val labelMargin: Float
+        val labelMargin = if (spec.containLabel) 8f else 5f
         // A bound past the data turns the axis over (scaleRawExtentInfo's `tggAxInv`): its end, and with it the name,
         // is at the bottom.
         val inverse = scale.inverse
         // The widest value label's box, which the outer bounds keep inside the chart's left edge.
         val widest = (labels.maxOfOrNull { ChartView.width(it) } ?: 0f) + ChartText.LABEL_PAD_X
         if (spec.containLabel) {
-            labelMargin = 8f
             left = 1f + widest + labelMargin
             top = 15f + ChartText.LABEL_H / 2
             bottom = 8f + ChartText.X_LABEL_H
             right = 1f
         } else {
-            labelMargin = 5f
             left = max(max(spec.paddingYAxis, yWidth), widest + labelMargin)
             top = max(15f, ChartText.LABEL_H / 2 + if (hasName && !inverse) ChartText.NAME_H - ChartText.NAME_OVERLAP else 0f)
             bottom = max(20f, 8f + ChartText.X_LABEL_H)
@@ -307,8 +305,20 @@ object HaLineChart {
         if (movesName && nameHits(timeShown, grid.left)) nameTop = nameMoved
         // Axis ticks, 5 px outward: the value axis' on the left, the time axis' below. Only under a label drawn: ECharts
         // hides the tick of every label its overlap rules hid (syncLabelIgnoreToMajorTicks), the extent's ends included.
+        // Place each value label with its tick on the final grid. Carry the finished labels across the
+        // series loops below, where #1333 lost the margin before the labels were positioned.
         val tickPath = Path()
-        scale.ticks.forEachIndexed { i, v -> if (i !in hidden) { val y = snap(yOf(v)); tickPath.moveTo(grid.left - 5f, y); tickPath.lineTo(grid.left, y) } }
+        val valueLabels = ArrayList<ChartScene.Text>(n)
+        val labelX = grid.left - labelMargin
+        val text = t.primaryTextColor
+        scale.ticks.forEachIndexed { i, v ->
+            if (i in hidden) return@forEachIndexed
+            val cy = yOf(v)
+            val y = snap(cy)
+            tickPath.moveTo(grid.left - 5f, y)
+            tickPath.lineTo(grid.left, y)
+            valueLabels += ChartScene.Text(labels[i], labelX, cy.toFloat(), Paint.Align.RIGHT, text, false)
+        }
         for (l in timeShown) { val x = snap(xOf(l.tick.value.toDouble())); tickPath.moveTo(x, grid.bottom); tickPath.lineTo(x, grid.bottom + 5f) }
         s.stroke(ChartScene.Stroke(tickPath, divider, 1f, null))
         if (spec.containLabel) {
@@ -368,11 +378,8 @@ object HaLineChart {
         }
         for (st in strokes) s.stroke(st)
 
-        // Labels: values right-aligned [labelMargin] left of the axis, times centered 8 px below it.
-        val text = t.primaryTextColor
-        scale.ticks.forEachIndexed { i, v ->
-            if (i !in hidden) s.text(ChartScene.Text(labels[i], grid.left - labelMargin, yOf(v).toFloat(), Paint.Align.RIGHT, text, false))
-        }
+        // Keep labels above the series, in value, name and time order.
+        for (label in valueLabels) s.text(label)
         if (hasName) {
             // The name sits on top of the top label (ECharts moves it off the label it would overlap), or under an
             // inverse axis' bottom. `statistics-chart`'s grid contains its labels and moves no name: there the name's

@@ -5,7 +5,15 @@ cd "$RUNNER_TEMP"
 tool=${0##*/}
 echo "$tool $*" >> calls
 case "$tool" in
-  sdkmanager) ;;
+  sdkmanager)
+    # As the real one installs: each package's package.xml under the SDK, which sdk-install.sh checks for (#2836).
+    [[ "$1" == --install ]]
+    shift
+    for pkg in "$@"; do
+      mkdir -p "$ANDROID_HOME/${pkg//;//}"
+      echo '<package/>' > "$ANDROID_HOME/${pkg//;//}/package.xml"
+    done
+    ;;
   avdmanager)
     read -r answer
     test "$answer" = no

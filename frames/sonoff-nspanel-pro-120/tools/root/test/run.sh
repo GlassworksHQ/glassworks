@@ -96,9 +96,9 @@ printf '#!/bin/sh\necho "$GW_SOURCE" > "$STATE/update-ran"\n' > "$tmp/glassworks
 loader run update
 test "$(cat "$STATE/update-ran")" = boot
 rm "$tmp/glassworks_update.sh"
-# the config the loader and the shared scripts source: frame 0.3.0 (verifier and keyring), the slots, ADB enforced
+# the config the loader and the shared scripts source: frame 0.5.1 (verifier and keyring), the slots, ADB enforced
 ( . "$tmp/glassworks_frame.sh"
-  test "$FRAME_ID $BOOT_FRAME_VERSION" = 'sonoff-nspanel-pro-120 0.3.0'
+  test "$FRAME_ID $BOOT_FRAME_VERSION" = 'sonoff-nspanel-pro-120 0.5.1'
   test "$LONG_SLOTS|$ONESHOT_SLOTS|$LOADER_ADB_SECURE" = 'agent|firstboot update|1' )
 setprop ro.glassworks.frame.id sonoff-nspanel-pro-120
 agent
@@ -280,6 +280,13 @@ test "$(getprop service.adb.tcp.port)" = -1
 # daemonsu (unprompted root for any app on stock) ends once init's rootservice is done.
 cat > "$tmp/cmd" <<'MOCK'
 #!/bin/sh
+case "$*" in
+  *" -p dev.glassworks.nspanel_pro_120") cat "$STATE/installed" 2>/dev/null; exit ;;
+  "package set-home-activity "*)
+    echo "$3" >> "$STATE/attempts"
+    [ -e "$STATE/refuse" ] || echo "$3" > "$STATE/home"
+    exit 0 ;;
+esac
 if [ -e "$STATE/cycle" ]; then
   echo pass >> "$STATE/cycle"
   case $(wc -l < "$STATE/cycle" | tr -d ' ') in
@@ -292,6 +299,7 @@ MOCK
 cat > "$tmp/am" <<'MOCK'
 #!/bin/sh
 echo "$*" >> "$STATE/am.log"
+[ "$1" = start ] && exit 0
 [ "$1" = force-stop ] || exit 1
 [ -f "$STATE/app.pid" ] && kill "$(cat "$STATE/app.pid")" 2>/dev/null
 exit 0
@@ -310,14 +318,58 @@ test "$(getprop sys.glassworks.vendor_app.status)" = "running: Glassworks isn't 
 app_alive
 test ! -e "$STATE/am.log"
 test -e "$GWA_VA_OTA/app_4.11.0.apk"
-echo 'dev.glassworks.nspanel_pro_120/dev.glassworks.nspanel120.Launcher' > "$STATE/home"
+test ! -e "$STATE/attempts"
+export GWA_HOME_HOLD="$STATE/hold"
+echo 'dev.glassworks.nspanel_pro_120/dev.glassworks.nspanel120.Launcher' > "$STATE/installed"
+touch "$GWA_HOME_HOLD"
 agent
+app_alive
+test ! -e "$STATE/attempts"
+rm "$GWA_HOME_HOLD"
+# A silently refused change must never stop the only working launcher.
+touch "$STATE/refuse"
+agent
+test -s "$STATE/attempts"
+test ! -e "$STATE/am.log"
+app_alive
+rm "$STATE/refuse"
+echo android/com.android.internal.app.ResolverActivity > "$STATE/home"
+echo "  mCurrentFocus=Window{1234 u0 $(cat "$STATE/installed")}" > "$STATE/focus"
+agent
+cmp "$STATE/home" "$STATE/installed"
+grep -qx 'start -a android.intent.action.MAIN -c android.intent.category.HOME' "$STATE/am.log"
 test "$(getprop sys.glassworks.vendor_app.status)" = stopped
 grep -qx 'force-stop com.eWeLinkControlPanel' "$STATE/am.log"
 sleep 0.3; ! app_alive
 test ! -e "$GWA_VA_OTA/app_4.11.0.apk"; test ! -e "$GWA_VA_OTA/rom_4.10.0.zip"; test -e "$GWA_VA_OTA/keep.json"
-# No visible process. Fail one removal and retry it on the next pass without another force-stop.
+# On 4.x a second stop can leave a finishing SONOFF activity above the resumed launcher.
 rm -f "$STATE/app.pid" "$STATE/am.log"
+cat > "$STATE/focus" <<'MOCK'
+  mCurrentFocus=null
+  mFocusedApp=AppWindowToken{ActivityRecord{u0 com.eWeLinkControlPanel/.MainActivity STOPPING finishing=true visible=true}}
+MOCK
+# A second pass with no new stop must not start HOME again, even if focus is still null.
+GWA_ONCE="" GWA_LOOPS=2 GWA_SLEEP=1 agent
+test "$(cat "$STATE/am.log")" = "$(printf '%s\n' 'force-stop com.eWeLinkControlPanel' 'start -a android.intent.action.MAIN -c android.intent.category.HOME')"
+touch "$GWA_HOME_HOLD"
+: > "$STATE/am.log"
+agent
+test "$(cat "$STATE/am.log")" = 'force-stop com.eWeLinkControlPanel'
+rm "$GWA_HOME_HOLD"
+echo '  mCurrentFocus=Window{1234 u0 com.eWeLinkControlPanel/.MainActivity EXITING}' > "$STATE/focus"
+: > "$STATE/am.log"
+agent
+test "$(cat "$STATE/am.log")" = "$(printf '%s\n' 'force-stop com.eWeLinkControlPanel' 'start -a android.intent.action.MAIN -c android.intent.category.HOME')"
+echo '  mCurrentFocus=Window{1234 u0 com.android.settings/.Settings}' > "$STATE/focus"
+: > "$STATE/am.log"
+agent
+test "$(cat "$STATE/am.log")" = 'force-stop com.eWeLinkControlPanel'
+echo "  mCurrentFocus=Window{1234 u0 $(cat "$STATE/installed")}" > "$STATE/focus"
+: > "$STATE/am.log"
+agent
+test "$(cat "$STATE/am.log")" = 'force-stop com.eWeLinkControlPanel'
+# No visible process. Fail one removal and retry it on the next pass without another force-stop.
+rm "$STATE/am.log"
 touch "$GWA_VA_OTA/retry.tmp"
 cat > "$tmp/rm" <<'MOCK'
 #!/bin/sh
@@ -364,7 +416,8 @@ unset GWA_VA_OTA GWR_HOST_BIN
 # Contract 3 depends on a rollback candidate and no zgateway, independent of version.
 mkdir -p "$tmp/modes/services" "$tmp/oem"
 cp "$tmp/glassworks_radio.sh" "$tmp/modes/services/radio.sh"
-cp "$here/glassworks_modes.sh" "$tmp/modes/services/modes.sh"
+cp "$scripts/glassworks_modes.sh" "$tmp/modes/services/modes.sh"
+cp "$scripts/glassworks_modes.sh" "$tmp/"
 setprop ro.product.version NSPanel120P_4.2.0
 for scenario in missing zgateway available; do
   expected=2
@@ -372,8 +425,10 @@ for scenario in missing zgateway available; do
     zgateway) touch "$tmp/oem/ncp-uart-hw_nspanelpro86-120_other.gbl" "$tmp/zgateway" ;;
     available) rm "$tmp/zgateway"; expected=3 ;;
   esac
-  GW_BOOT="$tmp" GW_BUNDLE="$tmp/modes" GWR_HOST_BIN="$tmp/zgateway" GWR_OEM="$tmp/oem" "$GW_SH" "$tmp/glassworks_agent.sh"
-  test "$(getprop sys.glassworks.agent.version)" = "$expected"
+  for bundle in "" "$tmp/modes"; do
+    GW_BOOT="$tmp" GW_BUNDLE="$bundle" GWR_HOST_BIN="$tmp/zgateway" GWR_OEM="$tmp/oem" "$GW_SH" "$tmp/glassworks_agent.sh"
+    test "$(getprop sys.glassworks.agent.version)" = "$expected"
+  done
 done
 setprop ro.product.version NSPanel120P_3.7.0
 

@@ -9,6 +9,19 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-16
+
+**Radio role switches finish, the Thread join link opens, and Settings and setup fit the portrait screen.**
+
+### Fixed
+- **Fresh Kiln installs include frame 0.5.0 and skip the extra frame update.** On stock 4.x with SONOFF’s rollback firmware, you can try the Zigbee and Thread roles right away.
+- **Glassworks is the home screen again after a crash,** and no longer fails to start when Android 8.1 is slow to start its service. (#2767)
+- **Switching radio roles no longer stalls,** UART checks are faster, and SONOFF’s competing Zigbee services pause while Glassworks is the home screen. (#2772)
+- **Radio setup and Settings show full Zigbee and Thread role names on narrow screens.** Roles move to separate rows when a label needs more room. (#2769)
+- **The Thread join link opens on the panel and fits the portrait screen.** All five radio roles appear as soon as the frame agent starts, and Setup keeps Off even before it’s ready. (#2829)
+- **The Radio page asks for your Zigbee backup only when a switch needs it,** shows a switch as starting until it really starts, and keeps the role you tapped selected while it asks. (#2830)
+- **Settings questions are centered, and setup, Settings, radio instructions and notification buttons fit the portrait screen.** Radio cards stack their buttons when they don’t fit in one row. (#2829, #2830, #2844)
+
 ## [0.5.0] - 2026-12-15
 
 **Choose experimental Zigbee or Thread roles in Settings or Home Assistant, plus a larger connecting screen and roomier Settings.**

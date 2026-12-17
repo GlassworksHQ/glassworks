@@ -563,10 +563,12 @@ class NotificationOverlayTest {
         repeat(12) { center.handle("Message $it", "Notification $it", """{"tag":"t$it"}""") }
         overlay.openList()
         Mockup.idle(); Mockup.layout(overlay.rootView)
-        val list = { views(overlay).filterIsInstance<android.widget.ScrollView>().first() }
+        // The newest cards also scroll. Find the list by an older entry that only appears there.
+        fun list() = generateSequence(Mockup.label(overlay, "Notification 6").parent) { it.parent }
+            .filterIsInstance<android.widget.ScrollView>().first()
         list().scrollTo(0, 300)
         assertEquals(300, list().scrollY)
-        center.handle("Message new", "Notification new", "")
+        center.handle("Message new", "Notification new", """{"actions":[{"action":"later","title":"Later"}]}""")
         Mockup.layout(overlay.rootView); Mockup.idle(); Mockup.layout(overlay.rootView)
         assertEquals(300, list().scrollY)
     }

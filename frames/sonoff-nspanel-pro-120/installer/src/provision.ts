@@ -85,6 +85,9 @@ async function checkAgent(p: PanelShell) {
   }
 }
 
+// Keep the agent out of a launcher handover, even if Kiln disconnects halfway through.
+const HOME_HOLD = '/data/local/tmp/glassworks-home-hold';
+
 /** Where Kiln notes the location providers it turned on (shell-owned, kept across restarts), so Undo turns off only those. */
 export const LOCATION_NOTE = '/data/local/tmp/glassworks-location';
 const PROVIDERS = ['network', 'gps'] as const;
@@ -181,6 +184,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   const sleep = o.sleep ?? wait;
   const checked = await plan(p, o.apk, sleep);
   const steps = new Steps(p, o.onStep);
+  await read(p, `touch ${HOME_HOLD}`);
   if (!checked.installed) {
     steps.step('Install Glassworks');
     phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
@@ -224,6 +228,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
     catch { throw new Error('Could not verify either launcher. Reconnect and run Undo before restarting.'); }
     throw new Error('Glassworks did not stay HOME. eWeLink is back. Use Undo to remove the app.');
   }
+  await read(p, `rm -f ${HOME_HOLD}`);
   return {};
 }
 
@@ -235,10 +240,12 @@ export async function unprovision(p: PanelShell, onStep: StepFn = () => {}, slee
   Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
   const off = ' Location is off again, as it was.';
   if (!(await inspect(p, sleep)).installed) {
+    await read(p, `rm -f ${HOME_HOLD}`);
     const back = await locationBack(p);
     return { app: 'removed', note: `Glassworks was not installed, so eWeLink stays as the home screen.${back ? off : ''}` };
   }
   onStep('Restore eWeLink');
+  await read(p, `touch ${HOME_HOLD}`);
   await home(p, 'stock', sleep);
   if ((await read(p, 'dumpsys device_policy')).includes(app.admin) && !await dropAdmin(p, sleep, app))
     throw new Error('Android has not released screen lock admin. Keep the app and retry Undo.');
@@ -251,6 +258,7 @@ export async function unprovision(p: PanelShell, onStep: StepFn = () => {}, slee
   if (await read(p, `pm uninstall ${pkg}`) !== 'Success') throw new Error('Android did not remove the app.');
   const after = await checkAndroid(p);
   if (after.installed || after.home !== 'stock') throw new Error('Could not confirm Undo. Check the panel before restarting.');
+  await read(p, `rm -f ${HOME_HOLD}`);
   const back = await locationBack(p);
   return { app: 'removed', note: `Glassworks is removed, and eWeLink is the home screen again.${back ? off : ''}` };
 }
