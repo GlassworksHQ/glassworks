@@ -171,6 +171,8 @@ class DeviceParityRun {
         try {
             while (true) {
                 val batch = JSONObject(http("GET", "$control/next"))
+                // The run's fake starting again for another HA release (#2882, lib/fakerelease.mjs): ask again shortly.
+                if (batch.optBoolean("wait")) { SystemClock.sleep(batch.optLong("retryMs", 1_000L)); continue }
                 if (batch.optBoolean("done")) break
                 // The web side first: an empty Vitro screen is ready at once when the web's was empty too.
                 val webSlots = runOne(control, activity, batch, "web", gecko, otherSlots = null)

@@ -49,3 +49,55 @@ export async function switchRelease(fake, release, { start, setup, log = () => {
 export function frontendAppOf(html) {
   return /\/frontend_latest\/app\.([0-9a-f]+)\.js/.exec(html)?.[1] ?? null;
 }
+
+/** The frontend build a screen gets when its fake's index couldn't be read: no strings name it, so the screen waits, then
+ * is not ready (FrontendStringsGate), never drawn against another release's build. */
+export const UNREADABLE_APP = 'unreadable';
+
+/**
+ * The run's fake HA across releases (#2882), for device.mjs's `/next`. A switch (lib/fake.mjs: up to minutes, the first
+ * start of a release reading its frontend) runs on its own: `/next` answers at once, telling the test to ask again,
+ * so no request outlasts the test's read timeout (DeviceParityRun's `http`). The build a screen's strings must come
+ * from ([app]) is forgotten with the fake it was read from, and read again until it is known.
+ */
+export class ReleaseFakes {
+  constructor(fake, { start, setup, appOf, app = null, log = () => {} }) {
+    Object.assign(this, { fake, start, setup, appOf, app, log });
+    this.switching = null;
+    this.failure = null;
+  }
+
+  /** Settles once no switch is under way: [fake] is then the fake that serves (recovery posts its home to it). */
+  async idle() {
+    while (this.switching) await this.switching;
+  }
+
+  /**
+   * `{fake, app}` for a screen of [release] once a fake serves it; null while one starts (the test asks again). A
+   * failed start throws, once; the next call starts one again.
+   */
+  async ready(release) {
+    if (this.switching) return null;
+    if (this.failure) {
+      const e = this.failure;
+      this.failure = null;
+      throw e;
+    }
+    if (this.fake.release !== release) {
+      this.app = null;
+      this.switching = switchRelease(this.fake, release, { start: this.start, setup: this.setup, log: this.log })
+        .then((next) => { this.fake = next; }, (e) => { this.failure = e; })
+        .finally(() => { this.switching = null; });
+      return null;
+    }
+    if (this.app == null) {
+      try {
+        this.app = await this.appOf(this.fake);
+      } catch (e) {
+        this.log(`the fake HA's frontend build couldn't be read (${e.message}): the screen gets none`);
+        return { fake: this.fake, app: UNREADABLE_APP };
+      }
+    }
+    return { fake: this.fake, app: this.app };
+  }
+}

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { byRelease, frontendAppOf, switchRelease } from '../lib/fakerelease.mjs';
+import { byRelease, frontendAppOf, ReleaseFakes, switchRelease } from '../lib/fakerelease.mjs';
 import { startFakeServer } from '../lib/fake.mjs';
 import { batchKey } from '../lib/batches.mjs';
 
@@ -90,7 +90,7 @@ test("device.mjs draws in release order and switches the fake before it hands ou
   const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
   assert.match(device, /const mine = byRelease\(sortByViewport\(shardOf\(all, si, sn\)\), releaseOf, DEFAULT_RELEASE\);/);
   const next = device.indexOf("u.pathname === '/next'");
-  const switched = device.indexOf('fake = await switchRelease(fake, releaseOf(current)', next);
+  const switched = device.indexOf('ready = await fakes.ready(releaseOf(screen));', next);
   assert.ok(next > 0 && switched > next && switched < device.indexOf('harnessUrl:', next), 'between taking the screen and answering with its URLs');
   // Every release the shard draws is a pinned one, checked before the emulator is touched.
   assert.ok(device.indexOf('pinnedRelease(') > 0 && device.indexOf('pinnedRelease(') < device.indexOf('await prepare();'));
@@ -111,7 +111,7 @@ test("device.mjs gives every screen, the default release's too, the build Vitro'
   const next = device.indexOf("u.pathname === '/next'");
   const app = device.indexOf('frontendApp: fakeApp', next);
   assert.ok(app > next && app < device.indexOf('harnessUrl:', next + 1) + 2000, 'in the /next answer');
-  assert.match(device, /if \(fake !== was\) fakeApp = await appOf\(fake\);/);
+  assert.match(device, /fakeApp = ready\.app;/);
   assert.match(device, /^\s*frontendApp: fakeApp,$/m, 'unconditionally');
   assert.doesNotMatch(device, /DEFAULT_RELEASE \? \{ frontendApp/);
 });
@@ -134,4 +134,67 @@ test('a stub frontend (GW_PERF_FRONTEND) is refused before the emulator is touch
   assert.notEqual(r.status, 0);
   assert.match(r.stderr + r.stdout, /GW_PERF_FRONTEND/);
   assert.equal(exists(called), false, 'adb never ran');
+});
+
+// /next answers inside the client's read timeout whatever a switch costs (#2927 review): the switch runs on its own,
+// the client is told to wait, and a fake's frontend build is never the one before.
+function slowStart(ms, log = []) {
+  return async (release) => {
+    log.push(`start ${release}`);
+    await new Promise((r) => setTimeout(r, ms));
+    return { release, origin: 'http://127.0.0.1:4000', stop: async () => { log.push(`stop ${release}`); } };
+  };
+}
+
+test('a slow switch: /next is told to wait at once, then gets the new fake', async () => {
+  const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => {} };
+  const fakes = new ReleaseFakes(first, { start: slowStart(300), setup: async (f) => ({ release: f.release }), appOf: async (f) => `app-${f.release}`, app: 'app-2026.12' });
+  const t0 = Date.now();
+  assert.equal(await fakes.ready('2026.11'), null, 'wait');
+  assert.ok(Date.now() - t0 < 100, 'answered at once, not after the start');
+  assert.equal(await fakes.ready('2026.11'), null, 'still starting');
+  await new Promise((r) => setTimeout(r, 400));
+  const ready = await fakes.ready('2026.11');
+  assert.equal(ready.fake.release, '2026.11');
+  assert.equal(ready.app, 'app-2026.11');
+});
+
+test('a switch that fails is said once, then the next screen starts again', async () => {
+  const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => {} };
+  const fakes = new ReleaseFakes(first, { start: async () => { throw new Error('no python'); }, setup: async () => ({}), appOf: async () => 'x', app: 'a' });
+  assert.equal(await fakes.ready('2026.11'), null);
+  await new Promise((r) => setTimeout(r, 20));
+  await assert.rejects(fakes.ready('2026.11'), /no python/);
+  assert.equal(await fakes.ready('2026.11'), null, 'the next screen tries again');
+});
+
+test("a build that can't be read after a switch is never the one before", async () => {
+  const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => {} };
+  let reads = 0;
+  const appOf = async (f) => { if (reads++ === 0) throw new Error('index 503'); return `app-${f.release}`; };
+  const fakes = new ReleaseFakes(first, { start: slowStart(0), setup: async (f) => ({ release: f.release }), appOf, app: 'app-2026.12' });
+  assert.equal(await fakes.ready('2026.11'), null);
+  await new Promise((r) => setTimeout(r, 20));
+  const first11 = await fakes.ready('2026.11');
+  assert.notEqual(first11.app, 'app-2026.12');
+  assert.equal(first11.app, 'unreadable', 'a build no strings name: the screen waits, then is not ready');
+  assert.equal((await fakes.ready('2026.11')).app, 'app-2026.11', 'read again while unknown');
+});
+
+test('DeviceParityRun asks again when /next says wait, before it reads done', async () => {
+  const { readFileSync } = await import('node:fs');
+  const kt = readFileSync(new URL('../../../engines/engine-vitro/src/androidTest/java/dev/glassworks/engine/vitro/device/DeviceParityRun.kt', import.meta.url), 'utf8');
+  const wait = kt.indexOf('batch.optBoolean("wait")');
+  assert.ok(wait > 0 && wait < kt.indexOf('batch.optBoolean("done")'));
+});
+
+test('recovery waits for a pending switch and then talks to the fake that serves now, never a stopped one', async () => {
+  const log = [];
+  const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => { log.push('stop 2026.12'); } };
+  const fakes = new ReleaseFakes(first, { start: slowStart(200, log), setup: async (f) => ({ release: f.release }), appOf: async () => 'x', app: 'a' });
+  assert.equal(await fakes.ready('2026.11'), null);
+  await fakes.idle();
+  assert.equal(fakes.fake.release, '2026.11', 'the live fake once the switch is done');
+  assert.deepEqual(log, ['stop 2026.12', 'start 2026.11']);
+  await fakes.idle();
 });

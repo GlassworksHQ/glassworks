@@ -34,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { byRelease, frontendAppOf, switchRelease } from './lib/fakerelease.mjs';
+import { byRelease, frontendAppOf, ReleaseFakes } from './lib/fakerelease.mjs';
 import { HARNESS, warmup } from './lib/harness.mjs';
 import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
 import { ScreenGuard } from './lib/screenguard.mjs';
@@ -253,6 +253,12 @@ async function main() {
   // Every release the shard draws is one frontend_pin.py pins: an unknown one fails here, not mid-run.
   for (const release of new Set(mine.map(releaseOf))) {
     try { pinnedRelease(release); } catch { fail(`HA ${release} (${mine.filter((b) => releaseOf(b) === release).flatMap((b) => b.cases).join(', ')}): not a release frontend_pin.py pins`); }
+    // Its frontend fetched and checked now (frontend_pin.py, no flag): a switch to it is then only the fake's start.
+    if (release !== DEFAULT_RELEASE) {
+      try {
+        execFileSync(process.env.PYTHON || 'python3', [pinPy], { encoding: 'utf8', env: { ...process.env, GW_VITRO_PARITY_HA: release } });
+      } catch (e) { fail(`HA ${release}'s frontend couldn't be fetched: ${e.message}`); }
+    }
   }
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
@@ -280,12 +286,20 @@ async function main() {
 
   // The fake HA with every screen of this shard as one view of the harness dashboard.
   let fake = await startFakeServer(ROOT, { release: mine.length ? releaseOf(mine[0]) : DEFAULT_RELEASE });
+  /** The run's fake across HA releases (#2882), set once the first fake has its home (ReleaseFakes). */
+  let fakes = null;
   const views = new Map(mine.map((b) => [b.id, b]));
   // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
   const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
   const fakePort = new URL(fake.origin).port;
   const startView = (b) => warmup(b.id, byId.get(b.cases[0]).warmup_card);
-  const postHome = (f = fake) => {
+  // With no fake given (a redraw's recovery), the one that serves once any switch under way is done (ReleaseFakes):
+  // never the one a switch just stopped.
+  const postHome = async (f) => {
+    if (!f) {
+      await fakes?.idle();
+      f = fakes ? fakes.fake : fake;
+    }
     const screens = [...views.values()];
     const dashboardViews = screens.map((b) => b.view);
     for (const b of screens) {
@@ -308,6 +322,13 @@ async function main() {
     return app;
   };
   let fakeApp = await appOf(fake);
+  fakes = new ReleaseFakes(fake, {
+    start: (release) => startFakeServer(ROOT, { port: fakePort, release }),
+    setup: (f) => postHome(f),
+    appOf, app: fakeApp, log: (m) => console.log(`  ${m}`),
+  });
+  // The screen /next took while the fake starts again for its release, handed out once it serves it.
+  let waiting = null;
   const nowEpoch = Math.round(res.now);
   // The instant (epoch ms) a screen's clocks stand at: the fake's, for every screen but one of cases that keep the
   // emulator's running clock (`live_clock`, lib/batches.mjs holdsClock).
@@ -498,16 +519,32 @@ async function main() {
         return send(res, 200, Object.fromEntries([...islandStates].map(([k, v]) => [k, { ...v, age: now - v.at }])));
       }
       if (req.method === 'GET' && u.pathname === '/next') {
-        current = queue.shift() || null;
-        if (!current) return send(res, 200, { done: true });
-        // A screen of another HA release (#2882): the fake starts again on its port, serving that one.
-        const was = fake;
-        fake = await switchRelease(fake, releaseOf(current), {
-          start: (release) => startFakeServer(ROOT, { port: fakePort, release }),
-          setup: (f) => postHome(f),
-          log: (m) => console.log(`  ${m}`),
-        });
-        if (fake !== was) fakeApp = await appOf(fake);
+        const screen = waiting || queue.shift() || null;
+        waiting = null;
+        current = screen;
+        if (!screen) return send(res, 200, { done: true });
+        // A screen of another HA release (#2882): the fake starts again on its port, serving that one. The test asks
+        // again until it does, never waiting on one request (ReleaseFakes).
+        let ready;
+        try {
+          ready = await fakes.ready(releaseOf(screen));
+        } catch (e) {
+          // No fake for that release: its screens can't be drawn. They fail now, said as such, and the run goes on.
+          const release = releaseOf(screen);
+          const lost = [screen, ...queue.filter((b) => releaseOf(b) === release)];
+          for (let k = queue.length - 1; k >= 0; k--) if (releaseOf(queue[k]) === release) queue.splice(k, 1);
+          for (const b of lost) for (const id of b.cases) failures[id] = { why: `the fake HA didn't start serving HA ${release} (${e.message})`, batch: b.id, log: '' };
+          console.warn(`  the fake HA didn't start serving HA ${release} (${e.message}): ${lost.length} screen(s) failed`);
+          current = null;
+          return send(res, 200, { wait: true, retryMs: 0 });
+        }
+        if (!ready) {
+          waiting = screen;
+          current = null;
+          return send(res, 200, { wait: true, retryMs: 1000 });
+        }
+        fake = ready.fake;
+        fakeApp = ready.app;
         currentStart = Date.now();
         drawStart = currentStart;
         const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;
