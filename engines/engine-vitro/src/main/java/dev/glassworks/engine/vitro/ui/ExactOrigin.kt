@@ -105,6 +105,9 @@ internal object ExactOrigin {
      * puts both where GeckoView draws them: snap(f, offset) less round_half_up(offset), 0 or -1 px. Called right after
      * the card lays its content out, each pass.
      */
+    /** Skeleton (#2919): no exact width known yet; the card's own whole px. */
+    fun exactWidthOf(view: View): Float? = null
+
     fun alignTile(card: CardSurface, content: View, borderDp: Float, padDp: Float) {
         val f = of(card)
         if (f == 0f) return
@@ -118,6 +121,9 @@ internal object ExactOrigin {
 /** A [HorizontalStackRow]'s child params: a [LinearLayout.LayoutParams] that carries the child's origin fraction. */
 internal class CarrierParams : LinearLayout.LayoutParams, ExactOrigin.Carrier {
     override var originFraction = 0f
+
+    /** The card's exact width, device px, as the stack shares it ([HorizontalStackRow]); NaN when it isn't known. */
+    var exactWidthPx = Float.NaN
 
     constructor(width: Int, height: Int) : super(width, height)
     constructor(source: android.view.ViewGroup.LayoutParams) : super(source)

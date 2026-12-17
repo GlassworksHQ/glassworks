@@ -337,6 +337,7 @@ class FractionalOriginTest {
             activity.applicationInfo.flags = flags
         }
     }
+
     @Test
     fun aSectionsCardsEdgesAreWhereFirefox159DrawsThem() {
         // #2921 review: Firefox 159.0.1 (GeckoView's pin) at dpr 1.5, a `repeat(12, minmax(0, 1fr))` grid with a 12 px gap,
@@ -372,6 +373,7 @@ class FractionalOriginTest {
         assertEquals(192.7f, exact(590), 1e-3f)
         assertEquals(6 * 1523 / 60f + 40f, exact(589), 1e-3f)
     }
+
     @Test
     fun aCellWhoseExactWidthChangesLaysItsStackOutAgain() {
         // #2921 review (CodeRabbit r4964382219): 12 columns, a 12 px gap, a 4-column cell holding a 2-tile stack, 347 then
@@ -446,5 +448,54 @@ class FractionalOriginTest {
         } finally {
             activity.applicationInfo.flags = flags
         }
+    }
+
+    @Test
+    fun aGlanceInAHorizontalStackSplitsTheStacksExactShareNotItsWholeWidth() {
+        // #2919: hui-horizontal-stack-card's cards are exact shares ((150 - 8) / 2 = 71 CSS px, 106.5 at 1.5x), and the
+        // glance's `calc(100% / columns)` splits that exact width. The census case's "Now" icons sat a device px right at
+        // w150 and w498 where the glance split its whole 107 px instead. The glance here is the stack's first card (a
+        // whole origin), in a vertical stack as the census has it.
+        val ctx = ctx(store())
+        var checked = 0
+        for (width in 201..259 step 2) {
+            val g = glance(ctx)
+            val vertical = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(g, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            val r = row(vertical, View(activity))
+            lay(r, width)
+            val share = (width - Math.round(8 * dp)) / 2.0
+            val grid = all(g).filterIsInstance<GlanceGrid>().single()
+            val border = g.contentInsets[0].toDouble()
+            val rowExact = share - g.contentInsets[0] - g.contentInsets[2] - 2 * 16.0 * dp
+            val rowWhole = g.width - g.contentInsets[0] - g.contentInsets[2] - 2 * 16.0 * dp
+            for ((k, cell) in grid.cells.withIndex()) {
+                val icon = cell.icon ?: continue
+                val want = rhu(border + 16 * dp + (k + 0.5) * rowExact / 2 - 12 * dp)
+                if (want == rhu(border + 16 * dp + (k + 0.5) * rowWhole / 2 - 12 * dp)) continue
+                checked++
+                assertEquals("w$width icon $k from the exact share $share, not ${g.width}", want, leftIn(icon, g))
+            }
+        }
+        assertNotEquals("no width put an icon where the exact share moves it", 0, checked)
+    }
+
+    @Test
+    fun theExactWidthReachesTheCardThroughWholePxWrappersAndNotPastAPadding() {
+        val ctx = ctx(store())
+        val g = glance(ctx)
+        val vertical = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(g, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val r = row(vertical, View(activity))
+        lay(r, 225)
+        assertEquals(106.5f, ExactOrigin.exactWidthOf(g)!!, 1e-3f)
+        // A wrapper that pads the card 6 px: the card is the share less its whole-px padding.
+        vertical.setPadding(3, 0, 3, 0)
+        lay(r, 225)
+        assertEquals(100.5f, ExactOrigin.exactWidthOf(g)!!, 1e-3f)
     }
 }
