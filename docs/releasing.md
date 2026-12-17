@@ -577,27 +577,39 @@ on a line, is a change to the frame's `installer.json` `releases`: write Refract
 ## Google Play
 
 Glassworks for generic Android is also built for Google Play (#1499): the `play` build type of
-`frames/generic-android/android`, as `dev.glassworks.play` (claimed on the Play Console). Not published yet.
+`frames/generic-android/android`, as `dev.glassworks.play` (claimed on the Play Console). In closed testing on Play's alpha track.
 
 ```sh
 ./gradlew :generic-android:bundlePlay     # build/outputs/bundle/play/generic-android-play.aab
 ```
 
-**The bundle to upload.** The Google Play bundle workflow (`play-bundle.yml`) builds it signed from the tag of a published
-stable `generic-android-v<version>` release (the latest unless `version` says another; 1.1.2 is the first with the
-`play` build, and the workflow refuses an older one), checks it with
-`tools/release/check-play-bundle.sh` and keeps it for 7 days. Until `release.yml` uploads through the Play Developer
-API, upload it by hand: Play Console → Test and release → a track → Create new release.
+**Alpha, on its own.** After each Release run that publishes a stable `generic-android-v<version>`, the Google Play
+bundle workflow (`play-bundle.yml`) builds the `play` bundle from that tag, signs it with Glassworks' release key,
+checks it with `tools/release/check-play-bundle.sh`, and sends it to Play's closed testing track (`alpha`) through
+the Play Developer API (`tools/release/play-upload.py`). The release on the track is named `<versionCode> (<version>)` as the Console names one, goes to
+everyone on it, and its notes are the changelog section's summary line with a link to the GitHub release. Dry runs,
+betas and runs that publish other lines only send nothing. Production stays a step in the Play Console: promote the
+alpha release there.
+
+To build one by hand (the artifact is kept for 7 days), or to send a release to alpha again:
 
 ```sh
-gh workflow run play-bundle.yml --ref main
+gh workflow run play-bundle.yml --ref main                               # the latest release, artifact only
+gh workflow run play-bundle.yml --ref main -f version=1.1.8 -f track=alpha  # admins: build it and send it to alpha
 gh run download <run-id> -n glassworks-play-<version>
 ```
 
-A push to `test-build/play-<name>` builds that branch instead, as `glassworks-play-test-<sha>`: a test build, not one
-to upload.
+A push to `test-build/play-<name>` builds that branch instead, as `glassworks-play-test-<sha>`: a test build, never
+uploaded.
 
-Play takes each versionCode once, across every track: the next upload is the next release's version.
+Play takes each versionCode once, across every track: the next upload is the next release's version. An upload of
+a version Play already has only puts it on the track again.
+
+**The service account.** The upload job is the only one with its key: `PLAY_SERVICE_ACCOUNT_JSON` in the
+`google-play` environment, which admits only `main`. To set it up: in Google Cloud, enable the Google Play Android
+Developer API and make a service account with a JSON key; in the Play Console, Users and permissions → Invite new
+users → the service account's email, with the app's release permissions (release to testing tracks); then
+`gh secret set PLAY_SERVICE_ACCOUNT_JSON --env google-play < key.json` and delete the file.
 
 Once Play's production track serves the version (not a test track), add the marker to its release so the app's update
 card offers it (see **The marker** below):
@@ -637,9 +649,7 @@ before Play has the update. A missing marker only costs the card; Play still upd
 
 **Still to do** (the rest of #1499):
 
-1. The release side: a `release.yml` job that builds and uploads the signed bundle (as `play-bundle.yml` builds it)
-   through the Play Developer API (a service account's key in the `release-signing` environment), and a scheduled `play-sync.yml` that reads the
-   production track and uploads the marker to each release Play serves.
+1. A scheduled `play-sync.yml` that reads the production track and uploads the marker to each release Play serves.
 2. The store listing (screenshots, feature graphic; the privacy policy is
    [glassworks.dev/privacy](https://www.glassworks.dev/privacy)) and the Play Console declarations: the foreground
    service types (microphone for the wake word, connectedDevice for the Bluetooth proxy and Improv, camera for
