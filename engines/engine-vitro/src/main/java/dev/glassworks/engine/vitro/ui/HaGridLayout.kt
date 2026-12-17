@@ -182,9 +182,10 @@ internal class HaGridLayout(
         return if (lp == null || lp.full) columns else lp.span.coerceIn(1, columns)
     }
 
-    private fun cellWidth(col: Int, span: Int): Int {
-        val left = ExactOrigin.roundHalfUp(col * (trackPx + gap))
-        val right = ExactOrigin.roundHalfUp((col + span) * (trackPx + gap) - gap)
+    /** A cell's width: its left and right edges, each rounded where it falls on the page ([origin], the grid's fraction). */
+    private fun cellWidth(col: Int, span: Int, origin: Double): Int {
+        val left = ExactOrigin.roundHalfUp(origin + col * (trackPx + gap))
+        val right = ExactOrigin.roundHalfUp(origin + (col + span) * (trackPx + gap) - gap)
         return (right - left).coerceAtLeast(0)
     }
 
@@ -210,6 +211,7 @@ internal class HaGridLayout(
         // Within a thousandth of an app unit is whole: 7.75 px / 1.5 * 60 is 309.99998 in Float, and 310 in CSS.
         val trackCss = (floor(colWidth.toDouble() / density * 60.0 + 1e-3) / 60.0).toFloat()
         trackPx = floor(colWidth.toDouble() / density * 60.0 + 1e-3) / 60.0 * density
+        val origin = ExactOrigin.of(this).toDouble()
         val n = childCount
         val shown = (0 until n).filter { getChildAt(it).visibility != GONE }
         val spans = shown.map { span(getChildAt(it)) to rowSpan(getChildAt(it)) }
@@ -233,7 +235,7 @@ internal class HaGridLayout(
             val span = spans[k].first
             lp?.exactWidthCss = span * trackCss + (span - 1) * gap / density
             ExactOrigin.place(this, child, col * (trackPx + gap))
-            val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span), MeasureSpec.EXACTLY)
+            val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
             val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && !child.isLayoutRequested) {
                 // Unchanged since it was measured at this width: its height then. A stretched child measured again
                 // without a height took it from the measure cache, and its layout measured it again for real.
