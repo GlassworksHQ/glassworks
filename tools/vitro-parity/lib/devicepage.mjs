@@ -1229,11 +1229,20 @@ export async function pageProbe(opts, topLevelViewCards) {
     // paused it, and whether the hold's last play was refused. GeckoView draws a play button on a paused video with
     // controls, whoever paused it (#2884); DeviceParityReportTest prints these when a dialog's sides differ. With More
     // Info open, only its own videos: a dashboard's behind it are no part of the dialog (#2891 review).
+    // On one with no controls, GeckoView's no-controls widget draws its play button from a refused play (anyone's, the
+    // page's own or an autoplay) until the video's next play: `playButton`, from the parity extension's note of the
+    // video's media events (content.js recordVideoBlocks), with how many plays were refused and when (ms after
+    // navigation). Null with controls: that's another widget.
     videos: all.filter((e) => e.localName === 'video' && (!dialogHost || inHost(e, dialogHost))).slice(0, 10).map((v) => {
       let n = v.parentNode;
       while (n && !n.host) n = n.parentNode;
       const held = (window.__gwHeldVideos || []).includes(v);
-      return { player: n?.host?.localName ?? null, paused: !!v.paused, readyState: v.readyState ?? null, controls: !!v.controls, held, refused: v.__gwPlayRefused === true };
+      const m = v.__gwMedia;
+      const playButton = v.controls ? null : !!m && m.last === 'blocked' && !m.blockedWithError;
+      return {
+        player: n?.host?.localName ?? null, paused: !!v.paused, readyState: v.readyState ?? null, controls: !!v.controls, held, refused: v.__gwPlayRefused === true,
+        blocks: m?.blocks ?? 0, blockedAt: m?.blockedAt ?? null, playAt: m?.playAt ?? null, playButton,
+      };
     }),
   };
 }

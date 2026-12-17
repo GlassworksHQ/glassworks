@@ -1370,20 +1370,30 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /**
          * When HA's page on both sides (a hand-off: Vitro's own sheet has no video list) leaves its camera videos in states
          * that draw differently, paused or playing, with or without controls (GeckoView draws a play button on a paused
-         * video with controls, whoever paused it), each side's videos as the probe left them (devicepage.mjs `videos`,
-         * #2884). Null when they draw the same. A note, never a verdict: [judge] reads no notes.
+         * video with controls, whoever paused it), or with and without the play button GeckoView draws on one with no
+         * controls after a refused play, each side's videos as the probe left them (devicepage.mjs `videos`, #2884), with
+         * each one's refused plays. Null when they draw the same. A note, never a verdict: [judge] reads no notes.
          */
         internal fun videoStateNote(webDump: JSONObject, vitroDump: JSONObject): String? {
             val webList = webDump.optJSONArray("videos") ?: return null
             val vitroList = vitroDump.optJSONArray("videos") ?: return null
             fun list(a: JSONArray) = (0 until a.length()).mapNotNull(a::optJSONObject)
             val web = list(webList); val vitro = list(vitroList)
-            fun look(v: JSONObject) = v.optBoolean("paused") to v.optBoolean("controls")
+            // GeckoView's no-controls play button too, where the probe says (`playButton`, #2884): null with controls.
+            fun button(v: JSONObject): Boolean? = if (v.isNull("playButton")) null else v.optBoolean("playButton")
+            fun look(v: JSONObject) = Triple(v.optBoolean("paused"), v.optBoolean("controls"), button(v))
             if (web.map(::look) == vitro.map(::look)) return null
+            fun ms(v: JSONObject, key: String) = if (v.isNull(key)) "-" else v.optLong(key).toString()
+            fun refusals(v: JSONObject): String {
+                val shown = button(v) ?: return ""
+                val n = v.optInt("blocks")
+                return ", ${if (shown) "GeckoView's play button" else "no play button"} ($n play${if (n == 1) "" else "s"} refused, " +
+                    "the last at ${ms(v, "blockedAt")} ms; the last play at ${ms(v, "playAt")} ms)"
+            }
             fun line(videos: List<JSONObject>) = if (videos.isEmpty()) "none" else videos.joinToString(", ") { v ->
                 "${v.optString("player")} ${if (v.optBoolean("paused")) "paused" else "playing"} ${v.optInt("readyState")} " +
                     "${if (v.optBoolean("controls")) "controls" else "no controls"} ${if (v.optBoolean("held")) "held" else "not held"} " +
-                    if (v.optBoolean("refused")) "refused" else "not refused"
+                    (if (v.optBoolean("refused")) "refused" else "not refused") + refusals(v)
             }
             return "A camera video differs at capture (diagnostic only; player, paused, readyState, controls, held by the probe, " +
                 "play refused): web ${line(web)}; Vitro ${line(vitro)}"

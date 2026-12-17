@@ -12,5 +12,10 @@ object ParityGeckoPrefs {
     val PREFS: Map<String, Any> = mapOf(
         // HA's page on GeckoView's software 2D canvas (DeviceParityRun says why, where it makes the engine).
         "gfx.canvas.accelerated" to false,
+        // #2884: a refused play reaches the page as a `blocked` event, from the same call that gives GeckoView's
+        // no-controls widget its play button (Firefox 159.0.1, HTMLMediaElement::DispatchEventsWhenPlayWasNotAllowed), so
+        // the probe can say when that button is up (parity-extension/content.js recordVideoBlocks). HA listens for none:
+        // the event changes nothing it does or draws.
+        "media.autoplay.block-event.enabled" to true,
     )
 }

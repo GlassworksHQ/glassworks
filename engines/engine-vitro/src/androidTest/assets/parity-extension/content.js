@@ -35,6 +35,8 @@
   if (!location.pathname.includes("/__vitro/island/")) inject(recordDialogMounts());
   // Hold the chart window and the marquee before Lit first updates, on both pages.
   inject(holdAtAttach());
+  // Each video's refused plays and plays, for GeckoView's no-controls play button in the probe's dump (#2884).
+  if (!location.pathname.includes("/__vitro/island/")) inject(recordVideoBlocks());
   // A dashboard HA generates from a strategy, generated once HA has its lovelace strings (holdStrategyConfig, below).
   if (!location.pathname.includes("/__vitro/island/")) inject(holdStrategyConfig());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
@@ -480,6 +482,49 @@
         };
       }
       return define.call(this, name, cls, ...rest);
+    };
+  })();`;
+  }
+
+  /**
+   * Each video's refused plays and plays, for the probe's dump (`videos`' `playButton`, #2884): GeckoView draws a play
+   * button over a video with no controls when Gecko refuses it a play (an autoplay rule: `MozNoControlsBlockedVideo` to
+   * its no-controls widget, which shows the button unless the video has an error or no source) and hides it on the
+   * video's next `play` or `playing`. The widget is out of the page's reach, even a content script's. Gecko fires the
+   * page's `blocked` event from the same call (Firefox 159.0.1, HTMLMediaElement::DispatchEventsWhenPlayWasNotAllowed),
+   * which the run turns on (`media.autoplay.block-event.enabled`, ParityGeckoPrefs), so these three events say where the
+   * button is. A media event stays in its video's tree, so each shadow root HA attaches is listened to, and the document,
+   * in the capture phase, before any of HA's listeners. A note only: it changes nothing HA does or draws.
+   */
+  function recordVideoBlocks() {
+    return `(() => {
+    const E = globalThis.Element;
+    const attach = E && E.prototype && E.prototype.attachShadow;
+    if (typeof attach !== 'function') return;
+    const note = (e) => {
+      const v = e.target;
+      if (!v || v.localName !== 'video') return;
+      try {
+        const n = v.__gwMedia || (v.__gwMedia = { blocks: 0, blockedAt: null, playAt: null, last: null, blockedWithError: false });
+        const at = Math.round(performance.now());
+        if (e.type === 'blocked') {
+          n.blocks++;
+          n.blockedAt = at;
+          // As the widget reads it when the refusal comes: an error, or no source (NETWORK_NO_SOURCE).
+          n.blockedWithError = v.error != null || v.networkState === 3;
+        } else n.playAt = at;
+        n.last = e.type;
+      } catch (x) { /* a note, never the page's problem */ }
+    };
+    const listen = (root) => {
+      if (!root || typeof root.addEventListener !== 'function') return;
+      for (const type of ['blocked', 'play', 'playing']) root.addEventListener(type, note, true);
+    };
+    listen(document);
+    E.prototype.attachShadow = function (...a) {
+      const root = attach.apply(this, a);
+      listen(root);
+      return root;
     };
   })();`;
   }
