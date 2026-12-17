@@ -235,28 +235,52 @@ internal class GlanceGrid(
      * the draw moves and clips the line; no allocation, no measuring.
      */
     private fun alignText() {
-        var p = parent
-        while (p != null && p !is CardSurface) p = p.parent
-        val card = p as? CardSurface ?: return
-        val dp = ctx.dp
-        val insets = card.contentInsets
-        val cardW = ExactOrigin.exactWidthOf(card) ?: card.width.toFloat()
-        val rowExact = cardW - insets[0] - insets[2] - 2f * 16f * dp
-        val f = ExactOrigin.of(card)
+        val card = rowGeometry() ?: return
         for (c in cells) {
             if (c.warned) continue
             val line = c.name ?: c.icon ?: c.state ?: continue
             val cell = line.parent as? ViewGroup ?: continue
             val row = cell.parent as? LinearLayout ?: continue
             if (row.weightSum <= 0f || c.weight <= 0f) continue
-            var before = 0f
-            for (i in 0 until row.indexOfChild(cell)) before += cellWeight(row.getChildAt(i))
             val colW = rowExact / row.weightSum
-            val boxLeft = insets[0] + 16f * dp + before * colW + c.lp.leftMargin + cell.paddingLeft
+            val boxLeft = columnLeft(row, cell, c.weight) + c.lp.leftMargin + cell.paddingLeft
             val box = c.weight * colW - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
-            place(c.name, card, f + boxLeft, box)
-            place(c.state, card, f + boxLeft, box)
+            place(c.name, card, cardOrigin + boxLeft, box)
+            place(c.state, card, cardOrigin + boxLeft, box)
         }
+    }
+
+    // The card's row geometry for this layout pass ([rowGeometry]): where a row starts in the card (its left border and
+    // hui-glance-card's 16 px), the row's exact width, and the card's exact origin. Fields: a pass allocates nothing.
+    private var rowStart = 0f
+    private var rowExact = 0f
+    private var cardOrigin = 0f
+
+    /**
+     * The card this grid is in, with [rowStart], [rowExact] and [cardOrigin] set from it: the row's exact width is the
+     * card's (its sections cell's, or its horizontal stack's share, #2919) less its borders and 16 px a side.
+     */
+    private fun rowGeometry(): CardSurface? {
+        var p = parent
+        while (p != null && p !is CardSurface) p = p.parent
+        val card = p as? CardSurface ?: return null
+        val insets = card.contentInsets
+        rowStart = insets[0] + 16f * ctx.dp
+        rowExact = (ExactOrigin.exactWidthOf(card) ?: card.width.toFloat()) - insets[0] - insets[2] - 2f * 16f * ctx.dp
+        cardOrigin = ExactOrigin.of(card)
+        return card
+    }
+
+    /**
+     * The exact left of [cell]'s column in [row], px from the card's laid-out left ([rowGeometry]): `calc(100% /
+     * columns)` of the row's exact width per unit of [weight]. A right-to-left row has its first item on the right, as
+     * `.entities`' flex row does under `dir="rtl"`, so the columns after the cell come first (#2950 review).
+     */
+    private fun columnLeft(row: LinearLayout, cell: View, weight: Float): Float {
+        var before = 0f
+        for (i in 0 until row.indexOfChild(cell)) before += cellWeight(row.getChildAt(i))
+        val start = if (row.layoutDirection == LAYOUT_DIRECTION_RTL) row.weightSum - before - weight else before
+        return rowStart + start * rowExact / row.weightSum
     }
 
     /** [v] drawn and clipped where it's laid out again, no longer at an exact box ([place]). */
@@ -275,7 +299,7 @@ internal class GlanceGrid(
             laid += cur.left
             cur = cur.parent as? View ?: return
         }
-        t.exactBox = box
+        t.placeExactBox(box)
         t.textOriginPx = exactLeft - laid
         t.clipAtExactBox = true
     }
@@ -297,35 +321,22 @@ internal class GlanceGrid(
      * icons a px left of HA's). Placed where it's laid out, at whole px: again on the next pass, from where it is.
      */
     private fun snapIcons() {
-        var p = parent
-        while (p != null && p !is CardSurface) p = p.parent
-        val card = p as? CardSurface ?: return
-        val dp = ctx.dp
-        // Each side's border: a card_mod `border-left` is wider than the right's.
-        val insets = card.contentInsets
-        val border = insets[0].toFloat()
-        // The card's exact width: its sections cell's, or its horizontal stack's share (#2919).
-        val cardW = ExactOrigin.exactWidthOf(card) ?: card.width.toFloat()
-        val rowExact = cardW - insets[0] - insets[2] - 2f * 16f * dp
-        val icon24 = 24f * dp
-        val f = ExactOrigin.of(card)
+        val card = rowGeometry() ?: return
+        val icon24 = 24f * ctx.dp
         for (c in cells) {
             val icon = c.icon ?: continue
             if (c.warned) continue
             val cell = icon.parent as? ViewGroup ?: continue
             val row = cell.parent as? LinearLayout ?: continue
             if (row.weightSum <= 0f || c.lp.weight <= 0f) continue
-            var before = 0f
-            for (i in 0 until row.indexOfChild(cell)) before += (row.getChildAt(i).layoutParams as? LinearLayout.LayoutParams)?.weight ?: 1f
-            val colW = rowExact / row.weightSum
-            val exact = border + 16f * dp + (before + c.lp.weight / 2f) * colW - icon24 / 2f
+            val exact = columnLeft(row, cell, c.lp.weight) + c.lp.weight / 2f * rowExact / row.weightSum - icon24 / 2f
             var laidOut = 0
             var v: View = icon
             while (v !== card) {
                 laidOut += v.left
                 v = v.parent as? View ?: break
             }
-            val delta = ExactOrigin.snap(f, exact.toDouble()) - laidOut
+            val delta = ExactOrigin.snap(cardOrigin, exact.toDouble()) - laidOut
             if (delta != 0) icon.layout(icon.left + delta, icon.top, icon.right + delta, icon.bottom)
         }
     }
