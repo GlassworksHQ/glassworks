@@ -91,7 +91,9 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             // A horizontal stack's card (a stack nested in a stack's card, #2921 review): the outer stack's exact share.
             if (lp is CarrierParams && !lp.exactWidthPx.isNaN()) {
                 val exact = Math.round(lp.exactWidthPx.toDouble() * UNIT)
-                return if (inner + insets == px(exact, UNIT).toLong()) exact - insets * UNIT else whole
+                // From both its edges where they fall on the page, as a section cell's above.
+                val o = Math.round(lp.originFraction.toDouble() * UNIT)
+                return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
             }
             if (lp is MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
             val parent = v.parent as? View ?: return whole
