@@ -198,3 +198,34 @@ test('recovery waits for a pending switch and then talks to the fake that serves
   assert.deepEqual(log, ['stop 2026.12', 'start 2026.11']);
   await fakes.idle();
 });
+
+function failingFor(bad, log = []) {
+  return async (release) => {
+    log.push(`start ${release}`);
+    if (release === bad) throw new Error(`HA ${release} didn't start`);
+    return { release, origin: 'http://127.0.0.1:4000', stop: async () => { log.push(`stop ${release}`); } };
+  };
+}
+
+test("after a failed switch no screen gets the fake it stopped, its own release's included", async () => {
+  const log = [];
+  const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => { log.push('stop 2026.12 (first)'); } };
+  const fakes = new ReleaseFakes(first, { start: failingFor('2026.11', log), setup: async (f) => ({ release: f.release }), appOf: async (f) => `app-${f.release}`, app: 'app-2026.12' });
+  assert.equal(await fakes.ready('2026.11'), null);
+  await new Promise((r) => setTimeout(r, 20));
+  await assert.rejects(fakes.ready('2026.11'), /didn't start/);
+  // A redraw of a 2026.12 screen: the first fake was stopped by the failed switch, so a fresh one starts.
+  assert.equal(await fakes.ready('2026.12'), null, 'starting again, not the stopped fake');
+  await new Promise((r) => setTimeout(r, 20));
+  const ready = await fakes.ready('2026.12');
+  assert.notEqual(ready.fake, first);
+  assert.equal(ready.fake.release, '2026.12');
+  assert.equal(log.filter((l) => l.startsWith('stop 2026.12 (first)')).length, 1, 'the stopped fake is never stopped again');
+});
+
+test('recovery after a failed switch says no fake serves, and never posts to the stopped one', async () => {
+  const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => {} };
+  const fakes = new ReleaseFakes(first, { start: failingFor('2026.11'), setup: async (f) => ({ release: f.release }), appOf: async () => 'x', app: 'a' });
+  assert.equal(await fakes.ready('2026.11'), null);
+  await assert.rejects(fakes.idle(), /no fake HA serves/);
+});

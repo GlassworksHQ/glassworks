@@ -67,9 +67,13 @@ export class ReleaseFakes {
     this.failure = null;
   }
 
-  /** Settles once no switch is under way: [fake] is then the fake that serves (recovery posts its home to it). */
+  /**
+   * Settles once no switch is under way: [fake] is then the fake that serves (recovery posts its home to it). Throws
+   * when none does: a failed switch stopped the one before, and nothing may post to it.
+   */
   async idle() {
     while (this.switching) await this.switching;
+    if (!this.fake) throw new Error('no fake HA serves: the last release switch failed');
   }
 
   /**
@@ -83,10 +87,12 @@ export class ReleaseFakes {
       this.failure = null;
       throw e;
     }
-    if (this.fake.release !== release) {
+    // No fake after a failed switch (it stopped the one before): start one, whatever the release.
+    if (!this.fake || this.fake.release !== release) {
       this.app = null;
-      this.switching = switchRelease(this.fake, release, { start: this.start, setup: this.setup, log: this.log })
-        .then((next) => { this.fake = next; }, (e) => { this.failure = e; })
+      const from = this.fake ?? { release: null, stop: async () => {} };
+      this.switching = switchRelease(from, release, { start: this.start, setup: this.setup, log: this.log })
+        .then((next) => { this.fake = next; }, (e) => { this.fake = null; this.failure = e; })
         .finally(() => { this.switching = null; });
       return null;
     }
