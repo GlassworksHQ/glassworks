@@ -351,8 +351,10 @@ internal class GlanceGrid(
                 edge += c.weight
                 val to = rowWidth * edge / row.weightSum
                 val box = to - from - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
-                (c.name as? GeckoCutText)?.exactBox = box
-                (c.state as? GeckoCutText)?.exactBox = box
+                // Once laid out, a text's box comes from the card's exact width ([alignText]): set here again at each
+                // measure, it would go back and forth with the layout's and ask for a layout every pass (#2933 review).
+                (c.name as? GeckoCutText)?.let { if (!it.clipAtExactBox) it.exactBox = box }
+                (c.state as? GeckoCutText)?.let { if (!it.clipAtExactBox) it.exactBox = box }
                 if (exact) {
                     c.lp.width = (Math.round(to) - Math.round(from) - c.lp.leftMargin - c.lp.rightMargin).coerceAtLeast(0)
                     c.lp.weight = 0f
