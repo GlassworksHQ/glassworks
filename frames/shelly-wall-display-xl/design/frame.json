@@ -81,7 +81,7 @@
     },
     {
       "label": "Android",
-      "value": "11 (tested with Shelly software 2.5.0–2.8.6, expected to work with all current versions)"
+      "value": "11 (Shelly 2.5.0–2.8.6 tested on hardware, 2.8.7 expected to work)"
     },
     {
       "label": "Size",
@@ -146,7 +146,7 @@
     }
   },
   "install": {
-    "how": "Automatic browser install in Chrome or Edge over USB (about 3–5 minutes, no command line, no opening the case). Hold the top bezel button as you plug it in, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime. Tested through Shelly 2.8.6 firmware."
+    "how": "Automatic browser install in Chrome or Edge over USB (about 3–5 minutes, no command line, no opening the case). Hold the top bezel button as you plug it in, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime. We tested installation and Undo on Shelly 2.8.6 and expect both to work on 2.8.7."
   },
   "ratings": {
     "difficulty": {
