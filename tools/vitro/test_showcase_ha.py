@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 import zlib
@@ -824,6 +825,24 @@ class ShowcaseTest(unittest.TestCase):
                          "Hi Vitro Showcase, the lamp is off", "a live render keeps the variables")
         self.assertEqual(S.render_template(self.hub, "{% if user %}Hi {{ user }}{% else %}Hi{% endif %}", {"user": "Alex"})[0],
                          "Hi Alex", "an {% if %} reads them too")
+
+    def test_a_render_copies_the_variables_once_and_never_hands_out_the_callers(self):
+        # One detached copy per render_template, shared by its expressions and conditions (Codacy, #2900).
+        items = ["Studio", "Lounge"]
+        variables = {"areas": items}
+        seen = []
+
+        class Spy(S._Eval):
+            def __init__(self, text, hub, variables=None):
+                super().__init__(text, hub, variables)
+                seen.append(self.env["areas"])
+        with mock.patch.object(S, "_Eval", Spy):
+            text, _ = S.render_template(self.hub, "{{ areas | length }} {% if areas %}{{ areas | length }}{% endif %}", variables)
+        self.assertEqual(text, "2 2")
+        self.assertEqual(variables, {"areas": ["Studio", "Lounge"]})
+        self.assertEqual(len(seen), 3, "two expressions and a condition")
+        self.assertTrue(all(v is seen[0] for v in seen), "one copy for the whole render")
+        self.assertIsNot(seen[0], items, "never the caller's own list")
 
     def test_template_filters_and_numbers(self):
         def render(t):

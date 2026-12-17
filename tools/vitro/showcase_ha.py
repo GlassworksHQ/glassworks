@@ -1138,8 +1138,8 @@ class _Eval:
             self.toks.append((kind, m.group(kind)))
             pos = m.end()
         # The frontend's variables (render_template's `variables`, as HA core takes them) are names like `states`, and
-        # shadow it as a Jinja context does; the literals stay literals. A detached copy, like state_attr's.
-        self.env = {"states": _States(hub), **copy.deepcopy(variables or {}),
+        # shadow it as a Jinja context does; the literals stay literals. render_template detaches them, once per render.
+        self.env = {"states": _States(hub), **(variables or {}),
                     "true": True, "false": False, "none": None, "True": True, "False": False, "None": None}
         self.funcs = {
             # A detached copy: a template must not be able to change the home through a list or dict it reads.
@@ -1396,6 +1396,9 @@ def _show(v):
 
 def render_template(hub, template, variables=None):
     """The template's text and the entities it read. Raises TemplateError."""
+    # One detached copy of the frontend's variables for the whole render, like state_attr's: a template never reaches
+    # the caller's own lists or dicts.
+    variables = copy.deepcopy(variables or {})
     tree = _parse_template(_trim_markers(template))
     seen = set()
 
