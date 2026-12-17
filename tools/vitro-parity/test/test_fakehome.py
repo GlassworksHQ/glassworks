@@ -729,13 +729,16 @@ class Cameras(unittest.TestCase):
         self.assertEqual(fps, 1 / H.STILL_MJPEG_INTERVAL_S)     # its cadence: StillStreamCadence
 
     def test_the_served_stream_sends_its_first_part_at_once_then_one_an_interval(self):
-        """fakeha's loop with this home: the still's first part before any wait, then a wait of the interval. The
-        stub's sleep ends the stream there, as a client gone at its next write would."""
+        """fakeha's loop with this home, on a stub clock: the still's first part before any wait, then a whole part
+        after each wait of the interval, for as long as the client stays (here, until the stub ends it at the fourth
+        wait, as a client gone at its next write would). A stream that stopped writing would leave the client open."""
         import io
         from unittest import mock
         import fakeha
         self.with_camera()
-        writes, sleeps = [], []
+        still = H.camera_still(self.CAM)[0]
+        part = b"--frame\r\nContent-Type: image/png\r\nContent-Length: %d\r\n\r\n" % len(still) + still + b"\r\n"
+        writes, waits, clock = [], [], [0.0]
 
         class Stub:
             command = "GET"
@@ -747,20 +750,21 @@ class Cameras(unittest.TestCase):
             def send_bytes(self, *a): writes.append(("bytes",) + a)
 
         def sleep(s):
-            sleeps.append((s, Stub.wfile.getvalue().count(b"--frame\r\n")))
-            raise BrokenPipeError
+            waits.append((round(s, 6), Stub.wfile.getvalue()))
+            if len(waits) == 4:
+                raise BrokenPipeError
+            clock[0] += s
         hub, fakeha.Handler.hub, d = fakeha.Handler.hub, fakeha.Hub(), fakeha.D
         fakeha.D = H
         try:
-            with mock.patch.object(fakeha.time, "sleep", sleep):
+            with mock.patch.object(fakeha.time, "sleep", sleep), mock.patch.object(fakeha.time, "monotonic", lambda: clock[0]):
                 fakeha.Handler.mjpeg(Stub(), self.CAM)
         finally:
             fakeha.Handler.hub, fakeha.D = hub, d
         self.assertEqual(writes, [("status", 200)])
-        self.assertEqual(len(sleeps), 1)
-        wait, parts_before = sleeps[0]
-        self.assertEqual(parts_before, 1)                       # the first part went out before any wait
-        self.assertAlmostEqual(wait, H.STILL_MJPEG_INTERVAL_S, delta=0.5)
+        # Before the n-th wait, n whole parts: the first went out before any wait, and one more after each.
+        self.assertEqual([sent for _, sent in waits], [part * n for n in range(1, 5)])
+        self.assertEqual([w for w, _ in waits], [H.STILL_MJPEG_INTERVAL_S] * 4)
 
     def test_an_unknown_cameras_mjpeg_stream_is_not_found(self):
         # HA answers 404 for a camera it doesn't have; fakeha does when the hook gives nothing.
@@ -818,7 +822,12 @@ class Cameras(unittest.TestCase):
         # MJPEG: its first part at once, the snapshot's bytes with its type (the next comes STILL_MJPEG_INTERVAL_S
         # later: test_the_served_stream_sends_its_first_part_at_once_then_one_an_interval); a camera the case doesn't
         # have is a 404.
-        with urllib.request.urlopen(f"{base}/api/camera_proxy_stream/{self.CAM}", timeout=5) as r:
+        import http.client
+        conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=5)
+        self.addCleanup(conn.close)
+        conn.request("GET", f"/api/camera_proxy_stream/{self.CAM}")
+        with conn.getresponse() as r:
+            self.assertEqual(r.status, 200)
             self.assertIn("multipart/x-mixed-replace", r.headers["Content-Type"])
             self.assertEqual(r.readline(), b"--frame\r\n")
             head = {}
