@@ -79,6 +79,13 @@ export function withMjpegToken(moreInfo, fixture) {
   return { ...fixture, states: { ...fixture.states, [moreInfo]: { ...state, attributes: { ...state.attributes, access_token: PARITY_CAMERA_TOKEN } } } };
 }
 
+/**
+ * [states] without the access token [withMjpegToken] gave More Info's camera. Skeleton (#2948 review).
+ */
+export function withoutMjpegToken(states, moreInfo, fixture) {
+  return states;
+}
+
 export function caseViewports(c) {
   if (Array.isArray(c.device_viewports) && c.device_viewports.length) {
     for (const v of c.device_viewports) {
