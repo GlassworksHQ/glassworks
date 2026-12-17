@@ -22,7 +22,7 @@
 #     `google-play` environment, main only). tools/release/play-upload.py: standard library and openssl, no
 #     third-party action or package. It puts the version on the track for everyone on it, with the changelog's
 #     summary line as its notes. Only the alpha (closed testing) track: production stays a person's step in the Play
-#     Console, and the google-play-<version>.txt marker with it (docs/releasing.md, "The marker").
+#     Console; play-sync.yml adds the google-play-<version>.txt marker once production serves it to everyone.
 #   - A push to test-build/play-<name> builds that branch instead, for trying a change. Its artifact is
 #     glassworks-play-test-<sha>, apart from the releases' glassworks-play-<version>: never uploaded.
 #   - Kept for 7 days. Only manual runs (admins, to upload), Release runs and pushes (write access) trigger it, and

@@ -611,13 +611,15 @@ Developer API and make a service account with a JSON key; in the Play Console, U
 users → the service account's email, with the app's release permissions (release to testing tracks); then
 `gh secret set PLAY_SERVICE_ACCOUNT_JSON --env google-play < key.json` and delete the file.
 
-Once Play's production track serves the version (not a test track), add the marker to its release so the app's update
-card offers it (see **The marker** below):
-
-```sh
-touch google-play-<version>.txt
-gh release upload generic-android-v<version> google-play-<version>.txt
-```
+**The marker, on its own.** Every hour, `play-sync.yml` reads Play's production track
+(`tools/release/play-sync.py`) and adds `google-play-<version>.txt` to the release of each version Play serves to
+everyone there, so the app's update card offers it (see **The marker** below). It counts a version only when Play's
+release list says it's published (not in review, rejected or approved but held back) and its release is rolled out
+to everyone (`completed`, not a staged or halted rollout). It never changes anything on Play and never removes or
+replaces a marker. A version that has no stable release on GitHub gets a warning and no marker. Play keeps one open
+edit per account and a new one invalidates the last, so the sync skips any hour a Google Play bundle run is under way
+(its upload holds an edit). Run it at once
+with `gh workflow run play-sync.yml --ref main`.
 
 **What's different from the GitHub build.**
 
@@ -647,15 +649,15 @@ release key (`GENERIC_*`) as the upload key. The two ids keep a Play install and
 serves that version. Without it a Play build offers nothing newer, so Home Assistant never sends someone to Play
 before Play has the update. A missing marker only costs the card; Play still updates the app on its own.
 
+The store listing (the privacy policy is [glassworks.dev/privacy](https://www.glassworks.dev/privacy)) and the Play
+Console declarations went through Play's review with the first alpha release (1.1.4, 2026-12-13): the foreground
+service types (microphone for the wake word, connectedDevice for the Bluetooth proxy and Improv, camera for
+presence, location, which the Bluetooth proxy's scan needs on Android 12+), device admin and `SYSTEM_ALERT_WINDOW`.
+
 **Still to do** (the rest of #1499):
 
-1. A scheduled `play-sync.yml` that reads the production track and uploads the marker to each release Play serves.
-2. The store listing (screenshots, feature graphic; the privacy policy is
-   [glassworks.dev/privacy](https://www.glassworks.dev/privacy)) and the Play Console declarations: the foreground
-   service types (microphone for the wake word, connectedDevice for the Bluetooth proxy and Improv, camera for
-   presence, location, which the Bluetooth proxy's scan needs on Android 12+), device admin and `SYSTEM_ALERT_WINDOW`.
-3. A personal developer account's closed test: 12 or more testers opted in for 14 days before production.
-4. A real-device run of the Play build on Android 16 or newer (back, orientation, the update card's Install).
+1. A personal developer account's closed test: 12 or more testers opted in for 14 days before production.
+2. A real-device run of the Play build on Android 16 or newer (back, orientation, the update card's Install).
 
 ## Frame releases
 
