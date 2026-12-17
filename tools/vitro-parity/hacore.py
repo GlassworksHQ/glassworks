@@ -11,14 +11,15 @@ the part the fake answers with to hacore-<version>.json next to it, which is com
 It also reads, from the same wheel's Python source (parsed, never imported or run), which attributes HA keeps in the
 state of an entity that isn't available (`unavailable`: the shared ones every entity writes, and each domain's
 capability attributes), so the transition cases' unavailable states hold what HA's do (transitions.py). Parsing HA's
-source takes Python 3.12 or newer, and 3.14 for HA 2026.11.3 and later (its `except A, B:`). Only regenerating needs
-it: CI and the tests read the committed JSON (test_unavailable.py's wheel check skips where it can't parse).
+source takes Python 3.12 or newer, and 3.14 for the pinned cores, 2026.11.3 and 2026.12.0b2 (their `except A, B:`). Only regenerating needs
+it: CI and the tests read the committed JSON (test_unavailable.py's wheel check, which runs only with the wheel cached,
+fails on an older Python and says to use 3.14).
 
 Touches: downloads the wheel once into the cache Clarity uses (GW_PERF_CACHE, default ~/.cache/glassworks-perf/dl),
 reads it as a zip (nothing in it is run, its source is only parsed), and writes tools/vitro-parity/hacore-<version>.json.
 
   python3 tools/vitro-parity/hacore.py                              # the default release's (Python 3.12+)
-  GW_VITRO_PARITY_HA=2026.11 python3.14 tools/vitro-parity/hacore.py   # an older release's (2026.11.3: Python 3.14)
+  GW_VITRO_PARITY_HA=2026.11 python3.14 tools/vitro-parity/hacore.py   # an older release's (both need Python 3.14)
 """
 import ast
 import hashlib
@@ -237,7 +238,7 @@ def main():
             data["unavailable"] = unavailable_attributes(z)
         except SyntaxError as e:
             raise SystemExit(f"hacore.py: HA core {VERSION}'s source needs a newer Python than {sys.version.split()[0]} "
-                             f"(3.14 for 2026.11.3 and later): {e}") from e
+                             f"(3.14 for 2026.11.3 and 2026.12): {e}") from e
     doc = {"_comment": f"HA core {VERSION}'s entity texts and icons (homeassistant/components/*/translations/en.json, "
                        f"the LANGUAGES' <language>.json under 'localized', and icons.json, {LICENSE}), and under 'unavailable' the attributes an unavailable entity keeps (helpers/entity.py, each domain's capability_attributes), cut to what the parity harness's fake HA answers with. Written by "
                        "tools/vitro-parity/hacore.py from the PyPI wheel (SHA-256 pinned there); don't edit by hand.",

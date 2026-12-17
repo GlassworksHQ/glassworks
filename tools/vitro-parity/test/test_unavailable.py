@@ -69,8 +69,8 @@ class CoreTableTest(unittest.TestCase):
         self.assertEqual(sorted(used - set(DOMAINS) - NONE), [], "say what HA core keeps for these domains")
 
     def test_every_release_table_is_the_wheel_s(self):
-        # Needs the wheels in the cache and a Python that parses HA core's source (3.12+): a check for whoever
-        # reruns hacore.py, skipped where they aren't there (CI).
+        # Needs the wheels in the cache and a Python that parses HA core's source (3.14 for the pinned cores): a check
+        # for whoever reruns hacore.py, skipped where the wheels aren't cached (CI).
         if sys.version_info < (3, 12):
             self.skipTest("parsing HA core's source needs Python 3.12+")
         for release, (_, _, core) in frontend_pin.RELEASES.items():
@@ -80,9 +80,11 @@ class CoreTableTest(unittest.TestCase):
             with zipfile.ZipFile(path) as z:
                 try:
                     found = hacore.unavailable_attributes(z)
-                except SyntaxError:
-                    # HA 2026.11.3's source takes Python 3.14 (`except A, B:`): a check for whoever reruns hacore.py with it.
-                    self.skipTest(f"{core}'s source needs a newer Python than {sys.version.split()[0]}")
+                except SyntaxError as e:
+                    # The pinned cores' source (2026.11.3, 2026.12.0b2) takes Python 3.14 (`except A, B:`): whoever has
+                    # the wheel cached is told so.
+                    self.fail(f"parsing HA {core}'s source needs Python 3.14: run with ~/py314 or a 3.14 interpreter "
+                              f"(Python {sys.version.split()[0]}: {e})")
                 self.assertEqual(found, table(release), f"rerun hacore.py for {release}")
 
 
