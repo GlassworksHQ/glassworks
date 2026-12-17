@@ -88,6 +88,21 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     }
     if (lockPulse) lockPulse.after = readPulse();
+    // HA's camera player overlay (`ha-camera-player`, frontend 20261125.1: the stream badge, the mute, picture-in-picture
+    // and fullscreen buttons) shows for 3 s after the player starts and after every stream status change
+    // (`_statusChanged` calls `_showControls`), then hides; the fake's MJPEG still changes status every 13 s (#2864). Two
+    // sides captured at different points of that cycle drew it on one side only (#2934). The capture settles it where
+    // HA's timer would, hidden (`_hideControls`), and waits for it to be drawn so before the screenshot.
+    const players = [];
+    for (const root of roots) for (const p of root.querySelectorAll('ha-camera-player')) players.push(p);
+    for (const p of players) {
+      try {
+        if (p._controlsVisible) {
+          p._hideControls();
+          await p.updateComplete;
+        }
+      } catch (e) { /* not HA's player */ }
+    }
     // HA's own marquee, `ha-marquee-text` (the clock card's date, frontend 20261125.1), isn't a CSS animation: `_animate`
     // moves its text a step each `requestAnimationFrame`, with a `setTimeout` pause at either end, so the cancel above
     // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
