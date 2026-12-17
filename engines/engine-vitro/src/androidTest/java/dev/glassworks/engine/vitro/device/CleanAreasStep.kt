@@ -8,16 +8,18 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.cards.AreaPickCard
 import dev.glassworks.engine.vitro.cards.VacuumCleanAreasButton
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 
 /**
  * A More Info screen's `moreInfoCleanAreas` (#1907, lib/batches.mjs): in Vitro's open sheet, the vacuum's "Cleaning ·
  * By area" once it shows, then, once every requested area's card is in, each area of [picks] (area ids) tapped in
  * order, found by its name in the area registry, as the web probe does in HA's dialog (lib/devicepage.mjs
- * `moreInfoDialog`).
+ * `moreInfoDialog`). A case that picks none is loaded once the view shows its empty state too ([CleanAreasReady]).
  */
 internal object CleanAreasStep {
     private const val TAG = "VitroDeviceParity"
@@ -42,13 +44,16 @@ internal object CleanAreasStep {
         while (cards == null && SystemClock.elapsedRealtime() - t0 < WAIT_MS) {
             @Suppress("UNCHECKED_CAST")
             cards = main {
-                val shown = sheetViews(page).filterIsInstance<AreaPickCard>().filter { it.isShown }
-                picks.map { area -> shown.firstOrNull { it.contentDescription == HaDisplay.areas[area]?.name } }
-                    .takeIf { found -> shown.isNotEmpty() && found.all { it != null } }
+                val views = sheetViews(page)
+                val shown = views.filterIsInstance<AreaPickCard>().filter { it.isShown }
+                val empty = HaText.ui("ui.dialogs.more_info_control.vacuum.no_areas_header")
+                val emptyShown = views.any { it is TextView && it.isShown && it.isLaidOut && it.width > 0 && it.text.toString() == empty }
+                CleanAreasReady.cards(picks, shown, { it.contentDescription }, { HaDisplay.areas[it]?.name }, emptyShown)
             } as List<AreaPickCard>?
             if (cards == null) SystemClock.sleep(100)
         }
-        val found = cards ?: return fail(id, "the clean-areas view showed no card for each of ${picks.joinToString()} within $WAIT_MS ms")
+        val found = cards ?: return fail(id, "the clean-areas view showed no card for each of ${picks.joinToString()} " +
+            "(nor, picking none, its empty state) within $WAIT_MS ms")
         onMain { found.forEach { if (!it.isSelected) it.performClick() } }
         return null
     }

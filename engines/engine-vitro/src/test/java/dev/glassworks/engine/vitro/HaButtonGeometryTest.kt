@@ -16,6 +16,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ConfirmView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -191,5 +193,22 @@ class HaButtonGeometryTest {
             assertTrue("$case: last ink column $lastInk inside the clip at $clipEdge", lastInk < clipEdge)
             assertTrue("$case: drawn the same with and without the padding clip", clipped.sameAs(whole))
         }
+    }
+
+    @Test
+    fun aStartIconTakesTheSizeItsSlotIsGiven() {
+        fun parts(size: Float?): Pair<Int, Int> {
+            val b = HaButton(testContext(activity), accent = false, small = true)
+            b.setLabel("Configure")
+            if (size == null) b.setStartIcon("mdi:cog-outline") else b.setStartIcon("mdi:cog-outline", size)
+            val kids = (0 until b.childCount).map(b::getChildAt)
+            val icon = kids.filterIsInstance<MdiIconView>().single()
+            val label = kids.filterIsInstance<TextView>().single { it.text.toString() == "Configure" }
+            assertEquals(icon.layoutParams.width, icon.layoutParams.height)
+            return icon.layoutParams.width to (label.layoutParams as FrameLayout.LayoutParams).marginStart
+        }
+        // ha-icon's 24 px by default; a `--mdc-icon-size` of 18 px (#2908) is an 18 px slot, the label 4 px after it. At 1.5x.
+        assertEquals(36 to 42, parts(null))
+        assertEquals(27 to 33, parts(18f))
     }
 }
