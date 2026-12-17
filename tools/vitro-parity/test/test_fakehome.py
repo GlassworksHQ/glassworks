@@ -789,11 +789,16 @@ class Cameras(unittest.TestCase):
         self.with_camera()
         self.assertIsNone(H.camera_mjpeg("camera.not_in_this_case"))
 
-    def test_the_still_videos_frames_are_each_coded_alone_at_one_quantizer(self):
+    def test_the_still_videos_segments_are_an_idr_then_skipped_p_frames(self):
+        # Each 1 s segment opens with an IDR at one quantizer, and its P-frames are coded at 51, every block skipped, so
+        # each decodes to the IDR's pixels. Not every frame an IDR: Android's software decoder never put out a frame of
+        # that (#2880).
         import still_video as V
         a = V.args("still.png")
+        self.assertEqual(V.gop(), 15)
+        self.assertEqual(a[a.index("-x264-params") + 1], "threads=1:zones=1,14,q=51/16,29,q=51/31,44,q=51/46,59,q=51")
         for flag in (["-loop", "1"], ["-i", "still.png"], ["-c:v", "libx264"], ["-profile:v", "main"], ["-level:v", "3.1"],
-                     ["-g", "1"], ["-keyint_min", "1"], ["-qp", "18"], ["-bf", "0"], ["-hls_segment_type", "fmp4"],
+                     ["-g", "15"], ["-keyint_min", "15"], ["-qp", "18"], ["-bf", "0"], ["-hls_segment_type", "fmp4"],
                      ["-hls_time", "1"], ["-threads", "1"], ["-fflags", "+bitexact"], ["-flags:v", "+bitexact"],
                      ["-hls_segment_filename", "seg%03d.m4s"], ["-colorspace", "smpte170m"], ["-color_primaries", "smpte170m"],
                      ["-color_trc", "smpte170m"], ["-color_range", "tv"]):
