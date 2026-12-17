@@ -267,37 +267,80 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
  * share instead (106, then 118). The gap is whole px ([gapBetweenShown]'s divider), so the LinearLayout's own placement
  * puts each card at its rounded edge once it has the width between them. Under RTL the first card is on the right and
  * its edges round where they fall there ([79.5, 151) is [80, 151) in 151 px), so the widths come from physical edges.
+ *
+ * The edges are exact: whole numbers of 1/9600 device px ([UNIT]), in which any whole number of app units (1/60 CSS px,
+ * as Gecko lays flex out) is whole at every `densityDpi / 160`. A float edge lands just short of a tie (405 px, an
+ * 8 px gap and six cards put the third card's end at 198.5, which a float reads as 198.49998). Ties round up, as
+ * GeckoView snaps them (the census card's 106.5 and 118.5 are drawn at 107 and 119). A row that spans its section card
+ * whole shares the card's exact width (a 497.8 CSS px card is 746.7 device px at 1.5x, not its whole 747: GeckoView's
+ * second card there starts at 379, not 380).
  */
 internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context) {
     init { orientation = HORIZONTAL }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        val rowWidth = MeasureSpec.getSize(widthMeasureSpec)
+        val inner = rowWidth - paddingLeft - paddingRight
         var shown = 0
         for (i in 0 until childCount) if (getChildAt(i).visibility != GONE) shown++
-        val unspecified = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || inner <= 0
-        // Gaps wider than the row leave the cards nothing (CSS shrinks them to 0 and the gaps overflow): never a negative
-        // width, which LayoutParams would read as MATCH_PARENT or WRAP_CONTENT.
-        val share = if (shown == 0) 0f else ((inner - gap * (shown - 1)).toFloat() / shown).coerceAtLeast(0f)
+        val unbounded = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || inner <= 0
+        val n = shown.toLong().coerceAtLeast(1)
+        val innerU = if (unbounded) 0L else exactInner(rowWidth, inner)
+        // Each edge times n, in UNITs. Gaps wider than the row leave the cards nothing (CSS shrinks them to 0 and the
+        // gaps overflow): never a negative width, which LayoutParams would read as MATCH_PARENT or WRAP_CONTENT.
+        val share = (innerU - gap * UNIT * (n - 1)).coerceAtLeast(0L)
+        val step = share + gap * UNIT * n
+        val den = n * UNIT
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        var n = 0
+        var k = 0L
         for (i in 0 until childCount) {
             val v = getChildAt(i)
             if (v.visibility == GONE) continue
             val lp = v.layoutParams as? LayoutParams ?: continue
-            if (unspecified) {
+            if (unbounded) {
                 // No width to share (a parent that measures it unbounded): the plain equal weights, as before.
                 lp.width = 0
                 lp.weight = 1f
             } else {
-                val start = n * (share + gap)
-                val left = if (rtl) inner - start - share else start
-                lp.width = Math.round(left + share) - Math.round(left)
+                val start = k * step
+                val end = start + share
+                lp.width = if (rtl) px(innerU * n - start, den) - px(innerU * n - end, den) else px(end, den) - px(start, den)
                 lp.weight = 0f
             }
-            n++
+            k++
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * The row's inner width in [UNIT]s: its section card's exact width ([HaGridLayout.LayoutParams.exactWidthCss]) less
+     * the whole-px paddings and margins between them, when the row spans that card whole (they add up to the card's
+     * rounded width); else its own whole px.
+     */
+    private fun exactInner(rowWidth: Int, inner: Int): Long {
+        val whole = inner * UNIT
+        var insets = (rowWidth - inner).toLong()
+        var v: View = this
+        while (true) {
+            val lp = v.layoutParams
+            if (lp is HaGridLayout.LayoutParams) {
+                if (lp.exactWidthCss.isNaN()) return whole
+                val exact = Math.round(lp.exactWidthCss * 60.0) * resources.displayMetrics.densityDpi
+                return if (inner + insets == px(exact, UNIT).toLong()) exact - insets * UNIT else whole
+            }
+            if (lp is MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
+            val parent = v.parent as? View ?: return whole
+            insets += parent.paddingLeft + parent.paddingRight
+            v = parent
+        }
+    }
+
+    private companion object {
+        /** 1/9600 device px: an app unit (1/60 CSS px) is `densityDpi` of them. */
+        const val UNIT = 9600L
+
+        /** [num] / [den] rounded to the nearest whole, ties up. */
+        fun px(num: Long, den: Long): Int = Math.floorDiv(2 * num + den, 2 * den).toInt()
     }
 }
 
