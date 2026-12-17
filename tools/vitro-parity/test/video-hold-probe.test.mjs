@@ -382,3 +382,29 @@ test("each hold marks its own pause once: a later capture's hold is unseen again
   await settle();
   assert.equal(player._paused, true);
 });
+
+test("a video already paused when the hold runs gets no mark: the page's play and pause after it still reach HA's player (#2884 review)", async () => {
+  const v = video(4);
+  page([v]);
+  const player = haPlayer(v);
+  // A first capture holds it and lets it go (its root now stops the hold's pauses).
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  await pageProbe({}, () => []);
+  await settle();
+  // The page pauses it; the next capture finds it paused: pause() would queue no event to consume a mark, so none is set.
+  v.pause();
+  await settle();
+  assert.equal(player._paused, true);
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  assert.equal(v.pauses, 2);
+  await pageProbe({}, () => []);
+  // The page plays it, then pauses it: HA follows both, its play button included.
+  v.play();
+  await settle();
+  assert.equal(player._paused, false);
+  v.pause();
+  await settle();
+  assert.equal(player._paused, true);
+});
