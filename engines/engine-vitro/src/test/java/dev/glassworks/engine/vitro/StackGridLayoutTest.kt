@@ -173,6 +173,17 @@ class StackGridLayoutTest {
     }
 
     @Test
+    fun aHorizontalStackNarrowerThanItsGapsGivesItsCardsNoWidth() {
+        // Three cards and two 8 px gaps in 10 px: CSS's `flex: 1 1 0` cards shrink to nothing and the gaps overflow.
+        // A negative share must not become a negative width (-1 and -2 are MATCH_PARENT and WRAP_CONTENT).
+        val row = dev.glassworks.engine.vitro.ui.HorizontalStackRow(activity, 8)
+        repeat(3) { row.addView(View(activity), android.widget.LinearLayout.LayoutParams(0, 20, 1f)) }
+        row.measure(View.MeasureSpec.makeMeasureSpec(10, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+        assertEquals(listOf(0, 0, 0), (0 until 3).map { (row.getChildAt(it).layoutParams as android.widget.LinearLayout.LayoutParams).width })
+        assertEquals(listOf(0, 0, 0), (0 until 3).map { row.getChildAt(it).measuredWidth })
+    }
+
+    @Test
     fun stacksAndTheGridShowTheirTitleAsHaDoes() {
         for (type in listOf("vertical-stack", "horizontal-stack", "grid")) {
             val vv = render(store(), gridView("""{"type": "$type", "title": "Lights", "cards": [{"type": "tile", "entity": "light.a"}, {"type": "tile", "entity": "light.b"}]}"""))
