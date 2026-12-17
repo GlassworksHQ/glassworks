@@ -18,6 +18,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Fixed
 
+- **The Radio page closes outdated backup questions and shows switch errors right away.** After a restart, Cancel leaves the switch waiting so you can pick a role.
 - **Vitro’s Shortcut cards keep their default label and icon when you leave those options blank.** An empty description no longer shows “null”.
 - **Vitro’s Clock and Date cards use your Home Assistant preferences when you leave the time zone or clock format blank.** A blank Date title also keeps the same spacing as in Home Assistant.
 - **Settings gives each page the full width on narrow screens.** Long values leave room for their labels, and Back and Done are easier to tap.

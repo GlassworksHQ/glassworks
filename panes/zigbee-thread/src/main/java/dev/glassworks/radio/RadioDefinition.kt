@@ -326,9 +326,11 @@ class RadioDefinition(
         val r = readout.controller() ?: run { done(NOT_RUNNING); return }
         Log.i(MAIN_TAG, "$source: radio request $req")
         when (req) {
-            is RadioFollowUp.Request.Mode -> r.request(req.mode.label, source) { ok ->
+            is RadioFollowUp.Request.Mode -> r.request(req.mode.label, source, req.cancelBackupFor) { ok ->
                 val st = r.statusText(); main.post { done(if (ok) null else st); refresh() }
             }
+            // Only the switch the agent holds now: confirmBackup checks the mode and the agent's status again.
+            is RadioFollowUp.Request.Backup -> r.confirmBackup(req.to) { why -> main.post { done(why); refresh() } }
             is RadioFollowUp.Request.Stack -> r.setZigbeeStack(req.stack.label) { ok ->
                 val why = r.helperStatusText().substringBefore(". v"); main.post { done(if (ok) null else why); refresh() }
             }
@@ -369,16 +371,9 @@ class RadioDefinition(
             save = ::saveAllow,
         )
         val allowedNow = SettingsItem.Note { allowedNow(running, readout.allowedNow()) }
-        val controls = if (running && hasThread && agent?.radio?.modeCommandFile != null) {
-            listOf(SettingsItem.Action(
-                "Coordinator backup",
-                { "Keep a fresh ZHA or Zigbee2MQTT backup before switching firmware. Your coordinator network should stay intact." },
-                "Confirm backup",
-                confirm = SettingsItem.Confirm("Continue the pending radio switch?", "I have a current ZHA or Zigbee2MQTT backup. Keep power connected during the switch.", "Confirm backup"),
-                needsCode = true,
-            ) { done -> readout.controller()?.confirmBackup(readout.mode()) { why -> main.post { done(why) } } ?: done(NOT_RUNNING) })
-        } else emptyList()
-        val items = if (running) controls + listOf(
+        // The backup the agent waits for before it replaces the radio's firmware is asked for when it waits (#2821):
+        // the panel's card opens its dialog by itself, and the Manage page's twin offers it only then.
+        val items = if (running) listOf(
             // The panel draws the roles and card itself; the Manage page draws their twin (#269).
             SettingsItem.Native(NATIVE_KEY, "Roles, pairing and Thread network", twin = { RadioTwin.items(this) }) { host -> RadioSettingsView(host, this) },
             SettingsItem.Group("Who may connect", listOf(allow, allowedNow)),
@@ -474,6 +469,7 @@ class RadioDefinition(
                 threadStored = r.threadStored(), thread = r.threadRouterState(),
                 haBase = haBase(), panelIp = panelIp(),
                 stackChoiceSupported = stackChoiceSupported,
+                switchedFrom = r.switchedFrom,
             )
         }
 

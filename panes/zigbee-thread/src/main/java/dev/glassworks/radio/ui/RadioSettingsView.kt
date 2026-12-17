@@ -18,7 +18,9 @@ class RadioSettingsView(private val host: SettingsItem.NativeHost, private val d
         // Same path as HA's `Thread dataset` text entity; never logged.
         onDataset = def::setDataset
         onFieldFocus = { v -> v.post { host.reveal(v) } }
-        onAsk = { a, answer -> host.hideKeyboard(); dialog.show(a, answer) }
+        // Cancel answers no; Back or the menu closing answers nothing (only Cancel turns back a held switch).
+        onAsk = { a, answer -> host.hideKeyboard(); dialog.show(a, onDismiss = { answer(null) }) { answer(it) } }
+        onDismissAsk = dialog::dismiss
     }
 
     override val view = LinearLayout(host.context).apply {
