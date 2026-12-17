@@ -76,8 +76,11 @@ class SidebarLabelOriginTest {
 
     @Test fun aRightToLeftSidebarDrawsItsLabelsWithoutAShift() {
         // The shift is worked out from the left edge, so it's left to right only: mirrored, the labels draw as before.
+        // The app doesn't declare supportsRtl, so on a panel every view resolves left to right today; the guard keeps the
+        // shift right if a view ever resolves right to left, which only an app supporting it can (as these tests do).
         RuntimeEnvironment.setQualifiers("w960dp-h640dp-hdpi")
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            activity.get().applicationInfo.flags = activity.get().applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
             val owner = VitroView(activity.get(), EntityStore(), 0)
             activity.get().setContentView(owner)
             val host = FrameLayout(activity.get()).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
