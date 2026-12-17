@@ -639,6 +639,40 @@ class DashboardSidebarTest {
         assertTrue(SidebarPanel.visible(listOf(admin), false, SidebarPreferences.read(null, "admin", null, null)).isEmpty())
     }
 
+    /**
+     * ha-sidebar.ts fills the selected row with `--sidebar-selected-icon-color` (#009ac7) at `opacity:
+     * var(--dark-divider-opacity)` (0.12) over the opaque sidebar, which the browser blends in float: green
+     * over #1c1c1c is 28 + 126 × 0.12 = 43.12, so GeckoView reads (25, 43, 49). An alpha-31 fill premultiplies
+     * to 8 bits first (154 × 31 / 255 = 18.7 → 19, plus 24.6) and drew (25, 44, 49) on the emulator (#2198).
+     */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theSelectedRowIsTheSelectedColorBlendedOverTheSidebarAsTheBrowserDoes() {
+        for ((dark, fill) in listOf(true to Color.rgb(25, 43, 49), false to Color.rgb(224, 243, 248))) {
+            Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+                val vv = VitroView(activity.get(), EntityStore(), 0).apply {
+                    sidebar.panels = { panels }
+                    drawnDashboard = { "home" }
+                    darkMode = dark
+                    applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+                }
+                activity.get().setContentView(vv)
+                vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Hall","cards":[]}]}""")), null)
+                ShadowLooper.idleMainLooper()
+                vv.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                vv.layout(0, 0, 960, 640)
+                val item = all(vv.sidebar).single { it.isSelected && it.contentDescription != null }
+                val background = item.background as android.graphics.drawable.GradientDrawable
+                assertEquals("dark $dark", fill, requireNotNull(background.color).defaultColor)
+                val image = Bitmap.createBitmap(vv.sidebar.width, vv.sidebar.height, Bitmap.Config.ARGB_8888)
+                vv.sidebar.draw(Canvas(image))
+                val pos = IntArray(2).also(item::getLocationInWindow)
+                val origin = IntArray(2).also(vv.sidebar::getLocationInWindow)
+                // Right of the label's end margin and clear of the corner radius: the fill alone.
+                assertEquals("dark $dark", fill, image.getPixel(pos[0] - origin[0] + item.width - 4, pos[1] - origin[1] + item.height / 2))
+            }
+        }
+    }
+
     @Test fun rowsMatchThePinnedSidebarAtEveryWidthAndDockPreference() {
         val cases = ref.getJSONArray("expected")
         for (i in 0 until cases.length()) {
