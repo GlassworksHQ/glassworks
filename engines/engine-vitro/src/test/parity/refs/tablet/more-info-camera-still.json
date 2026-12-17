@@ -81,8 +81,7 @@
    "a": {
     "friendly_name": "Front Porch Camera",
     "supported_features": 0,
-    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png",
-    "access_token": "parity-fixture-token"
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
    },
    "lc": 1794494280,
    "lu": 1794494280
@@ -145,9 +144,6 @@
  "user": {
   "is_admin": false
  },
- "imagesHaMissing": [
-  "/api/camera_proxy_stream/camera.front_porch"
- ],
  "ws": [
   {
    "request": {
