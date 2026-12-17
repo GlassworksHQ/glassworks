@@ -1,0 +1,208 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.GlanceGrid
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import kotlin.math.floor
+
+/**
+ * #2843: what's inside a card that starts between device pixels, drawn where GeckoView draws it. Measured on Firefox
+ * 159.0.1 (GeckoView's pin) at dpr 1.5 and 1.0, 80 samples each: every border and every tile icon is drawn at
+ * round_half_up(its exact position), ties up, from its own absolute position, never from a container's rounded origin.
+ * A card at exact x with f = x − round_half_up(x) draws an element `off` px into it at round_half_up(x) + snap(f, off).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class FractionalOriginTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val dp get() = activity.resources.displayMetrics.density
+
+    private fun store() = EntityStore().apply {
+        for (n in listOf("a", "b", "c", "d")) putLocal(EntityState("light.$n", "on", mapOf("friendly_name" to "Lamp ${n.uppercase()}")))
+    }
+
+    private fun ctx(store: EntityStore) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
+        openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun tile(ctx: VitroCardContext, entity: String = "light.a") =
+        TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "$entity"}""")))
+
+    private fun glance(ctx: VitroCardContext) = GlanceCardView(ctx,
+        LovelaceParser.parseCard(JSONObject("""{"type": "glance", "columns": 2, "entities": ["light.a", "light.b"]}""")))
+
+    /** The tile's icon box (its `ha-tile-icon`). */
+    private fun icon(t: TileCardView): View =
+        TileCardView::class.java.getDeclaredField("iconFrame").apply { isAccessible = true }.get(t) as View
+
+    /** [v]'s left in [ancestor], laid-out positions only (a translation would be a View transform inside a card). */
+    private fun leftIn(v: View, ancestor: View): Int {
+        var x = 0
+        var cur: View = v
+        while (cur !== ancestor) {
+            x += cur.left
+            cur = cur.parent as View
+        }
+        return x
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun lay(root: View, width: Int, height: Int = 300) {
+        ShadowLooper.idleMainLooper()
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, width, height)
+    }
+
+    /** An 8 px-gapped horizontal stack of [cards], as hui-horizontal-stack-card lays them out. */
+    private fun row(vararg cards: View) = HorizontalStackRow(activity, Math.round(8 * dp)).apply {
+        dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(Math.round(8 * dp), 0) }
+        showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+        for (c in cards) addView(c, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+    }
+
+    private fun rhu(x: Double) = floor(x + 0.5).toInt()
+
+    /** The tile icon's exact offset in its card at 1.5x: the 1 px border snapped to 1 device px, the container's -1 CSS px margin, 10 px of padding. */
+    private val tileIcon get() = 1.0 - 1.0 * dp + 10.0 * dp
+
+    @Test
+    fun snappingInsideAFractionalOriginRoundsTheExactPositionOverTheSweepsGrid() {
+        // The sweep's fractions, ties among them, at two integer parts and negative ones; the offsets of a tile's icon
+        // (14.5), its name (83.5), whole ones and odd fractions.
+        for (base in listOf(-11, -3, 3, 10, 1207)) for (tenths in 0..9) for (off in listOf(0.0, 14.5, 15.0, 83.5, 0.5, 7.25, 2.75, -2.5)) {
+            val exact = base + tenths / 10.0
+            val f = ExactOrigin.fraction(exact)
+            assertTrue("f of $exact is $f", f >= -0.5f && f < 0.5f)
+            assertEquals("$exact + $off", rhu(exact + off) - rhu(exact), ExactOrigin.snap(f, off))
+        }
+        // #2843's device case: the w150 second tile at 1207.5, its icon at 1222.0, not 1223.
+        assertEquals(1222 - 1208, ExactOrigin.snap(ExactOrigin.fraction(1207.5), 14.5))
+    }
+
+    @Test
+    fun aHorizontalStacksSecondTileAtAHalfPixelDrawsItsBorderAndIconWhereGeckoViewDoes() {
+        val ctx = ctx(store())
+        val a = tile(ctx, "light.a")
+        val b = tile(ctx, "light.b")
+        val r = row(a, b)
+        // 225 px (150 CSS) less a 12 px gap: two 106.5 px shares, the second card at exactly 118.5.
+        lay(r, 225)
+        assertEquals("the border keeps round_half_up(118.5)", 119, b.left)
+        assertEquals("the first tile's icon, at a whole origin", rhu(tileIcon), leftIn(icon(a), r))
+        assertEquals("the second tile's icon: 118.5 + 14.5 = 133.0", rhu(118.5 + tileIcon), leftIn(icon(b), r))
+        // Laid out again: the same columns, nothing accumulated.
+        lay(r, 225)
+        assertEquals(rhu(118.5 + tileIcon), leftIn(icon(b), r))
+        assertEquals(0f, icon(b).translationX + (icon(b).parent as View).translationX)
+    }
+
+    @Test
+    fun aSectionsCellAtAHalfPixelDrawsItsTilesIconWhereGeckoViewDoes() {
+        val ctx = ctx(store())
+        val t = tile(ctx)
+        val grid = HaGridLayout(activity, 2, 12, 12, false).apply {
+            addView(View(activity), HaGridLayout.LayoutParams(1))
+            addView(t, HaGridLayout.LayoutParams(1))
+        }
+        // 225 px less a 12 px gap: 106.5 px columns, the second cell at exactly 118.5.
+        lay(grid, 225)
+        assertEquals("the border keeps round_half_up(118.5)", 119, t.left)
+        assertEquals(rhu(118.5 + tileIcon), leftIn(icon(t), grid))
+    }
+
+    @Test
+    fun aNestedStackTakesItsFractionFromTheOuterCellNotItsOwnWholeLeft() {
+        // A sections cell at 118.5, a vertical stack in it, a horizontal stack in that whose two cards sit at whole
+        // offsets (an even share): the first tile's fraction is the cell's, carried down two levels.
+        val ctx = ctx(store())
+        val a = tile(ctx, "light.a")
+        val b = tile(ctx, "light.b")
+        val inner = row(a, b)
+        val vertical = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(inner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val grid = HaGridLayout(activity, 2, 12, 12, false).apply {
+            addView(View(activity), HaGridLayout.LayoutParams(1))
+            addView(vertical, HaGridLayout.LayoutParams(1))
+        }
+        lay(grid, 225)
+        assertEquals(119, vertical.left)
+        assertEquals("the first tile's icon from the cell's 118.5", rhu(118.5 + tileIcon), leftIn(icon(a), grid))
+        // Its border stays where the cell put it.
+        assertEquals(119, leftIn(a, grid))
+    }
+
+    @Test
+    fun aWholeOffsetWrapperBetweenTheStackAndTheCardKeepsTheCardsFraction() {
+        val ctx = ctx(store())
+        val b = tile(ctx, "light.b")
+        val wrapper = FrameLayout(activity).apply { addView(b, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)) }
+        val r = row(View(activity), wrapper)
+        lay(r, 225)
+        assertEquals(119, leftIn(b, r))
+        assertEquals(rhu(118.5 + tileIcon), leftIn(icon(b), r))
+    }
+
+    @Test
+    fun aGlancesIconsAtAFractionalOriginSitWhereGeckoViewSnapsThemWithNoTransform() {
+        // A 2-column glance as a horizontal stack's second card: each icon centred in its `calc(100% / 2)` column of the
+        // card's exact row, snapped from the card's exact origin. Find a width where the card's fraction moves an icon.
+        val ctx = ctx(store())
+        var checked = 0
+        for (width in 201..259 step 2) {
+            val g = glance(ctx)
+            val r = row(View(activity), g)
+            lay(r, width)
+            val s = (width - Math.round(8 * dp)) / 2.0
+            val exactLeft = s + Math.round(8 * dp)
+            val grid = all(g).filterIsInstance<GlanceGrid>().single()
+            val border = g.contentInsets[0].toDouble()
+            val rowExact = g.width - g.contentInsets[0] - g.contentInsets[2] - 2 * 16.0 * dp
+            for ((k, cell) in grid.cells.withIndex()) {
+                val icon = cell.icon ?: continue
+                val exact = border + 16 * dp + (k + 0.5) * rowExact / 2 - 12 * dp
+                val want = rhu(exactLeft + exact) - rhu(exactLeft)
+                if (want == Math.round(exact).toInt()) continue
+                checked++
+                assertEquals("w$width icon $k", want, leftIn(icon, g))
+                assertEquals(0f, icon.translationX)
+                lay(r, width)
+                assertEquals("w$width icon $k, laid out again", want, leftIn(icon, g))
+            }
+        }
+        assertNotEquals("no width put an icon where the card's fraction moves it", 0, checked)
+    }
+}
