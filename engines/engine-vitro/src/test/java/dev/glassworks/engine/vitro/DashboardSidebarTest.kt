@@ -679,6 +679,36 @@ class DashboardSidebarTest {
         assertEquals("Marketplace", SidebarPanel.of("marketplace", JSONObject().put("title", "store"))?.label())
     }
 
+    /** The dock Vitro draws at 960 px with Hide sidebar [hide] and HA's page storage [items] (#2890). */
+    private fun insetWith(items: JSONObject, hide: Boolean): Int {
+        var inset = -1
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.useTestSession(testSession(store = owner.store, haBase = "https://homeassistant.local", pageStorage = { JSONObject(items.toString()) }))
+            owner.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", hide))
+            owner.sidebar.prepare(960)
+            inset = owner.sidebar.inset
+        }
+        return inset
+    }
+
+    private fun kioskHid(before: String) = JSONObject().put("dockedSidebar", "\"always_hidden\"").put("glassworksDockedSidebar", before)
+
+    /** #2890: with Hide sidebar off, the kiosk's own always_hidden reads as what it hid, as content.js puts it back. */
+    @Test fun turningHideSidebarOffBringsBackTheDockTheKioskHid() {
+        assertEquals("docked before", 256, insetWith(kioskHid("\"docked\""), hide = false))
+        assertEquals("the rail before", 56, insetWith(kioskHid("\"auto\""), hide = false))
+        assertEquals("nothing stored before: HA's default", 256, insetWith(kioskHid("none"), hide = false))
+    }
+
+    /** #2890: a user's own Always hide the sidebar (no kiosk marker) stays a drawer, and the kiosk still hides while on. */
+    @Test fun aUsersOwnAlwaysHiddenAndTheKioskItselfStillHide() {
+        assertEquals("the user's own choice", 0, insetWith(JSONObject().put("dockedSidebar", "\"always_hidden\""), hide = false))
+        assertEquals("Hide sidebar on", 0, insetWith(kioskHid("\"docked\""), hide = true))
+        assertEquals("changed since the kiosk hid it: as stored", 56,
+            insetWith(JSONObject().put("dockedSidebar", "\"auto\"").put("glassworksDockedSidebar", "\"docked\""), hide = false))
+    }
+
     @Test fun emptyNativeSnapshotLeavesTheBrowserPreferenceAlone() {
         val origin = "https://homeassistant.local"
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->

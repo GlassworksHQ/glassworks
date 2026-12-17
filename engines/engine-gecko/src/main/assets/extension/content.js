@@ -143,16 +143,18 @@
     main.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail, bubbles: true, composed: true }));
   }
 
-  let hideDockWhenReady = false;
+  // The dock HA's running page is still to be told: "always_hidden" while the kiosk hides the sidebar, or the
+  // dock it hid once Hide sidebar is off again (#2890).
+  let dockWhenReady = null;
   function apply() {
     const ha = document.querySelector("home-assistant");
     if (!ha) return;
     const main = sr(ha) && sr(ha).querySelector("home-assistant-main");
     // HA can read its stored preference before the app replies. Its sidebar
     // mixin listens on the running page, including on non-Lovelace panels.
-    if (hideDockWhenReady && main) {
-      hideDockWhenReady = false;
-      dockSidebar(main, "always_hidden");
+    if (dockWhenReady && main) {
+      dockSidebar(main, dockWhenReady);
+      dockWhenReady = null;
     }
     const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
     const hui = sr(panel) && sr(panel).querySelector("hui-root");
@@ -163,14 +165,45 @@
     else removeStyle(huiRoot, "glassworks-hui");
   }
 
+  // What HA held before the kiosk hid the sidebar ("none": no key), so turning Hide sidebar off can put it back. Only
+  // the kiosk's own always_hidden is undone: a user who chose "Always hide the sidebar" in HA keeps it (#2890).
+  const KIOSK_DOCK = "glassworksDockedSidebar";
+  const HIDDEN = '"always_hidden"';
+  const DOCKS = ['"docked"', '"auto"'];
+  // Set by the first run of this code on the page's origin, whatever it found.
+  const MIGRATED = "glassworksDockMigrated";
+
   function hideSidebar() {
-    hideDockWhenReady = cfg.hideSidebar && !disabledByUrl && window === window.top;
-    if (!hideDockWhenReady) return;
+    if (window !== window.top) return;
     try {
       // HA stores UI prefs as JSON strings in localStorage; it reads this at startup.
-      if (localStorage.getItem("dockedSidebar") !== '"always_hidden"') {
-        localStorage.setItem("dockedSidebar", '"always_hidden"');
+      const now = localStorage.getItem("dockedSidebar");
+      // Before the marker, the kiosk rewrote always_hidden on every load while Hide sidebar was on, so the first run
+      // finding it unmarked with the setting on takes it as the kiosk's. With the setting off, whose it is can't be
+      // told: it stays, and HA's menu button still opens the sidebar. After that, an unmarked always_hidden is the user's.
+      if (localStorage.getItem(MIGRATED) === null) {
+        if (cfg.hideSidebar && now === HIDDEN) localStorage.setItem(KIOSK_DOCK, "none");
+        localStorage.setItem(MIGRATED, "1");
       }
+      // A page opened with ?kiosk=0 or ?edit=1 runs without the kiosk: what it hid comes back there too, and the next
+      // kiosk page hides it again.
+      if (cfg.hideSidebar && !disabledByUrl) {
+        dockWhenReady = "always_hidden";
+        if (now === HIDDEN) return;
+        localStorage.setItem(KIOSK_DOCK, now === null ? "none" : now);
+        localStorage.setItem("dockedSidebar", HIDDEN);
+        return;
+      }
+      // Off: a hide the page hasn't been told yet is no longer wanted.
+      if (dockWhenReady === "always_hidden") dockWhenReady = null;
+      const before = localStorage.getItem(KIOSK_DOCK);
+      if (before === null) return;
+      localStorage.removeItem(KIOSK_DOCK);
+      // Changed since the kiosk hid it (by the user, or by HA): theirs now.
+      if (now !== HIDDEN) return;
+      if (DOCKS.includes(before)) localStorage.setItem("dockedSidebar", before);
+      else localStorage.removeItem("dockedSidebar");
+      dockWhenReady = DOCKS.includes(before) ? JSON.parse(before) : "docked";
     } catch (e) { /* storage unavailable */ }
   }
 
