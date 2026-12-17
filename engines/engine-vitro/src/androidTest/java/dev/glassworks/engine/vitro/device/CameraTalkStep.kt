@@ -19,7 +19,8 @@ import dev.glassworks.engine.vitro.data.HaText
  * microphone state on a WebRTC stream ([CameraTalkRow.probeMicrophone], [CameraTalkProbe]), as the web probe sends HA's
  * dialog its player's events (lib/devicepage.mjs `moreInfoDialog`). Once the stream plays (the sheet re-reads its
  * player on each change, which would undo an idle row's WebRTC), and again whenever the row stops showing it, until it
- * has shown it for [HOLD_MS]. No microphone, permission or Talk player.
+ * has shown it for [HOLD_MS]. No microphone, permission or Talk player. Giving up, it says what the camera's player
+ * views show ([CameraSheetState]).
  */
 internal object CameraTalkStep {
     private const val TAG = "VitroDeviceParity"
@@ -46,7 +47,10 @@ internal object CameraTalkStep {
             if (!shows) heldSince = 0L else if (heldSince == 0L) heldSince = now else if (now - heldSince >= HOLD_MS) return null
             SystemClock.sleep(100)
         }
-        val why = "Vitro's camera sheet didn't hold the Talk row's `$talk` within $WAIT_MS ms"
+        // What the camera's player views show by then (CameraSheetState): which of no player, no surface, no first
+        // frame, or frames the feed doesn't count, kept the stream from playing.
+        val camera = main { CameraSheetState.describe(sheetViews(page)) } as String
+        val why = "Vitro's camera sheet didn't hold the Talk row's `$talk` within $WAIT_MS ms ($camera)"
         Log.w(TAG, "$id: $why")
         return why
     }

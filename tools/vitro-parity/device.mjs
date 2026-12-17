@@ -50,6 +50,7 @@ import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.m
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
+import { cameraRecord } from './lib/camerarecord.mjs';
 
 const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -614,6 +615,9 @@ async function main() {
           const batch = views.get(r.batch);
           Object.assign(r, oracleStamp(batch.fixture?.oracle_patch, batch.oraclePatchSha256));
         }
+        // What the fake's camera transports served by then (lib/camerarecord.mjs), on a screen that streamed one.
+        const cameras = cameraRecord(await fetch(`${fake.origin}/clarity/cameras`).then((x) => x.json()).catch(() => null));
+        if (cameras) r.fakeCameras = cameras;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
         console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
         guard.drew(r.batch, r.engine, r.dump?.slots?.length ?? 0, views.get(r.batch)?.expectSlots);
@@ -789,7 +793,11 @@ async function main() {
   // included, can't scroll out of a ring buffer filled by later screens. HWUI's warnings (OpenGLRenderer) and Vitro's
   // own say when a window lost its surface and when Vitro asked for a new one (#1318).
   const LAUNCH_LOG = 'logcat -d -b main,system,crash -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W ' +
-    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
+    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V ' +
+    // Vitro's camera players (#2880): its feed's fallbacks, and what Media3 and Android's codecs say when a stream
+    // loads, fails or never draws. Warnings only from the codecs, which are chatty at info.
+    'VitroCamera:V ExoPlayerImpl:V ExoPlayerImplInternal:V MediaCodecRenderer:V MediaCodecVideoRenderer:V ' +
+    'MediaCodecUtil:W HlsPlaylistTracker:V DefaultHttpDataSource:V MediaCodec:W CCodec:W *:S';
   /** The lines of a launch's log that say why a screen died: the crash, a native fault, a kill, the app's own errors. */
   const CRASH_LINE = /FATAL|AndroidRuntime|\b(libc|DEBUG|lowmemorykiller|lmkd)\b|ActivityManager.*(died|[Kk]ill|crash|ANR|not responding)|Exception|VitroDeviceParity/;
   const launchLogs = [];
