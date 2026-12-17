@@ -101,6 +101,13 @@ class DeviceRunCompletenessTest {
         assertTrue("an empty plan with its summary failed: $why", why == null)
     }
 
+    /** A summary that lists a screen whose folder is gone: nothing of it can be judged, so the run fails (Codacy on #2947). */
+    @Test fun aSummaryListingAScreenWithNoFolderFails() {
+        val why = report(listOf("b001"), mapOf("run-0-of-1.json" to summary("b005")))
+            ?: fail("a summary listing a screen with no folder passed").let { "" }
+        assertTrue(why, "lists 1 drawn screen(s) with no folder here (b005)" in why)
+    }
+
     /** device.mjs writes its summary, then throws its heap failure: the summary says so, and the run fails. */
     @Test fun aSummaryThatStoppedOnTheHeapFails() {
         val why = report(emptyList(), mapOf("run-0-of-1.json" to summary().put("heapError", "Runtime.maxMemory() 192 MB, under 512 MB")))

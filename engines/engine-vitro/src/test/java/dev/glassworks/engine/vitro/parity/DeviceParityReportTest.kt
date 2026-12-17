@@ -289,6 +289,9 @@ class DeviceParityReportTest {
         )?.let { errors += it }
         // A shard's plan without its summary (#2945): its draw never finished, whatever an earlier run or another shard left.
         errors += unfinishedShards(dir)
+        // device.mjs lists a screen as drawn only once its batch.json is written: one listed without it is a folder that
+        // lost what the run drew, never a screen to leave unjudged (Codacy on #2947).
+        missingScreens(dir, drawn)?.let { errors += it }
         for (b in dir.listFiles().orEmpty().filter { File(it, "batch.json").isFile && it.name in drawn }.sortedBy { it.name }) {
             val batch = JSONObject(File(b, "batch.json").readText())
             val web = JSONObject(File(b, "web.json").readText())
@@ -1066,6 +1069,14 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val screens = JSONObject(f.readText()).optJSONArray("screens")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
             val named = if (screens.isEmpty()) "" else " (${screens.take(8).joinToString(", ")}${if (screens.size > 8) ", …" else ""})"
             "shard $si/$sn planned ${screens.size} screen(s)$named and left no run summary (run-$si-of-$sn.json): its draw didn't finish, so none of them is judged"
+        }
+
+        /** The screens a run's summaries list as drawn ([drawn]) with no `batch.json` in [dir], as one error, or null. */
+        internal fun missingScreens(dir: File, drawn: Set<String>): String? {
+            val missing = drawn.filter { !File(File(dir, it), "batch.json").isFile }.sorted()
+            if (missing.isEmpty()) return null
+            val named = missing.take(8).joinToString(", ") + if (missing.size > 8) ", …" else ""
+            return "the run's summary lists ${missing.size} drawn screen(s) with no folder here ($named): none of them is judged"
         }
 
         /**
