@@ -58,10 +58,15 @@ object VitroDump {
      */
     internal fun captureWindowView(pageView: View, dialogKind: String?): View = actionDialogRoot(dialogKind) ?: pageView
 
-    /** The capture's last resort when no frame came: asks the window to lay out and draw again. */
+    /**
+     * The capture's last resort when no frame came: asks the window its frames are awaited on ([captureWindowView]) to
+     * lay out and draw again. Asking the page's window while a dialog's window held a stale frame drew a page frame,
+     * which passed for the dialog's (#2806).
+     */
     internal fun forceCaptureLayout(pageView: View, dialogKind: String?) {
-        pageView.rootView.requestLayout()
-        pageView.rootView.invalidate()
+        val root = captureWindowView(pageView, dialogKind).rootView
+        root.requestLayout()
+        root.invalidate()
     }
 
     /** Freeze endless animations on the main thread immediately before each capture. */

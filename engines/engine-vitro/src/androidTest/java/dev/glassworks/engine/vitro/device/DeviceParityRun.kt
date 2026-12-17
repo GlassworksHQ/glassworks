@@ -854,7 +854,7 @@ class DeviceParityRun {
                 val unframed = engine == "vitro" && !framed
                 if (unframed) onMain { VitroDump.forceCaptureLayout(page.view, if (dialogOpen) actionDialog else null) }
                 val before = dump(freeze = true)
-                val drawn = if (unframed) awaitFrame(page.view, UNFRAMED_WAIT_MS) else fresh()
+                val drawn = if (unframed) awaitFrame(captureView(), UNFRAMED_WAIT_MS) else fresh()
                 val s = screenshot()
                 val after = dump(freeze = true)
                 ScreenReadiness.recordAxisChange(before, after)
