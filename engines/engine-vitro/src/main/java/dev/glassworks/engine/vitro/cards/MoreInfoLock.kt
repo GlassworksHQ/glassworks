@@ -51,7 +51,8 @@ internal object MoreInfoLockPresenter : MoreInfoPresenter {
  */
 internal class MoreInfoLockView(private val host: MoreInfoHost, private val entityId: String) : LinearLayout(host.ctx.context) {
     private val ctx: VitroCardContext = host.ctx
-    private val header = MoreInfoStateHeader(ctx)
+    // Each run centred where GeckoView centres it (#2201: the state sat up to 0.68 px right at 1.5×), as the script's.
+    private val header = MoreInfoStateHeader(ctx, centerRuns = true)
     private val controls = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
