@@ -84,8 +84,9 @@ function fire(target, type) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function haPlayer(v) {
-  const player = { _paused: false };
-  const update = () => { player._paused = Boolean(v.paused && v.currentSrc); };
+  // `seen`: each media event that reached HA's listener, in order.
+  const player = { _paused: false, seen: [] };
+  const update = (e) => { player.seen.push(e.type); player._paused = Boolean(v.paused && v.currentSrc); };
   for (const t of ['play', 'pause', 'emptied']) v.addEventListener(t, update);
   return player;
 }
@@ -407,4 +408,22 @@ test("a video already paused when the hold runs gets no mark: the page's play an
   v.pause();
   await settle();
   assert.equal(player._paused, true);
+});
+
+test("a page's pause and play queued in the task before a capture reach HA, and the hold's own pause still doesn't (#2937 review)", async () => {
+  const v = video(4);
+  page([v]);
+  const player = haPlayer(v);
+  // The page pauses and plays it in one task; their events are still queued when the capture's probe runs.
+  v.pause();
+  v.play();
+  const capture = pageProbe({ freeze: true }, () => []);
+  await capture;
+  await settle();
+  // HA saw the page's pause and play, and not the hold's pause: no play button over the held frame.
+  assert.deepEqual([v.paused, player.seen, player._paused], [true, ['pause', 'play'], false]);
+  // Let go: the hold's play reaches HA as usual.
+  await pageProbe({}, () => []);
+  await settle();
+  assert.deepEqual([v.paused, player.seen, player._paused], [false, ['pause', 'play', 'play'], false]);
 });
