@@ -289,6 +289,156 @@ class DashboardSidebarTest {
         }
     }
 
+    /** Presses [target] at its centre for [ms], in [menu]'s coordinates, moving by [moveBy] after 100 ms. */
+    private fun press(menu: View, target: View, ms: Long, moveBy: Float = 0f) {
+        var x = target.width / 2f
+        var y = target.height / 2f
+        var v: View = target
+        while (v !== menu) { x += v.left; y += v.top; v = v.parent as View }
+        fun send(action: Int, t: Long, dx: Float = 0f) {
+            val event = MotionEvent.obtain(0L, t, action, x + dx, y, 0)
+            menu.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, 0L)
+        if (moveBy != 0f) {
+            ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            send(MotionEvent.ACTION_MOVE, 100L, moveBy)
+            ShadowLooper.idleMainLooper(ms - 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } else ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        send(MotionEvent.ACTION_UP, ms, moveBy)
+        ShadowLooper.idleMainLooper()
+    }
+
+    // The hold's 500 ms runs the window's own frames: a window of the width the test lays out keeps its rows.
+    @Test @Config(qualifiers = "w960dp-h640dp-mdpi")
+    fun aHoldOnTheDockMenuOpensHasSidebarEditorAndNeverTogglesTheDock() = withSidebar(960) { owner, layout ->
+        // #2197, ha-sidebar.ts: `.menu` has a 500 ms hold (action-handler-directive.ts) that calls showEditSidebarDialog,
+        // with no admin check (this sidebar has no user at all); its toggle button acts on a tap only.
+        val dock = owner.sidebar
+        val actions = mutableListOf<HeaderAction>()
+        dock.frontendAction = { actions += it }
+        fun menu() = all(dock).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarMenu>().single()
+        fun button() = all(menu()).first { it.contentDescription == HeaderAction.SIDEBAR.label }
+        fun title() = all(menu()).filterIsInstance<TextView>().single { it.text == "Home Assistant" }
+        assertEquals(256, dock.inset)
+        val held = button()
+        press(menu(), held, 600)
+        assertFalse("the hold ends the button's press (and its ripple)", held.isPressed)
+        layout()
+        assertEquals("a hold on the button", listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        assertEquals("the hold doesn't also collapse the dock", 256, dock.inset)
+        assertFalse(dock.motion.running)
+        // The title holds too; a short press there does nothing.
+        press(menu(), title(), 300)
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        press(menu(), title(), 600)
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR, HeaderAction.EDIT_SIDEBAR), actions)
+        // A move past the touch slop before 500 ms is a drag, not a hold.
+        press(menu(), title(), 600, moveBy = 40f)
+        assertEquals(2, actions.size)
+        layout()
+        assertEquals(256, dock.inset)
+        // A tap still toggles, and opens nothing in HA; on the rail, a hold on the button still opens the editor.
+        press(menu(), button(), 100)
+        layout()
+        dock.motion.animator?.end() // the window's own frames may have run it already
+        layout()
+        assertEquals("a tap collapses the dock", 56, dock.inset)
+        assertEquals(2, actions.size)
+        press(menu(), button(), 600)
+        layout()
+        assertEquals(3, actions.size)
+        assertEquals("the hold doesn't widen the rail", 56, dock.inset)
+    }
+
+    @Test @Config(qualifiers = "w324dp-h640dp-mdpi")
+    fun aHoldOnTheDrawerTitleClosesTheDrawerAndOpensHasSidebarEditor() = withSidebar(324) { owner, layout ->
+        val drawer = owner.sidebar
+        val actions = mutableListOf<HeaderAction>()
+        drawer.frontendAction = { actions += it }
+        drawer.toggle()
+        layout()
+        animation(drawer).end()
+        val menu = all(drawer).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarMenu>().single()
+        val title = all(menu).filterIsInstance<TextView>().single { it.text == "Home Assistant" }
+        press(menu, title, 600)
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        assertFalse("the drawer closes as the editor opens in HA", drawer.open)
+    }
+
+    /** [target]'s accessibility actions: id to label. */
+    private fun actionsOf(target: View) = target.createAccessibilityNodeInfo().actionList.associate { it.id to it.label?.toString() }
+
+    @Test @Config(qualifiers = "w960dp-h640dp-mdpi")
+    fun talkBackAndTheDpadHoldTheDockButtonOnceWithoutTogglingIt() = withSidebar(960) { owner, layout ->
+        // Codacy on #2833: the hold was touch only. TalkBack's "double-tap and hold" is the button's long-click
+        // action, named as HA's editor; the D-pad's centre held past the long-press timeout is the same hold.
+        val dock = owner.sidebar
+        val actions = mutableListOf<HeaderAction>()
+        dock.frontendAction = { actions += it }
+        fun button() = all(dock).first { it.contentDescription == HeaderAction.SIDEBAR.label }
+        assertEquals("Edit sidebar", actionsOf(button())[android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK])
+        assertTrue(button().performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, null))
+        ShadowLooper.idleMainLooper()
+        layout()
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        assertEquals("TalkBack's hold doesn't collapse the dock", 256, dock.inset)
+        // DPAD_CENTER: down, the long-press repeat, one more repeat, up. One hold, and the release clicks nothing.
+        val key = button()
+        fun send(action: Int, repeat: Int, flags: Int = 0) =
+            key.dispatchKeyEvent(android.view.KeyEvent(0L, repeat * 50L, action, android.view.KeyEvent.KEYCODE_DPAD_CENTER, repeat, 0, -1, 0, flags))
+        send(android.view.KeyEvent.ACTION_DOWN, 0)
+        send(android.view.KeyEvent.ACTION_DOWN, 1, android.view.KeyEvent.FLAG_LONG_PRESS)
+        send(android.view.KeyEvent.ACTION_DOWN, 2)
+        send(android.view.KeyEvent.ACTION_UP, 0)
+        ShadowLooper.idleMainLooper()
+        layout()
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR, HeaderAction.EDIT_SIDEBAR), actions)
+        assertFalse(key.isPressed)
+        assertEquals("the D-pad's hold doesn't collapse the dock", 256, dock.inset)
+        // A plain press of the centre still toggles.
+        send(android.view.KeyEvent.ACTION_DOWN, 0)
+        send(android.view.KeyEvent.ACTION_UP, 0)
+        ShadowLooper.idleMainLooper()
+        layout()
+        dock.motion.animator?.end()
+        layout()
+        assertEquals(56, dock.inset)
+        assertEquals(2, actions.size)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h640dp-mdpi")
+    fun aLongTouchHoldStillOpensTheEditorOnce() = withSidebar(960) { owner, _ ->
+        // Exactly one hold per gesture: no long press of View's own beside the 500 ms one.
+        val actions = mutableListOf<HeaderAction>()
+        owner.sidebar.frontendAction = { actions += it }
+        val menu = all(owner.sidebar).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarMenu>().single()
+        val button = all(menu).first { it.contentDescription == HeaderAction.SIDEBAR.label }
+        press(menu, button, 1500)
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        // Robolectric's long-press timeout is the hold's 500 ms, so a long click would lose the race here; on a device
+        // it's 400 ms and would fire first. The button never takes one.
+        assertFalse(button.isLongClickable)
+    }
+
+    @Test @Config(qualifiers = "w324dp-h640dp-mdpi")
+    fun talkBackHoldsTheDrawerHeaderByHasTitle() = withSidebar(324) { owner, layout ->
+        val drawer = owner.sidebar
+        val actions = mutableListOf<HeaderAction>()
+        drawer.frontendAction = { actions += it }
+        drawer.toggle()
+        layout()
+        animation(drawer).end()
+        // The drawer's header has no button: the header itself is the node, named as HA's title.
+        val header = all(drawer).single { it.contentDescription == "Home Assistant" }
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, header.importantForAccessibility)
+        assertEquals("Edit sidebar", actionsOf(header)[android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK])
+        assertTrue(header.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, null))
+        assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
+        assertFalse(drawer.open)
+    }
+
     @Test fun drawerClosesOnAHorizontalSwipeButLeavesVerticalScrollingAlone() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val owner = VitroView(activity.get(), EntityStore(), 0)
@@ -736,7 +886,9 @@ class DashboardSidebarTest {
                 val box = spec.getJSONArray("box")
                 assertEquals("case $i", box.getInt(2), vv.sidebar.getChildAt(0).width)
                 val rows = spec.getJSONArray("rows")
-                val items = all(vv.sidebar).filter { it.contentDescription != null && it.contentDescription != "Sidebar toggle" }.toList()
+                // The rows: not the menu's toggle, nor the drawer's header (an accessibility node for its hold, #2197).
+                val items = all(vv.sidebar).filter { it.contentDescription != null && it.contentDescription != "Sidebar toggle" &&
+                    it !is dev.glassworks.engine.vitro.ui.SidebarMenu }.toList()
                 assertEquals("case $i", rows.length(), items.size)
                 for ((n, item) in items.withIndex()) {
                     val row = rows.getJSONArray(n)

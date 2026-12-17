@@ -29,7 +29,9 @@ internal enum class HeaderAction(val icon: String, val key: String) {
     RELOAD("refresh", "ui.panel.lovelace.menu.reload_resources"),
     EDIT("pencil", "ui.panel.lovelace.menu.configure_ui"),
     EDIT_OVERVIEW("pencil", "ui.panel.lovelace.menu.edit_overview"),
-    EDIT_AREA("pencil", "ui.panel.lovelace.menu.edit_area");
+    EDIT_AREA("pencil", "ui.panel.lovelace.menu.edit_area"),
+    /** ha-sidebar's hold on its menu: HA's own sidebar editor (showEditSidebarDialog). Not a toolbar button. */
+    EDIT_SIDEBAR("pencil", "ui.sidebar.edit_sidebar");
 
     val label: String get() = HaText.ui(key)
 }
