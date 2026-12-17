@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import dev.glassworks.engine.vitro.cards.MoreInfoPresenters
 import dev.glassworks.engine.vitro.data.EntityState
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +26,9 @@ import java.io.File
  *   hands off in every state it probes.
  * - HA's default dialog ([MoreInfoPresenters.fallback]) has a case for some domain without a presenter of its own.
  * - [UNCOVERED] only shrinks: an entry whose domain has a case now, or no presenter any more, fails until it's removed.
+ * - Every `supported_features` bit HA's dialog for a drawn domain branches on ([FEATURE_BRANCHES], read from HA's
+ *   source at [FEATURES_FRONTEND]) has a case whose entity sets it, or is in [UNCOVERED_FEATURES], which only shrinks.
+ *   The list is read again when the pin moves: [FEATURES_FRONTEND] must be the parity harness's pinned frontend.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
@@ -88,6 +92,59 @@ class MoreInfoCoverageRatchetTest {
         )
     }
 
+    /** Each feature bit's cases: the bits set on each More Info case's entity, by domain. */
+    private val featureCases: Map<String, Map<Int, Int>> by lazy {
+        val out = HashMap<String, HashMap<Int, Int>>()
+        for (f in File(CORPUS).listFiles { f -> f.name.endsWith(".json") }!!) {
+            val j = JSONObject(f.readText())
+            val mi = j.optString("more_info").takeIf { it.contains('.') } ?: continue
+            val d = mi.substringBefore('.')
+            val sf = j.optJSONObject("fixture")?.optJSONObject("states")?.optJSONObject(mi)?.optJSONObject("attributes")
+                ?.optInt("supported_features", 0) ?: 0
+            for (bit in FEATURE_BRANCHES[d].orEmpty().values) if (sf and bit != 0) out.getOrPut(d) { HashMap() }.merge(bit, 1, Int::plus)
+        }
+        out
+    }
+
+    @Test
+    fun everyDrawnDomainHasItsDialogsFeatureBranchesRead() {
+        // A presenter added for a new domain gets its HA dialog's feature checks read into FEATURE_BRANCHES (an empty
+        // map for a dialog that branches on none), and one gone takes its entry along.
+        assertEquals("FEATURE_BRANCHES' domains are the ones the sheet draws", drawn, FEATURE_BRANCHES.keys.toSortedSet())
+    }
+
+    @Test
+    fun everyFeatureBitHasAParityCase() {
+        val missing = FEATURE_BRANCHES.flatMap { (d, bits) ->
+            bits.filter { (name, bit) -> featureCases[d]?.get(bit) == null && "$d.$name" !in UNCOVERED_FEATURES }.keys.map { "$d.$it" }
+        }
+        assertTrue("feature bits HA's dialog branches on with no case setting them (add a corpus case, from HA's source): $missing", missing.isEmpty())
+        assertTrue("the scan sees the corpus's feature bits", featureCases["media_player"].orEmpty().size > 10 && featureCases["cover"].orEmpty().size == 8)
+    }
+
+    @Test
+    fun theUncoveredFeatureListOnlyShrinks() {
+        val stale = UNCOVERED_FEATURES.filter { e ->
+            val (d, name) = e.split('.', limit = 2)
+            val bit = FEATURE_BRANCHES[d]?.get(name)
+            bit == null || featureCases[d]?.get(bit) != null
+        }
+        assertTrue("remove from UNCOVERED_FEATURES (a case sets it now, or HA's dialog no longer branches on it): $stale", stale.isEmpty())
+    }
+
+    @Test
+    fun theFeatureBranchesAreReadAtThePinnedFrontend() {
+        // The parity harness's own release (frontend_pin.py's DEFAULT), the HA release Vitro follows: moving the pin
+        // means reading each drawn domain's more-info-<domain>.ts again, at the new build.
+        val pin = File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/frontend_pin.py").readText()
+        val release = Regex("^DEFAULT = \"([^\"]+)\"", RegexOption.MULTILINE).find(pin)!!.groupValues[1]
+        val frontend = Regex("\"" + Regex.escape(release) + "\": \\(\"([^\"]+)\"").find(pin)!!.groupValues[1]
+        assertEquals(
+            "the frontend pin moved: read FEATURE_BRANCHES again from HA's more-info controls at $frontend, then set FEATURES_FRONTEND",
+            frontend, FEATURES_FRONTEND,
+        )
+    }
+
     @Test
     fun everyCoveredDomainHasBottomSheetDeviceViewportsAndWideCoverageExists() {
         val byDomain = HashMap<String, MutableSet<String>>()
@@ -134,5 +191,62 @@ class MoreInfoCoverageRatchetTest {
          * two-way camera's with native Talk, still has no case, which waits on HA's playback controls around it (#2347).
          */
         val UNCOVERED = emptySet<String>()
+
+        /** The frontend build [FEATURE_BRANCHES] was read at: frontend_pin.py's pin for its DEFAULT release. */
+        const val FEATURES_FRONTEND = "20261125.1"
+
+        /**
+         * The `supported_features` bits each drawn domain's More Info dialog branches on in HA's frontend at
+         * [FEATURES_FRONTEND]: `supportsFeature` checks in `src/dialogs/more-info/controls/more-info-<domain>.ts` and the
+         * controls it renders for the domain, with each enum's value from `src/data/<domain>.ts`. Only checks that change
+         * what the dialog draws: a light's colour controls follow `supported_color_modes` instead, and bits that only
+         * shape a service call (an update's SPECIFIC_VERSION) or a card outside More Info aren't listed.
+         */
+        val FEATURE_BRANCHES: Map<String, Map<String, Int>> = mapOf(
+            "alarm_control_panel" to mapOf("ARM_HOME" to 1, "ARM_AWAY" to 2, "ARM_NIGHT" to 4, "ARM_CUSTOM_BYPASS" to 16, "ARM_VACATION" to 32),
+            "automation" to emptyMap(),
+            "button" to emptyMap(),
+            "camera" to mapOf("STREAM" to 2),
+            "climate" to mapOf(
+                "TARGET_TEMPERATURE" to 1, "TARGET_TEMPERATURE_RANGE" to 2, "TARGET_HUMIDITY" to 4, "FAN_MODE" to 8,
+                "PRESET_MODE" to 16, "SWING_MODE" to 32, "SWING_HORIZONTAL_MODE" to 512,
+            ),
+            "cover" to mapOf(
+                "OPEN" to 1, "CLOSE" to 2, "SET_POSITION" to 4, "STOP" to 8,
+                "OPEN_TILT" to 16, "CLOSE_TILT" to 32, "STOP_TILT" to 64, "SET_TILT_POSITION" to 128,
+            ),
+            "fan" to mapOf("SET_SPEED" to 1, "OSCILLATE" to 2, "DIRECTION" to 4, "PRESET_MODE" to 8, "TURN_OFF" to 16, "TURN_ON" to 32),
+            "input_boolean" to emptyMap(),
+            "input_button" to emptyMap(),
+            "input_select" to emptyMap(),
+            "light" to mapOf("EFFECT" to 4),
+            "lock" to mapOf("OPEN" to 1),
+            "media_player" to mapOf(
+                "PAUSE" to 1, "SEEK" to 2, "VOLUME_SET" to 4, "VOLUME_MUTE" to 8, "PREVIOUS_TRACK" to 16, "NEXT_TRACK" to 32,
+                "TURN_ON" to 128, "TURN_OFF" to 256, "VOLUME_STEP" to 1024, "SELECT_SOURCE" to 2048, "STOP" to 4096,
+                "PLAY" to 16384, "SHUFFLE_SET" to 32768, "SELECT_SOUND_MODE" to 65536, "BROWSE_MEDIA" to 131072,
+                "REPEAT_SET" to 262144, "GROUPING" to 524288,
+            ),
+            "scene" to emptyMap(),
+            "script" to emptyMap(),
+            "select" to emptyMap(),
+            "siren" to mapOf("TONES" to 4, "VOLUME_SET" to 8, "DURATION" to 16),
+            "switch" to emptyMap(),
+            "timer" to emptyMap(),
+            "update" to mapOf("INSTALL" to 1, "PROGRESS" to 4, "BACKUP" to 8, "RELEASE_NOTES" to 16),
+            "vacuum" to mapOf(
+                "PAUSE" to 4, "STOP" to 8, "RETURN_HOME" to 16, "FAN_SPEED" to 32, "STATUS" to 128, "LOCATE" to 512,
+                "CLEAN_SPOT" to 1024, "STATE" to 4096, "START" to 8192, "CLEAN_AREA" to 16384,
+            ),
+            "weather" to mapOf("FORECAST_DAILY" to 1, "FORECAST_HOURLY" to 2, "FORECAST_TWICE_DAILY" to 4),
+        )
+
+        /** Feature branches with no case yet, as `domain.NAME`: each to get one, then leave the list. */
+        val UNCOVERED_FEATURES = setOf(
+            "alarm_control_panel.ARM_NIGHT",
+            "alarm_control_panel.ARM_CUSTOM_BYPASS",
+            "alarm_control_panel.ARM_VACATION",
+            "update.BACKUP",
+        )
     }
 }
