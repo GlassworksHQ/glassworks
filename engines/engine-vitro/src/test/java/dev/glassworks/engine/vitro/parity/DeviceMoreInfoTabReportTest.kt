@@ -379,4 +379,21 @@ class DeviceMoreInfoTabReportTest {
         val card = runReport(webVideos = JSONArray().put(video(paused = false, held = false)))
         assertEquals(emptyList<String>(), notes(card).filter { it.startsWith("A camera video") })
     }
+    @Test
+    fun videosThatDifferOnlyInTheirControlsPrintEachSidesState() {
+        // Both paused: the one with controls draws GeckoView's play button, the other doesn't.
+        val card = runReport(
+            handoff = true,
+            webVideos = JSONArray().put(video(paused = true, held = true, controls = false)),
+            vitroVideos = JSONArray().put(video(paused = true, held = false)),
+        )
+        assertEquals(
+            listOf(
+                "A camera video differs at capture (diagnostic only; player, paused, readyState, controls, held by the probe, " +
+                    "play refused): web ha-hls-player paused 4 no controls held not refused; Vitro ha-hls-player paused 4 " +
+                    "controls not held not refused",
+            ),
+            notes(card).filter { it.startsWith("A camera video") },
+        )
+    }
 }

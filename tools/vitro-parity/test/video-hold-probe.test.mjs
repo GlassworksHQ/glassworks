@@ -190,4 +190,20 @@ test('a refused play shows in the dump until a play goes through (#2884)', async
   await pageProbe({}, () => []);
   [state] = (await pageProbe({}, () => [])).videos;
   assert.deepEqual([state.paused, state.held, state.refused], [false, false, false]);
+  // Held again by the next capture: its play went through, so nothing is refused.
+  [state] = (await pageProbe({ freeze: true }, () => [])).videos;
+  assert.deepEqual([state.held, state.refused], [true, false]);
+});
+
+test('a video let go off the page after a refused play is not said to be refused when it comes back (#2884)', async () => {
+  const v = video(4, false, true);
+  page([v]);
+  await pageProbe({ freeze: true }, () => []);
+  v.refuse = true;
+  await pageProbe({}, () => []);
+  v.isConnected = false;
+  await pageProbe({}, () => []);
+  v.isConnected = true;
+  const [state] = (await pageProbe({}, () => [])).videos;
+  assert.deepEqual([state.paused, state.held, state.refused], [true, false, false]);
 });
