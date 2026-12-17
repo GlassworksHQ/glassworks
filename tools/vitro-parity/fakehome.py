@@ -1238,8 +1238,12 @@ def pad_png(data, size):
 
 # The still a camera without its own fixture picture shows (fixture_images.py draws it).
 CAMERA_STILL = "images/camera.png"
-# The MJPEG stream's pictures a second: the same picture each time, so few are enough to keep a player's stream alive.
-STILL_MJPEG_FPS = 2
+# Seconds between the MJPEG stream's pictures, the first sent at once (#2862). GeckoView repaints each one, and at a
+# non-integer scale an identical picture a few pixels differently, so a part landing between the device run's
+# screenshots kept camera More Info cases from settling. Slower, never stopped: a gone client is noticed only on a write,
+# and streams left open fill GeckoView's per-host connection limit. Under Vitro's MJPEG player's 15 s drop, with
+# headroom (StillStreamCadence in test_fakehome reads both sides from source).
+STILL_MJPEG_INTERVAL_S = 13
 # The still's HLS loop, in seconds, when its video is missing (still_video.LOOP_S; a committed video says its own).
 STILL_LOOP_S = 4
 
@@ -1263,7 +1267,7 @@ def camera_mjpeg(cam):
     if cam not in (CASE["fixture"].get("states") or {}):
         return None
     still = camera_still(cam)
-    return still and (still[1], [still[0]], STILL_MJPEG_FPS)
+    return still and (still[1], [still[0]], 1 / STILL_MJPEG_INTERVAL_S)
 
 
 def still_video(data):
