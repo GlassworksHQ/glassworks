@@ -215,6 +215,64 @@ internal class GlanceGrid(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         snapIcons()
+        alignText()
+    }
+
+    /**
+     * Each name and state where GeckoView puts its box (#2933): `.entity div`, the item's content box in its
+     * `calc(100% / columns)` column of the card's exact width ([ExactOrigin.exactWidthOf]), from the card's exact origin
+     * ([ExactOrigin.of]). GeckoView draws the line from the box's exact left, glyphs at fractional positions, and clips it
+     * at the box's right; a LinearLayout's whole-px columns put the box up to half a px off (census w150: 887.25 where
+     * Vitro's view starts at 887). Each text gets the box's width ([GeckoCutText.exactBox], which cuts it), how far its
+     * exact left is from where it's laid out ([GeckoCutText.textOriginPx]) and the exact right to clip at. Layout only:
+     * the draw moves and clips the line; no allocation, no measuring.
+     */
+    private fun alignText() {
+        var p = parent
+        while (p != null && p !is CardSurface) p = p.parent
+        val card = p as? CardSurface ?: return
+        val dp = ctx.dp
+        val insets = card.contentInsets
+        val cardW = ExactOrigin.exactWidthOf(card) ?: card.width.toFloat()
+        val rowExact = cardW - insets[0] - insets[2] - 2f * 16f * dp
+        val f = ExactOrigin.of(card)
+        for (c in cells) {
+            if (c.warned) continue
+            val line = c.name ?: c.icon ?: c.state ?: continue
+            val cell = line.parent as? ViewGroup ?: continue
+            val row = cell.parent as? LinearLayout ?: continue
+            if (row.weightSum <= 0f || c.weight <= 0f) continue
+            var before = 0f
+            for (i in 0 until row.indexOfChild(cell)) before += cellWeight(row.getChildAt(i))
+            val colW = rowExact / row.weightSum
+            val boxLeft = insets[0] + 16f * dp + before * colW + c.lp.leftMargin + cell.paddingLeft
+            val box = c.weight * colW - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
+            place(c.name, card, f + boxLeft, box)
+            place(c.state, card, f + boxLeft, box)
+        }
+    }
+
+    /** [v]'s box at [exactLeft] (px from [card]'s laid-out left), [box] px wide ([alignText]). */
+    private fun place(v: View?, card: View, exactLeft: Float, box: Float) {
+        val t = v as? GeckoCutText ?: return
+        var laid = t.compoundPaddingLeft
+        var cur: View = t
+        while (cur !== card) {
+            laid += cur.left
+            cur = cur.parent as? View ?: return
+        }
+        t.exactBox = box
+        t.textOriginPx = exactLeft - laid
+        t.clipAtExactBox = true
+    }
+
+    /** A cell's share of its row: its item's weight, as [Cell.weight] keeps it while a warning sets exact widths. */
+    private fun cellWeight(cell: View): Float {
+        for (c in cells) {
+            val line = c.name ?: c.icon ?: c.state ?: continue
+            if (line.parent === cell) return c.weight
+        }
+        return (cell.layoutParams as? LinearLayout.LayoutParams)?.weight ?: 1f
     }
 
     /**

@@ -54,12 +54,31 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * Set by the layout that knows the box ([dev.glassworks.engine.vitro.cards.GlanceGrid]); draw only.
      */
     var textOriginPx: Float = 0f
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
 
-    /** Where this view draws its line from, in its own px: its content left (#2933). */
+    /**
+     * The line is clipped at the box's exact right ([textOriginPx] + [exactBox] past the content left), as GeckoView
+     * clips an overflowing line at its box, not at this view's whole-px bounds (#2933). Set with [textOriginPx].
+     */
+    var clipAtExactBox: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
+    /** Where this view draws its line from, in its own px: its content left, moved by [textOriginPx] (#2933). */
     fun drawLeftPx(): Float = compoundPaddingLeft.toFloat()
 
-    /** Where this view's line is clipped on the right, in its own px: its content box's right (#2933). */
-    fun drawClipRightPx(): Float = (width - compoundPaddingRight).toFloat()
+    /** Where this view's line is clipped on the right, in its own px: the box's exact right, or the content box's (#2933). */
+    fun drawClipRightPx(): Float {
+        val box = exactBox
+        return if (clipAtExactBox && box != null) compoundPaddingLeft + textOriginPx + box else (width - compoundPaddingRight).toFloat()
+    }
 
     /**
      * The text follows inline content in the same ellipsis line box (an icon in the entities card's `.card-header
@@ -298,6 +317,16 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * TextView's own clip is its content box in whole px ([GeckoTextCut.clipEdge]).
      */
     override fun onDraw(canvas: Canvas) {
+        if (clipAtExactBox || textOriginPx != 0f) {
+            // The line from its box's exact left, clipped at its exact right (#2933): GeckoView's box, to a fraction of a px.
+            val save = canvas.save()
+            canvas.clipRect(scrollX.toFloat(), scrollY.toFloat(), scrollX + drawClipRightPx(), (scrollY + height).toFloat())
+            canvas.translate(textOriginPx, 0f)
+            val shift = lineBoxShiftPx
+            if (shift != 0) drawOnLineBox(canvas, shift, null) else super.onDraw(canvas)
+            canvas.restoreToCount(save)
+            return
+        }
         val box = exactBox
         val edge = if (clip && box != null) GeckoTextCut.clipEdge(box, resources.displayMetrics.density)
             .takeIf { it < width - compoundPaddingLeft - compoundPaddingRight } else null
