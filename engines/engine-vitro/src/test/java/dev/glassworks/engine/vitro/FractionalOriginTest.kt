@@ -508,18 +508,15 @@ class FractionalOriginTest {
     fun aHorizontalStackInsideAStackCardSharesThatCardsExactWidth() {
         // #2921 review (r4963012054): a horizontal stack nested in a horizontal stack's card shares that card's exact
         // width, 106.5 px at 225 px, not its whole 107: its second card starts at (106.5 - 12) / 2 + 12 = 59.25, so 59.
-        val inner = HorizontalStackRow(activity, 12).apply {
-            repeat(2) { addView(View(activity), LinearLayout.LayoutParams(0, 20, 1f)) }
-        }
-        val outer = HorizontalStackRow(activity, 12).apply {
-            addView(inner, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(View(activity), LinearLayout.LayoutParams(0, 20, 1f))
-        }
+        // Both stacks with their 12 px gap as their divider, as a horizontal stack has it.
+        val inner = row(View(activity), View(activity))
+        val outer = row(inner, View(activity))
         lay(outer, 225, 40)
         assertEquals(107, inner.width)
         assertEquals("(106.5 - 12) / 2 + 12 = 59.25", 59, inner.getChildAt(1).left)
         assertEquals(47, inner.getChildAt(0).width)
     }
+
     @Test
     fun aStackInAStackCardAtAFractionSharesThatCardsExactWidth() {
         // #2921 review (CodeRabbit r4964382245, for a stack card): a 225 px row's second card starts at exactly 118.5
