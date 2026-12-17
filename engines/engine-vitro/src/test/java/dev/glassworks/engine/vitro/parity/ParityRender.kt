@@ -158,6 +158,8 @@ class VitroRender(
      * (`needsFrontend`, frontend-watch.js): on a panel, Vitro opens the card's view in HA's frontend instead.
      */
     val needsFrontend: List<String> = emptyList(),
+    /** Why Vitro handed the case's More Info to HA's dialog ([ParityCase.moreInfoHandoff]), or null: it drew a sheet. */
+    val handedOff: String? = null,
 ) {
     /**
      * The texts slot [i] draws on a canvas (a thermostat dial, a gauge), from the content description those views set
@@ -848,6 +850,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             case.moreInfo?.let { id ->
                 // HA's dialog is captured with `prefers-reduced-motion: reduce` (capture.mjs): Android's equivalent,
                 // "Remove animations", while the sheet draws (a vacuum's robot stands still, as HA's does).
+                // A hand-off case (#1908): what Vitro hands to HA's dialog, at open or once an answer comes (a camera's
+                // capabilities, replayed from HA's page). Only there: elsewhere the view has no frontend to hand off to.
+                val handedOff = ArrayList<Pair<String, String>>()
+                if (case.moreInfoHandoff) view.onMoreInfoInFrontend = { _, entity, reason, _ -> handedOff += entity to reason }
                 val resolver = activity.contentResolver
                 val scale = android.provider.Settings.Global.getFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
                 android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
@@ -869,6 +875,15 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
                 } finally {
                     android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, scale)
+                }
+                if (case.moreInfoHandoff) {
+                    view.onMoreInfoInFrontend = null
+                    val reason = handedOff.lastOrNull { it.first == id }?.second
+                    check(reason != null && view.openSheet == null) {
+                        "${case.id}: Vitro drew its own sheet for $id, where the case says it hands More Info to HA's dialog"
+                    }
+                    return VitroRender(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), frame.density, emptyList(), emptyList(), view,
+                        asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), handedOff = reason)
                 }
                 val sheet = view.openSheet ?: error("${case.id}: the More Info sheet didn't open")
                 val surface = sheet.surface

@@ -129,10 +129,10 @@ class MoreInfoCoverageRatchetTest {
         /**
          * The dialogs the sheet draws with no parity case on 2026-12-11 (main at 96b726a78): all hand-built before the
          * "port from HA's source, test from HA's branches" rule, each to be ported (or handed off feature by feature)
-         * with its cases, #1908's order. Climate left it with its port (#1917).
+         * with its cases, #1908's order. Climate left it with its port (#1917). Camera left it with its hand-off cases
+         * (`more_info_handoff`: a still, a stream without two-way audio, unavailable); its one sheet of its own, a
+         * two-way camera's with native Talk, still has no case, which waits on HA's playback controls around it (#2347).
          */
-        val UNCOVERED = setOf(
-            "camera",
-        )
+        val UNCOVERED = emptySet<String>()
     }
 }
