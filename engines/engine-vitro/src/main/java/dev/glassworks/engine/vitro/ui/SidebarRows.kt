@@ -33,6 +33,9 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
+/** Each sidebar row's inset from the list's edge (ha-sidebar.ts `ha-md-list-item`'s 4 px margin), in CSS px. */
+private const val ROW_INSET = 4
+
 /** ha-sidebar.ts, ha-user-badge.ts. The scrollable list and fixed footer have separate block margins. */
 internal class SidebarRows(
     private val owner: VitroView, private val theme: ResolvedTheme, private val drawer: Boolean,
@@ -114,11 +117,13 @@ internal class SidebarRows(
         }
         if (expanded) {
             // ha-sidebar's menu clips a single line at the drawer edge, without an ellipsis.
+            // From the menu's edge, drawn from its exact CSS origin (SidebarLabel, #2198).
+            val start = if (drawer) 20 else 55
             val title = label(name, theme.headerSize(true), 400,
-                color("sidebar-menu-button-text-color", theme.primaryTextColor))
+                color("sidebar-menu-button-text-color", theme.primaryTextColor), SidebarLabel(context, owner.dp * start, 0))
             labels += title
             title.ellipsize = null
-            bar.addView(title, frame(MATCH_PARENT, MATCH_PARENT, if (drawer) 20 else 55))
+            bar.addView(title, frame(MATCH_PARENT, MATCH_PARENT, start))
         }
         val rule = owner.px(1f).coerceAtLeast(1)
         addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -143,7 +148,12 @@ internal class SidebarRows(
             }, frame(px(24), px(24), 12))
             if (expanded) {
                 val ink = if (active) selectedColor else textColor
-                addView(label(name, theme.headerSize(false), 500, ink).also { labels += it }, frame(MATCH_PARENT, MATCH_PARENT, if (user == null) 52 else 56).apply {
+                // From the sidebar's edge, past the row's own 4 px: one rounding of the whole offset, as two rounded parts
+                // drift (148 for 147 at 2.625×), and the rest drawn as a shift (SidebarLabel, #2198).
+                val start = ROW_INSET + if (user == null) 52 else 56
+                val text = label(name, theme.headerSize(false), 500, ink, SidebarLabel(context, owner.dp * start, px(ROW_INSET)))
+                addView(text.also { labels += it }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+                    marginStart = px(start) - px(ROW_INSET)
                     marginEnd = px(if (user != null) 0 else if (count > 0) 48 else 12)
                 })
             }
@@ -156,10 +166,10 @@ internal class SidebarRows(
         }
         controls += item
         val width = if (drawer) 240 else if (expanded) 248 else 48
-        addView(item, LinearLayout.LayoutParams(px(width), px(40)).apply { marginStart = px(4); bottomMargin = px(4) })
+        addView(item, LinearLayout.LayoutParams(px(width), px(40)).apply { marginStart = px(ROW_INSET); bottomMargin = px(4) })
     }
 
-    private fun label(value: String, size: Float, weight: Int, ink: Int) = TextView(context).apply {
+    private fun label(value: String, size: Float, weight: Int, ink: Int, view: TextView = TextView(context)) = view.apply {
         text = value
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
