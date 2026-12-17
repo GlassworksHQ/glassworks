@@ -520,4 +520,18 @@ class FractionalOriginTest {
         assertEquals("(106.5 - 12) / 2 + 12 = 59.25", 59, inner.getChildAt(1).left)
         assertEquals(47, inner.getChildAt(0).width)
     }
+    @Test
+    fun aStackInAStackCardAtAFractionSharesThatCardsExactWidth() {
+        // #2921 review (CodeRabbit r4964382245, for a stack card): a 225 px row's second card starts at exactly 118.5
+        // (f = -0.5) and is laid out 106 px wide (round_half_up(225) - round_half_up(118.5)), its exact width 106.5. A stack
+        // in it shares 106.5, read from both its edges: its second card starts at 118.5 + 59.25 = 177.75, a fraction of -0.25.
+        // Compared with round_half_up(106.5) = 107 alone, 106.5 was refused, and the card was given -0.5.
+        val inner = row(View(activity), View(activity))
+        val outer = row(View(activity), inner)
+        lay(outer, 225, 40)
+        assertEquals(106, inner.width)
+        val second = inner.getChildAt(1)
+        assertEquals(rhu(177.75) - 119, second.left)
+        assertEquals(-0.25f, (second.layoutParams as dev.glassworks.engine.vitro.ui.CarrierParams).originFraction, 1e-4f)
+    }
 }
