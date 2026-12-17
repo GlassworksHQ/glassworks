@@ -219,15 +219,15 @@ class FractionalOriginTest {
 
     @Test
     fun aSectionsCellStartsWhereGeckoViewsWholeAppUnitTracksPutIt() {
-        // #2921 review: a sections grid's tracks are whole app units ([HaGridLayout.LayoutParams.exactWidthCss]), so its
-        // cells start at col * (track + gap), not at col * the fractional column: 12 columns at a width whose column isn't
-        // a whole number of app units start some cells a px apart.
+        // #2921 review: a sections grid's tracks are whole app units, each the nearest to the fractional column
+        // ([HaGridLayout.LayoutParams.exactWidthCss]), so its cells start at col * (track + gap), not at col * the fractional
+        // column: 12 columns at a width whose column isn't a whole number of app units start some cells a px apart.
         var checked = 0
         for (width in 400..700) {
             val grid = HaGridLayout(activity, 12, 12, 12, false).apply { repeat(12) { addView(View(activity), HaGridLayout.LayoutParams(1)) } }
             lay(grid, width, 100)
             val col = (width - 11 * 12) / 12.0
-            val track = floor(col / dp * 60.0 + 1e-3) / 60.0 * dp
+            val track = floor(col / dp * 60.0 + 0.5) / 60.0 * dp
             for (k in 0 until 12) {
                 val want = rhu(k * (track + 12))
                 if (want == rhu(k * (col + 12))) continue
@@ -258,8 +258,8 @@ class FractionalOriginTest {
         assertEquals(200, grid.width)
         assertEquals("the icon at -0.5 + 14.5", rhu(-0.5 + tileIcon) - rhu(-0.5), leftIn(icon(t), r))
     }
-    /** A grid's column as GeckoView lays it out: whole app units (HaGridLayout's `trackPx`), device px. */
-    private fun track(width: Int, columns: Int, gap: Int) = floor((width - (columns - 1) * gap).toDouble() / columns / dp * 60.0 + 1e-3) / 60.0 * dp
+    /** A grid's column as GeckoView lays it out: the nearest whole app units (HaGridLayout's `trackPx`), device px. */
+    private fun track(width: Int, columns: Int, gap: Int) = floor((width - (columns - 1) * gap).toDouble() / columns / dp * 60.0 + 0.5) / 60.0 * dp
 
     @Test
     fun aResizeThatOnlyMovesACellsFractionLaysItOutAsAFreshLayoutWould() {
@@ -330,5 +330,40 @@ class FractionalOriginTest {
         } finally {
             activity.applicationInfo.flags = flags
         }
+    }
+    @Test
+    fun aSectionsCardsEdgesAreWhereFirefox159DrawsThem() {
+        // #2921 review: Firefox 159.0.1 (GeckoView's pin) at dpr 1.5, a `repeat(12, minmax(0, 1fr))` grid with a 12 px gap,
+        // a 6-column card at column 7, the grid at a whole px and at -0.5. The edges it drew, px from the grid's whole left.
+        // Each track is the nearest whole app unit: 1523.33 is 1523, 1526.67 is 1527 (590 px: the card ends at 600.1 of 600).
+        val drawn = mapOf(
+            (589 to 0f) to (300 to 589), (589 to -0.5f) to (300 to 588),
+            (590 to 0f) to (301 to 590), (590 to -0.5f) to (301 to 590),
+            (601 to 0f) to (306 to 601), (601 to -0.5f) to (306 to 600),
+        )
+        for ((key, edges) in drawn) {
+            val (width, f) = key
+            val grid = HaGridLayout(activity, 12, 12, 12, false).apply {
+                addView(View(activity), HaGridLayout.LayoutParams(6))
+                addView(View(activity), HaGridLayout.LayoutParams(6))
+                layoutParams = dev.glassworks.engine.vitro.ui.CarrierParams(LinearLayout.LayoutParams.MATCH_PARENT, 40).apply { originFraction = f }
+            }
+            lay(grid, width, 40)
+            val card = grid.getChildAt(1)
+            assertEquals("w$width f$f", edges, card.left to card.right)
+        }
+    }
+
+    @Test
+    fun aCardsExactWidthIsTheNearestWholeAppUnitTracks() {
+        // 590 px, 12 columns, a 12 px (8 CSS px) gap: each column is 1526.67 app units, a track of 1527 (25.45 CSS px), so a
+        // 6-column card is 6 * 25.45 + 5 * 8 = 192.7 CSS px; flooring the track gave 192.6. Below .5 it rounds down: 589 px.
+        fun exact(width: Int): Float {
+            val grid = HaGridLayout(activity, 12, 12, 12, false).apply { addView(View(activity), HaGridLayout.LayoutParams(6)) }
+            lay(grid, width, 40)
+            return (grid.getChildAt(0).layoutParams as HaGridLayout.LayoutParams).exactWidthCss
+        }
+        assertEquals(192.7f, exact(590), 1e-3f)
+        assertEquals(6 * 1523 / 60f + 40f, exact(589), 1e-3f)
     }
 }
