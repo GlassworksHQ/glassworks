@@ -30,8 +30,16 @@ export async function pageProbe(opts, topLevelViewCards) {
   // The videos a capture's frozen probes paused (below) play again on any probe that isn't one, so a hold never outlives
   // its capture into a later readiness wait or case on the same page (#2863).
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
-    for (const v of window.__gwHeldVideos.splice(0)) {
-      try { const p = v.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* gone from the page */ }
+    const held = window.__gwHeldVideos;
+    for (const v of held.slice()) {
+      const release = () => { const i = held.indexOf(v); if (i >= 0) held.splice(i, 1); };
+      // One taken off the page is let go, not played: no stream restarted for nothing.
+      if (v.isConnected === false) { release(); continue; }
+      try {
+        const p = v.play();
+        // Held until it plays: a refused play is tried again on the next probe.
+        if (p && typeof p.then === 'function') p.then(release, () => {}); else release();
+      } catch (e) { /* tried again on the next probe */ }
     }
   }
   if (opts && opts.freeze) {
@@ -103,8 +111,9 @@ export async function pageProbe(opts, topLevelViewCards) {
     const held = window.__gwHeldVideos || (window.__gwHeldVideos = []);
     for (const root of roots) {
       for (const v of root.querySelectorAll('video')) {
-        if (v.paused || !(v.readyState >= 2) || held.includes(v)) continue;
-        try { v.pause(); held.push(v); } catch (e) { /* not a media element */ }
+        // One already held that HA's player started again is paused again, and held once.
+        if (v.paused || !(v.readyState >= 2)) continue;
+        try { v.pause(); if (!held.includes(v)) held.push(v); } catch (e) { /* not a media element */ }
       }
     }
   }
