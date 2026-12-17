@@ -193,10 +193,11 @@ class GeckoClipTextTest {
     }
 
     @Test
-    fun aOneLineTodoSummaryIsClippedAndAMultilineOneIsNot() {
+    fun aOneLineTodoSummaryIsClippedAndAMultilineOneOnlyBefore202612() {
         // HA 2026.12 (ha-row-item's `.headline` around `.column`) and 2026.11 (mwc's text box around `.column`): a
-        // one-line row's summary is clipped with no "…". A row with a due date or a description wraps its summary in
-        // GeckoView, which isn't this change's: it keeps Android's one line.
+        // one-line row's summary is clipped with no "…". From 2026.12 a row with a due date or a description wraps its
+        // summary (`.multiline .column`). Before, mwc's text box is `nowrap` for every line of the row: the summary and
+        // the due time are one line each, clipped with no "…" (#2936; the device run drew 2026.11 as 2026.12 until #2882).
         for (version in listOf("2026.12.0", "2026.11.0")) {
             val todo = TodoListCardView(context(haConfig = JSONObject().put("version", version)), CardConfig("todo-list", JSONObject("""{"type": "todo-list", "entity": "todo.chores"}""")))
             activity.setContentView(todo)
@@ -212,6 +213,14 @@ class GeckoClipTextTest {
             assertEquals(version, 0, oneLine.layout.getEllipsisCount(0))
             val multi = texts.single { it.text.toString() == "Replace the hallway bulb" }
             assertFalse(version, multi is GeckoCutText && multi.clip)
+            if (version == "2026.11.0") {
+                lay(multi, 40, View.MeasureSpec.EXACTLY)
+                assertEquals("$version: no ellipsis", 0, multi.layout.getEllipsisCount(0))
+                assertEquals("$version: the summary is one line, cut", multi.text.length, multi.layout.getLineEnd(0))
+                val due = texts.single { it.parent?.javaClass?.simpleName == "DueRow" }
+                lay(due, 30, View.MeasureSpec.EXACTLY)
+                assertEquals("$version: the due time is one line, cut", due.text.length, due.layout.getLineEnd(0))
+            }
         }
     }
 }
