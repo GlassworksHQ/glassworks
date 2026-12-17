@@ -1,5 +1,6 @@
 package dev.glassworks.radio.ui
 
+import dev.glassworks.ui.DetailRow
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.QrCode
 import android.content.Context
@@ -292,11 +293,9 @@ class RadioSectionView(
     private val activeBlock = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(s.px(20f), s.px(16f), s.px(20f), s.px(16f))
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(qrBox, LinearLayout.LayoutParams(s.px(QR_DP), s.px(QR_DP)).apply { marginEnd = s.px(20f) })
-            addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-        })
+        // Keep the whole serial path or border router URL readable next to the code, including in setup.
+        qrBox.layoutParams = LinearLayout.LayoutParams(s.px(QR_DP), s.px(QR_DP))
+        addView(DetailRow(info, qrBox, s.px(20f), stackBelow = s.px(480f), companionFirst = true, align = Gravity.TOP))
         addView(stateRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(12f) })
         addView(stackRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(12f) })
         addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(14f) })

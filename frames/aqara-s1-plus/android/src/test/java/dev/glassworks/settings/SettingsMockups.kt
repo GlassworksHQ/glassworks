@@ -129,6 +129,26 @@ class SettingsMockups {
     @Config(qualifiers = "w500dp-h889dp-port-hdpi")
     fun questionsSitInTheMiddleOnAPortraitPanel() = sheetPlacement(750, 1334, "settings-14d-sheet-portrait")
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = actionsFit()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = actionsFit()
+
+    private fun actionsFit() {
+        val o = menu(radioRunning = true, facts = coordinator, panelIp = "192.0.2.10")
+        o.previewSection(CoreSettings.SOUND)
+        Mockup.assertFits("sound", o)
+        o.previewSection(CoreSettings.SECURITY)
+        Mockup.assertFits("security", o)
+        o.previewSection(CoreSettings.LABS)
+        o.previewRestart()
+        Mockup.assertFits("restart", o)
+        o.previewSection("radio")
+        o.previewConfirm("radio")
+        Mockup.assertFits("radio-confirm", o)
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

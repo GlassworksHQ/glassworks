@@ -33,6 +33,7 @@ import dev.glassworks.pane.SettingsChange.hhmm
 import dev.glassworks.pane.SettingsChange.parseRange
 import dev.glassworks.pane.shown
 import dev.glassworks.setup.Backdrop
+import dev.glassworks.ui.DetailRow
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.AMBER
 import dev.glassworks.ui.Glass.Companion.BD
@@ -123,7 +124,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
     /** The widest a row's value gets on the right, so its name keeps room. */
-    private val valueMax = px(resources.configuration.screenWidthDp * 0.3f)
+    private val valueMax get() = px(resources.configuration.screenWidthDp * 0.3f)
     private val head = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -600,8 +601,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     private fun item(i: SettingsItem, prefix: String = ""): View = when (i) {
-        is SettingsItem.Text -> follow(valueRow(i.title, shownOf(i), chevron = i.enabled(), dim = !i.enabled()) { if (i.enabled()) sheet.text(i) { build() } }) { shownOf(i) }
-            .also { r -> if (i.kind == SettingsItem.TextKind.COLOR) colourDot(r) { shownOf(i) } }
+        is SettingsItem.Text -> {
+            val edit: () -> Unit = { if (i.enabled()) sheet.text(i) { build() } }
+            val r = valueRow(i.title, shownOf(i), chevron = i.enabled(), dim = !i.enabled(), address = i.kind == SettingsItem.TextKind.ADDRESS, onClick = edit)
+            if (i.kind == SettingsItem.TextKind.COLOR) colourDot(r) { shownOf(i) }
+            follow(r) { shownOf(i) }
+        }
         is SettingsItem.Switch -> toggleRow(i)
         is SettingsItem.Slider -> sliderRow(i)
         is SettingsItem.Duration -> follow(valueRow(i.title, i.shown(i.value()), chevron = true, dim = false) { sheet.duration(i) { build() } }) { i.shown(i.value()) }
@@ -690,9 +695,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * "In Home Assistant" (#212): its label, then a name on the left and its value on the right, one line
-     * each. Rows off by default in Home Assistant are dimmed, with a line that says why. Without Home Assistant,
-     * a line says so instead (#261). Read again on [refresh].
+     * "In Home Assistant" (#212): its label, then a name on the left and its value on the right.
+     * On narrow panels both may wrap instead of truncating a connected client or an error.
+     * Rows off by default in Home Assistant are dimmed, with a line that says why. Without Home
+     * Assistant, a line says so instead (#261). Read again on [refresh].
      */
     private fun states(i: SettingsItem.States): View {
         val box = card(i.title)
@@ -713,13 +719,27 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             list.forEach { r ->
                 val dim = r.offByDefault || now.dimmed
                 box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
-                box.addView(LinearLayout(context).apply {
+                val name = g.text(16f, if (dim) MU else TX).apply { text = r.name }
+                val value = g.text(15f, if (dim) FA else MU).apply { text = r.value; gravity = Gravity.END }
+                values += value
+                box.addView(object : LinearLayout(context) {
+                    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                        val width = MeasureSpec.getSize(widthMeasureSpec)
+                        val lines = if (width < px(ROW_WRAP_DP)) Int.MAX_VALUE else 1
+                        if (name.maxLines != lines) for (label in listOf(name, value)) {
+                            label.maxLines = lines
+                            label.ellipsize = if (lines == 1) TextUtils.TruncateAt.END else null
+                        }
+                        val limit = minOf(valueMax, (width - px(16f)).coerceAtLeast(0) / 2)
+                        if (value.maxWidth != limit) value.maxWidth = limit
+                        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                    }
+                }.apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = px(OverviewPage.ROW_MIN)
-                    addView(g.text(16f, if (dim) MU else TX).apply { text = r.name; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
-                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
-                    addView(g.text(15f, if (dim) FA else MU).apply { text = r.value; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = valueMax }.also { values += it })
+                    addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
+                    addView(value)
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             // Every row dimmed for the link: the off-by-default line would explain the wrong thing.
@@ -766,7 +786,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             }
             for ((bp, action) in card.rows) {
                 box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
-                val right = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val right = Wrap(context, px(14f), px(8f))
                 when (action) {
                     is BlueprintAction.Add -> right.addView(pill("Add to Home Assistant", true) { hide(); i.open(action.url) })
                     is BlueprintAction.CreateAutomation -> {
@@ -775,19 +795,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                             gravity = Gravity.CENTER_VERTICAL
                             addView(g.dot(Glass.GREEN), LinearLayout.LayoutParams(px(8f), px(8f)).apply { marginEnd = px(8f) })
                             addView(g.text(14.5f, MU).apply { text = "In Home Assistant"; setSingleLine() })
-                        }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(14f) })
+                        })
                         right.addView(pill("Create automation", true) { hide(); i.open(action.url) })
                     }
                     is BlueprintAction.Phone -> right.addView(pill("Add from your phone", true) { sheet.qr(bp.name, action.url) })
                     BlueprintAction.Off -> right.addView(pill("Add to Home Assistant", false) {})
                 }
-                box.addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
+                // The installed badge and Create automation together take most of a portrait row.
+                box.addView(DetailRow(texts(bp.name, bp.summary, TX), right, px(16f), stackBelow = px(520f)).apply {
                     minimumHeight = px(64f)
                     setPadding(0, px(12f), 0, px(12f))
-                    addView(texts(bp.name, bp.summary, TX), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
-                    addView(right)
                 }, LinearLayout.LayoutParams(-1, -2))
             }
         }
@@ -851,19 +868,39 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /** A name on the left, its value on the right and, when it opens something, a chevron (the approved layout's rows). */
-    private fun valueRow(name: String, value: String, chevron: Boolean, dim: Boolean, onClick: (() -> Unit)?) = object : LinearLayout(context) {
+    private fun valueRow(name: String, value: String, chevron: Boolean, dim: Boolean, address: Boolean = false, onClick: (() -> Unit)?) = object : LinearLayout(context) {
         // Measure against this row, including after rotation. Leave half the text space for a wrapping label.
         private val end = if (chevron) chevron() else null
+        private val label = g.text(16.5f, if (dim) MU else TX).apply { text = name }
         private val detail = g.text(15f, MU).apply {
             text = value; tag = VALUE; gravity = Gravity.END; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
         }
 
+        // Keep the chevron beside both lines when an address needs the full row.
+        private val words: LinearLayout = if (address) LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL } else this
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val limit = if (narrow == true) {
-                end?.let { measureChild(it, widthMeasureSpec, heightMeasureSpec) }
-                (MeasureSpec.getSize(widthMeasureSpec) - px(16f) - (end?.measuredWidth ?: 0)).coerceAtLeast(0) / 2
-            } else valueMax
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val stack = address && width < px(ROW_WRAP_DP)
+            if (stack != (words.orientation == VERTICAL)) {
+                words.orientation = if (stack) VERTICAL else HORIZONTAL
+                label.layoutParams = if (stack) LinearLayout.LayoutParams(-1, -2)
+                    else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) }
+                detail.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { if (stack) topMargin = px(4f) }
+                detail.gravity = if (stack) Gravity.START else Gravity.END
+                detail.maxLines = if (stack) Int.MAX_VALUE else 2
+                detail.ellipsize = if (stack) null else TextUtils.TruncateAt.END
+            }
+            val limit = when {
+                stack -> width
+                address -> width - px(180f)
+                narrow == true -> {
+                    end?.let { measureChild(it, widthMeasureSpec, heightMeasureSpec) }
+                    (width - px(16f) - (end?.measuredWidth ?: 0)).coerceAtLeast(0) / 2
+                }
+                else -> valueMax
+            }
             if (detail.maxWidth != limit) detail.maxWidth = limit
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
@@ -873,9 +910,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = px(OverviewPage.ROW_MIN)
             setPadding(0, px(10f), 0, px(10f))
-            addView(g.text(16.5f, if (dim) MU else TX).apply { text = name }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
-            // Always there, gone while empty: a row that follows a change ([follow]) can fill it later.
-            addView(detail)
+            if (address) addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+            words.addView(label, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
+            words.addView(detail)
             end?.let { addView(it) }
             if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
         }
@@ -983,7 +1020,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     private fun texts(name: String, value: String, color: Int) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        addView(g.text(16.5f, color).apply { text = name })
+        addView(g.text(16.5f, color).apply { text = name }, LinearLayout.LayoutParams(-1, -2))
         // Always there, gone while empty: a row that follows a change ([follow]) can fill it later.
         addView(g.text(15f, MU).apply { text = value; tag = VALUE; setLineSpacing(0f, 1.15f); visibility = if (value.isEmpty()) View.GONE else View.VISIBLE },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
@@ -1058,9 +1095,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private inner class Sheet {
         private val name = g.heading(26f)
         private val hint = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
+        private val fieldSp = if (resources.configuration.screenWidthDp < NARROW_DP) 16f else 18f
         private fun edit() = EditText(context).apply {
-            textSize = 18f
-            typeface = Inter.typeface(context, Inter.REGULAR, 18f)
+            textSize = fieldSp
+            typeface = Inter.typeface(context, Inter.REGULAR, fieldSp)
             setTextColor(TX)
             setHintTextColor(FA)
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -1075,7 +1113,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private fun clearPassword() {
             password.setText("")
             password.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            password.typeface = Inter.typeface(context, Inter.REGULAR, 18f) // the password type sets monospace
+            password.typeface = Inter.typeface(context, Inter.REGULAR, fieldSp) // the password type sets monospace
         }
         private val passwordRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1324,12 +1362,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 setPadding(px(12f), px(12f), px(12f), px(12f))
                 addView(ImageView(context).apply { setImageBitmap(QrCode.bitmap(url, px(176f))); contentDescription = "QR code: add $blueprint" }, LayoutParams(px(176f), px(176f)))
             }
-            val content = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(words, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(24f) })
-                addView(code, LinearLayout.LayoutParams(-2, -2))
-            }
+            val content = DetailRow(words, code, px(24f), stackBelow = px(460f))
             onSave = { close() }
             open("Add it from your phone", "", content, "Done")
             cancel.visibility = View.GONE
@@ -1360,6 +1393,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private const val EDGE_DP = 24f
         /** Below 600 dp the sidebar leaves too little room for a page, so the list and page take turns. */
         const val NARROW_DP = 600
+        /** Room for a label and a long value, after the sidebar and card padding. */
+        private const val ROW_WRAP_DP = 520f
         private const val NARROW_PADDING_DP = 16f
         /** About 7.5 mm on a 4.7-inch panel reporting 500 dp across. */
         private const val NAV_TARGET_DP = 64f

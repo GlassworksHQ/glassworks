@@ -95,6 +95,47 @@ class BlueprintMockups {
         }
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = blueprintsFit()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = blueprintsFit()
+
+    @Test @Config(qualifiers = "w320dp-h640dp-port-mdpi")
+    fun installedBadgeWrapsAboveTheActionOnSmallPhones() {
+        Mockup.interFromSources()
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        o.show(model(AqaraS1Plus(), admin))
+        o.previewSection("notifications")
+        Mockup.idle()
+        Mockup.layout(o, 320, 640)
+        val button = Mockup.label(o, "Create automation")
+        val group = button.parent as android.view.ViewGroup
+        val badge = group.getChildAt(0)
+        check(badge.bottom <= button.top && badge.width <= group.width && button.width <= group.width)
+        check(button.paint.measureText(button.text.toString()) <= button.width - button.compoundPaddingLeft - button.compoundPaddingRight + 1)
+    }
+
+    private fun blueprintsFit() {
+        Mockup.interFromSources()
+        for (access in listOf(admin, notAdmin)) {
+            val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+            o.show(model(AqaraS1Plus(), access))
+            o.previewSection("notifications")
+            Mockup.idle()
+            Mockup.assertFits("blueprints-${if (access == admin) "admin" else "phone"}", o)
+            o.previewScrollTo(Mockup.label(o, BLUEPRINTS))
+            if (access == admin) {
+                check(Mockup.label(o, "Create automation").isShown)
+                Mockup.assertFits("blueprints-installed", o)
+            } else {
+                o.previewBlueprintQr()
+                Mockup.assertFits("blueprints-qr", o)
+                check(Mockup.label(o, "Add it from your phone").isShown)
+            }
+        }
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

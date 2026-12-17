@@ -336,6 +336,12 @@ class WifiWaysScreenTest {
         fits("portrait") { TestFrames.tablet(it) }
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun fitsNsPanel() {
+        w = 750; h = 1334
+        fits("NSPanel") { TestFrames.tablet(it) }
+    }
+
     @Test @Config(qualifiers = "w480dp-h800dp-port-hdpi")
     fun fitsASmallPhone() {
         w = 720; h = 1200

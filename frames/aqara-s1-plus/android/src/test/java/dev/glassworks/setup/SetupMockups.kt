@@ -24,6 +24,8 @@ import dev.glassworks.radio.ZigbeeStack
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.radio.ui.RadioFollowUp
 import dev.glassworks.ui.Mockup
+import dev.glassworks.update.SilentUpdates
+import dev.glassworks.update.SilentUpdatesStep
 
 /**
  * Mock-ups of every step of the setup screen and of the connecting screen (#63), rendered at the
@@ -124,6 +126,71 @@ class SetupMockups {
         phase?.let(o::previewPhase)
         Mockup.idle()
         Mockup.save(name, o)
+    }
+
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = stepsFit()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = stepsFit()
+
+    private fun stepsFit() {
+        val a = Mockup.activity()
+        val frame = TestFrames.s1()
+        val coordinator = facts(RadioMode.ZIGBEE_TCP, "ok Zigbee coordinator (TCP): listening on :6638 for Home Assistant (192.0.2.20)")
+        val s = SetupOverlay(a, frame, panes(a, frame, coordinator))
+        a.setContentView(s)
+        val allow = ImprovFacts(running = true, advertising = true, clients = 1, state = ImprovState.AUTHORIZATION_REQUIRED)
+        for ((name, state) in listOf(
+            "wifi" to model(SetupFlow.WIFI, wifi = offline, improv = allow),
+            "hotspot-error" to model(SetupFlow.WIFI, wifi = offline, hotspot = Spot.askedFailed),
+            "hotspot" to model(SetupFlow.WIFI, wifi = offline, hotspot = Spot.on),
+            "find" to model(SetupFlow.HA, haUrl = null),
+            "ha" to model(SetupFlow.HA),
+            "signin" to model(SetupFlow.SIGNIN),
+            "panes" to model(SetupFlow.PANES),
+            "radio" to model("radio"),
+        )) {
+            s.render(state)
+            Mockup.assertFits("setup-$name", s)
+        }
+        val follow = SetupOverlay(a, frame, panes(a, frame, coordinator, followUp = true))
+        a.setContentView(follow)
+        follow.render(model("radio"))
+        Mockup.idle()
+        Mockup.assertFits("setup-radio-details", follow)
+        if (a.resources.configuration.screenWidthDp == 500) {
+            // A scroll viewport can hide the code and serial path even when the row itself fits.
+            val path = Mockup.label(follow, "socket://$ip:6638")
+            val visible = android.graphics.Rect()
+            check(path.getGlobalVisibleRect(visible) && visible.height() == path.height) {
+                "Serial path below the QR code is clipped in portrait: $visible"
+            }
+        }
+
+        val device = ThisDeviceStep({ ThisDeviceStep.Grants(false, false) }, { false }, {}, { false }, { false })
+        val updates = SilentUpdatesStep({ SilentUpdates.TargetTooLow("14", 34, 33) }, { false }, {})
+        val own = listOf(device, updates)
+        val tablet = SetupOverlay(a, TestFrames.tablet(a), emptyList(), own)
+        a.setContentView(tablet)
+        val steps = SetupFlow.ids(true, emptyList(), own.map { it.id })
+        for (step in own) {
+            tablet.render(model(step.id, signedIn = true, done = steps.takeWhile { it != step.id }.toSet()))
+            if (step === device) Mockup.label(tablet, ThisDeviceStep.MAKE_HOME).performClick()
+            Mockup.assertFits("setup-${step.id}", tablet)
+        }
+
+        val loading = LoadingOverlay(a, scaleFloor = if (a.resources.configuration.screenWidthDp == 500) 1.5f else 0f)
+        a.setContentView(loading)
+        for (state in listOf(
+            LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, "homeassistant.local"),
+            LoadingOverlay.State.Offline(OfflineText.WIFI_OFF_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
+            LoadingOverlay.State.Unreachable("homeassistant.local", android.os.SystemClock.elapsedRealtime() + 60_000),
+        )) {
+            loading.show(state)
+            Mockup.idle()
+            Mockup.assertFits("loading-${state.javaClass.simpleName}", loading)
+        }
     }
 
     @Test

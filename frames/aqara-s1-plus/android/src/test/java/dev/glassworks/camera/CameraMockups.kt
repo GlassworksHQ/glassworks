@@ -220,6 +220,20 @@ class CameraMockups {
         Mockup.save(name, s, size.first, size.second)
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = cameraFits()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = cameraFits()
+
+    private fun cameraFits() {
+        val o = menu(Rig { it.use = CameraUse.PRESENCE_AND_SNAPSHOTS; it.onvif = true }.someoneWalksUp())
+        o.previewSection("camera")
+        Mockup.assertFits("camera", o)
+        o.previewEdit("Sign-in")
+        Mockup.assertFits("camera-sign-in", o)
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

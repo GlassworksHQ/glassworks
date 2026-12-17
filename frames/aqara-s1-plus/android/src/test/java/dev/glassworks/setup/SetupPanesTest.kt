@@ -20,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Mockup
 import java.util.Collections
@@ -142,8 +143,12 @@ class SetupPanesTest {
         assertEquals(setOf("voice false", "radio false"), applied.toSet()) // any order
     }
 
-    @Test
+    @Test @Config(qualifiers = Mockup.PORTRAIT) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun portraitErrorsFit() = everyProblemShowsAndTheStepHolds()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun everyProblemShowsAndTheStepHolds() {
+        Mockup.interFromSources()
         val failing = listOf(
             SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { true }, apply = { "the player didn't start" }), emptyList()),
             SetupPane(PaneChoice("Voice", "Assist and timers", on = { true }, apply = { "the microphone is busy" }), emptyList()),
@@ -155,6 +160,7 @@ class SetupPanesTest {
         waitFor("refused") { shown(s, "Music: the player didn't start\nVoice: the microphone is busy") != null }
         assertFalse(called)
         assertTrue(s.holdsPanes)
+        Mockup.assertFits("setup-pane-errors", s)
     }
 
     @Test
