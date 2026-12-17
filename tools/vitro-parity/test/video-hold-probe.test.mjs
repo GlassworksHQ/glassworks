@@ -335,3 +335,32 @@ test("a pause that isn't the hold's still reaches HA's player: the page's own, b
   await pageProbe({ freeze: true }, () => []);
   assert.deepEqual([v.pauses, player._paused], [1 + 1, true]);
 });
+
+test("a hold whose pause brings no pause event leaves no mark: the page's next pause still reaches HA's player (#2884)", async () => {
+  const v = video(4);
+  page([v]);
+  const player = haPlayer(v);
+  // A pause that doesn't take (it throws, as a media element torn down mid-capture can): no event comes.
+  const pause = v.pause;
+  v.pause = () => { v.pauses++; throw new Error('InvalidStateError'); };
+  await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual([v.paused, player._paused], [false, false]);
+  // The page's own pause, later: HA sees it and draws its button, as on any page.
+  v.pause = pause;
+  v.pause();
+  assert.equal(player._paused, true);
+});
+
+test("each hold marks its own pause once: a later capture's hold is unseen again, the page's pause between them isn't (#2884)", async () => {
+  const v = video(4);
+  page([v]);
+  const player = haPlayer(v);
+  await pageProbe({ freeze: true }, () => []);
+  await pageProbe({}, () => []);
+  // A second capture: its hold is unseen too.
+  await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual([v.pauses, v.paused, player._paused], [2, true, false]);
+  await pageProbe({}, () => []);
+  v.pause();
+  assert.equal(player._paused, true);
+});
