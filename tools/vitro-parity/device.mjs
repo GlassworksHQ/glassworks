@@ -28,12 +28,13 @@
 // draws less than the whole corpus says so in its manifest (`partial`), and report_issues.py never closes an issue
 // from it.
 import { createServer } from 'node:http';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
+import { byRelease, switchRelease } from './lib/fakerelease.mjs';
 import { HARNESS, warmup } from './lib/harness.mjs';
 import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
 import { ScreenGuard } from './lib/screenguard.mjs';
@@ -229,14 +230,27 @@ async function main() {
   let templates;
   try { templates = buttonCardTemplates(cases); } catch (e) { fail(e.message); }
   const dashboardTemplates = Object.keys(templates).length ? { button_card_templates: templates } : {};
-  const mine = sortByViewport(shardOf(all, si, sn));
   const byId = new Map(cases.map((c) => [c.id, c]));
+  // Each screen's HA release (#2882): its cases' (`"ha"`, which batchKey keeps to one per screen), else the corpus's
+  // default. The fake serves one at a time, so the default release's screens come first, then each other's
+  // (lib/fakerelease.mjs), and the fake starts again once per release, as the host compare's references were captured.
+  const pinPy = join(ROOT, 'tools', 'vitro-parity', 'frontend_pin.py');
+  const pinnedRelease = (release) => execFileSync(process.env.PYTHON || 'python3', [pinPy, ...(release ? ['--version'] : ['--default'])], {
+    encoding: 'utf8', env: release ? { ...process.env, GW_VITRO_PARITY_HA: release } : process.env,
+  }).trim();
+  const DEFAULT_RELEASE = pinnedRelease(null);
+  const releaseOf = (b) => byId.get(b.cases[0]).ha || DEFAULT_RELEASE;
+  const mine = byRelease(sortByViewport(shardOf(all, si, sn)), releaseOf, DEFAULT_RELEASE);
   const out = resolve(args.out);
   mkdirSync(out, { recursive: true });
   // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
   for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
   console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info && !c.dialog && !c.toast)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
 
+  // Every release the shard draws is one frontend_pin.py pins: an unknown one fails here, not mid-run.
+  for (const release of new Set(mine.map(releaseOf))) {
+    try { pinnedRelease(release); } catch { fail(`HA ${release} (${mine.filter((b) => releaseOf(b) === release).flatMap((b) => b.cases).join(', ')}): not a release frontend_pin.py pins`); }
+  }
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
   if (!/1/.test(qemu)) fail(`${SERIAL || 'the attached device'} isn't an emulator: refusing`);
@@ -262,25 +276,26 @@ async function main() {
   if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
 
   // The fake HA with every screen of this shard as one view of the harness dashboard.
-  const fake = await startFakeServer(ROOT);
+  let fake = await startFakeServer(ROOT, { release: mine.length ? releaseOf(mine[0]) : DEFAULT_RELEASE });
   const views = new Map(mine.map((b) => [b.id, b]));
   // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
   const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
   const fakePort = new URL(fake.origin).port;
   const startView = (b) => warmup(b.id, byId.get(b.cases[0]).warmup_card);
-  const postHome = () => {
+  const postHome = (f = fake) => {
     const screens = [...views.values()];
     const dashboardViews = screens.map((b) => b.view);
     for (const b of screens) {
       const start = startView(b);
       if (start) dashboardViews.push(start.view);
     }
-    return fake.post('/vitro-parity/home', {
+    return f.post('/vitro-parity/home', {
       ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'),
       dashboard: { title: 'Vitro device parity', ...dashboardTemplates, views: dashboardViews.map((view) => fixtureFrames(view, fakePort)) },
     });
   };
   const res = await postHome();
+  if (res.release !== fake.release) fail(`the fake HA serves HA ${res.release}, not ${fake.release}`);
   const nowEpoch = Math.round(res.now);
   // The instant (epoch ms) a screen's clocks stand at: the fake's, for every screen but one of cases that keep the
   // emulator's running clock (`live_clock`, lib/batches.mjs holdsClock).
@@ -473,6 +488,12 @@ async function main() {
       if (req.method === 'GET' && u.pathname === '/next') {
         current = queue.shift() || null;
         if (!current) return send(res, 200, { done: true });
+        // A screen of another HA release (#2882): the fake starts again on its port, serving that one.
+        fake = await switchRelease(fake, releaseOf(current), {
+          start: (release) => startFakeServer(ROOT, { port: fakePort, release }),
+          setup: (f) => postHome(f),
+          log: (m) => console.log(`  ${m}`),
+        });
         currentStart = Date.now();
         drawStart = currentStart;
         const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;

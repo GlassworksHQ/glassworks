@@ -1,0 +1,92 @@
+// The device run draws each case against the HA release it names (#2882, lib/fakerelease.mjs): the screens in release
+// order, and the fake started again on the same port, serving that release, before a screen of another one.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { byRelease, switchRelease } from '../lib/fakerelease.mjs';
+import { startFakeServer } from '../lib/fake.mjs';
+import { batchKey } from '../lib/batches.mjs';
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
+test('a case of another HA release never shares a screen with the default release', () => {
+  const card = { type: 'tile', entity: 'light.a' };
+  const now = { id: 'a', card, fixture: {} };
+  assert.notEqual(batchKey({ ...now, ha: '2026.11' }), batchKey(now));
+  assert.equal(batchKey({ ...now, id: 'b', ha: '2026.11' }), batchKey({ ...now, ha: '2026.11' }));
+});
+
+test("the default release's screens first, then each other release's, each in its own order", () => {
+  const screens = [{ id: 'b1', ha: '2026.11' }, { id: 'b2' }, { id: 'b3', ha: '2026.10' }, { id: 'b4', ha: '2026.11' }, { id: 'b5', ha: '2026.12' }];
+  const releaseOf = (b) => b.ha || '2026.12';
+  assert.deepEqual(byRelease(screens, releaseOf, '2026.12').map((b) => b.id), ['b2', 'b5', 'b1', 'b4', 'b3']);
+});
+
+function stubs() {
+  const log = [];
+  let port = 0;
+  const start = async (release) => {
+    const f = { release, origin: `http://127.0.0.1:${port || 4000}`, stop: async () => { log.push(`stop ${release}`); } };
+    log.push(`start ${release}`);
+    return f;
+  };
+  return { log, start, setPort: (p) => { port = p; } };
+}
+
+test('the same release keeps the fake it has', async () => {
+  const { log, start } = stubs();
+  const fake = await start('2026.12');
+  assert.equal(await switchRelease(fake, '2026.12', { start, setup: async () => ({ release: '2026.12' }) }), fake);
+  assert.deepEqual(log, ['start 2026.12']);
+});
+
+test('another release: the fake stops, one serving it starts and gets the home', async () => {
+  const { log, start } = stubs();
+  const fake = await start('2026.12');
+  const homes = [];
+  const next = await switchRelease(fake, '2026.11', { start, setup: async (f) => { homes.push(f.release); return { release: '2026.11' }; } });
+  assert.equal(next.release, '2026.11');
+  assert.deepEqual(homes, ['2026.11']);
+  assert.deepEqual(log, ['start 2026.12', 'stop 2026.12', 'start 2026.11']);
+});
+
+test('a fake that says it serves another release fails the switch and is stopped', async () => {
+  const { log, start } = stubs();
+  const fake = await start('2026.12');
+  await assert.rejects(switchRelease(fake, '2026.11', { start, setup: async () => ({ release: '2026.12' }) }), /serves HA 2026\.12, not 2026\.11/);
+  assert.deepEqual(log, ['start 2026.12', 'stop 2026.12', 'start 2026.11', 'stop 2026.11']);
+});
+
+test('the real fake: started for a release, then again on the same port for another', { timeout: 120000 }, async () => {
+  // The tests' stub frontend (test_fakehome.py's): no wheel download.
+  process.env.GW_PERF_FRONTEND = join(ROOT, 'tools', 'perf', 'test', 'stub_frontend');
+  const home = { now: '2026-11-12T10:08:00', config: { time_zone: 'America/Chicago' } };
+  const first = await startFakeServer(ROOT, { release: '2026.12' });
+  try {
+    assert.equal(first.release, '2026.12');
+    assert.deepEqual([(await first.post('/vitro-parity/home', home)).release], ['2026.12']);
+    const port = Number(new URL(first.origin).port);
+    const second = await switchRelease(first, '2026.11', {
+      start: (release) => startFakeServer(ROOT, { port, release }),
+      setup: (f) => f.post('/vitro-parity/home', home),
+    });
+    try {
+      assert.equal(second.origin, first.origin, 'the same origin: the emulator keeps its reverse port');
+      assert.equal(first.child.exitCode !== null || first.child.signalCode !== null, true, 'the first fake is gone');
+      const reply = await second.post('/vitro-parity/home', home);
+      assert.deepEqual([reply.release, reply.ha], ['2026.11', '2026.11.0']);
+    } finally { await second.stop(); }
+  } finally { await first.stop(); }
+});
+
+test("device.mjs draws in release order and switches the fake before it hands out a screen of another release", async () => {
+  const { readFileSync } = await import('node:fs');
+  const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
+  assert.match(device, /const mine = byRelease\(sortByViewport\(shardOf\(all, si, sn\)\), releaseOf, DEFAULT_RELEASE\);/);
+  const next = device.indexOf("u.pathname === '/next'");
+  const switched = device.indexOf('fake = await switchRelease(fake, releaseOf(current)', next);
+  assert.ok(next > 0 && switched > next && switched < device.indexOf('harnessUrl:', next), 'between taking the screen and answering with its URLs');
+  // Every release the shard draws is a pinned one, checked before the emulator is touched.
+  assert.ok(device.indexOf('pinnedRelease(') > 0 && device.indexOf('pinnedRelease(') < device.indexOf('await prepare();'));
+});
