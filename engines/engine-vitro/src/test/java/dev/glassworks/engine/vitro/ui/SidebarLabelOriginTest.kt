@@ -36,13 +36,14 @@ class SidebarLabelOriginTest {
     private fun all(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i))) }
 
     /** Each expanded label's drawn start, in device px from the sidebar's edge: its view's left plus its shift. */
-    private fun starts(qualifier: String, check: (Float, Map<String, Float>) -> Unit) {
+    private fun starts(qualifier: String, rtl: Boolean = false, check: (Float, Map<String, Float>) -> Unit) {
         RuntimeEnvironment.setQualifiers("w960dp-h640dp-$qualifier")
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val owner = VitroView(activity.get(), EntityStore(), 0)
             activity.get().setContentView(owner)
             val d = activity.get().resources.displayMetrics.density
             val host = FrameLayout(activity.get())
+            if (rtl) host.layoutDirection = View.LAYOUT_DIRECTION_RTL
             val w = Math.round(256 * d)
             host.addView(SidebarRows(owner, owner.headerTheme(), false, true, "lovelace").build(panels, null, 3, null),
                 FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -70,6 +71,22 @@ class SidebarLabelOriginTest {
         // The plain integer part (#2198 review): one rounding of 56 CSS px, never two rounded parts added (148 at 2.625×).
         for (q in listOf("hdpi", "280dpi", "420dpi")) starts(q) { d, at ->
             assertEquals("$q: Overview's view", Math.round(56 * d).toFloat(), at.getValue("Overview") - (56 * d - Math.round(56 * d)), 0.001f)
+        }
+    }
+
+    @Test fun aRightToLeftSidebarDrawsItsLabelsWithoutAShift() {
+        // The shift is worked out from the left edge, so it's left to right only: mirrored, the labels draw as before.
+        RuntimeEnvironment.setQualifiers("w960dp-h640dp-hdpi")
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            activity.get().setContentView(owner)
+            val host = FrameLayout(activity.get()).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            host.addView(SidebarRows(owner, owner.headerTheme(), false, true, "lovelace").build(panels, null, 0, null), FrameLayout.LayoutParams(384, 960))
+            host.measure(MeasureSpec.makeMeasureSpec(384, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY))
+            host.layout(0, 0, 384, 960)
+            val labels = all(host).filterIsInstance<SidebarLabel>().toList()
+            assertEquals(true, labels.size > 3)
+            for (l in labels) assertEquals(l.text.toString(), 0f, l.shiftX, 0f)
         }
     }
 }
