@@ -61,6 +61,29 @@ class MoreInfoHandoffParityTest {
     }
 
     @Test
+    fun aHandOffWithAGapInItsInputsFailsAsAnyCaseDoes() {
+        // What the view asked for while it handed off (the card under the dialog: its templates, its pictures, its
+        // graph calls) is checked as a sheet's is: a gap fails the case, never a quiet hand-off match (#2846 review).
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        val case = ParityCase.loadAll(root).first { it.id == "more-info-camera-still" }
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        ParityActivity.use(frame) { activity ->
+            fun handOff(templates: List<String> = emptyList(), images: List<String> = emptyList(), ws: List<String> = emptyList()) =
+                ParityHarnessCase.run("committed", root, frame, case, { _, _ ->
+                    VitroRender(android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888), frame.density,
+                        emptyList(), emptyList(), android.view.View(activity), emptyList(), templates, images, ws,
+                        handedOff = "More Info: camera player controls")
+                }, ParityBaseline(File(root, "baseline.json")), ParityOpen(File(root, "open.json")), out, LinkedHashMap())
+            assertEquals(ParityStatus.MATCH, handOff().status)
+            for ((what, r) in listOf(
+                "a template HA never rendered" to handOff(templates = listOf("{{ states('sensor.a') }}")),
+                "a picture the capture didn't save" to handOff(images = listOf("/api/camera_proxy/camera.front_porch")),
+                "a graph call HA never made" to handOff(ws = listOf("history/history_during_period sensor.a")),
+            )) assertEquals(what, ParityStatus.ERROR, r.status)
+        }
+    }
+
+    @Test
     fun aHandOffNeedsADialogAndNoStepsInIt() {
         val camera = JSONObject().put("card", JSONObject().put("type", "tile").put("entity", "camera.a")).put("more_info_handoff", true)
         assertThrows(IllegalArgumentException::class.java) { ParityCase.parse("no-dialog", camera) }
