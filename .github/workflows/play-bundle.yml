@@ -50,16 +50,23 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels a branch's test build. A release's run is never cancelled or replaced by a later one (its own
+# group); the upload job's play-upload group puts the uploads in order.
 concurrency:
-  group: play-bundle-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}   # a release's build and upload always finish
+  group: ${{ github.event_name == 'push' && format('play-bundle-{0}', github.ref) || format('play-bundle-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   version:
-    # A Release run only once it passed and was the button (not a dry run is checked by its published-tags below).
+    # A Release run only once it passed, was the button, and ran main's release.yml in this repository: a copy of the
+    # Release workflow on another branch publishes nothing, so its artifacts don't count. Whether it published is
+    # checked by its published-tags below, and who pressed it in the step.
     if: >-
       github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch')
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.path == '.github/workflows/release.yml')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -85,9 +92,15 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_TRACK: ${{ inputs.track }}
-          ACTOR: ${{ github.triggering_actor }}
+          ACTOR: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.triggering_actor.login || github.triggering_actor }}
         run: |
           track=none
+          if [ "$EVENT" = workflow_run ] || { [ "$EVENT" = workflow_dispatch ] && [ "$INPUT_TRACK" != none ]; }; then
+            # Anyone with write access can press a button; only admins send a build to Play, as only they release.
+            role="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .permission)" ||
+              { echo "::error::cannot read $ACTOR's permission on $GITHUB_REPOSITORY"; exit 1; }
+            [ "$role" = admin ] || { echo "::error::$ACTOR is $role here: only admins upload to Play"; exit 1; }
+          fi
           if [ "$EVENT" = workflow_run ]; then
             # The tags the Release run's publish job wrote. A dry run, or a run that published nothing, has none.
             count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=published-tags" \
@@ -99,10 +112,6 @@ jobs:
             [ -n "$t" ] || { echo "Release run $RUN_ID published no stable generic-android release: nothing for Play."; exit 0; }
             INPUT_VERSION="${t#generic-android-v}" track=alpha
           elif [ "$EVENT" = workflow_dispatch ] && [ "$INPUT_TRACK" != none ]; then
-            # Anyone with write access can press the button; only admins send a build to Play, as only they release.
-            role="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .permission)" ||
-              { echo "::error::cannot read $ACTOR's permission on $GITHUB_REPOSITORY"; exit 1; }
-            [ "$role" = admin ] || { echo "::error::$ACTOR is $role here: only admins upload to Play"; exit 1; }
             [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::an upload runs on main, not $GITHUB_REF"; exit 1; }
             track="$INPUT_TRACK"
           fi
@@ -225,6 +234,13 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
+      # The workspace root first: a checkout into a folder that isn't its repository empties it, so the root checked
+      # out second would delete release-src.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/release
+
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.version.outputs.ref }}   # the release's tag: its changelog section is the release's notes
@@ -232,11 +248,6 @@ jobs:
           persist-credentials: false
           sparse-checkout: frames/generic-android/CHANGELOG.md
           sparse-checkout-cone-mode: false
-
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-          sparse-checkout: tools/release
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
