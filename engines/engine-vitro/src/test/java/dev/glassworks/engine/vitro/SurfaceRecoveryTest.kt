@@ -156,6 +156,11 @@ class SurfaceRecoveryTest {
         assertEquals(Action.RedrawIn(Watch.COOLDOWN_MS - 100), missUntilAction())
         now += Watch.COOLDOWN_MS
         assertEquals(Action.NewSurface, missUntilAction())
+        // The new surface brings no frame either: its next relayout waits out the cooldown too.
+        now += 200
+        assertEquals(Action.RedrawIn(Watch.COOLDOWN_MS - 200), missUntilAction())
+        now += Watch.COOLDOWN_MS
+        assertEquals(Action.Relayout, missUntilAction())
     }
 
     /** Below API 29 there's no frame commit to go by: the watch keeps its #1318 behaviour, a draw ends a recovery. */
