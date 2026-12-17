@@ -96,6 +96,9 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
                     // Its icon wider than its box draws over its 4 px padding too (#2206).
                     clipToPadding = false
+                    // A name or state clips itself at its box's exact edges, up to half a px past its whole-px view
+                    // (GeckoCutText.clipAtExactBox): the cell's own clip at the view's bounds would cut that first.
+                    clipChildren = false
                     isClickable = true
                     applyHaRipple(this, 8f * ctx.dp, ctx.theme.dark)
                 }
