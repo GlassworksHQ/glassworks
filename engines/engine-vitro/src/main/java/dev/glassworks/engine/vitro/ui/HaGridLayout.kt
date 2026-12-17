@@ -238,7 +238,13 @@ internal class HaGridLayout(
             val hs = fixed?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val span = spans[k].first
-            lp?.exactWidthCss = span * trackCss + (span - 1) * gap / density
+            val exactCss = span * trackCss + (span - 1) * gap / density
+            // A new exact width lays the cell out again, at the same whole width too (#2921 review): what's in it (a
+            // horizontal stack's shares) reads it as it measures, which the natural-height cache below would skip.
+            if (lp != null && lp.exactWidthCss != exactCss) {
+                lp.exactWidthCss = exactCss
+                ExactOrigin.relayout(child)
+            }
             ExactOrigin.place(this, child, col * (trackPx + gap))
             val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
             val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && !child.isLayoutRequested) {

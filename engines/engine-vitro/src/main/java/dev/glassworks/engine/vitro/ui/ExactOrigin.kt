@@ -86,12 +86,16 @@ internal object ExactOrigin {
         val c = child.layoutParams as? Carrier ?: return
         if (c.originFraction == f) return
         c.originFraction = f
-        forceLayoutTree(child)
+        relayout(child)
     }
 
-    private fun forceLayoutTree(v: View) {
+    /**
+     * Lays [v] and what's in it out again on the next pass, at the same specs and bounds too: flags only, no layout
+     * request up the tree, no allocation. For what's read as it measures and lays out (a fraction, an exact width).
+     */
+    fun relayout(v: View) {
         v.forceLayout()
-        if (v is ViewGroup) for (i in 0 until v.childCount) forceLayoutTree(v.getChildAt(i))
+        if (v is ViewGroup) for (i in 0 until v.childCount) relayout(v.getChildAt(i))
     }
 
     /**

@@ -101,7 +101,10 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             if (lp is HaGridLayout.LayoutParams) {
                 if (lp.exactWidthCss.isNaN()) return whole
                 val exact = Math.round(lp.exactWidthCss * 60.0) * resources.displayMetrics.densityDpi
-                return if (inner + insets == px(exact, UNIT).toLong()) exact - insets * UNIT else whole
+                // The cell is laid out from both its edges where they fall on the page (its fraction, [ExactOrigin]): at
+                // f = -0.5 a 588.9 px cell is 588 px wide, not round_half_up(588.9) (#2921 review).
+                val o = Math.round(lp.originFraction.toDouble() * UNIT)
+                return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
             }
             if (lp is MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
             val parent = v.parent as? View ?: return whole
