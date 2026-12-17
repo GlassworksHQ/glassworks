@@ -28,8 +28,8 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
-    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-stable-on-dark.svg">
+    <img alt="Status: stable" src="https://www.glassworks.dev/brand/badge-status-stable-on-light.svg" height="30">
   </picture>
   <a href="https://github.com/orgs/GlassworksHQ/projects/1">
     <picture>
@@ -51,7 +51,7 @@
   <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
-**Status: beta.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a **full frame** for
+**Status: stable.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a **full frame** for
 Glassworks on a Rockchip RK3566 panel. Its catalog profile lives in [`design/frame.json`](design/frame.json) (see
 [frames/README.md](../README.md)) and is published at
 [glassworks.dev/frames/shelly-wall-display-xl](https://www.glassworks.dev/frames/shelly-wall-display-xl). Browser
@@ -90,8 +90,7 @@ What works today:
 - **Vitro, the native dashboard renderer** (*Settings → Labs*, [Try Vitro](../../docs/vitro.md)). 🧪 Experimental · off
   by default; turns itself off if the app keeps crashing right after it starts.
 
-What is still to confirm during beta: wired wall-switch polarity (`event5` open vs. closed) and long-term field testing
-across additional units.
+Still to confirm: wired wall-switch polarity (`event5` open vs. closed).
 
 Shelly's own launcher, Stargate, keeps working until it is disabled, and a Glassworks install is meant to
 leave it installed so it can be turned back on.
@@ -119,18 +118,18 @@ The nodes, addresses and read-from-firmware details behind every row are in
 
 | Pane | Support | Notes |
 |---|---|---|
-| Assist | Beta | Needs the microphone and speaker, which the panel has |
-| Timers | Beta | Needs the microphone and speaker, which the panel has |
-| Sendspin | Beta | Needs the speaker, which the panel has |
+| Assist | Stable | Needs the microphone and speaker, which the panel has |
+| Timers | Stable | Needs the microphone and speaker, which the panel has |
+| Sendspin | Stable | Needs the speaker, which the panel has |
 | Zigbee / Thread radio | Not supported | No Zigbee or Thread radio |
 | Time zone | Not supported | Keeps the time zone Aqara resets at every boot; the S1 only |
-| Diagnostics | Beta | System and app health sensors |
-| Bluetooth proxy | Beta | Runs on the built-in AIC8800 Bluetooth LE adapter |
-| Notifications | Beta | Rich alerts, snapshots, buttons and dashboard views |
-| Video | Alpha | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
+| Diagnostics | Stable | System and app health sensors |
+| Bluetooth proxy | Stable | Runs on the built-in AIC8800 Bluetooth LE adapter |
+| Notifications | Stable | Rich alerts, snapshots, buttons and dashboard views |
+| Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
 | Camera | Not supported | The panel has no camera |
 | Wall base | Not supported | The S1's wall base only |
-| Relay | Beta | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |
+| Relay | Stable | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |
 
 Panes without an explicit override in `frame.json` derive their support from the frame's declared hardware
 ([how it works](../README.md#the-panes-a-frame-runs)). The radar and the light sensor aren't panes: they feed the

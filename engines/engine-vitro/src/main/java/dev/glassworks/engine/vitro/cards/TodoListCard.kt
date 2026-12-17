@@ -535,8 +535,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // HA 2026.12: `ha-row-item`'s `.headline` (ha-row-item.ts:195-198) around `<div slot="headline" class="column">`
         // (hui-todo-list-card.ts:769-770, frontend 20261125.1). Before 2026.12: mwc's `.mdc-deprecated-list-item__text`
         // (mwc-list 0.27.0, mwc-list-item.css) around `.column` (hui-todo-list-card.ts:748-749, frontend 20261028.5).
-        // A multiline row's summary wraps in GeckoView in both (2026.12's `.multiline .column` is `white-space:
-        // normal`, :1167-1173; the device run shows 2026.11's wrapped too), which stays Android's for now.
+        // A multiline row's summary: see below.
         val clipped = !isMultiline(item)
         val text = todoLabel(14f, ctx.theme.primaryTextColor, cut = clipped).apply {
             this.text = item.summary
@@ -560,6 +559,13 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             text.maxLines = Int.MAX_VALUE
             text.ellipsize = null
             lineBox(ctx, text, 14f, 1.6f, cumulative = true)
+        } else {
+            // Before 2026.12, mwc's text box is `white-space: nowrap` for every line of the row: the summary is one line,
+            // cut at the column's edge with no "…" (#2936). The same label and line box as before, so where it fits it
+            // draws as it did. Until #2927 fixed #2882, the device run drew 2026.11 cases against HA 2026.12, which is
+            // why this once read as wrapping in 2026.11 too.
+            text.ellipsize = null
+            text.setHorizontallyScrolling(true)
         }
         fun lineLp() = LinearLayout.LayoutParams(MATCH_PARENT, if (wraps) WRAP_CONTENT else ctx.px(21f))
         val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -583,23 +589,21 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val color = if (overdue && !item.completed) ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: WARNING else ctx.theme.secondaryTextColor
             val time = todoLabel(12f, color).apply {
                 this.text = label
-                if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true) else maxLines = 1
+                if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true) else {
+                    // Before 2026.12, mwc's `white-space: nowrap`: the time is one line, cut at the column's edge (#2936).
+                    maxLines = 1
+                    setHorizontallyScrolling(true)
+                }
             }
             dueView = time
             val clock = MdiIconView(ctx.context).apply { setIcon("mdi:clock", color) }
             if (row is TodoItemRow) row.clock = clock
-            if (wraps) {
-                // `.due { display: flex; align-items: center }`: the clock (`ha-svg-icon`, 14 px wide, `flex-shrink: 1`) and
-                // the time share the column, so in a narrow card the clock gives up width too and the time keeps more of
-                // it than a fixed clock would leave ([DueRow]).
-                column.addView(DueRow(ctx.context, ctx.px(14f), ctx.px(4f)).apply {
-                    addView(clock)
-                    addView(time)
-                }, lineLp())
-            } else column.addView(LinearLayout(ctx.context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(clock, LinearLayout.LayoutParams(ctx.px(14f), ctx.px(14f)).apply { marginEnd = ctx.px(4f) })
+            // `.due { display: flex; align-items: center }` in both: the clock (`ha-svg-icon`, 14 px wide, `flex-shrink: 1`) and
+            // the time share the column, so in a narrow card the clock gives up width too and the time keeps more of it
+            // than a fixed clock would leave ([DueRow]). Before 2026.12 the time doesn't wrap (mwc's `nowrap`): it keeps its
+            // whole width, the clock shrinks to what's left, and the column clips a time that's wider still (#2936).
+            column.addView(DueRow(ctx.context, ctx.px(14f), ctx.px(4f), nowrap = !wraps).apply {
+                addView(clock)
                 addView(time)
             }, lineLp())
         }
@@ -616,8 +620,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * time. Both shrink (`flex-shrink: 1`, each by its share of its width) when they don't fit the column, the clock
      * down to nothing and the time down to its longest word, so a clock in a narrow card is smaller and its time
      * gets the room (HA's "10 hours ago" keeps "10 hours" on a line in a 61 px column; a fixed 14 px clock wraps it).
+     * [nowrap]: the time's text doesn't wrap (before 2026.12), so its least width is its whole width.
      */
-    private class DueRow(context: Context, private val iconPx: Int, private val gapPx: Int) : ViewGroup(context) {
+    private class DueRow(context: Context, private val iconPx: Int, private val gapPx: Int, private val nowrap: Boolean = false) :
+        ViewGroup(context) {
         private var iconW = iconPx
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -625,13 +631,14 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val icon = getChildAt(0)
             val time = getChildAt(1) as TextView
             val basis = floatArrayOf(iconPx.toFloat(), PlantReadingsRow.maxContent(time))
-            val min = floatArrayOf(0f, PlantReadingsRow.minContent(time).coerceAtMost(basis[1]))
+            val min = floatArrayOf(0f, if (nowrap) basis[1] else PlantReadingsRow.minContent(time).coerceAtMost(basis[1]))
             val widths = PlantReadingsRow.flexShrink(basis, min, (width - gapPx).toFloat())
             iconW = Math.round(widths[0])
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             icon.measure(MeasureSpec.makeMeasureSpec(iconW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconPx, MeasureSpec.EXACTLY))
             time.measure(MeasureSpec.makeMeasureSpec(kotlin.math.ceil(widths[1]).toInt(), MeasureSpec.EXACTLY), unspecified)
-            setMeasuredDimension(width, maxOf(iconPx, time.measuredHeight))
+            // A line of its own height (2026.12: wrap content); before 2026.12 the column gives each line 21 px (#2936).
+            setMeasuredDimension(width, resolveSize(maxOf(iconPx, time.measuredHeight), heightMeasureSpec))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -639,9 +646,17 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val icon = getChildAt(0)
             val time = getChildAt(1)
             val iconTop = (h - icon.measuredHeight) / 2
+            val timeTop = (h - time.measuredHeight) / 2
+            // Right to left the flex row runs from the end: the clock at the right edge, the time to its left (#2936).
+            if (layoutDirection == LAYOUT_DIRECTION_RTL) {
+                val w = r - l
+                icon.layout(w - icon.measuredWidth, iconTop, w, iconTop + icon.measuredHeight)
+                val timeRight = w - icon.measuredWidth - gapPx
+                time.layout(timeRight - time.measuredWidth, timeTop, timeRight, timeTop + time.measuredHeight)
+                return
+            }
             icon.layout(0, iconTop, icon.measuredWidth, iconTop + icon.measuredHeight)
             val timeLeft = icon.measuredWidth + gapPx
-            val timeTop = (h - time.measuredHeight) / 2
             time.layout(timeLeft, timeTop, timeLeft + time.measuredWidth, timeTop + time.measuredHeight)
         }
     }
