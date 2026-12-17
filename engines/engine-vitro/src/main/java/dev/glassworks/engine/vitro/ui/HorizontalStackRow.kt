@@ -69,7 +69,8 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
     }
 
     /**
-     * The row's inner width in [UNIT]s: its section card's exact width ([HaGridLayout.LayoutParams.exactWidthCss]) less
+     * The row's inner width in [UNIT]s: its section card's exact width ([HaGridLayout.LayoutParams.exactWidthCss]), or
+     * the share of the horizontal stack it's a card of ([CarrierParams.exactWidthPx]), less
      * the whole-px paddings and margins between them, when the row spans that card whole (they add up to the card's
      * rounded width); else its own whole px.
      */
@@ -86,6 +87,11 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 // f = -0.5 a 588.9 px cell is 588 px wide, not round_half_up(588.9) (#2921 review).
                 val o = Math.round(lp.originFraction.toDouble() * UNIT)
                 return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
+            }
+            // A horizontal stack's card (a stack nested in a stack's card, #2921 review): the outer stack's exact share.
+            if (lp is CarrierParams && !lp.exactWidthPx.isNaN()) {
+                val exact = Math.round(lp.exactWidthPx.toDouble() * UNIT)
+                return if (inner + insets == px(exact, UNIT).toLong()) exact - insets * UNIT else whole
             }
             if (lp is MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
             val parent = v.parent as? View ?: return whole
