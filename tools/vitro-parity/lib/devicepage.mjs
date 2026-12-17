@@ -1373,6 +1373,39 @@ export function moreInfoDialog(opts) {
     }
     return open;
   }
+  if (open && opts?.moreInfoCameraTalk) {
+    // `more_info_camera_talk` (#2880): once HA's camera dialog draws its Talk row (its player said two_way_audio), the
+    // events a WebRTC player sends it: a WebRTC stream and the microphone's state, and for `on` the meter's level
+    // (CameraTalkProbe.LEVEL, as Vitro's sheet is told). Again whenever the row doesn't show that state (the player's
+    // own events came after). No microphone opens. The dialog's surface once the meter's 150 ms fade is past.
+    const talk = opts.moreInfoCameraTalk;
+    const mi = find(document, 'ha-more-info-dialog');
+    const sr = find(mi.shadowRoot, 'more-info-camera')?.shadowRoot;
+    const button = sr?.querySelector('.buttons ha-button');
+    if (!button) return null;
+    const talking = talk === 'on' || talk === 'connecting';
+    const icon = button.querySelector('[slot=start]');
+    const shows = !button.disabled && (button.appearance === 'accent') === talking
+      && (icon?.localName === 'ha-spinner') === (talk === 'connecting')
+      && Boolean(sr.querySelector('.microphone-waves')) === (talk === 'on');
+    if (!shows) {
+      const player = sr.querySelector('ha-camera-player');
+      if (player) {
+        player.dispatchEvent(new CustomEvent('stream-type-changed', { detail: { type: 'web_rtc' } }));
+        player.dispatchEvent(new CustomEvent('microphone-changed', { detail: { state: talk } }));
+        window.__gwCameraTalkAt = Date.now();
+      }
+      return null;
+    }
+    const meter = sr.querySelector('.microphone-meter');
+    if (talk === 'on' && meter && meter.style.getPropertyValue('--microphone-level') !== '0.5') {
+      meter.style.setProperty('--microphone-level', '0.5');
+      window.__gwCameraTalkAt = Date.now();
+      return null;
+    }
+    if (Date.now() - (window.__gwCameraTalkAt || 0) < 300) return null;
+    return open;
+  }
   const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;
   if (open && picks) {
     // `more_info_clean_areas`: "Cleaning · By area", once (again after 5 s if it didn't open), then, once its areas are

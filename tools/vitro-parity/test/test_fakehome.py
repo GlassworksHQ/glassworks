@@ -688,6 +688,24 @@ class Cameras(unittest.TestCase):
         H.CASE.update(id="t", fixture={"states": {self.CAM: {"state": "streaming", "attributes": {
             "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"}}}})
 
+    def capabilities(self, cam=None):
+        return call({"type": "camera/capabilities", "entity_id": cam or self.CAM})[0]["result"]
+
+    def test_a_camera_is_one_way_hls_unless_its_case_says_otherwise(self):
+        # What every camera case's reference recorded before #2880: a case without the key must not move one.
+        self.with_camera()
+        self.assertEqual(self.capabilities(), {"frontend_stream_types": ["hls"], "two_way_audio": False})
+
+    def test_a_case_gives_its_camera_two_way_audio(self):
+        # #2880: HA's dialog and Vitro's sheet offer Talk for a camera whose capabilities say two_way_audio.
+        self.with_camera()
+        H.CASE["fixture"]["camera_capabilities"] = {self.CAM: {"two_way_audio": True}}
+        self.assertEqual(self.capabilities(), {"frontend_stream_types": ["hls"], "two_way_audio": True})
+        # Only the camera it names: another keeps HA's default.
+        self.assertEqual(self.capabilities("camera.clarity_hls_2"), {"frontend_stream_types": ["hls"], "two_way_audio": False})
+        H.CASE["fixture"]["camera_capabilities"] = {self.CAM: {"two_way_audio": False}}
+        self.assertEqual(self.capabilities()["two_way_audio"], False)
+
     @staticmethod
     def read(path):
         with open(path, "rb") as f:

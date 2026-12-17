@@ -1248,6 +1248,13 @@ STILL_MJPEG_INTERVAL_S = 13
 STILL_LOOP_S = 4
 
 
+def camera_two_way_audio(cam):
+    """fakeha's `camera/capabilities` hook: whether the case gives this camera two-way audio (its fixture's
+    `camera_capabilities`, e.g. `{"camera.front_door": {"two_way_audio": true}}`, #2880), so HA's dialog and Vitro's
+    sheet offer Talk. Without it a camera has none, as every camera case before."""
+    return (fixture().get("camera_capabilities") or {}).get(cam, {}).get("two_way_audio") is True
+
+
 def camera_still(cam):
     """(bytes, content type) of a camera's one still: the case's own picture for it (its entity_picture under
     fixtures/), else CAMERA_STILL. None without a fixtures folder (Clarity's still then)."""

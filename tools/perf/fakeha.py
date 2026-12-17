@@ -784,10 +784,13 @@ def _stream_types(cam):
 
 
 def _camera_capabilities(c, m):
-    types = _stream_types(m.get("entity_id"))
+    cam = m.get("entity_id")
+    types = _stream_types(cam)
     if types is None:
         return c.result(m["id"], None, success=False, error={"code": "not_found", "message": "Camera not found"})
-    c.result(m["id"], {"frontend_stream_types": types, "two_way_audio": False})
+    # A home may give a camera two-way audio (fakehome: a case's `camera_capabilities`, #2880); else none, as before.
+    two_way = getattr(D, "camera_two_way_audio", None)
+    c.result(m["id"], {"frontend_stream_types": types, "two_way_audio": bool(two_way and two_way(cam))})
 
 
 def _webrtc(error_code):
