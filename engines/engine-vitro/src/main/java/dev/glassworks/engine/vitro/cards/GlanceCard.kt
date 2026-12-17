@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.haWarningColor
@@ -220,11 +221,14 @@ internal class GlanceGrid(
     /**
      * Each icon's left edge where GeckoView snaps it: the `.entity` boxes are `calc(100% / columns)` of the exact row
      * (fractions of a px), the icon is centered in its box, and GeckoView rounds the icon's left to the nearest device
-     * px; a LinearLayout's whole-px columns put it up to a px away (device parity case w672/m-glance-cover: four of
-     * the five icons a px left of HA's).
+     * px from the card's exact origin ([ExactOrigin]: a card that starts between device pixels moves it too, #2843); a
+     * LinearLayout's whole-px columns put it up to a px away (device parity case w672/m-glance-cover: four of the five
+     * icons a px left of HA's). Placed where it's laid out, at whole px: again on the next pass, from where it is.
      */
     private fun snapIcons() {
-        val card = generateSequence<android.view.ViewParent>(parent) { it.parent }.filterIsInstance<CardSurface>().firstOrNull() ?: return
+        var p = parent
+        while (p != null && p !is CardSurface) p = p.parent
+        val card = p as? CardSurface ?: return
         val dp = ctx.dp
         // Each side's border: a card_mod `border-left` is wider than the right's.
         val insets = card.contentInsets
@@ -232,9 +236,10 @@ internal class GlanceGrid(
         val cardW = (card.layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.takeIf { !it.isNaN() }?.let { it * dp } ?: card.width.toFloat()
         val rowExact = cardW - insets[0] - insets[2] - 2f * 16f * dp
         val icon24 = 24f * dp
+        val f = ExactOrigin.of(card)
         for (c in cells) {
             val icon = c.icon ?: continue
-            if (c.warned) { icon.translationX = 0f; continue }
+            if (c.warned) continue
             val cell = icon.parent as? ViewGroup ?: continue
             val row = cell.parent as? LinearLayout ?: continue
             if (row.weightSum <= 0f || c.lp.weight <= 0f) continue
@@ -242,11 +247,14 @@ internal class GlanceGrid(
             for (i in 0 until row.indexOfChild(cell)) before += (row.getChildAt(i).layoutParams as? LinearLayout.LayoutParams)?.weight ?: 1f
             val colW = rowExact / row.weightSum
             val exact = border + 16f * dp + (before + c.lp.weight / 2f) * colW - icon24 / 2f
-            val box = android.graphics.Rect(0, 0, icon.width, icon.height)
-            card.offsetDescendantRectToMyCoords(icon, box)
-            // offsetDescendantRectToMyCoords includes the translation already set.
-            val laidOut = box.left - icon.translationX
-            icon.translationX = Math.round(exact) - laidOut
+            var laidOut = 0
+            var v: View = icon
+            while (v !== card) {
+                laidOut += v.left
+                v = v.parent as? View ?: break
+            }
+            val delta = ExactOrigin.snap(f, exact.toDouble()) - laidOut
+            if (delta != 0) icon.layout(icon.left + delta, icon.top, icon.right + delta, icon.bottom)
         }
     }
 
