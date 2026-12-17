@@ -498,5 +498,10 @@ class FractionalOriginTest {
         vertical.setPadding(3, 0, 3, 0)
         lay(r, 225)
         assertEquals(100.5f, ExactOrigin.exactWidthOf(g)!!, 1e-3f)
+        // A card narrower than its wrapper's whole px (a fixed 60 px): not the share's, so none.
+        val narrow = glance(ctx)
+        val box = FrameLayout(activity).apply { addView(narrow, FrameLayout.LayoutParams(60, FrameLayout.LayoutParams.WRAP_CONTENT)) }
+        lay(row(box, View(activity)), 225)
+        assertEquals(null, ExactOrigin.exactWidthOf(narrow))
     }
 }
