@@ -30,10 +30,9 @@ internal object ImageLoads {
         return load
     }
 
-    /** Counts [load] out: its picture has reached its caller, or never will. */
+    /** Counts [load] out: its picture has reached its caller, or never will. A second end of the same load counts nothing. */
     fun end(load: Load) {
-        loads.remove(load)
-        VitroCardContext.pendingImageLoads.decrementAndGet()
+        if (loads.remove(load)) VitroCardContext.pendingImageLoads.decrementAndGet()
     }
 
     /** How many loads are counted in by name now. */
@@ -55,20 +54,29 @@ internal object ImageLoads {
 
     /**
      * [source] as a log can show it: a URL without its user, query or fragment (HA's `token` and `authSig` ride in the
-     * query), a `data:` URI as its media type and length only.
+     * query) and with [PATH_TOKEN]'s segment as `<token>`, a `data:` URI as its media type and length only (`?` for a
+     * type with no comma after it, which could be its payload).
      */
     internal fun name(source: String): String {
         val s = source.trim()
         if (s.regionMatches(0, "data:", 0, 5, ignoreCase = true)) {
-            val type = s.substring(5).substringBefore(',').substringBefore(';').trim().take(64)
+            val comma = s.indexOf(',')
+            val type = if (comma < 0) "" else s.substring(5, comma).substringBefore(';').trim().take(64)
             return "data:${type.ifEmpty { "?" }}, ${s.length} chars"
         }
-        val bare = s.substringBefore('#').substringBefore('?')
-        return USER_INFO.replace(bare, "$1")
+        val bare = USER_INFO.replace(s.substringBefore('#').substringBefore('?'), "$1")
+        return PATH_TOKEN.replace(bare, "$1<token>")
     }
 
     /** A URL's `user:password@` before its host. */
     private val USER_INFO = Regex("^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@")
+
+    /**
+     * HA's routes with a credential in the path rather than the query (frontend 20261125.1): an add-on's ingress
+     * session (`/api/hassio_ingress/<token>/…`) and a webhook's id (`/api/webhook/<id>`). Its camera, image, media
+     * player and brand proxies carry their `token`, and `/api/image/serve` its `authSig`, in the query.
+     */
+    private val PATH_TOKEN = Regex("(/api/(?:hassio_ingress|webhook)/)[^/]+")
 
     private fun clock(millis: Long): String =
         java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date(millis))

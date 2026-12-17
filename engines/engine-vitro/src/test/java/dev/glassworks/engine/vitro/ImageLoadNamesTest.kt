@@ -156,6 +156,38 @@ class ImageLoadNamesTest {
         assertEquals("data:?, 10 chars", ImageLoads.name("DATA:,abcd"))
     }
 
+    @Test fun aTokenInAPathNeverReachesItsName() {
+        // An add-on's ingress session and a webhook's id ride in the path, where dropping the query doesn't reach them.
+        assertEquals(
+            "http://192.0.2.10:8123/api/hassio_ingress/<token>/local/cam.jpg",
+            ImageLoads.name("http://192.0.2.10:8123/api/hassio_ingress/fixture-ingress-token/local/cam.jpg"),
+        )
+        assertEquals("http://192.0.2.10:8123/api/hassio_ingress/<token>", ImageLoads.name("http://192.0.2.10:8123/api/hassio_ingress/fixture-ingress-token"))
+        assertEquals("http://192.0.2.10:8123/api/webhook/<token>", ImageLoads.name("http://192.0.2.10:8123/api/webhook/fixture-webhook-id?x=1"))
+        // As a load names it: the token never shows.
+        ctx.loadImage("/api/hassio_ingress/fixture-ingress-token/local/ok.png") {}
+        val now = ImageLoads.describe()
+        assertTrue(now, "image $base/api/hassio_ingress/<token>/local/ok.png started" in now)
+        assertFalse(now, "fixture-ingress-token" in now)
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+    }
+
+    @Test fun aDataUriWithNoCommaNeverEchoesItsPayload() {
+        // Malformed: no comma ends its media type, so all of it would read as one.
+        val payload = "AAAAfixturepayload" + "B".repeat(80)
+        val name = ImageLoads.name("data:$payload")
+        assertEquals("data:?, ${5 + payload.length} chars", name)
+        assertFalse(name, "AAAAfixture" in name)
+    }
+
+    @Test fun endingALoadTwiceCountsItOutOnce() {
+        val load = ImageLoads.start("image", "http://192.0.2.10/local/twice.png")
+        ImageLoads.end(load)
+        ImageLoads.end(load)
+        assertEquals("a second end() leaves the count alone", pendingBefore, VitroCardContext.pendingImageLoads.get())
+        assertEquals(namedBefore, ImageLoads.size)
+    }
+
     @Test fun aCountWithNoLoadBehindItIsSaidAsANumber() {
         // As a test counts a fake load in itself (A11yCorpusRetentionTest): there's no source to name.
         VitroCardContext.pendingImageLoads.incrementAndGet()
