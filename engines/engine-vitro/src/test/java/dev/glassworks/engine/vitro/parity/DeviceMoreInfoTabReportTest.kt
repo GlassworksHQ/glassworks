@@ -373,4 +373,10 @@ class DeviceMoreInfoTabReportTest {
         )
         assertEquals(emptyList<String>(), notes(card).filter { it.startsWith("A camera video") })
     }
+    @Test
+    fun aVitroSheetWithNoVideoListPrintsNothing() {
+        // Vitro's own More Info sheet draws its camera natively: its dump has no `videos`, so there's nothing to set beside HA's.
+        val card = runReport(webVideos = JSONArray().put(video(paused = false, held = false)))
+        assertEquals(emptyList<String>(), notes(card).filter { it.startsWith("A camera video") })
+    }
 }

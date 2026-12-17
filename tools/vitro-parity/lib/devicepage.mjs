@@ -37,8 +37,9 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (v.isConnected === false) { release(); continue; }
       try {
         const p = v.play();
-        // Held until it plays: a refused play is tried again on the next probe.
-        if (p && typeof p.then === 'function') p.then(release, () => {}); else release();
+        // Held until it plays: a refused play is tried again on the next probe, and the dump says it was refused.
+        const played = () => { v.__gwPlayRefused = false; release(); };
+        if (p && typeof p.then === 'function') p.then(played, () => { v.__gwPlayRefused = true; }); else played();
       } catch (e) { /* tried again on the next probe */ }
     }
   }
@@ -1215,6 +1216,15 @@ export async function pageProbe(opts, topLevelViewCards) {
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
+    // Each video's state as the probe left it: paused, its frame (readyState), its controls, whether a capture's hold
+    // paused it, and whether the hold's last play was refused. GeckoView draws a play button on a paused video with
+    // controls, whoever paused it (#2884); DeviceParityReportTest prints these when a dialog's sides differ.
+    videos: all.filter((e) => e.localName === 'video').slice(0, 10).map((v) => {
+      let n = v.parentNode;
+      while (n && !n.host) n = n.parentNode;
+      const held = (window.__gwHeldVideos || []).includes(v);
+      return { player: n?.host?.localName ?? null, paused: !!v.paused, readyState: v.readyState ?? null, controls: !!v.controls, held, refused: held && v.__gwPlayRefused === true };
+    }),
   };
 }
 

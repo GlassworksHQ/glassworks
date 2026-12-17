@@ -372,7 +372,10 @@ class DeviceParityReportTest {
                 val wIdx = ws.indices.filter { si == null || ws[it].optInt("section") == si }
                 val vIdx = vs.indices.filter { si == null || vs[it].optInt("section") == si }
                 // HA's More Info in another mode on each side: what each page's dialog saw as it connected (#2884).
-                if (dialog && wIdx.isNotEmpty() && vIdx.isNotEmpty()) dialogModeNote(ws[wIdx[0]], wd, vs[vIdx[0]], vd)?.let { notes += it }
+                if (dialog && wIdx.isNotEmpty() && vIdx.isNotEmpty()) {
+                    dialogModeNote(ws[wIdx[0]], wd, vs[vIdx[0]], vd)?.let { notes += it }
+                    videoStateNote(wd, vd)?.let { notes += it }
+                }
                 islandFrames = IslandFrames.line(vIdx.map { vs[it] }, islandStates, density)
                 // Unequal slot counts: the unpaired slots aren't scored below, so the count itself is the finding.
                 val slotFinding = if (wIdx.size != vIdx.size) "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}" else null
@@ -1362,6 +1365,28 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             }
             return "More Info's mode differs (diagnostic only): the web's $web, Vitro's $vitro. ha-more-info-dialog connects " +
                 "(ms after navigation, CSS window, HA's bottom-sheet query, mode): web ${connects(webDump)}; Vitro ${connects(vitroDump)}"
+        }
+
+        /**
+         * When HA's page on both sides (a hand-off: Vitro's own sheet has no video list) leaves its camera videos in states
+         * that draw differently, paused or playing, with or without controls (GeckoView draws a play button on a paused
+         * video with controls, whoever paused it), each side's videos as the probe left them (devicepage.mjs `videos`,
+         * #2884). Null when they draw the same. A note, never a verdict: [judge] reads no notes.
+         */
+        internal fun videoStateNote(webDump: JSONObject, vitroDump: JSONObject): String? {
+            val webList = webDump.optJSONArray("videos") ?: return null
+            val vitroList = vitroDump.optJSONArray("videos") ?: return null
+            fun list(a: JSONArray) = (0 until a.length()).mapNotNull(a::optJSONObject)
+            val web = list(webList); val vitro = list(vitroList)
+            fun look(v: JSONObject) = v.optBoolean("paused") to v.optBoolean("controls")
+            if (web.map(::look) == vitro.map(::look)) return null
+            fun line(videos: List<JSONObject>) = if (videos.isEmpty()) "none" else videos.joinToString(", ") { v ->
+                "${v.optString("player")} ${if (v.optBoolean("paused")) "paused" else "playing"} ${v.optInt("readyState")} " +
+                    "${if (v.optBoolean("controls")) "controls" else "no controls"} ${if (v.optBoolean("held")) "held" else "not held"} " +
+                    if (v.optBoolean("refused")) "refused" else "not refused"
+            }
+            return "A camera video differs at capture (diagnostic only; player, paused, readyState, controls, held by the probe, " +
+                "play refused): web ${line(web)}; Vitro ${line(vitro)}"
         }
 
         /** A More Info case's one comparison, its dialog, in keys and reports (lib/batches.mjs's DIALOG_KEY). */
