@@ -95,4 +95,35 @@ class HaButtonGeometryTest {
     @Test fun rtlFooter() = checkFooter(false, rtl = true)
     @Test fun lightFooter() = checkFooter(false)
     @Test fun darkFooter() = checkFooter(true)
+
+    /** "Stop talking" measures 112.01 px at 1.5x: Android's wrap-content label rounds it up to 113. */
+    private fun stopTalking(icon: Boolean) = HaButton(testContext(activity, theme = testTheme(false)), accent = true).apply {
+        setLabel("Stop talking")
+        if (icon) setStartIcon("mdi:microphone")
+    }
+
+    /**
+     * #2267 rounds the advance only for a pill with a start icon or spinner. A plain pill keeps its rounded-up label:
+     * 25 + 113 + 25 px. (By the same GeckoView rule HA's would be 162; not measured on a device, so not changed here.)
+     */
+    @Test
+    fun aPlainPillKeepsItsRoundedUpLabel() {
+        val b = stopTalking(icon = false)
+        b.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(60, MeasureSpec.EXACTLY))
+        assertEquals(163, b.measuredWidth)
+    }
+
+    /**
+     * #2267: a pill its parent sizes exactly keeps that width, whatever its label's fraction, even when the width is
+     * exactly its rounded-up content (13 + 42 + 113 + 25 px).
+     */
+    @Test
+    fun anExactWidthStartIconPillKeepsItsWidth() {
+        val b = stopTalking(icon = true)
+        b.measure(MeasureSpec.makeMeasureSpec(193, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(60, MeasureSpec.EXACTLY))
+        assertEquals(193, b.measuredWidth)
+        // Content-sized, the same pill takes GeckoView's rounded width: 80 + 112.01.
+        b.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(60, MeasureSpec.EXACTLY))
+        assertEquals(192, b.measuredWidth)
+    }
 }
