@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.device
 
+import android.media.MediaCodecList
+import android.os.Build
 import android.view.TextureView
 import android.view.View
 import dev.glassworks.engine.vitro.camera.CameraFitFrame
@@ -20,8 +22,9 @@ import java.util.Locale
  * - A `TextureView` at alpha 1 under a badge that still says connecting: frames came, and the feed doesn't count them
  *   as drawn (off screen or inactive).
  *
- * A frame's own alpha is the feed's plan: 1 for the stream it shows, 0 for one loading beside it. Read only, on the main
- * thread; nothing here judges a screen.
+ * A frame's own alpha is the feed's plan: 1 for the stream it shows, 0 for one loading beside it. With a surface and
+ * no first frame, [decoders] names the H.264 decoders the device offers. Read only, on the main thread; nothing here
+ * judges a screen.
  */
 internal object CameraSheetState {
     fun describe(views: List<View>): String {
@@ -50,4 +53,33 @@ internal object CameraSheetState {
     }
 
     private fun a(alpha: Float) = String.format(Locale.ROOT, "%.2f", alpha)
+
+    /** One decoder as [decoders] names it: its name, and what Android says it is (API 29+). */
+    data class Decoder(val name: String, val hardware: Boolean?, val softwareOnly: Boolean?, val alias: Boolean?)
+
+    /**
+     * The H.264 decoders this device advertises ([MediaCodecList.REGULAR_CODECS]), in Android's order, which is the
+     * order a player tries them in: when a stream fetches and buffers but never draws a first frame, which decoder it got.
+     */
+    fun avcDecoders(): List<Decoder> = runCatching {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { !it.isEncoder && it.supportedTypes.any { t -> t.equals("video/avc", ignoreCase = true) } }
+            .map { c ->
+                if (Build.VERSION.SDK_INT >= 29) Decoder(c.name, c.isHardwareAccelerated, c.isSoftwareOnly, c.isAlias)
+                else Decoder(c.name, null, null, null)
+            }
+    }.getOrDefault(emptyList())
+
+    /** [list] as a timeout message says it. */
+    fun decoders(list: List<Decoder>): String {
+        if (list.isEmpty()) return "H.264 decoders: none"
+        return "H.264 decoders: " + list.joinToString(", ") { d ->
+            val kind = listOfNotNull(
+                d.hardware?.let { if (it) "hardware" else "not hardware" },
+                d.softwareOnly?.takeIf { it }?.let { "software only" },
+                d.alias?.takeIf { it }?.let { "alias" },
+            )
+            if (kind.isEmpty()) d.name else "${d.name} (${kind.joinToString(", ")})"
+        }
+    }
 }

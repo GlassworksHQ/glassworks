@@ -49,7 +49,8 @@ internal object CameraTalkStep {
         }
         // What the camera's player views show by then (CameraSheetState): which of no player, no surface, no first
         // frame, or frames the feed doesn't count, kept the stream from playing.
-        val camera = main { CameraSheetState.describe(sheetViews(page)) } as String
+        val camera = main { CameraSheetState.describe(sheetViews(page)) } as String +
+            "; " + CameraSheetState.decoders(CameraSheetState.avcDecoders())
         val why = "Vitro's camera sheet didn't hold the Talk row's `$talk` within $WAIT_MS ms ($camera)"
         Log.w(TAG, "$id: $why")
         return why

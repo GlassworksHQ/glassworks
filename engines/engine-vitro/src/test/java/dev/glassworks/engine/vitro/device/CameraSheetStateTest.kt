@@ -27,4 +27,18 @@ class CameraSheetStateTest {
             CameraSheetState.describe(listOf(frame)),
         )
     }
+
+    @Test fun namesTheH264DecodersAndWhatAndroidSaysTheyAre() {
+        assertEquals("H.264 decoders: none", CameraSheetState.decoders(emptyList()))
+        assertEquals(
+            "H.264 decoders: c2.goldfish.h264.decoder (hardware), c2.android.avc.decoder (not hardware, software only), " +
+                "OMX.google.h264.decoder (not hardware, software only, alias), old.decoder",
+            CameraSheetState.decoders(listOf(
+                CameraSheetState.Decoder("c2.goldfish.h264.decoder", hardware = true, softwareOnly = false, alias = false),
+                CameraSheetState.Decoder("c2.android.avc.decoder", hardware = false, softwareOnly = true, alias = false),
+                CameraSheetState.Decoder("OMX.google.h264.decoder", hardware = false, softwareOnly = true, alias = true),
+                CameraSheetState.Decoder("old.decoder", null, null, null),
+            )),
+        )
+    }
 }
