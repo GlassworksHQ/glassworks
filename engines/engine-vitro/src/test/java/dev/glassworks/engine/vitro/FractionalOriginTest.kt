@@ -435,7 +435,13 @@ class FractionalOriginTest {
                 assertEquals("w$width: the last card at the left edge", 0, cards[2].left)
                 for (k in 0 until 2) assertEquals("w$width: card $k starts one gap after card ${k + 1} ends", cards[k + 1].right + 12, cards[k].left)
                 val share = (width - 24) / 3.0
-                for (k in 0 until 3) assertEquals("w$width card $k", rhu(width - k * (share + 12) - share), cards[k].left)
+                for (k in 0 until 3) {
+                    // Each card's left where it falls on the page, and the fraction it's given is that left's.
+                    val exact = width - k * (share + 12) - share
+                    assertEquals("w$width card $k", rhu(exact), cards[k].left)
+                    val f = (cards[k].layoutParams as dev.glassworks.engine.vitro.ui.CarrierParams).originFraction
+                    assertEquals("w$width card $k's fraction", exact - rhu(exact), f.toDouble(), 1e-4)
+                }
             }
         } finally {
             activity.applicationInfo.flags = flags
