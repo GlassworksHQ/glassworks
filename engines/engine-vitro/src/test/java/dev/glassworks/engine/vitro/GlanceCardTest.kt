@@ -129,6 +129,37 @@ class GlanceCardTest {
         assertNull(wide.contentDescription)
     }
 
+    /** The first icon's ink columns (drawn with it, against without it) and its item's box, in [card]'s px. */
+    private fun firstIconInk(card: GlanceCardView): Pair<List<Int>, android.graphics.Rect> {
+        val icon = icons(card).first()
+        val item = icon.parent as View
+        fun draw() = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888).also { card.draw(android.graphics.Canvas(it)) }
+        val with = draw()
+        icon.visibility = View.INVISIBLE
+        val without = draw()
+        icon.visibility = View.VISIBLE
+        val box = android.graphics.Rect(0, 0, item.width, item.height)
+        card.offsetDescendantRectToMyCoords(item, box)
+        return (0 until card.width).filter { x -> (0 until card.height).any { y -> with.getPixel(x, y) != without.getPixel(x, y) } } to box
+    }
+
+    @Test
+    fun anIconWiderThanItsItemDrawsWholeOverItsPaddingAndPastItsEdges() {
+        // #2206: two items in a 71 px glance card (a column of a horizontal stack at 150 px) are 11.5 px inside their
+        // 4 px padding. HA's 24 px icon overflows `.entity` (which has no overflow of its own), centered, and draws
+        // whole; Vitro clipped it to the item's padding, cutting a timer's arcs on both sides.
+        val timer = """{"entity": "light.kitchen", "icon": "mdi:timer-outline"}"""
+        val (ink, item) = firstIconInk(glance(""", "columns": 2""", entities = """[$timer, "switch.patio"]""", cssWidth = 71))
+        val pad = (4 * activity.resources.displayMetrics.density).toInt()
+        assertTrue("the icon's ink $ink, its item's content [${item.left + pad}, ${item.right - pad})",
+            ink.first() < item.left + pad && ink.last() >= item.right - pad)
+        // Four items there are narrower than the glyph itself: it runs past the item on both sides, into the card's
+        // 16 px padding on the left and over the next item on the right.
+        val four = """[$timer, "switch.patio", "light.kitchen", "switch.patio"]"""
+        val (wide, narrow) = firstIconInk(glance(""", "columns": 4""", entities = four, cssWidth = 71))
+        assertTrue("the icon's ink $wide, its item [${narrow.left}, ${narrow.right})", wide.first() < narrow.left && wide.last() >= narrow.right)
+    }
+
     @Test
     fun aTitleWordRunningPastTheCardSpillsItAsHaCardClipsNothing() {
         // glance-title-hebrew-neutral at w150 on the device (#2679): "(הטמפרטורות)" runs past the card's edge, and
