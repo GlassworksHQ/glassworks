@@ -31,6 +31,16 @@ test("a STREAM camera, one with a token already, a card case and a camera the fi
   assert.equal(withMjpegToken('camera.not_here', plain), plain);
 });
 
+test('an unavailable camera gets no token: HA keeps a camera\'s access_token in its state attributes, which an unavailable entity drops (#2938)', () => {
+  // HA core (Entity._async_calculate_state) writes only capability and generic attributes (friendly_name,
+  // entity_picture, supported_features) for an unavailable entity; Camera.state_attributes, where access_token lives,
+  // isn't there. So HA's player has no MJPEG URL for it and stays at "Connecting" (more-info-camera-unavailable).
+  const fx = { states: { [camera]: { state: 'unavailable', attributes: { friendly_name: 'Front Porch Camera', supported_features: 0 } } } };
+  assert.equal(withMjpegToken(camera, fx), fx);
+  const idle = fixture({ supported_features: 0 });
+  assert.equal(withMjpegToken(camera, idle).states[camera].attributes.access_token, 'parity-fixture-token');
+});
+
 test("the host capture gives the fake the case's fixture through the same helper as the device batches (#2938)", () => {
   const capture = readFileSync(fileURLToPath(new URL('../capture.mjs', import.meta.url)), 'utf8');
   assert.match(capture, /fakePost\('\/vitro-parity\/case', \{ id: c\.id, fixture: withMjpegToken\(c\.more_info, c\.fixture\) \}\)/);
