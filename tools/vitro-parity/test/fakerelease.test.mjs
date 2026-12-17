@@ -146,14 +146,26 @@ function slowStart(ms, log = []) {
   };
 }
 
+/** A fake's start that finishes only when the test says (`finish()`), so no test waits on a timer (#2927 review). */
+function heldStart(log = []) {
+  let open;
+  const gate = new Promise((r) => { open = r; });
+  const start = async (release) => {
+    log.push(`start ${release}`);
+    await gate;
+    return { release, origin: 'http://127.0.0.1:4000', stop: async () => { log.push(`stop ${release}`); } };
+  };
+  return { start, finish: () => open() };
+}
+
 test('a slow switch: /next is told to wait at once, then gets the new fake', async () => {
   const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => {} };
-  const fakes = new ReleaseFakes(first, { start: slowStart(300), setup: async (f) => ({ release: f.release }), appOf: async (f) => `app-${f.release}`, app: 'app-2026.12' });
-  const t0 = Date.now();
-  assert.equal(await fakes.ready('2026.11'), null, 'wait');
-  assert.ok(Date.now() - t0 < 100, 'answered at once, not after the start');
+  const held = heldStart();
+  const fakes = new ReleaseFakes(first, { start: held.start, setup: async (f) => ({ release: f.release }), appOf: async (f) => `app-${f.release}`, app: 'app-2026.12' });
+  assert.equal(await fakes.ready('2026.11'), null, 'wait, answered while the start is still held');
   assert.equal(await fakes.ready('2026.11'), null, 'still starting');
-  await new Promise((r) => setTimeout(r, 400));
+  held.finish();
+  await fakes.idle();
   const ready = await fakes.ready('2026.11');
   assert.equal(ready.fake.release, '2026.11');
   assert.equal(ready.app, 'app-2026.11');
@@ -163,7 +175,7 @@ test('a switch that fails is said once, then the next screen starts again', asyn
   const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => {} };
   const fakes = new ReleaseFakes(first, { start: async () => { throw new Error('no python'); }, setup: async () => ({}), appOf: async () => 'x', app: 'a' });
   assert.equal(await fakes.ready('2026.11'), null);
-  await new Promise((r) => setTimeout(r, 20));
+  await fakes.idle().catch(() => {});
   await assert.rejects(fakes.ready('2026.11'), /no python/);
   assert.equal(await fakes.ready('2026.11'), null, 'the next screen tries again');
 });
@@ -174,7 +186,7 @@ test("a build that can't be read after a switch is never the one before", async 
   const appOf = async (f) => { if (reads++ === 0) throw new Error('index 503'); return `app-${f.release}`; };
   const fakes = new ReleaseFakes(first, { start: slowStart(0), setup: async (f) => ({ release: f.release }), appOf, app: 'app-2026.12' });
   assert.equal(await fakes.ready('2026.11'), null);
-  await new Promise((r) => setTimeout(r, 20));
+  await fakes.idle();
   const first11 = await fakes.ready('2026.11');
   assert.notEqual(first11.app, 'app-2026.12');
   assert.equal(first11.app, 'unreadable', 'a build no strings name: the screen waits, then is not ready');
@@ -212,11 +224,11 @@ test("after a failed switch no screen gets the fake it stopped, its own release'
   const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => { log.push('stop 2026.12 (first)'); } };
   const fakes = new ReleaseFakes(first, { start: failingFor('2026.11', log), setup: async (f) => ({ release: f.release }), appOf: async (f) => `app-${f.release}`, app: 'app-2026.12' });
   assert.equal(await fakes.ready('2026.11'), null);
-  await new Promise((r) => setTimeout(r, 20));
+  await fakes.idle().catch(() => {});
   await assert.rejects(fakes.ready('2026.11'), /didn't start/);
   // A redraw of a 2026.12 screen: the first fake was stopped by the failed switch, so a fresh one starts.
   assert.equal(await fakes.ready('2026.12'), null, 'starting again, not the stopped fake');
-  await new Promise((r) => setTimeout(r, 20));
+  await fakes.idle();
   const ready = await fakes.ready('2026.12');
   assert.notEqual(ready.fake, first);
   assert.equal(ready.fake.release, '2026.12');
@@ -235,7 +247,7 @@ test("an index that can't be read when the run starts is the first screen's unre
   const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => {} };
   let reads = 0;
   const appOf = async (f) => { if (reads++ === 0) throw new Error('index 503'); return `app-${f.release}`; };
-  const fakes = new ReleaseFakes(first, { start: slowStart(0), setup: async (f) => ({ release: f.release }), appOf, app: null });
+  const fakes = new ReleaseFakes(first, { start: heldStart().start, setup: async (f) => ({ release: f.release }), appOf, app: null });
   assert.equal((await fakes.ready('2026.12')).app, 'unreadable');
   assert.equal((await fakes.ready('2026.12')).app, 'app-2026.12');
   const { readFileSync } = await import('node:fs');
@@ -254,10 +266,14 @@ test('a screen waiting for its release is still drawn, or failed, when the app e
 test("teardown joins a switch under way and stops the fake it started, never only the one before (#2927 review)", async () => {
   const log = [];
   const first = { release: '2026.12', origin: 'http://127.0.0.1:4000', stop: async () => { log.push('stop 2026.12'); } };
-  const fakes = new ReleaseFakes(first, { start: slowStart(200, log), setup: async (f) => ({ release: f.release }), appOf: async () => 'x', app: 'a' });
+  const held = heldStart(log);
+  const fakes = new ReleaseFakes(first, { start: held.start, setup: async (f) => ({ release: f.release }), appOf: async () => 'x', app: 'a' });
   assert.equal(await fakes.ready('2026.11'), null);
-  await fakes.stop();
-  assert.deepEqual(log, ['stop 2026.12', 'start 2026.11', 'stop 2026.11']);
+  const stopping = fakes.stop();
+  assert.deepEqual(log, ['stop 2026.12', 'start 2026.11'], 'the new fake is still starting');
+  held.finish();
+  await stopping;
+  assert.deepEqual(log, ['stop 2026.12', 'start 2026.11', 'stop 2026.11'], 'joined, then stopped');
   const { readFileSync } = await import('node:fs');
   const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
   assert.match(device, /fakes \? fakes\.stop\(\) : fake\.stop\(\)/, "device.mjs's teardown stops whatever ReleaseFakes owns");
