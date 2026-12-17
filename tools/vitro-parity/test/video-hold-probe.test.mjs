@@ -41,9 +41,12 @@ class El extends Node {
   hasAttribute() { return false; }
 }
 
-/** A `<video>` as GeckoView has one: `readyState` (2 = HAVE_CURRENT_DATA, a frame up), playing unless [paused]. */
-function video(readyState, paused = false) {
-  const v = new El('video', { props: { readyState, paused, plays: 0, pauses: 0, isConnected: true, refuse: false } });
+/**
+ * A `<video>` as GeckoView has one: `readyState` (2 = HAVE_CURRENT_DATA, a frame up), playing unless [paused], with the
+ * browser's own [controls] (HA's More Info camera player has them).
+ */
+function video(readyState, paused = false, controls = false) {
+  const v = new El('video', { props: { readyState, paused, controls, plays: 0, pauses: 0, isConnected: true, refuse: false } });
   v.pause = () => { v.pauses++; v.paused = true; };
   // [refuse]: the page refuses to play (a rejected promise), as an autoplay rule or a reloading source can.
   v.play = () => { v.plays++; if (v.refuse) return Promise.reject(new Error('NotAllowedError')); v.paused = false; return Promise.resolve(); };
@@ -160,4 +163,39 @@ test("a capture's frozen probes keep its hold; the probe after it ends it, and t
   assert.deepEqual([v.plays, v.paused], [1, false]);
   await pageProbe({ freeze: true }, () => []);
   assert.deepEqual([v.pauses, v.paused], [2, true]);
+});
+
+test("a held video with controls hides them for its hold: GeckoView draws a paused one's play button (#2884)", async () => {
+  const withControls = video(4, false, true);
+  const without = video(4);
+  const notHeld = video(0, false, true);
+  page([withControls, without, notHeld]);
+  await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual([withControls.paused, withControls.controls], [true, false]);
+  // One with none gets none, and one the hold leaves alone keeps its own.
+  assert.equal(without.controls, false);
+  assert.equal(notHeld.controls, true);
+  // Paused again within the capture, it still gets its controls back after.
+  withControls.paused = false;
+  await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual([withControls.paused, withControls.controls], [true, false]);
+  await pageProbe({}, () => []);
+  assert.deepEqual([withControls.paused, withControls.controls, without.controls], [false, true, false]);
+});
+
+test('a held video gets its controls back only once it is let go: not while a refused play keeps the hold (#2884)', async () => {
+  const refused = video(4, false, true);
+  const removed = video(4, false, true);
+  page([refused, removed]);
+  await pageProbe({ freeze: true }, () => []);
+  refused.refuse = true;
+  removed.isConnected = false;
+  await pageProbe({}, () => []);
+  // Still paused, still held: the next capture draws it without the play button.
+  assert.deepEqual([refused.paused, refused.controls], [true, false]);
+  // Let go off the page: it has its controls again if it comes back.
+  assert.equal(removed.controls, true);
+  refused.refuse = false;
+  await pageProbe({}, () => []);
+  assert.deepEqual([refused.paused, refused.controls], [false, true]);
 });
