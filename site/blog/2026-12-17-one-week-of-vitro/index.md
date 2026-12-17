@@ -59,7 +59,7 @@ We've since verified install and warm **Undo** back to stock on **3.7.0**, with 
 
 And yes, my desk cart is finally starting to look like an actual hardware bench now:
 
-![From left to right on a white desk cart: an Android phone in dark mode, a Shelly Wall Display XL showing Vitro's native light color picker under its factory protective film, an Aqara Panel Hub S1 Plus, a SONOFF NSPanel Pro 120, and an Android tablet, all wired up over USB.](./bench.webp)
+![From left to right on a white desk cart: an Android phone showing Vitro's native climate thermostat dial, a Shelly Wall Display XL showing room-by-room vacuum controls under its factory protective film, an Aqara Panel Hub S1 Plus showing scene controls, a SONOFF NSPanel Pro 120 showing media players, and an Android tablet, all wired up over USB.](./bench.webp)
 
 *(Next week: what happened when another Discord member offered up a locked 70-pound smart mirror from miles away, and the browser-based live bring-up tool we built for it.)*
 
