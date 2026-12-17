@@ -43,7 +43,7 @@ On [Clarity](https://www.glassworks.dev/blog/clarity), our heavy 120-card, four-
 
 Kiln backs up the stock firmware first and verifies what it writes. Keep that backup. **Undo** restores Shelly's launcher with your settings intact.
 
-*(Have an original **Shelly Wall Display, X2, or X2i** stuck on 2.8.6? This Rockchip installer is XL only, and I don't own the MediaTek models, but I'd be super happy to help bring them up and get 2.8.6 bypassed together. Drop a comment on [issue `#2305`](https://github.com/GlassworksHQ/glassworks/issues/2305) or hop into [Discord `#bringup`](https://discord.gg/hHpf77fBMj), no experience required!)*
+*(Have an original **Shelly Wall Display, X2, or X2i** stuck on 2.8.6? This installer is for the XL only. I'd love to work with you on support for your model. Drop a comment on [issue `#2305`](https://github.com/GlassworksHQ/glassworks/issues/2305) or hop into [Discord `#bringup`](https://discord.gg/hHpf77fBMj), no experience required!)*
 
 ### Over Discord: Sonoff NSPanel Pro 120 enters beta
 
