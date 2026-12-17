@@ -410,4 +410,32 @@ class FractionalOriginTest {
         assertEquals(rhu(-0.5 + 2 * (share + 12)), leftIn(tiles[2], grid))
         assertEquals(rhu(-0.5 + 2 * (share + 12) + tileIcon), leftIn(icon(tiles[2]), grid))
     }
+    @Test
+    fun aRightToLeftStackWithNoExactWidthTilesItsWholeRowWithNoSlack() {
+        // #2921 review: a top-level right-to-left stack (no section card, so no exact width: its own whole px, at f = 0),
+        // three cards and 12 px gaps in 587 and 589 px, shares that don't divide evenly. Each edge is rounded where it falls,
+        // so the cards tile the row to the px: the first card's right is the row's right, the last card's left is 0, and each
+        // card ends one gap before the next begins. No slack for LinearLayout's right-to-left gravity to put first.
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            for (width in listOf(587, 589)) {
+                val r = HorizontalStackRow(activity, 12).apply {
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(12, 0) }
+                    showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+                    repeat(3) { addView(View(activity), LinearLayout.LayoutParams(0, 20, 1f)) }
+                }
+                lay(r, width, 20)
+                val cards = (0 until 3).map { r.getChildAt(it) }
+                assertEquals("w$width: the first card at the right edge", width, cards[0].right)
+                assertEquals("w$width: the last card at the left edge", 0, cards[2].left)
+                for (k in 0 until 2) assertEquals("w$width: card $k starts one gap after card ${k + 1} ends", cards[k + 1].right + 12, cards[k].left)
+                val share = (width - 24) / 3.0
+                for (k in 0 until 3) assertEquals("w$width card $k", rhu(width - k * (share + 12) - share), cards[k].left)
+            }
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
 }
