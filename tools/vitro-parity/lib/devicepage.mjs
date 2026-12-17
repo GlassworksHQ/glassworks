@@ -32,7 +32,11 @@ export async function pageProbe(opts, topLevelViewCards) {
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
     const held = window.__gwHeldVideos;
     for (const v of held.slice()) {
-      const release = () => { const i = held.indexOf(v); if (i >= 0) held.splice(i, 1); };
+      // Let go, it gets back the controls its hold hid (below).
+      const release = () => {
+        const i = held.indexOf(v); if (i >= 0) held.splice(i, 1);
+        if (v.__gwHidControls) { v.__gwHidControls = false; v.controls = true; }
+      };
       // One taken off the page is let go, not played: no stream restarted for nothing.
       if (v.isConnected === false) { release(); continue; }
       try {
@@ -107,13 +111,18 @@ export async function pageProbe(opts, topLevelViewCards) {
     // repaints the fake's identical still frames a few pixels differently at a non-integer scale: picture-glance-camera-live
     // had 2 to 9 frames presented between every pair of the run's screenshots and never settled (#2863). The fake's camera
     // media are stills, so the frame up is the picture Vitro draws: each playing video with one up (HAVE_CURRENT_DATA) is
-    // paused for the capture. One with no frame up is left as it is, so a black or missing video still shows.
+    // paused for the capture. One with no frame up is left as it is, so a black or missing video still shows. A held
+    // video's own controls (More Info's camera player has them) are hidden for the hold: GeckoView draws a big play
+    // button on a paused one, and none on one that plays untouched (#2884).
     const held = window.__gwHeldVideos || (window.__gwHeldVideos = []);
     for (const root of roots) {
       for (const v of root.querySelectorAll('video')) {
         // One already held that HA's player started again is paused again, and held once.
         if (v.paused || !(v.readyState >= 2)) continue;
-        try { v.pause(); if (!held.includes(v)) held.push(v); } catch (e) { /* not a media element */ }
+        try {
+          v.pause(); if (!held.includes(v)) held.push(v);
+          if (v.controls) { v.__gwHidControls = true; v.controls = false; }
+        } catch (e) { /* not a media element */ }
       }
     }
   }

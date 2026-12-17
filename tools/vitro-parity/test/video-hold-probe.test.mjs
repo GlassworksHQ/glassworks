@@ -181,6 +181,11 @@ test("a held video with controls hides them for its hold: GeckoView draws a paus
   assert.deepEqual([withControls.paused, withControls.controls], [true, false]);
   await pageProbe({}, () => []);
   assert.deepEqual([withControls.paused, withControls.controls, without.controls], [false, true, false]);
+  // Given back once: if the page takes them away later, the next hold doesn't put them back.
+  withControls.controls = false;
+  await pageProbe({ freeze: true }, () => []);
+  await pageProbe({}, () => []);
+  assert.deepEqual([withControls.paused, withControls.controls], [false, false]);
 });
 
 test('a held video gets its controls back only once it is let go: not while a refused play keeps the hold (#2884)', async () => {
