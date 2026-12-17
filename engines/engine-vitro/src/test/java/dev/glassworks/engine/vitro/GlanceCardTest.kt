@@ -130,6 +130,45 @@ class GlanceCardTest {
     }
 
     @Test
+    fun aTitleWordRunningPastTheCardSpillsItAsHaCardClipsNothing() {
+        // glance-title-hebrew-neutral at w150 on the device (#2679): "(הטמפרטורות)" runs past the card's edge, and
+        // GeckoView draws its ")" there (`ha-card` has no `overflow`) where Vitro's card cut it. A word past the card
+        // spills it ([CardSpill]): nothing between the title and the card clips, and the card has no layer to cut it.
+        val dp = activity.resources.displayMetrics.density
+        val card = glance(""", "title": "Temperaturesensor"""", cssWidth = 150)
+        val title = texts(card).first { it.text.toString() == "Temperaturesensor" }
+        assertTrue("the word runs past the card", title.left + title.totalPaddingLeft + title.paint.measureText("Temperaturesensor") > card.width)
+        assertTrue(card.contentSpills)
+        // A word that runs only into the title's end padding ("Downstairs", 1.4 px over its box) stays inside the card:
+        // the card keeps its clip and its layer.
+        assertFalse(glance(""", "title": "Downstairs"""", cssWidth = 150).contentSpills)
+        // Wide enough again, the same card clips as it did.
+        card.measure(View.MeasureSpec.makeMeasureSpec((324 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        assertFalse(card.contentSpills)
+        // Out of the window, the title lets its card go: a card rebuilt around a new title would otherwise stay a
+        // spilling card, with no layer, for a title nobody holds.
+        val held = glance(""", "title": "Temperaturesensor"""", cssWidth = 150)
+        activity.setContentView(held)
+        assertTrue(held.contentSpills)
+        activity.setContentView(View(activity))
+        assertFalse(held.contentSpills)
+    }
+
+    @Test
+    fun aTitleWordPastItsParentOutsideACardUnclipsNothing() {
+        // Outside a card (More Info's vacuum areas, whose dialog clips as HA's `ha-dialog` content does), nothing spills:
+        // no view above the title stops clipping.
+        val dp = activity.resources.displayMetrics.density
+        val parent = android.widget.FrameLayout(activity)
+        val outer = android.widget.FrameLayout(activity).apply { addView(parent) }
+        parent.addView(dev.glassworks.engine.vitro.cards.cssBlockText(context(), 24f, 0xffffffff.toInt()).apply { text = "Temperaturesensor" })
+        outer.measure(View.MeasureSpec.makeMeasureSpec((150 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertTrue(parent.getChildAt(0).measuredWidth > parent.measuredWidth)
+        assertTrue(parent.clipChildren && parent.clipToPadding && outer.clipChildren && outer.clipToPadding)
+    }
+
+    @Test
     fun aSqueezedItemShowsItsFirstLettersCutAsGeckoViewDoes() {
         val six = """["sensor.living_temp", "light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
         val narrow = texts(glance(entities = six, cssWidth = 150)).first { it.text.toString() == "Living Room Temperature" }
