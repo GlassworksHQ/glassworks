@@ -190,7 +190,8 @@ class FractionalOriginTest {
             val exactLeft = s + Math.round(8 * dp)
             val grid = all(g).filterIsInstance<GlanceGrid>().single()
             val border = g.contentInsets[0].toDouble()
-            val rowExact = g.width - g.contentInsets[0] - g.contentInsets[2] - 2 * 16.0 * dp
+            // The card's exact width is the stack's share, s (#2919), not its whole px.
+            val rowExact = s - g.contentInsets[0] - g.contentInsets[2] - 2 * 16.0 * dp
             for ((k, cell) in grid.cells.withIndex()) {
                 val icon = cell.icon ?: continue
                 val exact = border + 16 * dp + (k + 0.5) * rowExact / 2 - 12 * dp
@@ -337,6 +338,7 @@ class FractionalOriginTest {
             activity.applicationInfo.flags = flags
         }
     }
+
     @Test
     fun aSectionsCardsEdgesAreWhereFirefox159DrawsThem() {
         // #2921 review: Firefox 159.0.1 (GeckoView's pin) at dpr 1.5, a `repeat(12, minmax(0, 1fr))` grid with a 12 px gap,
@@ -372,6 +374,7 @@ class FractionalOriginTest {
         assertEquals(192.7f, exact(590), 1e-3f)
         assertEquals(6 * 1523 / 60f + 40f, exact(589), 1e-3f)
     }
+
     @Test
     fun aCellWhoseExactWidthChangesLaysItsStackOutAgain() {
         // #2921 review (CodeRabbit r4964382219): 12 columns, a 12 px gap, a 4-column cell holding a 2-tile stack, 347 then
@@ -446,5 +449,108 @@ class FractionalOriginTest {
         } finally {
             activity.applicationInfo.flags = flags
         }
+    }
+
+    @Test
+    fun aGlanceInAHorizontalStackSplitsTheStacksExactShareNotItsWholeWidth() {
+        // #2919: hui-horizontal-stack-card's cards are exact shares ((150 - 8) / 2 = 71 CSS px, 106.5 at 1.5x), and the
+        // glance's `calc(100% / columns)` splits that exact width. The census case's "Now" icons sat a device px right at
+        // w150 and w498 where the glance split its whole 107 px instead. The glance here is the stack's first card (a
+        // whole origin), in a vertical stack as the census has it.
+        val ctx = ctx(store())
+        var checked = 0
+        for (width in 201..259 step 2) {
+            val g = glance(ctx)
+            val vertical = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(g, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            val r = row(vertical, View(activity))
+            lay(r, width)
+            val share = (width - Math.round(8 * dp)) / 2.0
+            val grid = all(g).filterIsInstance<GlanceGrid>().single()
+            val border = g.contentInsets[0].toDouble()
+            val rowExact = share - g.contentInsets[0] - g.contentInsets[2] - 2 * 16.0 * dp
+            val rowWhole = g.width - g.contentInsets[0] - g.contentInsets[2] - 2 * 16.0 * dp
+            for ((k, cell) in grid.cells.withIndex()) {
+                val icon = cell.icon ?: continue
+                val want = rhu(border + 16 * dp + (k + 0.5) * rowExact / 2 - 12 * dp)
+                if (want == rhu(border + 16 * dp + (k + 0.5) * rowWhole / 2 - 12 * dp)) continue
+                checked++
+                assertEquals("w$width icon $k from the exact share $share, not ${g.width}", want, leftIn(icon, g))
+            }
+        }
+        assertNotEquals("no width put an icon where the exact share moves it", 0, checked)
+    }
+
+    @Test
+    fun theExactWidthReachesTheCardThroughWholePxWrappersAndNotPastAPadding() {
+        val ctx = ctx(store())
+        val g = glance(ctx)
+        val vertical = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(g, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val r = row(vertical, View(activity))
+        lay(r, 225)
+        assertEquals(106.5f, ExactOrigin.exactWidthOf(g)!!, 1e-3f)
+        // A wrapper that pads the card 6 px: the card is the share less its whole-px padding.
+        vertical.setPadding(3, 0, 3, 0)
+        lay(r, 225)
+        assertEquals(100.5f, ExactOrigin.exactWidthOf(g)!!, 1e-3f)
+        // A card narrower than its wrapper's whole px (a fixed 60 px): not the share's, so none.
+        val narrow = glance(ctx)
+        val box = FrameLayout(activity).apply { addView(narrow, FrameLayout.LayoutParams(60, FrameLayout.LayoutParams.WRAP_CONTENT)) }
+        lay(row(box, View(activity)), 225)
+        assertEquals(null, ExactOrigin.exactWidthOf(narrow))
+    }
+    @Test
+    fun aHorizontalStackInsideAStackCardSharesThatCardsExactWidth() {
+        // #2921 review (r4963012054): a horizontal stack nested in a horizontal stack's card shares that card's exact
+        // width, 106.5 px at 225 px, not its whole 107: its second card starts at (106.5 - 12) / 2 + 12 = 59.25, so 59.
+        // Both stacks with their 12 px gap as their divider, as a horizontal stack has it.
+        val inner = row(View(activity), View(activity))
+        val outer = row(inner, View(activity))
+        lay(outer, 225, 40)
+        assertEquals(107, inner.width)
+        assertEquals("(106.5 - 12) / 2 + 12 = 59.25", 59, inner.getChildAt(1).left)
+        assertEquals(47, inner.getChildAt(0).width)
+    }
+
+    @Test
+    fun aStackInAStackCardAtAFractionSharesThatCardsExactWidth() {
+        // #2921 review (CodeRabbit r4964382245, for a stack card): a 225 px row's second card starts at exactly 118.5
+        // (f = -0.5) and is laid out 106 px wide (round_half_up(225) - round_half_up(118.5)), its exact width 106.5. A stack
+        // in it shares 106.5, read from both its edges: its second card starts at 118.5 + 59.25 = 177.75, a fraction of -0.25.
+        // Compared with round_half_up(106.5) = 107 alone, 106.5 was refused, and the card was given -0.5.
+        val inner = row(View(activity), View(activity))
+        val outer = row(View(activity), inner)
+        lay(outer, 225, 40)
+        assertEquals(106, inner.width)
+        val second = inner.getChildAt(1)
+        assertEquals(rhu(177.75) - 119, second.left)
+        assertEquals(-0.25f, (second.layoutParams as dev.glassworks.engine.vitro.ui.CarrierParams).originFraction, 1e-4f)
+    }
+    @Test
+    fun aStackMeasuredUnboundedAfterABoundedPassKeepsNoExactWidthFromIt() {
+        // #2928 review (Codacy 6396537168): a parent that measures the stack unbounded (UNSPECIFIED) after a bounded
+        // pass leaves its cards no width to share: the plain equal weights, and no exact width kept from the pass
+        // before, so the glance splits its own whole px again.
+        val g = glance(ctx(store()))
+        val r = row(g, View(activity))
+        lay(r, 225)
+        val lp = g.layoutParams as dev.glassworks.engine.vitro.ui.CarrierParams
+        assertEquals(106.5f, lp.exactWidthPx, 1e-3f)
+        assertEquals(106.5f, ExactOrigin.exactWidthOf(g)!!, 1e-3f)
+        r.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+        r.layout(0, 0, r.measuredWidth, 300)
+        assertTrue("no exact width kept from the bounded pass", lp.exactWidthPx.isNaN())
+        assertEquals(null, ExactOrigin.exactWidthOf(g))
+        for (i in 0 until r.childCount) {
+            val p = r.getChildAt(i).layoutParams as LinearLayout.LayoutParams
+            assertEquals(1f, p.weight)
+            assertEquals(0, p.width)
+        }
+        assertEquals(0f, lp.originFraction)
     }
 }

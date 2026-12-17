@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.ExactOrigin
-import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -233,7 +232,8 @@ internal class GlanceGrid(
         // Each side's border: a card_mod `border-left` is wider than the right's.
         val insets = card.contentInsets
         val border = insets[0].toFloat()
-        val cardW = (card.layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.takeIf { !it.isNaN() }?.let { it * dp } ?: card.width.toFloat()
+        // The card's exact width: its sections cell's, or its horizontal stack's share (#2919).
+        val cardW = ExactOrigin.exactWidthOf(card) ?: card.width.toFloat()
         val rowExact = cardW - insets[0] - insets[2] - 2f * 16f * dp
         val icon24 = 24f * dp
         val f = ExactOrigin.of(card)

@@ -55,13 +55,13 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 // No width to share (a parent that measures it unbounded): the plain equal weights, as before.
                 lp.width = 0
                 lp.weight = 1f
-                ExactOrigin.give(v, 0f)
+                ExactOrigin.give(v, 0f, Float.NaN)
             } else {
                 // Each physical edge, on the page: the row's fraction plus the edge.
                 val left = origin + if (rtl) innerU * n - (k * step + share) else k * step
                 lp.width = px(left + share, den) - px(left, den)
                 lp.weight = 0f
-                ExactOrigin.give(v, (left - px(left, den).toLong() * den).toFloat() / den)
+                ExactOrigin.give(v, (left - px(left, den).toLong() * den).toFloat() / den, share.toFloat() / den)
             }
             k++
         }
@@ -69,7 +69,8 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
     }
 
     /**
-     * The row's inner width in [UNIT]s: its section card's exact width ([HaGridLayout.LayoutParams.exactWidthCss]) less
+     * The row's inner width in [UNIT]s: its section card's exact width ([HaGridLayout.LayoutParams.exactWidthCss]), or
+     * the share of the horizontal stack it's a card of ([CarrierParams.exactWidthPx]), less
      * the whole-px paddings and margins between them, when the row spans that card whole (they add up to the card's
      * rounded width); else its own whole px.
      */
@@ -84,6 +85,13 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 val exact = Math.round(lp.exactWidthCss * 60.0) * resources.displayMetrics.densityDpi
                 // The cell is laid out from both its edges where they fall on the page (its fraction, [ExactOrigin]): at
                 // f = -0.5 a 588.9 px cell is 588 px wide, not round_half_up(588.9) (#2921 review).
+                val o = Math.round(lp.originFraction.toDouble() * UNIT)
+                return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
+            }
+            // A horizontal stack's card (a stack nested in a stack's card, #2921 review): the outer stack's exact share.
+            if (lp is CarrierParams && !lp.exactWidthPx.isNaN()) {
+                val exact = Math.round(lp.exactWidthPx.toDouble() * UNIT)
+                // From both its edges where they fall on the page, as a section cell's above.
                 val o = Math.round(lp.originFraction.toDouble() * UNIT)
                 return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
             }
