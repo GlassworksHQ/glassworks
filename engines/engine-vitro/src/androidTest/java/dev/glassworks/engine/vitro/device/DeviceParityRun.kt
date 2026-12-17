@@ -16,8 +16,6 @@ import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
-import dev.glassworks.engine.vitro.camera.CameraStreamFactories
-import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroClock
@@ -107,8 +105,6 @@ class DeviceParityRun {
 
     /** The run's Home Assistant, the fake's origin (the plan's), which every screen's [Host] trusts. */
     private var haOrigin = ""
-    /** A Talk screen's WebRTC player is registered (#2880): the next screen that isn't one removes it. */
-    private var talkPlayer = false
     // Main thread only. Each page captures its own batch when it opens, including a fresh Gecko tab.
     private var handoff: HandoffProbe? = null
 
@@ -344,13 +340,8 @@ class DeviceParityRun {
         // (CameraTalkProbe), as a panel with engine-vitro-webrtc can talk. Only that screen: this APK has no WebRTC
         // player, and one registered changes which stream every camera after it chooses.
         val cameraTalk = batch.optString("moreInfoCameraTalk").takeIf { batch.has("moreInfoCameraTalk") && it.isNotEmpty() }
-        if (engine == "vitro" && (cameraTalk != null || batch.optBoolean("cameraCanTalk"))) {
-            CameraStreamFactories.register(CameraStreamKind.WEB_RTC) { CameraTalkProbe.webRtc }
-            talkPlayer = true
-        } else if (talkPlayer) {
-            CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
-            talkPlayer = false
-        }
+        // Closed in this screen's `finally` (TalkPlayer): a screen that fails halfway leaves no player for the next.
+        val talkPlayer = TalkPlayer.open(engine == "vitro" && (cameraTalk != null || batch.optBoolean("cameraCanTalk")))
         // Cover opening and attachment too. A hidden Gecko page keeps polling, and a Vitro page keeps its socket.
         var opened: Page? = null
         try {
@@ -994,6 +985,8 @@ class DeviceParityRun {
             http("POST", "$control/result", result.toString().toByteArray())
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
         } finally {
+            // First, so nothing below can skip it.
+            talkPlayer.close()
             onMain {
                 handoff = null
                 try {
