@@ -27,6 +27,13 @@ import { enterCase } from './harness.mjs';
  */
 export async function pageProbe(opts, topLevelViewCards) {
   let lockPulse;
+  // The videos a capture's frozen probes paused (below) play again on any probe that isn't one, so a hold never outlives
+  // its capture into a later readiness wait or case on the same page (#2863).
+  if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
+    for (const v of window.__gwHeldVideos.splice(0)) {
+      try { const p = v.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* gone from the page */ }
+    }
+  }
   if (opts && opts.freeze) {
     const roots = [document];
     for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
@@ -86,6 +93,18 @@ export async function pageProbe(opts, topLevelViewCards) {
           const span = m.shadowRoot && m.shadowRoot.querySelector('.marquee-text');
           if (span) span.style.transform = 'translateX(0px)';
         } catch (e) { /* not HA's marquee */ }
+      }
+    }
+    // A playing `<video>` (HA's `ha-hls-player`, a camera's HLS stream) presents frames many times a second, and GeckoView
+    // repaints the fake's identical still frames a few pixels differently at a non-integer scale: picture-glance-camera-live
+    // had 2 to 9 frames presented between every pair of the run's screenshots and never settled (#2863). The fake's camera
+    // media are stills, so the frame up is the picture Vitro draws: each playing video with one up (HAVE_CURRENT_DATA) is
+    // paused for the capture. One with no frame up is left as it is, so a black or missing video still shows.
+    const held = window.__gwHeldVideos || (window.__gwHeldVideos = []);
+    for (const root of roots) {
+      for (const v of root.querySelectorAll('video')) {
+        if (v.paused || !(v.readyState >= 2) || held.includes(v)) continue;
+        try { v.pause(); held.push(v); } catch (e) { /* not a media element */ }
       }
     }
   }
