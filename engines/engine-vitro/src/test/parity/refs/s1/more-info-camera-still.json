@@ -2,7 +2,7 @@
  "case": "more-info-camera-still",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "72ba77a8f9c1c45a69208e4fda785fa2dbdd40ed779a58b04e8c67f67dc49009",
+ "pngSha256": "22efcc0716b48093e50203c0853f34bc8ad2dbd8688cff893d54b22b2e86f552",
  "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -64,10 +64,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "MJPEG",
+   "text": "Connecting",
    "x": 29,
    "y": 83,
-   "w": 39.8,
+   "w": 61.27,
    "h": 14,
    "size": 12,
    "weight": 500,
@@ -81,7 +81,6 @@
    "a": {
     "friendly_name": "Front Porch Camera",
     "supported_features": 0,
-    "access_token": "camera.front_porch",
     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
    },
    "lc": 1794494280,
@@ -145,9 +144,6 @@
  "user": {
   "is_admin": false
  },
- "imagesHaMissing": [
-  "/api/camera_proxy_stream/camera.front_porch"
- ],
  "ws": [
   {
    "request": {
