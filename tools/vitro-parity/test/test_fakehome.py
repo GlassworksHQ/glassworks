@@ -726,7 +726,41 @@ class Cameras(unittest.TestCase):
         self.with_camera()
         ctype, frames, fps = H.camera_mjpeg(self.CAM)
         self.assertEqual((ctype, frames), ("image/png", [H.camera_still(self.CAM)[0]]))
-        self.assertGreater(fps, 1 / 2.5)            # Vitro's MJPEG player gives up after 15 s without a picture
+        self.assertEqual(fps, 1 / H.STILL_MJPEG_INTERVAL_S)     # its cadence: StillStreamCadence
+
+    def test_the_served_stream_sends_its_first_part_at_once_then_one_an_interval(self):
+        """fakeha's loop with this home: the still's first part before any wait, then a wait of the interval. The
+        stub's sleep ends the stream there, as a client gone at its next write would."""
+        import io
+        from unittest import mock
+        import fakeha
+        self.with_camera()
+        writes, sleeps = [], []
+
+        class Stub:
+            command = "GET"
+            wfile = io.BytesIO()
+            close_connection = False
+            def send_response(self, code): writes.append(("status", code))
+            def send_header(self, *a): pass
+            def end_headers(self): pass
+            def send_bytes(self, *a): writes.append(("bytes",) + a)
+
+        def sleep(s):
+            sleeps.append((s, Stub.wfile.getvalue().count(b"--frame\r\n")))
+            raise BrokenPipeError
+        hub, fakeha.Handler.hub, d = fakeha.Handler.hub, fakeha.Hub(), fakeha.D
+        fakeha.D = H
+        try:
+            with mock.patch.object(fakeha.time, "sleep", sleep):
+                fakeha.Handler.mjpeg(Stub(), self.CAM)
+        finally:
+            fakeha.Handler.hub, fakeha.D = hub, d
+        self.assertEqual(writes, [("status", 200)])
+        self.assertEqual(len(sleeps), 1)
+        wait, parts_before = sleeps[0]
+        self.assertEqual(parts_before, 1)                       # the first part went out before any wait
+        self.assertAlmostEqual(wait, H.STILL_MJPEG_INTERVAL_S, delta=0.5)
 
     def test_an_unknown_cameras_mjpeg_stream_is_not_found(self):
         # HA answers 404 for a camera it doesn't have; fakeha does when the hook gives nothing.
@@ -861,6 +895,45 @@ class Cameras(unittest.TestCase):
                 self.fail(msg)
             self.skipTest(msg)
         self.assertEqual(diffs, [])
+
+
+PLAYER_KT = os.path.join(ROOT, "engines", "engine-vitro", "src", "main", "java", "dev", "glassworks", "engine", "vitro", "net", "MjpegStreamPlayer.kt")
+RUN_KT = os.path.join(ROOT, "engines", "engine-vitro", "src", "androidTest", "java", "dev", "glassworks", "engine", "vitro", "device", "DeviceParityRun.kt")
+
+
+def kotlin_number(path, pattern):
+    """The number [pattern]'s group matches in the Kotlin source at [path] (`15_000L` reads 15000)."""
+    with open(path, encoding="utf-8") as f:
+        m = re.search(pattern, f.read())
+    if not m:
+        raise AssertionError(f"{os.path.basename(path)} no longer says {pattern!r}: read the constant again")
+    return int(m.group(1).replace("_", ""))
+
+
+class StillStreamCadence(unittest.TestCase):
+    """The still's MJPEG parts, one each STILL_MJPEG_INTERVAL_S (#2862). GeckoView repaints every part, and at a
+    non-integer scale it repaints an identical part a few pixels differently: on METIS (2026-12-16) every camera More
+    Info case at narrow and compact had 3 parts land between each pair of the device run's 16 screenshots and never
+    settled, and with one part the compact still settled. Read from source, so neither side can move alone: the
+    interval leaves the settle loop the rounds it needs without a part, and Vitro's player a part before it drops."""
+
+    # The longest settle round past its gap that the device run took on METIS (2026-12-16, the dialog's 1620x8100
+    # screen): its two frozen probes and its screenshot.
+    ROUND_PAST_GAP_S = 3.2
+    # A part's way to the panel through adb reverse (#2862 review: no less than 2 s).
+    HEADROOM_S = 2.0
+
+    def test_vitros_player_gets_a_part_before_it_drops_the_stream(self):
+        no_frame = kotlin_number(PLAYER_KT, r"const val NO_FRAME_MS = ([\d_]+)L")
+        read_timeout = kotlin_number(PLAYER_KT, r"const val READ_TIMEOUT_MS = ([\d_]+)")
+        self.assertLessEqual(H.STILL_MJPEG_INTERVAL_S + self.HEADROOM_S, min(no_frame, read_timeout) / 1000)
+
+    def test_no_part_lands_in_a_settle(self):
+        # A web page settles on `need` matching screenshots after the first one past a part: need + 1 rounds, the
+        # first of which can start up to a round after the part.
+        need = kotlin_number(RUN_KT, r"val need = if \(webSurface\(\)\) (\d+) else")
+        gap = kotlin_number(RUN_KT, r"val gap = if \(webSurface\(\)\) (\d+)L else") / 1000
+        self.assertGreaterEqual(H.STILL_MJPEG_INTERVAL_S, (need + 1) * (gap + self.ROUND_PAST_GAP_S))
 
 
 SERVICE_NAME = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
