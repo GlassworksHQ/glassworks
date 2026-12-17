@@ -11068,3 +11068,29 @@ c=$c,t-vertical-stack-available-to-unavailable,t-vertical-stack-removed-to-added
 tools/vitro-parity/device.sh --serial emulator-5584 --cases "$c" --out /tmp/b208
 python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['dump']['hasRestyled'])" /tmp/b208/b000/web.json
 ```
+
+## A Windows emulator against the showcase fake in WSL (2026-12-17, #2867)
+
+### Question
+
+On a Windows host that builds in WSL, T3's device tools start the Android emulator from Windows (its own adb), while the showcase fake HA (`tools/vitro/showcase_ha.py`) runs in WSL. How does the app on that emulator reach the fake? The devparity runner's own emulator (started in WSL) isn't affected.
+
+### What we tried (#2833's and #2893's device checks, 2026-12-16 and 12-17)
+
+- **The emulator's host alias** (10.0.2.2), pointed at the fake's WSL port: no connection. The alias reaches Windows' loopback, and wslrelay forwards that to WSL. But the app's client half-closes the connection after its request, and wslrelay drops a half-closed connection before the reply. **Verified.**
+- **`adb reverse`** from Windows' adb: doesn't reach WSL either. **Verified.**
+- **A Windows-native listener** on the same port: works. **Verified.**
+- **A TCP relay on Windows' loopback that never passes the client's half-close upstream**, in front of wslrelay: works. It carried every page, the websocket and the camera streams. **Verified.**
+
+### Result
+
+The relay is now committed as `tools/vitro/tcp_relay.py` (standard library only, loopback addresses only). `showcase_ha.py --avd-relay PORT` starts it on the Windows side and stops it with the fake (Ctrl-C, SIGTERM, or the fake dying: the relay ends when its stdin pipe does):
+
+    python3 tools/vitro/showcase_ha.py --port 8091 --avd-relay 8093
+    # in the app on the emulator: http://10.0.2.2:8093
+
+It needs a Windows `python.exe` on WSL's PATH (or `GW_WINDOWS_PYTHON`). Checked live on the build host (2026-12-17): the manifest came through the relay. After a SIGTERM, and again after a SIGKILL of the fake, the relay's port was closed. **Verified.**
+
+Two more things the app needs from the fake on such a run:
+- **A manifest named like HA's:** #2901.
+- **The settings extras** (`vitro`, `hide_header`, `hide_sidebar`) count only on an explicit `dev.glassworks.MainActivity` start, not through the launcher alias. **Verified** on #2893's run.

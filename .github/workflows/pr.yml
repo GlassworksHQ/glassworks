@@ -1186,6 +1186,7 @@ jobs:
         run: |
           python3 -m unittest discover -s tools/vitro-refactor/test -v
           python3 -m unittest -v tools/vitro/test_showcase_ha.py
+          python3 -m unittest -v tools/vitro/test_tcp_relay.py
       - name: Docs links
         run: python3 tools/check-doc-links.py
       - name: Status labels agree with the data

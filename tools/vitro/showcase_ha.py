@@ -25,6 +25,9 @@ inline `data:` module), mixed-island (native cards next to a custom card served 
 advanced (a floorplan, the inline tile features, a humidifier, a calendar, a logbook and a HACS-style
 wrapper card that builds its inner cards with `loadCardHelpers`).
 
+--avd-relay PORT (under WSL) also starts tools/vitro/tcp_relay.py on the Windows side, so an Android emulator that
+Windows started (T3's device tools) reaches the fake at port PORT of Android's host alias; it stops with the fake.
+
 Options: --hls serves the cameras' H.264 as HLS too (needs ffmpeg with libx264, tools/perf/camera.py);
 --local-dir DIR serves DIR at /local/ as well (put a HACS bundle there); --resource URL adds a
 Lovelace resource (repeatable, `.css` is a stylesheet, anything else a module).
@@ -42,8 +45,11 @@ import math
 import mimetypes
 import os
 import re
+import shutil
+import signal
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -2618,6 +2624,55 @@ def serve(port=8091, hls=False, local_dir=None, extra_resources=(), log_path=Non
     return srv
 
 
+def on_wsl():
+    return os.path.exists("/proc/sys/fs/binfmt_misc/WSLInterop")
+
+
+def start_avd_relay(listen_port, upstream_port, runner=subprocess.Popen, wsl=on_wsl, python=None):
+    """tcp_relay.py on Windows' loopback, in front of this fake in WSL (#2867). Returns the function that stops it.
+
+    An emulator Windows started reaches Windows' loopback by Android's host alias, but not WSL's: wslrelay forwards Windows'
+    127.0.0.1 to WSL, and drops a connection whose client half-closes it, which the relay never passes on."""
+    if not wsl():
+        raise SystemExit("--avd-relay is for WSL: elsewhere an emulator reaches the fake by its host alias directly")
+    py = python or os.environ.get("GW_WINDOWS_PYTHON") or shutil.which("python.exe") or shutil.which("py.exe")
+    if not py:
+        raise SystemExit("--avd-relay: no Windows python.exe on the PATH (set GW_WINDOWS_PYTHON)")
+    with open(os.path.join(HERE, "tcp_relay.py"), encoding="utf-8") as f:
+        source = f.read()
+    # The source goes in as -c, since Windows' Python can't open WSL's files by their Linux path, and it starts in
+    # /mnt/c, since a Windows program started from a Linux directory fails. Its stdin is a pipe it watches: when the
+    # fake closes it, or dies, the relay stops.
+    proc = runner([py, "-I", "-c", source, "--listen", f"127.0.0.1:{listen_port}", "--to", f"127.0.0.1:{upstream_port}",
+                   "--exit-on-stdin-eof"], stdin=subprocess.PIPE, cwd="/mnt/c")
+
+    def stop():
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    return stop
+
+
+def serve_until_stopped(srv, stop=lambda: None):
+    """Serves until Ctrl-C or SIGTERM; `stop` (the relay's) runs either way."""
+    def term(signum, frame):
+        raise KeyboardInterrupt
+    before = signal.signal(signal.SIGTERM, term)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        signal.signal(signal.SIGTERM, before)
+        stop()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8091)
@@ -2625,16 +2680,19 @@ def main():
     ap.add_argument("--local-dir", help="serve this folder at /local/ too (a HACS bundle, say)")
     ap.add_argument("--resource", action="append", default=[], help="add a Lovelace resource URL (repeatable)")
     ap.add_argument("--log", help="append every websocket command to this file (JSON lines)")
+    ap.add_argument("--avd-relay", type=int, metavar="PORT",
+                    help="under WSL, relay Windows' 127.0.0.1:PORT here, for an emulator Windows started (its host alias, PORT)")
     a = ap.parse_args()
     srv = serve(a.port, a.hls, a.local_dir, a.resource, a.log)
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     print(f"Vitro showcase Home Assistant {HA_VERSION}, frontend {hafrontend.VERSION}, on {base}", flush=True)
     for view in VIEWS:
         print(f"  {base}/{DASHBOARD}/{view}", flush=True)
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
+    stop = lambda: None  # noqa: E731
+    if a.avd_relay:
+        stop = start_avd_relay(a.avd_relay, srv.server_address[1])
+        print(f"  a Windows emulator: Android's host alias, port {a.avd_relay} (tools/vitro/tcp_relay.py)", flush=True)
+    serve_until_stopped(srv, stop)
 
 
 if __name__ == "__main__":

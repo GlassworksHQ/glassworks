@@ -12,7 +12,9 @@ import json
 import os
 import re
 import socket
+import signal
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -902,6 +904,62 @@ class ShowcaseTest(unittest.TestCase):
         self.assertEqual(caps["frontend_stream_types"], [])             # no --hls: the card shows the multipart stream
         self.assertEqual(self.ws.call("camera/capabilities", entity_id="light.desk_lamp")["error"]["code"], "not_found")
         self.assertFalse(self.ws.call("camera/stream", entity_id="camera.studio_front")["success"])
+
+
+class AvdRelayTest(unittest.TestCase):
+    """--avd-relay (#2867): tcp_relay.py on the Windows side, so an emulator Windows started reaches a fake in WSL."""
+
+    class Proc:
+        def __init__(self):
+            self.stdin, self.waited = self, False
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+        def wait(self, timeout=None):
+            self.waited = True
+            return 0
+
+    def start(self, wsl=True):
+        calls = []
+
+        def runner(cmd, **kw):
+            calls.append((cmd, kw))
+            self.proc = self.Proc()
+            return self.proc
+        return S.start_avd_relay(8093, 8091, runner=runner, wsl=lambda: wsl, python="/mnt/c/Python/python.exe"), calls
+
+    def test_the_relay_starts_on_the_windows_side_and_stops_by_closing_its_stdin(self):
+        stop, calls = self.start()
+        (cmd, kw), = calls
+        with open(os.path.join(HERE, "tcp_relay.py"), encoding="utf-8") as f:
+            source = f.read()
+        self.assertEqual(cmd, ["/mnt/c/Python/python.exe", "-I", "-c", source, "--listen", "127.0.0.1:8093",
+                               "--to", "127.0.0.1:8091", "--exit-on-stdin-eof"])
+        # a Windows program started from a Linux directory fails, and a pipe it watches ends it with the fake
+        self.assertEqual((kw["cwd"], kw["stdin"]), ("/mnt/c", subprocess.PIPE))
+        self.assertFalse(self.proc.closed)
+        stop()
+        self.assertTrue(self.proc.closed and self.proc.waited)
+
+    def test_off_wsl_it_says_so_instead(self):
+        with self.assertRaises(SystemExit):
+            self.start(wsl=False)
+
+    def test_ctrl_c_and_sigterm_both_stop_the_relay(self):
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            stopped = []
+            before = signal.getsignal(signal.SIGTERM)
+
+            class Srv:
+                def serve_forever(self):
+                    os.kill(os.getpid(), sig)
+                    time.sleep(5)
+                    raise AssertionError("still serving")
+            S.serve_until_stopped(Srv(), lambda: stopped.append(sig))
+            self.assertEqual(stopped, [sig])
+            self.assertIs(signal.getsignal(signal.SIGTERM), before, "SIGTERM's handler is put back")
 
 
 class SynthDataTest(unittest.TestCase):
