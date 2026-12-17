@@ -766,6 +766,15 @@ class DeviceParityRun {
             var pairDump: JSONObject? = null
             // The fallback can keep the last shot even if none of the 16 rounds settled.
             var pairPending = false
+            // The last capture checked had the stream decoded but its box still one fill on the screenshot: what a screen
+            // that ends pending says (a frame GeckoView held decoded and drew black on every screenshot, CI's
+            // narrow/more-info-camera-still, #2846).
+            var unpainted = false
+            // The camera stream around screenshot [s]: pending while its frame isn't decoded, or isn't painted on [s].
+            fun streamPending(before: JSONObject?, after: JSONObject?, s: Bitmap) =
+                ScreenReadiness.streamPending(before, after, cssPage = engine == "web", width = s.width, height = s.height) { x, y, w, h ->
+                    IntArray(w * h).also { s.getPixels(it, 0, w, x, y, w, h) }
+                }.also { unpainted = it && !ScreenReadiness.mjpegPending(before, after) }
             var prevRects: List<Int>? = null
             // Whether the screenshot kept as the capture was drawn after a dump that agrees with the one after it, so
             // each card's crop is where its dump says. A Vitro window that stops handing frames to the screen (CI: an
@@ -794,7 +803,7 @@ class DeviceParityRun {
                     val after = dump(freeze = true)
                     ScreenReadiness.recordAxisChange(before, after)
                     val rects = after?.let { rectKey(it) }
-                    pairPending = ScreenReadiness.mjpegPending(before, after)
+                    pairPending = streamPending(before, after, s)
                     val consistent = drawn && !pairPending && before != null && rects != null && rectKey(before) == rects
                     if (prev != null && consistent && rects == prevRects && s.sameAs(prev)) {
                         if (++same >= need) { stable = true; shot = s; pairDump = after; framed = true; break }
@@ -856,7 +865,7 @@ class DeviceParityRun {
                 ScreenReadiness.recordAxisChange(before, after)
                 val rects = after?.let { rectKey(it) }
                 val consistent = drawn && before != null && rects != null && rectKey(before) == rects &&
-                    !ScreenReadiness.mjpegPending(before, after)
+                    !streamPending(before, after, s)
                 if (consistent && (unframed || rewaited || rects == rectKey(pairDump!!))) {
                     repinned = s; pairDump = after; framed = true
                     pairPending = false
@@ -869,7 +878,8 @@ class DeviceParityRun {
             // Check both the last poll on timeout and the frozen capture in case the stream restarted.
             if (dialogOpen && (pairPending || finalDump.optBoolean("mjpegPending"))) {
                 ready = false
-                dialogError = "$engine: camera dialog has no decoded MJPEG frame for the current source"
+                dialogError = if (unpainted) "$engine: camera dialog's MJPEG frame is decoded but never painted (its box stayed one flat fill on the screen)"
+                    else "$engine: camera dialog has no decoded MJPEG frame for the current source"
             }
             if (passive && (!dialogOpen || finalDump.optJSONArray("slots")?.length() != 1)) ready = false
             if (engine == "web" && !dialogOpen && !toastOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)

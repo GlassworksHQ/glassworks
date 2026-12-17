@@ -219,6 +219,10 @@ export async function pageProbe(opts, topLevelViewCards) {
     ? hass.hassUrl(`/api/camera_proxy_stream/${opts.moreInfo}?token=${camera.access_token}`) : null;
   // A missing dialog must not settle via the zero-slot fallback. fakehome serves unavailable cameras too.
   let mjpegPending = !!expectedMjpeg;
+  // The stream image's box (CSS px), while there is one to show: decoded is not painted. GeckoView once held a decoded
+  // frame and drew its box one black fill for as long as the run looked (CI's narrow/more-info-camera-still, #2846), so
+  // the run checks this box's pixels on its screenshot too (ScreenReadiness.streamPending).
+  let mjpegBox = null;
   let dialogSwitchExhausted = false;
   const nowMono = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
   const askedDialog = dialogMode && typeof window !== 'undefined' && window.__gwMoreInfo && window.__gwMoreInfo.id === opts.moreInfo ? window.__gwMoreInfo : null;
@@ -246,6 +250,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       // frame. The player's request, the image and its decoded response can change at different times.
       mjpegPending = !(img?.naturalWidth > 0 && img.naturalHeight > 0 && !img.classList.contains('loading')
         && img.currentSrc === img.src && img.src === player.src && img.src === expectedMjpeg);
+      const box = img?.getBoundingClientRect?.();
+      if (box && box.width > 0 && box.height > 0) mjpegBox = { x: box.x, y: box.y, w: box.width, h: box.height };
     }
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
@@ -1175,7 +1181,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, mjpegBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }
