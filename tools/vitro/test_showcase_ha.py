@@ -307,7 +307,9 @@ class ShowcaseTest(unittest.TestCase):
         tok = json.loads(body)
         self.assertEqual((status, tok["token_type"]), (200, "Bearer"))
         self.assertIn("refresh_token", tok)
-        self.assertEqual(json.loads(http(self.port, "/manifest.json")[2])["name"], "Vitro Parity")
+        # HA's own name (#2901): the app takes a server as HA only if its manifest's name says "Home Assistant"
+        # (HaUrls.looksLikeHaManifest), so with any other the app refused the fake.
+        self.assertEqual(json.loads(http(self.port, "/manifest.json")[2])["name"], "Home Assistant")
         status, headers, body = http(self.port, "/vitro-parity/sections")
         self.assertEqual((status, headers["Content-Type"]), (200, "text/html; charset=utf-8"))
         cfg = json.loads(http(self.port, "/api/config")[2])

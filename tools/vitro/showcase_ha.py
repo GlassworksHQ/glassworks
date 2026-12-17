@@ -64,7 +64,8 @@ LOCAL_FILES = {}              # "vitro-demo/energy-ring-card.js" -> (content typ
 START = 1_794_500_000.0       # the home's fixed epoch for every first last_changed (2026-11-13)
 USER = {"id": "vitro", "name": "Vitro Showcase", "is_owner": False, "is_admin": False,
         "credentials": [{"auth_provider_type": "homeassistant", "auth_provider_id": None}], "mfa_modules": []}
-MANIFEST = {"name": "Vitro Parity", "short_name": "Vitro", "start_url": f"/{DASHBOARD}/sections",
+# HA's own name: the app takes a server as HA only if its manifest's name says "Home Assistant" (#2901).
+MANIFEST = {"name": "Home Assistant", "short_name": "Vitro", "start_url": f"/{DASHBOARD}/sections",
             "display": "standalone", "theme_color": "#03a9f4", "background_color": "#FFFFFF", "icons": []}
 
 
