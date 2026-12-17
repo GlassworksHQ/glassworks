@@ -82,6 +82,8 @@ class SidebarLabelOriginTest {
             activity.get().setContentView(owner)
             val host = FrameLayout(activity.get()).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
             host.addView(SidebarRows(owner, owner.headerTheme(), false, true, "lovelace").build(panels, null, 0, null), FrameLayout.LayoutParams(384, 960))
+            // Attached, as the dock is: a view resolves its layout direction from its parent only in a window.
+            activity.get().findViewById<ViewGroup>(android.R.id.content).addView(host, FrameLayout.LayoutParams(384, 960))
             host.measure(MeasureSpec.makeMeasureSpec(384, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY))
             host.layout(0, 0, 384, 960)
             val labels = all(host).filterIsInstance<SidebarLabel>().toList()
