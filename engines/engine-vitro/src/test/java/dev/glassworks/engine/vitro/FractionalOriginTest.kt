@@ -268,7 +268,7 @@ class FractionalOriginTest {
         fun build(): Pair<HaGridLayout, List<TileCardView>> {
             val ctx = ctx(store())
             val tiles = listOf(tile(ctx, "light.a"), tile(ctx, "light.b"))
-            val inner = row(*tiles.toTypedArray())
+            val inner = row(tiles[0], tiles[1])
             val grid = HaGridLayout(activity, 2, 12, 12, false).apply {
                 addView(View(activity), HaGridLayout.LayoutParams(1))
                 addView(inner, HaGridLayout.LayoutParams(1))
