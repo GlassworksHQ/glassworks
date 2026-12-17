@@ -105,8 +105,12 @@ internal class HaGridLayout(
 
         /**
          * The cell's width as GeckoView lays it out (CSS px, NaN until measured): the grid's tracks in whole app units
-         * (1/60 CSS px), so a 3-column section's full-width card is 497.8 px, not 498 (36 tracks of 6.05). The child is
-         * still laid out in whole device px; what it draws from its exact size (an ECharts chart's clientWidth) reads it.
+         * (1/60 CSS px), each the nearest to the fractional column. Below half an app unit that rounds down: a 3-column
+         * section's full-width card is 497.8 px, not 498 (36 tracks of 6.05). From half up it rounds up, and the tracks
+         * can run past the grid: Firefox 159.0.1 (GeckoView's pin) at 1.5x lays a 590 px, 12-column grid with a 12 px gap
+         * out in tracks of 1527 app units, not 1526.67, so a 6-column card at column 7 ends at 600.1 of 600 (#2921 review).
+         * The child is still laid out in whole device px; what it draws from its exact size (an ECharts chart's
+         * clientWidth) reads it. Cells start and end on the same tracks ([trackPx]).
          */
         var exactWidthCss: Float = Float.NaN
             internal set
@@ -119,7 +123,7 @@ internal class HaGridLayout(
     private var contentLeft = 0
     private var colWidth = 0f
 
-    /** A column as GeckoView lays it out: whole app units ([LayoutParams.exactWidthCss]), device px. Cells start and end on it. */
+    /** A column as GeckoView lays it out: the nearest whole app units ([LayoutParams.exactWidthCss]), device px. Cells start and end on it. */
     private var trackPx = 0.0
 
     /** The gap measuring and placing use: the configured one, or less when the gaps alone outgrow the content. */
@@ -206,11 +210,12 @@ internal class HaGridLayout(
         contentLeft = paddingLeft + (avail - content) / 2
         gap = if (columns > 1 && (columns - 1) * colGap > content) content.toFloat() / (columns - 1) else colGap.toFloat()
         colWidth = (content - (columns - 1) * gap).coerceAtLeast(0f) / columns
-        // GeckoView's tracks are whole app units (1/60 CSS px), cut down from the fraction ([LayoutParams.exactWidthCss]).
+        // GeckoView's tracks are whole app units (1/60 CSS px), each the nearest to the fraction ([LayoutParams.exactWidthCss]):
+        // one quantity for the exact width, where cells start and where they end. Ties go up.
         val density = resources.displayMetrics.density
-        // Within a thousandth of an app unit is whole: 7.75 px / 1.5 * 60 is 309.99998 in Float, and 310 in CSS.
-        val trackCss = (floor(colWidth.toDouble() / density * 60.0 + 1e-3) / 60.0).toFloat()
-        trackPx = floor(colWidth.toDouble() / density * 60.0 + 1e-3) / 60.0 * density
+        val trackAu = floor(colWidth.toDouble() / density * 60.0 + 0.5)
+        val trackCss = (trackAu / 60.0).toFloat()
+        trackPx = trackAu / 60.0 * density
         val origin = ExactOrigin.of(this).toDouble()
         val n = childCount
         val shown = (0 until n).filter { getChildAt(it).visibility != GONE }
