@@ -9,8 +9,12 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** The fake on a free port: {origin, post(path, body), child}. Stopped when the calling process exits. */
-export async function startFakeServer(root) {
+/**
+ * The fake on [port] (a free one by default): {origin, post(path, body), child, release, stop()}. It serves [release]
+ * (GW_VITRO_PARITY_HA, frontend_pin.py), else the corpus's default; `stop()` ends it and waits for its exit, so another
+ * can take the port (lib/fakerelease.mjs, #2882). Stopped when the calling process exits.
+ */
+export async function startFakeServer(root, { port: listen = 0, release = null } = {}) {
   const script = `import ctypes, os, signal, sys
 if sys.platform == "linux":
     try:
@@ -21,10 +25,11 @@ if sys.platform == "linux":
         pass
 sys.path[:0] = ${JSON.stringify([join(root, 'tools', 'perf'), join(root, 'tools', 'vitro-parity')])}
 import fakeha, fakehome
-srv = fakeha.serve(0, harness=False, home=fakehome)
+srv = fakeha.serve(${Number(listen) || 0}, harness=False, home=fakehome)
 print("serving on", srv.server_address[1], flush=True)
 srv.serve_forever()`;
-  const child = spawn(process.env.PYTHON || 'python3', ['-c', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const env = release ? { ...process.env, GW_VITRO_PARITY_HA: release } : process.env;
+  const child = spawn(process.env.PYTHON || 'python3', ['-c', script], { stdio: ['ignore', 'pipe', 'pipe'], env });
   process.on('exit', () => { try { child.kill(); } catch {} });
   const port = await new Promise((ok, no) => {
     let out = '';
@@ -40,7 +45,12 @@ srv.serve_forever()`;
     if (!r.ok) throw new Error(`fake HA ${p}: HTTP ${r.status} ${await r.text()}`);
     return r.json();
   };
-  return { origin, post, child };
+  const stop = () => new Promise((done) => {
+    if (child.exitCode !== null || child.signalCode !== null) return done();
+    child.once('exit', () => done());
+    try { child.kill(); } catch { done(); }
+  });
+  return { origin, post, child, release, stop };
 }
 
 // `templates`: custom:button-card's `button_card_templates`, at the top of the dashboard where button-card reads them
