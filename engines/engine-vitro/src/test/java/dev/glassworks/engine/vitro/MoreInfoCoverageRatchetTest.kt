@@ -323,7 +323,7 @@ class MoreInfoCoverageRatchetTest {
 /** One feature branch of HA's More Info dialog: its bit, and what else HA needs before it draws it ([reaches]). */
 internal class FeatureBranch(val bit: Int, val reaches: FeatureEntity.() -> Boolean) {
     /** Whether a case with [e] as its More Info entity draws this branch: the bit set, and HA's other conditions met. */
-    fun counts(e: FeatureEntity): Boolean = e.has(bit)
+    fun counts(e: FeatureEntity): Boolean = e.has(bit) && e.reaches()
 }
 
 /** A More Info case's entity as HA's dialog reads it: its state, its attributes (with `supported_features`) and the
