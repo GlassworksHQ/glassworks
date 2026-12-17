@@ -642,23 +642,26 @@ class NotificationOverlay(
             })
         })
         // A tall picture and wrapped actions can exceed the S1's height. Only the body scrolls.
-        val body = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+        // Compact cards and panels without touch have no actions to reserve space for.
+        val hasActions = n.actions.isNotEmpty() && !compact && touch
+        val body = if (hasActions) LinearLayout(context).apply { orientation = LinearLayout.VERTICAL } else this
+        body.apply {
             if (n.title.isNotEmpty()) addView(g.text(19f, TX, Inter.MEDIUM).apply { text = n.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
             if (n.message.isNotEmpty()) addView(g.text(15.5f, MU).apply { text = n.message; setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
             if (n.image != null && !compact) addView(picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(12f) })
         }
-        addView(ScrollView(context).apply {
-            addView(body, FrameLayout.LayoutParams(-1, -2))
-        }, LinearLayout.LayoutParams(-1, -2, 1f))
-        // Home Assistant's buttons need a tap: none without touch.
-        if (n.actions.isNotEmpty() && !compact && touch) addView(ButtonRows(context, px(8f), equalWhenPossible = true).apply {
-            n.actions.forEach { a ->
-                addView(smallPill(a.title).apply { setOnClickListener { tap(e, a.id, a.uri) } })
-            }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
+        if (hasActions) {
+            addView(ScrollView(context).apply {
+                addView(body, FrameLayout.LayoutParams(-1, -2))
+            }, LinearLayout.LayoutParams(-1, -2, 1f))
+            addView(ButtonRows(context, px(8f), equalWhenPossible = true).apply {
+                n.actions.forEach { a ->
+                    addView(smallPill(a.title).apply { setOnClickListener { tap(e, a.id, a.uri) } })
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
+        }
         val ends = e.expiresAt
         if (ends != null && n.timeoutS != null && !compact) {
             addView(TimeLeft(context, ends, n.timeoutS * 1000L), LinearLayout.LayoutParams(-1, px(3f)).apply { topMargin = px(14f) })
