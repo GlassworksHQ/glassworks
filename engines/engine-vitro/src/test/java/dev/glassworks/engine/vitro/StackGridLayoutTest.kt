@@ -195,7 +195,8 @@ class StackGridLayoutTest {
         val flags = activity.applicationInfo.flags
         activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
         try {
-            assertEquals(ltr.map { (l, r) -> 405 - r to 405 - l }, rowEdges(6, 405, rtl = true))
+            // Mirrored, each physical edge rounds where it falls: here, the left-to-right cards in reverse.
+            assertEquals(ltr.reversed(), rowEdges(6, 405, rtl = true))
         } finally {
             activity.applicationInfo.flags = flags
         }
