@@ -2416,7 +2416,8 @@ export function apexSettle(opts) {
  * captured four islands so on a slow screen, all with `settled` true. A card waits, in order, for:
  *
  * - `fetch`: a card with art to show (the player's `hasArtwork`: a picture, artwork not `none`, playing) and no
- *   `thumbnail` for its picture yet;
+ *   `thumbnail` for its picture yet, or a fetch still running (a new track keeps the last one's thumbnail until its
+ *   own fetch answers: the class's `computeArtwork`, wrapped to count each card's calls in flight);
  * - `decode`: the thumbnail's image, decoded (an `Image` from [newImage], once per card and thumbnail, kept in
  *   [memo]); one that fails to decode is done, as the page then has nothing more to draw;
  * - `colors`: colors it takes from the art (`shouldExtractColors`) not set yet (`foregroundColor` still undefined;
@@ -2449,10 +2450,31 @@ export function mediaArtPending(root, memo, newImage) {
       return a.playState === 'running' && !(timing && timing.iterations === Infinity);
     });
   };
+  // The card's art fetches in flight: computeArtwork takes a new picture at once and keeps the old thumbnail until
+  // its fetch answers, so between the two a card shows the last track's art with this track's picture. Its class's
+  // method is wrapped once to count the calls still running on each card (__gwArtFetching), which changes nothing
+  // else. A fetch begun before the first probe is the card's first one, with no thumbnail yet.
+  const countFetches = (e) => {
+    let proto = Object.getPrototypeOf(e);
+    while (proto && !Object.prototype.hasOwnProperty.call(proto, 'computeArtwork')) proto = Object.getPrototypeOf(proto);
+    if (!proto || proto.__gwArtWrapped) return;
+    const compute = proto.computeArtwork;
+    proto.computeArtwork = function computeArtwork() {
+      const run = compute.apply(this, arguments);
+      if (run && typeof run.then === 'function') {
+        this.__gwArtFetching = (this.__gwArtFetching || 0) + 1;
+        const end = () => { this.__gwArtFetching--; };
+        run.then(end, end);
+      }
+      return run;
+    };
+    proto.__gwArtWrapped = true;
+  };
   const waitOf = (e) => {
+    countFetches(e);
     const p = e.player;
     if (!p || !p.hasArtwork) return null;
-    if (e.picture !== p.picture || !e.thumbnail) return 'fetch';
+    if (e.picture !== p.picture || !e.thumbnail || e.__gwArtFetching > 0) return 'fetch';
     const t = String(e.thumbnail);
     const src = t.startsWith('url(') && t.endsWith(')') ? t.slice(4, -1) : t;
     let seen = memo.get(e);

@@ -715,10 +715,31 @@
           return a.playState === 'running' && !(timing && timing.iterations === Infinity);
         });
       };
+      // The card's art fetches in flight: computeArtwork takes a new picture at once and keeps the old thumbnail until
+      // its fetch answers, so between the two a card shows the last track's art with this track's picture. Its class's
+      // method is wrapped once to count the calls still running on each card (__gwArtFetching), which changes nothing
+      // else. A fetch begun before the first probe is the card's first one, with no thumbnail yet.
+      const countFetches = (e) => {
+        let proto = Object.getPrototypeOf(e);
+        while (proto && !Object.prototype.hasOwnProperty.call(proto, 'computeArtwork')) proto = Object.getPrototypeOf(proto);
+        if (!proto || proto.__gwArtWrapped) return;
+        const compute = proto.computeArtwork;
+        proto.computeArtwork = function computeArtwork() {
+          const run = compute.apply(this, arguments);
+          if (run && typeof run.then === 'function') {
+            this.__gwArtFetching = (this.__gwArtFetching || 0) + 1;
+            const end = () => { this.__gwArtFetching--; };
+            run.then(end, end);
+          }
+          return run;
+        };
+        proto.__gwArtWrapped = true;
+      };
       const waitOf = (e) => {
+        countFetches(e);
         const p = e.player;
         if (!p || !p.hasArtwork) return null;
-        if (e.picture !== p.picture || !e.thumbnail) return 'fetch';
+        if (e.picture !== p.picture || !e.thumbnail || e.__gwArtFetching > 0) return 'fetch';
         const t = String(e.thumbnail);
         const src = t.startsWith('url(') && t.endsWith(')') ? t.slice(4, -1) : t;
         let seen = memo.get(e);
