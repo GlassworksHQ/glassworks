@@ -103,6 +103,73 @@ class SurfaceRecoveryDeviceTest {
         assertTrue("a frame after the surface went", awaitFrame(vitro, 3_000))
     }
 
+    /**
+     * #2946: a window whose buffer queue never drains, as when the window manager holds a resized window's layer hidden
+     * until it draws (CI's job 154703925531). Here the layer is hidden behind the window manager's back, so a relayout
+     * hands back the same hidden layer and queue: relayouts alone never bring a frame to the screen, the loop CI logged.
+     */
+    @Test
+    fun relayoutsAloneDontBringAStuckQueueBack() {
+        val view = show(View(activity))
+        val recovery = SurfaceRecovery(view, commits = false)
+        onMain { recovery.attach() }
+        try {
+            assertTrue("a first frame", awaitFrame(view, 5_000))
+            onMain { hideLayer(view) }
+            assertTrue("the queue starves", awaitStall(view, 10_000))
+            assertFalse("relayouts bring no frame for 10 s", awaitFrame(view, 10_000, keepAsking = true))
+        } finally {
+            onMain { recovery.detach() }
+        }
+    }
+
+    /** #2946's fix: relayouts that commit nothing lead to a new surface, whose frames reach the screen. */
+    @Test
+    fun aStuckQueueGetsANewSurface() {
+        val view = show(View(activity))
+        val recovery = SurfaceRecovery(view)
+        onMain { recovery.attach() }
+        try {
+            assertTrue("a first frame", awaitFrame(view, 5_000))
+            onMain { hideLayer(view) }
+            assertTrue("the queue starves", awaitStall(view, 10_000))
+            assertTrue("a frame on a new surface", awaitFrame(view, 20_000, keepAsking = true))
+        } finally {
+            onMain { recovery.detach() }
+        }
+    }
+
+    /** The same through VitroView, which attaches its own recovery. */
+    @Test
+    fun vitroViewGetsANewSurfaceForAStuckQueue() {
+        val vitro = onMain {
+            VitroView(activity, dev.glassworks.engine.vitro.data.EntityStore(), Color.BLACK).also {
+                activity.root.removeAllViews()
+                activity.root.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+        }
+        assertTrue("a first frame", awaitFrame(vitro, 5_000))
+        onMain { hideLayer(vitro) }
+        assertTrue("the queue starves", awaitStall(vitro, 10_000))
+        assertTrue("a frame on a new surface", awaitFrame(vitro, 20_000, keepAsking = true))
+    }
+
+    /** Hides [view]'s window layer in SurfaceFlinger, which then takes none of its buffers. */
+    private fun hideLayer(view: View) {
+        val root = view.rootView.parent
+        val sc = field(root.javaClass, "mSurfaceControl").get(root) as android.view.SurfaceControl
+        android.view.SurfaceControl.Transaction().setVisibility(sc, false).apply()
+    }
+
+    /** Asks for frames until none has committed for 2 s in a row (the queue full and its dequeues timing out), within [ms]. */
+    private fun awaitStall(view: View, ms: Long): Boolean {
+        val end = android.os.SystemClock.uptimeMillis() + ms
+        while (android.os.SystemClock.uptimeMillis() < end) {
+            if (!awaitFrame(view, 2_000)) return true
+        }
+        return false
+    }
+
     private fun show(view: View): View = onMain {
         view.setBackgroundColor(Color.BLUE)
         activity.root.removeAllViews()
@@ -110,14 +177,28 @@ class SurfaceRecoveryDeviceTest {
         view
     }
 
-    /** Whether [view]'s window commits a frame within [ms], one asked for now. */
-    private fun awaitFrame(view: View, ms: Long): Boolean {
+    /**
+     * Whether [view]'s window commits a frame within [ms], one asked for now. With [keepAsking], a change and a layout
+     * pass every 250 ms meanwhile, as a live dashboard does (an invalidated view that never drew ignores the next one).
+     */
+    private fun awaitFrame(view: View, ms: Long, keepAsking: Boolean = false): Boolean {
         val done = CountDownLatch(1)
         onMain {
             view.viewTreeObserver.registerFrameCommitCallback { done.countDown() }
             view.invalidate()
         }
-        return done.await(ms, TimeUnit.MILLISECONDS)
+        if (!keepAsking) return done.await(ms, TimeUnit.MILLISECONDS)
+        val end = android.os.SystemClock.uptimeMillis() + ms
+        var n = 0
+        while (android.os.SystemClock.uptimeMillis() < end) {
+            if (done.await(250, TimeUnit.MILLISECONDS)) return true
+            onMain {
+                view.setBackgroundColor(if (n++ % 2 == 0) Color.RED else Color.BLUE)
+                view.viewTreeObserver.registerFrameCommitCallback { done.countDown() }
+                view.requestLayout()
+            }
+        }
+        return false
     }
 
     /**

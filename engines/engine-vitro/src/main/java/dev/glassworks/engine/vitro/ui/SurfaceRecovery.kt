@@ -4,11 +4,16 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.app.Activity
+import android.content.ContextWrapper
+import android.graphics.PixelFormat
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.Window
 import android.view.WindowManager
 
 /**
@@ -28,13 +33,24 @@ import android.view.WindowManager
  * the view asks for another traversal (a layout request); after [Watch.MISSES] in a row, with the window visible and the display on, the
  * window's own layout params go back to the window manager ([relayoutWindow]). That relayout hands `ViewRootImpl` a
  * valid `Surface` again, its renderer starts over on it, and the next frame draws the whole window.
+ *
+ * A relayout hands back a `Surface` on the window's same buffer queue. When that queue never drains (CI's #2946: after
+ * a resize, every relayout's first buffer timed out again, 2,488 times in 18 minutes), relayouts can't help. On API 29
+ * and up the watch knows: once it has relaid the window out, only a frame that reaches the screen (a frame commit,
+ * [ViewTreeObserver.registerFrameCommitCallback]) ends the recovery, not a draw. After [Watch.MAX_RELAYOUTS] relayouts
+ * that commit nothing, the window gets a new surface ([newWindowSurface]): its format goes to the equivalent one with
+ * the same alpha, which the window manager can't change in place, so it builds a new surface and buffer queue. The
+ * window shows nothing until its next frame, then redraws in full. Below API 29 there's no commit to go by, and the
+ * watch works as before: a draw ends a recovery.
  */
 internal class SurfaceRecovery(
     private val view: View,
     private val relayout: (View) -> Boolean = ::relayoutWindow,
     private val clock: () -> Long = SystemClock::uptimeMillis,
+    commits: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
+    private val newSurface: (View) -> Boolean = ::newWindowSurface,
 ) {
-    private val watch = Watch()
+    private val watch = Watch(commits)
     private var observer: ViewTreeObserver? = null
     private var checkPosted = false
 
@@ -53,8 +69,15 @@ internal class SurfaceRecovery(
                 Log.w(TAG, "The window drew nothing for ${Watch.MISSES} traversals in a row (its surface is gone): asking for a new one")
                 if (!relayout(view)) Log.w(TAG, "The window's surface can't be asked for: no window layout params")
             }
+            Watch.Action.NewSurface -> {
+                Log.w(TAG, "${Watch.MAX_RELAYOUTS} relayouts brought no frame to the screen (its buffer queue is stuck): building the window a new surface")
+                if (!newSurface(view)) Log.w(TAG, "The window's surface can't be rebuilt: no window layout params")
+            }
         }
     }
+
+    /** A frame reached the screen (asked for only while a relayout is unconfirmed: [Watch.wantsCommit]). */
+    private val commit = Runnable { watch.onCommit() }
 
     /**
      * Another traversal. Not [View.invalidate]: a view that was invalidated and hasn't drawn since ignores the next
@@ -64,6 +87,8 @@ internal class SurfaceRecovery(
 
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
         watch.onPreDraw()
+        // Only during a recovery, so a healthy window registers nothing per frame.
+        if (watch.wantsCommit) registerCommit()
         if (!checkPosted) {
             checkPosted = true
             view.post(check)
@@ -71,6 +96,11 @@ internal class SurfaceRecovery(
         true
     }
     private val draw = ViewTreeObserver.OnDrawListener { watch.onDraw() }
+
+    @android.annotation.TargetApi(Build.VERSION_CODES.Q)
+    private fun registerCommit() {
+        view.viewTreeObserver.registerFrameCommitCallback(commit)
+    }
 
     /** From [view]'s `onAttachedToWindow`. */
     fun attach() {
@@ -90,6 +120,7 @@ internal class SurfaceRecovery(
         observer?.takeIf { it.isAlive }?.let {
             it.removeOnPreDrawListener(preDraw)
             it.removeOnDrawListener(draw)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) it.unregisterFrameCommitCallback(commit)
         }
         observer = null
     }
@@ -100,8 +131,13 @@ internal class SurfaceRecovery(
      * off, the window is hidden), so only [MISSES] in a row while the window can draw count. At most [MAX_RELAYOUTS]
      * relayouts follow with no frame between them, [COOLDOWN_MS] apart, so a window that can't draw for another
      * reason isn't laid out again and again.
+     *
+     * With [commits] (API 29+), a relayout is confirmed only by a frame that reaches the screen ([onCommit]): a draw
+     * alone doesn't end the recovery, since a surface whose buffer queue is stuck takes the draw and shows nothing.
+     * Then [MAX_RELAYOUTS] relayouts that commit nothing lead to a new surface, at most [MAX_NEW_SURFACES] times, each
+     * after its own round of relayouts and as far apart, and then the watch stops quietly until a frame commits.
      */
-    internal class Watch {
+    internal class Watch(private val commits: Boolean = false) {
         sealed interface Action {
             /** The traversal drew, or the window can't draw now (hidden, the screen off): nothing to do. */
             object None : Action
@@ -114,12 +150,20 @@ internal class SurfaceRecovery(
 
             /** Hand the window its layout params again, for a new surface. */
             object Relayout : Action
+
+            /** Build the window a new surface and buffer queue: relayouts brought no frame to the screen. */
+            object NewSurface : Action
         }
 
         private var awaitingDraw = false
         private var missed = 0
         private var relayouts = 0
+        private var newSurfaces = 0
         private var lastRelayout = 0L
+        private var unconfirmed = false
+
+        /** Whether the view should hear of the next frame commit: only after a relayout, until a frame commits. */
+        val wantsCommit: Boolean get() = commits && unconfirmed
 
         fun onPreDraw() {
             awaitingDraw = true
@@ -128,7 +172,18 @@ internal class SurfaceRecovery(
         fun onDraw() {
             awaitingDraw = false
             missed = 0
+            if (!wantsCommit) {
+                relayouts = 0
+                newSurfaces = 0
+            }
+        }
+
+        /** A frame reached the screen. */
+        fun onCommit() {
+            unconfirmed = false
+            missed = 0
             relayouts = 0
+            newSurfaces = 0
         }
 
         /** After a traversal whose pre-draw ran: [canDraw] when the window is visible and the display on. */
@@ -140,12 +195,21 @@ internal class SurfaceRecovery(
                 return Action.None
             }
             if (++missed < MISSES) return Action.Redraw
-            if (relayouts >= MAX_RELAYOUTS) return Action.None
+            // Its last new surface brought no frame either: nothing more to try until one commits.
+            if (newSurfaces >= MAX_NEW_SURFACES) return Action.None
+            val stronger = relayouts >= MAX_RELAYOUTS
+            if (stronger && !commits) return Action.None
             val wait = lastRelayout + COOLDOWN_MS - now
-            if (relayouts > 0 && wait > 0) return Action.RedrawIn(wait)
+            if ((relayouts > 0 || newSurfaces > 0) && wait > 0) return Action.RedrawIn(wait)
             missed = 0
-            relayouts++
             lastRelayout = now
+            unconfirmed = commits
+            if (stronger) {
+                newSurfaces++
+                relayouts = 0
+                return Action.NewSurface
+            }
+            relayouts++
             return Action.Relayout
         }
 
@@ -153,16 +217,21 @@ internal class SurfaceRecovery(
             awaitingDraw = false
             missed = 0
             relayouts = 0
+            newSurfaces = 0
+            unconfirmed = false
         }
 
         companion object {
             /** Traversals in a row that drew nothing before the window is relaid out. */
             const val MISSES = 3
 
-            /** Relayouts in a row, with no frame drawn between them, before the watch stops asking. */
+            /** Relayouts in a row, with no frame between them, before the watch asks for more (or, without commits, stops). */
             const val MAX_RELAYOUTS = 3
 
-            /** The least time between two relayouts in a row. */
+            /** New surfaces in a row, with no frame committed between them, before the watch stops asking. */
+            const val MAX_NEW_SURFACES = 2
+
+            /** The least time between two relayouts (or new surfaces) in a row. */
             const val COOLDOWN_MS = 1_000L
         }
     }
@@ -183,3 +252,39 @@ internal fun relayoutWindow(view: View): Boolean {
     val wm = view.context.getSystemService(WindowManager::class.java) ?: return false
     return runCatching { wm.updateViewLayout(root, params) }.isSuccess
 }
+
+/**
+ * Builds [view]'s window a new surface: its pixel format goes to the equivalent one with the same alpha
+ * ([equivalentFormat]), which the window manager can't change on a live surface, so it destroys the surface and builds
+ * a new one with a new buffer queue (Android 10's `WindowManagerService.relayoutWindow`, `FORMAT_CHANGED`). Through the
+ * activity's [Window] when there is one, so its own attributes agree. The window shows nothing until it draws again.
+ */
+internal fun newWindowSurface(view: View): Boolean {
+    val window = view.context.activityWindow()
+    if (window != null) {
+        return runCatching { window.setFormat(equivalentFormat(window.attributes.format)) }.isSuccess
+    }
+    val root = view.rootView
+    val params = root.layoutParams as? WindowManager.LayoutParams ?: return false
+    val wm = view.context.getSystemService(WindowManager::class.java) ?: return false
+    params.format = equivalentFormat(params.format)
+    return runCatching { wm.updateViewLayout(root, params) }.isSuccess
+}
+
+/** The other format of the same kind: opaque for opaque, with alpha for alpha, so the window looks the same. */
+internal fun equivalentFormat(format: Int): Int = when (format) {
+    PixelFormat.OPAQUE -> PixelFormat.RGBX_8888
+    PixelFormat.RGBX_8888 -> PixelFormat.OPAQUE
+    PixelFormat.RGBA_8888 -> PixelFormat.TRANSLUCENT
+    else -> if (PixelFormat.formatHasAlpha(format)) PixelFormat.RGBA_8888 else PixelFormat.OPAQUE
+}
+
+private fun android.content.Context.activityWindow(): Window? {
+    var c: android.content.Context? = this
+    while (c != null) {
+        if (c is Activity) return c.window
+        c = (c as? ContextWrapper)?.baseContext
+    }
+    return null
+}
+
