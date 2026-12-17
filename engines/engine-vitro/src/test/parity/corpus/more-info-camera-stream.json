@@ -1,0 +1,52 @@
+{
+ "title": "HA 2026.12: More Info of a streaming camera without two-way audio (#1908): Vitro hands off once camera/capabilities answers; the HLS video is a loop of the fake HA's synthetic still",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "camera.front_porch"
+ },
+ "more_info": "camera.front_porch",
+ "more_info_handoff": true,
+ "expect": {
+  "camera.front_porch": "streaming"
+ },
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ],
+ "fixture": {
+  "admin": false,
+  "states": {
+   "camera.front_porch": {
+    "state": "streaming",
+    "last_changed": -5400,
+    "attributes": {
+     "friendly_name": "Front Porch Camera",
+     "supported_features": 2,
+     "frontend_stream_type": "hls",
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "camera.front_porch",
+    "pl": "onvif",
+    "di": "dev-front-porch-camera",
+    "en": "Camera",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-front-porch-camera",
+    "name": "Front Porch"
+   }
+  ]
+ }
+}
