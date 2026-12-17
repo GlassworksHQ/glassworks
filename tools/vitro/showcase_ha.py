@@ -2713,7 +2713,8 @@ def serve_until_stopped(srv, start=lambda: (lambda: None)):
     finally:
         for sig, handler in before.items():
             signal.signal(sig, handler)
-        srv.shutdown()
+        if serving.ident:               # shutdown() waits for serve_forever: only once that thread has started
+            srv.shutdown()
         stop()
 
 
