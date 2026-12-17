@@ -86,6 +86,13 @@ class ScreenReadinessTest {
         // Not decoded either side of the screenshot: pending whatever the screen shows, as before.
         val waiting = JSONObject().put("mjpegPending", true)
         assertTrue(ScreenReadiness.streamPending(waiting, decoded(), cssPage = true, width = still.w, height = still.h, pixels = still.read))
+        // METIS's emulator at 10893a3, narrow and compact: decoded, and the image laid out at no size inside the
+        // dialog's black box. Nothing of the frame is on the screen, whatever the pixels there are.
+        val unlaid = decoded("""{"x":0,"y":116,"w":0,"h":0}""")
+        assertTrue(
+            "decoded, laid out at no size",
+            ScreenReadiness.streamPending(unlaid, unlaid, cssPage = true, width = still.w, height = still.h, pixels = still.read),
+        )
         // No stream on the page (no box): the pixels aren't judged.
         val none = JSONObject().put("mjpegPending", false)
         assertFalse(ScreenReadiness.streamPending(none, none, cssPage = true, width = black.w, height = black.h, pixels = black.read))
@@ -116,6 +123,9 @@ class ScreenReadinessTest {
         assertFalse(unpainted { _, y -> 0xFF000000.toInt() or (y / 8 * 0x010101) })
         // The box's own edge (antialiased against the dialog) isn't judged: 2 px in.
         assertTrue(unpainted { x, y -> if (x < 2 || y < 2 || x >= 638 || y >= 358) 0xFF808080.toInt() else 0xFF000000.toInt() })
+        // Laid out at no size: nothing of the frame is drawn anywhere, so it is unpainted.
+        assertTrue(ScreenReadiness.streamUnpainted(1080, 1920, intArrayOf(0, 174, 0, 0)) { _, _, _, _ -> error("nothing to read") })
+        assertTrue(ScreenReadiness.streamUnpainted(1080, 1920, intArrayOf(0, 174, 1080, 0)) { _, _, _, _ -> error("nothing to read") })
         // Off the screen, or too small to tell: not judged.
         val off = intArrayOf(0, 1925, 1080, 608)
         Shot(1080, 1920, off) { _, _ -> 0xFF000000.toInt() }.let { assertFalse(ScreenReadiness.streamUnpainted(it.w, it.h, off, it.read)) }

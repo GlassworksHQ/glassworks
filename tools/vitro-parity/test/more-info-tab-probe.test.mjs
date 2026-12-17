@@ -413,7 +413,9 @@ test("camera More Info hands the run its stream's box, for the screenshot to sho
       assert.equal(out.mjpegPending, false, 'decoded');
       assert.deepEqual(out.mjpegBox, { x: 0, y: 116, w: 720, h: 405 }, 'decoded is not painted: the run looks at this box');
       img.getBoundingClientRect = () => ({ x: 0, y: 116, width: 0, height: 0, left: 0, top: 116, right: 0, bottom: 116 });
-      assert.equal((await probe()).mjpegBox, null, 'a box with no area has nothing to show');
+      // METIS's emulator, 10893a3 at narrow and compact: decoded, and laid out at no size (HA's player shows the image
+      // only once it counts it loaded). Nothing of the frame is on the screen: the run must see that box, not none.
+      assert.deepEqual((await probe()).mjpegBox, { x: 0, y: 116, w: 0, h: 0 }, 'a decoded image laid out at no size is no picture');
       attributes.supported_features = 2;
       assert.equal((await probe()).mjpegBox, null, 'STREAM camera: no MJPEG to check');
     });
