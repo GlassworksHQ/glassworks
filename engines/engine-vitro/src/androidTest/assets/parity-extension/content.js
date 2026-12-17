@@ -16,6 +16,7 @@
 //     code runs (holdClock, below; Vitro's island pages get the same instant from Vitro itself);
 //   - in Vitro's island pages, keeps the animations as the run's web probe leaves HA's for a capture (below);
 //   - holds HA's marquee (`ha-marquee-text`) at its start from the moment it attaches (holdAtAttach, below);
+//   - notes the window and the mode each time HA's More Info dialog connects, for the run's report (recordDialogMounts, below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -30,6 +31,8 @@
   // synchronous one held every island page of a screen at its first line behind the card scripts it had already asked
   // the island server for (about 100 on CI's `b120`), for seconds.
   if (!location.pathname.includes("/__vitro/island/")) inject(holdClock());
+  // Before HA defines its dialog: what each More Info dialog saw as it connected (#2884).
+  if (!location.pathname.includes("/__vitro/island/")) inject(recordDialogMounts());
   // Hold the chart window and the marquee before Lit first updates, on both pages.
   inject(holdAtAttach());
   // A dashboard HA generates from a strategy, generated once HA has its lovelace strings (holdStrategyConfig, below).
@@ -440,6 +443,43 @@
         else if (globalThis.console) console.warn('vitro-parity: ha-marquee-text has no _animate to hold; it may scroll between screenshots');
       }
       return root;
+    };
+  })();`;
+  }
+
+  /**
+   * What HA's More Info dialog saw each time it connected (#2884), for the probe's dump (`dialogMounts`): when, the
+   * window's size (CSS px), HA's bottom-sheet query and the mode the dialog took. HA's `ha-adaptive-dialog` (frontend
+   * 20261125.1) picks dialog or bottom-sheet once, as it connects, from that query (ADAPTIVE_DIALOG_MEDIA_QUERY), and
+   * again only after a disconnect. CI's hand-off once drew a bottom-sheet on the 1080 x 5400 canvas, where the web drew
+   * a dialog and METIS's three draws drew dialogs at 1080 x 5400 from the page's first line; DeviceParityReportTest
+   * prints these when the two sides' modes differ. A note only: it changes nothing HA draws. The latest 20 are kept: a
+   * reconnect late in a screen's wait is the one that can change the mode.
+   */
+  function recordDialogMounts() {
+    return `(() => {
+    const registry = globalThis.customElements;
+    if (!registry || typeof registry.define !== 'function') return;
+    const QUERY = '(max-width: 870px), (max-height: 500px)';
+    const define = registry.define;
+    registry.define = function (name, cls, ...rest) {
+      if (name === 'ha-adaptive-dialog' && cls && cls.prototype) {
+        const connect = cls.prototype.connectedCallback;
+        cls.prototype.connectedCallback = function (...a) {
+          // HA's own connect first: it picks the mode.
+          const out = connect ? connect.apply(this, a) : undefined;
+          try {
+            const root = this.getRootNode();
+            if (root && root.host && root.host.localName === 'ha-more-info-dialog') {
+              const mounts = window.__gwDialogMounts || (window.__gwDialogMounts = []);
+              mounts.push({ at: Math.round(performance.now()), w: innerWidth, h: innerHeight, sheetQuery: matchMedia(QUERY).matches, mode: String(this.mode) });
+              if (mounts.length > 20) mounts.shift();
+            }
+          } catch (e) { /* a note, never the page's problem */ }
+          return out;
+        };
+      }
+      return define.call(this, name, cls, ...rest);
     };
   })();`;
   }

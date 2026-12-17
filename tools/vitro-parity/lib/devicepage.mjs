@@ -32,13 +32,20 @@ export async function pageProbe(opts, topLevelViewCards) {
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
     const held = window.__gwHeldVideos;
     for (const v of held.slice()) {
-      const release = () => { const i = held.indexOf(v); if (i >= 0) held.splice(i, 1); };
+      // Let go, by a play or off the page, a video's last refusal goes with the hold (#2891 review).
+      const release = () => { const i = held.indexOf(v); if (i >= 0) held.splice(i, 1); v.__gwPlayRefused = false; };
       // One taken off the page is let go, not played: no stream restarted for nothing.
       if (v.isConnected === false) { release(); continue; }
       try {
+        // Each hold has its number. A play that answers after a later capture held the video again is that hold's
+        // business no longer: its success lets nothing go, and its failure (the capture's own pause() rejects a play
+        // still on its way) is no refusal (#2891 review).
+        const hold = v.__gwHold;
         const p = v.play();
-        // Held until it plays: a refused play is tried again on the next probe.
-        if (p && typeof p.then === 'function') p.then(release, () => {}); else release();
+        // Held until it plays: a refused play is tried again on the next probe, and the dump says it was refused.
+        if (p && typeof p.then === 'function') {
+          p.then(() => { if (v.__gwHold === hold) release(); }, () => { if (v.__gwHold === hold) v.__gwPlayRefused = true; });
+        } else release();
       } catch (e) { /* tried again on the next probe */ }
     }
   }
@@ -113,7 +120,10 @@ export async function pageProbe(opts, topLevelViewCards) {
       for (const v of root.querySelectorAll('video')) {
         // One already held that HA's player started again is paused again, and held once.
         if (v.paused || !(v.readyState >= 2)) continue;
-        try { v.pause(); if (!held.includes(v)) held.push(v); } catch (e) { /* not a media element */ }
+        try {
+          v.pause(); if (!held.includes(v)) held.push(v);
+          v.__gwHold = (v.__gwHold || 0) + 1;
+        } catch (e) { /* not a media element */ }
       }
     }
   }
@@ -1213,6 +1223,18 @@ export async function pageProbe(opts, topLevelViewCards) {
     ...(lockPulse ? { lockPulse } : {}),
     loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, mjpegBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
+    // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
+    dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
+    // Each video's state as the probe left it: paused, its frame (readyState), its controls, whether a capture's hold
+    // paused it, and whether the hold's last play was refused. GeckoView draws a play button on a paused video with
+    // controls, whoever paused it (#2884); DeviceParityReportTest prints these when a dialog's sides differ. With More
+    // Info open, only its own videos: a dashboard's behind it are no part of the dialog (#2891 review).
+    videos: all.filter((e) => e.localName === 'video' && (!dialogHost || inHost(e, dialogHost))).slice(0, 10).map((v) => {
+      let n = v.parentNode;
+      while (n && !n.host) n = n.parentNode;
+      const held = (window.__gwHeldVideos || []).includes(v);
+      return { player: n?.host?.localName ?? null, paused: !!v.paused, readyState: v.readyState ?? null, controls: !!v.controls, held, refused: v.__gwPlayRefused === true };
+    }),
   };
 }
 
