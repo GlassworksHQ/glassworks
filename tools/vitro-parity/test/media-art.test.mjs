@@ -180,10 +180,13 @@ test("a track change waits for its new art's fetch: the old thumbnail isn't the 
   const fetches = [];
   const memo = new WeakMap();
   const imgs = images();
-  const c = new Player(fetches);
+  // The element as it's registered may be a subclass of the class that has computeArtwork.
+  const c = new (class extends Player {})(fetches);
   probe([c], memo, imgs);
+  const wrapped = Player.prototype.computeArtwork;
   await imgs.settle(0);
   assert.equal(probe([c], memo, imgs).pending, 0, 'the first track drawn');
+  assert.equal(Player.prototype.computeArtwork, wrapped, 'wrapped once, not again on each probe');
   // The next track: HA's state brings the new picture, and the card's next render starts its fetch.
   c.player = { picture: '/next.jpg', hasArtwork: true };
   const fetching = c.computeArtwork();
