@@ -48,7 +48,8 @@ internal class SidebarRows(
      * have no background.
      */
     private val selectedFill = run {
-        val opacity = (theme.vars["dark-divider-opacity"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.12f) *
+        // "NaN" parses, and roundToInt() throws on it: it takes the default as other non-numbers do.
+        val opacity = (theme.vars["dark-divider-opacity"]?.toFloatOrNull()?.takeUnless { it.isNaN() }?.coerceIn(0f, 1f) ?: 0.12f) *
             (selectedColor ushr 24) / 255f
         if (sidebarColor ushr 24 != 0xFF) return@run (selectedColor and 0xffffff) or ((opacity * 255).roundToInt() shl 24)
         fun mix(shift: Int): Int {

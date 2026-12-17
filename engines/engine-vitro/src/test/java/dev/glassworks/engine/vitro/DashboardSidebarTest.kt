@@ -654,6 +654,8 @@ class DashboardSidebarTest {
             Triple(false, emptyMap<String, String>(), Color.rgb(224, 243, 248)),
             // A theme without modes is a light one.
             Triple(false, mapOf("sidebar-selected-icon-color" to "rgba(0, 154, 199, 0.5)"), Color.rgb(240, 249, 252)),
+            // A theme's "NaN" opacity takes the default 0.12 rather than failing to build the sidebar.
+            Triple(false, mapOf("dark-divider-opacity" to "NaN"), Color.rgb(224, 243, 248)),
             Triple(false, mapOf("sidebar-background-color" to "rgba(28, 28, 28, 0.5)"), 0x1f009ac7),
         )
         for ((dark, vars, fill) in cases) {
