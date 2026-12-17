@@ -129,7 +129,6 @@ class SettingsMockups {
     @Config(qualifiers = "w500dp-h889dp-port-hdpi")
     fun questionsSitInTheMiddleOnAPortraitPanel() = sheetPlacement(750, 1334, "settings-14d-sheet-portrait")
 
-
     @Test @Config(qualifiers = Mockup.PORTRAIT)
     fun portraitFit() = actionsFit()
 

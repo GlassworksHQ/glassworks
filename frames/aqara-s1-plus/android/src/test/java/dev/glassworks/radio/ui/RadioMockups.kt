@@ -133,14 +133,14 @@ class RadioMockups {
     )
 
     @Test @Config(qualifiers = Mockup.PORTRAIT)
-    fun portraitFit() = rolesFit(router)
+    fun portraitFit() = rolesFit()
 
     @Test @Config(qualifiers = Mockup.LANDSCAPE)
-    fun landscapeFit() = rolesFit(router.copy(threadStored = true))
+    fun landscapeFit() = rolesFit()
 
-    private fun rolesFit(repeater: RadioFollowUp.Facts) {
+    private fun rolesFit() {
         for ((name, f) in listOf(
-            "coordinator" to coordinatorSilabs, "repeater" to repeater, "border" to border,
+            "coordinator" to coordinatorSilabs, "repeater" to router.copy(threadStored = true), "border" to border,
             "waiting" to waitingThread, "joined" to threadRouter,
         )) {
             val (_, o) = menu(f, false) {
