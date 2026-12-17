@@ -6,12 +6,15 @@ Needs no network and no device: HA's real frontend is used only if it is already
 cache (tools/perf/hafrontend.py); otherwise a one-page stub stands in, as in Clarity's off-device tests.
 """
 import base64
+import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import datetime
+import io
 import json
 import os
 import re
 import socket
+import signal
 import struct
 import sys
 import tempfile
@@ -957,6 +960,174 @@ class ShowcaseTest(unittest.TestCase):
         self.assertEqual(caps["frontend_stream_types"], [])             # no --hls: the card shows the multipart stream
         self.assertEqual(self.ws.call("camera/capabilities", entity_id="light.desk_lamp")["error"]["code"], "not_found")
         self.assertFalse(self.ws.call("camera/stream", entity_id="camera.studio_front")["success"])
+
+
+class AvdRelayTest(unittest.TestCase):
+    """--avd-relay (#2867): tcp_relay.py on the Windows side, so an emulator Windows started reaches a fake in WSL."""
+
+    class Proc:
+        """The relay's process: what it printed, and its exit code once it has one."""
+
+        def __init__(self, out="tcp_relay: 127.0.0.1:8093 -> 127.0.0.1:8091\n", code=None, reaped=True):
+            self.stdin, self.stdout, self.code, self.reaped = self, io.StringIO(out), code, reaped
+            self.closed = self.waited = False
+
+        def close(self):
+            self.closed = True
+
+        def poll(self):
+            return self.code if self.reaped else None
+
+        def wait(self, timeout=None):
+            self.waited = True
+            if self.code is None and not self.closed:
+                raise S.subprocess.TimeoutExpired("python.exe", timeout)
+            return self.code if self.code is not None else 0
+
+    def start(self, wsl=True, listen=8093, **proc):
+        calls = []
+
+        def runner(cmd, **kw):
+            calls.append((cmd, kw))
+            self.proc = self.Proc(**proc)
+            return self.proc
+        return S.start_avd_relay(listen, 8091, runner=runner, wsl=lambda: wsl, python="/mnt/c/Python/python.exe",
+                                 ready_seconds=2, check_path=self.check), calls
+
+    check = None
+
+    def test_the_relay_starts_on_the_windows_side_and_stops_by_closing_its_stdin(self):
+        stop, calls = self.start()
+        (cmd, kw), = calls
+        with open(os.path.join(HERE, "tcp_relay.py"), encoding="utf-8") as f:
+            source = f.read()
+        self.assertEqual(cmd, ["/mnt/c/Python/python.exe", "-I", "-c", source, "--listen", "127.0.0.1:8093",
+                               "--to", "127.0.0.1:8091", "--exit-on-stdin-eof"])
+        # a Windows program started from a Linux directory fails, a pipe it watches ends it with the fake, and its
+        # stdout says when it listens
+        self.assertEqual((kw["cwd"], kw["stdin"], kw["stdout"], kw["text"]), ("/mnt/c", S.subprocess.PIPE, S.subprocess.PIPE, True))
+        self.assertFalse(self.proc.closed)
+        stop()
+        self.assertTrue(self.proc.closed and self.proc.waited)
+        self.check = "/__glassworks_relay/abc"
+        (cmd, _), = self.start()[1]
+        self.assertEqual(cmd[-2:], ["--check-path", "/__glassworks_relay/abc"], "a check path only this fake answers")
+
+    def test_the_relays_port_cant_be_the_fakes_own(self):
+        with self.assertRaises(SystemExit) as e:
+            self.start(listen=8091)
+        self.assertIn("8091 is the fake's own port", str(e.exception))
+        self.assertFalse(hasattr(self, "proc"), "nothing started")
+
+    def test_a_relay_that_exits_before_it_listens_fails_the_start(self):
+        # 9009: Windows' python.exe stub with no Python behind it. 1: the bind failed, the port is Windows' already.
+        for code in (9009, 1):
+            with self.assertRaises(SystemExit) as e:
+                self.start(out="", code=code)
+            self.assertIn(f"it exited with {code}", str(e.exception))
+            self.assertTrue(self.proc.closed and self.proc.waited, "stopped")
+
+    def test_an_exit_not_yet_reaped_still_says_how_it_ended(self):
+        # Its stdout can end before its exit is reaped (poll() still None): the start waits a moment for the code.
+        with self.assertRaises(SystemExit) as e:
+            self.start(out="", code=1, reaped=False)
+        self.assertIn("it exited with 1", str(e.exception))
+
+    def test_a_relay_that_never_says_it_listens_fails_the_start(self):
+        class Silent(io.StringIO):
+            def readline(self, *a):
+                threading.Event().wait(10)
+                return ""
+        with mock.patch.object(io, "StringIO", Silent):
+            with self.assertRaises(SystemExit) as e:
+                self.start(out="")
+        self.assertIn("didn't listen within 2 s", str(e.exception))
+        self.assertTrue(self.proc.closed)
+
+    def test_main_runs_the_relay_with_the_fakes_bound_port_and_stops_it_with_the_fake(self):
+        class Srv:
+            server_address = ("127.0.0.1", 54321)
+        srv = Srv()
+        started, served = [], []
+        stop = object()
+        with mock.patch.object(S, "serve", lambda *a: srv), \
+                mock.patch.object(S, "start_avd_relay", lambda *a, **k: started.append((a, k)) or stop), \
+                mock.patch.object(S, "serve_until_stopped", lambda srv, start: served.append((srv, start()))), \
+                mock.patch.object(sys, "argv", ["showcase_ha.py", "--port", "0", "--avd-relay", "8093"]), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            S.main()
+        ((args, kw),) = started
+        self.assertEqual(args, (8093, 54321))
+        self.assertRegex(kw["check_path"], r"^/__glassworks_relay/[0-9a-f]{32}$")
+        self.assertEqual(srv.relay_check, kw["check_path"], "the fake answers the path the relay checks")
+        self.assertEqual(len(served), 1)
+        self.assertIs(served[0][1], stop)
+        self.assertIn("port 8093", out.getvalue())
+
+    def test_the_fake_answers_only_its_own_relay_check(self):
+        srv = S.serve(0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            port = srv.server_address[1]
+            srv.relay_check = "/__glassworks_relay/0123abcd"
+            self.assertEqual(http(port, "/__glassworks_relay/0123abcd")[0::2], (200, b"/__glassworks_relay/0123abcd"))
+            self.assertNotEqual(http(port, "/__glassworks_relay/other")[2], b"/__glassworks_relay/other")
+        finally:
+            srv.hub.close_all()
+            srv.shutdown()
+            srv.server_close()
+
+    def test_off_wsl_it_says_so_instead(self):
+        with self.assertRaises(SystemExit):
+            self.start(wsl=False)
+
+    class Srv:
+        """A server that serves until shut down; [on_serve] runs as it starts."""
+
+        def __init__(self, on_serve=lambda: None):
+            self.serving, self.done, self.on_serve = threading.Event(), threading.Event(), on_serve
+
+        def serve_forever(self):
+            self.serving.set()
+            self.on_serve()
+            self.done.wait(5)
+
+        def shutdown(self):
+            self.done.set()
+
+    def test_ctrl_c_and_sigterm_both_stop_the_relay(self):
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            stopped = []
+            before = (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))
+            srv = self.Srv(lambda: os.kill(os.getpid(), sig))
+            S.serve_until_stopped(srv, lambda: (lambda: stopped.append(sig)))
+            self.assertEqual(stopped, [sig])
+            self.assertTrue(srv.done.is_set(), "the fake stopped serving")
+            self.assertEqual((signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)), before, "the handlers are put back")
+
+    def test_a_signal_while_the_relay_starts_still_stops_it(self):
+        # Ctrl-C during the relay's handshake: the relay that then starts must not outlive the fake.
+        stopped = []
+
+        def start():
+            os.kill(os.getpid(), signal.SIGINT)
+            time.sleep(0.2)                 # the signal lands while the relay is still starting
+            return lambda: stopped.append("relay")
+        t0 = time.monotonic()
+        S.serve_until_stopped(self.Srv(), start)
+        self.assertEqual(stopped, ["relay"])
+        self.assertLess(time.monotonic() - t0, 2, "the signal ended serving once the relay had started")
+
+    def test_the_relay_starts_once_the_fake_is_serving(self):
+        # The relay checks the fake answers before it listens: started first, it would wait on a fake not yet serving.
+        srv, seen = self.Srv(), []
+
+        def start():
+            seen.append(srv.serving.wait(2))
+            srv.shutdown()
+            return lambda: None
+        S.serve_until_stopped(srv, start)
+        self.assertEqual(seen, [True])
 
 
 class SynthDataTest(unittest.TestCase):
