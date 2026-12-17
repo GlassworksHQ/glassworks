@@ -126,14 +126,18 @@ export async function pageProbe(opts, topLevelViewCards) {
         // One already held that HA's player started again is paused again, and held once.
         if (v.paused || !(v.readyState >= 2)) continue;
         try {
-          if (!root.__gwHoldPauseUnseen && typeof root.addEventListener === 'function') {
+          if (!root.__gwHoldPauseUnseen) {
             root.addEventListener('pause', (e) => {
               if (e.target && e.target.__gwHoldPause) { e.target.__gwHoldPause = false; e.stopImmediatePropagation(); }
             }, true);
             root.__gwHoldPauseUnseen = true;
           }
           v.__gwHoldPause = true;
-          v.pause(); if (!held.includes(v)) held.push(v);
+          try { v.pause(); } finally {
+            // A pause that didn't take brings no event to consume the mark: left, it would hide the page's next pause.
+            if (!v.paused) v.__gwHoldPause = false;
+          }
+          if (!held.includes(v)) held.push(v);
           v.__gwHold = (v.__gwHold || 0) + 1;
         } catch (e) { /* not a media element */ }
       }

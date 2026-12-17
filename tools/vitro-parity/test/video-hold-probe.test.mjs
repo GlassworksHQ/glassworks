@@ -50,10 +50,11 @@ class El extends Node {
  */
 function video(readyState, paused = false, controls = false) {
   const v = new El('video', { props: { readyState, paused, controls, plays: 0, pauses: 0, isConnected: true, refuse: false, currentSrc: 'blob:hls' } });
-  // Each one fires its media event, as the browser does: `pause` once paused, `play` once it plays.
-  v.pause = () => { v.pauses++; const was = v.paused; v.paused = true; if (!was) fire(v, 'pause'); };
+  // Each one fires its media event as the browser does, later than the call (a queued task): `pause` once paused,
+  // `play` once it plays.
+  v.pause = () => { v.pauses++; const was = v.paused; v.paused = true; if (!was) queueMicrotask(() => fire(v, 'pause')); };
   // [refuse]: the page refuses to play (a rejected promise), as an autoplay rule or a reloading source can.
-  v.play = () => { v.plays++; if (v.refuse) return Promise.reject(new Error('NotAllowedError')); const was = v.paused; v.paused = false; if (was) fire(v, 'play'); return Promise.resolve(); };
+  v.play = () => { v.plays++; if (v.refuse) return Promise.reject(new Error('NotAllowedError')); const was = v.paused; v.paused = false; if (was) queueMicrotask(() => fire(v, 'play')); return Promise.resolve(); };
   return v;
 }
 
@@ -79,6 +80,9 @@ function fire(target, type) {
  * and `emptied`, `_paused = video.paused && (srcObject || currentSrc)`, and the player draws its 64 px play button
  * (`ha-icon-button.control.pinned.play`) while `_paused` is true and it isn't connecting (#2884).
  */
+/** The page's queued tasks so far: each media event the stub fired. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 function haPlayer(v) {
   const player = { _paused: false };
   const update = () => { player._paused = Boolean(v.paused && v.currentSrc); };
@@ -312,13 +316,16 @@ test("a capture's hold pauses a camera video without HA's player seeing it: no p
   page([v]);
   const player = haPlayer(v);
   await pageProbe({ freeze: true }, () => []);
+  await settle();
   // Held: the frame stands still for the screenshot, and HA's player still draws a playing video, as Vitro's sheet does.
   assert.deepEqual([v.paused, player._paused], [true, false]);
   // The capture's next frozen probe holds nothing again and changes nothing HA sees.
   await pageProbe({ freeze: true }, () => []);
+  await settle();
   assert.deepEqual([v.pauses, player._paused], [1, false]);
   // Let go: the play reaches HA as it always does.
   await pageProbe({}, () => []);
+  await settle();
   assert.deepEqual([v.paused, player._paused], [false, false]);
 });
 
@@ -327,12 +334,16 @@ test("a pause that isn't the hold's still reaches HA's player: the page's own, b
   page([v]);
   const player = haPlayer(v);
   await pageProbe({ freeze: true }, () => []);
+  await settle();
   await pageProbe({}, () => []);
+  await settle();
   // HA (or the user) pauses it: HA draws its play button, as on any page.
   v.pause();
+  await settle();
   assert.equal(player._paused, true);
   // And the next capture leaves a video the page paused as it is, HA's button included.
   await pageProbe({ freeze: true }, () => []);
+  await settle();
   assert.deepEqual([v.pauses, player._paused], [1 + 1, true]);
 });
 
@@ -344,10 +355,12 @@ test("a hold whose pause brings no pause event leaves no mark: the page's next p
   const pause = v.pause;
   v.pause = () => { v.pauses++; throw new Error('InvalidStateError'); };
   await pageProbe({ freeze: true }, () => []);
+  await settle();
   assert.deepEqual([v.paused, player._paused], [false, false]);
   // The page's own pause, later: HA sees it and draws its button, as on any page.
   v.pause = pause;
   v.pause();
+  await settle();
   assert.equal(player._paused, true);
 });
 
@@ -356,11 +369,16 @@ test("each hold marks its own pause once: a later capture's hold is unseen again
   page([v]);
   const player = haPlayer(v);
   await pageProbe({ freeze: true }, () => []);
+  await settle();
   await pageProbe({}, () => []);
+  await settle();
   // A second capture: its hold is unseen too.
   await pageProbe({ freeze: true }, () => []);
+  await settle();
   assert.deepEqual([v.pauses, v.paused, player._paused], [2, true, false]);
   await pageProbe({}, () => []);
+  await settle();
   v.pause();
+  await settle();
   assert.equal(player._paused, true);
 });
