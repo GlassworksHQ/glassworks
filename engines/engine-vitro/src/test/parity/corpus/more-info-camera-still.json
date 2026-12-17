@@ -6,8 +6,10 @@
   "mirror"
  ],
  "card": {
-  "type": "tile",
-  "entity": "camera.front_porch"
+  "type": "picture-entity",
+  "show_state": false,
+  "entity": "camera.front_porch",
+  "camera_image": "camera.front_porch"
  },
  "more_info": "camera.front_porch",
  "more_info_handoff": true,
