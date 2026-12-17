@@ -952,7 +952,7 @@ fun awaitImageLoads(before: Int, timeoutMs: Long = 10_000) {
     }
     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     org.junit.Assert.assertEquals(
-        "every picture load this test started has finished", before,
+        "every picture load this test started has finished (${dev.glassworks.engine.vitro.ui.ImageLoads.describe()})", before,
         dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get(),
     )
 }

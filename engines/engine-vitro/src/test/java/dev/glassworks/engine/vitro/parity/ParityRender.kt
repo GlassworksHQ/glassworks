@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -566,6 +567,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     companion object {
         /** How long a case's images may take to load from the fixture server before the case fails. */
         const val IMAGE_TIMEOUT_MS = 10_000L
+
+        /** [settle]'s wait for a case's own work ([drainPending]): [IMAGE_TIMEOUT_MS], shorter only in a test of the wait. */
+        @Volatile internal var settleTimeoutMs = IMAGE_TIMEOUT_MS
 
         /**
          * How long a render first waits for picture loads already counted when it starts: one still on the image pool
@@ -1120,7 +1124,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 throw IllegalStateException(
                     "$caseId: ${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $timeoutMs ms" +
                         (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
-                        (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else ""),
+                        (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else "") +
+                        // Which pictures, from where, since when: the count alone can't say which load hung (#2199).
+                        "; image loads: ${ImageLoads.describe()}",
                 )
             }
             if (VitroCardContext.pendingImageLoads.get() > imagesAtStart) {
@@ -1143,7 +1149,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // Advance virtual looper time without burning wall-clock sleep when no background task is in flight;
         // real async work (images, web fonts, graphs, sliced builds) is polled below.
         repeat(8) { step(view, if (hasPendingWork(view)) 10L else 0L) }
-        drainPending(view)
+        drainPending(view, settleTimeoutMs)
         // The clock shows the instant HA's page was frozen at (refs/*.json "now").
         ref?.let { r -> ParityViews.all(view).filterIsInstance<ClockCardView>().forEach { it.renderAt(Date(r.now)) } }
         shadowOf(Looper.getMainLooper()).idle()
