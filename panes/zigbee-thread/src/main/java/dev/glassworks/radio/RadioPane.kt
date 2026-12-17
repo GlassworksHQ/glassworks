@@ -28,23 +28,35 @@ class RadioPane(
     panelIp: () -> String?,
     /** The frame's agent: the radio's capabilities and requests go through it. */
     agent: FrameAgent,
-    /** Modes offered on this frame (default: every mode, as on the S1). */
-    supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+    /**
+     * Modes offered on this frame now (default: every mode, as on the S1). Read on every use: the entities follow it,
+     * so a frame agent that starts after the app adds its roles without a restart (#2819).
+     */
+    private val supportedModes: () -> Set<RadioMode> = { RadioMode.entries.toSet() },
     internal val radio: RadioController = newController(ctx, panelIp, agent, supportedModes),
 ) : Pane {
     override val id = "radio"
 
     private val threadJoinListener: (ThreadJoin.State) -> Unit = { ctx.publishStates() }
 
-    private val hasThread = RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes
-    private val hasRouter = RadioMode.ZIGBEE_ROUTER in supportedModes
     private val hasFirmware = AgentCapability.RADIO_FIRMWARE in agent.declared
     private val hasFirewall = AgentCapability.RADIO_FIREWALL in agent.declared
 
-    private val entities: List<ApiEntity> = buildList {
+    /** The entities for the modes offered when they were last built ([entities]). */
+    @Volatile private var built: Pair<Set<RadioMode>, List<ApiEntity>>? = null
+
+    override fun entities(): List<ApiEntity> {
+        val modes = supportedModes()
+        built?.let { (forModes, list) -> if (forModes == modes) return list }
+        return build(modes).also { built = modes to it }
+    }
+
+    private fun build(offered: Set<RadioMode>): List<ApiEntity> = buildList {
+        val hasThread = RadioMode.THREAD in offered || RadioMode.THREAD_ROUTER in offered
+        val hasRouter = RadioMode.ZIGBEE_ROUTER in offered
         add(SelectEntity(
             "radio_mode", "Radio mode", "mdi:zigbee", disabledByDefault = true,
-            options = RadioMode.entries.filter { it in supportedModes }.map { it.label },
+            options = RadioMode.entries.filter { it in offered }.map { it.label },
             get = { radio.mode.label }, set = { radio.request(it) },
         ).apply { authOnly = true }) // like every control that changes the radio: Home Assistant with the key only (#847)
         add(TextSensorEntity(
@@ -71,7 +83,7 @@ class RadioPane(
             ).apply { authOnly = true })
         }
         // Who uses the coordinator's EZSP port now (#217): "Home Assistant · 192.0.2.20 · since 14:32", or "Nobody".
-        if (RadioMode.ZIGBEE_TCP in supportedModes) {
+        if (RadioMode.ZIGBEE_TCP in offered) {
             add(TextSensorEntity("radio_connected", "Radio connected client", "mdi:lan-connect", EntityCategory.DIAGNOSTIC, disabledByDefault = true, get = { radio.connectedText() }))
         }
         add(TextSensorEntity("radio_helper", "Radio helper", "mdi:shield-check-outline", EntityCategory.DIAGNOSTIC, disabledByDefault = true, get = { radio.helperStatusText() }))
@@ -122,21 +134,26 @@ class RadioPane(
         }
     }
 
-    override fun entities(): List<ApiEntity> = entities
-
     private val deliverToRadio: (ThreadFetch.Ok) -> String? = { r -> radio.joinThreadNetwork(r.tlv) }
+
+    /**
+     * Whether this pane took the process-wide Thread join ([start]). Taken whatever the modes are now: a frame may
+     * offer its Thread roles only once its agent starts (#2819), and a join for a radio that isn't a Thread router
+     * is refused by the controller.
+     */
+    @Volatile private var joinTaken = false
 
     override fun start() {
         running.controller = radio
-        if (hasThread) {
-            HaAuth.threadJoin.deliver = deliverToRadio
-            HaAuth.threadJoin.addListener(threadJoinListener)
-        }
+        joinTaken = true
+        HaAuth.threadJoin.deliver = deliverToRadio
+        HaAuth.threadJoin.addListener(threadJoinListener)
         radio.start()
     }
 
     override fun stop() {
-        if (hasThread) {
+        if (joinTaken) {
+            joinTaken = false
             HaAuth.threadJoin.removeListener(threadJoinListener)
             // Both are process-wide: clear them only while they are still this pane's.
             if (HaAuth.threadJoin.deliver === deliverToRadio) HaAuth.threadJoin.deliver = null
@@ -151,10 +168,12 @@ class RadioPane(
     }
 
     private companion object {
-        fun newController(ctx: PaneContext, panelIp: () -> String?, agent: FrameAgent, supportedModes: Set<RadioMode>): RadioController {
+        fun newController(ctx: PaneContext, panelIp: () -> String?, agent: FrameAgent, supportedModes: () -> Set<RadioMode>): RadioController {
             val app = ctx.context
             val prefs = RadioPrefs(ctx.prefs("radio"))
-            val hasRouter = RadioMode.ZIGBEE_ROUTER in supportedModes
+            // The app-hosted Zigbee router (the S1's, without a mode command file). A frame whose agent runs the router
+            // (a mode command file) never needs it, so reading the modes once here is enough.
+            val hasRouter = RadioMode.ZIGBEE_ROUTER in supportedModes()
             val hasFirmware = AgentCapability.RADIO_FIRMWARE in agent.declared
             return RadioController(
                 agent = agent,
@@ -173,6 +192,8 @@ class RadioPane(
                     SisdkZigbeed.fetch(dest, app.cacheDir, "glassworks-aqara-s1-plus/${ctx.build.versionName} (+https://github.com/GlassworksHQ/glassworks)", progress)
                 },
                 supportedModes = supportedModes,
+                // The modes changed (the frame agent started, #2819): Home Assistant gets the new entities.
+                modesChanged = ctx.entitiesChanged,
             )
         }
     }
