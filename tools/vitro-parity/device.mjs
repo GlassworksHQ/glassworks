@@ -34,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { byRelease, switchRelease } from './lib/fakerelease.mjs';
+import { byRelease, frontendAppOf, switchRelease } from './lib/fakerelease.mjs';
 import { HARNESS, warmup } from './lib/harness.mjs';
 import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
 import { ScreenGuard } from './lib/screenguard.mjs';
@@ -198,6 +198,9 @@ function slotsBefore(id) {
 }
 
 async function main() {
+  // The fake serves a pinned frontend only, as the capture's does: GW_PERF_FRONTEND's stub would be served under the
+  // release its home reply names (#2882), and each screen compared against a frontend no reference was drawn with.
+  if (process.env.GW_PERF_FRONTEND) fail('GW_PERF_FRONTEND is set: the device run serves the pinned frontend only (unset it)');
   const [si, sn] = args.shard.split('/').map((x) => parseInt(x, 10));
   if (!(sn >= 1 && si >= 0 && si < sn)) fail(`--shard ${args.shard}: i/n with 0 <= i < n`);
   if (!args.apk || !existsSync(args.apk)) fail(`no androidTest APK at ${args.apk}: ./gradlew :engine-vitro:assembleDebugAndroidTest`);
@@ -296,6 +299,15 @@ async function main() {
   };
   const res = await postHome();
   if (res.release !== fake.release) fail(`the fake HA serves HA ${res.release}, not ${fake.release}`);
+  // The frontend build the fake's HA serves (its index's app bundle): every screen waits until Vitro's strings are this
+  // build's (#2882), not the ones Vitro cached from another release's build on this origin (the run's last switch, or
+  // an earlier run on a reused emulator: adb install -r keeps the app's data).
+  const appOf = async (f) => {
+    const app = frontendAppOf(await (await fetch(f.origin + '/')).text());
+    if (!app) throw new Error(`the fake HA's index (HA ${f.release}) names no frontend build`);
+    return app;
+  };
+  let fakeApp = await appOf(fake);
   const nowEpoch = Math.round(res.now);
   // The instant (epoch ms) a screen's clocks stand at: the fake's, for every screen but one of cases that keep the
   // emulator's running clock (`live_clock`, lib/batches.mjs holdsClock).
@@ -489,11 +501,13 @@ async function main() {
         current = queue.shift() || null;
         if (!current) return send(res, 200, { done: true });
         // A screen of another HA release (#2882): the fake starts again on its port, serving that one.
+        const was = fake;
         fake = await switchRelease(fake, releaseOf(current), {
           start: (release) => startFakeServer(ROOT, { port: fakePort, release }),
           setup: (f) => postHome(f),
           log: (m) => console.log(`  ${m}`),
         });
+        if (fake !== was) fakeApp = await appOf(fake);
         currentStart = Date.now();
         drawStart = currentStart;
         const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;
@@ -507,6 +521,9 @@ async function main() {
           id: current.id,
           url: fake.origin + (current.panel || navigation?.from || target),
           harnessUrl: fake.origin + target,
+          // Vitro's strings must be this build's before its screen counts (DeviceParityRun, #2882): after a switch, and
+          // on a reused emulator, whose app kept the strings it cached from another release's build on this origin.
+          frontendApp: fakeApp,
           dark: c0.dark !== false,
           expect: current.expectSlots, timeoutMs,
           canvasW: Math.round(canvas.width * canvas.density),

@@ -40,3 +40,12 @@ export async function switchRelease(fake, release, { start, setup, log = () => {
   log(`the fake HA now serves HA ${release} (${reply.ha})`);
   return next;
 }
+
+/**
+ * The frontend build HA's index ([html], its `/`) names: the hash of its `/frontend_latest/app.<hash>.js`, which Vitro's
+ * strings come from (HaFrontend reads the same), or null. After a switch the device run waits until Vitro's strings
+ * are that build's, not the cached ones of the release before (DeviceParityRun, FrontendStringsGate).
+ */
+export function frontendAppOf(html) {
+  return /\/frontend_latest\/app\.([0-9a-f]+)\.js/.exec(html)?.[1] ?? null;
+}

@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { byRelease, switchRelease } from '../lib/fakerelease.mjs';
+import { execFileSync } from 'node:child_process';
+import { byRelease, frontendAppOf, switchRelease } from '../lib/fakerelease.mjs';
 import { startFakeServer } from '../lib/fake.mjs';
 import { batchKey } from '../lib/batches.mjs';
 
@@ -62,12 +63,15 @@ test('the real fake: started for a release, then again on the same port for anot
   // The tests' stub frontend (test_fakehome.py's): no wheel download.
   process.env.GW_PERF_FRONTEND = join(ROOT, 'tools', 'perf', 'test', 'stub_frontend');
   const home = { now: '2026-11-12T10:08:00', config: { time_zone: 'America/Chicago' } };
-  const first = await startFakeServer(ROOT, { release: '2026.12' });
+  // The default as device.mjs reads it (frontend_pin.py --default): the first fake's reply must name it exactly.
+  const def = execFileSync(process.env.PYTHON || 'python3', [join(ROOT, 'tools', 'vitro-parity', 'frontend_pin.py'), '--default'], { encoding: 'utf8' }).trim();
+  const first = await startFakeServer(ROOT, { release: def });
   try {
-    assert.equal(first.release, '2026.12');
-    assert.deepEqual([(await first.post('/vitro-parity/home', home)).release], ['2026.12']);
+    assert.equal(first.release, def);
+    assert.deepEqual([(await first.post('/vitro-parity/home', home)).release], [def]);
     const port = Number(new URL(first.origin).port);
-    const second = await switchRelease(first, '2026.11', {
+    const other = def === '2026.11' ? '2026.12' : '2026.11';
+    const second = await switchRelease(first, other, {
       start: (release) => startFakeServer(ROOT, { port, release }),
       setup: (f) => f.post('/vitro-parity/home', home),
     });
@@ -75,7 +79,8 @@ test('the real fake: started for a release, then again on the same port for anot
       assert.equal(second.origin, first.origin, 'the same origin: the emulator keeps its reverse port');
       assert.equal(first.child.exitCode !== null || first.child.signalCode !== null, true, 'the first fake is gone');
       const reply = await second.post('/vitro-parity/home', home);
-      assert.deepEqual([reply.release, reply.ha], ['2026.11', '2026.11.0']);
+      assert.equal(reply.release, other);
+      assert.match(reply.ha, new RegExp(`^${other.replace('.', '\\.')}\\.`));
     } finally { await second.stop(); }
   } finally { await first.stop(); }
 });
@@ -89,4 +94,44 @@ test("device.mjs draws in release order and switches the fake before it hands ou
   assert.ok(next > 0 && switched > next && switched < device.indexOf('harnessUrl:', next), 'between taking the screen and answering with its URLs');
   // Every release the shard draws is a pinned one, checked before the emulator is touched.
   assert.ok(device.indexOf('pinnedRelease(') > 0 && device.indexOf('pinnedRelease(') < device.indexOf('await prepare();'));
+});
+
+test("the frontend build HA's index names: what Vitro's strings must come from", () => {
+  const index = '<script type="module" crossorigin src="/frontend_latest/core.c0ffee.js"></script>'
+    + '<script type="module" crossorigin src="/frontend_latest/app.9f8e7d6c.js"></script>';
+  assert.equal(frontendAppOf(index), '9f8e7d6c');
+  assert.equal(frontendAppOf('<html></html>'), null);
+});
+
+test("device.mjs gives every screen, the default release's too, the build Vitro's strings must come from", async () => {
+  // A reused emulator keeps the app's data (adb install -r): Vitro's first default-release screen can start with the
+  // strings it cached from another release's build on this origin, a run before.
+  const { readFileSync } = await import('node:fs');
+  const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
+  const next = device.indexOf("u.pathname === '/next'");
+  const app = device.indexOf('frontendApp: fakeApp', next);
+  assert.ok(app > next && app < device.indexOf('harnessUrl:', next + 1) + 2000, 'in the /next answer');
+  assert.match(device, /if \(fake !== was\) fakeApp = await appOf\(fake\);/);
+  assert.match(device, /^\s*frontendApp: fakeApp,$/m, 'unconditionally');
+  assert.doesNotMatch(device, /DEFAULT_RELEASE \? \{ frontendApp/);
+});
+
+test('a stub frontend (GW_PERF_FRONTEND) is refused before the emulator is touched: the fake would serve it under the release it names', async () => {
+  const { mkdtempSync, writeFileSync, existsSync: exists, chmodSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { spawnSync } = await import('node:child_process');
+  const dir = mkdtempSync(join(tmpdir(), 'gw-device-stub-'));
+  const apk = join(dir, 'test.apk');
+  writeFileSync(apk, '');
+  const adb = join(dir, 'adb');
+  const called = join(dir, 'adb-called');
+  writeFileSync(adb, `#!/bin/sh\ntouch '${called}'\nexit 1\n`);
+  chmodSync(adb, 0o755);
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../device.mjs', import.meta.url)), '--apk', apk, '--out', join(dir, 'out'), '--cases', 'ha2611-todo-list'], {
+    env: { ...process.env, GW_PERF_FRONTEND: join(ROOT, 'tools', 'perf', 'test', 'stub_frontend'), ADB: adb, ANDROID_SERIAL: 'emulator-5590' },
+    encoding: 'utf8', timeout: 60000,
+  });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr + r.stdout, /GW_PERF_FRONTEND/);
+  assert.equal(exists(called), false, 'adb never ran');
 });

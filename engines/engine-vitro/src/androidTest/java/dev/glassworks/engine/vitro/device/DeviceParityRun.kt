@@ -360,6 +360,15 @@ class DeviceParityRun {
                     (if (panel != null) "&gw_recorder=" + java.net.URLEncoder.encode(recorder?.toString() ?: "{}", "UTF-8") else "") +
                     (if (chrome != null) "&gw_chrome=1&gw_sidebar=" + java.net.URLEncoder.encode(chromeSidebar, "UTF-8") else "")
             onMain { page.load(url) }
+            // Vitro's start installs the strings of the frontend build this origin served last (#2882): after the run's
+            // fake switched HA releases, or on a reused emulator whose app kept an earlier run's, another release's.
+            // Wait for the build its HA serves now (the batch's `frontendApp`) before anything is judged; the readiness
+            // below then waits for the screen drawn with them.
+            val stringsError = if (engine == "vitro") FrontendStringsGate.await(
+                batch.optString("frontendApp").takeIf { it.isNotEmpty() },
+                { dev.glassworks.engine.vitro.data.HaFrontend.appliedApp() },
+                SystemClock::elapsedRealtime, SystemClock::sleep, STRINGS_WAIT_MS,
+            )?.also { Log.w(TAG, "$id: $it") } else null
             val density = activity.resources.displayMetrics.density
             fun pinClock() {
                 runCatching { http("POST", "$control/clock", ByteArray(0)) }
@@ -886,6 +895,7 @@ class DeviceParityRun {
                     else "$engine: camera dialog has no decoded MJPEG frame for the current source"
             }
             if (passive && (!dialogOpen || finalDump.optJSONArray("slots")?.length() != 1)) ready = false
+            if (stringsError != null) ready = false
             if (engine == "web" && !dialogOpen && !toastOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
@@ -970,6 +980,7 @@ class DeviceParityRun {
                 .apply {
                     islandWait?.let { put("islands", it.json()) }
                     dialogError?.let { put("dialogError", it) }
+                    stringsError?.let { put("stringsError", it) }
                 }
                 .put("framed", !ready || framed || engine != "vitro")
             http("POST", "$control/result", result.toString().toByteArray())
@@ -1288,6 +1299,9 @@ class DeviceParityRun {
 
         /** The least a web screen waits before it can be captured, whatever its flags say. */
         const val WEB_SETTLE_MS = 5_000L
+
+        /** How long a screen of another HA release waits for Vitro's strings of its frontend build (#2882). */
+        const val STRINGS_WAIT_MS = 20_000L
 
         /**
          * How long a transition screen's states before hold after the cards are in, before the change: HA's page and
