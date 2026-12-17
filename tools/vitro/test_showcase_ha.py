@@ -357,6 +357,16 @@ class ShowcaseTest(unittest.TestCase):
         self.assertEqual(self.ws.call("ping")["type"], "pong")
         self.assertEqual(len(self.ws.call("get_states")["result"]), len(S.ENTITIES))
 
+    def test_the_profile_panel_lets_a_run_change_the_sidebar_dock(self):
+        # #2866: the profile panel's "This browser" page holds "Always hide the sidebar", the frontend's only way to move
+        # dockedSidebar off always_hidden. HA core registers the panel for every user, with no title, so it stays out of
+        # the sidebar's list.
+        self.assertEqual(self.ws.call("get_panels")["result"]["profile"], {
+            "component_name": "profile", "icon": None, "title": None, "config": None, "url_path": "profile",
+            "require_admin": False, "config_panel_domain": None})
+        status, headers, _ = http(self.port, "/profile/browser")
+        self.assertEqual((status, headers["Content-Type"]), (200, "text/html; charset=utf-8"))
+
     def test_registries_and_small_commands(self):
         for cmd in ("config/device_registry/list", "repairs/list_issues"):
             self.assertTrue(self.ws.call(cmd)["success"], cmd)
