@@ -340,11 +340,11 @@ class DeviceParityRun {
         }
         val host = Host(haOrigin)
         val passive = engine == "vitro" && batch.optBoolean("moreInfoHandoff")
-        // A two-way camera's Talk screen (#2880): Vitro's page gets a WebRTC player that can talk and never plays
+        // A two-way camera's screen (#2880), with a Talk step or not: Vitro's page gets a WebRTC player that can talk and never plays
         // (CameraTalkProbe), as a panel with engine-vitro-webrtc can talk. Only that screen: this APK has no WebRTC
         // player, and one registered changes which stream every camera after it chooses.
         val cameraTalk = batch.optString("moreInfoCameraTalk").takeIf { batch.has("moreInfoCameraTalk") && it.isNotEmpty() }
-        if (engine == "vitro" && cameraTalk != null) {
+        if (engine == "vitro" && (cameraTalk != null || batch.optBoolean("cameraCanTalk"))) {
             CameraStreamFactories.register(CameraStreamKind.WEB_RTC) { CameraTalkProbe.webRtc }
             talkPlayer = true
         } else if (talkPlayer) {

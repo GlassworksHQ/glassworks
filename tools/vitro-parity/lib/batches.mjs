@@ -562,6 +562,8 @@ export function screenExtras(c) {
     ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
     ...(c.more_info && c.more_info_camera_talk ? { more_info_camera_talk: c.more_info_camera_talk } : {}),
+    // A two-way camera (its fixture's `camera_capabilities`, #2880): Vitro gets a player that can talk, step or not.
+    ...(c.more_info && Object.values(c.fixture?.camera_capabilities || {}).some((cap) => cap?.two_way_audio === true) ? { camera_can_talk: true } : {}),
     ...(c.panel ? { panel: c.panel } : {}),
     ...(c.panel && c.panel_action ? { panel_action: c.panel_action } : {}),
     ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),

@@ -509,6 +509,8 @@ async function main() {
           ...(current.more_info && Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           // And the camera's Talk state, which DeviceParityRun tells Vitro's sheet (#2880, CameraTalkStep).
           ...(current.more_info && current.more_info_camera_talk ? { moreInfoCameraTalk: current.more_info_camera_talk } : {}),
+          // A two-way camera, Talk step or not: Vitro's page gets a WebRTC player that can talk (CameraTalkProbe).
+          ...(current.camera_can_talk ? { cameraCanTalk: true } : {}),
           // A native panel screen (#2122): History or Logbook, optional recorder prefs and Add target picker step.
           ...(current.panel ? { panel: current.panel } : {}),
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),

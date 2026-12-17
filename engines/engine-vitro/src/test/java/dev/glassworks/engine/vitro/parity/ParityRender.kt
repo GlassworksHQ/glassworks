@@ -742,8 +742,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             view.useTestSession(
                 testSession(
                     haBase = http.base,
-                    // A Talk case (#2880): a WebRTC player that can talk and never plays, as CameraTalkProbe says.
-                    cameraPlayers = if (case.moreInfoCameraTalk != null) {
+                    // A two-way camera's case (#2880): a WebRTC player that can talk and never plays, as CameraTalkProbe says.
+                    cameraPlayers = if (case.cameraCanTalk || case.moreInfoCameraTalk != null) {
                         dev.glassworks.engine.vitro.camera.CameraPlayers(mapOf(dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC to dev.glassworks.engine.vitro.device.CameraTalkProbe.webRtc))
                     } else null,
                     store = store,
@@ -828,7 +828,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 ),
             )
             // A Talk case (#2880): a page that can talk, as a panel's, whose host grants no microphone.
-            if (case.moreInfoCameraTalk != null) view.session?.cameraTalk = dev.glassworks.engine.vitro.camera.CameraTalkPage(ParityTalkHost)
+            if (case.cameraCanTalk || case.moreInfoCameraTalk != null) view.session?.cameraTalk = dev.glassworks.engine.vitro.camera.CameraTalkPage(ParityTalkHost)
             shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it, haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
             // A panel case (#1736) draws over a view with nothing in it, as the panel opens over whatever was on screen.

@@ -25,6 +25,14 @@ test('passive hand-offs reject subviews that require the probe to interact with 
   }
 });
 
+test('a two-way camera case tells the device run its camera can talk, with or without a Talk step (#2880)', () => {
+  const cam = 'camera.clarity_hls_1';
+  const twoWay = { fixture: { camera_capabilities: { [cam]: { two_way_audio: true } } } };
+  assert.deepEqual(screenExtras({ more_info: cam, ...twoWay }), { more_info: cam, camera_can_talk: true });
+  assert.deepEqual(screenExtras({ more_info: cam, more_info_camera_talk: 'on', ...twoWay }), { more_info: cam, more_info_camera_talk: 'on', camera_can_talk: true });
+  assert.deepEqual(screenExtras({ more_info: cam, fixture: { camera_capabilities: { [cam]: { two_way_audio: false } } } }), { more_info: cam });
+});
+
 test('a passive probe accepts the fake dashboard without URL.parse and rejects malformed URLs', (t) => {
   const original = globalThis.URL;
   t.after(() => { globalThis.URL = original; });

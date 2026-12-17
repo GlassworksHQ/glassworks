@@ -210,6 +210,12 @@ data class ParityCase(
      */
     val moreInfoCameraTalk: String? = null,
     /**
+     * A two-way camera's case (its fixture's `camera_capabilities`, #2880), with a Talk step or not: Vitro gets a WebRTC
+     * player that can talk and never plays ([dev.glassworks.engine.vitro.device.CameraTalkProbe]), as a panel with
+     * engine-vitro-webrtc has, so it keeps the dialog as HA's does.
+     */
+    val cameraCanTalk: Boolean = false,
+    /**
      * `more_info_handoff` (#1908): Vitro hands this More Info to HA's own dialog ([dev.glassworks.engine.vitro.cards.MoreInfoRoute]),
      * at open or once an answer it waits for comes (a camera's capabilities), so it draws no sheet. The host checks
      * that it hands off, and a sheet drawn instead fails the case, as the device's HandoffProbe fails it there; the
@@ -326,6 +332,9 @@ data class ParityCase(
                         "$id: a hand-off has no sheet of Vitro's to work (`more_info_light_color`, `more_info_clean_areas`, `more_info_tab`, `more_info_camera_talk`)"
                     }
                 },
+                cameraCanTalk = o.optJSONObject("fixture")?.optJSONObject("camera_capabilities")?.let { caps ->
+                    caps.keys().asSequence().any { caps.optJSONObject(it)?.optBoolean("two_way_audio") == true }
+                } == true,
                 moreInfoCameraTalk = o.optString("more_info_camera_talk").ifBlank { null }?.also {
                     require(o.optString("more_info").startsWith("camera.")) { "$id: `more_info_camera_talk` works a camera's dialog: the case needs a camera's `more_info`" }
                     require(it in dev.glassworks.engine.vitro.device.CameraTalkProbe.STATES) {
