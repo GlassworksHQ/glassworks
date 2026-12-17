@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { planName, startRunFiles, summaryName } from '../lib/runfiles.mjs';
+import { finishRunFiles, planName, startRunFiles, summaryName } from '../lib/runfiles.mjs';
 
 const folder = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'runfiles-'));
@@ -28,4 +28,12 @@ test('a shard with nothing to draw still writes its plan, with no screens', (t) 
   startRunFiles(out, 0, 1, []);
   assert.deepEqual(JSON.parse(readFileSync(join(out, planName(0, 1)), 'utf8')), { shard: '0/1', screens: [] });
   assert.equal(summaryName(0, 1), 'run-0-of-1.json');
+});
+
+test('a finished shard writes its summary beside its plan', (t) => {
+  const out = folder(t);
+  startRunFiles(out, 1, 2, ['b001']);
+  finishRunFiles(out, 1, 2, { screens: 1, screenMs: { b001: 12 } });
+  assert.deepEqual(readdirSync(out).sort(), ['plan-1-of-2.json', 'run-1-of-2.json']);
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'run-1-of-2.json'), 'utf8')), { screens: 1, screenMs: { b001: 12 } });
 });

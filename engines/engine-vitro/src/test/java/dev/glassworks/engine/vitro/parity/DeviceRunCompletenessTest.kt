@@ -26,14 +26,14 @@ class DeviceRunCompletenessTest {
     @get:Rule val tmp = TemporaryFolder()
 
     /** A shard's summary listing [screens] as drawn. */
-    private fun summary(vararg screens: String) = JSONObject().put("screenMs", JSONObject().apply { screens.forEach { put(it, 1) } })
+    private fun summary(screens: List<String> = emptyList()) = JSONObject().put("screenMs", JSONObject().apply { screens.forEach { put(it, 1) } })
 
     /** A shard's plan of [screens] (lib/runfiles.mjs). */
     private fun plan(vararg screens: String) = JSONObject().put("screens", JSONArray(screens.toList()))
 
     /** [DeviceParityReportTest.report] on a folder of [batches] drawn screens, with a summary listing [drawn] of them or none. */
     private fun report(batches: Int, summary: List<String>?): String? =
-        report((0 until batches).map { "b%03d".format(it) }, summary?.let { mapOf("run-0-of-1.json" to summary(*it.toTypedArray())) }.orEmpty())
+        report((0 until batches).map { "b%03d".format(it) }, summary?.let { mapOf("run-0-of-1.json" to summary(it)) }.orEmpty())
 
     /** [DeviceParityReportTest.report] on a folder of the [batches] named, holding [files] (summaries and plans). */
     private fun report(batches: List<String>, files: Map<String, JSONObject>): String? {
@@ -89,7 +89,7 @@ class DeviceRunCompletenessTest {
     @Test fun aShardThatLeftItsPlanAndNoSummaryFailsByName() {
         val why = report(
             listOf("b000", "b001"),
-            mapOf("plan-1-of-2.json" to plan("b900"), "run-1-of-2.json" to summary("b900"), "plan-2-of-2.json" to plan("b000", "b001")),
+            mapOf("plan-1-of-2.json" to plan("b900"), "run-1-of-2.json" to summary(listOf("b900")), "plan-2-of-2.json" to plan("b000", "b001")),
         ) ?: fail("a shard killed after its plan passed").let { "" }
         assertTrue(why, "shard 2/2 planned 2 screen(s) (b000, b001) and left no run summary (run-2-of-2.json)" in why)
         assertTrue(why, "shard 1/2" !in why)
@@ -103,7 +103,7 @@ class DeviceRunCompletenessTest {
 
     /** A summary that lists a screen whose folder is gone: nothing of it can be judged, so the run fails (Codacy on #2947). */
     @Test fun aSummaryListingAScreenWithNoFolderFails() {
-        val why = report(listOf("b001"), mapOf("run-0-of-1.json" to summary("b005")))
+        val why = report(listOf("b001"), mapOf("run-0-of-1.json" to summary(listOf("b005"))))
             ?: fail("a summary listing a screen with no folder passed").let { "" }
         assertTrue(why, "lists 1 drawn screen(s) with no folder here (b005)" in why)
     }

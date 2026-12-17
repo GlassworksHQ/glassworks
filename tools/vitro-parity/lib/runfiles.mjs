@@ -22,3 +22,8 @@ export function startRunFiles(out, si, sn, screens) {
   }
   writeFileSync(join(out, planName(si, sn)), JSON.stringify({ shard: `${si}/${sn}`, screens }, null, 1));
 }
+
+/** Shard [si] of [sn]'s [summary], written into [out] last, once every screen of the shard drew: its plan is then done. */
+export function finishRunFiles(out, si, sn, summary) {
+  writeFileSync(join(out, summaryName(si, sn)), JSON.stringify(summary, null, 1));
+}

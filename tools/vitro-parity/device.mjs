@@ -51,7 +51,7 @@ import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.m
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
-import { startRunFiles, summaryName } from './lib/runfiles.mjs';
+import { finishRunFiles, startRunFiles } from './lib/runfiles.mjs';
 
 const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1037,7 +1037,7 @@ async function main() {
     // issue fixed (report_issues.py).
     ...(want ? { partial: { cases: cases.length, corpus: corpusSize } } : {}),
   };
-  writeFileSync(join(out, summaryName(si, sn)), JSON.stringify(summary, null, 1));
+  finishRunFiles(out, si, sn, summary);
   if (heapFailure) throw heapFailure;
   const adbRedrawn = Object.keys(adbScreens).length;
   console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own${adbRedrawn ? `, ${adbRedrawn} screen(s) drawn again after an adb drop` : ''}; ${out}`);
