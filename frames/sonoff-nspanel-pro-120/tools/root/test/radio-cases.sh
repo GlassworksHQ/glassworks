@@ -272,6 +272,7 @@ g=$(cat "$T/pids/guard"); kill -CONT "$g"; kill -KILL "$g"; wait "$g" 2>/dev/nul
 for f in "$T"/pids/zgateway.*; do [ -e "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null; done
 until_true 30 eval '! running zgateway'
 va_home_ok() { [ ! -e "$T/vendor-home" ]; }
+va_after_stop() { echo check >> "$T/state/focus-checks"; }
 # shellcheck disable=SC2034  # The sourced radio script uses this to detect stock 4.x.
 ZR_HOST_BIN="$T/no-zgateway-on-4x"
 mkdir -p "$GWR_TERMUX/files/usr/bin"
@@ -319,6 +320,7 @@ sh "$T/bin/com.eWeLinkControlPanel" &
 until_true 30 running com.eWeLinkControlPanel
 zr_check
 check "4.x: SONOFF's app started again is stopped again" eval '! running com.eWeLinkControlPanel'
+check "each radio stop checks HOME focus" eq "$(grep -cx check "$T/state/focus-checks")" 2
 check "...still ok" status_is "ok zigbee_tcp: EZSP on tcp:6638"
 touch "$T/vendor-home"
 sh "$T/bin/com.eWeLinkControlPanel" &
@@ -542,6 +544,8 @@ if [ "$#" = 0 ]; then
   read -r line
   [ "$line" = "dataset set active placeholder" ] || exit 1
   printf '> %s\r\n' "$(cat "$T/state/reply")"
+elif [ "$1" = state ]; then
+  cat "$T/state/role"
 else
   echo "$*" >> "$T/state/ot-commands"
   if [ "$*" = "$(cat "$T/state/reject" 2>/dev/null)" ]; then echo 'Error 7: InvalidArgs'; else echo Done; fi
@@ -562,6 +566,77 @@ rm "$T/state/reject"
 check "retry shutdown on the next pass" zr_check
 check "withdraw before shutdown" eq "$(paste -sd ',' - < "$T/state/ot-commands")" "srp server disable,br disable,thread stop,ifconfig down"
 check "confirmed shutdown clears PID" eq "$OTBR_PID" ""
+
+echo "--- Thread border router waits for adoption and retries IPv6 forwarding"
+printf '#!/bin/sh\nexec sleep 60\n' > "$ZR_BIN/otbr-agent"
+mkdir -p "$ZR_V6/wlan0" "$ZR_V6/all"
+echo 1 > "$ZR_V6/wlan0/accept_ra"
+echo 0 > "$ZR_V6/all/forwarding"
+ip() {
+  case "$*" in
+    "-6 route show table all dev wpan0")
+      case "$T_routes" in
+        missing) return 0 ;;
+        failed) return 1 ;;
+      esac
+      echo "local fe80::1 dev wpan0 table local proto kernel metric 0"
+      echo "fe80::/64 dev wpan0 proto kernel metric 256"
+      case "$T_routes" in
+        local) return 0 ;;
+        unrecognized) echo "2001:db8::/64 dev wpan0 proto kernel metric 256" ;;
+        *) echo "2001:db8::/64 dev wpan0 table 42 proto kernel metric 256" ;;
+      esac ;;
+    "-6 route show table all dev wlan0") echo "default dev wlan0 table 43 proto ra" ;;
+    "-6 rule add "*) [ "$T_routes" = ready ] && echo "$*" >> "$T/state/rules" ;;
+    "-6 rule show"|"-6 rule del "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+mode thread; zr_check
+T_waiting="ok thread: REST :8081, waiting for Home Assistant to add this border router"
+for T_routes in missing local; do
+  for T_role in disabled detached; do
+    echo "$T_role" > "$T/state/role"
+    zr_check
+    check "$T_role waits for adoption ($T_routes)" status_is "$T_waiting"
+  done
+done
+echo disabled > "$T/state/role"
+for T_routes in failed unrecognized rejected; do
+  zr_check
+  check "route query or rule failure ($T_routes) remains visible" status_is "error thread: REST :8081 (disabled), IPv6 forwarding not ready"
+done
+T_routes=missing
+for T_role in child router leader disabled; do
+  echo "$T_role" > "$T/state/role"
+  zr_check
+  check "after attachment $T_role needs forwarding" status_is "error thread: REST :8081 ($T_role), IPv6 forwarding not ready"
+done
+mode off; zr_check
+mode thread; zr_check
+T_routes=local
+zr_check
+check "leaving Thread resets adoption" status_is "$T_waiting"
+T_routes=ready
+echo leader > "$T/state/role"
+zr_check
+check "forwarding recovers after adoption" status_is "ok thread: REST :8081 (leader)"
+check "mesh table selected alongside link-local" grep -qx -- '-6 rule add pref 14500 iif wlan0 lookup 42' "$T/state/rules"
+check "backbone rule installed" grep -qx -- '-6 rule add pref 14501 iif wpan0 lookup 43' "$T/state/rules"
+T_routes=local
+echo detached > "$T/state/role"
+zr_check
+check "lost mesh after adoption" status_is "error thread: REST :8081 (detached), IPv6 forwarding not ready"
+mode off; zr_check
+mode thread; zr_check
+T_routes=ready
+zr_check
+check "mesh route before attached role" status_is "ok thread: REST :8081 (detached)"
+check "clean up forwarding during an OTBR retry" zr_net_off
+T_routes=missing
+zr_check
+check "route alone established adoption across a retry" status_is "error thread: REST :8081 (detached), IPv6 forwarding not ready"
+mode off; zr_check
 
 echo "--- failed rule cleanup blocks Off and retries even without another mode change"
 ip() {

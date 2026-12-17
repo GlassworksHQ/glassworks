@@ -129,8 +129,24 @@ va_say() { [ "$1" = "$VA_SHOWN" ] && return 0; VA_SHOWN=$1; setp $VA_STATUS "$1"
 va_resolve() {
   cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN "$@" 2>/dev/null | tail -1
 }
-# Radio checks only observe HOME. Only the main loop repairs it.
+# Only the main loop changes the HOME preference.
 va_home_ok() { [ "$(va_resolve)" = "$VA_HOME" ]; }
+va_start_home() {
+  am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1
+}
+va_after_stop() {
+  # Android 8.1 can leave a finishing eWeLink activity above the resumed launcher
+  # with no focused window. Check once per stop and leave other windows alone.
+  [ ! -e "$VA_HOLD" ] || return 0
+  sleep 0.5
+  case "$(adb_focus)" in
+    *mCurrentFocus=null|*"mCurrentFocus=Window{"*" $VA_PKG/"*|*"mCurrentFocus=Window{"*" $VA_PKG}") ;;
+    *) return 0 ;;
+  esac
+  va_home_ok && [ ! -e "$VA_HOLD" ] || return 0
+  say "Glassworks lost focus after stopping SONOFF's app, starting HOME"
+  va_start_home
+}
 va_ensure_home() {
   va_home_ok && return 0
   # Kiln holds HOME during install, rollback and Undo, including across an interrupted handover.
@@ -140,7 +156,7 @@ va_ensure_home() {
   cmd package set-home-activity "$VA_HOME" >/dev/null 2>&1 || return 1
   va_home_ok || return 1
   # A changed preference alone leaves the chooser on screen.
-  am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1
+  va_start_home
   say "Restored Glassworks as the home screen"
   return 0
 }
@@ -158,6 +174,7 @@ va_check() {
   if ! va_wanted; then VA_ACTIVE=""; va_say running; return 0; fi
   if [ -z "$VA_ACTIVE" ] || [ -n "$(gw_find "$VA_PKG")" ]; then
     if ! am force-stop "$VA_PKG" >/dev/null 2>&1; then va_say "error: force-stop failed"; return 0; fi
+    va_after_stop
     VA_ACTIVE=1; VA_OTA_DONE=""
     VA_STOPS=$((VA_STOPS+1))
     [ "$VA_STOPS" = 1 ] || [ $((VA_STOPS % 50)) = 0 ] && say "SONOFF's app: stopped it ($VA_STOPS this boot)"

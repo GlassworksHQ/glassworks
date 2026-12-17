@@ -8,6 +8,10 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 
 ## [Unreleased]
 
+### Fixed
+- **Glassworks recovers from a blank screen after stopping SONOFF’s app without interrupting Settings or other apps.**
+- **The Thread border router shows when it’s waiting for Home Assistant and reports a lost mesh route after joining.**
+
 ## [0.5.0] - 2026-12-15
 
 **Experimental Zigbee repeater and Thread roles on stock 4.x, SONOFF's app no longer updates the panel, and apps no longer get root without asking.**
