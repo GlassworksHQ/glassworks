@@ -1,6 +1,7 @@
 // The reference capture's check that its browser draws HA's page as a panel does (lib/browser.mjs, #1869): overlay
-// scrollbars and a CJK font. The measurements are METIS's (WSL Ubuntu 24.04, Playwright's Chromium 141, 2026-12-10)
-// before and after, and a Mac's. Pure: no browser; capture-env.e2e.test.mjs measures a real one.
+// scrollbars, a CJK font and a weight-matched "⸱" (U+2E31, #2907). The measurements are METIS's (WSL Ubuntu 24.04,
+// Playwright's Chromium 141, 2026-12-10 and 17) before and after, and a Mac's. Pure: no browser;
+// capture-env.e2e.test.mjs measures a real one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,23 +12,31 @@ import { captureArgs, captureEnvProblems, fontArgs } from '../lib/browser.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
+// "⸱" in the "Noto" U+2E31 fallback (u2e31_fallback.py): AOSP Roboto's 390 and 545 units of 2048 at 12 px, against
+// Ubuntu's DejaVu Sans missing-glyph box (METIS, Playwright's Chromium, 2026-12-17). Without the fallback, "Noto" is no
+// font at all and "⸱" is that box at either weight.
+const BOX = 7.201171875;
+const JOINER = { 400: { advance: 2.28515625, missing: BOX }, 700: { advance: 3.193359375, missing: BOX } };
+const NO_JOINER = { 400: { advance: BOX, missing: BOX }, 700: { advance: BOX, missing: BOX } };
+const panel = (env) => ({ joiner: JOINER, ...env });
+
 test('a panel-like browser: overlay scrollbars and a full-width "国"', () => {
-  assert.deepEqual(captureEnvProblems({ gutter: 0, cjkAdvance: 12 }), []);
+  assert.deepEqual(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12 })), []);
   // A Mac's "国" (PingFang) is 12.25 px at 12 px; a CJK glyph is about one em wide in every font a panel or host has.
-  assert.deepEqual(captureEnvProblems({ gutter: 0, cjkAdvance: 12.25 }, 'darwin'), []);
-  assert.deepEqual(captureEnvProblems({ gutter: 0, cjkAdvance: 12.4 }), []);
-  assert.deepEqual(captureEnvProblems({ gutter: 0, cjkAdvance: 11.6 }), []);
+  assert.deepEqual(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12.25 }), 'darwin'), []);
+  assert.deepEqual(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12.4 })), []);
+  assert.deepEqual(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 11.6 })), []);
 });
 
 test('Linux Chromium\'s classic scrollbar gutter fails the capture, naming the feature', () => {
-  const problems = captureEnvProblems({ gutter: 10, cjkAdvance: 12 }, 'linux');
+  const problems = captureEnvProblems(panel({ gutter: 10, cjkAdvance: 12 }), 'linux');
   assert.equal(problems.length, 1);
   assert.match(problems[0], /scrollbars take 10 px/);
   assert.match(problems[0], /FluentOverlayScrollbar/);
 });
 
 test('on a Mac the gutter means the system shows scroll bars always; the Linux feature is no help there', () => {
-  const problems = captureEnvProblems({ gutter: 15, cjkAdvance: 12.25 }, 'darwin');
+  const problems = captureEnvProblems(panel({ gutter: 15, cjkAdvance: 12.25 }), 'darwin');
   assert.equal(problems.length, 1);
   assert.match(problems[0], /scrollbars take 15 px/);
   assert.match(problems[0], /Show scroll bars/);
@@ -35,20 +44,39 @@ test('on a Mac the gutter means the system shows scroll bars always; the Linux f
 });
 
 test('no CJK font fails the capture, naming the font to install', () => {
-  const problems = captureEnvProblems({ gutter: 0, cjkAdvance: 7.201171875 }, 'linux');
+  const problems = captureEnvProblems(panel({ gutter: 0, cjkAdvance: 7.201171875 }), 'linux');
   assert.equal(problems.length, 1);
   assert.match(problems[0], /"国" is 7\.20 px wide/);
   assert.match(problems[0], /fonts-noto-cjk/);
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 13 }).length, 1);
+  assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 13 })).length, 1);
 });
 
 test('both at once, as METIS was', () => {
-  assert.equal(captureEnvProblems({ gutter: 10, cjkAdvance: 7.2 }).length, 2);
+  assert.equal(captureEnvProblems(panel({ gutter: 10, cjkAdvance: 7.2 })).length, 2);
 });
 
 test('a measurement that is missing fails rather than passes', () => {
-  assert.equal(captureEnvProblems({}).length, 2);
-  assert.equal(captureEnvProblems({ gutter: Number.NaN, cjkAdvance: Number.NaN }).length, 2);
+  assert.equal(captureEnvProblems({}).length, 3);
+  assert.equal(captureEnvProblems({ gutter: Number.NaN, cjkAdvance: Number.NaN }).length, 3);
+  const nan = { advance: Number.NaN, missing: Number.NaN };
+  assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, joiner: { 400: nan, 700: nan } })).length, 1);
+});
+
+test('no U+2E31 fallback fails the capture, naming the builder and FONTCONFIG_FILE (#2907)', () => {
+  const problems = captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: NO_JOINER }, 'linux');
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /"⸱" \(U\+2E31\) is 7\.20 px at 400 and 7\.20 at 700 in "Noto"/);
+  assert.match(problems[0], /\(a missing glyph is 7\.20\)/);
+  assert.match(problems[0], /u2e31_fallback\.py/);
+  assert.match(problems[0], /FONTCONFIG_FILE/);
+});
+
+test('a U+2E31 fallback that one weight lacks, or that ignores weight, fails too', () => {
+  const half = { 400: JOINER[400], 700: NO_JOINER[700] };
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: half }).length, 1);
+  // A real glyph at both weights but the same advance: the Regular dot in bold text, 0.85 px short on a bold chip.
+  const flat = { 400: JOINER[400], 700: { ...JOINER[400] } };
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: flat }).length, 1);
 });
 
 /** The features playwright-core's own launch enables (`--enable-features=…` in its chromiumSwitches.js). */
@@ -89,4 +117,26 @@ test('capture.mjs launches its browser with launchForCapture and checks it befor
   const firstPage = src.indexOf('await newPage(browser');
   assert.ok(launchAt > 0, 'capture() launches with launchForCapture');
   assert.ok(checkAt > launchAt && checkAt < firstPage, 'the check runs after the launch and before the first page');
+});
+
+test('one U+2E31 fallback for every host: the script\'s pins and CI\'s build agree (#2907)', () => {
+  const script = readFileSync(join(HERE, '..', 'u2e31_fallback.py'), 'utf8');
+  const fonttools = script.match(/^FONTTOOLS = '([\d.]+)'$/m)?.[1];
+  assert.ok(fonttools, 'u2e31_fallback.py pins fontTools');
+  assert.match(script, /^ROBOTO_SHA256 = '[0-9a-f]{64}'$/m, 'the Roboto download is checked by sha256');
+  assert.match(script, /^FAMILY = 'Noto'$/m, 'named Noto, so HA\'s font stack reaches it by weight');
+  const requirements = readFileSync(join(HERE, '..', 'u2e31-requirements.txt'), 'utf8');
+  const pin = new RegExp(`^fonttools==${fonttools.replace(/\./g, '\\.')} \\\\$`, 'm');
+  assert.match(requirements, pin, 'the lock installs that fontTools');
+  const workflow = readFileSync(join(HERE, '..', '..', '..', '.github', 'workflows', 'pr.yml'), 'utf8');
+  const build = workflow.indexOf('tools/vitro-parity/u2e31_fallback.py "$RUNNER_TEMP/u2e31"');
+  const check = workflow.indexOf('run: node --test tools/vitro-parity/test/capture-env.e2e.test.mjs');
+  assert.ok(build > 0 && build < check, 'CI builds the fallback before the capture browser check');
+  const buildStep = workflow.slice(workflow.lastIndexOf('- name:', build), build);
+  const locked = /--require-hashes --only-binary :all: \\\n\s+-r tools\/vitro-parity\/u2e31-requirements\.txt/;
+  assert.match(buildStep, locked, 'with the locked fontTools');
+  const step = workflow.slice(workflow.lastIndexOf('- name:', check), check);
+  const conf = /FONTCONFIG_FILE: \$\{\{ runner\.temp \}\}\/u2e31\/fonts\.conf/;
+  assert.match(step, conf, 'the check step, and only it, uses the fallback');
+  assert.equal(workflow.split('FONTCONFIG_FILE:').length - 1, 1);
 });

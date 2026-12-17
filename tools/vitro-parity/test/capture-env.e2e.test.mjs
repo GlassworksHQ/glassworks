@@ -1,7 +1,8 @@
 // The reference capture's browser, measured (lib/browser.mjs, #1869): launched as capture.mjs launches it, a box with
-// HA's More Info `.content` scrollbar style gives its scrollbar no room, and "国" is a full 12 px at 12 px, so the
-// check capture.mjs runs first passes. Needs Chromium and a CJK font (Ubuntu: fonts-noto-cjk), so it runs only with
-// GW_VITRO_CAPTURE_ENV_E2E=1 (CI's Node step has no browser and skips it).
+// HA's More Info `.content` scrollbar style gives its scrollbar no room, "国" is a full 12 px at 12 px and "⸱" (U+2E31)
+// has a glyph per weight, so the check capture.mjs runs first passes. Needs Chromium, a CJK font (Ubuntu:
+// fonts-noto-cjk) and FONTCONFIG_FILE at the fallback u2e31_fallback.py builds (#2907), so it runs only with
+// GW_VITRO_CAPTURE_ENV_E2E=1 (CI's Node step has no browser and skips it; its engine-vitro-parity shard runs it).
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -55,7 +56,7 @@ test('a reference cannot register a worker or accept a controlled page', { skip 
   await assert.rejects(openCaptureDocument(page, url, true), /service worker/i);
 });
 
-test('the capture\'s browser draws as a panel: no scrollbar gutter, a CJK font', { skip }, async () => {
+test('the capture\'s browser draws as a panel: no scrollbar gutter, a CJK font, "⸱" by weight', { skip }, async () => {
   const browser = await launchForCapture();
   try {
     const page = await browser.newPage();

@@ -12,7 +12,11 @@
 //   - A CJK font. Android has Noto Sans CJK; Ubuntu's minimal images have none. zrender (ECharts) takes a label's
 //     line height from the width of "国", which without one is the fallback's 7.2 px at 12 px instead of 12, so HA's
 //     charts placed their axis names as if the labels were a third shorter.
-// The check measures both in the launched browser and the capture stops if either is off, rather than write wrong
+//   - "⸱" (U+2E31), Mushroom's joiner ("Sunny ⸱ 14.2 °C"). HA's Roboto web font lacks it; a panel's GeckoView
+//     draws Android's Roboto glyph, at the text's weight. A Linux host has no font with it and drew a missing-glyph box
+//     (#2907). u2e31_fallback.py builds the fallback: a subset of AOSP Roboto (U+2E31 only), named Noto so HA's font
+//     stack picks it by weight, not the Noto font family.
+// The check measures all three in the launched browser and the capture stops if any is off, rather than write wrong
 // references.
 //
 // Touches: launches a browser with a throwaway profile; nothing else.
@@ -65,7 +69,9 @@ export async function openCaptureDocument(page, url, fake) {
 
 /**
  * What decides whether the browser [page] belongs to draws as a panel: the room a `scrollbar-gutter: stable` box
- * gives its scrollbar (CSS px), and the advance of "国" at 12 px in the generic sans (zrender's line height).
+ * gives its scrollbar (CSS px), the advance of "国" at 12 px in the generic sans (zrender's line height), and the
+ * advance of "⸱" (U+2E31) at 12 px in "Noto" at weights 400 and 700, next to a missing glyph's (U+0378, unassigned)
+ * in the same font.
  */
 export async function measureCaptureEnv(page) {
   return page.evaluate(() => {
@@ -78,7 +84,13 @@ export async function measureCaptureEnv(page) {
     box.remove();
     const ctx = document.createElement('canvas').getContext('2d');
     ctx.font = '12px sans-serif';
-    return { gutter, cjkAdvance: ctx.measureText('国').width };
+    const cjkAdvance = ctx.measureText('国').width;
+    const joiner = {};
+    for (const weight of [400, 700]) {
+      ctx.font = `${weight} 12px Noto`;
+      joiner[weight] = { advance: ctx.measureText('\u2E31').width, missing: ctx.measureText('\u0378').width };
+    }
+    return { gutter, cjkAdvance, joiner };
   });
 }
 
@@ -100,6 +112,19 @@ export function captureEnvProblems(env, platform = process.platform) {
   if (!(Math.abs(env.cjkAdvance - 12) <= 0.5)) {
     problems.push(`"国" is ${Number(env.cjkAdvance).toFixed(2)} px wide at 12 px, not 12: no CJK font, so ECharts `
       + 'would lay out its labels unlike a panel. Install one (Ubuntu: sudo apt-get install fonts-noto-cjk)');
+  }
+  const regular = env.joiner?.[400];
+  const bold = env.joiner?.[700];
+  const glyph = (w) => Number.isFinite(w?.advance) && Number.isFinite(w?.missing)
+    && Math.abs(w.advance - w.missing) > 0.01;
+  if (!glyph(regular) || !glyph(bold) || !(Math.abs(regular.advance - bold.advance) > 0.01)) {
+    const px = (v) => Number(v).toFixed(2);
+    problems.push(`"⸱" (U+2E31) is ${px(regular?.advance)} px at 400 and ${px(bold?.advance)} at 700 in "Noto" `
+      + `(a missing glyph is ${px(regular?.missing)}): no fallback picked by weight, so Mushroom's `
+      + '"Sunny ⸱ 14.2 °C" would draw a box, or a regular dot in bold text, where a panel draws Android '
+      + 'Roboto\'s (#2907). Build it with tools/vitro-parity/u2e31_fallback.py (a subset of AOSP Roboto, '
+      + 'U+2E31 only, named Noto so HA\'s font stack picks it by weight; not the Noto font family) and set '
+      + 'FONTCONFIG_FILE to the fonts.conf it writes');
   }
   return problems;
 }
