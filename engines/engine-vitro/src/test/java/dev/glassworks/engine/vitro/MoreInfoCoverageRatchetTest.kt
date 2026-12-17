@@ -27,8 +27,9 @@ import java.io.File
  * - HA's default dialog ([MoreInfoPresenters.fallback]) has a case for some domain without a presenter of its own.
  * - [UNCOVERED] only shrinks: an entry whose domain has a case now, or no presenter any more, fails until it's removed.
  * - Every `supported_features` bit HA's dialog for a drawn domain branches on ([FEATURE_BRANCHES], read from HA's
- *   source at [FEATURES_FRONTEND]) has a case whose entity sets it. There's no list of exceptions: a bit with no case
- *   gets one. The list is read again when the pin moves: [FEATURES_FRONTEND] must be the parity harness's pinned
+ *   source at [FEATURES_FRONTEND]) has a case that reaches its branch: the entity sets the bit, and its state and
+ *   attributes are ones HA's dialog draws that branch for ([FeatureBranch.reaches]: an update's progress bar only while it
+ *   installs, a fan mode menu only with `fan_modes`). There's no list of exceptions: a bit with no case gets one. The list is read again when the pin moves: [FEATURES_FRONTEND] must be the parity harness's pinned
  *   frontend.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -93,18 +94,46 @@ class MoreInfoCoverageRatchetTest {
         )
     }
 
-    /** Each feature bit's cases: the bits set on each More Info case's entity, by domain. */
-    private val featureCases: Map<String, Map<Int, Int>> by lazy {
-        val out = HashMap<String, HashMap<Int, Int>>()
+    /** Each feature branch's cases, by domain and branch name: the More Info cases whose entity reaches it. */
+    private val featureCases: Map<String, Map<String, Int>> by lazy {
+        val out = HashMap<String, HashMap<String, Int>>()
         for (f in File(CORPUS).listFiles { f -> f.name.endsWith(".json") }!!) {
             val j = JSONObject(f.readText())
             val mi = j.optString("more_info").takeIf { it.contains('.') } ?: continue
             val d = mi.substringBefore('.')
-            val sf = j.optJSONObject("fixture")?.optJSONObject("states")?.optJSONObject(mi)?.optJSONObject("attributes")
-                ?.optInt("supported_features", 0) ?: 0
-            for (bit in FEATURE_BRANCHES[d].orEmpty().values) if (sf and bit != 0) out.getOrPut(d) { HashMap() }.merge(bit, 1, Int::plus)
+            val fixture = j.optJSONObject("fixture") ?: continue
+            val st = fixture.optJSONObject("states")?.optJSONObject(mi) ?: continue
+            val e = FeatureEntity(st.optString("state"), st.optJSONObject("attributes") ?: JSONObject(),
+                fixture.optJSONObject("release_notes")?.optString(mi)?.takeIf { it.isNotEmpty() && it != "null" })
+            for ((name, branch) in FEATURE_BRANCHES[d].orEmpty()) if (branch.counts(e)) out.getOrPut(d) { HashMap() }.merge(name, 1, Int::plus)
         }
         out
+    }
+
+    @Test
+    fun aCaseCountsForABitOnlyWhereHaDrawsItsBranch() {
+        // A bit set isn't a branch drawn (Codacy on #2872): HA's dialog also needs a state and, for some, an attribute.
+        fun counts(domain: String, name: String, state: String, attrs: String, notes: String? = null) =
+            FEATURE_BRANCHES.getValue(domain).getValue(name).counts(FeatureEntity(state, JSONObject(attrs), notes))
+        // An update's progress bar only while it installs, and nothing at all when its state is unknown.
+        assertTrue(counts("update", "PROGRESS", "on", "{supported_features: 4, in_progress: true}"))
+        assertTrue(!counts("update", "PROGRESS", "on", "{supported_features: 4, in_progress: false}"))
+        assertTrue(!counts("update", "INSTALL", "unknown", "{supported_features: 1}"))
+        // A menu only with its list.
+        assertTrue(counts("climate", "FAN_MODE", "cool", "{supported_features: 8, fan_modes: [auto, low]}"))
+        assertTrue(!counts("climate", "FAN_MODE", "cool", "{supported_features: 8}"))
+        assertTrue(!counts("media_player", "SELECT_SOUND_MODE", "playing", "{supported_features: 65536, sound_mode_list: []}"))
+        // Unavailable draws no control; the arming modes give way to a Disarm button while it's arming.
+        assertTrue(!counts("alarm_control_panel", "ARM_NIGHT", "unavailable", "{supported_features: 4}"))
+        assertTrue(!counts("alarm_control_panel", "ARM_NIGHT", "arming", "{supported_features: 4}"))
+        assertTrue(counts("alarm_control_panel", "ARM_NIGHT", "disarmed", "{supported_features: 4}"))
+        // A media player off shows only its power button; its track controls need it playing or paused.
+        assertTrue(counts("media_player", "TURN_ON", "off", "{supported_features: 128}"))
+        assertTrue(!counts("media_player", "NEXT_TRACK", "off", "{supported_features: 32}"))
+        // HA's siren dialog doesn't gate on state: its More controls are drawn at unknown too.
+        assertTrue(counts("siren", "DURATION", "unknown", "{supported_features: 16}"))
+        // And never without the bit.
+        assertTrue(!counts("climate", "FAN_MODE", "cool", "{supported_features: 0, fan_modes: [auto]}"))
     }
 
     @Test
@@ -117,9 +146,9 @@ class MoreInfoCoverageRatchetTest {
     @Test
     fun everyFeatureBitHasAParityCase() {
         val missing = FEATURE_BRANCHES.flatMap { (d, bits) ->
-            bits.filter { (_, bit) -> featureCases[d]?.get(bit) == null }.keys.map { "$d.$it" }
+            bits.keys.filter { featureCases[d]?.get(it) == null }.map { "$d.$it" }
         }
-        assertTrue("feature bits HA's dialog branches on with no case setting them (add a corpus case, from HA's source): $missing", missing.isEmpty())
+        assertTrue("feature branches HA's dialog draws with no case reaching them (add a corpus case, from HA's source): $missing", missing.isEmpty())
         assertTrue("the scan sees the corpus's feature bits", featureCases["media_player"].orEmpty().size > 10 && featureCases["cover"].orEmpty().size == 8)
     }
 
@@ -188,48 +217,135 @@ class MoreInfoCoverageRatchetTest {
 
         /**
          * The `supported_features` bits each drawn domain's More Info dialog branches on in HA's frontend at
-         * [FEATURES_FRONTEND]: `supportsFeature` checks in `src/dialogs/more-info/controls/more-info-<domain>.ts` and the
-         * controls it renders for the domain, with each enum's value from `src/data/<domain>.ts`. Only checks that change
-         * what the dialog draws: a light's colour controls follow `supported_color_modes` instead, and bits that only
-         * shape a service call (an update's SPECIFIC_VERSION) or a card outside More Info aren't listed.
+         * [FEATURES_FRONTEND], each with what else HA's branch needs before it draws: `supportsFeature` checks in
+         * `src/dialogs/more-info/controls/more-info-<domain>.ts` and the controls it renders for the domain (for the media
+         * player, `computeMediaControls`), with each enum's value from `src/data/<domain>.ts`. Only checks that change what
+         * the dialog draws: a light's colour controls follow `supported_color_modes` instead, and bits that only shape a
+         * service call (an update's SPECIFIC_VERSION) or a card outside More Info aren't listed.
          */
-        val FEATURE_BRANCHES: Map<String, Map<String, Int>> = mapOf(
-            "alarm_control_panel" to mapOf("ARM_HOME" to 1, "ARM_AWAY" to 2, "ARM_NIGHT" to 4, "ARM_CUSTOM_BYPASS" to 16, "ARM_VACATION" to 32),
+        val FEATURE_BRANCHES: Map<String, Map<String, FeatureBranch>> = mapOf(
+            "alarm_control_panel" to listOf("ARM_HOME" to 1, "ARM_AWAY" to 2, "ARM_NIGHT" to 4, "ARM_CUSTOM_BYPASS" to 16, "ARM_VACATION" to 32)
+                // Triggered, arming and pending show a status and a Disarm button instead of the modes.
+                .associate { (n, bit) -> n to FeatureBranch(bit) { available && state !in setOf("triggered", "arming", "pending") } },
             "automation" to emptyMap(),
             "button" to emptyMap(),
-            "camera" to mapOf("STREAM" to 2),
+            // HLS or WebRTC only once the camera's capabilities name a stream type.
+            "camera" to mapOf("STREAM" to FeatureBranch(2) { available && truthy("frontend_stream_type") }),
             "climate" to mapOf(
-                "TARGET_TEMPERATURE" to 1, "TARGET_TEMPERATURE_RANGE" to 2, "TARGET_HUMIDITY" to 4, "FAN_MODE" to 8,
-                "PRESET_MODE" to 16, "SWING_MODE" to 32, "SWING_HORIZONTAL_MODE" to 512,
+                "TARGET_TEMPERATURE" to FeatureBranch(1) { available && present("temperature") },
+                "TARGET_TEMPERATURE_RANGE" to FeatureBranch(2) {
+                    available && !(has(1) && present("temperature")) && present("target_temp_low") && present("target_temp_high")
+                },
+                "TARGET_HUMIDITY" to FeatureBranch(4) { available },
+                "FAN_MODE" to FeatureBranch(8) { available && truthy("fan_modes") },
+                "PRESET_MODE" to FeatureBranch(16) { available && truthy("preset_modes") },
+                "SWING_MODE" to FeatureBranch(32) { available && truthy("swing_modes") },
+                "SWING_HORIZONTAL_MODE" to FeatureBranch(512) { available && truthy("swing_horizontal_modes") },
             ),
-            "cover" to mapOf(
-                "OPEN" to 1, "CLOSE" to 2, "SET_POSITION" to 4, "STOP" to 8,
-                "OPEN_TILT" to 16, "CLOSE_TILT" to 32, "STOP_TILT" to 64, "SET_TILT_POSITION" to 128,
+            "cover" to listOf("OPEN" to 1, "CLOSE" to 2, "SET_POSITION" to 4, "STOP" to 8).associate { (n, bit) -> n to FeatureBranch(bit) { available } } +
+                // The tilt controls are the dialog's first view only for a cover without position controls; with them,
+                // a Position/Tilt toggle the capture doesn't tap.
+                listOf("OPEN_TILT" to 16, "CLOSE_TILT" to 32, "STOP_TILT" to 64, "SET_TILT_POSITION" to 128)
+                    .associate { (n, bit) -> n to FeatureBranch(bit) { available && !has(1 or 2 or 4 or 8) } },
+            "fan" to mapOf(
+                "SET_SPEED" to FeatureBranch(1) { available },
+                "OSCILLATE" to FeatureBranch(2) { available },
+                "DIRECTION" to FeatureBranch(4) { available },
+                "PRESET_MODE" to FeatureBranch(8) { available && truthy("preset_modes") },
+                // The power button beside the speed slider: a slider, not buttons (more than 6 speeds).
+                "TURN_OFF" to FeatureBranch(16) { available && has(1) && fanSpeeds > 6 },
+                "TURN_ON" to FeatureBranch(32) { available && has(1) && fanSpeeds > 6 },
             ),
-            "fan" to mapOf("SET_SPEED" to 1, "OSCILLATE" to 2, "DIRECTION" to 4, "PRESET_MODE" to 8, "TURN_OFF" to 16, "TURN_ON" to 32),
             "input_boolean" to emptyMap(),
             "input_button" to emptyMap(),
             "input_select" to emptyMap(),
-            "light" to mapOf("EFFECT" to 4),
-            "lock" to mapOf("OPEN" to 1),
+            "light" to mapOf("EFFECT" to FeatureBranch(4) { available && truthy("effect_list") }),
+            "lock" to mapOf("OPEN" to FeatureBranch(1) { available }),
             "media_player" to mapOf(
-                "PAUSE" to 1, "SEEK" to 2, "VOLUME_SET" to 4, "VOLUME_MUTE" to 8, "PREVIOUS_TRACK" to 16, "NEXT_TRACK" to 32,
-                "TURN_ON" to 128, "TURN_OFF" to 256, "VOLUME_STEP" to 1024, "SELECT_SOURCE" to 2048, "STOP" to 4096,
-                "PLAY" to 16384, "SHUFFLE_SET" to 32768, "SELECT_SOUND_MODE" to 65536, "BROWSE_MEDIA" to 131072,
-                "REPEAT_SET" to 262144, "GROUPING" to 524288,
+                "PAUSE" to FeatureBranch(1) { available && (state == "playing" || state == "on" || assumed) },
+                // The position bar draws for any media_duration; SEEK lets it be dragged, while the player is active.
+                "SEEK" to FeatureBranch(2) { active && attrs.optDouble("media_duration", 0.0) > 0 },
+                "VOLUME_SET" to FeatureBranch(4) { active || assumed },
+                "VOLUME_MUTE" to FeatureBranch(8) { has(4 or 1024) && (active || assumed) },
+                "PREVIOUS_TRACK" to FeatureBranch(16) { playingOrPaused || assumed },
+                "NEXT_TRACK" to FeatureBranch(32) { playingOrPaused || assumed },
+                "TURN_ON" to FeatureBranch(128) { available && (assumed || !active) },
+                "TURN_OFF" to FeatureBranch(256) { available && (active || assumed) },
+                "VOLUME_STEP" to FeatureBranch(1024) { !has(4) && (active || assumed) },
+                "SELECT_SOURCE" to FeatureBranch(2048) { available && truthy("source_list") },
+                "STOP" to FeatureBranch(4096) { playingOrPaused || assumed },
+                "PLAY" to FeatureBranch(16384) { available && (state in setOf("paused", "idle", "on") || assumed) },
+                "SHUFFLE_SET" to FeatureBranch(32768) { playingOrPaused || assumed },
+                "SELECT_SOUND_MODE" to FeatureBranch(65536) { available && (attrs.optJSONArray("sound_mode_list")?.length() ?: 0) > 0 },
+                "BROWSE_MEDIA" to FeatureBranch(131072) { available },
+                "REPEAT_SET" to FeatureBranch(262144) { playingOrPaused || assumed },
+                "GROUPING" to FeatureBranch(524288) { available },
             ),
             "scene" to emptyMap(),
             "script" to emptyMap(),
             "select" to emptyMap(),
-            "siren" to mapOf("TONES" to 4, "VOLUME_SET" to 8, "DURATION" to 16),
+            // HA's siren dialog doesn't gate on state; the tones need their list.
+            "siren" to mapOf(
+                "TONES" to FeatureBranch(4) { available && truthy("available_tones") },
+                "VOLUME_SET" to FeatureBranch(8) { available },
+                "DURATION" to FeatureBranch(16) { available },
+            ),
             "switch" to emptyMap(),
             "timer" to emptyMap(),
-            "update" to mapOf("INSTALL" to 1, "PROGRESS" to 4, "BACKUP" to 8, "RELEASE_NOTES" to 16),
-            "vacuum" to mapOf(
-                "PAUSE" to 4, "STOP" to 8, "RETURN_HOME" to 16, "FAN_SPEED" to 32, "STATUS" to 128, "LOCATE" to 512,
-                "CLEAN_SPOT" to 1024, "STATE" to 4096, "START" to 8192, "CLEAN_AREA" to 16384,
+            // An update unknown or unavailable has an empty dialog.
+            "update" to mapOf(
+                "INSTALL" to FeatureBranch(1) { shown },
+                "PROGRESS" to FeatureBranch(4) {
+                    shown && truthy("in_progress") && !(attrs.has("update_percentage") && attrs.isNull("update_percentage"))
+                },
+                "BACKUP" to FeatureBranch(8) { shown },
+                "RELEASE_NOTES" to FeatureBranch(16) { shown && releaseNotes != null },
             ),
-            "weather" to mapOf("FORECAST_DAILY" to 1, "FORECAST_HOURLY" to 2, "FORECAST_TWICE_DAILY" to 4),
+            "vacuum" to mapOf(
+                // The start button acts as pause while cleaning, or is the legacy start/pause without STATE or START.
+                "PAUSE" to FeatureBranch(4) { available && (state in setOf("cleaning", "on") || !has(4096 or 8192)) },
+                "STOP" to FeatureBranch(8) { available },
+                "RETURN_HOME" to FeatureBranch(16) { available },
+                "FAN_SPEED" to FeatureBranch(32) { available && truthy("fan_speed_list") },
+                "STATUS" to FeatureBranch(128) { available && truthy("status") },
+                "LOCATE" to FeatureBranch(512) { available },
+                "CLEAN_SPOT" to FeatureBranch(1024) { available },
+                "STATE" to FeatureBranch(4096) { available },
+                "START" to FeatureBranch(8192) { available },
+                "CLEAN_AREA" to FeatureBranch(16384) { available },
+            ),
+            "weather" to listOf("FORECAST_DAILY" to 1, "FORECAST_HOURLY" to 2, "FORECAST_TWICE_DAILY" to 4)
+                .associate { (n, bit) -> n to FeatureBranch(bit) { available } },
         )
     }
+}
+
+/** One feature branch of HA's More Info dialog: its bit, and what else HA needs before it draws it ([reaches]). */
+internal class FeatureBranch(val bit: Int, val reaches: FeatureEntity.() -> Boolean) {
+    /** Whether a case with [e] as its More Info entity draws this branch: the bit set, and HA's other conditions met. */
+    fun counts(e: FeatureEntity): Boolean = e.has(bit)
+}
+
+/** A More Info case's entity as HA's dialog reads it: its state, its attributes (with `supported_features`) and the
+ *  release notes the fake answers `update/release_notes` with. JavaScript's truthiness where HA's checks use it. */
+internal class FeatureEntity(val state: String, val attrs: JSONObject, val releaseNotes: String? = null) {
+    private val features = attrs.optInt("supported_features", 0)
+    fun has(bits: Int) = features and bits != 0
+    fun present(key: String) = attrs.has(key) && !attrs.isNull(key)
+    fun truthy(key: String): Boolean = present(key) && when (val v = attrs.get(key)) {
+        is Boolean -> v
+        is String -> v.isNotEmpty()
+        is Number -> v.toDouble() != 0.0
+        else -> true
+    }
+    val assumed get() = attrs.optBoolean("assumed_state", false)
+    /** Not unavailable: HA disables or hides the controls of an unavailable entity. */
+    val available get() = state != "unavailable"
+    /** Neither unavailable nor unknown, for a dialog that shows nothing at unknown (the update's). */
+    val shown get() = available && state != "unknown"
+    /** The media player's `stateActive`. */
+    val active get() = state !in setOf("unavailable", "unknown", "off", "standby")
+    val playingOrPaused get() = state == "playing" || state == "paused"
+    /** A fan's speed count, `round(100 / (percentage_step ?? 1)) + 1`: over 6, a slider instead of buttons. */
+    val fanSpeeds get() = Math.round(100 / attrs.optDouble("percentage_step", 1.0).let { if (it.isNaN()) 1.0 else it }) + 1
 }
