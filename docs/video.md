@@ -5,7 +5,7 @@ The Video pane plays a video or audio link on your panel when Home Assistant sen
 Everything runs over the panel's native ESPHome connection, with nothing extra to install in Home Assistant.
 
 > [!NOTE]
-> **Feature status:** Video is in alpha. It plays progressive files (MP4, WebM, MP3, AAC, FLAC and more) and HLS streams, from Home Assistant or [cast from a phone](#cast-from-a-phone-fcast). Casting from Home Assistant's media browser (DLNA) comes later, behind its own switch.
+> **Feature status:** Video is stable. It plays progressive files (MP4, WebM, MP3, AAC, FLAC and more) and HLS streams, from Home Assistant or [cast from a phone](#cast-from-a-phone-fcast). Casting from Home Assistant's media browser (DLNA) comes later, behind its own switch.
 
 ## Turn it on
 

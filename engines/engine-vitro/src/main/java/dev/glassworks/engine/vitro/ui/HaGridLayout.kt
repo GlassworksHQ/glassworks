@@ -95,15 +95,22 @@ internal class HaGridLayout(
      * column the grid has, whatever its [span] was when it was added.
      */
     class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1, val full: Boolean = false) :
-        ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT) {
+        ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT), ExactOrigin.Carrier {
+        /** How far the cell's exact left is from its whole px ([ExactOrigin]), set as the grid measures and places it. */
+        override var originFraction = 0f
+
         /** The width spec the child last measured at without a height, and the height it took then (-1: none yet). */
         internal var naturalWidthSpec = 0
         internal var naturalHeight = -1
 
         /**
          * The cell's width as GeckoView lays it out (CSS px, NaN until measured): the grid's tracks in whole app units
-         * (1/60 CSS px), so a 3-column section's full-width card is 497.8 px, not 498 (36 tracks of 6.05). The child is
-         * still laid out in whole device px; what it draws from its exact size (an ECharts chart's clientWidth) reads it.
+         * (1/60 CSS px), each the nearest to the fractional column. Below half an app unit that rounds down: a 3-column
+         * section's full-width card is 497.8 px, not 498 (36 tracks of 6.05). From half up it rounds up, and the tracks
+         * can run past the grid: Firefox 159.0.1 (GeckoView's pin) at 1.5x lays a 590 px, 12-column grid with a 12 px gap
+         * out in tracks of 1527 app units, not 1526.67, so a 6-column card at column 7 ends at 600.1 of 600 (#2921 review).
+         * The child is still laid out in whole device px; what it draws from its exact size (an ECharts chart's
+         * clientWidth) reads it. Cells start and end on the same tracks ([trackPx]).
          */
         var exactWidthCss: Float = Float.NaN
             internal set
@@ -115,6 +122,9 @@ internal class HaGridLayout(
     private var rowHeight = IntArray(0)
     private var contentLeft = 0
     private var colWidth = 0f
+
+    /** A column as GeckoView lays it out: the nearest whole app units ([LayoutParams.exactWidthCss]), device px. Cells start and end on it. */
+    private var trackPx = 0.0
 
     /** The gap measuring and placing use: the configured one, or less when the gaps alone outgrow the content. */
     private var gap = 0f
@@ -176,9 +186,10 @@ internal class HaGridLayout(
         return if (lp == null || lp.full) columns else lp.span.coerceIn(1, columns)
     }
 
-    private fun cellWidth(col: Int, span: Int): Int {
-        val left = (col * (colWidth + gap)).roundToInt()
-        val right = ((col + span) * (colWidth + gap) - gap).roundToInt()
+    /** A cell's width: its left and right edges, each rounded where it falls on the page ([origin], the grid's fraction). */
+    private fun cellWidth(col: Int, span: Int, origin: Double): Int {
+        val left = ExactOrigin.roundHalfUp(origin + col * (trackPx + gap))
+        val right = ExactOrigin.roundHalfUp(origin + (col + span) * (trackPx + gap) - gap)
         return (right - left).coerceAtLeast(0)
     }
 
@@ -199,10 +210,13 @@ internal class HaGridLayout(
         contentLeft = paddingLeft + (avail - content) / 2
         gap = if (columns > 1 && (columns - 1) * colGap > content) content.toFloat() / (columns - 1) else colGap.toFloat()
         colWidth = (content - (columns - 1) * gap).coerceAtLeast(0f) / columns
-        // GeckoView's tracks are whole app units (1/60 CSS px), cut down from the fraction ([LayoutParams.exactWidthCss]).
+        // GeckoView's tracks are whole app units (1/60 CSS px), each the nearest to the fraction ([LayoutParams.exactWidthCss]):
+        // one quantity for the exact width, where cells start and where they end. Ties go up.
         val density = resources.displayMetrics.density
-        // Within a thousandth of an app unit is whole: 7.75 px / 1.5 * 60 is 309.99998 in Float, and 310 in CSS.
-        val trackCss = (floor(colWidth.toDouble() / density * 60.0 + 1e-3) / 60.0).toFloat()
+        val trackAu = floor(colWidth.toDouble() / density * 60.0 + 0.5)
+        val trackCss = (trackAu / 60.0).toFloat()
+        trackPx = trackAu / 60.0 * density
+        val origin = ExactOrigin.of(this).toDouble()
         val n = childCount
         val shown = (0 until n).filter { getChildAt(it).visibility != GONE }
         val spans = shown.map { span(getChildAt(it)) to rowSpan(getChildAt(it)) }
@@ -224,8 +238,15 @@ internal class HaGridLayout(
             val hs = fixed?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val span = spans[k].first
-            lp?.exactWidthCss = span * trackCss + (span - 1) * gap / density
-            val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span), MeasureSpec.EXACTLY)
+            val exactCss = span * trackCss + (span - 1) * gap / density
+            // A new exact width lays the cell out again, at the same whole width too (#2921 review): what's in it (a
+            // horizontal stack's shares) reads it as it measures, which the natural-height cache below would skip.
+            if (lp != null && lp.exactWidthCss != exactCss) {
+                lp.exactWidthCss = exactCss
+                ExactOrigin.relayout(child)
+            }
+            ExactOrigin.place(this, child, col * (trackPx + gap))
+            val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
             val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && !child.isLayoutRequested) {
                 // Unchanged since it was measured at this width: its height then. A stretched child measured again
                 // without a height took it from the measure cache, and its layout measured it again for real.
@@ -278,7 +299,7 @@ internal class HaGridLayout(
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) continue
-            val x = contentLeft + (colOf[i] * (colWidth + gap)).roundToInt()
+            val x = contentLeft + ExactOrigin.place(this, child, colOf[i] * (trackPx + gap))
             val y = rowTop[rowOf[i]]
             guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight) }
         }

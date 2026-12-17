@@ -1,0 +1,131 @@
+// The device run's web probe settles HA's camera player overlay for a capture (#2934, lib/devicepage.mjs `pageProbe`):
+// `ha-camera-player` (frontend 20261125.1) shows its overlay (the stream badge, the fullscreen and mute buttons) for 3 s
+// after it starts and after every stream status change, then hides it. A capture's frozen probe hides it, so both
+// sides are captured with it settled, whenever their last status change came.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pageProbe } from '../lib/devicepage.mjs';
+
+class Node {
+  constructor(children = []) {
+    this.children = children;
+    this.childNodes = children;
+    for (const c of children) c.parentNode = this;
+  }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  querySelectorAll(sel) { return sel === '*' ? this.all() : this.all().filter((e) => e.localName === sel); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+}
+
+class El extends Node {
+  constructor(localName, { shadow = null, children = [], props = {} } = {}) {
+    super(children);
+    this.localName = localName;
+    this.shadowRoot = shadow ? new Node(shadow) : null;
+    if (this.shadowRoot) { this.shadowRoot.host = this; this.shadowRoot.nodeType = 11; }
+    Object.assign(this, props);
+  }
+  getBoundingClientRect() { return { x: 0, y: 0, left: 0, top: 0, right: 324, bottom: 182, width: 324, height: 182 }; }
+  matches(sel) { return sel === this.localName; }
+  closest() { return null; }
+  getAttribute() { return null; }
+  hasAttribute() { return false; }
+}
+
+/**
+ * HA's `ha-camera-player` as frontend 20261125.1 has it: `_controlsVisible` (the overlay up), `_hideControls()` (clears
+ * the hide timer and hides it) and Lit's `updateComplete`, which resolves once the hidden overlay is drawn.
+ */
+function player(visible = true) {
+  const p = new El('ha-camera-player', { props: { _controlsVisible: visible, hides: 0, rendered: visible, _status: { connecting: false, type: 'mjpeg' } } });
+  p._hideControls = () => { p.hides++; p._controlsVisible = false; };
+  // HA's own, set in its constructor (an instance arrow function): `_statusChanged` calls it on each stream status change.
+  p._showControls = () => { p._controlsVisible = true; };
+  p.statusChanged = (status) => { p._status = status; p._showControls(); };
+  // Lit draws the change after the microtask the property set queues.
+  Object.defineProperty(p, 'updateComplete', { configurable: true, get: () => Promise.resolve().then(() => { p.rendered = p._controlsVisible; return true; }) });
+  return p;
+}
+
+/** A More Info dialog with [players] in HA's shadow trees (ha-more-info-dialog > ha-more-info-camera). */
+function page(players) {
+  const dialog = new El('ha-more-info-dialog', { shadow: [new El('ha-more-info-camera', { shadow: players })] });
+  const view = new El('hui-sections-view', { shadow: [], children: [dialog], props: { hasUpdated: true } });
+  globalThis.document = new Node([view]);
+  globalThis.document.body = new Node([]);
+  globalThis.document.documentElement = { scrollWidth: 1080, scrollHeight: 720 };
+  globalThis.document.fonts = { ready: Promise.resolve() };
+  globalThis.customElements = { get: () => true };
+  globalThis.window = { innerWidth: 1080, innerHeight: 720, scrollX: 0, scrollY: 0, devicePixelRatio: 1.5 };
+  Object.assign(globalThis, { innerWidth: 1080, innerHeight: 720, scrollX: 0, scrollY: 0 });
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+}
+
+test("a capture hides HA's camera player overlay and waits until it's drawn hidden, whenever its last status change came (#2934)", async () => {
+  const shown = player(true);
+  const hidden = player(false);
+  page([shown, hidden]);
+  await pageProbe({ freeze: true }, () => []);
+  // Hidden and drawn so before the probe answers: the screenshot follows it.
+  assert.deepEqual([shown._controlsVisible, shown.rendered, shown.hides], [false, false, 1]);
+  // One already hidden is left as it is.
+  assert.deepEqual([hidden._controlsVisible, hidden.hides], [false, 0]);
+});
+
+test("a probe that isn't a capture leaves HA's overlay alone, and a player without HA's methods is left as it is (#2934)", async () => {
+  const p = player(true);
+  const foreign = new El('ha-camera-player', { props: { _controlsVisible: true } });
+  page([p, foreign]);
+  await pageProbe({}, () => []);
+  assert.deepEqual([p._controlsVisible, p.hides], [true, 0]);
+  await pageProbe({ freeze: true }, () => []);
+  assert.equal(foreign._controlsVisible, true);
+  assert.equal(p._controlsVisible, false);
+});
+
+test("a stream status change between a capture's probes and its screenshot doesn't bring HA's overlay back; after the capture it does (#2940 review)", async () => {
+  const p = player(true);
+  page([p]);
+  await pageProbe({ freeze: true }, () => []);
+  assert.equal(p._controlsVisible, false);
+  // The fake's MJPEG changes status mid-capture (#2864): HA's _statusChanged calls _showControls.
+  p.statusChanged({ connecting: true, type: 'mjpeg' });
+  p.statusChanged({ connecting: false, type: 'mjpeg' });
+  assert.equal(p._controlsVisible, false);
+  // The capture's next frozen probe keeps it so.
+  await pageProbe({ freeze: true }, () => []);
+  assert.equal(p._controlsVisible, false);
+  // A probe that isn't a capture's gives HA its own back: the next status change shows the overlay, as on any page.
+  await pageProbe({}, () => []);
+  p.statusChanged({ connecting: false, type: 'hls' });
+  assert.equal(p._controlsVisible, true);
+});
+
+test("a capture leaves HA's stream status alone: a connecting player keeps its connecting state, which HA's badge follows (#2940 review)", async () => {
+  const p = player(true);
+  const status = { connecting: true, type: undefined };
+  p._status = status;
+  page([p]);
+  await pageProbe({ freeze: true }, () => []);
+  assert.equal(p._status, status);
+  assert.deepEqual({ ...p._status }, { connecting: true, type: undefined });
+});
+
+test("a capture's probe answers only once HA has drawn the hidden overlay: it waits for the player's update (#2940 review)", async () => {
+  const p = player(true);
+  // Lit's update, held back until the test lets it finish: the overlay is drawn hidden only then.
+  let finish = null;
+  Object.defineProperty(p, 'updateComplete', {
+    configurable: true,
+    get: () => new Promise((resolve) => { finish = () => { p.rendered = p._controlsVisible; resolve(true); }; }),
+  });
+  page([p]);
+  let answered = false;
+  const probe = pageProbe({ freeze: true }, () => []).then(() => { answered = true; });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  // Hidden but not drawn yet: the probe hasn't answered, so the screenshot that follows it can't come yet.
+  assert.deepEqual([p._controlsVisible, p.rendered, answered], [false, true, false]);
+  finish();
+  await probe;
+  assert.deepEqual([p.rendered, answered], [false, true]);
+});

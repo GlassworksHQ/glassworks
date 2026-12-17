@@ -29,6 +29,13 @@ export async function pageProbe(opts, topLevelViewCards) {
   let lockPulse;
   // The videos a capture's frozen probes paused (below) play again on any probe that isn't one, so a hold never outlives
   // its capture into a later readiness wait or case on the same page (#2863).
+  // HA's camera players a capture held with their overlay hidden (below) get their own `_showControls` back on any probe
+  // that isn't a capture's, so the next stream status change shows the overlay again, as on any page (#2940 review).
+  if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldPlayers) {
+    for (const p of window.__gwHeldPlayers.splice(0)) {
+      try { p._showControls = p.__gwShowControls; delete p.__gwShowControls; } catch (e) { /* not HA's player */ }
+    }
+  }
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
     const held = window.__gwHeldVideos;
     for (const v of held.slice()) {
@@ -88,6 +95,30 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     }
     if (lockPulse) lockPulse.after = readPulse();
+    // HA's camera player overlay (`ha-camera-player`, frontend 20261125.1: the stream badge, the mute, picture-in-picture
+    // and fullscreen buttons) shows for 3 s after the player starts and after every stream status change
+    // (`_statusChanged` calls `_showControls`), then hides; the fake's MJPEG still changes status every 13 s (#2864). Two
+    // sides captured at different points of that cycle drew it on one side only (#2934). The capture settles it where
+    // HA's timer would, hidden (`_hideControls`), and waits for it to be drawn so before the screenshot. It stays hidden
+    // until the capture is over: a status change between the capture's probes and its screenshot would show it again
+    // (#2940 review), so HA's own `_showControls` (an instance arrow function, set in its constructor) is held aside,
+    // and given back by the next probe that isn't a capture's (above).
+    const players = [];
+    for (const root of roots) for (const p of root.querySelectorAll('ha-camera-player')) players.push(p);
+    const heldPlayers = window.__gwHeldPlayers || (window.__gwHeldPlayers = []);
+    for (const p of players) {
+      try {
+        if (!heldPlayers.includes(p) && typeof p._showControls === 'function') {
+          p.__gwShowControls = p._showControls;
+          p._showControls = () => {};
+          heldPlayers.push(p);
+        }
+        if (p._controlsVisible) {
+          p._hideControls();
+          await p.updateComplete;
+        }
+      } catch (e) { /* not HA's player */ }
+    }
     // HA's own marquee, `ha-marquee-text` (the clock card's date, frontend 20261125.1), isn't a CSS animation: `_animate`
     // moves its text a step each `requestAnimationFrame`, with a `setTimeout` pause at either end, so the cancel above
     // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
@@ -115,13 +146,35 @@ export async function pageProbe(opts, topLevelViewCards) {
     // had 2 to 9 frames presented between every pair of the run's screenshots and never settled (#2863). The fake's camera
     // media are stills, so the frame up is the picture Vitro draws: each playing video with one up (HAVE_CURRENT_DATA) is
     // paused for the capture. One with no frame up is left as it is, so a black or missing video still shows.
+    //
+    // HA's player mustn't see the hold's pause: `ha-camera-player` (frontend 20261125.1) follows its video's `pause`
+    // (`_updatePaused`) and draws its 64 px play button over the frame while paused, which a playing camera never shows
+    // and Vitro's own sheet doesn't draw (#2884). So that one `pause` event stops in the capture phase at the video's
+    // root, before it reaches the video's own listeners; any other pause (the page's, the user's) goes through.
     const held = window.__gwHeldVideos || (window.__gwHeldVideos = []);
+    // A pause and a play the page queued in an earlier task (it paused and played in one) are delivered before any mark
+    // is set: a task later, every media event already queued has run, so the mark can only meet the hold's own pause
+    // (#2937 review). Only when there's a video to hold.
+    if (roots.some((root) => [...root.querySelectorAll('video')].some((v) => !v.paused && v.readyState >= 2))) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
     for (const root of roots) {
       for (const v of root.querySelectorAll('video')) {
         // One already held that HA's player started again is paused again, and held once.
         if (v.paused || !(v.readyState >= 2)) continue;
         try {
-          v.pause(); if (!held.includes(v)) held.push(v);
+          if (!root.__gwHoldPauseUnseen) {
+            root.addEventListener('pause', (e) => {
+              if (e.target && e.target.__gwHoldPause) { e.target.__gwHoldPause = false; e.stopImmediatePropagation(); }
+            }, true);
+            root.__gwHoldPauseUnseen = true;
+          }
+          v.__gwHoldPause = true;
+          try { v.pause(); } finally {
+            // A pause that didn't take brings no event to consume the mark: left, it would hide the page's next pause.
+            if (!v.paused) v.__gwHoldPause = false;
+          }
+          if (!held.includes(v)) held.push(v);
           v.__gwHold = (v.__gwHold || 0) + 1;
         } catch (e) { /* not a media element */ }
       }

@@ -16,7 +16,7 @@ it("adds dedicated panes only for their own device", () => {
 
 it("keeps Shelly relay support and respects the Android app’s radio limitation", () => {
   const shelly = frameById("shelly-wall-display-xl")!;
-  expect(support(shelly, "relay").support).toBe("beta");
+  expect(support(shelly, "relay").support).toBe("stable");
   expect(support(shelly, "radio").support).toBe("no");
   expect(support(frameById("aqara-s1-plus")!, "radio").support).toBe("stable");
   expect(support(frameById("google-pixel-tablet")!, "radio").support).toBe("no");

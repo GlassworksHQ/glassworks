@@ -239,6 +239,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      */
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
+        if (!verticalInfo) tileContainer?.let { dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, ctx.theme.cardBorderWidthDp, 10f) }
         spillIcon()
         tileContainer?.let { snapTileState(it) }
         if (verticalInfo && mushroomColumn != null) snapMushroomTileIcon(iconBadge, unavailableBadge, titleView, stateView)
