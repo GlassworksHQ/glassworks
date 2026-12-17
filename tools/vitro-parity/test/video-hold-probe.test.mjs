@@ -43,9 +43,10 @@ class El extends Node {
 
 /** A `<video>` as GeckoView has one: `readyState` (2 = HAVE_CURRENT_DATA, a frame up), playing unless [paused]. */
 function video(readyState, paused = false) {
-  const v = new El('video', { props: { readyState, paused, plays: 0, pauses: 0 } });
+  const v = new El('video', { props: { readyState, paused, plays: 0, pauses: 0, isConnected: true, refuse: false } });
   v.pause = () => { v.pauses++; v.paused = true; };
-  v.play = () => { v.plays++; v.paused = false; return Promise.resolve(); };
+  // [refuse]: the page refuses to play (a rejected promise), as an autoplay rule or a reloading source can.
+  v.play = () => { v.plays++; if (v.refuse) return Promise.reject(new Error('NotAllowedError')); v.paused = false; return Promise.resolve(); };
   return v;
 }
 
@@ -108,4 +109,55 @@ test('only the parity harness reads the probe: Clarity and the perf tooling neve
   walk(join(ROOT, 'tools'));
   assert.ok(importers.length > 0, 'the walk found no reader of lib/devicepage.mjs: read the import again');
   assert.deepEqual(importers.filter((p) => !p.startsWith('tools/vitro-parity/')), []);
+});
+
+test('a refused play keeps the hold, and the next probe tries again until it plays (#2868 review)', async () => {
+  const v = video(4);
+  page([v]);
+  await pageProbe({ freeze: true }, () => []);
+  v.refuse = true;
+  await pageProbe({}, () => []);
+  assert.deepEqual([v.plays, v.paused], [1, true]);
+  v.refuse = false;
+  await pageProbe({}, () => []);
+  assert.deepEqual([v.plays, v.paused], [2, false]);
+  await pageProbe({}, () => []);
+  assert.equal(v.plays, 2);
+});
+
+test('a held video taken off the page is never played again (#2868 review)', async () => {
+  const v = video(4);
+  page([v]);
+  await pageProbe({ freeze: true }, () => []);
+  v.isConnected = false;
+  await pageProbe({}, () => []);
+  assert.deepEqual([v.plays, v.paused], [0, true]);
+  // And it's let go: back on a page later, it isn't the hold's to play.
+  v.isConnected = true;
+  await pageProbe({}, () => []);
+  assert.equal(v.plays, 0);
+});
+
+test('a held video that plays again during its capture is paused again, and played once after (#2868 review)', async () => {
+  const v = video(4);
+  page([v]);
+  await pageProbe({ freeze: true }, () => []);
+  v.paused = false;                         // HA's player started it again between the capture's rounds
+  await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual([v.pauses, v.paused], [2, true]);
+  await pageProbe({}, () => []);
+  assert.deepEqual([v.plays, v.paused], [1, false]);
+});
+
+test("a capture's frozen probes keep its hold; the probe after it ends it, and the next capture holds afresh (#2868 review)", async () => {
+  const v = video(4);
+  page([v]);
+  // One capture: its settle rounds and its re-pinned capture are all frozen probes, and the hold spans them.
+  for (let i = 0; i < 4; i++) await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual([v.pauses, v.plays, v.paused], [1, 0, true]);
+  // A capture only ever starts after probes that aren't (the screen's readiness wait), which end the last one's hold.
+  await pageProbe({}, () => []);
+  assert.deepEqual([v.plays, v.paused], [1, false]);
+  await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual([v.pauses, v.paused], [2, true]);
 });
