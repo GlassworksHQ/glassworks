@@ -15,7 +15,7 @@ test('only an explicit More Info hand-off can use the passive reader', () => {
 
 test('passive hand-offs reject subviews that require the probe to interact with the dialog', () => {
   for (const [key, value] of Object.entries({
-    more_info_tab: 'history', more_info_clean_areas: [], more_info_light_color: true,
+    more_info_tab: 'history', more_info_clean_areas: [], more_info_light_color: true, more_info_camera_talk: 'on',
   })) {
     assert.throws(
       () => screenExtras({ ...current, [key]: value }),

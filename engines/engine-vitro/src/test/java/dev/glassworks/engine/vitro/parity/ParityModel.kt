@@ -204,6 +204,12 @@ data class ParityCase(
     /** Switch the light group to color mode and wait for its member scrubbers (#1899). */
     val moreInfoLightColor: Boolean = false,
     /**
+     * `more_info_camera_talk` (#2880): the two-way camera's dialog shows its Talk row in this microphone state (`off`,
+     * `connecting` or `on`, [dev.glassworks.engine.vitro.device.CameraTalkProbe]) on a WebRTC stream, as HA's dialog is
+     * sent `ha-camera-player`'s events. Both sides still play the fake's HLS, and no microphone opens.
+     */
+    val moreInfoCameraTalk: String? = null,
+    /**
      * `more_info_handoff` (#1908): Vitro hands this More Info to HA's own dialog ([dev.glassworks.engine.vitro.cards.MoreInfoRoute]),
      * at open or once an answer it waits for comes (a camera's capabilities), so it draws no sheet. The host checks
      * that it hands off, and a sheet drawn instead fails the case, as the device's HandoffProbe fails it there; the
@@ -316,8 +322,14 @@ data class ParityCase(
                 moreInfoHandoff = o.optBoolean("more_info_handoff").also {
                     require(!it || o.has("more_info")) { "$id: `more_info_handoff` hands a More Info dialog off: the case needs `more_info`" }
                     // As the device runner refuses them (batches.mjs): each works the dialog, which a hand-off doesn't draw.
-                    require(!it || listOf("more_info_light_color", "more_info_clean_areas", "more_info_tab").none(o::has)) {
-                        "$id: a hand-off has no sheet of Vitro's to work (`more_info_light_color`, `more_info_clean_areas`, `more_info_tab`)"
+                    require(!it || listOf("more_info_light_color", "more_info_clean_areas", "more_info_tab", "more_info_camera_talk").none(o::has)) {
+                        "$id: a hand-off has no sheet of Vitro's to work (`more_info_light_color`, `more_info_clean_areas`, `more_info_tab`, `more_info_camera_talk`)"
+                    }
+                },
+                moreInfoCameraTalk = o.optString("more_info_camera_talk").ifBlank { null }?.also {
+                    require(o.optString("more_info").startsWith("camera.")) { "$id: `more_info_camera_talk` works a camera's dialog: the case needs a camera's `more_info`" }
+                    require(it in dev.glassworks.engine.vitro.device.CameraTalkProbe.STATES) {
+                        "$id: `more_info_camera_talk` is one of ${dev.glassworks.engine.vitro.device.CameraTalkProbe.STATES}, not $it"
                     }
                 },
                 moreInfoCleanAreas = o.optJSONArray("more_info_clean_areas")?.let { a ->

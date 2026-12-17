@@ -41,7 +41,11 @@ class MoreInfoHandoffParityTest {
 
     @Test
     fun aCameraVitroHandsOffIsCheckedToHandOffOnEveryFrame() {
-        val cases = ParityCase.loadAll(root).filter { it.id.startsWith("more-info-camera-") }
+        // The Talk cases (#2880) are two-way cameras whose sheet Vitro draws itself, as a panel that can talk does; every
+        // other camera dialog hands off.
+        val (talk, cases) = ParityCase.loadAll(root).filter { it.id.startsWith("more-info-camera-") }.partition { it.id.startsWith("more-info-camera-talk-") }
+        assertEquals(8, talk.size)
+        assertTrue(talk.none { it.moreInfoHandoff })
         assertEquals(listOf("more-info-camera-still", "more-info-camera-stream", "more-info-camera-unavailable"), cases.map { it.id }.sorted())
         for (case in cases) for (frame in ParityFrame.load().filter { case.runsOn(it) }) {
             val r = run(case, frame)

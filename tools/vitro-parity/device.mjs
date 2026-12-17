@@ -413,6 +413,8 @@ async function main() {
           ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
+          // A two-way camera's Talk state (#2880): the probe sends HA's dialog its player's events.
+          ...(current.more_info_camera_talk ? { moreInfoCameraTalk: current.more_info_camera_talk } : {}),
         } : (dialogKind ? { dialogKind } : {});
         const panelOpts = current?.panel ? {
           panel: current.panel,
@@ -505,6 +507,8 @@ async function main() {
           ...(current.more_info && current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // And the vacuum's clean-areas view with its picks, which DeviceParityRun opens in Vitro's sheet (#1907).
           ...(current.more_info && Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
+          // And the camera's Talk state, which DeviceParityRun tells Vitro's sheet (#2880, CameraTalkStep).
+          ...(current.more_info && current.more_info_camera_talk ? { moreInfoCameraTalk: current.more_info_camera_talk } : {}),
           // A native panel screen (#2122): History or Logbook, optional recorder prefs and Add target picker step.
           ...(current.panel ? { panel: current.panel } : {}),
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),

@@ -542,14 +542,15 @@ export function planBatches(cases, {
 /**
  * What a screen takes from its first case beyond its fixture (the batch key makes it every case's): its stylesheets
  * (`resources`, which the fake lists as Lovelace resources while it draws) and a More Info case's entity (`more_info`,
- * whose dialog the run opens once the cards have drawn), with the light group's color mode or the vacuum's area picks
- * (`more_info_clean_areas`, #1907).
+ * whose dialog the run opens once the cards have drawn), with the light group's color mode, the vacuum's area picks
+ * (`more_info_clean_areas`, #1907) or the camera's Talk state (`more_info_camera_talk`, #2880).
  */
 export function screenExtras(c) {
   if (c.more_info && c.more_info_handoff === true) {
     const subview = c.more_info_tab ? 'more_info_tab'
       : Array.isArray(c.more_info_clean_areas) ? 'more_info_clean_areas'
-      : c.more_info_light_color ? 'more_info_light_color' : null;
+      : c.more_info_light_color ? 'more_info_light_color'
+      : c.more_info_camera_talk ? 'more_info_camera_talk' : null;
     if (subview) throw new Error(`more_info_handoff cannot be combined with ${subview} on ${c.more_info}`);
   }
   return {
@@ -560,6 +561,7 @@ export function screenExtras(c) {
     ...(c.dialog ? { dialog: c.dialog } : {}),
     ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
+    ...(c.more_info && c.more_info_camera_talk ? { more_info_camera_talk: c.more_info_camera_talk } : {}),
     ...(c.panel ? { panel: c.panel } : {}),
     ...(c.panel && c.panel_action ? { panel_action: c.panel_action } : {}),
     ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),

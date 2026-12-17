@@ -16,6 +16,8 @@ import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.vitro.camera.CameraStreamFactories
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroClock
@@ -105,6 +107,8 @@ class DeviceParityRun {
 
     /** The run's Home Assistant, the fake's origin (the plan's), which every screen's [Host] trusts. */
     private var haOrigin = ""
+    /** A Talk screen's WebRTC player is registered (#2880): the next screen that isn't one removes it. */
+    private var talkPlayer = false
     // Main thread only. Each page captures its own batch when it opens, including a fresh Gecko tab.
     private var handoff: HandoffProbe? = null
 
@@ -336,6 +340,17 @@ class DeviceParityRun {
         }
         val host = Host(haOrigin)
         val passive = engine == "vitro" && batch.optBoolean("moreInfoHandoff")
+        // A two-way camera's Talk screen (#2880): Vitro's page gets a WebRTC player that can talk and never plays
+        // (CameraTalkProbe), as a panel with engine-vitro-webrtc can talk. Only that screen: this APK has no WebRTC
+        // player, and one registered changes which stream every camera after it chooses.
+        val cameraTalk = batch.optString("moreInfoCameraTalk").takeIf { batch.has("moreInfoCameraTalk") && it.isNotEmpty() }
+        if (engine == "vitro" && cameraTalk != null) {
+            CameraStreamFactories.register(CameraStreamKind.WEB_RTC) { CameraTalkProbe.webRtc }
+            talkPlayer = true
+        } else if (talkPlayer) {
+            CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
+            talkPlayer = false
+        }
         // Cover opening and attachment too. A hidden Gecko page keeps polling, and a Vitro page keeps its socket.
         var opened: Page? = null
         try {
@@ -651,6 +666,10 @@ class DeviceParityRun {
                 val cleanAreasFailed = if (engine == "vitro" && cleanAreas != null) {
                     CleanAreasStep.run(page, id, cleanAreas, onMain = { block -> onMain(block) }, main = { block -> onMain(block) })
                 } else null
+                // A two-way camera's Talk state (#2880): told to Vitro's sheet, as the web probe tells HA's dialog.
+                val cameraTalkFailed = if (engine == "vitro" && cameraTalk != null) {
+                    CameraTalkStep.run(page, id, cameraTalk) { block -> onMain(block) }
+                } else null
                 // A More Info History/Activity tab switch (#2226): measured from openMoreInfo, tapping the header
                 // History button once shown and extending the deadline past any in-flight retry click so the abort
                 // cannot beat a retry.
@@ -687,7 +706,7 @@ class DeviceParityRun {
                     }
                 }
                 since = if (passive) dialogOpenedAt else SystemClock.elapsedRealtime()
-                ready = if (dialogError != null) false else awaitReady(1, otherSlots = null) && cleanAreasFailed == null
+                ready = if (dialogError != null) false else awaitReady(1, otherSlots = null) && cleanAreasFailed == null && cameraTalkFailed == null
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }
