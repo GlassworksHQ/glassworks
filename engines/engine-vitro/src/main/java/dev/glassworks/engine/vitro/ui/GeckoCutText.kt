@@ -49,6 +49,19 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         }
 
     /**
+     * How far right of this view's laid-out content left the box's exact left is, in device px (-0.5 to 0.5, 0 for a
+     * box at a whole px): GeckoView draws the line from the box's exact left, glyphs at fractional positions (#2933).
+     * Set by the layout that knows the box ([dev.glassworks.engine.vitro.cards.GlanceGrid]); draw only.
+     */
+    var textOriginPx: Float = 0f
+
+    /** Where this view draws its line from, in its own px: its content left (#2933). */
+    fun drawLeftPx(): Float = compoundPaddingLeft.toFloat()
+
+    /** Where this view's line is clipped on the right, in its own px: its content box's right (#2933). */
+    fun drawClipRightPx(): Float = (width - compoundPaddingRight).toFloat()
+
+    /**
      * The text follows inline content in the same ellipsis line box (an icon in the entities card's `.card-header
      * .name`): Gecko keeps that content, so where no character of the text fits before the "…" it still shows the
      * text's leading spaces that fit and the "…", not a bare clip. Set it when the view is built.
