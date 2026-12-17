@@ -258,4 +258,77 @@ class FractionalOriginTest {
         assertEquals(200, grid.width)
         assertEquals("the icon at -0.5 + 14.5", rhu(-0.5 + tileIcon) - rhu(-0.5), leftIn(icon(t), r))
     }
+    /** A grid's column as GeckoView lays it out: whole app units (HaGridLayout's `trackPx`), device px. */
+    private fun track(width: Int, columns: Int, gap: Int) = floor((width - (columns - 1) * gap).toDouble() / columns / dp * 60.0 + 1e-3) / 60.0 * dp
+
+    @Test
+    fun aResizeThatOnlyMovesACellsFractionLaysItOutAsAFreshLayoutWould() {
+        // #2921 review (CodeRabbit r4963200892): a 2-column grid with a 12 px gap, 228 then 229 px. The second cell stays
+        // 108 px wide, but its fraction goes from 0 to -0.5. The grid's natural-height cache must not skip the nested stack.
+        fun build(): Pair<HaGridLayout, List<TileCardView>> {
+            val ctx = ctx(store())
+            val tiles = listOf(tile(ctx, "light.a"), tile(ctx, "light.b"))
+            val inner = row(*tiles.toTypedArray())
+            val grid = HaGridLayout(activity, 2, 12, 12, false).apply {
+                addView(View(activity), HaGridLayout.LayoutParams(1))
+                addView(inner, HaGridLayout.LayoutParams(1))
+            }
+            return grid to tiles
+        }
+        val (grid, tiles) = build()
+        lay(grid, 228)
+        lay(grid, 229)
+        val (fresh, freshTiles) = build()
+        lay(fresh, 229)
+        assertEquals(freshTiles.map { leftIn(icon(it), fresh) }, tiles.map { leftIn(icon(it), grid) })
+        assertEquals(freshTiles.map { leftIn(it, fresh) }, tiles.map { leftIn(it, grid) })
+    }
+
+    @Test
+    fun aCellsRightEdgeRoundsFromTheGridsOwnFractionToo() {
+        // #2921 review (CodeRabbit r4963200902): a 12-column grid with a 12 px gap, 589 px, at f = -0.5, a 6-column card at
+        // column 6. GeckoView draws its left and right edges at round_half_up(f + each exact edge): the width comes from both.
+        val g = 12
+        val grid = HaGridLayout(activity, 12, g, g, false).apply {
+            addView(View(activity), HaGridLayout.LayoutParams(6))
+            addView(View(activity), HaGridLayout.LayoutParams(6))
+            layoutParams = dev.glassworks.engine.vitro.ui.CarrierParams(LinearLayout.LayoutParams.MATCH_PARENT, 40).apply { originFraction = -0.5f }
+        }
+        lay(grid, 589, 40)
+        val t = track(589, 12, g)
+        val card = grid.getChildAt(1)
+        assertEquals(rhu(-0.5 + 6 * (t + g)), card.left)
+        assertEquals(rhu(-0.5 + 12 * (t + g) - g), card.right)
+        // With no fraction, both edges round where they fall, as before.
+        (grid.layoutParams as dev.glassworks.engine.vitro.ui.CarrierParams).originFraction = 0f
+        grid.forceLayout()
+        lay(grid, 589, 40)
+        assertEquals(rhu(6 * (t + g)), card.left)
+        assertEquals(rhu(12 * (t + g) - g), card.right)
+    }
+
+    @Test
+    fun aRightToLeftStackPlacesItsCardsAtTheEdgesItsFractionsAreFor() {
+        // #2921 review (CodeRabbit r4963200912): a right-to-left row 589 px wide in a 392.6 CSS px (588.9 px) section card at
+        // f = -0.5, two cards, a 12 px gap: each card's left is round_half_up(-0.5 + its exact left), the first on the right.
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val r = HorizontalStackRow(activity, 12).apply {
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                repeat(2) { addView(View(activity), LinearLayout.LayoutParams(0, 20, 1f)) }
+            }
+            val card = FrameLayout(activity).apply {
+                layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 392.6f; originFraction = -0.5f }
+                addView(r, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 20))
+            }
+            lay(card, 589, 20)
+            val share = (588.9 - 12) / 2
+            assertEquals("the first card, on the right", rhu(-0.5 + 588.9 - share), r.getChildAt(0).left)
+            assertEquals("the second card, at the left edge", rhu(-0.5), r.getChildAt(1).left)
+            assertEquals(rhu(-0.5 + 588.9), r.getChildAt(0).right)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
 }
