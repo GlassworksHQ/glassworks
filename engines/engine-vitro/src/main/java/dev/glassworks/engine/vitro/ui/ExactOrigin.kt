@@ -119,9 +119,6 @@ internal object ExactOrigin {
 internal class CarrierParams : LinearLayout.LayoutParams, ExactOrigin.Carrier {
     override var originFraction = 0f
 
-    /** Where [HorizontalStackRow] places the card, px past its padding: the left its fraction is for; MIN_VALUE: LinearLayout's. */
-    var placedLeft = Int.MIN_VALUE
-
     constructor(width: Int, height: Int) : super(width, height)
     constructor(source: android.view.ViewGroup.LayoutParams) : super(source)
     constructor(source: LinearLayout.LayoutParams) : super(source)

@@ -309,8 +309,10 @@ class FractionalOriginTest {
 
     @Test
     fun aRightToLeftStackPlacesItsCardsAtTheEdgesItsFractionsAreFor() {
-        // #2921 review (CodeRabbit r4963200912): a right-to-left row 589 px wide in a 392.6 CSS px (588.9 px) section card at
-        // f = -0.5, two cards, a 12 px gap: each card's left is round_half_up(-0.5 + its exact left), the first on the right.
+        // #2921 review (CodeRabbit r4963200912): a right-to-left row in a 392.6 CSS px (588.9 px) section card at f = -0.5,
+        // two cards, a 12 px gap: each card's left is round_half_up(-0.5 + its exact left), the first on the right. The card
+        // is 588 px wide, as the grid lays it out (round_half_up(588.4) - round_half_up(-0.5)): the cards' rounded edges fill
+        // it to the px, so no slack is left for LinearLayout's right-to-left gravity to put first.
         val flags = activity.applicationInfo.flags
         activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
         try {
@@ -322,11 +324,12 @@ class FractionalOriginTest {
                 layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 392.6f; originFraction = -0.5f }
                 addView(r, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 20))
             }
-            lay(card, 589, 20)
+            lay(card, 588, 20)
             val share = (588.9 - 12) / 2
             assertEquals("the first card, on the right", rhu(-0.5 + 588.9 - share), r.getChildAt(0).left)
             assertEquals("the second card, at the left edge", rhu(-0.5), r.getChildAt(1).left)
             assertEquals(rhu(-0.5 + 588.9), r.getChildAt(0).right)
+            assertEquals(r.width, r.getChildAt(0).right)
         } finally {
             activity.applicationInfo.flags = flags
         }

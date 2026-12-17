@@ -56,35 +56,16 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 lp.width = 0
                 lp.weight = 1f
                 ExactOrigin.give(v, 0f)
-                (lp as? CarrierParams)?.placedLeft = Int.MIN_VALUE
             } else {
                 // Each physical edge, on the page: the row's fraction plus the edge.
                 val left = origin + if (rtl) innerU * n - (k * step + share) else k * step
                 lp.width = px(left + share, den) - px(left, den)
                 lp.weight = 0f
                 ExactOrigin.give(v, (left - px(left, den).toLong() * den).toFloat() / den)
-                // Where the card goes ([onLayout]): a right-to-left row's slack, at a fraction, isn't LinearLayout's to place.
-                (lp as? CarrierParams)?.placedLeft = px(left, den)
             }
             k++
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    /**
-     * Each card at the left its fraction was given for ([CarrierParams.placedLeft]): its edges rounded where they fall
-     * on the page. A right-to-left row at a fraction leaves a px of slack that LinearLayout's gravity would put first,
-     * moving every card a px from the edges its fraction is for (#2921 review). The order stays LinearLayout's.
-     */
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        for (i in 0 until childCount) {
-            val v = getChildAt(i)
-            if (v.visibility == GONE) continue
-            val left = (v.layoutParams as? CarrierParams)?.placedLeft ?: continue
-            if (left == Int.MIN_VALUE || v.left == paddingLeft + left) continue
-            v.layout(paddingLeft + left, v.top, paddingLeft + left + v.measuredWidth, v.bottom)
-        }
     }
 
     /**
