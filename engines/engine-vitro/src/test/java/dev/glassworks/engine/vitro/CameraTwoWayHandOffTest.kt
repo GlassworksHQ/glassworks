@@ -247,6 +247,8 @@ class CameraTwoWayHandOffTest {
         // DeviceParityRun closes the hold in the screen's `finally`: a screen that fails halfway leaves no camera held for
         // the next, as its Talk player (TalkPlayerTest).
         val button = playerWithBadge()
+        // Past connecting, so a held badge is hidden (a connecting one shows, as HA's does).
+        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
         val halfway = IllegalStateException("the screen failed mid-capture")
         val thrown = runCatching {
             dev.glassworks.engine.vitro.device.CameraControlsHold.hold(sequenceOf(button)).use {
@@ -255,7 +257,7 @@ class CameraTwoWayHandOffTest {
             }
         }.exceptionOrNull()
         assertTrue(thrown === halfway)
-        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
         assertEquals("let go: the next status change shows the controls", 1f, button.alpha, 0f)
     }
 
