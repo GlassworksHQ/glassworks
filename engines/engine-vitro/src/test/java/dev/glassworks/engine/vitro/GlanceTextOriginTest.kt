@@ -44,10 +44,18 @@ class GlanceTextOriginTest {
 
     private val stores = ArrayList<EntityStore>()
 
-    private fun glance(): GlanceCardView {
+    /** The census glance; [fromHa]: its entities as HA's subscription delivers them, so one can go missing. */
+    private fun glance(fromHa: Boolean = false): GlanceCardView {
         val store = EntityStore().apply {
-            putLocal(EntityState("input_number.t", "45", mapOf("friendly_name" to "T", "unit_of_measurement" to "%")))
-            putLocal(EntityState("sensor.h", "72", mapOf("friendly_name" to "H", "unit_of_measurement" to "%")))
+            if (fromHa) {
+                val owner = Any()
+                resetSnapshot(owner)
+                applyCompressedEvent(JSONObject("""{"a": {"input_number.t": $T, "sensor.h": $H}}"""))
+                markSnapshot(setOf("input_number.t", "sensor.h"), owner)
+            } else {
+                putLocal(EntityState("input_number.t", "45", mapOf("friendly_name" to "T", "unit_of_measurement" to "%")))
+                putLocal(EntityState("sensor.h", "72", mapOf("friendly_name" to "H", "unit_of_measurement" to "%")))
+            }
         }
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
@@ -60,8 +68,8 @@ class GlanceTextOriginTest {
     }
 
     /** The census stack at [width] px: two glances, 8 px apart, as hui-horizontal-stack-card lays them out. */
-    private fun stack(width: Int): Pair<HorizontalStackRow, List<GlanceCardView>> {
-        val cards = listOf(glance(), glance())
+    private fun stack(width: Int, fromHa: Boolean = false): Pair<HorizontalStackRow, List<GlanceCardView>> {
+        val cards = listOf(glance(fromHa), glance(fromHa))
         val row = HorizontalStackRow(activity, Math.round(8 * dp)).apply {
             dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(Math.round(8 * dp), 0) }
             showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
@@ -181,5 +189,35 @@ class GlanceTextOriginTest {
         assertEquals(true, notes.translates.any { Math.abs(it - -0.25f) < 1e-3f })
         assertEquals(true, notes.clipRights.any { Math.abs(it - (now.scrollX + now.drawClipRightPx())) < 1e-3f })
     }
-}
 
+    @Test
+    fun anItemThatStartsWarningIsCutInTheWarningsOwnBoxAndPlacedAgainOnceItIsBack() {
+        // t-glance-added-to-removed (#2933's device compare): an entity HA stops having turns its item into
+        // hui-glance-card's warning, 2 px in from its column and 8 px padded, "Entity not found" and the entity id cut
+        // with an ellipsis in that narrower box. Placed at its exact box before it warned, it kept that box, its origin
+        // and the exact clip: Vitro cut "Entity" and "light.li" where GeckoView drew "Entit…" and "light…".
+        val (row, _) = stack(600, fromHa = true)
+        val item = grids(row)[0].cells[1]
+        val lines = listOf(item.name as GeckoCutText, item.state as GeckoCutText)
+        assertEquals("placed at its exact box first", listOf(true, true), lines.map { it.clipAtExactBox })
+        stores[0].applyCompressedEvent(JSONObject("""{"r": ["sensor.h"]}"""))
+        pass(row, 600)
+        assertEquals("Entity not found", lines[0].text.toString())
+        val cell = lines[0].parent as View
+        val inner = (cell.width - cell.paddingLeft - cell.paddingRight).toFloat()
+        for (t in lines) {
+            assertEquals("'${t.text}' isn't clipped at an exact box while it warns", false, t.clipAtExactBox)
+            assertEquals("'${t.text}' is drawn where it's laid out", 0f, t.textOriginPx, 0f)
+            assertEquals("'${t.text}' is cut in the warning's own box", inner, t.exactBox!!, 1f)
+        }
+        stores[0].applyCompressedEvent(JSONObject("""{"a": {"sensor.h": $H}}"""))
+        pass(row, 600)
+        assertEquals("Now", lines[0].text.toString())
+        assertEquals("back at its exact box once its entity is back", listOf(true, true), lines.map { it.clipAtExactBox })
+    }
+
+    private companion object {
+        const val T = """{"s": "45", "a": {"friendly_name": "T", "unit_of_measurement": "%"}}"""
+        const val H = """{"s": "72", "a": {"friendly_name": "H", "unit_of_measurement": "%"}}"""
+    }
+}
