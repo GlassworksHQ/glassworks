@@ -75,6 +75,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       key: (i) => Object.keys(items)[i] ?? null,
       getItem: (k) => { gets.push(k); return k in items ? items[k] : null; },
       setItem: (k, v) => { items[k] = String(v); },
+      removeItem: (k) => { delete items[k]; },
     },
     CustomEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
     browser: { runtime: { connectNative: () => ({
@@ -373,7 +374,7 @@ test("the copy starts when the app's config asks for it, from the reply or a lat
   p.send({ type: "reply", id: ask.id, config: { pageStorage: true } });
   await new Promise((r) => setImmediate(r)); // the reply's promise settles
   p.advance(5_000);
-  assert.deepEqual(p.storage(), [{ a: "1", dockedSidebar: '"always_hidden"' }]);
+  assert.deepEqual(p.storage(), [{ a: "1", dockedSidebar: '"always_hidden"', glassworksDockedSidebar: "none" }]);
   p.send(VITRO_CONFIG); // a second config doesn't start a second watch
   p.items.a = "2";
   p.advance(5_000);
@@ -384,8 +385,9 @@ test("Home Assistant's localStorage is sent without credentials, and again only 
   const p = page({ hass: { themes: {} }, storage: { thc_snooze: '{"h_1":99}', hassTokens: '{"access_token":"x"}', selectedTheme: '"dark"' } });
   p.send(VITRO_CONFIG);
   p.advance(5_000);
-  // The helper's own dockedSidebar is there too: HA's page holds it, so an island sees it as well.
-  assert.deepEqual(p.storage(), [{ dockedSidebar: '"always_hidden"', selectedTheme: '"dark"', thc_snooze: '{"h_1":99}' }]);
+  // The helper's own dockedSidebar is there too: HA's page holds it, so an island sees it as well. So is what HA held
+  // before the kiosk hid it (here nothing), which Vitro reads to bring the sidebar back with Hide sidebar off (#2890).
+  assert.deepEqual(p.storage(), [{ dockedSidebar: '"always_hidden"', glassworksDockedSidebar: "none", selectedTheme: '"dark"', thc_snooze: '{"h_1":99}' }]);
   p.advance(5_000);
   assert.equal(p.storage().length, 1, "nothing new: nothing sent");
   p.items.thc_snooze = '{"h_1":99,"h_2":120}';
@@ -794,6 +796,67 @@ test("opening a non-kiosk page keeps the browser's own sidebar preference", asyn
     await new Promise((r) => setImmediate(r));
     assert.equal(p.items.dockedSidebar, value);
   }
+});
+
+// #2890: turning Hide sidebar off brings back the dock the kiosk hid, and only that one.
+const docks = (p) => p.events.filter((e) => e.type === "hass-dock-sidebar").map((e) => e.detail.dock);
+
+test("turning Hide sidebar off brings back the dock the kiosk hid", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "auto" }, storage: { dockedSidebar: '"auto"' } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.equal(p.items.glassworksDockedSidebar, '"auto"', "what HA held before");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"auto"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "auto"]);
+});
+
+test("with no dock stored before, turning it off goes back to HA's default", () => {
+  const p = page({ hui: true, hass: {}, storage: {} });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.glassworksDockedSidebar, "none");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, undefined, "no key, as before");
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "docked"]);
+});
+
+test("a user's own Always hide the sidebar stays theirs", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "always_hidden" }, storage: { dockedSidebar: '"always_hidden"' } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.glassworksDockedSidebar, undefined, "the kiosk didn't hide it: nothing of its own to undo");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.deepEqual(docks(p), ["always_hidden"]);
+});
+
+test("a dock changed since the kiosk hid it stays as it is", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "auto" }, storage: { dockedSidebar: '"auto"' } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  p.items.dockedSidebar = '"docked"'; // the user, or HA, since
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"docked"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined, "the marker goes either way");
+  assert.deepEqual(docks(p), ["always_hidden"]);
+});
+
+test("on, off and on again hides it again, and off again brings it back", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "auto" }, storage: { dockedSidebar: '"auto"' } });
+  for (const hide of [true, false, true, false]) p.send({ type: "config", config: { hideSidebar: hide } });
+  assert.equal(p.items.dockedSidebar, '"auto"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "auto", "always_hidden", "auto"]);
+});
+
+test("a page opened after Hide sidebar was turned off brings the dock back from the app's reply", async () => {
+  const p = page({ hui: true, hass: {}, storage: { dockedSidebar: '"always_hidden"', glassworksDockedSidebar: '"docked"' } });
+  const ask = p.posted.find((m) => m.type === "config");
+  p.send({ type: "reply", id: ask.id, config: { hideSidebar: false } });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(p.items.dockedSidebar, '"docked"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["docked"]);
 });
 
 test("sidebar notifications open HA's drawer once, and the dock command only accepts native modes", () => {

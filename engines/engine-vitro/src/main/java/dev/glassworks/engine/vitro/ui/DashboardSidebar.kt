@@ -51,7 +51,23 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     val docked get() = inset > owner.px(56f)
     internal val panelView: View? get() = if (childCount > 0) getChildAt(0) else null
     internal val isReady: Boolean get() = feed?.waitingForSettings != true
-    private val dock get() = pending ?: (storage?.opt("dockedSidebar") as? String)?.trim('"') ?: "docked"
+    private val dock get() = pending ?: storedDock()
+
+    /**
+     * HA's dock from its page storage. The kiosk's own `always_hidden` (the helper keeps what it hid in
+     * `glassworksDockedSidebar`, "none" for no key) reads as what it hid, as the helper puts it back on HA's page once
+     * Hide sidebar is off.
+     * A user's own "Always hide the sidebar" has no such key and stays a drawer (#2890).
+     */
+    private fun storedDock(): String {
+        val stored = (storage?.opt("dockedSidebar") as? String)?.trim('"') ?: "docked"
+        // With Hide sidebar on, [prepare] draws the drawer whatever this says.
+        if (stored != "always_hidden") return stored
+        return when (storage?.opt("glassworksDockedSidebar") as? String ?: return stored) {
+            "\"auto\"" -> "auto"
+            else -> "docked"
+        }
+    }
 
     init {
         visibility = GONE
