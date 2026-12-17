@@ -236,14 +236,11 @@ internal class VacuumCleanAreasView(
         sections.forEachIndexed { i, section ->
             content.addView(sectionView(section, labels, i), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = ctx.px(16f) })
         }
-        val hintSize = 12f
-        val hint = cssBlockText(ctx, hintSize, theme.secondaryTextColor).apply {
+        val hint = cssBlockText(ctx, 12f, theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas_order_hint")
             // The hint has a normal line box on every line, including a translated hint that wraps.
-            val fm = paint.fontMetrics
-            val line = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0]
-            lineBox(ctx, this, hintSize, line / textSize, gecko = true)
+            normalLines(this, 12f)
         }
         content.addView(hint, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
         addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -251,6 +248,12 @@ internal class VacuumCleanAreasView(
         picked.retainAll(cards.keys)
         footer.visibility = VISIBLE
         bindPicks()
+    }
+
+    /** GeckoView's `line-height: normal` ([CssLineBoxSpan.normalLine]) on every line of [tv]'s text, set before. */
+    private fun normalLines(tv: TextView, sizeCss: Float) {
+        val fm = tv.paint.fontMetrics
+        lineBox(ctx, tv, sizeCss, CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)[0] / tv.textSize, gecko = true)
     }
 
     // ha-floor-icon contains a middle-aligned icon. Its center is half an x-height above
@@ -304,10 +307,10 @@ internal class VacuumCleanAreasView(
     /** `.empty`: the 48 px icon, "No areas mapped", what to do, and an admin's "Configure" (HA's frontend's). */
     private fun showEmpty() {
         footer.visibility = GONE
-        // `.empty` is at most 420 px wide, centered in the content.
+        // `.empty { max-width: 420px }`, a content-box width: 420 px of text inside its 16 px sides, centered (#2908).
         val empty = object : LinearLayout(ctx.context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-                super.onMeasure(MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(widthMeasureSpec), ctx.px(420f)), MeasureSpec.EXACTLY), heightMeasureSpec)
+                super.onMeasure(MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(widthMeasureSpec), ctx.px(420f + 32f)), MeasureSpec.EXACTLY), heightMeasureSpec)
         }.apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -317,18 +320,21 @@ internal class VacuumCleanAreasView(
         val title = cssBlockText(ctx, 16f, theme.primaryTextColor, Inter.MEDIUM).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.no_areas_header")
+            // HA's `<p class="empty-title">` and `<p>`: `line-height: normal` lines (#2908).
+            normalLines(this, 16f)
         }
         empty.addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f); bottomMargin = ctx.px(8f) })
         val text = cssBlockText(ctx, 14f, theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui(if (admin) "ui.dialogs.more_info_control.vacuum.no_areas_text" else "ui.dialogs.more_info_control.vacuum.no_areas_text_non_admin")
+            normalLines(this, 14f)
         }
         empty.addView(text, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(16f) })
         if (admin) {
-            // `ha-button appearance="plain" size="s"`, a cog in its start slot.
+            // `ha-button appearance="plain" size="s"`, a cog in its start slot: `.empty ha-button { --mdc-icon-size: 18px }`.
             val button = HaButton(ctx, accent = false, small = true).apply {
                 setLabel(HaText.ui("ui.dialogs.more_info_control.vacuum.configure"))
-                setStartIcon("mdi:cog-outline")
+                setStartIcon("mdi:cog-outline", sizeCss = 18f)
                 setOnGuardedClick { configure() }
             }
             empty.addView(button, LayoutParams(WRAP_CONTENT, ctx.px(32f)))
