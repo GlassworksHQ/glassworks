@@ -250,8 +250,10 @@ export async function pageProbe(opts, topLevelViewCards) {
       // frame. The player's request, the image and its decoded response can change at different times.
       mjpegPending = !(img?.naturalWidth > 0 && img.naturalHeight > 0 && !img.classList.contains('loading')
         && img.currentSrc === img.src && img.src === player.src && img.src === expectedMjpeg);
+      // Any box, one with no area too: a decoded image laid out at no size (HA's player shows it only once it counts
+      // it loaded) draws nothing of the frame, which the run must see (METIS, 10893a3 at narrow and compact).
       const box = img?.getBoundingClientRect?.();
-      if (box && box.width > 0 && box.height > 0) mjpegBox = { x: box.x, y: box.y, w: box.width, h: box.height };
+      if (box) mjpegBox = { x: box.x, y: box.y, w: box.width, h: box.height };
     }
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;

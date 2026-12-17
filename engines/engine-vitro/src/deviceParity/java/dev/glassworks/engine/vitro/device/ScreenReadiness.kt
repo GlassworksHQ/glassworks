@@ -115,7 +115,9 @@ object ScreenReadiness {
     /**
      * Whether the stream's [box] (screen px) on a [width] x [height] screenshot is still one flat fill: every pixel
      * [EDGE_PX] in from its edges within [FLAT_TOLERANCE] of the first. [pixels] reads a rect (x, y, w, h) of the
-     * screenshot, row by row. A box off the screen, or with too little of it on (under [MIN_SIDE_PX]), isn't judged.
+     * screenshot, row by row. A box laid out at no size is unpainted: nothing of the frame is drawn anywhere (GeckoView,
+     * METIS at 10893a3: decoded, and HA's player not yet showing the image, inside the dialog's black box). A box off
+     * the screen, or with too little of it on (under [MIN_SIDE_PX]), isn't judged.
      *
      * Why a dark real camera can't trip it: the device run only ever draws the fake HA's cameras, whose every MJPEG
      * part is the case's fixture still (tools/vitro-parity/fakehome.py `camera_still`), and test_fakehome checks that
@@ -127,6 +129,7 @@ object ScreenReadiness {
      */
     fun streamUnpainted(width: Int, height: Int, box: IntArray?, pixels: (Int, Int, Int, Int) -> IntArray): Boolean {
         if (box == null) return false
+        if (box[2] <= 0 || box[3] <= 0) return true
         val x0 = (box[0] + EDGE_PX).coerceAtLeast(0)
         val y0 = (box[1] + EDGE_PX).coerceAtLeast(0)
         val x1 = (box[0] + box[2] - EDGE_PX).coerceAtMost(width)
