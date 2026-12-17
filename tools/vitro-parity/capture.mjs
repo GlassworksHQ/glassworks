@@ -1070,7 +1070,9 @@ srv.serve_forever()`;
     if (start) dashboard.views.push(start.view);
   }
   dashboard.views = dashboard.views.map((view) => fixtureFrames(view, port));
-  const res = await fakePost('/vitro-parity/home', { ...home, fixtures_dir: join(corpusRoot, 'fixtures'), dashboard });
+  // Its browser (Playwright's HeadlessChrome) plays no H.264: the camera stills' HLS in VP9 (#2943). The device run
+  // asks for no codec, and keeps H.264.
+  const res = await fakePost('/vitro-parity/home', { ...home, fixtures_dir: join(corpusRoot, 'fixtures'), dashboard, stream_codec: 'vp9' });
   log(`fake HA on 127.0.0.1, frontend pinned (tools/vitro-parity/frontend_pin.py), now ${new Date(res.now * 1000).toISOString()}`);
   return Math.round(res.now * 1000);
 }

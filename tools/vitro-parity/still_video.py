@@ -18,6 +18,10 @@ compares it with the committed one, writing nothing.
 The bytes depend on the x264 build (it writes its version and options into the stream), so a rebuild is byte for
 byte only with the x264 the videos were made with (source.json's `x264`): CI's ubuntu-24.04 packages. With another
 one, make them again and commit the result.
+
+Each still also has a VP9 rendition (#2943), for the host capture's browser, which plays no H.264: the same picture,
+scale and colour, every frame alone at one quantizer, made with libvpx-vp9 (source.json's `libvpx`, CI's ubuntu-24.04
+packages too). The fake HA serves it only to a home that asks for it (fakehome.camera_video); the device keeps H.264.
 """
 import argparse
 import hashlib
@@ -37,14 +41,18 @@ import camera  # noqa: E402  (tools/perf: the stream's frame rate and segment le
 FIXTURES = os.path.join(ROOT, "engines", "engine-vitro", "src", "test", "parity", "fixtures")
 VIDEOS = "videos"
 # Each committed video: its folder under fixtures/videos/ and the still under fixtures/ it is a video of.
-STILLS = {"camera-still": "images/camera.png"}
+STILLS = {"camera-still": "images/camera.png", "camera-still-vp9": "images/camera.png"}
+# Each video's codec when it isn't H.264, and the HLS CODECS each codec's master playlist names: avc1.4d401f is H.264
+# main at level 3.1; vp09.00.21.08 is what libvpx writes into the VP9 video's vpcC box (profile 0, level 2.1, 8-bit).
+CODECS = {"camera-still-vp9": "vp9"}
+HLS_CODECS = {"h264": "avc1.4d401f", "vp9": "vp09.00.21.08"}
 # The loop, in seconds (segments of camera.SEGMENT_S).
 LOOP_S = 4
 # The files a video is, besides source.json.
 FILES = ["index.m3u8", "init.mp4"] + [f"seg{n:03d}.m4s" for n in range(LOOP_S // camera.SEGMENT_S)]
 
 
-def args(src):
+def args(src, codec="h264"):
     """ffmpeg's arguments for the HLS loop of one picture, as camera.py's streams are made (H.264 main at level 3.1,
     which fakeha's master playlist names as avc1.4d401f; fMP4 segments of camera.SEGMENT_S; no B-frames; bitexact; one
     thread), with every frame an IDR at one fixed quantizer. With P-frames, each would refine the last a little and the
@@ -59,13 +67,23 @@ def args(src):
     and the same picture at 512 x 288 where it belongs (local device runs, 2026-12-02, picture-glance-camera-live: SSIM
     -0.25 at 498 px before, 0.96-0.97 at every width after). A panel's own decoder doesn't do that; a still that needs
     no padding to the decoder's 64 px alignment keeps the emulator's out of the comparison."""
+    if codec == "vp9":
+        # VP9 (#2943): every frame a key frame at one quantizer, one thread and no tiles, frame parallelism, look-ahead
+        # or alt-ref frames, so the same picture codes to the same bytes every time (made twice on METIS: the same).
+        coded = ["-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-g", "1", "-keyint_min", "1", "-b:v", "0",
+                 "-qmin", "10", "-qmax", "10", "-crf", "10", "-deadline", "good", "-cpu-used", "4", "-row-mt", "0",
+                 "-threads", "1", "-tile-columns", "0", "-frame-parallel", "0", "-lag-in-frames", "0", "-auto-alt-ref", "0"]
+        threads = []
+    else:
+        coded = ["-c:v", "libx264", "-profile:v", "main", "-level:v", "3.1", "-pix_fmt", "yuv420p", "-preset", "veryfast",
+                 "-bf", "0", "-g", "1", "-keyint_min", "1", "-sc_threshold", "0", "-qp", "18"]
+        threads = ["-threads", "1", "-x264-params", "threads=1"]
     return ["ffmpeg", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(camera.FPS), "-i", src,
             "-t", str(LOOP_S),
             "-vf", "scale=ceil(iw/64)*64:-2:out_color_matrix=bt601:out_range=tv,format=yuv420p",
-            "-c:v", "libx264", "-profile:v", "main", "-level:v", "3.1", "-pix_fmt", "yuv420p", "-preset", "veryfast",
-            "-bf", "0", "-g", "1", "-keyint_min", "1", "-sc_threshold", "0", "-qp", "18",
+            *coded,
             "-colorspace", "smpte170m", "-color_primaries", "smpte170m", "-color_trc", "smpte170m", "-color_range", "tv",
-            "-threads", "1", "-x264-params", "threads=1", "-fflags", "+bitexact", "-flags:v", "+bitexact",
+            *threads, "-fflags", "+bitexact", "-flags:v", "+bitexact",
             "-map_metadata", "-1", "-f", "hls", "-hls_time", str(camera.SEGMENT_S), "-hls_segment_type", "fmp4",
             "-hls_fmp4_init_filename", "init.mp4", "-hls_segment_filename", "seg%03d.m4s",
             "-hls_playlist_type", "vod", "index.m3u8"]
@@ -85,6 +103,40 @@ def have_ffmpeg(x264=False):
 
 def ffmpeg_version():
     return subprocess.run(["ffmpeg", "-hide_banner", "-version"], capture_output=True, text=True).stdout.splitlines()[0]
+
+
+def libvpx_version():
+    """The libvpx this ffmpeg codes VP9 with (`v1.14.0`), from its encoder's verbose banner; None without one."""
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-v", "verbose", "-f", "lavfi", "-i", "color=c=gray:s=64x64:d=0.07",
+                          "-c:v", "libvpx-vp9", "-f", "null", "-"], capture_output=True, text=True).stderr
+    m = re.search(r"\[libvpx-vp9 @ [^]]+\] (v\d+\.\d+\.\d+)", out)
+    return m.group(1) if m else None
+
+
+def likeness(folder_a, folder_b):
+    """(YUV PSNR in dB, SSIM) of the first decoded frame of two videos' loops, as ffmpeg's psnr and ssim filters
+    measure them: how close a rendition is to another of the same still (#2943)."""
+    def first(folder):
+        data = b""
+        for f in FILES[1:3]:
+            with open(os.path.join(folder, f), "rb") as fh:
+                data += fh.read()
+        return data
+    with tempfile.TemporaryDirectory(prefix="gw-likeness-") as tmp:
+        a, b = os.path.join(tmp, "a.mp4"), os.path.join(tmp, "b.mp4")
+        for path, folder in ((a, folder_a), (b, folder_b)):
+            with open(path, "wb") as f:
+                f.write(first(folder))
+        out = {}
+        for name, key in (("psnr", r"average:([0-9.]+|inf)"), ("ssim", r"All:([0-9.]+)")):
+            err = subprocess.run(["ffmpeg", "-hide_banner", "-i", a, "-i", b, "-lavfi",
+                                  f"[0:v]trim=end_frame=1[x];[1:v]trim=end_frame=1[y];[x][y]{name}", "-f", "null", "-"],
+                                 capture_output=True, text=True).stderr
+            m = re.search(key, err)
+            if not m:
+                raise RuntimeError(f"ffmpeg's {name} filter said nothing: {err[-300:]}")
+            out[name] = float(m.group(1))
+    return out["psnr"], out["ssim"]
 
 
 def x264_version(folder):
@@ -134,16 +186,20 @@ def png_size(path):
     return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
 
 
-def make(picture, out):
-    """Make the video of the PNG at `picture` in the empty folder `out`, with its source.json; returns that record."""
-    if not have_ffmpeg(x264=True):
+def make(picture, out, codec="h264"):
+    """Make the video of the PNG at `picture` in the empty folder `out`, in `codec` (h264 or vp9), with its source.json;
+    returns that record."""
+    if codec == "vp9":
+        if not have_ffmpeg() or not libvpx_version():
+            raise Missing("the camera still's VP9 rendition needs ffmpeg with libvpx-vp9")
+    elif not have_ffmpeg(x264=True):
         raise Missing("the camera still's video needs ffmpeg with libx264")
     with open(picture, "rb") as f:
         data = f.read()
     w, h = png_size(picture)
     with open(os.path.join(out, "still.png"), "wb") as f:
         f.write(data)
-    subprocess.run(args("still.png"), cwd=out, check=True)
+    subprocess.run(args("still.png", codec), cwd=out, check=True)
     os.unlink(os.path.join(out, "still.png"))
     made = sorted(os.listdir(out))
     if made != sorted(FILES):
@@ -156,7 +212,11 @@ def make(picture, out):
     source = {"picture": os.path.relpath(picture, FIXTURES).replace(os.sep, "/"),
               "sha256": hashlib.sha256(data).hexdigest(), "size": "%dx%d" % size(w, h),
               "loop_s": LOOP_S, "fps": camera.FPS, "frame_sha256": hashes[0],
-              "ffmpeg": ffmpeg_version(), "x264": x264_version(out)}
+              "ffmpeg": ffmpeg_version()}
+    if codec == "vp9":
+        source.update(codec="vp9", codecs=HLS_CODECS["vp9"], libvpx=libvpx_version())
+    else:
+        source["x264"] = x264_version(out)
     with open(os.path.join(out, "source.json"), "w") as f:
         json.dump(source, f, indent=1)
         f.write("\n")
@@ -173,7 +233,7 @@ def write(name):
     os.makedirs(os.path.dirname(out), exist_ok=True)
     tmp = tempfile.mkdtemp(dir=os.path.dirname(out), prefix=f".{name}-")
     try:
-        make(os.path.join(FIXTURES, STILLS[name]), tmp)
+        make(os.path.join(FIXTURES, STILLS[name]), tmp, CODECS.get(name, "h264"))
         shutil.rmtree(out, ignore_errors=True)
         os.replace(tmp, out)
     except BaseException:
@@ -196,7 +256,7 @@ def check(name):
     this ffmpeg made). Every file's bytes are compared, and source.json's record but for the ffmpeg build's name."""
     tmp = tempfile.mkdtemp(prefix=f"gw-{name}-")
     try:
-        made = make(os.path.join(FIXTURES, STILLS[name]), tmp)
+        made = make(os.path.join(FIXTURES, STILLS[name]), tmp, CODECS.get(name, "h264"))
         diffs = []
         for f in FILES:
             try:

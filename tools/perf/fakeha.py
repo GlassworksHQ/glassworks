@@ -273,13 +273,16 @@ class Hub:
         if s:
             self.record({"t": time.time(), "mjpeg_closed": s["camera"], "stream": n, "frames": s["frames"]})
 
-    def hls_fetch(self, token, cam, name):
+    def hls_fetch(self, token, cam, name, codec=None):
         with self.cam_lock:
             # A stream nobody fetched for 5 minutes is long over (HA's stream ends after 5 minutes idle, too).
             now = time.monotonic()
             for t in [t for t, f in self.hls_fetches.items() if now - f["last"] > 300]:
                 del self.hls_fetches[t]
             f = self.hls_fetches.setdefault(token, {"camera": cam, "playlists": 0, "segments": 0, "last": 0.0})
+            # The codec its master playlist named (a home's own video may be another: #2943), as the client was told.
+            if codec:
+                f["codec"] = codec
             f["segments" if name.startswith("segment/") else "playlists"] += 1
             f["last"] = time.monotonic()
             self.hls_fetched[cam] = self.hls_fetched.get(cam, 0) + 1
@@ -291,7 +294,7 @@ class Hub:
             mjpeg = [{"stream": n, "camera": s["camera"], "frames": s["frames"], "idle_s": round(now - s["last"], 2)}
                      for n, s in self.mjpeg_live.items()]
             hls = [{"token": t, "camera": f["camera"], "playlists": f["playlists"], "segments": f["segments"],
-                    "idle_s": round(now - f["last"], 2)} for t, f in self.hls_fetches.items()]
+                    "codec": f.get("codec"), "idle_s": round(now - f["last"], 2)} for t, f in self.hls_fetches.items()]
             sent, fetched = dict(self.mjpeg_sent), dict(self.hls_fetched)
         w = self.webrtc
         rtc = [{"session": sid, "camera": s.get("entity_id"), "sent": s.get("sent", 0)}
@@ -1119,13 +1122,16 @@ class Handler(BaseHTTPRequestHandler):
         loop, folder, size = (own(st["camera"], st["profile"]) if own else
                               (camera.segments(st["profile"]), lambda: os.path.join(camera.root(), st["profile"]), None))
         name = m.group(2)
-        Handler.hub.hls_fetch(m.group(1), st["camera"], name)
+        # The stream's codec: a home's own video may name another (the parity harness's VP9 rendition, #2943).
+        codecs = getattr(D, "camera_codecs", None)
+        codec = (codecs(st["camera"]) if codecs else None) or "avc1.4d401f"
+        Handler.hub.hls_fetch(m.group(1), st["camera"], name, codec)
         if name == "master_playlist.m3u8":
             # As HA's HlsMasterPlaylistView: only once the stream has made two segments (it waits).
             due = st["t0"] + cfg.get("masterAfterSegments", 0) * cfg["segmentS"]
             time.sleep(max(0.0, min(10.0, due - time.monotonic())))
             w, h = (size or prof["size"]).split("x")
-            body = (f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH={int(prof['bitrate'][:-1]) * 1000},CODECS=\"avc1.4d401f\","
+            body = (f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH={int(prof['bitrate'][:-1]) * 1000},CODECS=\"{codec}\","
                     f"RESOLUTION={w}x{h},FRAME-RATE={cfg['fps']}\nplaylist.m3u8\n")
             return self.send_bytes(200, body.encode(), "application/vnd.apple.mpegurl")
         if name == "playlist.m3u8":
