@@ -18,6 +18,8 @@ class Node {
     for (const c of children) c.parentNode = this;
   }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  // A listener as the page adds one: [capture] for the capture phase.
+  addEventListener(type, fn, capture) { (this.listeners || (this.listeners = [])).push({ type, fn, capture: !!capture }); }
   querySelectorAll(sel) { return sel === '*' ? this.all() : this.all().filter((e) => e.localName === sel); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
 }
@@ -47,11 +49,46 @@ class El extends Node {
  * browser's own [controls] (HA's More Info camera player has them).
  */
 function video(readyState, paused = false, controls = false) {
-  const v = new El('video', { props: { readyState, paused, controls, plays: 0, pauses: 0, isConnected: true, refuse: false } });
-  v.pause = () => { v.pauses++; v.paused = true; };
+  const v = new El('video', { props: { readyState, paused, controls, plays: 0, pauses: 0, isConnected: true, refuse: false, currentSrc: 'blob:hls' } });
+  // Each one fires its media event as the browser does, later than the call (a queued task): `pause` once paused,
+  // `play` once it plays.
+  v.pause = () => { v.pauses++; const was = v.paused; v.paused = true; if (!was) queueMicrotask(() => fire(v, 'pause')); };
   // [refuse]: the page refuses to play (a rejected promise), as an autoplay rule or a reloading source can.
-  v.play = () => { v.plays++; if (v.refuse) return Promise.reject(new Error('NotAllowedError')); v.paused = false; return Promise.resolve(); };
+  v.play = () => { v.plays++; if (v.refuse) return Promise.reject(new Error('NotAllowedError')); const was = v.paused; v.paused = false; if (was) queueMicrotask(() => fire(v, 'play')); return Promise.resolve(); };
   return v;
+}
+
+/**
+ * [type] fired at [target] as the browser dispatches a media event that doesn't leave its shadow root: the capture
+ * phase from the root down to the parent, then the target's own listeners. A listener's stopPropagation or
+ * stopImmediatePropagation ends it there.
+ */
+function fire(target, type) {
+  const path = [];
+  for (let n = target.parentNode; n; n = n.parentNode) path.unshift(n);
+  let stopped = false;
+  const event = { type, target, stopPropagation() { stopped = true; }, stopImmediatePropagation() { stopped = true; } };
+  for (const n of path) {
+    for (const l of n.listeners || []) if (l.type === type && l.capture && !stopped) l.fn(event);
+    if (stopped) return;
+  }
+  for (const l of target.listeners || []) if (l.type === type && !stopped) l.fn(event);
+}
+
+/**
+ * HA's `ha-camera-player` on [v] (frontend 20261125.1): `_bindVideo` adds `_updatePaused` for the video's `play`, `pause`
+ * and `emptied`, `_paused = video.paused && (srcObject || currentSrc)`, and the player draws its 64 px play button
+ * (`ha-icon-button.control.pinned.play`) while `_paused` is true and it isn't connecting (#2884).
+ */
+/** The page's queued tasks so far: each media event the stub fired. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function haPlayer(v) {
+  // `seen`: each media event that reached HA's listener, in order.
+  const player = { _paused: false, seen: [] };
+  const update = (e) => { player.seen.push(e.type); player._paused = Boolean(v.paused && v.currentSrc); };
+  for (const t of ['play', 'pause', 'emptied']) v.addEventListener(t, update);
+  return player;
 }
 
 /** A sections view with a picture-glance card per video, each in HA's own shadow trees (ha-camera-stream > ha-hls-player). */
@@ -273,4 +310,120 @@ test("a play that resolves after the next capture held the video again leaves th
   await pageProbe({}, () => []);
   [state] = (await pageProbe({}, () => [])).videos;
   assert.deepEqual([state.paused, state.held], [false, false]);
+});
+
+test("a capture's hold pauses a camera video without HA's player seeing it: no play button of HA's over the frame (#2884)", async () => {
+  const v = video(4);
+  page([v]);
+  const player = haPlayer(v);
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  // Held: the frame stands still for the screenshot, and HA's player still draws a playing video, as Vitro's sheet does.
+  assert.deepEqual([v.paused, player._paused], [true, false]);
+  // The capture's next frozen probe holds nothing again and changes nothing HA sees.
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  assert.deepEqual([v.pauses, player._paused], [1, false]);
+  // Let go: the play reaches HA as it always does.
+  await pageProbe({}, () => []);
+  await settle();
+  assert.deepEqual([v.paused, player._paused], [false, false]);
+});
+
+test("a pause that isn't the hold's still reaches HA's player: the page's own, before and after a capture (#2884)", async () => {
+  const v = video(4);
+  page([v]);
+  const player = haPlayer(v);
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  await pageProbe({}, () => []);
+  await settle();
+  // HA (or the user) pauses it: HA draws its play button, as on any page.
+  v.pause();
+  await settle();
+  assert.equal(player._paused, true);
+  // And the next capture leaves a video the page paused as it is, HA's button included.
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  assert.deepEqual([v.pauses, player._paused], [1 + 1, true]);
+});
+
+test("a hold whose pause brings no pause event leaves no mark: the page's next pause still reaches HA's player (#2884)", async () => {
+  const v = video(4);
+  page([v]);
+  const player = haPlayer(v);
+  // A pause that doesn't take (it throws, as a media element torn down mid-capture can): no event comes.
+  const pause = v.pause;
+  v.pause = () => { v.pauses++; throw new Error('InvalidStateError'); };
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  assert.deepEqual([v.paused, player._paused], [false, false]);
+  // The page's own pause, later: HA sees it and draws its button, as on any page.
+  v.pause = pause;
+  v.pause();
+  await settle();
+  assert.equal(player._paused, true);
+});
+
+test("each hold marks its own pause once: a later capture's hold is unseen again, the page's pause between them isn't (#2884)", async () => {
+  const v = video(4);
+  page([v]);
+  const player = haPlayer(v);
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  await pageProbe({}, () => []);
+  await settle();
+  // A second capture: its hold is unseen too.
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  assert.deepEqual([v.pauses, v.paused, player._paused], [2, true, false]);
+  await pageProbe({}, () => []);
+  await settle();
+  v.pause();
+  await settle();
+  assert.equal(player._paused, true);
+});
+
+test("a video already paused when the hold runs gets no mark: the page's play and pause after it still reach HA's player (#2884 review)", async () => {
+  const v = video(4);
+  page([v]);
+  const player = haPlayer(v);
+  // A first capture holds it and lets it go (its root now stops the hold's pauses).
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  await pageProbe({}, () => []);
+  await settle();
+  // The page pauses it; the next capture finds it paused: pause() would queue no event to consume a mark, so none is set.
+  v.pause();
+  await settle();
+  assert.equal(player._paused, true);
+  await pageProbe({ freeze: true }, () => []);
+  await settle();
+  assert.equal(v.pauses, 2);
+  await pageProbe({}, () => []);
+  // The page plays it, then pauses it: HA follows both, its play button included.
+  v.play();
+  await settle();
+  assert.equal(player._paused, false);
+  v.pause();
+  await settle();
+  assert.equal(player._paused, true);
+});
+
+test("a page's pause and play queued in the task before a capture reach HA, and the hold's own pause still doesn't (#2937 review)", async () => {
+  const v = video(4);
+  page([v]);
+  const player = haPlayer(v);
+  // The page pauses and plays it in one task; their events are still queued when the capture's probe runs.
+  v.pause();
+  v.play();
+  const capture = pageProbe({ freeze: true }, () => []);
+  await capture;
+  await settle();
+  // HA saw the page's pause and play, and not the hold's pause: no play button over the held frame.
+  assert.deepEqual([v.paused, player.seen, player._paused], [true, ['pause', 'play'], false]);
+  // Let go: the hold's play reaches HA as usual.
+  await pageProbe({}, () => []);
+  await settle();
+  assert.deepEqual([v.paused, player.seen, player._paused], [false, ['pause', 'play', 'play'], false]);
 });
