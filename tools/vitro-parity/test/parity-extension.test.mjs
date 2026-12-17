@@ -980,15 +980,27 @@ function mediaPage({ pathname = '/', bare = false } = {}) {
   const doc = keeps({});
   const clock = { now: 0 };
   class Element { attachShadow() { return bare ? {} : keeps({}); } }
-  const page = boot({ pathname, doc, extra: { Element, performance: { now: () => clock.now } } });
+  // The page's MutationObserver: each one keeps what it observes, and a test delivers a mutation record to it.
+  const observers = [];
+  class MutationObserver {
+    constructor(cb) { this.cb = cb; this.watched = []; observers.push(this); }
+    observe(target, options) { this.watched.push({ target, options }); }
+  }
+  const page = boot({ pathname, doc, extra: { Element, MutationObserver, performance: { now: () => clock.now } } });
   // What GeckoView's dispatch does for a listener of [root]'s: each one for [type], with the video as its target.
   const fire = (root, type, target) => { for (const l of root.heard) if (l.type === type) l.fn({ type, target }); };
   const attach = () => new page.context.Element().attachShadow({ mode: 'open' });
-  return { ...page, doc, clock, fire, attach };
+  // GeckoView's own `controls` attribute change on [target]: each observer watching it gets the record.
+  const toggle = (target, on) => {
+    const oldValue = target.controls ? '' : null;
+    target.controls = on;
+    for (const o of observers) if (o.watched.some((w) => w.target === target)) o.cb([{ type: 'attributes', attributeName: 'controls', target, oldValue }], o);
+  };
+  return { ...page, doc, clock, fire, attach, toggle, observers };
 }
 
 /** A `<video>` as the page has one: no error, a source (networkState 1, NETWORK_IDLE). */
-const pageVideo = (props = {}) => ({ localName: 'video', error: null, networkState: 1, ...props });
+const pageVideo = (props = {}) => ({ localName: 'video', error: null, networkState: 1, controls: false, hasAttribute(n) { return n === 'controls' && this.controls; }, ...props });
 
 test("each video's refused plays, plays and playings are noted in HA's shadow roots and its document, as they happen (#2884)", () => {
   const { doc, clock, fire, attach } = mediaPage();
@@ -1037,4 +1049,24 @@ test("a shadow root that takes no listener still attaches as HA's does, and an i
   const island = mediaPage({ pathname: '/__vitro/island/abc' });
   assert.deepEqual(island.doc.heard, []);
   assert.deepEqual(island.attach().heard, []);
+});
+
+test("a video whose controls go on and off again has a new no-controls widget, its button hidden: an older refusal is no longer up (#2931 review)", () => {
+  // Firefox 159.0.1: a `controls` change reaches the widget (HTMLMediaElement::AfterSetAttr, UAWidgetsChild's
+  // onchange), whose switchImpl tears the old one down and makes the other; NoControlsMobileImplWidget starts with its
+  // overlay `hidden="true"` (videocontrols.js). Only a refusal after that shows the button again.
+  const { fire, attach, toggle } = mediaPage();
+  const root = attach();
+  const v = pageVideo();
+  fire(root, 'blocked', v);
+  assert.equal(v.__gwMedia.last, 'blocked');
+  toggle(v, true);
+  toggle(v, false);
+  assert.deepEqual([v.__gwMedia.last, v.__gwMedia.blocks], ['widget', 1]);
+  fire(root, 'blocked', v);
+  assert.deepEqual([v.__gwMedia.last, v.__gwMedia.blocks], ['blocked', 2]);
+  // A `controls` set again to what it was makes no new widget (switchImpl keeps the same one): the button stays.
+  const observed = v.__gwMedia;
+  toggle(v, false);
+  assert.equal(observed.last, 'blocked');
 });
