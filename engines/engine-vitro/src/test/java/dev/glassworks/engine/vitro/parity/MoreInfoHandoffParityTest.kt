@@ -61,6 +61,17 @@ class MoreInfoHandoffParityTest {
     }
 
     @Test
+    fun aHandOffThatHangsOnItsStateCollectsItsTemplatesBeforeThereIsAReference() {
+        // Collecting what a case asks HA for (run.sh --refresh, before its first reference) renders without the
+        // reference's states: an update that hands off only for its BACKUP bit gets Vitro's sheet there. That's not the
+        // case failing; the hand-off is checked against the reference's states, in the compare (#1908's feature gate).
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        val case = ParityCase.loadAll(root).first { it.id == "more-info-update-backup" }
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        ParityActivity.use(frame) { activity -> ParityRenderer(activity, frame, root, shared).render(case, null) }
+    }
+
+    @Test
     fun aHandOffWithAGapInItsInputsFailsAsAnyCaseDoes() {
         // What the view asked for while it handed off (the card under the dialog: its templates, its pictures, its
         // graph calls) is checked as a sheet's is: a gap fails the case, never a quiet hand-off match (#2846 review).
