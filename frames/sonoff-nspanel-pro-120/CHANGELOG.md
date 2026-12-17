@@ -11,7 +11,9 @@ Home Assistant shows on the update card.
 
 ### Fixed
 - **Fresh Kiln installs include frame 0.5.0 and skip the extra frame update.** On stock 4.x with SONOFF’s rollback firmware, you can try the Zigbee and Thread roles right away.
-- **Setup honors Off even before the radio agent starts and updates the radio card when Thread becomes available.**
+- **Glassworks is the home screen again after a crash,** and no longer fails to start when Android 8.1 is slow to start its service. (#2767)
+- **Switching radio roles no longer stalls,** UART checks are faster, and SONOFF’s competing Zigbee services pause while Glassworks is the home screen. (#2772)
+- **Radio setup and Settings show full Zigbee and Thread role names on narrow screens.** Roles move to separate rows when a label needs more room. (#2769)
 
 ## [0.5.0] - 2026-12-15
 
