@@ -276,7 +276,9 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         var shown = 0
         for (i in 0 until childCount) if (getChildAt(i).visibility != GONE) shown++
         val unspecified = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || inner <= 0
-        val share = if (shown == 0) 0f else (inner - gap * (shown - 1)).toFloat() / shown
+        // Gaps wider than the row leave the cards nothing (CSS shrinks them to 0 and the gaps overflow): never a negative
+        // width, which LayoutParams would read as MATCH_PARENT or WRAP_CONTENT.
+        val share = if (shown == 0) 0f else ((inner - gap * (shown - 1)).toFloat() / shown).coerceAtLeast(0f)
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         var n = 0
         for (i in 0 until childCount) {
