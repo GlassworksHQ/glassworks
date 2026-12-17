@@ -204,3 +204,20 @@ test('a held video gets its controls back only once it is let go: not while a re
   await pageProbe({}, () => []);
   assert.deepEqual([refused.paused, refused.controls], [false, true]);
 });
+
+test("a play that resolves after the next capture held the video again leaves that capture's hold as it is (#2886 review)", async () => {
+  const v = video(4, false, true);
+  page([v]);
+  await pageProbe({ freeze: true }, () => []);
+  let resolve;
+  v.play = () => { v.plays++; v.paused = false; return new Promise((r) => { resolve = r; }); };
+  await pageProbe({}, () => []);            // asks it to play: the play is on its way
+  await pageProbe({ freeze: true }, () => []); // the next capture holds it again first
+  resolve();
+  await new Promise((r) => setImmediate(r));
+  // The old play's answer belongs to the hold before: this capture's video stays paused, without its controls.
+  assert.deepEqual([v.paused, v.controls], [true, false]);
+  v.play = () => { v.plays++; v.paused = false; return Promise.resolve(); };
+  await pageProbe({}, () => []);
+  assert.deepEqual([v.paused, v.controls, v.plays], [false, true, 2]);
+});
