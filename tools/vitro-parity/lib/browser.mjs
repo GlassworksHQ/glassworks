@@ -70,8 +70,8 @@ export async function openCaptureDocument(page, url, fake) {
 /**
  * What decides whether the browser [page] belongs to draws as a panel: the room a `scrollbar-gutter: stable` box
  * gives its scrollbar (CSS px), the advance of "国" at 12 px in the generic sans (zrender's line height), and the
- * advance of "⸱" (U+2E31) at 12 px in "Noto" at weights 400 and 700, next to a missing glyph's (U+0378, unassigned)
- * in the same font.
+ * advance of "⸱" (U+2E31) at 12 px in "Noto" at weights 400, 500 and 700, next to a missing glyph's
+ * (U+0378, unassigned) in the same font.
  */
 export async function measureCaptureEnv(page) {
   return page.evaluate(() => {
@@ -86,13 +86,18 @@ export async function measureCaptureEnv(page) {
     ctx.font = '12px sans-serif';
     const cjkAdvance = ctx.measureText('国').width;
     const joiner = {};
-    for (const weight of [400, 700]) {
+    for (const weight of [400, 500, 700]) {
       ctx.font = `${weight} 12px Noto`;
       joiner[weight] = { advance: ctx.measureText('\u2E31').width, missing: ctx.measureText('\u0378').width };
     }
     return { gutter, cjkAdvance, joiner };
   });
 }
+
+// "⸱" (U+2E31) in AOSP Roboto 2.138, the panel's: its advance in units of 2048 per weight (Regular, Medium, Bold),
+// the faces u2e31_fallback.py cuts. At 12 px that's 2.285, 2.760 and 3.193 px; the check allows 0.02.
+const JOINER_WEIGHTS = [400, 500, 700];
+const JOINER_UNITS = { 400: 390, 500: 471, 700: 545 };
 
 /**
  * Why a browser measured as [env] (measureCaptureEnv) on [platform] would capture references unlike a panel's; empty
@@ -113,18 +118,19 @@ export function captureEnvProblems(env, platform = process.platform) {
     problems.push(`"国" is ${Number(env.cjkAdvance).toFixed(2)} px wide at 12 px, not 12: no CJK font, so ECharts `
       + 'would lay out its labels unlike a panel. Install one (Ubuntu: sudo apt-get install fonts-noto-cjk)');
   }
-  const regular = env.joiner?.[400];
-  const bold = env.joiner?.[700];
-  const glyph = (w) => Number.isFinite(w?.advance) && Number.isFinite(w?.missing)
-    && Math.abs(w.advance - w.missing) > 0.01;
-  if (!glyph(regular) || !glyph(bold) || !(Math.abs(regular.advance - bold.advance) > 0.01)) {
+  const joiner = JOINER_WEIGHTS.map((weight) => env.joiner?.[weight]);
+  const expected = JOINER_WEIGHTS.map((weight) => (JOINER_UNITS[weight] / 2048) * 12);
+  if (!joiner.every((w, i) => Number.isFinite(w?.advance) && Math.abs(w.advance - expected[i]) <= 0.02)) {
     const px = (v) => Number(v).toFixed(2);
-    problems.push(`"⸱" (U+2E31) is ${px(regular?.advance)} px at 400 and ${px(bold?.advance)} at 700 in "Noto" `
-      + `(a missing glyph is ${px(regular?.missing)}): no fallback picked by weight, so Mushroom's `
-      + '"Sunny ⸱ 14.2 °C" would draw a box, or a regular dot in bold text, where a panel draws Android '
-      + 'Roboto\'s (#2907). Build it with tools/vitro-parity/u2e31_fallback.py (a subset of AOSP Roboto, '
-      + 'U+2E31 only, named Noto so HA\'s font stack picks it by weight; not the Noto font family) and set '
-      + 'FONTCONFIG_FILE to the fonts.conf it writes');
+    const [r, m, b] = joiner.map((w) => px(w?.advance));
+    problems.push(`"⸱" (U+2E31) at 12 px in "Noto" is ${r} px at 400, ${m} at 500 and ${b} at 700, not `
+      + `${expected.map(px).join(', ').replace(/, (?=[^,]*$)/, ' and ')} (AOSP Roboto's `
+      + `${JOINER_WEIGHTS.map((w) => JOINER_UNITS[w]).join(', ').replace(/, (?=[^,]*$)/, ' and ')} units of 2048; `
+      + `a missing glyph is ${px(joiner[0]?.missing)}): no fallback picked by weight, so Mushroom's `
+      + '"Sunny ⸱ 14.2 °C" would draw a box, or the wrong weight\'s dot, where a panel draws Android Roboto\'s '
+      + '(#2907). Build it with tools/vitro-parity/u2e31_fallback.py (a subset of AOSP Roboto, U+2E31 only, '
+      + 'named Noto so HA\'s font stack picks it by weight; not the Noto font family) and set FONTCONFIG_FILE to '
+      + 'the fonts.conf it writes');
   }
   return problems;
 }

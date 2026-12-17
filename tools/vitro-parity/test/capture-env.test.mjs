@@ -12,12 +12,15 @@ import { captureArgs, captureEnvProblems, fontArgs } from '../lib/browser.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-// "⸱" in the "Noto" U+2E31 fallback (u2e31_fallback.py): AOSP Roboto's 390 and 545 units of 2048 at 12 px, against
-// Ubuntu's DejaVu Sans missing-glyph box (METIS, Playwright's Chromium, 2026-12-17). Without the fallback, "Noto" is no
-// font at all and "⸱" is that box at either weight.
+// "⸱" in the "Noto" U+2E31 fallback (u2e31_fallback.py): AOSP Roboto's 390, 471 and 545 units of 2048 at 12 px,
+// against Ubuntu's DejaVu Sans missing-glyph box (METIS, Playwright's Chromium, 2026-12-17). Without the fallback,
+// "Noto" is no font at all and "⸱" is that box at every weight.
 const BOX = 7.201171875;
-const JOINER = { 400: { advance: 2.28515625, missing: BOX }, 700: { advance: 3.193359375, missing: BOX } };
-const NO_JOINER = { 400: { advance: BOX, missing: BOX }, 700: { advance: BOX, missing: BOX } };
+const joiner = (a400, a500, a700, missing = BOX) => ({
+  400: { advance: a400, missing }, 500: { advance: a500, missing }, 700: { advance: a700, missing },
+});
+const JOINER = joiner(2.28515625, 2.759765625, 3.193359375);
+const NO_JOINER = joiner(BOX, BOX, BOX);
 const panel = (env) => ({ joiner: JOINER, ...env });
 
 test('a panel-like browser: overlay scrollbars and a full-width "国"', () => {
@@ -59,24 +62,37 @@ test('a measurement that is missing fails rather than passes', () => {
   assert.equal(captureEnvProblems({}).length, 3);
   assert.equal(captureEnvProblems({ gutter: Number.NaN, cjkAdvance: Number.NaN }).length, 3);
   const nan = { advance: Number.NaN, missing: Number.NaN };
-  assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, joiner: { 400: nan, 700: nan } })).length, 1);
+  assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, joiner: { 400: nan, 500: nan, 700: nan } })).length, 1);
 });
 
 test('no U+2E31 fallback fails the capture, naming the builder and FONTCONFIG_FILE (#2907)', () => {
   const problems = captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: NO_JOINER }, 'linux');
   assert.equal(problems.length, 1);
-  assert.match(problems[0], /"⸱" \(U\+2E31\) is 7\.20 px at 400 and 7\.20 at 700 in "Noto"/);
-  assert.match(problems[0], /\(a missing glyph is 7\.20\)/);
+  assert.match(problems[0], /"⸱" \(U\+2E31\) at 12 px in "Noto" is 7\.20 px at 400, 7\.20 at 500 and 7\.20 at 700/);
+  assert.match(problems[0], /not 2\.29, 2\.76 and 3\.19 \(AOSP Roboto's 390, 471 and 545 units of 2048/);
+  assert.match(problems[0], /a missing glyph is 7\.20/);
   assert.match(problems[0], /u2e31_fallback\.py/);
   assert.match(problems[0], /FONTCONFIG_FILE/);
 });
 
 test('a U+2E31 fallback that one weight lacks, or that ignores weight, fails too', () => {
-  const half = { 400: JOINER[400], 700: NO_JOINER[700] };
+  const half = { ...JOINER, 700: NO_JOINER[700] };
   assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: half }).length, 1);
   // A real glyph at both weights but the same advance: the Regular dot in bold text, 0.85 px short on a bold chip.
-  const flat = { 400: JOINER[400], 700: { ...JOINER[400] } };
+  const flat = { ...JOINER, 700: { ...JOINER[400] } };
   assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: flat }).length, 1);
+});
+
+test('a "Noto" with plausible but wrong U+2E31 advances fails: only AOSP Roboto\'s pass, within 0.02 px', () => {
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: joiner(2.0, 2.5, 3.0) }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: joiner(2.3, 2.77, 3.2) }).length, 0);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: joiner(2.31, 2.76, 3.19) }).length, 1);
+});
+
+test('a fallback without a Medium face fails: Mushroom draws some text at 500', () => {
+  // No Medium face: 500 resolves to the Regular glyph (or the Bold one), which the capture would draw silently.
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: joiner(2.28515625, 2.28515625, 3.193359375) }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: joiner(2.28515625, 3.193359375, 3.193359375) }).length, 1);
 });
 
 /** The features playwright-core's own launch enables (`--enable-features=…` in its chromiumSwitches.js). */
