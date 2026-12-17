@@ -82,10 +82,14 @@ internal object ExactOrigin {
      * fraction changes and whose whole-px bounds don't would otherwise keep its content, since View skips measure and
      * layout at the same specs and bounds. Flags only: no layout request up the tree, no allocation.
      */
-    fun give(child: View, f: Float) {
+    fun give(child: View, f: Float, exactWidthPx: Float = Float.NaN) {
         val c = child.layoutParams as? Carrier ?: return
-        if (c.originFraction == f) return
+        // A stack card's exact width (#2919) is read the same way: a new one lays it out again too.
+        val p = c as? CarrierParams
+        val sameWidth = p == null || p.exactWidthPx == exactWidthPx || (p.exactWidthPx.isNaN() && exactWidthPx.isNaN())
+        if (c.originFraction == f && sameWidth) return
         c.originFraction = f
+        p?.exactWidthPx = exactWidthPx
         relayout(child)
     }
 
@@ -105,8 +109,31 @@ internal object ExactOrigin {
      * puts both where GeckoView draws them: snap(f, offset) less round_half_up(offset), 0 or -1 px. Called right after
      * the card lays its content out, each pass.
      */
-    /** Skeleton (#2919): no exact width known yet; the card's own whole px. */
-    fun exactWidthOf(view: View): Float? = null
+    /**
+     * [view]'s exact width, device px, when it spans a cell whose exact width its placing parent knows: a sections cell's
+     * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
+     * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107). The whole-px paddings and margins between
+     * them come off, when they add up to that cell's rounded width; null otherwise, and at the dashboard ([VitroView]).
+     * Layout only, no allocation.
+     */
+    fun exactWidthOf(view: View): Float? {
+        var insets = 0
+        var v: View = view
+        while (v !is VitroView) {
+            val lp = v.layoutParams
+            val exact = when (lp) {
+                is HaGridLayout.LayoutParams -> lp.exactWidthCss * v.resources.displayMetrics.density
+                is CarrierParams -> lp.exactWidthPx
+                else -> null
+            }
+            if (exact != null) return if (!exact.isNaN() && view.width + insets == v.width) exact - insets else null
+            if (lp is android.view.ViewGroup.MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
+            val parent = v.parent as? View ?: return null
+            insets += parent.paddingLeft + parent.paddingRight
+            v = parent
+        }
+        return null
+    }
 
     fun alignTile(card: CardSurface, content: View, borderDp: Float, padDp: Float) {
         val f = of(card)
