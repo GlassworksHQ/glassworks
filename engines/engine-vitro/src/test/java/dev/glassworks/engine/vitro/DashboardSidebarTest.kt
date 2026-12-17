@@ -644,7 +644,7 @@ class DashboardSidebarTest {
      * var(--dark-divider-opacity)` (0.12) over the opaque sidebar, which the browser blends in float: green
      * over #1c1c1c is 28 + 126 × 0.12 = 43.12, so GeckoView reads (25, 43, 49). An alpha-31 fill premultiplies
      * to 8 bits first (154 × 31 / 255 = 18.7 → 19, plus 24.6) and drew (25, 44, 49) on the emulator (#2198).
-     * A translucent selected color covers its alpha's share: at 0.5, 0.06 of the way, (26, 36, 38). Over a
+     * A translucent selected color covers its alpha's share: at 0.5, 0.06 of the way over #fff, (240, 249, 252). Over a
      * translucent sidebar there's nothing opaque to mix over, so the row keeps the alpha fill, 0.12 → 31.
      */
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -652,8 +652,9 @@ class DashboardSidebarTest {
         val cases = listOf(
             Triple(true, emptyMap<String, String>(), Color.rgb(25, 43, 49)),
             Triple(false, emptyMap<String, String>(), Color.rgb(224, 243, 248)),
-            Triple(true, mapOf("sidebar-selected-icon-color" to "rgba(0, 154, 199, 0.5)"), Color.rgb(26, 36, 38)),
-            Triple(true, mapOf("sidebar-background-color" to "rgba(28, 28, 28, 0.5)"), 0x1f009ac7),
+            // A theme without modes is a light one.
+            Triple(false, mapOf("sidebar-selected-icon-color" to "rgba(0, 154, 199, 0.5)"), Color.rgb(240, 249, 252)),
+            Triple(false, mapOf("sidebar-background-color" to "rgba(28, 28, 28, 0.5)"), 0x1f009ac7),
         )
         for ((dark, vars, fill) in cases) {
             Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
