@@ -378,6 +378,14 @@ class ShowcaseTest(unittest.TestCase):
         ic = self.ws.call("frontend/get_icons", category="entity_component")["result"]["resources"]
         self.assertIn("lightbulb", ic["light"]["_"]["default"])
 
+    def test_system_data_is_read_like_user_data(self):
+        # #2897: HA's Overview reads its home and security settings with frontend/get_system_data. HA core answers it as it
+        # does frontend/get_user_data; unknown_command made the frontend log "Failed to load home configuration".
+        for key in ("home", "security"):
+            r = self.ws.call("frontend/get_system_data", key=key)
+            self.assertTrue(r["success"], key)
+            self.assertEqual(r["result"], {"value": None})
+
     def test_user_data_and_notification_subscriptions(self):
         for cmd, kw in (("frontend/subscribe_user_data", {"key": "core"}), ("frontend/subscribe_system_data", {"key": "default_panel"}),
                         ("persistent_notification/subscribe", {}), ("labs/subscribe", {"domain": "x", "preview_feature": "y"})):

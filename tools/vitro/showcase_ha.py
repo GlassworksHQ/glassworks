@@ -2231,6 +2231,8 @@ HANDLERS = {
     "frontend/get_user_data": _const({"value": None}), "frontend/set_user_data": _const(None),
     "frontend/subscribe_user_data": lambda c, m: (c.result(m["id"]), c.event(m["id"], {"value": None})),
     "frontend/subscribe_system_data": lambda c, m: (c.result(m["id"]), c.event(m["id"], {"value": None})),
+    # HA's Overview reads its home and security settings with it (#2897); nothing stored, as for the user's data.
+    "frontend/get_system_data": _const({"value": None}),
     "config/entity_registry/list_for_display": lambda c, m: c.result(m["id"], {
         "entity_categories": {"0": "config", "1": "diagnostic"},
         "entities": [{"ei": e, "pl": v["platform"], "ai": v["area_id"]} for e, v in entity_registry().items()]}),
