@@ -99,4 +99,32 @@ class SidebarLabelOriginTest {
             for (l in labels) assertEquals(l.text.toString(), 0f, l.shiftX, 0f)
         }
     }
+
+    @Test fun theLabelDrawsItsTextShiftedByItsFraction() {
+        // The draw applies the shift its layout worked out (#2875 review): one translate by shiftX, before the text's
+        // own; a label on its whole pixel adds none.
+        class Recording(bitmap: android.graphics.Bitmap) : android.graphics.Canvas(bitmap) {
+            val xs = mutableListOf<Float>()
+            override fun translate(dx: Float, dy: Float) { xs += dx; super.translate(dx, dy) }
+        }
+        RuntimeEnvironment.setQualifiers("w960dp-h640dp-hdpi")
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            fun drawn(exact: Float): Pair<Float, List<Float>> {
+                val label = SidebarLabel(activity.get(), exact, 0).apply { text = "Home Assistant" }
+                val frame = FrameLayout(activity.get())
+                frame.addView(label, FrameLayout.LayoutParams(300, 84).apply { leftMargin = 83 })
+                frame.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(84, MeasureSpec.EXACTLY))
+                frame.layout(0, 0, 400, 84)
+                val canvas = Recording(android.graphics.Bitmap.createBitmap(300, 84, android.graphics.Bitmap.Config.ARGB_8888))
+                label.draw(canvas)
+                return label.shiftX to canvas.xs
+            }
+            val (shift, xs) = drawn(82.5f)
+            assertEquals(-0.5f, shift, 0f)
+            assertEquals("the first translate is the shift", -0.5f, xs.first(), 0f)
+            val (none, plain) = drawn(83f)
+            assertEquals(0f, none, 0f)
+            assertEquals("no shift, no translate of its own", false, plain.any { it == -0.5f })
+        }
+    }
 }
