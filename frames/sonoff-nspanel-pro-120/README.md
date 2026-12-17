@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>A 4.7-inch portrait wall panel with a built-in Zigbee radio</b><br>
-  Alpha. Verified on stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks hotspot overlay).
+  Beta. Verified on stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks hotspot overlay).
 </p>
 
 <p align="center">
@@ -13,14 +13,14 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
-    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
+    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://www.glassworks.dev/frames/sonoff-nspanel-pro-120">Frame page on glassworks.dev</a> ·
-  <a href="https://kiln.glassworks.dev/sonoff-nspanel-pro-120">Install with Kiln (alpha)</a> ·
+  <a href="https://kiln.glassworks.dev/sonoff-nspanel-pro-120">Install with Kiln (beta)</a> ·
   <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
@@ -28,14 +28,14 @@ The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 G
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.
 
-**Alpha in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on a real unit running stock 3.7.0. Zigbee coordinator mode (alpha) ships in the boot image. The signed frame bundle adds experimental [radio roles](docs/radio.md) on stock 4.x with SONOFF’s rollback GBL.
+**Beta in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on a real unit running stock 3.7.0. Zigbee coordinator mode (alpha) ships in the boot image. The signed frame bundle adds experimental [radio roles](docs/radio.md) on stock 4.x with SONOFF’s rollback GBL.
 
 ## Status
 
 | Layer | State |
 |---|---|
 | Hardware research and bench backup | Done on one unit (2026-12-11): Loader through the board's `UBOOT` pad, U-Boot's 32 MiB read guard patched in one copy, the whole eMMC read |
-| Frame design (this folder) | `frame.json`, render; alpha status in Kiln |
+| Frame design (this folder) | `frame.json`, render; beta status in Kiln |
 | Boot splash and animation | Verified on stock 3.7.0 ([preview](../../branding/sonoff-nspanel-pro-120/preview.webp)) |
 | App, panes, frame agent | Verified on stock 3.7.0: signed ARM64 app, frame agent (`0.3.0` boot image with hybrid OTA bundle verifier), SSH closed, ADB hardened, Bluetooth proxy, touch, `Glassworks_NNNN` hotspot overlay |
 | Zigbee coordinator | Alpha: Zigbee coordinator mode over TCP for ZHA (EFR32MG21, EZSP v8 on 3.7.0 and v14 on 4.x, 115200 8N1 on `/dev/ttyS5`). On 3.x, Off leaves SONOFF's `zgateway` untouched; on 4.x SONOFF's Zigbee stack runs inside SONOFF's app, which the frame agent keeps stopped |

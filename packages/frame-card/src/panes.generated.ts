@@ -106,6 +106,18 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "panes/timers/src/main/java/dev/glassworks/timers"
   },
   {
+    "id": "video",
+    "name": "Video",
+    "does": "Plays a video or audio link from Home Assistant or a phone, full screen or as a Now playing card.",
+    "requires": [
+      "speaker"
+    ],
+    "status": "stable",
+    "docs": "docs/video.md",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5.5\" width=\"18\" height=\"13\" rx=\"3\"/><path d=\"M10.5 9.5v5l4-2.5z\"/></svg>",
+    "source": "panes/video/src/main/java/dev/glassworks/video"
+  },
+  {
     "id": "radio",
     "name": "Zigbee / Thread radio",
     "does": "Zigbee coordinator or router, Thread border router.",
@@ -118,16 +130,17 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "panes/zigbee-thread/src/main/java/dev/glassworks/radio"
   },
   {
-    "id": "video",
-    "name": "Video",
-    "does": "Plays a video or audio link from Home Assistant or a phone, full screen or as a Now playing card.",
+    "id": "relay",
+    "name": "Relay",
+    "does": "The panel's mains relay, wall switch input, bezel buttons and button LEDs in Home Assistant.",
     "requires": [
-      "speaker"
+      "relay"
     ],
-    "status": "alpha",
-    "docs": "docs/video.md",
-    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5.5\" width=\"18\" height=\"13\" rx=\"3\"/><path d=\"M10.5 9.5v5l4-2.5z\"/></svg>",
-    "source": "panes/video/src/main/java/dev/glassworks/video"
+    "status": "stable",
+    "frame": "shelly-wall-display-xl",
+    "docs": "frames/shelly-wall-display-xl/README.md#relay-pane",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 16h4l7-6M15 16h5\"/><circle cx=\"8\" cy=\"16\" r=\"1.5\"/><circle cx=\"15\" cy=\"16\" r=\"1.5\"/><path d=\"M12 4v3\"/></svg>",
+    "source": "frames/shelly-wall-display-xl/panes/relay/src/main/java/dev/glassworks/shellyxl/relay"
   },
   {
     "id": "time-zone",
@@ -151,18 +164,5 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "docs": "docs/esphome.md#wall-base-entities",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4\" y=\"6\" width=\"16\" height=\"12\" rx=\"3\"/><path d=\"M8 18v2M16 18v2M9 12h6\"/></svg>",
     "source": "frames/aqara-s1-plus/panes/wall-base/src/main/java/dev/glassworks/s1/base"
-  },
-  {
-    "id": "relay",
-    "name": "Relay",
-    "does": "The panel's mains relay, wall switch input, bezel buttons and button LEDs in Home Assistant.",
-    "requires": [
-      "relay"
-    ],
-    "status": "beta",
-    "frame": "shelly-wall-display-xl",
-    "docs": "frames/shelly-wall-display-xl/README.md#relay-pane",
-    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 16h4l7-6M15 16h5\"/><circle cx=\"8\" cy=\"16\" r=\"1.5\"/><circle cx=\"15\" cy=\"16\" r=\"1.5\"/><path d=\"M12 4v3\"/></svg>",
-    "source": "frames/shelly-wall-display-xl/panes/relay/src/main/java/dev/glassworks/shellyxl/relay"
   }
 ];
