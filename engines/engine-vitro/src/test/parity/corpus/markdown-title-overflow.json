@@ -1,0 +1,15 @@
+{
+ "title": "Markdown: a title word wider than a narrow card runs past the card's edge, which ha-card doesn't clip (#2679)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "title": "Temperaturesensor readings",
+  "content": "Updated every **five** minutes."
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}
