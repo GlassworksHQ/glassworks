@@ -1,0 +1,41 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.device
+
+import org.json.JSONObject
+
+/**
+ * When the device parity run (DeviceParityRun's waitForIslands, src/androidTest) counts a Vitro island's page as done
+ * with its card, from the page's report (the parity extension's islandReport, POST /island/state): apart so a unit
+ * test on the computer checks it too (src/deviceParity is in both source sets).
+ */
+object IslandReadiness {
+    /** How long an island page's Lit updates or undefined elements may hold one count before they count as kept. */
+    const val KEPT_MS = 3_000L
+
+    /**
+     * Whether island page [id] is done with its card, from its last report [st]: HA's error card or a page that handed
+     * its card to HA's frontend has nothing more to draw; otherwise the page isn't hidden (a hidden page paints
+     * nothing), its card has settled, none of its icons is still loading, no mini-media-player in it is still
+     * measuring its card (`mediaPending`: it keeps a wide layout at 150 px until it does, #1701) or still without its
+     * art (`mediaArtPending`: fetched, decoded, its colors in and drawn, #2939). Those wait as long as the island wait
+     * does. Lit updates queued and elements not defined yet count as the web probe's do: a count that has held for
+     * [KEPT_MS] is what the page keeps (a card's code the fake doesn't serve stays undefined). [held] keeps when each
+     * page's counts last changed, as of [now].
+     */
+    fun done(id: String, st: JSONObject?, held: MutableMap<String, Pair<String, Long>>, now: Long): Boolean {
+        if (st == null) return false
+        if (st.optBoolean("error") || st.optBoolean("waiting") || st.optBoolean("needsFrontend")) return true
+        // A hidden page paints nothing, whatever its DOM holds: its island shows an older frame (Vitro asks it to show
+        // again, WebIslandCardView.showPageAgain).
+        if (st.optBoolean("hidden")) return false
+        if (!st.optBoolean("card") || !st.optBoolean("settled") || st.optInt("iconsPending") > 0) return false
+        if (st.optInt("mediaPending") > 0 || st.optInt("mediaArtPending") > 0) return false
+        val key = "${st.optInt("updating")}/${st.optInt("undefinedElements")}"
+        if (key == "0/0") return true
+        val since = held[id]?.takeIf { it.first == key }?.second ?: now.also { held[id] = key to it }
+        return now - since >= KEPT_MS
+    }
+}

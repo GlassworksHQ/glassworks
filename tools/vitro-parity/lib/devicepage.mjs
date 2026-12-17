@@ -2462,6 +2462,105 @@ export function apexSettle(opts) {
 }
 
 /**
+ * Whether each mini-media-player under [root] has drawn its track's artwork yet (#2939). The card (1.16.12) fetches the
+ * art after it first renders (`computeArtwork`: `fetch`, then the bytes as a data URL in `thumbnail`) and, for
+ * `artwork: material` or `adaptive_color`, takes its colors from the picture (`setColors`, node-vibrant), each on its
+ * own promise. Until both land, it draws its default speaker on a plain card, a look that holds still: CI's b558
+ * captured four islands so on a slow screen, all with `settled` true. A card waits, in order, for:
+ *
+ * - `fetch`: a card with art to show (the player's `hasArtwork`: a picture, artwork not `none`, playing) and no
+ *   `thumbnail` for its picture yet, or a fetch still running (a new track keeps the last one's thumbnail until its
+ *   own fetch answers: the class's `computeArtwork`, wrapped to count each card's calls in flight);
+ * - `decode`: the thumbnail's image, decoded (an `Image` from [newImage], once per card and thumbnail, kept in
+ *   [memo]); one that fails to decode is done, as the page then has nothing more to draw;
+ * - `colors`: colors it takes from the art (`shouldExtractColors`) not set yet (`foregroundColor` still undefined;
+ *   a failed extraction sets `''`, which is done);
+ * - `render`: a Lit update queued, or none drawn yet;
+ * - `fade`: the art's own fade-in still running (finite animations on its `.cover`, `.cover-gradient` or
+ *   `.entity__artwork`: 4 s for `material`). An island page finishes its animations every 100 ms; HA's page runs them
+ *   until a capture's probe finishes them.
+ *
+ * The same text runs in both pages: HA's, here, through [probeSource], and Vitro's island pages, copied into the parity
+ * extension's island report (engines/engine-vitro/src/androidTest/assets/parity-extension/content.js; a test checks
+ * the two are the same). Self-contained, as [pageProbe]: no regex literals, backticks or template slots either, so the
+ * copy in content.js's template string is the same characters.
+ *
+ * Returns `pending` and, for the first four cards, what each waits on (`wait`: null when done) and its `artwork`.
+ */
+export function mediaArtPending(root, memo, newImage) {
+  const all = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(root);
+  const FADES = ['cover', 'cover-gradient', 'entity__artwork'];
+  const fading = (e) => {
+    const sr = e.shadowRoot;
+    const anims = sr && typeof sr.getAnimations === 'function' ? sr.getAnimations() : [];
+    return anims.some((a) => {
+      const target = a.effect && a.effect.target;
+      const classes = target && target.classList;
+      if (!classes || !FADES.some((c) => classes.contains(c))) return false;
+      const timing = a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+      return a.playState === 'running' && !(timing && timing.iterations === Infinity);
+    });
+  };
+  // The card's art fetches in flight: computeArtwork takes a new picture at once and keeps the old thumbnail until
+  // its fetch answers, so between the two a card shows the last track's art with this track's picture. Its class's
+  // method is wrapped once to count the calls still running on each card (__gwArtFetching), which changes nothing
+  // else. A fetch begun before the first probe is the card's first one, with no thumbnail yet.
+  const countFetches = (e) => {
+    let proto = Object.getPrototypeOf(e);
+    while (proto && !Object.prototype.hasOwnProperty.call(proto, 'computeArtwork')) proto = Object.getPrototypeOf(proto);
+    if (!proto || proto.__gwArtWrapped) return;
+    const compute = proto.computeArtwork;
+    proto.computeArtwork = function computeArtwork() {
+      const run = compute.apply(this, arguments);
+      if (run && typeof run.then === 'function') {
+        this.__gwArtFetching = (this.__gwArtFetching || 0) + 1;
+        const end = () => { this.__gwArtFetching--; };
+        run.then(end, end);
+      }
+      return run;
+    };
+    proto.__gwArtWrapped = true;
+  };
+  const waitOf = (e) => {
+    countFetches(e);
+    const p = e.player;
+    if (!p || !p.hasArtwork) return null;
+    if (e.picture !== p.picture || !e.thumbnail || e.__gwArtFetching > 0) return 'fetch';
+    const t = String(e.thumbnail);
+    const src = t.startsWith('url(') && t.endsWith(')') ? t.slice(4, -1) : t;
+    let seen = memo.get(e);
+    if (!seen || seen.src !== src) {
+      seen = { src, decoded: false };
+      memo.set(e, seen);
+      const done = () => { seen.decoded = true; };
+      try {
+        const img = newImage();
+        img.src = src;
+        img.decode().then(done, done);
+      } catch (err) {
+        done();
+      }
+    }
+    if (!seen.decoded) return 'decode';
+    if (typeof e.shouldExtractColors === 'function' && e.shouldExtractColors() && e.foregroundColor === undefined) return 'colors';
+    if (e.isUpdatePending === true || e.hasUpdated === false) return 'render';
+    if (fading(e)) return 'fade';
+    return null;
+  };
+  const cards = [];
+  let pending = 0;
+  for (const e of all) {
+    if (e.localName !== 'mini-media-player' || !e.isConnected) continue;
+    const wait = waitOf(e);
+    if (wait) pending++;
+    if (cards.length < 4) cards.push({ wait, artwork: (e.config && e.config.artwork) || null });
+  }
+  return { pending, cards };
+}
+
+/**
  * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. With `moreInfo`, HA's
  * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. HA's masonry
  * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
@@ -2493,6 +2592,10 @@ export function probeSource(topLevelViewCards) {
       ...(opts && opts.toast ? { toastInfo: (${toastState})(opts) } : {}),
     };
     const r = await (${pageProbe})({ ...(opts || {}), ...extra }, ${topLevelViewCards});
+    // Read after the page probe, so a capture's probe (\`freeze\`) has finished the art's fade first.
+    const art = (${mediaArtPending})(document, window.__gwMediaArt || (window.__gwMediaArt = new WeakMap()), () => new Image());
+    r.mediaArtPending = art.pending;
+    r.mediaArt = art.cards;
     if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
       // in the same frame.

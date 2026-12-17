@@ -516,6 +516,50 @@ test("mediaPending: a media control card's measure against the card it draws", {
   }
 });
 
+test("mediaArtPending: a mini-media-player's art not fetched, then fading in for 4 s until a capture's probe finishes it (#2939)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+    const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
+    await page.setContent('<mini-media-player></mini-media-player>');
+    // As mini-media-player 1.16.12 stands before its art's fetch answers: a playing player with a picture, no thumbnail.
+    await page.evaluate(() => {
+      const el = document.querySelector('mini-media-player');
+      el.attachShadow({ mode: 'open' }).innerHTML = '<ha-card artwork="material"><div class="mmp__bg"></div></ha-card>';
+      Object.assign(el, {
+        config: { artwork: 'material' }, player: { picture: '/art.png', hasArtwork: true }, picture: '/art.png',
+        thumbnail: undefined, foregroundColor: undefined, isUpdatePending: false, hasUpdated: true,
+        shouldExtractColors() { return true; },
+      });
+    });
+    let r = await probe({});
+    assert.equal(r.mediaArtPending, 1);
+    assert.deepEqual(r.mediaArt, [{ wait: 'fetch', artwork: 'material' }]);
+    // Its art in (a 1x1 PNG as the card's data URL), its colors set, and drawn: material's 4 s fade-in starts.
+    await page.evaluate(() => {
+      const el = document.querySelector('mini-media-player');
+      const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      el.shadowRoot.innerHTML = `<style>@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+        .cover { animation: fade-in 4s cubic-bezier(0.21, 0.61, 0.35, 1); width: 100px; height: 100px }</style>
+        <ha-card artwork="material"><div class="mmp__bg"><div class="cover" style="background-image: url(${png})"></div></div></ha-card>`;
+      Object.assign(el, { thumbnail: `url(${png})`, foregroundColor: '#fafafa', backgroundColor: '#202020' });
+    });
+    // The decode is asked on the first probe that sees the thumbnail and answers soon after.
+    for (let i = 0; i < 20 && (r = await probe({})).mediaArt[0].wait === 'decode'; i++) await new Promise((res) => setTimeout(res, 50));
+    assert.deepEqual(r.mediaArt, [{ wait: 'fade', artwork: 'material' }]);
+    // Past the run's 3 s hold, still fading.
+    await new Promise((res) => setTimeout(res, 3200));
+    assert.equal((await probe({})).mediaArtPending, 1);
+    // A capture's probe finishes the fade before it reads the page: nothing left to wait for.
+    r = await probe({ freeze: true });
+    assert.equal(r.mediaArtPending, 0);
+    assert.deepEqual(r.mediaArt, [{ wait: null, artwork: 'material' }]);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("slots: a text belongs to the cell that holds it, wherever it starts", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

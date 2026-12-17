@@ -694,11 +694,89 @@
         } catch (err) { /* the card's own to handle */ }
       }
     };
+    // Whether each mini-media-player has drawn its track's artwork and the colors it takes from it (#2939): the same
+    // text as tools/vitro-parity/lib/devicepage.mjs's mediaArtPending, which HA's page runs through the probe (a test
+    // checks the two are the same). DeviceParityRun's islandDone waits for none pending. Each card's art is decoded
+    // once a thumbnail, kept here.
+    const artMemo = new WeakMap();
+    function mediaArtPending(root, memo, newImage) {
+      const all = [];
+      const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+      walk(root);
+      const FADES = ['cover', 'cover-gradient', 'entity__artwork'];
+      const fading = (e) => {
+        const sr = e.shadowRoot;
+        const anims = sr && typeof sr.getAnimations === 'function' ? sr.getAnimations() : [];
+        return anims.some((a) => {
+          const target = a.effect && a.effect.target;
+          const classes = target && target.classList;
+          if (!classes || !FADES.some((c) => classes.contains(c))) return false;
+          const timing = a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+          return a.playState === 'running' && !(timing && timing.iterations === Infinity);
+        });
+      };
+      // The card's art fetches in flight: computeArtwork takes a new picture at once and keeps the old thumbnail until
+      // its fetch answers, so between the two a card shows the last track's art with this track's picture. Its class's
+      // method is wrapped once to count the calls still running on each card (__gwArtFetching), which changes nothing
+      // else. A fetch begun before the first probe is the card's first one, with no thumbnail yet.
+      const countFetches = (e) => {
+        let proto = Object.getPrototypeOf(e);
+        while (proto && !Object.prototype.hasOwnProperty.call(proto, 'computeArtwork')) proto = Object.getPrototypeOf(proto);
+        if (!proto || proto.__gwArtWrapped) return;
+        const compute = proto.computeArtwork;
+        proto.computeArtwork = function computeArtwork() {
+          const run = compute.apply(this, arguments);
+          if (run && typeof run.then === 'function') {
+            this.__gwArtFetching = (this.__gwArtFetching || 0) + 1;
+            const end = () => { this.__gwArtFetching--; };
+            run.then(end, end);
+          }
+          return run;
+        };
+        proto.__gwArtWrapped = true;
+      };
+      const waitOf = (e) => {
+        countFetches(e);
+        const p = e.player;
+        if (!p || !p.hasArtwork) return null;
+        if (e.picture !== p.picture || !e.thumbnail || e.__gwArtFetching > 0) return 'fetch';
+        const t = String(e.thumbnail);
+        const src = t.startsWith('url(') && t.endsWith(')') ? t.slice(4, -1) : t;
+        let seen = memo.get(e);
+        if (!seen || seen.src !== src) {
+          seen = { src, decoded: false };
+          memo.set(e, seen);
+          const done = () => { seen.decoded = true; };
+          try {
+            const img = newImage();
+            img.src = src;
+            img.decode().then(done, done);
+          } catch (err) {
+            done();
+          }
+        }
+        if (!seen.decoded) return 'decode';
+        if (typeof e.shouldExtractColors === 'function' && e.shouldExtractColors() && e.foregroundColor === undefined) return 'colors';
+        if (e.isUpdatePending === true || e.hasUpdated === false) return 'render';
+        if (fading(e)) return 'fade';
+        return null;
+      };
+      const cards = [];
+      let pending = 0;
+      for (const e of all) {
+        if (e.localName !== 'mini-media-player' || !e.isConnected) continue;
+        const wait = waitOf(e);
+        if (wait) pending++;
+        if (cards.length < 4) cards.push({ wait, artwork: (e.config && e.config.artwork) || null });
+      }
+      return { pending, cards };
+    }
     const state = () => {
       const all = [];
       const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
       walk(document);
       measureMedia(all);
+      const art = mediaArtPending(document, artMemo, () => new Image());
       const iconsPending = all.filter((e) => {
         if (e.localName !== 'ha-icon') return false;
         const [prefix, name] = String(e.icon || e.getAttribute('icon') || '').split(':', 2);
@@ -731,6 +809,8 @@
         icons,
         needsFrontend: !!(s && s.needsFrontend), iconsPending,
         mediaPending: all.filter(mediaOff).length, mediaNudged,
+        // What each mini-media-player's artwork waits on (the first four), and how many wait (#2939).
+        mediaArtPending: art.pending, mediaArt: art.cards,
         // Each mini-media-player as it lays out now (#1721): its own measure, and the widths of its info and power
         // strip, which share one row (a page whose info took the row drew no power button where HA's page has one).
         // The first four only: a deliberate cap on the diagnostic's size, like the icons' slice(0, 8).
