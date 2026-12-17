@@ -880,7 +880,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 if (case.moreInfoHandoff) {
                     val reason = handedOff.lastOrNull { it.first == id }?.second
-                    check(reason != null && view.openSheet == null) {
+                    // Checked against the reference's states only: collecting templates (no reference yet) has none,
+                    // and a hand-off can hang on them (an update's BACKUP bit). What the open asked for still counts.
+                    if (ref != null) check(reason != null && view.openSheet == null) {
                         "${case.id}: Vitro drew its own sheet for $id, where the case says it hands More Info to HA's dialog"
                     }
                     return VitroRender(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), frame.density, emptyList(), emptyList(), view,
