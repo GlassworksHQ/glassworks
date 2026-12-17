@@ -465,7 +465,10 @@ class DeviceParityRun {
                     // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
                     val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "mediaPending", "masonryPending", "graphsPending").map { d.optInt(it) }
                     if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
-                    if (webSurface() && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
+                    if (webSurface() && ScreenReadiness.webFlagsPending(flags, SystemClock.elapsedRealtime() - flagsSince, waited, timeoutMs)) continue
+                    // Nor while a mini-media-player hasn't drawn its art (mediaArtPending, #2939): a slow screen's fetch and
+                    // material's 4 s fade-in hold one count past the 3 s above, and the page has its art still to draw.
+                    if (webSurface() && ScreenReadiness.mediaArtStillPending(d.optInt("mediaArtPending"), waited, timeoutMs)) continue
                     // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
                     // history) has no flag to wait on.
                     if (webSurface() && waited < WEB_SETTLE_MS) continue
@@ -1188,27 +1191,9 @@ class DeviceParityRun {
             .put("passes", passes).put("shotMs", shotMs).put("shotMaxMs", shotMaxMs)
     }
 
-    /**
-     * Whether island page [id] is done with its card, from its last report [st]: HA's error card or a page that handed
-     * its card to HA's frontend has nothing more to draw; otherwise the page isn't hidden (a hidden page paints nothing),
-     * its card has settled and none of its icons is still loading. Lit updates queued and elements not defined yet count as the web probe's do (a count that has held for
-     * [ISLAND_KEPT_MS] is what the page keeps: a card's code the fake doesn't serve stays undefined). [held] keeps
-     * when each page's counts last changed.
-     */
-    private fun islandDone(id: String, st: JSONObject?, held: MutableMap<String, Pair<String, Long>>, now: Long): Boolean {
-        if (st == null) return false
-        if (st.optBoolean("error") || st.optBoolean("waiting") || st.optBoolean("needsFrontend")) return true
-        // A hidden page paints nothing, whatever its DOM holds: its island shows an older frame (Vitro asks it to show
-        // again, WebIslandCardView.showPageAgain).
-        if (st.optBoolean("hidden")) return false
-        // Nor while a mini-media-player in it hasn't measured the card it draws (`mediaPending`, the parity extension's
-        // islandReport: it keeps a wide layout at 150 px until it does, #1701).
-        if (!st.optBoolean("card") || !st.optBoolean("settled") || st.optInt("iconsPending") > 0 || st.optInt("mediaPending") > 0) return false
-        val key = "${st.optInt("updating")}/${st.optInt("undefinedElements")}"
-        if (key == "0/0") return true
-        val since = held[id]?.takeIf { it.first == key }?.second ?: now.also { held[id] = key to it }
-        return now - since >= ISLAND_KEPT_MS
-    }
+    /** Whether island page [id] is done with its card, from its last report [st] ([IslandReadiness.done]). */
+    private fun islandDone(id: String, st: JSONObject?, held: MutableMap<String, Pair<String, Long>>, now: Long): Boolean =
+        IslandReadiness.done(id, st, held, now)
 
     /** A fingerprint of a rect of [b] (every third pixel), to tell whether it changed between two screenshots. */
     private fun cropHash(b: Bitmap, x: Int, y: Int, w: Int, h: Int): Long {
@@ -1307,9 +1292,6 @@ class DeviceParityRun {
 
         /** How long islands that are otherwise in may keep changing on the screen (an animation) before the capture. */
         const val ISLAND_HOLD_MS = 5_000L
-
-        /** How long an island page's Lit updates or undefined elements may hold one count before they count as kept. */
-        const val ISLAND_KEPT_MS = 3_000L
 
         /** How long an island whose page is done may stay one flat fill before it counts as drawing nothing. */
         const val ISLAND_EMPTY_MS = 5_000L
