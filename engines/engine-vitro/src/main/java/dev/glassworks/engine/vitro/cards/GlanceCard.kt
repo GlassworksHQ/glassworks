@@ -259,6 +259,13 @@ internal class GlanceGrid(
         }
     }
 
+    /** [v] drawn and clipped where it's laid out again, no longer at an exact box ([place]). */
+    private fun release(v: View?) {
+        val t = v as? GeckoCutText ?: return
+        t.clipAtExactBox = false
+        t.textOriginPx = 0f
+    }
+
     /** [v]'s box at [exactLeft] (px from [card]'s laid-out left), [box] px wide ([alignText]). */
     private fun place(v: View?, card: View, exactLeft: Float, box: Float) {
         val t = v as? GeckoCutText ?: return
@@ -351,6 +358,12 @@ internal class GlanceGrid(
                 edge += c.weight
                 val to = rowWidth * edge / row.weightSum
                 val box = to - from - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
+                // A warning isn't placed at an exact box ([alignText] skips it): its lines go back to their own layout
+                // and get the warning's box here, the ellipsis with it (t-glance-added-to-removed, #2933).
+                if (c.warned) {
+                    release(c.name)
+                    release(c.state)
+                }
                 // Once laid out, a text's box comes from the card's exact width ([alignText]): set here again at each
                 // measure, it would go back and forth with the layout's and ask for a layout every pass (#2933 review).
                 (c.name as? GeckoCutText)?.let { if (!it.clipAtExactBox) it.exactBox = box }
