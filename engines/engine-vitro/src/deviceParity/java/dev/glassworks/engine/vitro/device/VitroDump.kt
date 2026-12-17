@@ -52,6 +52,23 @@ object VitroDump {
         else -> null
     }?.takeIf { it.isShowing }?.window?.decorView
 
+    /**
+     * The view whose window a Vitro capture waits on for a fresh frame: an open action dialog's own window (its decor
+     * view) when [dialogKind] names one that is showing, else the page's.
+     */
+    internal fun captureWindowView(pageView: View, dialogKind: String?): View = actionDialogRoot(dialogKind) ?: pageView
+
+    /**
+     * The capture's last resort when no frame came: asks the window its frames are awaited on ([captureWindowView]) to
+     * lay out and draw again. Asking the page's window while a dialog's window held a stale frame drew a page frame,
+     * which passed for the dialog's (#2806).
+     */
+    internal fun forceCaptureLayout(pageView: View, dialogKind: String?) {
+        val root = captureWindowView(pageView, dialogKind).rootView
+        root.requestLayout()
+        root.invalidate()
+    }
+
     /** Freeze endless animations on the main thread immediately before each capture. */
     internal fun holdStill(page: View, dialogKind: String? = null) {
         freezeTree(page)

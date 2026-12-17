@@ -112,6 +112,10 @@ tasks.withType<Test>().configureEach {
     // ClarityStatsTest holds Vitro's Clarity harness to the web harness's cases.
     inputs.file(rootProject.file("tools/perf/test/stats-cases.json")).withPropertyName("clarityStatsCases")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // DeviceActionDialogReportTest reads the device runner's source (androidTest, not a unit test input otherwise): a
+    // change to how it waits for a capture's frame runs that test again (#2806).
+    inputs.file("src/androidTest/java/dev/glassworks/engine/vitro/device/DeviceParityRun.kt").withPropertyName("vitroDeviceRunner")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     val options = mapOf(
         "vitroParityOut" to "vitro.parity.out",
         "vitroParityLocal" to "vitro.parity.local",
