@@ -531,4 +531,26 @@ class FractionalOriginTest {
         assertEquals(rhu(177.75) - 119, second.left)
         assertEquals(-0.25f, (second.layoutParams as dev.glassworks.engine.vitro.ui.CarrierParams).originFraction, 1e-4f)
     }
+    @Test
+    fun aStackMeasuredUnboundedAfterABoundedPassKeepsNoExactWidthFromIt() {
+        // #2928 review (Codacy 6396537168): a parent that measures the stack unbounded (UNSPECIFIED) after a bounded
+        // pass leaves its cards no width to share: the plain equal weights, and no exact width kept from the pass
+        // before, so the glance splits its own whole px again.
+        val g = glance(ctx(store()))
+        val r = row(g, View(activity))
+        lay(r, 225)
+        val lp = g.layoutParams as dev.glassworks.engine.vitro.ui.CarrierParams
+        assertEquals(106.5f, lp.exactWidthPx, 1e-3f)
+        assertEquals(106.5f, ExactOrigin.exactWidthOf(g)!!, 1e-3f)
+        r.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+        r.layout(0, 0, r.measuredWidth, 300)
+        assertTrue("no exact width kept from the bounded pass", lp.exactWidthPx.isNaN())
+        assertEquals(null, ExactOrigin.exactWidthOf(g))
+        for (i in 0 until r.childCount) {
+            val p = r.getChildAt(i).layoutParams as LinearLayout.LayoutParams
+            assertEquals(1f, p.weight)
+            assertEquals(0, p.width)
+        }
+        assertEquals(0f, lp.originFraction)
+    }
 }
