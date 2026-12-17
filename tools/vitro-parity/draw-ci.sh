@@ -10,7 +10,8 @@ boot_timeout=${EMULATOR_BOOT_TIMEOUT:-600}
 (( boot_timeout <= 600 ))
 
 image='system-images;android-29;default;x86_64'
-sdkmanager --install emulator "$image"
+# A truncated download is tried again, a bounded number of times; nothing after it is (#2836).
+bash tools/vitro-parity/sdk-install.sh emulator "$image"
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/parity-avd.XXXXXXXX")
 export ANDROID_AVD_HOME
 echo "Creating AVD. Cold boot, no AVD cache, snapshots disabled."
