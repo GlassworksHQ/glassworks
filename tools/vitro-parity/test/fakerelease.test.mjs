@@ -80,7 +80,7 @@ test('the real fake: started for a release, then again on the same port for anot
       assert.equal(first.child.exitCode !== null || first.child.signalCode !== null, true, 'the first fake is gone');
       const reply = await second.post('/vitro-parity/home', home);
       assert.equal(reply.release, other);
-      assert.match(reply.ha, new RegExp(`^${other.replace('.', '\\.')}\\.`));
+      assert.ok(reply.ha.startsWith(`${other}.`), `${reply.ha} is HA ${other}'s core`);
     } finally { await second.stop(); }
   } finally { await first.stop(); }
 });
