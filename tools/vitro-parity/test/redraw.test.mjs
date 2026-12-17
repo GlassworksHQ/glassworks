@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures } from '../lib/redraw.mjs';
+import { FRAME_RESTARTS, frameStall, mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures } from '../lib/redraw.mjs';
 import { planBatches } from '../lib/batches.mjs';
 
 test('an overflow retry keeps the other half out of an auto-entities glob (#2708)', () => {
@@ -252,4 +252,40 @@ test("device.mjs fails a width loop's cards and logs the count (#1840)", () => {
   assert.match(src, /const sections = batchSections\(batch\.cases\.map\(\(c\) => byId\.get\(c\)\)\);/);
   assert.match(src, /widthLoopFailures\(\{ batch, step, r, counts, sections \}\)/);
   assert.match(src, /redrawNote\(r\.batch, why, r, counts\)/);
+});
+
+/** Vitro's result for a screen: framed unless [framed] is false (DeviceParityRun's "NO FRAME after its layout"). */
+const vitroResult = (framed = true) => ({ engine: 'vitro', ready: true, framed });
+
+test("two Vitro screens in a row with no frame after their layout start the app again, for both (#2946)", () => {
+  // CI's job 154703925531, shard 18: from b011 on, every Vitro screen of that app start drew no frame (its window's
+  // buffer queue stuck), each drawn once more and blank again, 7 cards failed. A fresh app start draws them.
+  const s = frameStall.start();
+  assert.deepEqual(frameStall(s, 'b011', vitroResult(false)), { restart: false });
+  assert.deepEqual(frameStall(s, 'b011', vitroResult(false)), { restart: true, screens: ['b011'] }, 'its own redraw counts: two in a row');
+  // After the restart the count starts over (DeviceParityRun's new app start).
+  frameStall.newStart(s);
+  assert.deepEqual(frameStall(s, 'b011', vitroResult(false)), { restart: false });
+  assert.deepEqual(frameStall(s, 'b014', vitroResult(false)), { restart: true, screens: ['b011', 'b014'] });
+});
+
+test("a framed screen between two unframed ones, a web result or a new app start breaks the run", () => {
+  const s = frameStall.start();
+  frameStall(s, 'b001', vitroResult(false));
+  frameStall(s, 'b002', vitroResult(true));
+  assert.deepEqual(frameStall(s, 'b003', vitroResult(false)), { restart: false });
+  assert.deepEqual(frameStall(s, 'b003', { engine: 'web', framed: true }), { restart: false }, 'the web side says nothing of Vitro\'s window');
+  frameStall.newStart(s);
+  assert.deepEqual(frameStall(s, 'b004', vitroResult(false)), { restart: false });
+});
+
+test("a shard starts the app again for no frame at most FRAME_RESTARTS times", () => {
+  const s = frameStall.start();
+  for (let i = 0; i < FRAME_RESTARTS; i++) {
+    frameStall(s, `b${i}`, vitroResult(false));
+    assert.equal(frameStall(s, `b${i}`, vitroResult(false)).restart, true, `restart ${i + 1}`);
+    frameStall.newStart(s);
+  }
+  frameStall(s, 'bx', vitroResult(false));
+  assert.deepEqual(frameStall(s, 'bx', vitroResult(false)), { restart: false, spent: true });
 });
