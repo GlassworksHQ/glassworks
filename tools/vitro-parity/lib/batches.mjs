@@ -69,12 +69,13 @@ export const PARITY_CAMERA_TOKEN = 'parity-fixture-token';
  * [fixture] with the access token HA's MJPEG stream needs for More Info's camera [moreInfo]: HA's
  * computeMJPEGStreamUrl draws the stream only with one (frontend 20261125.1), and the fake camera endpoint takes any
  * ([PARITY_CAMERA_TOKEN]). A copy, so the case keeps its own fixture; snapshots (no More Info camera), STREAM
- * cameras and a camera with a token of its own are left alone. The device batches and the host capture both use it,
+ * cameras, an unavailable camera (HA gives it none) and a camera with a token of its own are left alone. The device batches and the host capture both use it,
  * so both draw the same camera (#2938: the host refs stayed black at "Connecting" without it).
  */
 export function withMjpegToken(moreInfo, fixture) {
   const state = moreInfo?.startsWith('camera.') && fixture?.states?.[moreInfo];
-  if (!state || state.attributes?.supported_features & 2 || state.attributes?.access_token) return fixture;
+  // An unavailable entity's state has no state_attributes in HA, so an unavailable camera has no access_token either.
+  if (!state || state.state === 'unavailable' || state.attributes?.supported_features & 2 || state.attributes?.access_token) return fixture;
   return { ...fixture, states: { ...fixture.states, [moreInfo]: { ...state, attributes: { ...state.attributes, access_token: PARITY_CAMERA_TOKEN } } } };
 }
 
