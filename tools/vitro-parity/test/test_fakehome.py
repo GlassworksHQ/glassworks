@@ -815,18 +815,19 @@ class Cameras(unittest.TestCase):
         still = self.fixture_bytes("images/camera.png")
         with urllib.request.urlopen(f"{base}/api/camera_proxy/{self.CAM}", timeout=10) as r:
             self.assertEqual(r.read(), still)
-        # MJPEG: three parts, each the snapshot's bytes with its type; a camera the case doesn't have is a 404.
-        with urllib.request.urlopen(f"{base}/api/camera_proxy_stream/{self.CAM}", timeout=10) as r:
+        # MJPEG: its first part at once, the snapshot's bytes with its type (the next comes STILL_MJPEG_INTERVAL_S
+        # later: test_the_served_stream_sends_its_first_part_at_once_then_one_an_interval); a camera the case doesn't
+        # have is a 404.
+        with urllib.request.urlopen(f"{base}/api/camera_proxy_stream/{self.CAM}", timeout=5) as r:
             self.assertIn("multipart/x-mixed-replace", r.headers["Content-Type"])
-            for _ in range(3):
-                self.assertEqual(r.readline(), b"--frame\r\n")
-                head = {}
-                while (line := r.readline()) != b"\r\n":
-                    k, v = line.decode().split(":", 1)
-                    head[k.strip().lower()] = v.strip()
-                self.assertEqual(head["content-type"], "image/png")
-                self.assertEqual(r.read(int(head["content-length"])), still)
-                self.assertEqual(r.readline(), b"\r\n")
+            self.assertEqual(r.readline(), b"--frame\r\n")
+            head = {}
+            while (line := r.readline()) != b"\r\n":
+                k, v = line.decode().split(":", 1)
+                head[k.strip().lower()] = v.strip()
+            self.assertEqual(head["content-type"], "image/png")
+            self.assertEqual(r.read(int(head["content-length"])), still)
+            self.assertEqual(r.readline(), b"\r\n")
         with self.assertRaises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(f"{base}/api/camera_proxy_stream/camera.not_in_this_case", timeout=10)
         self.assertEqual(e.exception.code, 404)
