@@ -161,4 +161,25 @@ class GlanceTextOriginTest {
         assertEquals("a rebind: after the measure", exact, measured)
         assertEquals("a rebind: after the layout", exact, laid)
     }
+
+    /** A canvas that notes each translate and clipRect it's asked for. */
+    private class Notes(b: android.graphics.Bitmap) : android.graphics.Canvas(b) {
+        val translates = ArrayList<Float>()
+        val clipRights = ArrayList<Float>()
+        override fun translate(dx: Float, dy: Float) { translates += dx; super.translate(dx, dy) }
+        override fun clipRect(left: Float, top: Float, right: Float, bottom: Float): Boolean { clipRights += right; return super.clipRect(left, top, right, bottom) }
+    }
+
+    @Test
+    fun eachLineIsDrawnFromItsExactLeftAndClippedAtItsExactRight() {
+        val (_, cards) = stack(225)
+        // The second card's second column: its box starts at 177.75, a quarter px left of where its view is laid out.
+        val now = texts(cards[1]).first { it.text.toString() == "Now" }
+        assertEquals(-0.25f, now.textOriginPx, 1e-3f)
+        val notes = Notes(android.graphics.Bitmap.createBitmap(now.width.coerceAtLeast(1), now.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888))
+        now.draw(notes)
+        assertEquals(true, notes.translates.any { Math.abs(it - -0.25f) < 1e-3f })
+        assertEquals(true, notes.clipRights.any { Math.abs(it - (now.scrollX + now.drawClipRightPx())) < 1e-3f })
+    }
 }
+
