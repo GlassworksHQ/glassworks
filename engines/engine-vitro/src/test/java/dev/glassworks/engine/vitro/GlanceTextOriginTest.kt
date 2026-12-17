@@ -45,7 +45,7 @@ class GlanceTextOriginTest {
     private val stores = ArrayList<EntityStore>()
 
     /** The census glance; [fromHa]: its entities as HA's subscription delivers them, so one can go missing. */
-    private fun glance(fromHa: Boolean = false): GlanceCardView {
+    private fun glance(fromHa: Boolean = false, config: String = CENSUS): GlanceCardView {
         val store = EntityStore().apply {
             if (fromHa) {
                 val owner = Any()
@@ -63,8 +63,7 @@ class GlanceTextOriginTest {
             openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
         stores += store
-        return GlanceCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "glance", "show_name": true, "show_state": true,
-            "columns": 2, "entities": [{"entity": "input_number.t", "name": "Target"}, {"entity": "sensor.h", "name": "Now"}]}""")))
+        return GlanceCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
     }
 
     /** The census stack at [width] px: two glances, 8 px apart, as hui-horizontal-stack-card lays them out. */
@@ -174,8 +173,13 @@ class GlanceTextOriginTest {
     private class Notes(b: android.graphics.Bitmap) : android.graphics.Canvas(b) {
         val translates = ArrayList<Float>()
         val clipRights = ArrayList<Float>()
+        val clipLefts = ArrayList<Float>()
         override fun translate(dx: Float, dy: Float) { translates += dx; super.translate(dx, dy) }
-        override fun clipRect(left: Float, top: Float, right: Float, bottom: Float): Boolean { clipRights += right; return super.clipRect(left, top, right, bottom) }
+        override fun clipRect(left: Float, top: Float, right: Float, bottom: Float): Boolean {
+            clipLefts += left
+            clipRights += right
+            return super.clipRect(left, top, right, bottom)
+        }
     }
 
     @Test
@@ -233,7 +237,83 @@ class GlanceTextOriginTest {
         }
     }
 
+    @Test
+    fun aLineIsClippedAtItsBoxsExactLeftAsWellAsItsRight() {
+        // GeckoView's `.entity div` clips its overflow at the box: ink before a fractional left is hidden as surely as ink
+        // past the right (#2950 review). Clipped at the view's whole-px edge instead, a box a quarter px in showed that
+        // quarter, and one a quarter px out lost it.
+        val (_, cards) = stack(225)
+        val now = texts(cards[1]).first { it.text.toString() == "Now" }
+        for (origin in listOf(0.25f, -0.25f)) {
+            now.textOriginPx = origin
+            val notes = Notes(android.graphics.Bitmap.createBitmap(now.width.coerceAtLeast(1), now.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888))
+            now.draw(notes)
+            val left = now.scrollX + now.compoundPaddingLeft + origin
+            assertEquals("origin $origin: clipped from the box's exact left", true, notes.clipLefts.any { Math.abs(it - left) < 1e-3f })
+            assertEquals("origin $origin: and at its exact right", true, notes.clipRights.any { Math.abs(it - (left + now.exactBox!!)) < 1e-3f })
+        }
+    }
+
+    @Test
+    fun eachLinesExactBoxIsInsideWhatItsParentLetsItDraw() {
+        // The line is clipped at its box's exact edges in its own draw; a parent that clips its children cuts it at the
+        // view's whole-px bounds first. So the box, origin and all, must lie inside what the view's parent lets it draw
+        // (#2950 review: the right edge may be up to a px past the laid-out view).
+        for (width in listOf(150, 225, 324, 498)) {
+            val (row, _) = stack(width)
+            for (t in texts(row).filter { it.clipAtExactBox }) {
+                val parent = t.parent as ViewGroup
+                val (lo, hi) = if (parent.clipChildren) 0f to t.width.toFloat() else -t.left.toFloat() to (parent.width - t.left).toFloat()
+                val left = t.compoundPaddingLeft + t.textOriginPx
+                assertEquals("w$width '${t.text}': box left $left in [$lo, $hi]", true, left >= lo - 1e-3f)
+                assertEquals("w$width '${t.text}': box right ${t.drawClipRightPx()} in [$lo, $hi]", true, t.drawClipRightPx() <= hi + 1e-3f)
+            }
+        }
+    }
+
+    @Test
+    fun aRightToLeftRowPutsEachLineAndIconInItsMirroredColumn() {
+        // In a right-to-left row, `.entities`' first item is on the right (#2950 review): each name and state starts at
+        // the mirrored column's exact left, each icon at its centre, counted from the inline start. Three items in four
+        // columns: the row's spare column is on the left.
+        val card = glance(config = """{"type": "glance", "show_name": true, "show_state": true, "columns": 4, "entities": [
+            {"entity": "input_number.t", "name": "Target"}, {"entity": "sensor.h", "name": "Now"}, {"entity": "input_number.t", "name": "Set"}]}""")
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val host = android.widget.FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            activity.setContentView(host)
+            host.addView(card)
+            repeat(2) {
+                ShadowLooper.idleMainLooper()
+                card.measure(View.MeasureSpec.makeMeasureSpec(401, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            }
+            val grid = grids(card).single()
+            assertEquals(View.LAYOUT_DIRECTION_RTL, grid.layoutDirection)
+            val insets = card.contentInsets
+            val f = dev.glassworks.engine.vitro.ui.ExactOrigin.of(card)
+            val rowStart = insets[0] + 16f * dp
+            val colW = (card.width - insets[0] - insets[2] - 32f * dp) / 4f
+            for ((k, c) in grid.cells.withIndex()) {
+                val mirrored = rowStart + (4 - 1 - k) * colW
+                val cell = (c.name ?: c.state)!!.parent as View
+                for (t in listOfNotNull(c.name as? GeckoCutText, c.state as? GeckoCutText)) {
+                    val want = f + mirrored + cell.paddingLeft
+                    assertEquals("item $k '${t.text}' starts at its mirrored column's exact left", want, leftIn(t, card) + t.drawLeftPx() + t.textOriginPx, 1e-3f)
+                }
+                val icon = c.icon!!
+                val centre = mirrored + colW / 2f - 12f * dp
+                assertEquals("item $k's icon snaps to its mirrored column's centre", dev.glassworks.engine.vitro.ui.ExactOrigin.snap(f, centre.toDouble()), leftIn(icon, card))
+            }
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
     private companion object {
+        const val CENSUS = """{"type": "glance", "show_name": true, "show_state": true, "columns": 2, "entities": [
+            {"entity": "input_number.t", "name": "Target"}, {"entity": "sensor.h", "name": "Now"}]}"""
         const val T = """{"s": "45", "a": {"friendly_name": "T", "unit_of_measurement": "%"}}"""
         const val H = """{"s": "72", "a": {"friendly_name": "H", "unit_of_measurement": "%"}}"""
     }
