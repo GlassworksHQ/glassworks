@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import unittest
+from unittest import mock
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -921,6 +922,105 @@ class Cameras(unittest.TestCase):
                 self.fail(msg)
             self.skipTest(msg)
         self.assertEqual(diffs, [])
+
+
+class StillVideoVp9(unittest.TestCase):
+    """The host capture's browser (Playwright's HeadlessChrome) has no H.264: it gets a VP9 rendition of the same still,
+    and the device keeps H.264 (#2943). One HLS variant a side, chosen by the home the capture posts (`stream_codec`):
+    HA's ha-hls-player sends a one-variant master straight to its media playlist, so the device's path doesn't change."""
+
+    CAM = "camera.clarity_hls_1"
+    VIDEO = "camera-still-vp9"
+
+    def setUp(self):
+        H.set_home({"now": "2026-11-12T10:08:00", "config": {"time_zone": "America/Chicago"}, "fixtures_dir": os.path.join(CORPUS, "fixtures")})
+        H.CASE.update(id="t", fixture={"states": {self.CAM: {"state": "streaming", "attributes": {
+            "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"}}}})
+
+    def tearDown(self):
+        H.HOME["fixtures_dir"] = None
+        H.HOME.pop("stream_codec", None)
+
+    def test_the_vp9_rendition_is_coded_as_the_h264_one_is(self):
+        # Each frame alone at one quantizer, one thread, bitexact, the same scale and BT.601 tags and the same fMP4 HLS
+        # layout as the H.264 video: only the codec differs.
+        import still_video as V
+        a = V.args("still.png", "vp9")
+        for flag in (["-c:v", "libvpx-vp9"], ["-g", "1"], ["-keyint_min", "1"], ["-b:v", "0"], ["-qmin", "10"], ["-qmax", "10"],
+                     ["-threads", "1"], ["-row-mt", "0"], ["-tile-columns", "0"], ["-frame-parallel", "0"], ["-lag-in-frames", "0"],
+                     ["-auto-alt-ref", "0"], ["-fflags", "+bitexact"], ["-flags:v", "+bitexact"], ["-hls_segment_type", "fmp4"],
+                     ["-hls_time", "1"], ["-hls_segment_filename", "seg%03d.m4s"], ["-colorspace", "smpte170m"], ["-color_range", "tv"]):
+            self.assertTrue(any(a[i:i + 2] == flag for i in range(len(a))), flag)
+        self.assertEqual(a[a.index("-vf") + 1], V.args("still.png")[V.args("still.png").index("-vf") + 1])
+        self.assertNotIn("libx264", a)
+        self.assertEqual(V.args("still.png"), V.args("still.png", "h264"))
+        self.assertEqual(V.CODECS[self.VIDEO], "vp9")
+        self.assertEqual(V.STILLS[self.VIDEO], V.STILLS["camera-still"])
+
+    def test_the_committed_vp9_video_decodes_to_one_picture_close_to_the_h264_ones(self):
+        # The same picture as the H.264 rendition, within a stated tolerance: YUV PSNR at least 50 dB and SSIM at least
+        # 0.995 (made on METIS: 53.1 dB, 0.997), every frame one picture, VP9 profile 0 at the still's size.
+        import subprocess
+        import camera
+        import still_video as V
+        need_ffmpeg(self)
+        source = V.committed(self.VIDEO)
+        self.assertEqual((source["codec"], source["codecs"], source["size"]), ("vp9", "vp09.00.21.08", "512x288"))
+        hashes = V.frame_hashes(V.folder(self.VIDEO))
+        self.assertEqual(len(hashes), source["loop_s"] * camera.FPS)
+        self.assertEqual(set(hashes), {source["frame_sha256"]})
+        data = b"".join(open(os.path.join(V.folder(self.VIDEO), f), "rb").read() for f in ("init.mp4", "seg000.m4s"))
+        s = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_streams", "-of", "json", "-"],
+                                      input=data, capture_output=True, check=True).stdout)["streams"][0]
+        self.assertEqual((s["codec_name"], s["profile"], s["pix_fmt"], s.get("color_range"), s.get("color_space")),
+                         ("vp9", "Profile 0", "yuv420p", "tv", "smpte170m"))
+        psnr, ssim = V.likeness(V.folder(self.VIDEO), V.folder("camera-still"))
+        self.assertGreaterEqual(psnr, 50.0)
+        self.assertGreaterEqual(ssim, 0.995)
+
+    def test_the_committed_vp9_video_is_what_still_video_py_makes(self):
+        # As the H.264 one: byte for byte with the libvpx it was made with (source.json's `libvpx`, CI's ubuntu-24.04
+        # packages); with another one here the test skips, on CI it fails, as the video must then be made again.
+        import still_video as V
+        need_ffmpeg(self)
+        diffs, made = V.check(self.VIDEO)
+        want = V.committed(self.VIDEO)["libvpx"]
+        if made["libvpx"] != want:
+            msg = f"this libvpx is {made['libvpx']!r}, the video was made with {want!r}: run tools/vitro-parity/still_video.py"
+            if os.environ.get("CI"):
+                self.fail(msg)
+            self.skipTest(msg)
+        self.assertEqual(diffs, [])
+
+    def test_check_reports_a_byte_that_differs(self):
+        # --check compares every file and source.json's record (the pass/fail of the test above).
+        import still_video as V
+        need_ffmpeg(self)
+        import shutil
+        import tempfile
+        tmp = tempfile.mkdtemp(prefix="gw-vp9-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        shutil.copytree(V.folder(self.VIDEO), os.path.join(tmp, self.VIDEO))
+        with open(os.path.join(tmp, self.VIDEO, "seg002.m4s"), "r+b") as f:
+            f.seek(-1, 2)
+            last = f.read(1)
+            f.seek(-1, 2)
+            f.write(bytes([last[0] ^ 1]))
+        with mock.patch.object(V, "folder", lambda name: os.path.join(tmp, name)):
+            diffs, _ = V.check(self.VIDEO)
+        self.assertEqual(diffs, ["seg002.m4s differs"])
+
+    def test_the_host_capture_gets_vp9_and_every_other_client_h264(self):
+        import still_video as V
+        loop, folder, size = H.camera_video(self.CAM, "360p")
+        self.assertEqual((folder(), H.camera_codecs(self.CAM)), (V.folder("camera-still"), "avc1.4d401f"))
+        H.set_home({"stream_codec": "vp9"})
+        loop, folder, size = H.camera_video(self.CAM, "360p")
+        self.assertEqual((loop, folder(), size), (H.STILL_LOOP_S, V.folder(self.VIDEO), "512x288"))
+        self.assertEqual(H.camera_codecs(self.CAM), "vp09.00.21.08")
+        # Only a codec the corpus has a video in: anything else is H.264, as without the field.
+        H.set_home({"stream_codec": "av1"})
+        self.assertEqual((H.camera_video(self.CAM, "360p")[1](), H.camera_codecs(self.CAM)), (V.folder("camera-still"), "avc1.4d401f"))
 
 
 PLAYER_KT = os.path.join(ROOT, "engines", "engine-vitro", "src", "main", "java", "dev", "glassworks", "engine", "vitro", "net", "MjpegStreamPlayer.kt")
