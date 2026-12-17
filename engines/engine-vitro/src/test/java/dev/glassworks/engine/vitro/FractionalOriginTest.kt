@@ -366,4 +366,45 @@ class FractionalOriginTest {
         assertEquals(192.7f, exact(590), 1e-3f)
         assertEquals(6 * 1523 / 60f + 40f, exact(589), 1e-3f)
     }
+    @Test
+    fun aCellWhoseExactWidthChangesLaysItsStackOutAgain() {
+        // #2921 review (CodeRabbit r4964382219): 12 columns, a 12 px gap, a 4-column cell holding a 2-tile stack, 347 then
+        // 348 px. The cell is 108 px wide both times at f = 0, but its exact width goes from 107.7 (717 app-unit tracks) to
+        // 108: its stack's second tile goes from -0.15 to 0. Laid out again, it's what a fresh layout at 348 is.
+        fun build(): Triple<HaGridLayout, List<TileCardView>, HorizontalStackRow> {
+            val ctx = ctx(store())
+            val tiles = listOf(tile(ctx, "light.a"), tile(ctx, "light.b"))
+            val inner = row(tiles[0], tiles[1])
+            val grid = HaGridLayout(activity, 12, 12, 12, false).apply { addView(inner, HaGridLayout.LayoutParams(4)) }
+            return Triple(grid, tiles, inner)
+        }
+        val (grid, tiles, inner) = build()
+        lay(grid, 347)
+        lay(grid, 348)
+        val (fresh, freshTiles, freshInner) = build()
+        lay(fresh, 348)
+        assertEquals(freshInner.getChildAt(1).left, inner.getChildAt(1).left)
+        assertEquals((freshInner.getChildAt(1).layoutParams as dev.glassworks.engine.vitro.ui.CarrierParams).originFraction,
+            (inner.getChildAt(1).layoutParams as dev.glassworks.engine.vitro.ui.CarrierParams).originFraction)
+        assertEquals(freshTiles.map { leftIn(icon(it), fresh) }, tiles.map { leftIn(icon(it), grid) })
+    }
+
+    @Test
+    fun aStackInACellAtAFractionSharesTheCellsExactWidth() {
+        // #2921 review (CodeRabbit r4964382245): a 589 px, 12-column grid with a 12 px gap at f = -0.5, a full-width cell
+        // (exact 588.9, laid out 588: round_half_up(588.4) - round_half_up(-0.5)) holding a 3-tile stack. Its shares come
+        // from 588.9: the third tile at -0.5 + 400.6 = 400.1, its icon at 414.6, so 415 (from 588 they were 414).
+        val ctx = ctx(store())
+        val tiles = listOf(tile(ctx, "light.a"), tile(ctx, "light.b"), tile(ctx, "light.c"))
+        val inner = row(tiles[0], tiles[1], tiles[2])
+        val grid = HaGridLayout(activity, 12, 12, 12, false).apply {
+            addView(inner, HaGridLayout.LayoutParams(12))
+            layoutParams = dev.glassworks.engine.vitro.ui.CarrierParams(LinearLayout.LayoutParams.MATCH_PARENT, 300).apply { originFraction = -0.5f }
+        }
+        lay(grid, 589)
+        assertEquals(588, inner.width)
+        val share = (588.9 - 24) / 3
+        assertEquals(rhu(-0.5 + 2 * (share + 12)), leftIn(tiles[2], grid))
+        assertEquals(rhu(-0.5 + 2 * (share + 12) + tileIcon), leftIn(icon(tiles[2]), grid))
+    }
 }
