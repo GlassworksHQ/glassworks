@@ -56,6 +56,33 @@ class TodoRowGeometryTest {
         }
     }
 
+    @Test
+    fun aDueLineRunsFromTheEndRightToLeftOnEveryRelease() {
+        // `.due` is a flex row: right to left the clock sits at the line's right edge and the time to its left, 4 px
+        // apart, before 2026.12 and after (#2936). Right to left only in an app that says it supports it (the test app
+        // doesn't by itself; BarCardLayoutTest).
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            for (version in listOf("2026.11.0", "2026.12.0")) {
+                val list = card(dark = true, version = version)
+                val host = android.widget.FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+                (list.parent as ViewGroup).removeView(list)
+                activity.setContentView(host)
+                host.addView(list)
+                relayout(list, 486)
+                val due = descendants(list).filterIsInstance<ViewGroup>().first { it.javaClass.simpleName == "DueRow" }
+                val clock = due.getChildAt(0)
+                val time = due.getChildAt(1)
+                val gap = Math.round(4 * activity.resources.displayMetrics.density)
+                assertEquals("$version: the clock at the line's right edge", due.width, clock.right)
+                assertEquals("$version: the time before the clock, 4 px apart", clock.left - gap, time.right)
+            }
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
     private fun descendants(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))

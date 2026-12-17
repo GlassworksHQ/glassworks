@@ -646,9 +646,17 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val icon = getChildAt(0)
             val time = getChildAt(1)
             val iconTop = (h - icon.measuredHeight) / 2
+            val timeTop = (h - time.measuredHeight) / 2
+            // Right to left the flex row runs from the end: the clock at the right edge, the time to its left (#2936).
+            if (layoutDirection == LAYOUT_DIRECTION_RTL) {
+                val w = r - l
+                icon.layout(w - icon.measuredWidth, iconTop, w, iconTop + icon.measuredHeight)
+                val timeRight = w - icon.measuredWidth - gapPx
+                time.layout(timeRight - time.measuredWidth, timeTop, timeRight, timeTop + time.measuredHeight)
+                return
+            }
             icon.layout(0, iconTop, icon.measuredWidth, iconTop + icon.measuredHeight)
             val timeLeft = icon.measuredWidth + gapPx
-            val timeTop = (h - time.measuredHeight) / 2
             time.layout(timeLeft, timeTop, timeLeft + time.measuredWidth, timeTop + time.measuredHeight)
         }
     }
