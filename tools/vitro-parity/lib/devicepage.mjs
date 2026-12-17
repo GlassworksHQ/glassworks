@@ -37,9 +37,15 @@ export async function pageProbe(opts, topLevelViewCards) {
       // One taken off the page is let go, not played: no stream restarted for nothing.
       if (v.isConnected === false) { release(); continue; }
       try {
+        // Each hold has its number. A play that answers after a later capture held the video again is that hold's
+        // business no longer: its success lets nothing go, and its failure (the capture's own pause() rejects a play
+        // still on its way) is no refusal (#2891 review).
+        const hold = v.__gwHold;
         const p = v.play();
         // Held until it plays: a refused play is tried again on the next probe, and the dump says it was refused.
-        if (p && typeof p.then === 'function') p.then(release, () => { v.__gwPlayRefused = true; }); else release();
+        if (p && typeof p.then === 'function') {
+          p.then(() => { if (v.__gwHold === hold) release(); }, () => { if (v.__gwHold === hold) v.__gwPlayRefused = true; });
+        } else release();
       } catch (e) { /* tried again on the next probe */ }
     }
   }
@@ -114,7 +120,10 @@ export async function pageProbe(opts, topLevelViewCards) {
       for (const v of root.querySelectorAll('video')) {
         // One already held that HA's player started again is paused again, and held once.
         if (v.paused || !(v.readyState >= 2)) continue;
-        try { v.pause(); if (!held.includes(v)) held.push(v); } catch (e) { /* not a media element */ }
+        try {
+          v.pause(); if (!held.includes(v)) held.push(v);
+          v.__gwHold = (v.__gwHold || 0) + 1;
+        } catch (e) { /* not a media element */ }
       }
     }
   }
