@@ -127,6 +127,23 @@ class NotificationsMockups {
         image = "http://homeassistant.local:8123/api/camera_proxy/camera.porch", actions = listOf("Open the gate", "Snooze 10 min"),
     )
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = notificationActionsFit()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = notificationActionsFit()
+
+    private fun notificationActionsFit() {
+        val e = entry("Delivery at the front door", "Someone rang the doorbell.", Priority.HIGH,
+            actions = listOf("View the camera", "Snooze notifications", "Open the garage"))
+        val o = Mockup.show(NotificationOverlay(Mockup.activity(), NotificationsHub(), images, now = { now }))
+        o.update(NotificationsHub.State(cards = listOf(e), list = listOf(e, washer)))
+        Mockup.assertFits("notification-actions", o)
+        check(Mockup.label(o, "Snooze notifications").isShown)
+        o.openList()
+        Mockup.assertFits("notification-list", o)
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

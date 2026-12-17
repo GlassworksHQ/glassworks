@@ -93,6 +93,29 @@ class SettingsLayoutMockups {
         return o
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = pagesFit()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = pagesFit()
+
+    private fun pagesFit() {
+        val o = menu(AqaraS1Plus(), "S1 Plus", panes.all(), emptySet(), "1.1 of 2 GB")
+        Mockup.assertFits("settings", o)
+        val model = checkNotNull(o.reload).invoke()
+        for (id in listOf(dev.glassworks.manage.SettingsNav.OVERVIEW) + model.sections.map { it.id }) {
+            o.previewSection(id)
+            Mockup.assertFits("settings-$id", o)
+        }
+        o.previewSection("screen")
+        o.previewEdit("Turn off when idle")
+        Mockup.assertFits("idle-picker", o)
+        o.back()
+        o.previewSection("dashboard")
+        o.previewEdit("Home Assistant")
+        Mockup.assertFits("address-sheet", o)
+    }
+
     private var lastDevice: dev.glassworks.pane.SettingsSection? = null
     private var lastFrame = ""
 

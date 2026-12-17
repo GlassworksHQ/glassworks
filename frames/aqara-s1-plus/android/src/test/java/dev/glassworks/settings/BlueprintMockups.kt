@@ -95,6 +95,32 @@ class BlueprintMockups {
         }
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = blueprintsFit()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = blueprintsFit()
+
+    private fun blueprintsFit() {
+        Mockup.interFromSources()
+        for (access in listOf(admin, notAdmin)) {
+            val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+            o.show(model(AqaraS1Plus(), access))
+            o.previewSection("notifications")
+            Mockup.idle()
+            Mockup.assertFits("blueprints-${if (access == admin) "admin" else "phone"}", o)
+            o.previewScrollTo(Mockup.label(o, BLUEPRINTS))
+            if (access == admin) {
+                check(Mockup.label(o, "Create automation").isShown)
+                Mockup.assertFits("blueprints-installed", o)
+            } else {
+                o.previewBlueprintQr()
+                Mockup.assertFits("blueprints-qr", o)
+                check(Mockup.label(o, "Add it from your phone").isShown)
+            }
+        }
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

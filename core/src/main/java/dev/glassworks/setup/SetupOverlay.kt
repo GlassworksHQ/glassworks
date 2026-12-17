@@ -476,8 +476,11 @@ class SetupOverlay(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val c = resources.configuration
-        val small = minOf(c.screenWidthDp, c.screenHeightDp) in 1 until COMPACT_DP
         val upright = MeasureSpec.getSize(heightMeasureSpec) > MeasureSpec.getSize(widthMeasureSpec)
+        // On a narrow touch panel the full rail above the card crowds out long steps. A no-touch
+        // panel still needs the whole QR code in view without scrolling.
+        val small = minOf(c.screenWidthDp, c.screenHeightDp) in 1 until COMPACT_DP ||
+            (input == Input.TOUCH && upright && c.screenWidthDp in 1 until 600)
         if (small != compact) { compact = small; arrange(upright) }
         stack(upright)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -1470,7 +1473,8 @@ class SetupOverlay(
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val gap = px(CARD_GAP_DP)
-            columns = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || w >= 2 * px(PANE_CARD_MIN_DP) + gap) 2 else 1
+            // On tall screens prefer another row to splitting “Notifications” beside its toggle.
+            columns = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || w >= 2 * px(if (portrait) 216f else PANE_CARD_MIN_DP) + gap) 2 else 1
             val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             rowHeights.clear()
             for (row in (0 until childCount).chunked(columns)) {

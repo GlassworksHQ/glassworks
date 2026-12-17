@@ -126,6 +126,50 @@ class SetupMockups {
         Mockup.save(name, o)
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = stepsFit()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = stepsFit()
+
+    private fun stepsFit() {
+        val a = Mockup.activity()
+        val frame = TestFrames.s1()
+        val coordinator = facts(RadioMode.ZIGBEE_TCP, "ok Zigbee coordinator (TCP): listening on :6638 for Home Assistant (192.0.2.20)")
+        val s = SetupOverlay(a, frame, panes(a, frame, coordinator))
+        a.setContentView(s)
+        val allow = ImprovFacts(running = true, advertising = true, clients = 1, state = ImprovState.AUTHORIZATION_REQUIRED)
+        for ((name, state) in listOf(
+            "wifi" to model(SetupFlow.WIFI, wifi = offline, improv = allow),
+            "hotspot-error" to model(SetupFlow.WIFI, wifi = offline, hotspot = Spot.askedFailed),
+            "hotspot" to model(SetupFlow.WIFI, wifi = offline, hotspot = Spot.on),
+            "find" to model(SetupFlow.HA, haUrl = null),
+            "ha" to model(SetupFlow.HA),
+            "signin" to model(SetupFlow.SIGNIN),
+            "panes" to model(SetupFlow.PANES),
+            "radio" to model("radio"),
+        )) {
+            s.render(state)
+            Mockup.assertFits("setup-$name", s)
+        }
+        val follow = SetupOverlay(a, frame, panes(a, frame, coordinator, followUp = true))
+        a.setContentView(follow)
+        follow.render(model("radio"))
+        Mockup.assertFits("setup-radio-details", follow)
+
+        val loading = LoadingOverlay(a, scaleFloor = if (a.resources.configuration.screenWidthDp == 500) 1.5f else 0f)
+        a.setContentView(loading)
+        for (state in listOf(
+            LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, "homeassistant.local"),
+            LoadingOverlay.State.Offline(OfflineText.WIFI_OFF_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
+            LoadingOverlay.State.Unreachable("homeassistant.local", android.os.SystemClock.elapsedRealtime() + 60_000),
+        )) {
+            loading.show(state)
+            Mockup.idle()
+            Mockup.assertFits("loading-${state.javaClass.simpleName}", loading)
+        }
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

@@ -83,7 +83,7 @@ class RadioMockups {
         o.previewSection("radio")
         idle()
         val target = prepare(o)
-        layout(o)
+        if (a.resources.configuration.screenWidthDp == 500) Mockup.layout(o, 750, 1334) else layout(o)
         o.previewScrollTo(target, alignBottom = bottom)
         return a to o
     }
@@ -131,6 +131,35 @@ class RadioMockups {
         RadioMode.THREAD_ROUTER, "ok Thread router (repeater): no dataset yet: waiting for the Thread network's active dataset",
         stored = true, thread = ThreadRouterState(false, null, null),
     )
+
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = rolesFit(router)
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = rolesFit(router.copy(threadStored = true))
+
+    private fun rolesFit(repeater: RadioFollowUp.Facts) {
+        for ((name, f) in listOf(
+            "coordinator" to coordinatorSilabs, "repeater" to repeater, "border" to border,
+            "waiting" to waitingThread, "joined" to threadRouter,
+        )) {
+            val (_, o) = menu(f, false) {
+                radio(it).section.previewOpen(more = true, dataset = true)
+                panel(it)
+            }
+            Mockup.assertFits("radio-$name", o)
+        }
+        val (_, dialog) = menu(coordinator, false) {
+            radio(it).previewDialog.show(RadioFollowUp.ask(Request.Mode(RadioMode.THREAD_ROUTER), coordinator)!!) {}
+            section(it)
+        }
+        Mockup.assertFits("radio-switch", dialog)
+        val (_, error) = menu(coordinator, false) {
+            radio(it).section.previewRefused(RadioMode.THREAD_ROUTER, "The radio did not start")
+            panel(it)
+        }
+        Mockup.assertFits("radio-error", error)
+    }
 
     @Test
     fun mockups() {

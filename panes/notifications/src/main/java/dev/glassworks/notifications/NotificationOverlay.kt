@@ -345,7 +345,7 @@ class NotificationOverlay(
      * The stage's buttons in one centred row, as on the S1. When they don't fit (a narrow portrait screen, or many
      * actions), they go on as many centred rows as it takes, in the same order, so Dismiss keeps its natural width.
      */
-    private class ButtonRows(context: Context, private val gap: Int) : ViewGroup(context) {
+    private class ButtonRows(context: Context, private val gap: Int, private val equalWhenPossible: Boolean = false) : ViewGroup(context) {
         private fun rows(max: Int): List<List<View>> {
             val rows = mutableListOf<MutableList<View>>()
             var x = 0
@@ -360,6 +360,14 @@ class NotificationOverlay(
             val max = MeasureSpec.getSize(widthMeasureSpec)
             for (i in 0 until childCount) getChildAt(i).measure(
                 MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            // Regular cards keep their equal-width buttons when every caption fits.
+            if (equalWhenPossible && childCount > 0) {
+                val share = (max - gap * (childCount - 1)) / childCount
+                if ((0 until childCount).all { getChildAt(it).measuredWidth <= share }) {
+                    for (i in 0 until childCount) getChildAt(i).measure(
+                        MeasureSpec.makeMeasureSpec(share, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                }
+            }
             val rows = rows(max)
             val h = rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * (rows.size - 1).coerceAtLeast(0)
             setMeasuredDimension(max, h)
@@ -630,11 +638,9 @@ class NotificationOverlay(
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
         if (n.image != null && !compact) addView(picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(12f) })
         // Home Assistant's buttons need a tap: none without touch.
-        if (n.actions.isNotEmpty() && !compact && touch) addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            n.actions.forEachIndexed { i, a ->
-                addView(smallPill(a.title).apply { setOnClickListener { tap(e, a.id, a.uri) } },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = px(8f) })
+        if (n.actions.isNotEmpty() && !compact && touch) addView(ButtonRows(context, px(8f), equalWhenPossible = true).apply {
+            n.actions.forEach { a ->
+                addView(smallPill(a.title).apply { setOnClickListener { tap(e, a.id, a.uri) } })
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
         val left = e.expiresAt?.let { (it - now()).coerceAtLeast(0) }

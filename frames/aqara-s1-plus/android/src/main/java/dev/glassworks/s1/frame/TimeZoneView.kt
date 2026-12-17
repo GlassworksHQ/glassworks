@@ -122,6 +122,7 @@ internal class TimeZoneView(
     internal fun open() {
         close()
         val now = Instant.now()
+        val narrow = context.resources.configuration.screenWidthDp < 752 // 720 dp card and side margins
         var chosen = current()
         var region = choices.regionOf(chosen)
         val why = g.text(14.5f, Glass.ROSE).apply { visibility = View.GONE }
@@ -164,15 +165,16 @@ internal class TimeZoneView(
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(px(14f), 0, px(14f), 0)
                     if (id == chosen) background = g.surface(12f, Glass.S2)
-                    addView(g.text(16.5f, Glass.TX).apply { text = name; setSingleLine() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) })
+                    addView(g.text(16.5f, Glass.TX).apply { text = name; if (!narrow) setSingleLine() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) })
                     addView(g.text(14.5f, Glass.MU).apply { text = "${TimeZoneChoices.offset(id, now)} · ${TimeZoneChoices.clock(id, now)}" })
                     if (id == current()) addView(View(context).apply {
                         background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Glass.SKY, Glass.VIOLET)).apply { shape = GradientDrawable.OVAL }
                     }, LinearLayout.LayoutParams(px(9f), px(9f)).apply { marginStart = px(12f) })
+                    minimumHeight = px(46f)
                     contentDescription = id
                     isClickable = true
                     setOnClickListener { chosen = id; bindZones() }
-                }, LinearLayout.LayoutParams(-1, px(46f)))
+                }, LinearLayout.LayoutParams(-1, -2))
             }
         }
         bindRegions()
@@ -219,28 +221,35 @@ internal class TimeZoneView(
             fillHomeAssistant?.invoke()
             addView(why, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
             addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
+                orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
                 addView(ScrollView(context).apply {
                     isVerticalScrollBarEnabled = false
                     overScrollMode = View.OVER_SCROLL_NEVER
                     addView(regionList, FrameLayout.LayoutParams(-1, -2))
-                }, LinearLayout.LayoutParams(px(170f), -1).apply { marginEnd = px(14f) })
-                addView(View(context).apply { setBackgroundColor(Glass.BD) }, LinearLayout.LayoutParams(px(1f).coerceAtLeast(1), -1).apply { marginEnd = px(14f) })
-                addView(zoneScroll, LinearLayout.LayoutParams(0, -1, 1f))
+                }, if (narrow) LinearLayout.LayoutParams(-1, 0, 1f)
+                    else LinearLayout.LayoutParams(px(170f), -1).apply { marginEnd = px(14f) })
+                val line = px(1f).coerceAtLeast(1)
+                addView(View(context).apply { setBackgroundColor(Glass.BD) },
+                    if (narrow) LinearLayout.LayoutParams(-1, line).apply { topMargin = px(8f); bottomMargin = px(8f) }
+                    else LinearLayout.LayoutParams(line, -1).apply { marginEnd = px(14f) })
+                addView(zoneScroll, if (narrow) LinearLayout.LayoutParams(-1, 0, 2f) else LinearLayout.LayoutParams(0, -1, 1f))
             }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = px(6f) })
         }
         val l = FrameLayout(context).apply {
             setBackgroundColor(Color.argb(170, 10, 11, 15))
             isClickable = true
             setOnClickListener { close() }
-            addView(card, FrameLayout.LayoutParams(px(720f), px(436f), Gravity.CENTER))
+            if (narrow) setPadding(px(16f), px(16f), px(16f), px(16f))
+            addView(card, if (narrow) FrameLayout.LayoutParams(-1, -1)
+                else FrameLayout.LayoutParams(px(720f), px(436f), Gravity.CENTER))
         }
         layer = l
         host.addLayer(l)
         // The chosen zone in sight: its row's top, less a row, once laid out.
         zoneScroll.post {
             val i = choices.zones(region).indexOfFirst { it.first == chosen }
-            if (i > 0) zoneScroll.scrollTo(0, (i - 1) * (px(46f) + px(1f).coerceAtLeast(1)))
+            // A hairline between rows. Names can wrap, so use the previous row's actual position.
+            if (i > 0) zoneList.getChildAt(2 * (i - 1))?.let { zoneScroll.scrollTo(0, it.top) }
         }
     }
 

@@ -157,6 +157,24 @@ class BluetoothProxyMockups {
         )) html(name) { dev.glassworks.bluetoothproxy.ProxyPage.twin(m) }
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = proxyFits()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = proxyFits()
+
+    private fun proxyFits() {
+        for ((name, definition) in listOf(
+            "connected" to proxy(true, ProxyPhase.LISTENING, listening, connect = true, links = 3),
+            "retry" to proxy(true, ProxyPhase.RETRYING, retrying),
+            "location" to proxy(true, ProxyPhase.LOCATION_OFF, waiting, ScanFailure.LOCATION_OFF),
+        )) {
+            val o = menu(definition)
+            o.previewSection("bluetooth-proxy")
+            Mockup.assertFits("bluetooth-$name", o)
+        }
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
