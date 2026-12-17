@@ -35,15 +35,17 @@ class SidebarLabelOriginTest {
 
     private fun all(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i))) }
 
-    /** Each expanded label's drawn start, in device px from the sidebar's edge: its view's left plus its shift. */
-    private fun starts(qualifier: String, rtl: Boolean = false, check: (Float, Map<String, Float>) -> Unit) {
+    /**
+     * Each expanded label's drawn start, in device px from the sidebar's edge (its view's left plus its shift), and its
+     * view's own left: the whole pixel the shift is drawn from.
+     */
+    private fun starts(qualifier: String, check: (Float, Map<String, Float>, Map<String, Int>) -> Unit) {
         RuntimeEnvironment.setQualifiers("w960dp-h640dp-$qualifier")
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val owner = VitroView(activity.get(), EntityStore(), 0)
             activity.get().setContentView(owner)
             val d = activity.get().resources.displayMetrics.density
             val host = FrameLayout(activity.get())
-            if (rtl) host.layoutDirection = View.LAYOUT_DIRECTION_RTL
             val w = Math.round(256 * d)
             host.addView(SidebarRows(owner, owner.headerTheme(), false, true, "lovelace").build(panels, null, 3, null),
                 FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -51,15 +53,17 @@ class SidebarLabelOriginTest {
             host.layout(0, 0, w, Math.round(640 * d))
             fun left(v: View): Int { var x = 0; var c: View? = v; while (c != null && c !== host) { x += c.left; c = c.parent as? View }; return x }
             val out = LinkedHashMap<String, Float>()
+            val views = LinkedHashMap<String, Int>()
             for (t in all(host).filterIsInstance<TextView>().filter { it.text.length > 1 }) {
                 out[t.text.toString()] = left(t) + ((t as? SidebarLabel)?.shiftX ?: 0f)
+                views[t.text.toString()] = left(t)
             }
-            check(d, out)
+            check(d, out, views)
         }
     }
 
     @Test fun theTitleAndRowLabelsStartAtTheirExactCssOrigin() {
-        for (q in listOf("mdpi", "hdpi", "280dpi", "420dpi")) starts(q) { d, at ->
+        for (q in listOf("mdpi", "hdpi", "280dpi", "420dpi")) starts(q) { d, at, _ ->
             assertEquals("$q: the title at 55 CSS px", 55 * d, at.getValue("Home Assistant"), 0.001f)
             for (row in listOf("Overview", "Energy", "History", "Notifications")) {
                 assertEquals("$q: $row at 56 CSS px", 56 * d, at.getValue(row), 0.001f)
@@ -69,8 +73,9 @@ class SidebarLabelOriginTest {
 
     @Test fun eachRowLabelSitsOnTheWholePixelItsOwnOriginRoundsTo() {
         // The plain integer part (#2198 review): one rounding of 56 CSS px, never two rounded parts added (148 at 2.625×).
-        for (q in listOf("hdpi", "280dpi", "420dpi")) starts(q) { d, at ->
-            assertEquals("$q: Overview's view", Math.round(56 * d).toFloat(), at.getValue("Overview") - (56 * d - Math.round(56 * d)), 0.001f)
+        // The view itself, whatever its shift draws: a shift worked out from the laid-out left would hide a drifting margin.
+        for (q in listOf("hdpi", "280dpi", "420dpi")) starts(q) { d, _, views ->
+            for (row in listOf("Overview", "Notifications")) assertEquals("$q: $row's view", Math.round(56 * d), views.getValue(row))
         }
     }
 
