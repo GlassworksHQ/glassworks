@@ -616,7 +616,9 @@ users → the service account's email, with the app's release permissions (relea
 everyone there, so the app's update card offers it (see **The marker** below). It counts a version only when Play's
 release list says it's published (not in review, rejected or approved but held back) and its release is rolled out
 to everyone (`completed`, not a staged or halted rollout). It never changes anything on Play and never removes or
-replaces a marker. A version that has no stable release on GitHub gets a warning and no marker. Run it at once
+replaces a marker. A version that has no stable release on GitHub gets a warning and no marker. Play keeps one open
+edit per account and a new one invalidates the last, so the sync skips any hour a Google Play bundle run is under way
+(its upload holds an edit). Run it at once
 with `gh workflow run play-sync.yml --ref main`.
 
 **What's different from the GitHub build.**

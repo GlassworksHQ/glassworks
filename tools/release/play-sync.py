@@ -9,7 +9,9 @@ the update for them:
   - its release is published: the track's release list (tracks.releases.list) says RELEASE_LIFECYCLE_STATE_PUBLISHED,
     not in review, approved but held back, or rejected. Published alone also covers a staged or halted rollout, so
   - the track's release that holds it is rolled out to everyone: status `completed` in an edit's copy of the track
-    (not `inProgress`, `halted` or `draft`). The edit is only read, then dropped.
+    (not `inProgress`, `halted` or `draft`). The edit is only read, then dropped, and opened only when the first
+    answer has something published. A new edit invalidates the service account's open one, so play-sync.yml runs
+    this only while no Google Play bundle run (whose upload holds an edit) is under way.
 
 A versionCode is major*10000 + minor*100 + patch (tools/release/appversion.py). Betas never go to Play, so each code
 is read as that stable version; the workflow checks it is a stable release on GitHub before it adds anything.
@@ -66,7 +68,9 @@ def main():
         raise play.PlayError("PLAY_SERVICE_ACCOUNT_JSON is not a service account's JSON key") from None
 
     token = play.access_token(key)
-    published, completed = published_codes(token), completed_codes(token)
+    published = published_codes(token)
+    # No edit unless there's something to confirm: each edit invalidates the service account's other open edit.
+    completed = completed_codes(token) if published else set()
     for code in sorted(published ^ completed):
         why = "not rolled out to everyone yet" if code in published else "not published yet (in review or held back)"
         print(f"versionCode {code} is on {TRACK} but {why}", file=sys.stderr)

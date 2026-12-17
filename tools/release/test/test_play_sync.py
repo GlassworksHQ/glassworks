@@ -155,10 +155,14 @@ class PlaySync(unittest.TestCase):
         self.production()
         self.assertEqual(self.run_sync().stdout, "")   # alpha's completed 10109 is not production's
 
-    def test_an_empty_production_track_serves_nothing(self):
+    def test_an_empty_production_track_serves_nothing_and_opens_no_edit(self):
+        # A new edit invalidates the account's open one (an upload's): none unless something is published.
         FakePlay.tracks = [{"track": "production"}]
+        FakePlay.summaries = [summary("IN_REVIEW", 10108)]
         r = self.run_sync()
         self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+        self.assertEqual([(m, p) for m, p, _ in FakePlay.calls], [
+            ("POST", "/token"), ("GET", f"{APP}/tracks/production/releases")])
 
     def test_versions_come_out_oldest_first(self):
         FakePlay.summaries = [summary("PUBLISHED", 10200), summary("PUBLISHED", 10108)]
@@ -204,6 +208,13 @@ class Workflow(unittest.TestCase):
         self.assertIn('fun playMarkerName(v: AppVersion) = "google-play-$v.txt"', kt)
         self.assertIn('marker="google-play-$version.txt"', self.yml)
         self.assertIn('tag="generic-android-v$version"', self.yml)
+
+    def test_waits_while_a_bundle_run_could_hold_an_edit(self):
+        run = self.yml.split("        run: |\n", 1)[1]
+        guard = run.index("gh run list --workflow play-bundle.yml")
+        self.assertLess(guard, run.index("python3 tools/release/play-sync.py"))
+        self.assertIn('select(.status != "completed")', run)
+        self.assertIn("  actions: read", self.yml)
 
     def test_never_replaces_or_deletes_a_release_asset(self):
         for word in ("--clobber", "delete-asset", "gh release delete", "gh release edit"):
