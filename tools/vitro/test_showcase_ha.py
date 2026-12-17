@@ -6,20 +6,22 @@ Needs no network and no device: HA's real frontend is used only if it is already
 cache (tools/perf/hafrontend.py); otherwise a one-page stub stands in, as in Clarity's off-device tests.
 """
 import base64
+import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import datetime
+import io
 import json
 import os
 import re
 import socket
 import signal
 import struct
-import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 import zlib
@@ -910,25 +912,31 @@ class AvdRelayTest(unittest.TestCase):
     """--avd-relay (#2867): tcp_relay.py on the Windows side, so an emulator Windows started reaches a fake in WSL."""
 
     class Proc:
-        def __init__(self):
-            self.stdin, self.waited = self, False
-            self.closed = False
+        """The relay's process: what it printed, and its exit code once it has one."""
+
+        def __init__(self, out="tcp_relay: 127.0.0.1:8093 -> 127.0.0.1:8091\n", code=None):
+            self.stdin, self.stdout, self.code = self, io.StringIO(out), code
+            self.closed = self.waited = False
 
         def close(self):
             self.closed = True
+
+        def poll(self):
+            return self.code
 
         def wait(self, timeout=None):
             self.waited = True
             return 0
 
-    def start(self, wsl=True):
+    def start(self, wsl=True, listen=8093, **proc):
         calls = []
 
         def runner(cmd, **kw):
             calls.append((cmd, kw))
-            self.proc = self.Proc()
+            self.proc = self.Proc(**proc)
             return self.proc
-        return S.start_avd_relay(8093, 8091, runner=runner, wsl=lambda: wsl, python="/mnt/c/Python/python.exe"), calls
+        return S.start_avd_relay(listen, 8091, runner=runner, wsl=lambda: wsl, python="/mnt/c/Python/python.exe",
+                                 ready_seconds=2), calls
 
     def test_the_relay_starts_on_the_windows_side_and_stops_by_closing_its_stdin(self):
         stop, calls = self.start()
@@ -937,11 +945,53 @@ class AvdRelayTest(unittest.TestCase):
             source = f.read()
         self.assertEqual(cmd, ["/mnt/c/Python/python.exe", "-I", "-c", source, "--listen", "127.0.0.1:8093",
                                "--to", "127.0.0.1:8091", "--exit-on-stdin-eof"])
-        # a Windows program started from a Linux directory fails, and a pipe it watches ends it with the fake
-        self.assertEqual((kw["cwd"], kw["stdin"]), ("/mnt/c", subprocess.PIPE))
+        # a Windows program started from a Linux directory fails, a pipe it watches ends it with the fake, and its
+        # stdout says when it listens
+        self.assertEqual((kw["cwd"], kw["stdin"], kw["stdout"], kw["text"]), ("/mnt/c", S.subprocess.PIPE, S.subprocess.PIPE, True))
         self.assertFalse(self.proc.closed)
         stop()
         self.assertTrue(self.proc.closed and self.proc.waited)
+
+    def test_the_relays_port_cant_be_the_fakes_own(self):
+        with self.assertRaises(SystemExit) as e:
+            self.start(listen=8091)
+        self.assertIn("8091 is the fake's own port", str(e.exception))
+        self.assertFalse(hasattr(self, "proc"), "nothing started")
+
+    def test_a_relay_that_exits_before_it_listens_fails_the_start(self):
+        # 9009: Windows' python.exe stub with no Python behind it. 1: the bind failed, the port is Windows' already.
+        for code in (9009, 1):
+            with self.assertRaises(SystemExit) as e:
+                self.start(out="", code=code)
+            self.assertIn(f"it exited with {code}", str(e.exception))
+            self.assertTrue(self.proc.closed and self.proc.waited, "stopped")
+
+    def test_a_relay_that_never_says_it_listens_fails_the_start(self):
+        class Silent(io.StringIO):
+            def readline(self, *a):
+                threading.Event().wait(10)
+                return ""
+        with mock.patch.object(io, "StringIO", Silent):
+            with self.assertRaises(SystemExit) as e:
+                self.start(out="")
+        self.assertIn("didn't listen within 2 s", str(e.exception))
+        self.assertTrue(self.proc.closed)
+
+    def test_main_runs_the_relay_with_the_fakes_bound_port_and_stops_it_with_the_fake(self):
+        class Srv:
+            server_address = ("127.0.0.1", 54321)
+        started, served = [], []
+        stop = object()
+        with mock.patch.object(S, "serve", lambda *a: Srv()), \
+                mock.patch.object(S, "start_avd_relay", lambda *a: started.append(a) or stop), \
+                mock.patch.object(S, "serve_until_stopped", lambda srv, st: served.append((srv, st))), \
+                mock.patch.object(sys, "argv", ["showcase_ha.py", "--port", "0", "--avd-relay", "8093"]), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            S.main()
+        self.assertEqual(started, [(8093, 54321)])
+        self.assertEqual(len(served), 1)
+        self.assertIs(served[0][1], stop)
+        self.assertIn("port 8093", out.getvalue())
 
     def test_off_wsl_it_says_so_instead(self):
         with self.assertRaises(SystemExit):

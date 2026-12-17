@@ -2628,11 +2628,13 @@ def on_wsl():
     return os.path.exists("/proc/sys/fs/binfmt_misc/WSLInterop")
 
 
-def start_avd_relay(listen_port, upstream_port, runner=subprocess.Popen, wsl=on_wsl, python=None):
+def start_avd_relay(listen_port, upstream_port, runner=subprocess.Popen, wsl=on_wsl, python=None, ready_seconds=15):
     """tcp_relay.py on Windows' loopback, in front of this fake in WSL (#2867). Returns the function that stops it.
 
     An emulator Windows started reaches Windows' loopback by Android's host alias, but not WSL's: wslrelay forwards Windows'
     127.0.0.1 to WSL, and drops a connection whose client half-closes it, which the relay never passes on."""
+    if listen_port == upstream_port:
+        raise SystemExit(f"--avd-relay {listen_port} is the fake's own port: give the relay another one")
     if not wsl():
         raise SystemExit("--avd-relay is for WSL: elsewhere an emulator reaches the fake by its host alias directly")
     py = python or os.environ.get("GW_WINDOWS_PYTHON") or shutil.which("python.exe") or shutil.which("py.exe")
@@ -2642,9 +2644,9 @@ def start_avd_relay(listen_port, upstream_port, runner=subprocess.Popen, wsl=on_
         source = f.read()
     # The source goes in as -c, since Windows' Python can't open WSL's files by their Linux path, and it starts in
     # /mnt/c, since a Windows program started from a Linux directory fails. Its stdin is a pipe it watches: when the
-    # fake closes it, or dies, the relay stops.
+    # fake closes it, or dies, the relay stops. Its stdout says when it listens.
     proc = runner([py, "-I", "-c", source, "--listen", f"127.0.0.1:{listen_port}", "--to", f"127.0.0.1:{upstream_port}",
-                   "--exit-on-stdin-eof"], stdin=subprocess.PIPE, cwd="/mnt/c")
+                   "--exit-on-stdin-eof"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, cwd="/mnt/c")
 
     def stop():
         try:
@@ -2656,6 +2658,19 @@ def start_avd_relay(listen_port, upstream_port, runner=subprocess.Popen, wsl=on_
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
+
+    # The relay prints one line once it listens. Without it, it isn't there: an interpreter that exits at once, or a
+    # port Windows already uses (the bind fails and the relay exits), ends it before that line.
+    line = []
+    reader = threading.Thread(target=lambda: line.append(proc.stdout.readline()), daemon=True)
+    reader.start()
+    reader.join(ready_seconds)
+    if not (line and line[0].startswith("tcp_relay: ")):
+        code = proc.poll()
+        stop()
+        raise SystemExit(f"--avd-relay: no relay on Windows' 127.0.0.1:{listen_port}: "
+                         + (f"it exited with {code} (is the port free, and python.exe a real Python?)" if code is not None
+                            else f"it didn't listen within {ready_seconds:g} s"))
     return stop
 
 
