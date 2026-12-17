@@ -119,6 +119,9 @@ internal class HaGridLayout(
     private var contentLeft = 0
     private var colWidth = 0f
 
+    /** A column as GeckoView lays it out: whole app units ([LayoutParams.exactWidthCss]), device px. Cells start and end on it. */
+    private var trackPx = 0.0
+
     /** The gap measuring and placing use: the configured one, or less when the gaps alone outgrow the content. */
     private var gap = 0f
 
@@ -180,8 +183,8 @@ internal class HaGridLayout(
     }
 
     private fun cellWidth(col: Int, span: Int): Int {
-        val left = (col * (colWidth + gap)).roundToInt()
-        val right = ((col + span) * (colWidth + gap) - gap).roundToInt()
+        val left = ExactOrigin.roundHalfUp(col * (trackPx + gap))
+        val right = ExactOrigin.roundHalfUp((col + span) * (trackPx + gap) - gap)
         return (right - left).coerceAtLeast(0)
     }
 
@@ -206,6 +209,7 @@ internal class HaGridLayout(
         val density = resources.displayMetrics.density
         // Within a thousandth of an app unit is whole: 7.75 px / 1.5 * 60 is 309.99998 in Float, and 310 in CSS.
         val trackCss = (floor(colWidth.toDouble() / density * 60.0 + 1e-3) / 60.0).toFloat()
+        trackPx = floor(colWidth.toDouble() / density * 60.0 + 1e-3) / 60.0 * density
         val n = childCount
         val shown = (0 until n).filter { getChildAt(it).visibility != GONE }
         val spans = shown.map { span(getChildAt(it)) to rowSpan(getChildAt(it)) }
@@ -228,7 +232,7 @@ internal class HaGridLayout(
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val span = spans[k].first
             lp?.exactWidthCss = span * trackCss + (span - 1) * gap / density
-            ExactOrigin.place(this, child, (col * (colWidth + gap)).toDouble())
+            ExactOrigin.place(this, child, col * (trackPx + gap))
             val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span), MeasureSpec.EXACTLY)
             val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && !child.isLayoutRequested) {
                 // Unchanged since it was measured at this width: its height then. A stretched child measured again
@@ -282,7 +286,7 @@ internal class HaGridLayout(
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) continue
-            val x = contentLeft + ExactOrigin.place(this, child, (colOf[i] * (colWidth + gap)).toDouble())
+            val x = contentLeft + ExactOrigin.place(this, child, colOf[i] * (trackPx + gap))
             val y = rowTop[rowOf[i]]
             guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight) }
         }

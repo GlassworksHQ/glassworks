@@ -5,8 +5,8 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
-import kotlin.math.floor
 
 /**
  * Where GeckoView draws what's inside a card that starts between device pixels (#2843). Measured on Firefox 159.0.1,
@@ -29,16 +29,30 @@ internal object ExactOrigin {
         var originFraction: Float
     }
 
-    fun roundHalfUp(x: Double): Int = floor(x + 0.5).toInt()
+    /**
+     * 1/9600 device px. An app unit (1/60 CSS px) is `densityDpi` of them, so every position GeckoView lays out is a
+     * whole number of them, thirds and 40ths of a px included. Rounding happens on those whole numbers, never on a
+     * float a hair short of a tie (#2921 review: 1/3 px is 0.33333334 as a Float).
+     */
+    private const val UNIT = 9600L
+
+    private fun units(px: Double): Long = Math.round(px * UNIT)
+
+    private fun halfUp(units: Long): Long = Math.floorDiv(units + UNIT / 2, UNIT)
+
+    fun roundHalfUp(x: Double): Int = halfUp(units(x)).toInt()
 
     /** [exact] less where it's drawn, round_half_up([exact]): in [-0.5, 0.5). */
-    fun fraction(exact: Double): Float = (exact - floor(exact + 0.5)).toFloat()
+    fun fraction(exact: Double): Float {
+        val u = units(exact)
+        return (u - halfUp(u) * UNIT).toFloat() / UNIT
+    }
 
     /**
      * Where an element [offsetPx] past an origin of fraction [f] is drawn, in px from where the origin is drawn:
      * round_half_up(x + off) − round_half_up(x) for any x of that fraction.
      */
-    fun snap(f: Float, offsetPx: Double): Int = floor(f + offsetPx + 0.5).toInt()
+    fun snap(f: Float, offsetPx: Double): Int = halfUp(units(f + offsetPx)).toInt()
 
     /**
      * [view]'s origin fraction: its own params', else the nearest ancestor's that carries one (a whole-px placement
@@ -59,8 +73,25 @@ internal object ExactOrigin {
      */
     fun place(parent: View, child: View, exactOffsetPx: Double): Int {
         val exact = of(parent) + exactOffsetPx
-        (child.layoutParams as? Carrier)?.originFraction = fraction(exact)
+        give(child, fraction(exact))
         return roundHalfUp(exact)
+    }
+
+    /**
+     * Gives [child] its fraction [f]. A new one lays it and what's in it out again (#2921 review): a card whose
+     * fraction changes and whose whole-px bounds don't would otherwise keep its content, since View skips measure and
+     * layout at the same specs and bounds. Flags only: no layout request up the tree, no allocation.
+     */
+    fun give(child: View, f: Float) {
+        val c = child.layoutParams as? Carrier ?: return
+        if (c.originFraction == f) return
+        c.originFraction = f
+        forceLayoutTree(child)
+    }
+
+    private fun forceLayoutTree(v: View) {
+        v.forceLayout()
+        if (v is ViewGroup) for (i in 0 until v.childCount) forceLayoutTree(v.getChildAt(i))
     }
 
     /**

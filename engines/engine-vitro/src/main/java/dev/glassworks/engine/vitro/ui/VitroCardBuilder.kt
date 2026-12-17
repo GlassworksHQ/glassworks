@@ -308,13 +308,13 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 // No width to share (a parent that measures it unbounded): the plain equal weights, as before.
                 lp.width = 0
                 lp.weight = 1f
-                (lp as? CarrierParams)?.originFraction = 0f
+                ExactOrigin.give(v, 0f)
             } else {
                 // Each physical edge, on the page: the row's fraction plus the edge.
                 val left = origin + if (rtl) innerU * n - (k * step + share) else k * step
                 lp.width = px(left + share, den) - px(left, den)
                 lp.weight = 0f
-                (lp as? CarrierParams)?.originFraction = (left - px(left, den).toLong() * den).toFloat() / den
+                ExactOrigin.give(v, (left - px(left, den).toLong() * den).toFloat() / den)
             }
             k++
         }
