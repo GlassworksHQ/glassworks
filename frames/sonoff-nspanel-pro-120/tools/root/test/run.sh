@@ -96,9 +96,9 @@ printf '#!/bin/sh\necho "$GW_SOURCE" > "$STATE/update-ran"\n' > "$tmp/glassworks
 loader run update
 test "$(cat "$STATE/update-ran")" = boot
 rm "$tmp/glassworks_update.sh"
-# the config the loader and the shared scripts source: frame 0.5.0 (verifier and keyring), the slots, ADB enforced
+# the config the loader and the shared scripts source: frame 0.5.1 (verifier and keyring), the slots, ADB enforced
 ( . "$tmp/glassworks_frame.sh"
-  test "$FRAME_ID $BOOT_FRAME_VERSION" = 'sonoff-nspanel-pro-120 0.5.0'
+  test "$FRAME_ID $BOOT_FRAME_VERSION" = 'sonoff-nspanel-pro-120 0.5.1'
   test "$LONG_SLOTS|$ONESHOT_SLOTS|$LOADER_ADB_SECURE" = 'agent|firstboot update|1' )
 setprop ro.glassworks.frame.id sonoff-nspanel-pro-120
 agent
