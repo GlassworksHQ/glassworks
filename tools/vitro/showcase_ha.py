@@ -1125,7 +1125,7 @@ _DATE_FIELDS = {"year", "month", "day", "hour", "minute", "second", "microsecond
 class _Eval:
     """Recursive-descent evaluator for one expression (values come out directly, no tree)."""
 
-    def __init__(self, text, hub):
+    def __init__(self, text, hub, variables=None):
         self.hub, self.toks, self.i = hub, [], 0
         self.dry = 0        # > 0 while parsing an operand `and`/`or` doesn't need: consumed, not evaluated
         pos = 0
@@ -1137,7 +1137,10 @@ class _Eval:
             kind = m.lastgroup
             self.toks.append((kind, m.group(kind)))
             pos = m.end()
-        self.env = {"states": _States(hub), "true": True, "false": False, "none": None, "True": True, "False": False, "None": None}
+        # The frontend's variables (render_template's `variables`, as HA core takes them) are names like `states`, and
+        # shadow it as a Jinja context does; the literals stay literals. A detached copy, like state_attr's.
+        self.env = {"states": _States(hub), **copy.deepcopy(variables or {}),
+                    "true": True, "false": False, "none": None, "True": True, "False": False, "None": None}
         self.funcs = {
             # A detached copy: a template must not be able to change the home through a list or dict it reads.
             "state_attr": lambda e, a: copy.deepcopy((hub.states.get(e) or {"attributes": {}})["attributes"].get(a)),
@@ -1391,7 +1394,7 @@ def _show(v):
     return "None" if v is None else str(v)
 
 
-def render_template(hub, template):
+def render_template(hub, template, variables=None):
     """The template's text and the entities it read. Raises TemplateError."""
     tree = _parse_template(_trim_markers(template))
     seen = set()
@@ -1403,10 +1406,10 @@ def render_template(hub, template):
             if n[0] == "text":
                 part = n[1]
             elif n[0] == "expr":
-                part = _show(_Eval(n[1], hub).run())
+                part = _show(_Eval(n[1], hub, variables).run())
             else:
                 for cond, body in n[1]:
-                    if _Eval(cond, hub).run():
+                    if _Eval(cond, hub, variables).run():
                         part = run(body)
                         break
                 else:
@@ -1949,7 +1952,7 @@ class Conn:
         out = {}
         for mid, sub in list(self.template_subs.items()):
             try:
-                out[("t", mid)] = render_template(self.hub, sub[0])
+                out[("t", mid)] = render_template(self.hub, sub[0], sub[2])
             except Exception as e:     # reported by push_template, never to the service caller
                 out[("t", mid)] = e
         for mid, sub in list(self.cond_subs.items()):
@@ -1988,7 +1991,7 @@ class Conn:
     def push_template(self, mid, sub, first=False, at=None):
         try:
             if at is None or at is _LIVE:
-                text, seen = render_template(self.hub, sub[0])
+                text, seen = render_template(self.hub, sub[0], sub[2])
             elif isinstance(at, Exception):
                 raise at
             else:
@@ -2135,7 +2138,9 @@ def _history_period(c, m):
 
 
 def _render_template(c, m):
-    sub = [m["template"], None]
+    # [template, last text, the frontend's variables]: HA's home strategy greets the user with {{ user }} (#2897).
+    variables = m.get("variables")
+    sub = [m["template"], None, variables if isinstance(variables, dict) else {}]
     c.result(m["id"])
     c.template_subs[m["id"]] = sub
     c.push_template(m["id"], sub, first=True)

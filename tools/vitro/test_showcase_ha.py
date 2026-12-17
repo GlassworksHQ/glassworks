@@ -801,6 +801,22 @@ class ShowcaseTest(unittest.TestCase):
         second = self.ws.until(lambda m: m.get("id") == mid and m["type"] == "event")["event"]
         self.assertEqual(second["result"], "7.4 °C, None/255 off")
 
+    def test_render_template_reads_the_frontends_variables_live_too(self):
+        # #2897: HA's home strategy greets the user with {{ user }} in the Overview's header, a variable the frontend sends
+        # with the template. HA core renders with them; dropping them made the card an "unknown name user" error.
+        self.ws.n += 1
+        mid = self.ws.n
+        self.ws.send({"id": mid, "type": "render_template", "template": "Hi {{ user }}, the lamp is {{ states('light.desk_lamp') }}",
+                      "variables": {"user": "Vitro Showcase"}})
+        self.assertTrue(self.ws.until(lambda m: m.get("id") == mid and m["type"] == "result")["success"])
+        self.assertEqual(self.ws.until(lambda m: m.get("id") == mid and m["type"] == "event")["event"]["result"],
+                         "Hi Vitro Showcase, the lamp is on")
+        self.ws.call("call_service", domain="light", service="turn_off", target={"entity_id": "light.desk_lamp"})
+        self.assertEqual(self.ws.until(lambda m: m.get("id") == mid and m["type"] == "event")["event"]["result"],
+                         "Hi Vitro Showcase, the lamp is off", "a live render keeps the variables")
+        self.assertEqual(S.render_template(self.hub, "{% if user %}Hi {{ user }}{% else %}Hi{% endif %}", {"user": "Alex"})[0],
+                         "Hi Alex", "an {% if %} reads them too")
+
     def test_template_filters_and_numbers(self):
         def render(t):
             self.ws.n += 1
