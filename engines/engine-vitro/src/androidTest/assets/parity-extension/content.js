@@ -453,7 +453,8 @@
    * 20261125.1) picks dialog or bottom-sheet once, as it connects, from that query (ADAPTIVE_DIALOG_MEDIA_QUERY), and
    * again only after a disconnect. CI's hand-off once drew a bottom-sheet on the 1080 x 5400 canvas, where the web drew
    * a dialog and METIS's three draws drew dialogs at 1080 x 5400 from the page's first line; DeviceParityReportTest
-   * prints these when the two sides' modes differ. A note only: it changes nothing HA draws, and at most 20 are kept.
+   * prints these when the two sides' modes differ. A note only: it changes nothing HA draws. The latest 20 are kept: a
+   * reconnect late in a screen's wait is the one that can change the mode.
    */
   function recordDialogMounts() {
     return `(() => {
@@ -471,9 +472,8 @@
             const root = this.getRootNode();
             if (root && root.host && root.host.localName === 'ha-more-info-dialog') {
               const mounts = window.__gwDialogMounts || (window.__gwDialogMounts = []);
-              if (mounts.length < 20) {
-                mounts.push({ at: Math.round(performance.now()), w: innerWidth, h: innerHeight, sheetQuery: matchMedia(QUERY).matches, mode: String(this.mode) });
-              }
+              mounts.push({ at: Math.round(performance.now()), w: innerWidth, h: innerHeight, sheetQuery: matchMedia(QUERY).matches, mode: String(this.mode) });
+              if (mounts.length > 20) mounts.shift();
             }
           } catch (e) { /* a note, never the page's problem */ }
           return out;
