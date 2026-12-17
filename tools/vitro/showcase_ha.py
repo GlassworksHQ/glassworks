@@ -820,7 +820,12 @@ def panels():
                      "url_path": "lovelace", "require_admin": False, "config_panel_domain": None},
         DASHBOARD: {"component_name": "lovelace", "icon": "mdi:view-dashboard", "title": DASHBOARD_TITLE,
                     "config": {"mode": "storage"}, "url_path": DASHBOARD, "require_admin": False,
-                    "show_in_sidebar": True, "config_panel_domain": None}}
+                    "show_in_sidebar": True, "config_panel_domain": None},
+        # HA's profile panel, as HA core registers it for every user: no title keeps it out of the sidebar's list. Its
+        # "This browser" page (/profile/browser) holds "Always hide the sidebar", the frontend's only way to move
+        # dockedSidebar off always_hidden, so a device run can reach the rail and the dock (#2866).
+        "profile": {"component_name": "profile", "icon": None, "title": None, "config": None, "url_path": "profile",
+                    "require_admin": False, "config_panel_domain": None}}
 
 
 def dashboards_list():
