@@ -37,8 +37,11 @@ class El extends Node {
  * the hide timer and hides it) and Lit's `updateComplete`, which resolves once the hidden overlay is drawn.
  */
 function player(visible = true) {
-  const p = new El('ha-camera-player', { props: { _controlsVisible: visible, hides: 0, rendered: visible } });
+  const p = new El('ha-camera-player', { props: { _controlsVisible: visible, hides: 0, rendered: visible, _status: { connecting: false, type: 'mjpeg' } } });
   p._hideControls = () => { p.hides++; p._controlsVisible = false; };
+  // HA's own, set in its constructor (an instance arrow function): `_statusChanged` calls it on each stream status change.
+  p._showControls = () => { p._controlsVisible = true; };
+  p.statusChanged = (status) => { p._status = status; p._showControls(); };
   // Lit draws the change after the microtask the property set queues.
   Object.defineProperty(p, 'updateComplete', { get: () => Promise.resolve().then(() => { p.rendered = p._controlsVisible; return true; }) });
   return p;
@@ -78,4 +81,32 @@ test("a probe that isn't a capture leaves HA's overlay alone, and a player witho
   await pageProbe({ freeze: true }, () => []);
   assert.equal(foreign._controlsVisible, true);
   assert.equal(p._controlsVisible, false);
+});
+
+test("a stream status change between a capture's probes and its screenshot doesn't bring HA's overlay back; after the capture it does (#2940 review)", async () => {
+  const p = player(true);
+  page([p]);
+  await pageProbe({ freeze: true }, () => []);
+  assert.equal(p._controlsVisible, false);
+  // The fake's MJPEG changes status mid-capture (#2864): HA's _statusChanged calls _showControls.
+  p.statusChanged({ connecting: true, type: 'mjpeg' });
+  p.statusChanged({ connecting: false, type: 'mjpeg' });
+  assert.equal(p._controlsVisible, false);
+  // The capture's next frozen probe keeps it so.
+  await pageProbe({ freeze: true }, () => []);
+  assert.equal(p._controlsVisible, false);
+  // A probe that isn't a capture's gives HA its own back: the next status change shows the overlay, as on any page.
+  await pageProbe({}, () => []);
+  p.statusChanged({ connecting: false, type: 'hls' });
+  assert.equal(p._controlsVisible, true);
+});
+
+test("a capture leaves HA's stream status alone: a connecting player keeps its connecting state, which HA's badge follows (#2940 review)", async () => {
+  const p = player(true);
+  const status = { connecting: true, type: undefined };
+  p._status = status;
+  page([p]);
+  await pageProbe({ freeze: true }, () => []);
+  assert.equal(p._status, status);
+  assert.deepEqual({ ...p._status }, { connecting: true, type: undefined });
 });
