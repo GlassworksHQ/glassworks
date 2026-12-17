@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.GlanceGrid
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -41,6 +42,8 @@ class GlanceTextOriginTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp get() = activity.resources.displayMetrics.density
 
+    private val stores = ArrayList<EntityStore>()
+
     private fun glance(): GlanceCardView {
         val store = EntityStore().apply {
             putLocal(EntityState("input_number.t", "45", mapOf("friendly_name" to "T", "unit_of_measurement" to "%")))
@@ -51,6 +54,7 @@ class GlanceTextOriginTest {
             resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
             openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
+        stores += store
         return GlanceCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "glance", "show_name": true, "show_state": true,
             "columns": 2, "entities": [{"entity": "input_number.t", "name": "Target"}, {"entity": "sensor.h", "name": "Now"}]}""")))
     }
@@ -105,5 +109,56 @@ class GlanceTextOriginTest {
         val (_, cards) = stack(225)
         val target = texts(cards[0]).first { it.text.toString() == "Target" }
         assertEquals(0f, target.textOriginPx, 0f)
+    }
+
+    /** Each glance grid in [v], in order. */
+    private fun grids(v: View): List<GlanceGrid> =
+        if (v is GlanceGrid) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { grids(g.getChildAt(it)) } } ?: emptyList()
+
+    /** Each text's [GeckoCutText.exactBox] in [row], in order. */
+    private fun boxes(row: View) = texts(row).map { it.exactBox }
+
+    /** Asks [v] and every view in it for a new measure, as a parent does when a sibling or the width changes. */
+    private fun forceAll(v: View) {
+        v.forceLayout()
+        (v as? ViewGroup)?.let { g -> for (i in 0 until g.childCount) forceAll(g.getChildAt(i)) }
+    }
+
+    /**
+     * One measure and one layout of [row] at [width]: the texts' boxes after the measure, and after the layout. Every
+     * view is asked for a new measure first: with the same spec and nothing asking, the measure is a cache hit and the
+     * card's onMeasure (its columns' boxes) wouldn't run at all.
+     */
+    private fun pass(row: View, width: Int): Pair<List<Float?>, List<Float?>> {
+        ShadowLooper.idleMainLooper()
+        forceAll(row)
+        val grids = grids(row)
+        val before = grids.map { it.columnPasses }
+        row.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+        assertEquals("every glance's grid measured its columns again", List(grids.size) { true }, grids.indices.map { grids[it].columnPasses > before[it] })
+        val measured = boxes(row)
+        row.layout(0, 0, width, 400)
+        return measured to boxes(row)
+    }
+
+    @Test
+    fun aRelayoutOrARebindWithTheSameBoxesCostsNoExtraLayout() {
+        // Scrolling relays a card out and a state push rebinds it (#2933 review). A text asks for a layout only when its
+        // box changes (GeckoCutText.exactBox), so with the same boxes neither the measure nor the layout may change one:
+        // a box the measure puts back and the layout sets again would ask for a layout on every pass.
+        val (row, _) = stack(225)
+        val exact = List(8) { 16.25f }
+        repeat(2) {
+            val (measured, laid) = pass(row, 225)
+            assertEquals("a relayout: after the measure", exact, measured)
+            assertEquals("a relayout: after the layout", exact, laid)
+        }
+        for (store in stores) {
+            store.putLocal(EntityState("input_number.t", "45", mapOf("friendly_name" to "T", "unit_of_measurement" to "%")))
+            store.putLocal(EntityState("sensor.h", "72", mapOf("friendly_name" to "H", "unit_of_measurement" to "%")))
+        }
+        val (measured, laid) = pass(row, 225)
+        assertEquals("a rebind: after the measure", exact, measured)
+        assertEquals("a rebind: after the layout", exact, laid)
     }
 }

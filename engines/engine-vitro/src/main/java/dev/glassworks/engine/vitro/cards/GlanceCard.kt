@@ -206,8 +206,15 @@ internal class GlanceGrid(
 
     val cells = ArrayList<Cell>()
 
+    /** How many measures have shared the row into [columns] (a test proves a relayout ran them, #2933 review). */
+    internal var columnPasses = 0
+        private set
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) columns(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            columnPasses++
+            columns(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+        }
         place()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
