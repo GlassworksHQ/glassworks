@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.ConfirmView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -125,5 +126,34 @@ class HaButtonGeometryTest {
         // Content-sized, the same pill takes GeckoView's rounded width: 80 + 112.01.
         b.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(60, MeasureSpec.EXACTLY))
         assertEquals(192, b.measuredWidth)
+    }
+
+    /** #2267: the exact advance is kept per label; a new label measures afresh. */
+    @Test
+    fun aStartIconPillMeasuresItsNewLabelAfresh() {
+        val b = stopTalking(icon = true)
+        fun width(text: String): Int {
+            b.setLabel(text)
+            b.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(60, MeasureSpec.EXACTLY))
+            return b.measuredWidth
+        }
+        assertEquals(195, width("Start talking"))
+        assertEquals(192, width("Stop talking"))
+        assertEquals(195, width("Start talking"))
+    }
+
+    /**
+     * #2267: why the pill shapes its label once more. The laid-out line reports the rounded-up width, not the advance
+     * GeckoView adds (113 against 112.01 for "Stop talking" at 1.5x), so it can't stand in for it.
+     */
+    @Test
+    fun theLaidOutLineIsNotTheLabelsExactAdvance() {
+        val b = stopTalking(icon = true)
+        b.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(60, MeasureSpec.EXACTLY))
+        b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+        val label = (0 until b.childCount).map { b.getChildAt(it) }.filterIsInstance<android.widget.TextView>().single()
+        val exact = android.text.Layout.getDesiredWidth(label.text, label.paint)
+        val line = label.layout.getLineWidth(0)
+        assertTrue("line $line, exact $exact", line - exact > .5f)
     }
 }

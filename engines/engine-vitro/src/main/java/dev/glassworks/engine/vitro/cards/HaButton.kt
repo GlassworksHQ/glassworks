@@ -82,8 +82,26 @@ internal class HaButton(
         if (paddingLeft + lp.leftMargin + label.measuredWidth + lp.rightMargin + paddingRight != measuredWidth) return
         val line = label.layout ?: return
         if (line.lineCount != 1 || line.getEllipsisCount(0) != 0) return
-        val spare = label.measuredWidth - android.text.Layout.getDesiredWidth(label.text, label.paint)
+        val spare = label.measuredWidth - exactAdvance()
         if (spare > .5f && spare < 1f) setMeasuredDimension(measuredWidth - 1, measuredHeight)
+    }
+
+    // The label's exact advance, shaped once per text, typeface and size. The laid-out line can't stand in for it: it
+    // reports the rounded-up width (113 for "Stop talking", whose advance is 112.01 at 1.5x).
+    private var advanceText: String? = null
+    private var advanceFace: android.graphics.Typeface? = null
+    private var advanceSize = 0f
+    private var advance = 0f
+
+    private fun exactAdvance(): Float {
+        val text = label.text
+        if (!android.text.TextUtils.equals(text, advanceText) || label.typeface !== advanceFace || label.textSize != advanceSize) {
+            advance = android.text.Layout.getDesiredWidth(text, label.paint)
+            advanceText = text.toString()
+            advanceFace = label.typeface
+            advanceSize = label.textSize
+        }
+        return advance
     }
 
     private val spinner = HaSpinner(ctx, 14f, small = true)
