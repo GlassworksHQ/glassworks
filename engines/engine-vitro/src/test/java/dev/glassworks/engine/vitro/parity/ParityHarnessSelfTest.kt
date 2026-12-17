@@ -591,6 +591,63 @@ class ParityHarnessSelfTest {
         }
     }
 
+    @Test
+    fun aSettleThatGivesUpNamesThePictureItWaitedForWithoutItsToken() {
+        // The CI failures (#2199) timed out in a render's own settle: say which picture, from where, since when.
+        val release = java.util.concurrent.CountDownLatch(1)
+        val held = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex ->
+                release.await(60, java.util.concurrent.TimeUnit.SECONDS)
+                ex.sendResponseHeaders(404, -1)
+                ex.close()
+            }
+            executor = java.util.concurrent.Executors.newCachedThreadPool()
+            start()
+        }
+        val url = "http://127.0.0.1:${held.address.port}/local/held.png"
+        val pending = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get()
+        val named = dev.glassworks.engine.vitro.ui.ImageLoads.size
+        val timeout = ParityRenderer.settleTimeoutMs
+        ParityRenderer.settleTimeoutMs = 1_500
+        try {
+            org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+            val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+            val picture = ParityCase.parse("held", JSONObject().put("card", JSONObject().put("type", "picture").put("image", "$url?authSig=fixture-signature#frag")))
+            val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) { ParityRenderer(activity, frame, root, null).render(picture, null) }
+            val message = e.message.orEmpty()
+            val age = Regex("image ${Regex.escape(url)} started at [0-9:.]+, (\\d+) ms ago").find(message)?.groupValues?.get(1)
+            org.junit.Assert.assertNotNull(message, age)
+            assertTrue(message, age!!.toLong() >= 1_500)
+            for (secret in listOf("fixture-signature", "authSig", "#frag")) assertFalse("$secret in: $message", secret in message)
+        } finally {
+            ParityRenderer.settleTimeoutMs = timeout
+            // HA answers at last (a 404): the failed load counts out, and its entry goes with it.
+            release.countDown()
+            dev.glassworks.engine.vitro.awaitImageLoads(pending, timeoutMs = 30_000)
+            held.stop(0)
+        }
+        assertEquals("the load's entry went with its count", named, dev.glassworks.engine.vitro.ui.ImageLoads.size)
+    }
+
+    @Test
+    fun aDrainThatGivesUpNamesAHeldLoad() {
+        // A More Info sheet's drain (A11yWalk) gives up the same way: a load that never ends is named, with its age.
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val renderer = ParityRenderer(activity, frame, java.nio.file.Files.createTempDirectory("parity").toFile(), null)
+        val held = dev.glassworks.engine.vitro.ui.ImageLoads.start("image", "http://192.0.2.10:8123/api/camera_proxy/camera.front?token=fixture-token")
+        try {
+            val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) { renderer.drainPending(android.view.View(activity), 200) }
+            val message = e.message.orEmpty()
+            val age = Regex("image http://192\\.0\\.2\\.10:8123/api/camera_proxy/camera\\.front started at [0-9:.]+, (\\d+) ms ago").find(message)?.groupValues?.get(1)
+            org.junit.Assert.assertNotNull(message, age)
+            assertTrue(message, age!!.toLong() >= 200)
+            assertFalse(message, "fixture-token" in message)
+        } finally {
+            dev.glassworks.engine.vitro.ui.ImageLoads.end(held)
+        }
+    }
+
     private fun tileRender(): VitroRender {
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
