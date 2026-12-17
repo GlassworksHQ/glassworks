@@ -121,6 +121,12 @@ export async function pageProbe(opts, topLevelViewCards) {
     // and Vitro's own sheet doesn't draw (#2884). So that one `pause` event stops in the capture phase at the video's
     // root, before it reaches the video's own listeners; any other pause (the page's, the user's) goes through.
     const held = window.__gwHeldVideos || (window.__gwHeldVideos = []);
+    // A pause and a play the page queued in an earlier task (it paused and played in one) are delivered before any mark
+    // is set: a task later, every media event already queued has run, so the mark can only meet the hold's own pause
+    // (#2937 review). Only when there's a video to hold.
+    if (roots.some((root) => [...root.querySelectorAll('video')].some((v) => !v.paused && v.readyState >= 2))) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
     for (const root of roots) {
       for (const v of root.querySelectorAll('video')) {
         // One already held that HA's player started again is paused again, and held once.
