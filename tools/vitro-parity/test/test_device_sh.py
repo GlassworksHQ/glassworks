@@ -1125,6 +1125,53 @@ class DeviceShTest(unittest.TestCase):
             self.assertEqual(p2.returncode, 0, p2.stderr)
             self.assertIn("more shards", p2.stderr.lower())
 
+    def _plan_node(self, screens, sleep_s):
+        # device.mjs's first line names the screens this shard plans (#2945), then the draw takes [sleep_s].
+        return (f'#!/usr/bin/env bash\n'
+                f'echo "device parity: 1620x8100 CSS px at 1.5, 1 cases (0 not run on the device), {screens} screens, shard 0/1: {screens} screens, 1 cases"\n'
+                f'sleep {sleep_s}\n'
+                f'echo "device parity: fake draw done"\n')
+
+    def test_the_draw_budget_grows_with_the_screens_the_plan_names(self):
+        # One case drawn as 5 screens (a More Info case's dialog and viewports): the case formula's 2 s would cut it off
+        # mid-draw; the plan's 5 screens give it 1 + 5 = 6 s (#2945).
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, node_body=self._plan_node(5, 3))
+            env["DEVPARITY_TIMEOUT_BASE"] = "1"
+            env["DEVPARITY_TIMEOUT_PER_CASE"] = "1"
+            env["DEVPARITY_TIMEOUT_PER_SCREEN"] = "1"
+            env["DEVPARITY_TIMEOUT_MAX"] = "60"
+            env["DEVPARITY_IDLE_TIMEOUT"] = "30"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+            p = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"), "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertNotIn("total draw timeout", p.stdout + p.stderr)
+            self.assertIn("5 screens planned: draw budget 6s", p.stdout + p.stderr)
+
+    def test_a_plan_over_the_cap_still_stops_at_the_cap_and_says_to_shard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, tools_dir, _, _, env = self._setup_workspace(tmp, node_body=self._plan_node(100, 10))
+            env["DEVPARITY_TIMEOUT_BASE"] = "1"
+            env["DEVPARITY_TIMEOUT_PER_CASE"] = "1"
+            env["DEVPARITY_TIMEOUT_PER_SCREEN"] = "1"
+            env["DEVPARITY_TIMEOUT_MAX"] = "3"
+            env["DEVPARITY_IDLE_TIMEOUT"] = "30"
+            env["DEVPARITY_HEALTH_TIMEOUT"] = "2"
+            prebuilt_apk = os.path.join(tmp, "prebuilt.apk")
+            _write_private(prebuilt_apk, "fake\n")
+            p = subprocess.run(
+                ["bash", os.path.join(tools_dir, "device.sh"), "--apk", prebuilt_apk, "--no-compare", "--cases", "tile-light"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=30,
+            )
+            out = p.stdout + p.stderr
+            self.assertNotEqual(p.returncode, 0, out)
+            self.assertIn("total draw timeout (3s exceeded)", out)
+            self.assertIn("100 screens planned need 101s, over the 3s cap: split the run with --shard", out)
+
     def test_sigkill_supervisor_directly_kills_node_via_pdeathsig(self):
         with tempfile.TemporaryDirectory() as tmp:
             pid_file = os.path.join(tmp, "node.pid")

@@ -278,6 +278,13 @@ class DeviceParityReportTest {
                 }
             }
         }
+        // Judged only with its run's summary (#2945): drawn screens and no `run-*-of-*.json` are a draw that never finished
+        // (device.sh's draw timeout killed it), and nothing in the folder may pass as judged.
+        incompleteRun(
+            manifests = dir.listFiles().orEmpty().count { it.name.startsWith("run-") && it.name.endsWith(".json") },
+            batches = dir.listFiles().orEmpty().count { File(it, "batch.json").isFile },
+            drawn = drawn.size,
+        )?.let { errors += it }
         for (b in dir.listFiles().orEmpty().filter { File(it, "batch.json").isFile && it.name in drawn }.sortedBy { it.name }) {
             val batch = JSONObject(File(b, "batch.json").readText())
             val web = JSONObject(File(b, "web.json").readText())
@@ -1043,6 +1050,19 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        /**
+         * Why a run's folder can't be judged (#2945), or null: screens drawn and no run summary (`run-*-of-*.json`, which
+         * device.mjs writes last, so a draw killed by device.sh's timeout leaves none), no summary and nothing at all, or a
+         * summary that drew none of the screens here. Without it the report would be green over nothing.
+         */
+        internal fun incompleteRun(manifests: Int, batches: Int, drawn: Int): String? = when {
+            manifests == 0 && batches > 0 ->
+                "the run left $batches drawn screen(s) and no run summary (run-*-of-*.json): its draw didn't finish (device.sh's draw timeout?), so none of it is judged"
+            manifests == 0 -> "no run here: no run summary (run-*-of-*.json) and no drawn screen"
+            drawn == 0 && batches > 0 -> "the run's summary lists none of the $batches screen(s) here: none of them is judged"
+            else -> null
+        }
+
         /**
          * Verifies that a batch with an expected `canvas` (especially viewport profiles: `narrow`, `compact`, `wide`)
          * was actually captured at `canvas × density` and that GeckoView's page size (`innerWidth`/`innerHeight`)
