@@ -37,7 +37,7 @@ internal class SidebarRows(
         ThemeResolver.parseColor("rgba(${theme.vars["rgb-primary-text-color"]}, 0.6)") ?: theme.secondaryTextColor)
     private val textColor = color("sidebar-text-color", theme.primaryTextColor)
     private val selectedColor = color("sidebar-selected-icon-color", theme.primaryColor)
-    private val background = color("sidebar-background-color", color("card-background-color", if (theme.dark) 0xff1c1c1c.toInt() else -1))
+    private val sidebarColor = color("sidebar-background-color", color("card-background-color", if (theme.dark) 0xff1c1c1c.toInt() else -1))
 
     /**
      * ha-sidebar.ts: the selected row's `::before` is the selected color at `opacity: var(--dark-divider-opacity)`.
@@ -46,9 +46,9 @@ internal class SidebarRows(
      */
     private val selectedFill = run {
         val opacity = theme.vars["dark-divider-opacity"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.12f
-        if (background ushr 24 != 0xFF) return@run (selectedColor and 0xffffff) or ((opacity * 255).roundToInt() shl 24)
+        if (sidebarColor ushr 24 != 0xFF) return@run (selectedColor and 0xffffff) or ((opacity * 255).roundToInt() shl 24)
         fun mix(shift: Int): Int {
-            val under = background shr shift and 0xFF
+            val under = sidebarColor shr shift and 0xFF
             return (under + ((selectedColor shr shift and 0xFF) - under) * opacity).roundToInt() shl shift
         }
         (0xFF shl 24) or mix(16) or mix(8) or mix(0)
@@ -69,7 +69,7 @@ internal class SidebarRows(
         return column().apply {
             isClickable = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            setBackgroundColor(background)
+            setBackgroundColor(sidebarColor)
             addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, owner.px(ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f))))
             scroll.addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = px(8); bottomMargin = px(8) })
