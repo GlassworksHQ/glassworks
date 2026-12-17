@@ -27,7 +27,8 @@ class El extends Node {
     super(children);
     this.localName = localName;
     this.shadowRoot = shadow ? new Node(shadow) : null;
-    if (this.shadowRoot) this.shadowRoot.host = this;
+    // A shadow root as the page has one: a document fragment (nodeType 11) with its host.
+    if (this.shadowRoot) { this.shadowRoot.host = this; this.shadowRoot.nodeType = 11; }
     this._rect = rect;
     Object.assign(this, props);
   }
@@ -206,4 +207,35 @@ test('a video let go off the page after a refused play is not said to be refused
   v.isConnected = true;
   const [state] = (await pageProbe({}, () => [])).videos;
   assert.deepEqual([state.paused, state.held, state.refused], [true, false, false]);
+});
+
+test('a video let go off the page after a refused play, then held again, is not said to be refused (#2891 review)', async () => {
+  const v = video(4, false, true);
+  page([v]);
+  await pageProbe({ freeze: true }, () => []);
+  v.refuse = true;
+  await pageProbe({}, () => []);
+  v.isConnected = false;
+  await pageProbe({}, () => []);
+  // Back on the page and playing (HA's player started it), it's held by the next capture with no play refused since.
+  v.isConnected = true;
+  v.paused = false;
+  const [state] = (await pageProbe({ freeze: true }, () => [])).videos;
+  assert.deepEqual([state.paused, state.held, state.refused], [true, true, false]);
+});
+
+test("on a More Info capture the dump lists the dialog's videos only, not the dashboard's behind it (#2891 review)", async () => {
+  globalThis.ShadowRoot ??= class {};
+  const dashboard = Array.from({ length: 10 }, () => video(4));
+  const inDialog = video(4, false, true);
+  page(dashboard);
+  const dialog = new El('ha-more-info-dialog', {
+    shadow: [new El('ha-camera-stream', { shadow: [new El('ha-hls-player', { shadow: [inDialog] })] })],
+  });
+  document.children.push(dialog);
+  dialog.parentNode = document;
+  const onDialog = (await pageProbe({ moreInfo: 'camera.clarity_hls_1' }, () => [])).videos;
+  assert.deepEqual(onDialog.map((v) => [v.player, v.controls]), [['ha-hls-player', true]]);
+  // With no More Info asked for, the page's videos, at most 10.
+  assert.equal((await pageProbe({}, () => [])).videos.length, 10);
 });

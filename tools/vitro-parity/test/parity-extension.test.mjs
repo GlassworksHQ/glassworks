@@ -954,3 +954,16 @@ test("an island page notes no dialog: only HA's own page has More Info (#2884)",
   const proto = defined.get('ha-adaptive-dialog').prototype;
   assert.equal(proto.connectedCallback.toString(), 'connectedCallback() {}');
 });
+
+test('the dialog note keeps the latest 20 connects: one after 20 is kept, and the oldest goes (#2891 review)', () => {
+  const { Dialog, win, mounts } = dialogPage();
+  const d = new Dialog({ localName: 'ha-more-info-dialog' });
+  for (let i = 0; i < 20; i++) { win.now = 100 + i; d.disconnectedCallback(); d.connectedCallback(); }
+  // The 21st connect, in a narrower window, takes the other mode: that's the one the report needs.
+  win.w = 720; win.now = 999;
+  d.disconnectedCallback(); d.connectedCallback();
+  const m = mounts();
+  assert.equal(m.length, 20);
+  assert.equal(m[0].at, 101);
+  assert.deepEqual(m[19], { at: 999, w: 720, h: 5400, sheetQuery: true, mode: 'bottom-sheet' });
+});
