@@ -124,7 +124,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
     /** The widest a row's value gets on the right, so its name keeps room. */
-    private val valueMax = px(resources.configuration.screenWidthDp * 0.3f)
+    private val valueMax get() = px(resources.configuration.screenWidthDp * 0.3f)
     private val head = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -603,10 +603,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun item(i: SettingsItem, prefix: String = ""): View = when (i) {
         is SettingsItem.Text -> {
             val edit: () -> Unit = { if (i.enabled()) sheet.text(i) { build() } }
-            // An address can be one long word, including the dashboard path.
-            val r = if (i.kind == SettingsItem.TextKind.ADDRESS && resources.configuration.screenWidthDp < NARROW_DP)
-                row(i.title, shownOf(i), chevron = i.enabled(), dim = !i.enabled(), onClick = edit)
-            else valueRow(i.title, shownOf(i), chevron = i.enabled(), dim = !i.enabled(), address = i.kind == SettingsItem.TextKind.ADDRESS, onClick = edit)
+            val r = valueRow(i.title, shownOf(i), chevron = i.enabled(), dim = !i.enabled(), address = i.kind == SettingsItem.TextKind.ADDRESS, onClick = edit)
             if (i.kind == SettingsItem.TextKind.COLOR) colourDot(r) { shownOf(i) }
             follow(r) { shownOf(i) }
         }
@@ -722,21 +719,27 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             list.forEach { r ->
                 val dim = r.offByDefault || now.dimmed
                 box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
-                val wrap = resources.configuration.screenWidthDp < NARROW_DP
-                box.addView(LinearLayout(context).apply {
+                val name = g.text(16f, if (dim) MU else TX).apply { text = r.name }
+                val value = g.text(15f, if (dim) FA else MU).apply { text = r.value; gravity = Gravity.END }
+                values += value
+                box.addView(object : LinearLayout(context) {
+                    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                        val width = MeasureSpec.getSize(widthMeasureSpec)
+                        val lines = if (width < px(ROW_WRAP_DP)) Int.MAX_VALUE else 1
+                        if (name.maxLines != lines) for (label in listOf(name, value)) {
+                            label.maxLines = lines
+                            label.ellipsize = if (lines == 1) TextUtils.TruncateAt.END else null
+                        }
+                        val limit = minOf(valueMax, (width - px(16f)).coerceAtLeast(0) / 2)
+                        if (value.maxWidth != limit) value.maxWidth = limit
+                        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                    }
+                }.apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = px(OverviewPage.ROW_MIN)
-                    addView(g.text(16f, if (dim) MU else TX).apply {
-                        text = r.name
-                        if (!wrap) { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
-                    }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
-                    addView(g.text(15f, if (dim) FA else MU).apply {
-                        text = r.value
-                        gravity = Gravity.END
-                        maxWidth = valueMax
-                        if (!wrap) { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
-                    }.also { values += it })
+                    addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
+                    addView(value)
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             // Every row dimmed for the link: the off-by-default line would explain the wrong thing.
@@ -868,16 +871,36 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun valueRow(name: String, value: String, chevron: Boolean, dim: Boolean, address: Boolean = false, onClick: (() -> Unit)?) = object : LinearLayout(context) {
         // Measure against this row, including after rotation. Leave half the text space for a wrapping label.
         private val end = if (chevron) chevron() else null
+        private val label = g.text(16.5f, if (dim) MU else TX).apply { text = name }
         private val detail = g.text(15f, MU).apply {
             text = value; tag = VALUE; gravity = Gravity.END; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
         }
 
+        // Keep the chevron beside both lines when an address needs the full row.
+        private val words: LinearLayout = if (address) LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL } else this
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val limit = if (narrow == true) {
-                end?.let { measureChild(it, widthMeasureSpec, heightMeasureSpec) }
-                (MeasureSpec.getSize(widthMeasureSpec) - px(16f) - (end?.measuredWidth ?: 0)).coerceAtLeast(0) / 2
-            } else if (address) MeasureSpec.getSize(widthMeasureSpec) - px(180f) else valueMax
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val stack = address && width < px(ROW_WRAP_DP)
+            if (stack != (words.orientation == VERTICAL)) {
+                words.orientation = if (stack) VERTICAL else HORIZONTAL
+                label.layoutParams = if (stack) LinearLayout.LayoutParams(-1, -2)
+                    else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) }
+                detail.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { if (stack) topMargin = px(4f) }
+                detail.gravity = if (stack) Gravity.START else Gravity.END
+                detail.maxLines = if (stack) Int.MAX_VALUE else 2
+                detail.ellipsize = if (stack) null else TextUtils.TruncateAt.END
+            }
+            val limit = when {
+                stack -> width
+                address -> width - px(180f)
+                narrow == true -> {
+                    end?.let { measureChild(it, widthMeasureSpec, heightMeasureSpec) }
+                    (width - px(16f) - (end?.measuredWidth ?: 0)).coerceAtLeast(0) / 2
+                }
+                else -> valueMax
+            }
             if (detail.maxWidth != limit) detail.maxWidth = limit
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
@@ -887,9 +910,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = px(OverviewPage.ROW_MIN)
             setPadding(0, px(10f), 0, px(10f))
-            addView(g.text(16.5f, if (dim) MU else TX).apply { text = name }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
-            // Always there, gone while empty: a row that follows a change ([follow]) can fill it later.
-            addView(detail)
+            if (address) addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+            words.addView(label, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
+            words.addView(detail)
             end?.let { addView(it) }
             if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
         }
@@ -1370,6 +1393,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private const val EDGE_DP = 24f
         /** Below 600 dp the sidebar leaves too little room for a page, so the list and page take turns. */
         const val NARROW_DP = 600
+        /** Room for a label and a long value, after the sidebar and card padding. */
+        private const val ROW_WRAP_DP = 520f
         private const val NARROW_PADDING_DP = 16f
         /** About 7.5 mm on a 4.7-inch panel reporting 500 dp across. */
         private const val NAV_TARGET_DP = 64f

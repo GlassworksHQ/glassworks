@@ -44,6 +44,36 @@ class PanePageLayoutTest {
     /** The card a label sits in: its nearest parent with a background. */
     private fun cardOf(v: View): ViewGroup = generateSequence(v.parent as View) { it.parent as? View }.first { it.background != null } as ViewGroup
 
+    @Test @Config(qualifiers = "w600dp-h900dp-port-hdpi")
+    fun addressAndStatesFollowTheSpaceBesideTheSidebar() {
+        val address = "http://homeassistant.local:8123/lovelace/panel"
+        val name = "Connected dashboard clients"
+        val state = "Living room panel 101"
+        val section = SettingsSection("dashboard", "Dashboard", listOf(
+            SettingsItem.Text("Home Assistant", "", SettingsItem.TextKind.ADDRESS, { address }) { _, done -> done(null) },
+            SettingsItem.States("In Home Assistant") { listOf(SettingsItem.StateRow(name, state)) },
+        ))
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        o.show(KioskSettingsOverlay.Model(listOf(section), "0.4.3"))
+        o.previewSection(section.id)
+        Mockup.idle()
+        val title = Mockup.label(o, "Home Assistant")
+        val url = Mockup.label(o, address)
+        val labels = listOf(Mockup.label(o, name), Mockup.label(o, state))
+        for (w in listOf(900, Mockup.W, 900)) {
+            Mockup.layout(o, w, if (w == 900) 1350 else Mockup.H)
+            Mockup.assertFullText(url)
+            labels.forEach(Mockup::assertFullText)
+            if (w == 900) {
+                assertTrue(url.top >= title.bottom)
+                assertTrue(labels.all { it.lineCount > 1 })
+            } else {
+                assertTrue(url.left >= title.right)
+                assertTrue(labels.all { it.lineCount == 1 })
+            }
+        }
+    }
+
     @Test
     fun aRowsValueSitsOnItsRight() {
         val o = open()

@@ -122,7 +122,6 @@ internal class TimeZoneView(
     internal fun open() {
         close()
         val now = Instant.now()
-        val narrow = context.resources.configuration.screenWidthDp < 752 // 720 dp card and side margins
         var chosen = current()
         var region = choices.regionOf(chosen)
         val why = g.text(14.5f, Glass.ROSE).apply { visibility = View.GONE }
@@ -165,7 +164,7 @@ internal class TimeZoneView(
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(px(14f), 0, px(14f), 0)
                     if (id == chosen) background = g.surface(12f, Glass.S2)
-                    addView(g.text(16.5f, Glass.TX).apply { text = name; if (!narrow) setSingleLine() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) })
+                    addView(g.text(16.5f, Glass.TX).apply { text = name }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) })
                     addView(g.text(14.5f, Glass.MU).apply { text = "${TimeZoneChoices.offset(id, now)} · ${TimeZoneChoices.clock(id, now)}" })
                     if (id == current()) addView(View(context).apply {
                         background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Glass.SKY, Glass.VIOLET)).apply { shape = GradientDrawable.OVAL }
@@ -180,6 +179,17 @@ internal class TimeZoneView(
         bindRegions()
         bindZones()
 
+        val regions = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(regionList, FrameLayout.LayoutParams(-1, -2))
+        }
+        val divider = View(context).apply { setBackgroundColor(Glass.BD) }
+        val lists = LinearLayout(context).apply {
+            addView(regions)
+            addView(divider)
+            addView(zoneScroll)
+        }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = g.surface(28f, Color.parseColor("#17181e"))
@@ -220,28 +230,35 @@ internal class TimeZoneView(
             } }
             fillHomeAssistant?.invoke()
             addView(why, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
-            addView(LinearLayout(context).apply {
-                orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-                addView(ScrollView(context).apply {
-                    isVerticalScrollBarEnabled = false
-                    overScrollMode = View.OVER_SCROLL_NEVER
-                    addView(regionList, FrameLayout.LayoutParams(-1, -2))
-                }, if (narrow) LinearLayout.LayoutParams(-1, 0, 1f)
-                    else LinearLayout.LayoutParams(px(170f), -1).apply { marginEnd = px(14f) })
-                val line = px(1f).coerceAtLeast(1)
-                addView(View(context).apply { setBackgroundColor(Glass.BD) },
-                    if (narrow) LinearLayout.LayoutParams(-1, line).apply { topMargin = px(8f); bottomMargin = px(8f) }
-                    else LinearLayout.LayoutParams(line, -1).apply { marginEnd = px(14f) })
-                addView(zoneScroll, if (narrow) LinearLayout.LayoutParams(-1, 0, 2f) else LinearLayout.LayoutParams(0, -1, 1f))
-            }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = px(6f) })
+            addView(lists, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = px(6f) })
         }
-        val l = FrameLayout(context).apply {
+        // Resize the existing lists in place so a pending choice survives a turn.
+        val l = object : FrameLayout(context) {
+            private var stacked: Boolean? = null
+
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val narrow = MeasureSpec.getSize(widthMeasureSpec) < px(752f)
+                val params = card.layoutParams as FrameLayout.LayoutParams
+                params.width = if (narrow) -1 else px(720f)
+                params.height = if (narrow) -1 else minOf(px(436f), (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0))
+                if (stacked != narrow) {
+                    stacked = narrow
+                    lists.orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+                    regions.layoutParams = if (narrow) LinearLayout.LayoutParams(-1, 0, 1f)
+                        else LinearLayout.LayoutParams(px(170f), -1).apply { marginEnd = px(14f) }
+                    val line = px(1f).coerceAtLeast(1)
+                    divider.layoutParams = if (narrow) LinearLayout.LayoutParams(-1, line).apply { topMargin = px(8f); bottomMargin = px(8f) }
+                        else LinearLayout.LayoutParams(line, -1).apply { marginEnd = px(14f) }
+                    zoneScroll.layoutParams = if (narrow) LinearLayout.LayoutParams(-1, 0, 2f) else LinearLayout.LayoutParams(0, -1, 1f)
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             setBackgroundColor(Color.argb(170, 10, 11, 15))
             isClickable = true
             setOnClickListener { close() }
-            if (narrow) setPadding(px(16f), px(16f), px(16f), px(16f))
-            addView(card, if (narrow) FrameLayout.LayoutParams(-1, -1)
-                else FrameLayout.LayoutParams(px(720f), px(436f), Gravity.CENTER))
+            setPadding(px(16f), px(16f), px(16f), px(16f))
+            addView(card, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         }
         layer = l
         host.addLayer(l)

@@ -15,6 +15,7 @@ import android.graphics.Typeface
 import android.provider.Settings
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import dev.glassworks.frame.Input
 import dev.glassworks.notifications.Delivery
 import dev.glassworks.notifications.ImageFetch
@@ -153,6 +154,32 @@ class NotificationsMockups {
             check(second.right <= first.left)
         } finally {
             app.flags = flags
+        }
+    }
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun pictureActionsOnS1() = pictureActionsFit()
+
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun pictureActionsInPortrait() = pictureActionsFit()
+
+    private fun pictureActionsFit() {
+        val title = "Delivery at the front door\nThe doorbell rang"
+        val message = "A parcel is on the porch.\nThe camera saw a visitor.\nThe gate is still closed."
+        val actions = listOf("View the front door camera", "Snooze notifications for an hour", "Open the garage door")
+        val e = entry(title, message, Priority.HIGH, image = "$HA/local/porch.jpg", actions = actions, timeout = 90)
+        // The placeholder has the same fixed height as the decoded picture.
+        val o = Mockup.show(NotificationOverlay(Mockup.activity(), NotificationsHub(), null, now = { now }))
+        o.update(NotificationsHub.State(cards = listOf(e), list = listOf(e, washer)))
+        Mockup.assertFits("notification-picture-actions", o)
+        val body = Mockup.label(o, title).parent.parent as ScrollView
+        check(body.height > 0 && body.canScrollVertically(1) == (o.height == Mockup.H))
+        for (caption in actions) {
+            val button = Mockup.label(o, caption)
+            val rect = android.graphics.Rect()
+            button.getDrawingRect(rect)
+            o.offsetDescendantRectToMyCoords(button, rect)
+            check(button.isClickable && button.isShown && rect.height() > 0 && rect.top >= 0 && rect.bottom <= o.height)
         }
     }
 

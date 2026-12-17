@@ -70,6 +70,26 @@ class TimeZoneViewTest {
     @Test @Config(qualifiers = Mockup.LANDSCAPE)
     fun landscapeFit() = pickerFits()
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun openPickerKeepsASelectionAcrossResizes() {
+        Mockup.interFromSources()
+        val view = page(ArrayList())
+        view.open()
+        Mockup.layout(root)
+        Mockup.label(root, "America").performClick()
+        (Mockup.label(root, "New York").parent as View).performClick()
+        val selected = Mockup.label(root, "New York").parent as View
+        val regions = Mockup.label(root, "America").parent.parent as View
+        val zones = selected.parent.parent as View
+        Mockup.layout(root, 750, 1334)
+        assertTrue(regions.bottom <= zones.top && zones.width == regions.width)
+        assertTrue(selected.isShown && selected.background != null)
+        Mockup.layout(root)
+        assertTrue(regions.right <= zones.left && regions.height == zones.height)
+        assertTrue(selected.isShown && selected.background != null)
+    }
+
     private fun pickerFits() {
         Mockup.interFromSources()
         val queued = ArrayList<Runnable>()

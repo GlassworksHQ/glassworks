@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.testing.RepoFiles
 import org.robolectric.Robolectric
@@ -59,6 +60,14 @@ object Mockup {
     fun label(root: View, text: String): TextView =
         views(root).filterIsInstance<TextView>().filter { it.text.toString() == text }.minBy { it.textSize }
 
+    /** Text in a non-clickable label can still be clipped by maxLines, ellipsis or a fixed height. */
+    fun assertFullText(label: TextView) {
+        val lines = checkNotNull(label.layout)
+        check(label.isShown && lines.lineCount > 0 && lines.getLineEnd(lines.lineCount - 1) == label.text.length &&
+            lines.height <= label.height - label.compoundPaddingTop - label.compoundPaddingBottom &&
+            (0 until lines.lineCount).all { lines.getEllipsisCount(it) == 0 }) { "Clipped text: ${label.text}" }
+    }
+
     const val PORTRAIT = "w500dp-h889dp-port-hdpi"
     const val LANDSCAPE = "w960dp-h480dp-land-hdpi"
 
@@ -78,6 +87,9 @@ object Mockup {
             // A scrollable step strip may be wider than its viewport. Its individual steps still have to fit.
             if (v !== root && parent !is HorizontalScrollView && (v.left < 0 || v.right > parent.width)) {
                 problems += "${v.javaClass.simpleName} at ${v.left}..${v.right} in ${parent.javaClass.simpleName} of width ${parent.width}"
+            }
+            if (v !== root && parent !is ScrollView && (v.top < 0 || v.bottom > parent.height)) {
+                problems += "${v.javaClass.simpleName} at ${v.top}..${v.bottom} in ${parent.javaClass.simpleName} of height ${parent.height}"
             }
             if (v !is TextView || v.text.isBlank()) continue
             val text = (v.transformationMethod?.getTransformation(v.text, v) ?: v.text).toString()
