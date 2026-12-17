@@ -205,4 +205,57 @@ class FractionalOriginTest {
         }
         assertNotEquals("no width put an icon where the card's fraction moves it", 0, checked)
     }
+    @Test
+    fun aTieThroughANonDyadicFractionStillRoundsUp() {
+        // #2921 review: GeckoView lays out in app units, 1/60 CSS px, which are densityDpi / 9600 device px: thirds, 40ths
+        // and 75ths of a px as well as halves. A card at x = A/D and an element B/D past it whose sum is exactly k + 0.5 is
+        // a tie, which GeckoView rounds up; a Float fraction (1/3 is 0.33333334) must not turn it into k + 0.49999999.
+        for (d in listOf(3L, 6L, 12L, 40L, 75L, 120L)) for (a in -2 * d..(3 * d)) for (b in 0..(20 * d)) {
+            if ((2 * (a + b)) % (2 * d) != d % (2 * d) && (2 * (a + b) - d) % (2 * d) != 0L) continue
+            val want = Math.floorDiv(2 * (a + b) + d, 2 * d) - Math.floorDiv(2 * a + d, 2 * d)
+            assertEquals("$a/$d + $b/$d", want.toInt(), ExactOrigin.snap(ExactOrigin.fraction(a.toDouble() / d), b.toDouble() / d))
+        }
+    }
+
+    @Test
+    fun aSectionsCellStartsWhereGeckoViewsWholeAppUnitTracksPutIt() {
+        // #2921 review: a sections grid's tracks are whole app units ([HaGridLayout.LayoutParams.exactWidthCss]), so its
+        // cells start at col * (track + gap), not at col * the fractional column: 12 columns at a width whose column isn't
+        // a whole number of app units start some cells a px apart.
+        var checked = 0
+        for (width in 400..700) {
+            val grid = HaGridLayout(activity, 12, 12, 12, false).apply { repeat(12) { addView(View(activity), HaGridLayout.LayoutParams(1)) } }
+            lay(grid, width, 100)
+            val col = (width - 11 * 12) / 12.0
+            val track = floor(col / dp * 60.0 + 1e-3) / 60.0 * dp
+            for (k in 0 until 12) {
+                val want = rhu(k * (track + 12))
+                if (want == rhu(k * (col + 12))) continue
+                checked++
+                assertEquals("w$width cell $k", want, grid.getChildAt(k).left)
+            }
+            if (checked > 20) break
+        }
+        assertNotEquals("no width put a cell where the app-unit track moves it", 0, checked)
+    }
+
+    @Test
+    fun aNewFractionWithTheSameBoundsLaysTheCardOutAgain() {
+        // #2921 review: a card whose fraction changes but whose whole-px bounds don't would keep its old content: View
+        // skips measure and layout at the same specs and bounds. The parent that gives it the new fraction lays it out again.
+        val ctx = ctx(store())
+        val t = tile(ctx)
+        val grid = HaGridLayout(activity, 1, 12, 12, false).apply { addView(t, HaGridLayout.LayoutParams(1)) }
+        val r = HorizontalStackRow(activity, 12).apply { addView(grid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) }
+        r.layoutParams = dev.glassworks.engine.vitro.ui.CarrierParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        lay(r, 200)
+        assertEquals(rhu(tileIcon), leftIn(icon(t), r))
+        // Its parent now places the row half a px further: the same whole px, a new fraction.
+        (r.layoutParams as dev.glassworks.engine.vitro.ui.CarrierParams).originFraction = -0.5f
+        r.forceLayout()
+        lay(r, 200)
+        assertEquals(0, grid.left)
+        assertEquals(200, grid.width)
+        assertEquals("the icon at -0.5 + 14.5", rhu(-0.5 + tileIcon) - rhu(-0.5), leftIn(icon(t), r))
+    }
 }
