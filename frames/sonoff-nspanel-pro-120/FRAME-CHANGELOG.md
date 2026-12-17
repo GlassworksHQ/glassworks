@@ -8,9 +8,15 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-16
+
+**Radio role switches no longer stall, Glassworks comes back after a blank screen, and Thread shows when it’s waiting for Home Assistant.**
+
 ### Fixed
-- **Glassworks recovers from a blank screen after stopping SONOFF’s app without interrupting Settings or other apps.**
-- **The Thread border router shows when it’s waiting for Home Assistant and reports a lost mesh route after joining.**
+- **Switching radio roles on stock 4.5.3 no longer stalls in the radio’s bootloader.** SONOFF’s competing Zigbee services pause while Glassworks is the home screen. (#2772)
+- **Glassworks is the home screen again after it crashes.** (#2767)
+- **Glassworks recovers from a blank screen after stopping SONOFF’s app without interrupting Settings or other apps.** (#2835)
+- **The Thread border router shows when it’s waiting for Home Assistant and reports a lost mesh route after joining.** (#2835)
 
 ## [0.5.0] - 2026-12-15
 
