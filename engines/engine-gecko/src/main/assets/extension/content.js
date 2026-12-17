@@ -170,13 +170,24 @@
   const KIOSK_DOCK = "glassworksDockedSidebar";
   const HIDDEN = '"always_hidden"';
   const DOCKS = ['"docked"', '"auto"'];
+  // Set by the first run of this code on the page's origin, whatever it found.
+  const MIGRATED = "glassworksDockMigrated";
 
   function hideSidebar() {
-    if (disabledByUrl || window !== window.top) return;
+    if (window !== window.top) return;
     try {
       // HA stores UI prefs as JSON strings in localStorage; it reads this at startup.
       const now = localStorage.getItem("dockedSidebar");
-      if (cfg.hideSidebar) {
+      // Before the marker, the kiosk rewrote always_hidden on every load while Hide sidebar was on, so the first run
+      // finding it unmarked with the setting on takes it as the kiosk's. With the setting off, whose it is can't be
+      // told: it stays, and HA's menu button still opens the sidebar. After that, an unmarked always_hidden is the user's.
+      if (localStorage.getItem(MIGRATED) === null) {
+        if (cfg.hideSidebar && now === HIDDEN) localStorage.setItem(KIOSK_DOCK, "none");
+        localStorage.setItem(MIGRATED, "1");
+      }
+      // A page opened with ?kiosk=0 or ?edit=1 runs without the kiosk: what it hid comes back there too, and the next
+      // kiosk page hides it again.
+      if (cfg.hideSidebar && !disabledByUrl) {
         dockWhenReady = "always_hidden";
         if (now === HIDDEN) return;
         localStorage.setItem(KIOSK_DOCK, now === null ? "none" : now);
