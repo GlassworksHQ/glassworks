@@ -126,8 +126,8 @@ test('one U+2E31 fallback for every host: the script\'s pins and CI\'s build agr
   assert.match(script, /^ROBOTO_SHA256 = '[0-9a-f]{64}'$/m, 'the Roboto download is checked by sha256');
   assert.match(script, /^FAMILY = 'Noto'$/m, 'named Noto, so HA\'s font stack reaches it by weight');
   const requirements = readFileSync(join(HERE, '..', 'u2e31-requirements.txt'), 'utf8');
-  const pin = new RegExp(`^fonttools==${fonttools.replace(/\./g, '\\.')} \\\\$`, 'm');
-  assert.match(requirements, pin, 'the lock installs that fontTools');
+  const lockPin = requirements.match(/^fonttools==([\d.]+) \\$/m)?.[1];
+  assert.equal(lockPin, fonttools, 'the lock installs the fontTools the script pins');
   const workflow = readFileSync(join(HERE, '..', '..', '..', '.github', 'workflows', 'pr.yml'), 'utf8');
   const build = workflow.indexOf('tools/vitro-parity/u2e31_fallback.py "$RUNNER_TEMP/u2e31"');
   const check = workflow.indexOf('run: node --test tools/vitro-parity/test/capture-env.e2e.test.mjs');

@@ -23,11 +23,12 @@ Touches: OUT_DIR (creates it; replaces only the files above and its fc-cache), a
 """
 import argparse
 import hashlib
+import http.client
 import io
 import os
 import sys
-import urllib.request
 import zipfile
+from urllib.parse import urljoin, urlsplit
 
 ROBOTO_URL = 'https://github.com/googlefonts/roboto-2/releases/download/v2.138/roboto-android.zip'
 ROBOTO_SHA256 = 'c825453253f590cfe62557733e7173f9a421fff103b00f57d33c4ad28ae53baf'
@@ -35,6 +36,39 @@ FONTTOOLS = '4.69.1'
 CODEPOINT = 0x2E31
 FAMILY = 'Noto'
 FACES = (('Regular', 400), ('Medium', 500), ('Bold', 700))
+MAX_REDIRECTS = 5
+REDIRECTS = (301, 302, 303, 307, 308)
+
+
+class DownloadError(Exception):
+    pass
+
+
+def fetch(url, connect=http.client.HTTPSConnection, timeout=120):
+    """GET [url] over https only, following at most MAX_REDIRECTS redirects (GitHub sends a release asset to its
+    storage host), each of which must stay https. [connect] makes the connection (a test passes a fake)."""
+    for _ in range(MAX_REDIRECTS + 1):
+        parts = urlsplit(url)
+        if parts.scheme != 'https' or not parts.hostname:
+            raise DownloadError(f'{url}: only https downloads are allowed')
+        connection = connect(parts.hostname, parts.port or 443, timeout=timeout)
+        try:
+            connection.request('GET', parts.path + (f'?{parts.query}' if parts.query else ''),
+                               headers={'User-Agent': 'glassworks-u2e31-fallback'})
+            response = connection.getresponse()
+            if response.status in REDIRECTS:
+                location = response.getheader('Location')
+                response.read()
+                if not location:
+                    raise DownloadError(f'{url}: HTTP {response.status} without a Location')
+                url = urljoin(url, location)
+                continue
+            if response.status != 200:
+                raise DownloadError(f'{url}: HTTP {response.status}')
+            return response.read()
+        finally:
+            connection.close()
+    raise DownloadError(f'{ROBOTO_URL}: more than {MAX_REDIRECTS} redirects')
 
 
 def roboto_zip(out_dir):
@@ -45,8 +79,10 @@ def roboto_zip(out_dir):
             data = f.read()
         if hashlib.sha256(data).hexdigest() == ROBOTO_SHA256:
             return data
-    with urllib.request.urlopen(ROBOTO_URL, timeout=120) as response:
-        data = response.read()
+    try:
+        data = fetch(ROBOTO_URL)
+    except (DownloadError, OSError) as e:
+        sys.exit(f'downloading Roboto: {e}')
     digest = hashlib.sha256(data).hexdigest()
     if digest != ROBOTO_SHA256:
         sys.exit(f'{ROBOTO_URL}: sha256 {digest}, expected {ROBOTO_SHA256}')
