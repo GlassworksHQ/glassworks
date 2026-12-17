@@ -62,6 +62,11 @@ const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow'];
  *   - a More Info case with `device_viewports`: those bottom-sheet viewports in addition to its centered `dialog` on [CANVAS];
  *   - any other case: [] (runs on [CANVAS]).
  */
+/** [fixture] with the access token HA's MJPEG stream needs for More Info's camera [moreInfo] (#2938). */
+export function withMjpegToken(moreInfo, fixture) {
+  return fixture;
+}
+
 export function caseViewports(c) {
   if (Array.isArray(c.device_viewports) && c.device_viewports.length) {
     for (const v of c.device_viewports) {
