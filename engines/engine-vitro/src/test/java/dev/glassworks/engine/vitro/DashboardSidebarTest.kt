@@ -639,6 +639,57 @@ class DashboardSidebarTest {
         assertTrue(SidebarPanel.visible(listOf(admin), false, SidebarPreferences.read(null, "admin", null, null)).isEmpty())
     }
 
+    /**
+     * ha-sidebar.ts fills the selected row with `--sidebar-selected-icon-color` (#009ac7) at `opacity:
+     * var(--dark-divider-opacity)` (0.12) over the opaque sidebar, which the browser blends in float: green
+     * over #1c1c1c is 28 + 126 × 0.12 = 43.12, so GeckoView reads (25, 43, 49). An alpha-31 fill premultiplies
+     * to 8 bits first (154 × 31 / 255 = 18.7 → 19, plus 24.6) and drew (25, 44, 49) on the emulator (#2198).
+     * A translucent selected color covers its alpha's share: at 0.5, 0.06 of the way over #fff, (240, 249, 252). Over a
+     * translucent sidebar there's nothing opaque to mix over, so the row keeps the alpha fill, 0.12 → 31.
+     */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theSelectedRowIsTheSelectedColorBlendedOverTheSidebarAsTheBrowserDoes() {
+        val cases = listOf(
+            Triple(true, emptyMap<String, String>(), Color.rgb(25, 43, 49)),
+            Triple(false, emptyMap<String, String>(), Color.rgb(224, 243, 248)),
+            // A theme without modes is a light one.
+            Triple(false, mapOf("sidebar-selected-icon-color" to "rgba(0, 154, 199, 0.5)"), Color.rgb(240, 249, 252)),
+            // A theme's "NaN" opacity takes the default 0.12 rather than failing to build the sidebar.
+            Triple(false, mapOf("dark-divider-opacity" to "NaN"), Color.rgb(224, 243, 248)),
+            Triple(false, mapOf("sidebar-background-color" to "rgba(28, 28, 28, 0.5)"), 0x1f009ac7),
+        )
+        for ((dark, vars, fill) in cases) {
+            Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+                val vv = VitroView(activity.get(), EntityStore(), 0).apply {
+                    sidebar.panels = { panels }
+                    drawnDashboard = { "home" }
+                    darkMode = dark
+                    if (vars.isNotEmpty()) {
+                        setThemes(ThemeCatalog(themes = mapOf("Custom" to ThemeCatalog.ThemeDefinition(vars))))
+                        setUserTheme("Custom", dark)
+                    }
+                    applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+                }
+                activity.get().setContentView(vv)
+                vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Hall","cards":[]}]}""")), null)
+                ShadowLooper.idleMainLooper()
+                vv.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                vv.layout(0, 0, 960, 640)
+                val item = all(vv.sidebar).single { it.isSelected && it.contentDescription != null }
+                val background = item.background as android.graphics.drawable.GradientDrawable
+                assertEquals("dark $dark $vars", fill, requireNotNull(background.color).defaultColor)
+                if (Color.alpha(fill) == 0xFF) {
+                    val image = Bitmap.createBitmap(vv.sidebar.width, vv.sidebar.height, Bitmap.Config.ARGB_8888)
+                    vv.sidebar.draw(Canvas(image))
+                    val pos = IntArray(2).also(item::getLocationInWindow)
+                    val origin = IntArray(2).also(vv.sidebar::getLocationInWindow)
+                    // Right of the label's end margin and clear of the corner radius: the fill alone.
+                    assertEquals("dark $dark $vars", fill, image.getPixel(pos[0] - origin[0] + item.width - 4, pos[1] - origin[1] + item.height / 2))
+                }
+            }
+        }
+    }
+
     @Test fun rowsMatchThePinnedSidebarAtEveryWidthAndDockPreference() {
         val cases = ref.getJSONArray("expected")
         for (i in 0 until cases.length()) {
