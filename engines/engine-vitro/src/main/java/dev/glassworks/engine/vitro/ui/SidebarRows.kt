@@ -42,10 +42,14 @@ internal class SidebarRows(
     /**
      * ha-sidebar.ts: the selected row's `::before` is the selected color at `opacity: var(--dark-divider-opacity)`.
      * Over the opaque sidebar the browser blends that in float. An alpha fill premultiplies to 8 bits first, which
-     * lands a channel a step off (#2198), so the opaque result is mixed here. A translucent sidebar keeps the alpha fill.
+     * lands a channel a step off (#2198), so the opaque result is mixed here. A translucent selected color covers
+     * its alpha's share of that opacity. A translucent sidebar keeps the alpha fill, as there's nothing opaque to mix
+     * over. The mix assumes nothing translucent sits between the row and the sidebar column: the list and its scroll
+     * have no background.
      */
     private val selectedFill = run {
-        val opacity = theme.vars["dark-divider-opacity"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.12f
+        val opacity = (theme.vars["dark-divider-opacity"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.12f) *
+            (selectedColor ushr 24) / 255f
         if (sidebarColor ushr 24 != 0xFF) return@run (selectedColor and 0xffffff) or ((opacity * 255).roundToInt() shl 24)
         fun mix(shift: Int): Int {
             val under = sidebarColor shr shift and 0xFF
