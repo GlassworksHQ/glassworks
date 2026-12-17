@@ -11,10 +11,11 @@ import { withMjpegToken } from '../lib/batches.mjs';
 const camera = 'camera.front_porch';
 const fixture = (attributes) => ({ states: { [camera]: { state: 'idle', attributes: { friendly_name: 'Front Porch Camera', ...attributes } } } });
 
-test('a More Info camera without a stream gets its entity id as the access token its MJPEG stream needs (#2938)', () => {
+test('a More Info camera without a stream gets a made-up access token, the one its MJPEG stream needs (#2938)', () => {
   const fx = fixture({ supported_features: 0 });
   const out = withMjpegToken(camera, fx);
-  assert.equal(out.states[camera].attributes.access_token, camera);
+  // An obviously made-up token, never shaped like a real one (hard rule 2), the same on both paths.
+  assert.equal(out.states[camera].attributes.access_token, 'parity-fixture-token');
   // The case's own fixture is left as it was: a copy is changed.
   assert.equal(fx.states[camera].attributes.access_token, undefined);
 });
