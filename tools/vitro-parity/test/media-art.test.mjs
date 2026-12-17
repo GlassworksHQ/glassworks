@@ -157,6 +157,49 @@ test("each card's shadow tree is walked: a mini-media-player inside another card
   assert.equal(mediaArtPending(page(host), new WeakMap(), images().newImage).pending, 1);
 });
 
+/**
+ * mini-media-player's own `computeArtwork` (1.16.12, as its bundle has it): the new picture is taken at once, the old
+ * thumbnail kept until the fetch answers. [fetches] holds each fetch's resolver.
+ */
+class Player {
+  constructor(fetches) { Object.assign(this, card()); this.fetches = fetches; }
+
+  async computeArtwork() {
+    const { picture: t, hasArtwork: e } = this.player;
+    if (e && t !== this.picture) {
+      this.picture = t;
+      const got = await new Promise((resolve) => this.fetches.push(resolve));
+      this.thumbnail = got || `url(${t})`;
+    }
+  }
+}
+
+test("a track change waits for its new art's fetch: the old thumbnail isn't the new picture's (#2944 review)", async () => {
+  // computeArtwork sets `picture` before its fetch and `thumbnail` after: in between, the card has the new picture
+  // and the old art, and a probe that took the old thumbnail as the new one would pass a capture with the old art.
+  const fetches = [];
+  const memo = new WeakMap();
+  const imgs = images();
+  const c = new Player(fetches);
+  probe([c], memo, imgs);
+  await imgs.settle(0);
+  assert.equal(probe([c], memo, imgs).pending, 0, 'the first track drawn');
+  // The next track: HA's state brings the new picture, and the card's next render starts its fetch.
+  c.player = { picture: '/next.jpg', hasArtwork: true };
+  const fetching = c.computeArtwork();
+  assert.equal(c.picture, '/next.jpg');
+  assert.equal(c.thumbnail, THUMB, 'the old art still up');
+  assert.deepEqual(probe([c], memo, imgs).cards, [{ wait: 'fetch', artwork: 'material' }]);
+  fetches[0]('url(data:image/jpeg;base64,NEXT)');
+  await fetching;
+  assert.deepEqual(probe([c], memo, imgs).cards, [{ wait: 'decode', artwork: 'material' }]);
+  await imgs.settle(1);
+  assert.equal(probe([c], memo, imgs).pending, 0, 'the new track drawn');
+  // A render with no new picture starts no fetch, and waits for none.
+  await c.computeArtwork();
+  assert.equal(probe([c], memo, imgs).pending, 0);
+});
+
 /** [src] with its whitespace collapsed: the same tokens whatever the indent. */
 const squash = (src) => src.replace(/\s+/g, ' ').trim();
 
