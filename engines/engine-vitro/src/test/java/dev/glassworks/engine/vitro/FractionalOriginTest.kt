@@ -190,7 +190,8 @@ class FractionalOriginTest {
             val exactLeft = s + Math.round(8 * dp)
             val grid = all(g).filterIsInstance<GlanceGrid>().single()
             val border = g.contentInsets[0].toDouble()
-            val rowExact = g.width - g.contentInsets[0] - g.contentInsets[2] - 2 * 16.0 * dp
+            // The card's exact width is the stack's share, s (#2919), not its whole px.
+            val rowExact = s - g.contentInsets[0] - g.contentInsets[2] - 2 * 16.0 * dp
             for ((k, cell) in grid.cells.withIndex()) {
                 val icon = cell.icon ?: continue
                 val exact = border + 16 * dp + (k + 0.5) * rowExact / 2 - 12 * dp
