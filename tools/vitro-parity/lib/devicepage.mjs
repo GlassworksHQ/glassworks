@@ -27,6 +27,21 @@ import { enterCase } from './harness.mjs';
  */
 export async function pageProbe(opts, topLevelViewCards) {
   let lockPulse;
+  // The videos a capture's frozen probes paused (below) play again on any probe that isn't one, so a hold never outlives
+  // its capture into a later readiness wait or case on the same page (#2863).
+  if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
+    const held = window.__gwHeldVideos;
+    for (const v of held.slice()) {
+      const release = () => { const i = held.indexOf(v); if (i >= 0) held.splice(i, 1); };
+      // One taken off the page is let go, not played: no stream restarted for nothing.
+      if (v.isConnected === false) { release(); continue; }
+      try {
+        const p = v.play();
+        // Held until it plays: a refused play is tried again on the next probe.
+        if (p && typeof p.then === 'function') p.then(release, () => {}); else release();
+      } catch (e) { /* tried again on the next probe */ }
+    }
+  }
   if (opts && opts.freeze) {
     const roots = [document];
     for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
@@ -86,6 +101,19 @@ export async function pageProbe(opts, topLevelViewCards) {
           const span = m.shadowRoot && m.shadowRoot.querySelector('.marquee-text');
           if (span) span.style.transform = 'translateX(0px)';
         } catch (e) { /* not HA's marquee */ }
+      }
+    }
+    // A playing `<video>` (HA's `ha-hls-player`, a camera's HLS stream) presents frames many times a second, and GeckoView
+    // repaints the fake's identical still frames a few pixels differently at a non-integer scale: picture-glance-camera-live
+    // had 2 to 9 frames presented between every pair of the run's screenshots and never settled (#2863). The fake's camera
+    // media are stills, so the frame up is the picture Vitro draws: each playing video with one up (HAVE_CURRENT_DATA) is
+    // paused for the capture. One with no frame up is left as it is, so a black or missing video still shows.
+    const held = window.__gwHeldVideos || (window.__gwHeldVideos = []);
+    for (const root of roots) {
+      for (const v of root.querySelectorAll('video')) {
+        // One already held that HA's player started again is paused again, and held once.
+        if (v.paused || !(v.readyState >= 2)) continue;
+        try { v.pause(); if (!held.includes(v)) held.push(v); } catch (e) { /* not a media element */ }
       }
     }
   }
