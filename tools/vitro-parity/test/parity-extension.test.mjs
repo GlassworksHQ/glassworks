@@ -29,9 +29,10 @@ function heldXhr(held, asked) {
 /**
  * Runs the content script on a stub page and returns what the page-world boot did. [pageFaces] are the faces the page's
  * own `@font-face` rules put in `document.fonts` (HA's, once its code has run: [haFaces]), and [elements] what the
- * page's tree holds (`querySelectorAll('*')`). The page's timers don't run by themselves: `timers` holds them.
+ * page's tree holds (`querySelectorAll('*')`), and [extra] any other page globals a test gives it. The page's timers
+ * don't run by themselves: `timers` holds them.
  */
-function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', search = null, pageFaces = [], elements = [], ha = null, stored: storedInit = {}, localInit = {} } = {}) {
+function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', search = null, pageFaces = [], elements = [], ha = null, stored: storedInit = {}, localInit = {}, extra = {} } = {}) {
   const faces = [];
   const loads = [];
   const asked = [];
@@ -72,6 +73,8 @@ function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefine
       querySelector: (sel) => (sel === 'home-assistant' ? ha : null), querySelectorAll: () => elements, createElement: () => ({ remove() {} }),
       head: { appendChild(el) { injected.push(el.textContent); runInContext(el.textContent, context); } },
     },
+    // A test's own page globals (customElements, matchMedia, the window's size).
+    ...extra,
   });
   window.top = window;
   context.window = window;
@@ -872,3 +875,82 @@ for (const pathname of ['/', '/__vitro/island/chart']) {
     assert.equal(end, 5678);
   });
 }
+
+// HA's bottom-sheet query for its adaptive dialog (frontend 20261125.1, ha-adaptive-dialog.ts ADAPTIVE_DIALOG_MEDIA_QUERY).
+const SHEET_QUERY = '(max-width: 870px), (max-height: 500px)';
+
+/**
+ * A page whose custom elements are defined into [defined] (HA's `@customElement` calls `customElements.define`), at
+ * the window size [win] (CSS px, changed by a test), with HA's `ha-adaptive-dialog`: it picks its mode as it connects,
+ * from the bottom-sheet query, once until a disconnect, as frontend 20261125.1 does.
+ */
+function dialogPage() {
+  const defined = new Map();
+  const win = { w: 1080, h: 5400, now: 559 };
+  const extra = {
+    customElements: { define(name, cls) { defined.set(name, cls); } },
+    matchMedia: (q) => ({ matches: q === SHEET_QUERY && (win.w <= 870 || win.h <= 500) }),
+    performance: { now: () => win.now },
+  };
+  const page = boot({ extra });
+  Object.defineProperty(page.context, 'innerWidth', { get: () => win.w });
+  Object.defineProperty(page.context, 'innerHeight', { get: () => win.h });
+  class AdaptiveDialog {
+    constructor(host) { this.host = host; this.mode = 'dialog'; this.modeSet = false; }
+    getRootNode() { return { host: this.host }; }
+    connectedCallback() {
+      if (!this.modeSet) { this.mode = page.context.matchMedia(SHEET_QUERY).matches ? 'bottom-sheet' : 'dialog'; this.modeSet = true; }
+    }
+    disconnectedCallback() { this.modeSet = false; }
+  }
+  // HA's code defines it after the content script's boot, as on the page.
+  page.context.customElements.define('ha-adaptive-dialog', AdaptiveDialog);
+  const Dialog = defined.get('ha-adaptive-dialog');
+  const mounts = () => JSON.parse(JSON.stringify(page.context.window.__gwDialogMounts ?? null));
+  return { ...page, defined, win, Dialog, mounts };
+}
+
+test("each time More Info's dialog connects, the page notes the window, HA's bottom-sheet query and the mode it took (#2884)", () => {
+  const { Dialog, win, mounts } = dialogPage();
+  const d = new Dialog({ localName: 'ha-more-info-dialog' });
+  d.connectedCallback();
+  assert.deepEqual(mounts(), [{ at: 559, w: 1080, h: 5400, sheetQuery: false, mode: 'dialog' }]);
+  // Connected again in a narrower window: HA picks again, and that's noted too.
+  d.disconnectedCallback();
+  win.w = 720; win.now = 1203.6;
+  d.connectedCallback();
+  assert.deepEqual(mounts()[1], { at: 1204, w: 720, h: 5400, sheetQuery: true, mode: 'bottom-sheet' });
+  // Another dialog's adaptive dialog isn't More Info's.
+  new Dialog({ localName: 'dialog-box' }).connectedCallback();
+  assert.equal(mounts().length, 2);
+});
+
+test('the dialog note leaves every other element HA defines as it was, and keeps at most 20 connects (#2884)', () => {
+  const { context, defined, Dialog, mounts } = dialogPage();
+  class Card { connectedCallback() {} }
+  const connect = Card.prototype.connectedCallback;
+  context.customElements.define('ha-card', Card);
+  assert.equal(defined.get('ha-card'), Card);
+  assert.equal(Card.prototype.connectedCallback, connect);
+  const d = new Dialog({ localName: 'ha-more-info-dialog' });
+  for (let i = 0; i < 25; i++) { d.disconnectedCallback(); d.connectedCallback(); }
+  assert.equal(mounts().length, 20);
+});
+
+test("a dialog whose place can't be read still connects as HA's does, and nothing is noted (#2884)", () => {
+  const { Dialog, win, mounts } = dialogPage();
+  win.w = 720;
+  const d = new Dialog({ localName: 'ha-more-info-dialog' });
+  d.getRootNode = () => { throw new Error('detached'); };
+  d.connectedCallback();
+  assert.equal(d.mode, 'bottom-sheet');
+  assert.equal(mounts(), null);
+});
+
+test("an island page notes no dialog: only HA's own page has More Info (#2884)", () => {
+  const defined = new Map();
+  boot({ pathname: '/__vitro/island/abc', extra: { customElements: { define(name, cls) { defined.set(name, cls); } } } })
+    .context.customElements.define('ha-adaptive-dialog', class { connectedCallback() {} });
+  const proto = defined.get('ha-adaptive-dialog').prototype;
+  assert.equal(proto.connectedCallback.toString(), 'connectedCallback() {}');
+});

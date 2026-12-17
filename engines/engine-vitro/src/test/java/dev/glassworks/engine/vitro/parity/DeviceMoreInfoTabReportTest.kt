@@ -67,7 +67,11 @@ class DeviceMoreInfoTabReportTest {
         handoff: Boolean = false,
         vitroHeaderShiftY: Int = 0,
         knownJson: String? = null,
-    ) {
+        webMode: String = "dialog",
+        vitroMode: String = "dialog",
+        webMounts: JSONArray? = null,
+        vitroMounts: JSONArray? = null,
+    ): JSONObject {
         val dir = tmp.newFolder()
         val outDir = tmp.newFolder()
         val knownFile = File(tmp.newFolder(), "device-known.json").apply {
@@ -109,7 +113,7 @@ class DeviceMoreInfoTabReportTest {
         val webRegs = JSONArray()
         if (!dropWebSlot) {
             webSlots.put(JSONObject().put("x", sxCss).put("y", syCss).put("w", swCss).put("h", shCss)
-                .put("type", "ha-more-info-dialog").put("mode", "dialog").put("section", -1)
+                .put("type", "ha-more-info-dialog").put("mode", webMode).put("section", -1)
                 .apply {
                     if (webTab != null) put("tab", webTab)
                     if (webHistoryEmpty) put("historyEmpty", true)
@@ -120,7 +124,7 @@ class DeviceMoreInfoTabReportTest {
         val vitRegs = JSONArray()
         if (!dropVitroSlot) {
             vitSlots.put(JSONObject().put("x", sx).put("y", sy).put("w", sw).put("h", sh)
-                .put("type", "MoreInfoSheet").put("mode", "dialog").put("section", -1)
+                .put("type", "MoreInfoSheet").put("mode", vitroMode).put("section", -1)
                 .apply {
                     if (vitroTab != null) put("tab", vitroTab)
                     if (vitroHistoryEmpty) put("historyEmpty", true)
@@ -144,14 +148,16 @@ class DeviceMoreInfoTabReportTest {
             .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
             .put("dump", JSONObject()
                 .put("dpr", d).put("viewX", 0).put("viewY", 0).put("innerWidth", cssW).put("innerHeight", cssH)
-                .put("slots", webSlots).put("texts", JSONArray()).put("regions", webRegs).put("charts", webCharts))
+                .put("slots", webSlots).put("texts", JSONArray()).put("regions", webRegs).put("charts", webCharts)
+                .apply { webMounts?.let { put("dialogMounts", it) } })
         val vitJson = JSONObject()
             .put("batch", "b000").put("engine", "vitro").put("ready", vitroReady).put("stable", true).put("framed", true).put("ms", 100)
             .apply { vitroDialogError?.let { put("dialogError", it) } }
             .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
             .put("dump", JSONObject()
                 .put("native", true)
-                .put("slots", vitSlots).put("texts", JSONArray()).put("regions", vitRegs).put("charts", vitCharts))
+                .put("slots", vitSlots).put("texts", JSONArray()).put("regions", vitRegs).put("charts", vitCharts)
+                .apply { vitroMounts?.let { put("dialogMounts", it) } })
         File(bDir, "web.json").writeText(webJson.toString())
         File(bDir, "vitro.json").writeText(vitJson.toString())
         File(dir, "run-0.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 100)).toString())
@@ -170,6 +176,7 @@ class DeviceMoreInfoTabReportTest {
             val card = reportJson.getJSONArray("cards").getJSONObject(0)
             assertEquals("dialog/$caseId", "${card.getString("width")}/${card.getString("case")}")
             assertEquals("match", card.getString("verdict"))
+            return card
         } finally {
             saved.forEach { (k, v) -> if (v == null) System.clearProperty(k) else System.setProperty(k, v) }
         }
@@ -279,5 +286,53 @@ class DeviceMoreInfoTabReportTest {
     @Test
     fun settledEmptyHistoryPassesWithoutChartCanvas() {
         runReport(dropWebChart = true, dropVitroChart = true, webHistoryEmpty = true, vitroHistoryEmpty = true)
+    }
+    private fun mount(at: Int, w: Int, h: Int, sheetQuery: Boolean, mode: String) =
+        JSONObject().put("at", at).put("w", w).put("h", h).put("sheetQuery", sheetQuery).put("mode", mode)
+
+    private fun notes(card: JSONObject) = card.getJSONArray("notes").let { a -> (0 until a.length()).map(a::getString) }
+
+    /**
+     * #2884: CI's hand-off once drew HA's More Info as a bottom-sheet on the dialog canvas where the web drew a dialog.
+     * When the sides' modes differ, the row says what each page's dialog saw as it connected (the parity extension's
+     * `dialogMounts`). A note only: the verdict is the gates' (runReport asserts `match` on these identical pixels).
+     */
+    @Test
+    fun aModeMismatchPrintsEachSidesDialogConnectsAndLeavesTheVerdictAsItIs() {
+        val card = runReport(
+            handoff = true, vitroMode = "bottom-sheet",
+            webMounts = JSONArray().put(mount(5737, 1080, 5400, false, "dialog")),
+            vitroMounts = JSONArray().put(mount(312, 1080, 400, true, "bottom-sheet")).put(mount(4100, 1080, 5400, false, "bottom-sheet")),
+        )
+        assertEquals(
+            listOf(
+                "More Info's mode differs (diagnostic only): the web's dialog, Vitro's bottom-sheet. ha-more-info-dialog " +
+                    "connects (ms after navigation, CSS window, HA's bottom-sheet query, mode): web 5737 ms 1080x5400 " +
+                    "query no dialog; Vitro 312 ms 1080x400 query yes bottom-sheet, 4100 ms 1080x5400 query no bottom-sheet",
+            ),
+            notes(card).filter { it.startsWith("More Info's mode") },
+        )
+    }
+
+    @Test
+    fun aModeMismatchWithNoConnectNotedSaysSo() {
+        val card = runReport(handoff = true, webMode = "bottom-sheet", webMounts = JSONArray())
+        assertEquals(
+            listOf(
+                "More Info's mode differs (diagnostic only): the web's bottom-sheet, Vitro's dialog. ha-more-info-dialog " +
+                    "connects (ms after navigation, CSS window, HA's bottom-sheet query, mode): web none noted; Vitro none noted",
+            ),
+            notes(card).filter { it.startsWith("More Info's mode") },
+        )
+    }
+
+    @Test
+    fun theSameModeOnBothSidesPrintsNoConnects() {
+        val card = runReport(
+            handoff = true,
+            webMounts = JSONArray().put(mount(5737, 1080, 5400, false, "dialog")),
+            vitroMounts = JSONArray().put(mount(559, 1080, 5400, false, "dialog")),
+        )
+        assertEquals(emptyList<String>(), notes(card).filter { it.startsWith("More Info's mode") })
     }
 }
