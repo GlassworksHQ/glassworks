@@ -95,7 +95,10 @@ internal class HaGridLayout(
      * column the grid has, whatever its [span] was when it was added.
      */
     class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1, val full: Boolean = false) :
-        ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT) {
+        ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT), ExactOrigin.Carrier {
+        /** How far the cell's exact left is from its whole px ([ExactOrigin]), set as the grid measures and places it. */
+        override var originFraction = 0f
+
         /** The width spec the child last measured at without a height, and the height it took then (-1: none yet). */
         internal var naturalWidthSpec = 0
         internal var naturalHeight = -1
@@ -225,6 +228,7 @@ internal class HaGridLayout(
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val span = spans[k].first
             lp?.exactWidthCss = span * trackCss + (span - 1) * gap / density
+            ExactOrigin.place(this, child, (col * (colWidth + gap)).toDouble())
             val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span), MeasureSpec.EXACTLY)
             val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && !child.isLayoutRequested) {
                 // Unchanged since it was measured at this width: its height then. A stretched child measured again
@@ -278,7 +282,7 @@ internal class HaGridLayout(
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) continue
-            val x = contentLeft + (colOf[i] * (colWidth + gap)).roundToInt()
+            val x = contentLeft + ExactOrigin.place(this, child, (colOf[i] * (colWidth + gap)).toDouble())
             val y = rowTop[rowOf[i]]
             guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight) }
         }

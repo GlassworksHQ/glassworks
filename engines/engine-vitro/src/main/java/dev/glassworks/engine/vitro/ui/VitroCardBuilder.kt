@@ -278,6 +278,11 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
 internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context) {
     init { orientation = HORIZONTAL }
 
+    // Each card's origin fraction ([ExactOrigin]) rides on its params.
+    override fun generateDefaultLayoutParams() = CarrierParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+    override fun generateLayoutParams(p: android.view.ViewGroup.LayoutParams?) = if (p is LayoutParams) CarrierParams(p) else CarrierParams(p ?: generateDefaultLayoutParams())
+    override fun checkLayoutParams(p: android.view.ViewGroup.LayoutParams?) = p is CarrierParams
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val rowWidth = MeasureSpec.getSize(widthMeasureSpec)
         val inner = rowWidth - paddingLeft - paddingRight
@@ -291,6 +296,8 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         val share = (innerU - gap * UNIT * (n - 1)).coerceAtLeast(0L)
         val step = share + gap * UNIT * n
         val den = n * UNIT
+        // The row's own fraction ([ExactOrigin.of]): its cards' edges round where they fall on the page, as GeckoView's do.
+        val origin = Math.round(ExactOrigin.of(this).toDouble() * den)
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         var k = 0L
         for (i in 0 until childCount) {
@@ -301,11 +308,13 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 // No width to share (a parent that measures it unbounded): the plain equal weights, as before.
                 lp.width = 0
                 lp.weight = 1f
+                (lp as? CarrierParams)?.originFraction = 0f
             } else {
-                val start = k * step
-                val end = start + share
-                lp.width = if (rtl) px(innerU * n - start, den) - px(innerU * n - end, den) else px(end, den) - px(start, den)
+                // Each physical edge, on the page: the row's fraction plus the edge.
+                val left = origin + if (rtl) innerU * n - (k * step + share) else k * step
+                lp.width = px(left + share, den) - px(left, den)
                 lp.weight = 0f
+                (lp as? CarrierParams)?.originFraction = (left - px(left, den).toLong() * den).toFloat() / den
             }
             k++
         }
