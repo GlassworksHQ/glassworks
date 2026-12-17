@@ -412,7 +412,9 @@ class DeviceParityRun {
             // one another (CI: every card under the islands 930 px off its crop, drawn at their placeholder height).
             // So each Vitro screenshot waits for a frame drawn after the dump before it. The web's page draws in
             // Gecko's own compositor, which the probe's readiness covers.
-            fun fresh(): Boolean = webSurface() || awaitFrame(if (dialogOpen && actionDialog != null) (onMain { actionDialogRoot(actionDialog) } ?: page.view) else page.view)
+            // The window a Vitro capture's frames come from: an open action dialog's own, else the page's (#2806).
+            fun captureView(): android.view.View = onMain { VitroDump.captureWindowView(page.view, if (dialogOpen) actionDialog else null) }
+            fun fresh(): Boolean = webSurface() || awaitFrame(captureView())
 
             var last: JSONObject? = null
             var lastFlags: List<Int>? = null
@@ -847,8 +849,10 @@ class DeviceParityRun {
                 SystemClock.sleep(1500)
                 // A Vitro capture no frame ever followed: a layout pass asked of the whole window, and a longer wait for
                 // the frame it draws, before the capture is taken again on whatever layout there is then.
+                // The same window the capture's frames come from: forcing the page's own while a dialog's window held
+                // a stale frame drew a page frame and passed that frame off as the dialog's (#2806).
                 val unframed = engine == "vitro" && !framed
-                if (unframed) onMain { page.view.rootView.requestLayout(); page.view.rootView.invalidate() }
+                if (unframed) onMain { VitroDump.forceCaptureLayout(page.view, if (dialogOpen) actionDialog else null) }
                 val before = dump(freeze = true)
                 val drawn = if (unframed) awaitFrame(page.view, UNFRAMED_WAIT_MS) else fresh()
                 val s = screenshot()
