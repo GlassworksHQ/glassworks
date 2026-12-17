@@ -3,7 +3,7 @@
   "kind": "full",
   "name": "SONOFF NSPanel Pro 120",
   "brand": "SONOFF",
-  "status": "alpha",
+  "status": "beta",
   "kiln": "/sonoff-nspanel-pro-120",
   "summary": "A 4.7-inch portrait wall panel with a built-in Zigbee radio, on Android 8.1 with an unsigned boot chain.",
   "tagline": "RK3326-S 4.7-inch Zigbee wall panel.",
@@ -135,7 +135,7 @@
     }
   },
   "install": {
-    "how": "Automatic browser install in Chrome or Edge over USB (no command line). Open the case to reach the internal micro-USB port and bridge UBOOT to GND once; Kiln backs up your stock software first, installs Glassworks, and supports one-click Undo. Verified on stock 3.7.0 (alpha)."
+    "how": "Automatic browser install in Chrome or Edge over USB (no command line). Open the case to reach the internal micro-USB port and bridge UBOOT to GND once; Kiln backs up your stock software first, installs Glassworks, and supports one-click Undo. Verified on stock 3.7.0 (beta)."
   },
   "ratings": {
     "difficulty": {
