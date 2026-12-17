@@ -10,6 +10,7 @@ Home Assistant shows on the update card.
 ## [Unreleased]
 
 ### Fixed
+- **Fresh Kiln installs include frame 0.5.0 and skip the extra frame update.** On stock 4.x with SONOFF’s rollback firmware, you can try the Zigbee and Thread roles right away.
 - **Setup honors Off even before the radio agent starts and updates the radio card when Thread becomes available.**
 
 ## [0.5.0] - 2026-12-15

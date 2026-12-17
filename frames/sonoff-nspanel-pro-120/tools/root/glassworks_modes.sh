@@ -1,10 +1,16 @@
-# Sourced only from a signed frame bundle. Boot-only installs keep the original two modes.
+# The boot overlay is flat. Signed updates keep hosts in bin/ and images in radio/.
 # Each upload uses a fresh digest-checked snapshot in root-only RAM. No app-supplied path or hash.
 ZR_OEM=${GWR_OEM:-/oem/firmware}
 ZR_ROLLBACK=$ZR_DIR/rollback
 ZR_RCP_SHA=366863af322badb52d5735638491d940aa07b6859eaba57031cadbe561cf94fe
 ZR_ROUTER_SHA=5e7d1c8f614517c4a8031e623205e754cca6054383f99e2bf29891364542ce77
-ZR_BIN=$RBUNDLE/bin
+if [ -n "$RBUNDLE" ]; then
+  ZR_BIN=$RBUNDLE/bin
+  ZR_IMAGES=$RBUNDLE/radio
+else
+  ZR_BIN=$BOOT
+  ZR_IMAGES=$BOOT
+fi
 ZR_ACTIVE="" ZR_FAILED="" ZR_PENDING="" ZR_CMD="" OTBR_PID="" JOINED="" JFAILS=0 TSTORED="" DS_FAILED=""
 ZR_CLEANUP="" OT_RETRIES=0 OT_RETRY_AT=0 OT_STARTED=0
 ZR_MARK=$ZR_DIR/nonstock
@@ -54,8 +60,8 @@ zr_prepare_ncp() {
 zr_image() {
   case "$1" in
     ncp) src_=$ZR_NCP; sha_=$ZR_NCP_SHA ;;
-    rcp) src_=$RBUNDLE/radio/rcp.gbl; sha_=$ZR_RCP_SHA ;;
-    router) src_=$RBUNDLE/radio/router.gbl; sha_=$ZR_ROUTER_SHA ;;
+    rcp) src_=$ZR_IMAGES/rcp.gbl; sha_=$ZR_RCP_SHA ;;
+    router) src_=$ZR_IMAGES/router.gbl; sha_=$ZR_ROUTER_SHA ;;
     *) return 1 ;;
   esac
   # shellcheck disable=SC2153  # ZR_RUN is the private RAM directory from glassworks_radio.sh.
@@ -67,7 +73,7 @@ zr_image() {
 zr_enter() {
   case "$1" in
     gecko) ;;
-    rcp|ncp|router) zr_tool "enter-$1" || return 1; sleep 1 ;;
+    rcp|ncp|router) zr_tool "enter-$1" || return $?; sleep 1 ;;
     *) return 1 ;;
   esac
   zr_tool menu
@@ -82,6 +88,7 @@ zr_upload() {
   esac
   zr_digest "$ZR_RUN/$1.gbl" "$sha_" || return 1
   zr_say applying "$ZR_LAST_MODE" "uploading $1, keep power connected"
+  upload_started_=yes
   zr_tool upload < "$ZR_RUN/$1.gbl" && zr_tool menu && zr_tool run || return 1
   sleep 2
   zr_say applying "$ZR_LAST_MODE" "checking $1"
@@ -89,11 +96,27 @@ zr_upload() {
 }
 
 zr_recover() {
-  zr_say applying "$ZR_LAST_MODE" "recovering SONOFF firmware"
-  # An interrupted XMODEM receiver may still need cancellation.
-  zr_tool cancel >/dev/null 2>&1
+  if [ "$upload_started_" = no ]; then
+    zr_say applying "$ZR_LAST_MODE" "checking previous radio firmware"
+    # run checks the Gecko 2.x menu before sending the boot command.
+    if zr_tool run; then sleep 2; fi
+  else
+    # An interrupted XMODEM receiver may still need cancellation.
+    zr_tool cancel >/dev/null 2>&1
+  fi
   current_=$(zr_tool probe) || return 1
+  if [ "$upload_started_" = no ]; then
+    case "$current_" in
+      ncp|gecko) ;;
+      "$before_")
+        # Still on nonstock firmware. Keep the marker so Off will restore stock.
+        WHY="switch failed, previous radio firmware running"
+        return 0 ;;
+      *) return 1 ;;
+    esac
+  fi
   if [ "$current_" != ncp ]; then
+    zr_say applying "$ZR_LAST_MODE" "recovering SONOFF firmware"
     zr_enter "$current_" && zr_upload ncp || return 1
   fi
   rm -f "$ZR_MARK"
@@ -110,6 +133,9 @@ zr_switch() {
     router) zr_digest "$ZR_RUN/router.gbl" "$ZR_ROUTER_SHA" || return 1 ;;
     *) return 1 ;;
   esac
+  WHY="SONOFF cube service did not stop, no write"
+  zr_cube_down || return 1
+  if [ -d "$ZR_SV_DIR/cube" ]; then zr_sv down cube || return 1; fi
   zr_say applying "$ZR_LAST_MODE" "checking radio firmware"
   WHY="unrecognized radio, no write"
   before_=$(zr_tool probe) || return 1
@@ -117,7 +143,10 @@ zr_switch() {
     if [ "$1" = ncp ]; then rm -f "$ZR_MARK"; else : > "$ZR_MARK" || return 1; fi
     return 0
   fi
+  # A previous interrupted switch may already have written flash.
+  upload_started_=no
   if [ "$before_" = gecko ]; then
+    upload_started_=yes
     # Never start a new nonstock switch from an unknown bootloader state.
     [ -f "$ZR_MARK" ] || return 1
     if [ "$1" != ncp ]; then
@@ -136,12 +165,19 @@ zr_switch() {
   WHY="could not record recovery state"
   : > "$ZR_MARK" && sync || return 1
   zr_say applying "$ZR_LAST_MODE" "entering Gecko"
-  if zr_enter "$before_" && zr_upload "$1"; then
-    [ "$1" = ncp ] && rm -f "$ZR_MARK"
-    return 0
+  if zr_enter "$before_"; then
+    if zr_upload "$1"; then
+      [ "$1" = ncp ] && rm -f "$ZR_MARK"
+      return 0
+    fi
+  elif [ "$?" = 3 ]; then
+    # The tool refused before requesting a reboot. Leave the running app alone.
+    [ "$before_" = ncp ] && rm -f "$ZR_MARK"
+    WHY="could not confirm Gecko 2.x bootloader, no write"
+    return 1
   fi
-  if zr_recover; then WHY="switch failed, SONOFF firmware restored"
-  else WHY="recovery failed, keep power connected and check Gecko"; fi
+  WHY="switch failed, SONOFF firmware restored"
+  if ! zr_recover; then WHY="recovery failed, keep power connected and check Gecko"; fi
   return 1
 }
 
@@ -191,23 +227,36 @@ zr_rule_off() {
   rm -f "$ZR_RUN/rule.$1"
 }
 zr_rule() {
-  table_=$(ip -6 route show table all dev "$3" 2>/dev/null |
-    sed -n 's/.* table \([0-9A-Za-z_]*\) .*/\1/p' | grep -v '^local$' | head -1)
+  routes_=$(ip -6 route show table all dev "$3" 2>/dev/null) || return 1
+  # An up wpan0 also gets a main-table link-local route before adoption.
+  # Keep explicit nonlocal tables and let unknown routes fail below.
+  routes_=$(printf '%s\n' "$routes_" | sed -e '/ table local /d' -e '/ table /b' -e '/^fe80::\/64 dev wpan0 /d') || return 1
+  if [ "$3" = wpan0 ] && [ -z "$routes_" ]; then
+    ZR_WAIT_WPAN=1
+    return 1
+  fi
+  table_=$(printf '%s\n' "$routes_" | sed -n 's/.* table \([0-9A-Za-z_]*\) .*/\1/p' | head -1)
   [ -n "$table_" ] || return 1
   if [ "$(cat "$ZR_RUN/rule.$1" 2>/dev/null)" = "$table_" ] && ip -6 rule show | grep -q "^$1:"; then return 0; fi
   zr_rule_off "$1" "$2" || return 1
   ip -6 rule show | grep -q "^$1:" && return 1
   echo "$table_" > "$ZR_RUN/rule.$1" && ip -6 rule add pref "$1" iif "$2" lookup "$table_"
 }
+zr_note_adoption() {
+  [ -e "$ZR_RUN/thread-adopted" ] || touch "$ZR_RUN/thread-adopted"
+}
 zr_net_on() {
+  ZR_WAIT_WPAN=""
   for key_ in wlan0/accept_ra all/forwarding; do
     save_=$ZR_RUN/${key_#*/}
     [ -s "$save_" ] || cat "$ZR_V6/$key_" > "$save_" || return 1
   done
   echo 2 > "$ZR_V6/wlan0/accept_ra" && echo 1 > "$ZR_V6/all/forwarding" &&
-    zr_rule 14500 wlan0 wpan0 && zr_rule 14501 wpan0 wlan0
+    zr_rule 14500 wlan0 wpan0 && zr_note_adoption && zr_rule 14501 wpan0 wlan0
 }
 zr_net_off() {
+  # Also called during OTBR retries. Only leaving border-router mode resets adoption.
+  [ "$ZR_LAST_MODE" = thread ] || rm -f "$ZR_RUN/thread-adopted"
   if ! zr_rule_off 14500 wlan0 || ! zr_rule_off 14501 wpan0; then
     WHY="IPv6 rule cleanup failed, retrying"
     ZR_CLEANUP=1
@@ -274,8 +323,16 @@ zr_thread() {
   # Replenish the budget only after a healthy minute, never on launch alone.
   if [ $((now_ - OT_STARTED)) -ge 60 ]; then OT_RETRIES=0; fi
   if [ "$ZR_LAST_MODE" = thread ]; then
-    if zr_net_on; then zr_say ok thread "REST :8081 ($role_)"
-    else zr_say error thread "REST :8081 ($role_), IPv6 forwarding not ready"; fi
+    # Attachment and the mesh route can arrive in either order.
+    case "$role_" in child|router|leader) zr_note_adoption ;; esac
+    if zr_net_on; then
+      zr_say ok thread "REST :8081 ($role_)"
+    elif [ -n "$ZR_WAIT_WPAN" ] && [ ! -e "$ZR_RUN/thread-adopted" ] &&
+         { [ "$role_" = disabled ] || [ "$role_" = detached ]; }; then
+      zr_say ok thread "REST :8081, waiting for Home Assistant to add this border router"
+    else
+      zr_say error thread "REST :8081 ($role_), IPv6 forwarding not ready"
+    fi
   elif thread_router_join; then
     zr_say ok thread_router "Thread router on wpan0 ($role_)"
   fi
@@ -327,6 +384,7 @@ zr_modes() {
     if [ "$target_" != ncp ] && ! zr_image "$target_"; then
       zr_say error "$ZR_LAST_MODE" "missing or incorrect $target_ image"; return 1
     fi
+    if ! zr_cube_down; then zr_say error "$ZR_LAST_MODE" "waiting for SONOFF cube to stop"; return 1; fi
     if ! zr_vendor_stop; then zr_say error "$ZR_LAST_MODE" "SONOFF did not stop"; return; fi
     [ -f "$ZR_RUN/tty.mode" ] || stat -c %a "$ZR_TTY" > "$ZR_RUN/tty.mode"
     if [ ! -s "$ZR_RUN/tty.mode" ] || ! chmod 600 "$ZR_TTY"; then zr_say error "$ZR_LAST_MODE" "cannot reserve UART"; return; fi

@@ -39,7 +39,7 @@ class LaunchTest(unittest.IsolatedAsyncioTestCase):
         for name in ("sdkmanager", "avdmanager", "adb", "emulator/emulator", "node", "python3", "sleep", "timeout"):
             (tmp / name).symlink_to(HERE / "test/fake-sdk.sh")
         env = dict(CI, PATH=f"{tmp}:/usr/bin:/bin", ANDROID_HOME=str(tmp), RUNNER_TEMP=str(tmp),
-                   BOOT=boot, STOP="failed", SHARDS="2", DRAW_STATUS=str(status))
+                   BOOT=boot, STOP="failed", SHARDS="2", DRAW_STATUS=str(status), SDK_INSTALL_DELAY="0")
         env.update(extra)
         proc = await asyncio.create_subprocess_exec(
             "bash", "tools/vitro-parity/draw-ci.sh", "0", cwd=tmp,

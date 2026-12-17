@@ -23,7 +23,7 @@ trap cleanup EXIT
 mkdir -p "$T"/{bin,state,ipt,pids,proc/net,run,data,app/files/radio,vendor-data/db}
 cp "$shared/glassworks_agent_lib.sh" "$scripts/glassworks_radio.sh" "$T/"
 
-cp "$here/glassworks_modes.sh" "$T/"
+cp "$scripts/glassworks_modes.sh" "$T/"
 # Android's property and log commands.
 cat > "$T/bin/getprop" <<'MOCK'
 #!/bin/sh
@@ -158,6 +158,14 @@ printf 'one device\n' > "$T/vendor-data/db/devices"
 printf 'coordinator\n' > "$T/vendor-data/state"
 
 export PATH="$T/bin:$PATH"
+export GWR_TERMUX="$T/termux" GWA_MAGISK_BB="$T/bin/busybox"
+cat > "$GWA_MAGISK_BB" <<'MOCK'
+#!/bin/sh
+[ "$1 $2 $3 $4 $5" = "timeout 6 $GWA_MAGISK_BB setuidgid 10050:10050" ] || exit 1
+shift 5
+exec "$@"
+MOCK
+chmod +x "$GWA_MAGISK_BB"
 export GWR_PROC="$T/proc" GWR_TTY=/dev/ttyS5 GWR_RUN="$T/run/radio" GWR_DIR="$T/data/radio"
 export GWR_BRIDGE="$T/bin/glassworks_serial_bridge" GWR_VENDOR_DATA="$T/vendor-data" GWR_RESTORE_WAIT=2
 # 3.x (zgateway) unless a case says otherwise: the 4.x cases point this at a path that doesn't exist

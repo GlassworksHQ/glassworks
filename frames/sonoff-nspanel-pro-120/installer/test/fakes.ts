@@ -75,6 +75,12 @@ export const ROOT_FILES = {
   radioSh: encText('# radio helper\n'),
   /** A made-up arm64 ELF standing in for glassworks_serial_bridge-aarch64 (the overlay checks the machine only). */
   serialBridge: elf(EM_AARCH64, encText('serial-bridge')),
+  modesSh: encText('glassworks_modes.sh'),
+  radioTool: elf(EM_AARCH64, encText('radio-tool')),
+  otbrAgent: elf(EM_AARCH64, encText('otbr-agent')),
+  otCtl: elf(EM_AARCH64, encText('ot-ctl')),
+  rcp: encText('rcp.gbl'),
+  router: encText('router.gbl'),
   loaderSh: encText('#!/system/bin/sh\necho loader\n'),
   agentLibSh: encText('# shared agent lib\n'),
   updateSh: encText('#!/system/bin/sh\necho update\n'),

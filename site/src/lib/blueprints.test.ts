@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PANES } from "@glassworks/frame-card";
 import { describe, expect, it } from "vitest";
-import { ASSET, appReleases, fetchReleases, findBlueprints, fromAsset, isCore, releaseName, type GithubRelease } from "./blueprints";
+import { ASSET, OLD_ASSET, appReleases, fetchReleases, findBlueprints, fromAsset, isCore, releaseName, type GithubRelease } from "./blueprints";
 
 // The app's own list, as this commit has it: what the site reads from GitHub at a release.
 const asset = readFileSync(join(import.meta.dirname, "../../..", ASSET), "utf8");
@@ -42,8 +42,8 @@ const rel = (tag_name: string, published_at: string, more: Partial<GithubRelease
   ...more,
 });
 
-// GitHub as the build sees it: the releases list, and the asset at the tags in [has] (404 elsewhere).
-function github(list: GithubRelease[], has: string[]) {
+// GitHub as the build sees it: the releases list, and the asset at [path] for the tags in [has] (404 elsewhere).
+function github(list: GithubRelease[], has: string[], path = ASSET) {
   const asked: string[] = [];
   const get = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
@@ -52,7 +52,7 @@ function github(list: GithubRelease[], has: string[]) {
       expect(url).toBe("https://api.github.com/repos/GlassworksHQ/glassworks/releases?per_page=100");
       return new Response(JSON.stringify(list), { headers: init?.headers as HeadersInit });
     }
-    const ref = has.find((t) => url === `https://raw.githubusercontent.com/GlassworksHQ/glassworks/${t}/${ASSET}`);
+    const ref = has.find((t) => url === `https://raw.githubusercontent.com/GlassworksHQ/glassworks/${t}/${path}`);
     return ref ? new Response(asset) : new Response("404: Not Found", { status: 404 });
   }) as typeof fetch;
   return { get, asked };
@@ -104,11 +104,18 @@ describe("the release the blueprints come from", () => {
     expect(found.list[0]!.add).toContain(encodeURIComponent("/glassworks/v0.4.4/"));
   });
 
+  it("reads the S1's list in releases from before it moved to the core", async () => {
+    const { get } = github(list, ["aqara-s1-plus-v0.5.0"], OLD_ASSET);
+    const found = await findBlueprints(get);
+    expect(found.ref).toBe("aqara-s1-plus-v0.5.0");
+    expect(found.list.length).toBeGreaterThan(0);
+  });
+
   it("has none until a release carries them", async () => {
     const { get, asked } = github(list, []);
     expect(await findBlueprints(get)).toEqual({ ref: null, list: [] });
-    // every app release was tried, nothing else
-    expect(asked.filter((u) => u.startsWith("https://raw."))).toHaveLength(5);
+    // every app release was tried at both places, nothing else
+    expect(asked.filter((u) => u.startsWith("https://raw."))).toHaveLength(10);
   });
 
   it("reads BLUEPRINTS_REF without asking for the releases", async () => {

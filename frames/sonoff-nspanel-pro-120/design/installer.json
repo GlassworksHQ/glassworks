@@ -47,6 +47,12 @@
             "ns-agent-sh",
             "ns-radio-sh",
             "ns-serial-bridge",
+            "ns-modes-sh",
+            "ns-radio-tool",
+            "ns-otbr-agent",
+            "ns-ot-ctl",
+            "ns-rcp",
+            "ns-router",
             "loader-sh",
             "agent-lib-sh",
             "update-sh",
@@ -174,12 +180,12 @@
       "factory": {
         "title": "Restore original software (recovery only)",
         "detail": "Restores SONOFF's original boot image and U-Boot directly in Loader — use this if Android won't start. Your data and settings are left as they are.",
-        "restored": "Your panel is restarting with SONOFF's original software. Your data and settings were left as they were."
+        "restored": "Your panel is restarting with SONOFF's original software. Your data and settings are unchanged. If the boot logo stays on screen for more than two minutes, unplug the micro-USB cable and plug it back in."
       },
       "keep": {
         "title": "Keep your settings",
         "detail": "Gives eWeLink the home screen back over ADB, removes Glassworks, then restores SONOFF's original boot image and U-Boot from your backup.",
-        "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen, and your data and settings were kept."
+        "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen. Your data and settings were kept. If the boot logo stays on screen for more than two minutes, unplug the micro-USB cable and plug it back in."
       },
       "giveBack": {
         "lede": "Leave the panel powered on and connected. Kiln removes Glassworks and lets eWeLink take the home screen back before restoring your backup.",
