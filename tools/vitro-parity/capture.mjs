@@ -47,7 +47,7 @@ import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpu
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates, withMjpegToken } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
-import { imageOutcomes, noteSaved } from './lib/images.mjs';
+import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
 import { typePickerSearch } from './lib/pickersearch.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
@@ -395,6 +395,8 @@ const SLOTS_JS = `(${slotsInPage})(${topLevelViewCards})`;
 const DRAWN_IMAGES_JS = (slots) => {
   const drawn = new Set();
   const broken = new Set();
+  // Drawn <img>s with no picture yet: an MJPEG stream before its first part shows nothing (haMissing).
+  const blank = new Set();
   const inside = (r) => r.width > 0 && r.height > 0 && slots.some((s) =>
     r.right > s.x - scrollX && r.left < s.x - scrollX + s.w && r.bottom > s.y - scrollY && r.top < s.y - scrollY + s.h);
   // Drawn means shown: no hidden, transparent or undisplayed element on the way up (shadow hosts included).
@@ -412,7 +414,10 @@ const DRAWN_IMAGES_JS = (slots) => {
     if (e.localName === 'img' && e.currentSrc) {
       // Loaded but undecodable (a 200 text/html, a corrupt file): HA shows no picture there.
       if (e.complete && e.naturalWidth === 0) broken.add(e.currentSrc);
-      else drawn.add(e.currentSrc);
+      else {
+        drawn.add(e.currentSrc);
+        if (e.naturalWidth === 0) blank.add(e.currentSrc);
+      }
     }
     if (e.localName === 'image') {
       const h = e.getAttribute('href') || e.getAttribute('xlink:href');
@@ -422,7 +427,7 @@ const DRAWN_IMAGES_JS = (slots) => {
     if (bg && bg !== 'none') for (const m of bg.matchAll(/url\(["']?([^"')]+)["']?\)/g)) drawn.add(new URL(m[1], location.href).href);
   });
   walk(document);
-  return { drawn: [...drawn].sort(), broken: [...broken].sort() };
+  return { drawn: [...drawn].sort(), broken: [...broken].sort(), blank: [...blank].sort() };
 };
 
 
@@ -635,19 +640,19 @@ function recordImages(page) {
       return;
     }
     if (res.request().resourceType() !== 'image') return;
-    // An image request that got an error, or a 2xx that isn't an image (HA shows nothing there either). A 2xx
-    // image this harness can't keep (an /api/…_proxy picture, say) is not a failure: HA drew it, and Vitro drawing
-    // nothing there is a gap in the input, not excused.
-    const type = String(res.headers()['content-type'] || '').trim().toLowerCase();
-    const ok = res.status() >= 200 && res.status() < 300;
-    if (res.status() >= 400 || (ok && !type.startsWith('image/'))) images.failure(onOrigin(urls));
-    else if (ok) for (const p of onOrigin(urls)) images.failed.delete(p);
+    // An error or a 2xx that isn't a picture is HA's missing picture; an MJPEG stream is HA's picture once a part
+    // shows (haMissing at the screenshot); another 2xx picture is drawn, kept here or not (lib/images.mjs).
+    const outcome = imageResponse(res.status(), res.headers()['content-type']);
+    if (outcome === 'failed') images.failure(onOrigin(urls));
+    else if (outcome === 'stream') images.stream(onOrigin(urls));
+    else if (outcome === 'loaded') for (const p of onOrigin(urls)) images.failed.delete(p);
   });
   page.on('requestfailed', (req) => {
     if (req.resourceType() !== 'image') return;
     const urls = [];
     for (let r = req; r; r = r.redirectedFrom()) urls.push(r.url());
-    images.failure(onOrigin(urls));
+    // A stream's response only ends by being aborted (the dialog closing, the next case): that's no missing picture.
+    images.failure(onOrigin(urls), /ERR_ABORTED/.test(req.failure()?.errorText || ''));
   });
   return images;
 }
@@ -1457,10 +1462,7 @@ async function capture() {
           }
           // Drawn images HA asked for and didn't get, or got and couldn't decode: Vitro must not get them either.
           const onHa = (url) => { try { const u = new URL(url); return u.origin === creds.origin ? u.pathname : null; } catch { return null; } };
-          const failedDrawn = [...new Set([
-            ...drawn.drawn.map(onHa).filter((p) => p && images.failed.has(p)),
-            ...drawn.broken.map(onHa).filter(Boolean),
-          ])].sort();
+          const failedDrawn = haMissing(drawn, images, onHa);
           // Whether HA's page drew for an administrator (`hass.user.is_admin`): HA's error and warning cards title
           // themselves for one only. Written only for a user who isn't, so every other reference stays as it is.
           const pageAdmin = await page.evaluate(() => document.querySelector('home-assistant')?.hass?.user?.is_admin === true);
