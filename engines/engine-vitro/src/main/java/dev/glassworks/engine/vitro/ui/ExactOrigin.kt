@@ -103,13 +103,6 @@ internal object ExactOrigin {
     }
 
     /**
-     * hui-tile-card's content, from the card's fraction. Its icon is the 1 px border snapped to whole device px, less
-     * ha-tile-container's `margin: calc(-1 * var(--ha-card-border-width, 1px))`, plus `.content`'s [padDp] past the
-     * card's left (14.5 px at 1.5x), and its name a whole number of px further, so one move of the [content] column
-     * puts both where GeckoView draws them: snap(f, offset) less round_half_up(offset), 0 or -1 px. Called right after
-     * the card lays its content out, each pass.
-     */
-    /**
      * [view]'s exact width, device px, when it spans a cell whose exact width its placing parent knows: a sections cell's
      * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
      * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107). The whole-px paddings and margins between
@@ -135,6 +128,13 @@ internal object ExactOrigin {
         return null
     }
 
+    /**
+     * hui-tile-card's content, from the card's fraction. Its icon is the 1 px border snapped to whole device px, less
+     * ha-tile-container's `margin: calc(-1 * var(--ha-card-border-width, 1px))`, plus `.content`'s [padDp] past the
+     * card's left (14.5 px at 1.5x), and its name a whole number of px further, so one move of the [content] column
+     * puts both where GeckoView draws them: snap(f, offset) less round_half_up(offset), 0 or -1 px. Called right after
+     * the card lays its content out, each pass.
+     */
     fun alignTile(card: CardSurface, content: View, borderDp: Float, padDp: Float) {
         val f = of(card)
         if (f == 0f) return
