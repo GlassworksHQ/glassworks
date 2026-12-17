@@ -476,11 +476,11 @@ class SetupOverlay(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val c = resources.configuration
-        val upright = MeasureSpec.getSize(heightMeasureSpec) > MeasureSpec.getSize(widthMeasureSpec)
-        // On a narrow touch panel the full rail above the card crowds out long steps. A no-touch
-        // panel still needs the whole QR code in view without scrolling.
-        val small = minOf(c.screenWidthDp, c.screenHeightDp) in 1 until COMPACT_DP ||
-            (input == Input.TOUCH && upright && c.screenWidthDp in 1 until 600)
+        // The keyboard can leave less height than width while entering the dashboard address.
+        // Keep the step strip above the field until the screen itself turns.
+        val narrowTouch = input == Input.TOUCH && c.screenWidthDp in 1 until 600 && c.screenHeightDp > c.screenWidthDp
+        val upright = narrowTouch || MeasureSpec.getSize(heightMeasureSpec) > MeasureSpec.getSize(widthMeasureSpec)
+        val small = narrowTouch || minOf(c.screenWidthDp, c.screenHeightDp) in 1 until COMPACT_DP
         if (small != compact) { compact = small; arrange(upright) }
         stack(upright)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -492,8 +492,15 @@ class SetupOverlay(
      */
     private fun arrange(upright: Boolean) {
         val k = compact
-        if (k) wizard.setPadding(px(16f), px(if (upright) 18f else 14f), px(16f), px(16f)) else wizard.setPadding(px(49f), px(44f), px(45f), px(40f))
-        if (k) card.setPadding(px(22f), px(20f), px(20f), px(16f)) else card.setPadding(px(41f), px(36f), px(28f), px(30f))
+        // Portrait panels have room to keep the panel's footer clear of the navigation bar.
+        val tall = upright && resources.configuration.screenWidthDp >= COMPACT_DP
+        if (k) {
+            wizard.setPadding(px(16f), px(if (upright) 18f else 14f), px(16f), px(if (tall) 40f else 16f))
+            card.setPadding(px(22f), px(20f), px(20f), px(if (tall) 30f else 16f))
+        } else {
+            wizard.setPadding(px(49f), px(44f), px(45f), px(40f))
+            card.setPadding(px(41f), px(36f), px(28f), px(30f))
+        }
         card.background = g.surface(if (k) 26f else 34f)
         cardTitle.maxLines = if (k) 3 else 2
         cardTitle.textSize = titleSp(titleBig)

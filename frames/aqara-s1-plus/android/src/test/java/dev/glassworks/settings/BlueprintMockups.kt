@@ -101,6 +101,21 @@ class BlueprintMockups {
     @Test @Config(qualifiers = Mockup.LANDSCAPE)
     fun landscapeFit() = blueprintsFit()
 
+    @Test @Config(qualifiers = "w320dp-h640dp-port-mdpi")
+    fun installedBadgeWrapsAboveTheActionOnSmallPhones() {
+        Mockup.interFromSources()
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        o.show(model(AqaraS1Plus(), admin))
+        o.previewSection("notifications")
+        Mockup.idle()
+        Mockup.layout(o, 320, 640)
+        val button = Mockup.label(o, "Create automation")
+        val group = button.parent as android.view.ViewGroup
+        val badge = group.getChildAt(0)
+        check(badge.bottom <= button.top && badge.width <= group.width && button.width <= group.width)
+        check(button.paint.measureText(button.text.toString()) <= button.width - button.compoundPaddingLeft - button.compoundPaddingRight + 1)
+    }
+
     private fun blueprintsFit() {
         Mockup.interFromSources()
         for (access in listOf(admin, notAdmin)) {

@@ -378,7 +378,8 @@ class NotificationOverlay(
             for (row in rows(r - l)) {
                 val rowH = row.maxOf { it.measuredHeight }
                 var x = (r - l - (row.sumOf { it.measuredWidth } + gap * (row.size - 1))) / 2
-                for (c in row) {
+                val ordered = if (layoutDirection == LAYOUT_DIRECTION_RTL) row.asReversed() else row
+                for (c in ordered) {
                     val top = y + (rowH - c.measuredHeight) / 2
                     c.layout(x, top, x + c.measuredWidth, top + c.measuredHeight)
                     x += c.measuredWidth + gap
@@ -533,11 +534,12 @@ class NotificationOverlay(
             elevation = 10 * dp
             setPadding(px(20f), px(8f), px(if (button != null) 8f else 20f), px(8f))
         }
+        // A full view's pill hugs short titles. A long title yields to the countdown and Back now.
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(g.text(15f, TX, Inter.MEDIUM).apply { text = n.title.ifEmpty { n.message }; setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
             addView(g.text(13f, MU).apply { text = barLine(e, half) }.also { pageLine = it })
-        }, if (half) LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(18f) } else LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(18f) })
+        }, LinearLayout.LayoutParams(if (half) 0 else -2, -2, 1f).apply { marginEnd = px(18f) })
         val ends = e.expiresAt
         if (ends != null && n.timeoutS != null) {
             addView(TimeLeft(context, ends, n.timeoutS * 1000L).also { pageTime = it },

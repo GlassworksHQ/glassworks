@@ -133,6 +133,29 @@ class NotificationsMockups {
     @Test @Config(qualifiers = Mockup.LANDSCAPE)
     fun landscapeFit() = notificationActionsFit()
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun actionOrderFollowsLayoutDirection() {
+        val app = RuntimeEnvironment.getApplication().applicationInfo
+        val flags = app.flags
+        try {
+            app.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            val o = Mockup.show(NotificationOverlay(Mockup.activity(), NotificationsHub(), images, now = { now }))
+            val e = entry("Doorbell", "Someone at the door", actions = listOf("Open", "Later"))
+            o.update(NotificationsHub.State(cards = listOf(e), list = listOf(e)))
+            val first = Mockup.label(o, "Open")
+            val second = Mockup.label(o, "Later")
+            val row = first.parent as View
+            row.layoutDirection = View.LAYOUT_DIRECTION_LTR
+            Mockup.layout(o, 750, 1334)
+            check(first.right <= second.left)
+            row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            Mockup.layout(o, 750, 1334)
+            check(second.right <= first.left)
+        } finally {
+            app.flags = flags
+        }
+    }
+
     private fun notificationActionsFit() {
         val e = entry("Delivery at the front door", "Someone rang the doorbell.", Priority.HIGH,
             actions = listOf("View the camera", "Snooze notifications", "Open the garage"))
@@ -142,6 +165,13 @@ class NotificationsMockups {
         check(Mockup.label(o, "Snooze notifications").isShown)
         o.openList()
         Mockup.assertFits("notification-list", o)
+        o.closeList()
+        for (half in listOf(false, true)) {
+            val page = view("Someone rang the doorbell at the side entrance to the garage", "/garage/0", timeout = 90, half = half)
+            o.update(NotificationsHub.State(page = page, list = listOf(page)))
+            Mockup.assertFits(if (half) "notification-half" else "notification-full", o)
+            check(Mockup.label(o, if (half) "Close" else "Back now").isShown)
+        }
     }
 
     @Test

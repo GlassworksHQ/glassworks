@@ -24,6 +24,8 @@ import dev.glassworks.radio.ZigbeeStack
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.radio.ui.RadioFollowUp
 import dev.glassworks.ui.Mockup
+import dev.glassworks.update.SilentUpdates
+import dev.glassworks.update.SilentUpdatesStep
 
 /**
  * Mock-ups of every step of the setup screen and of the connecting screen (#63), rendered at the
@@ -156,6 +158,18 @@ class SetupMockups {
         a.setContentView(follow)
         follow.render(model("radio"))
         Mockup.assertFits("setup-radio-details", follow)
+
+        val device = ThisDeviceStep({ ThisDeviceStep.Grants(false, false) }, { false }, {}, { false }, { false })
+        val updates = SilentUpdatesStep({ SilentUpdates.TargetTooLow("14", 34, 33) }, { false }, {})
+        val own = listOf(device, updates)
+        val tablet = SetupOverlay(a, TestFrames.tablet(a), emptyList(), own)
+        a.setContentView(tablet)
+        val steps = SetupFlow.ids(true, emptyList(), own.map { it.id })
+        for (step in own) {
+            tablet.render(model(step.id, signedIn = true, done = steps.takeWhile { it != step.id }.toSet()))
+            if (step === device) Mockup.label(tablet, ThisDeviceStep.MAKE_HOME).performClick()
+            Mockup.assertFits("setup-${step.id}", tablet)
+        }
 
         val loading = LoadingOverlay(a, scaleFloor = if (a.resources.configuration.screenWidthDp == 500) 1.5f else 0f)
         a.setContentView(loading)

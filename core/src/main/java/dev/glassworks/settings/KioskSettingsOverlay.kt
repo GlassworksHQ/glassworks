@@ -783,7 +783,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             }
             for ((bp, action) in card.rows) {
                 box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
-                val right = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val right = Wrap(context, px(14f), px(8f))
                 when (action) {
                     is BlueprintAction.Add -> right.addView(pill("Add to Home Assistant", true) { hide(); i.open(action.url) })
                     is BlueprintAction.CreateAutomation -> {
@@ -792,7 +792,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                             gravity = Gravity.CENTER_VERTICAL
                             addView(g.dot(Glass.GREEN), LinearLayout.LayoutParams(px(8f), px(8f)).apply { marginEnd = px(8f) })
                             addView(g.text(14.5f, MU).apply { text = "In Home Assistant"; setSingleLine() })
-                        }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(14f) })
+                        })
                         right.addView(pill("Create automation", true) { hide(); i.open(action.url) })
                     }
                     is BlueprintAction.Phone -> right.addView(pill("Add from your phone", true) { sheet.qr(bp.name, action.url) })
@@ -1072,9 +1072,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private inner class Sheet {
         private val name = g.heading(26f)
         private val hint = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
+        private val fieldSp = if (resources.configuration.screenWidthDp < NARROW_DP) 16f else 18f
         private fun edit() = EditText(context).apply {
-            textSize = 18f
-            typeface = Inter.typeface(context, Inter.REGULAR, 18f)
+            textSize = fieldSp
+            typeface = Inter.typeface(context, Inter.REGULAR, fieldSp)
             setTextColor(TX)
             setHintTextColor(FA)
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -1089,7 +1090,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private fun clearPassword() {
             password.setText("")
             password.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            password.typeface = Inter.typeface(context, Inter.REGULAR, 18f) // the password type sets monospace
+            password.typeface = Inter.typeface(context, Inter.REGULAR, fieldSp) // the password type sets monospace
         }
         private val passwordRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
