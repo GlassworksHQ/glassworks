@@ -494,18 +494,32 @@
    * page's `blocked` event from the same call (Firefox 159.0.1, HTMLMediaElement::DispatchEventsWhenPlayWasNotAllowed),
    * which the run turns on (`media.autoplay.block-event.enabled`, ParityGeckoPrefs), so these three events say where the
    * button is. A media event stays in its video's tree, so each shadow root HA attaches is listened to, and the document,
-   * in the capture phase, before any of HA's listeners. A note only: it changes nothing HA does or draws.
+   * in the capture phase, before any of HA's listeners. A video whose `controls` comes or goes gets a new widget, its
+   * button hidden (`last: 'widget'`). Not seen: a video taken off the page and put back, which GeckoView also gives a new
+   * widget. A note only: it changes nothing HA does or draws.
    */
   function recordVideoBlocks() {
     return `(() => {
     const E = globalThis.Element;
     const attach = E && E.prototype && E.prototype.attachShadow;
     if (typeof attach !== 'function') return;
+    // GeckoView makes a video's widget anew when its \`controls\` comes or goes (HTMLMediaElement::AfterSetAttr, then
+    // the widget's switchImpl), and a new no-controls widget starts with its button hidden: no refusal before it shows.
+    const widgetChanges = typeof MutationObserver === 'function' ? new MutationObserver((records) => {
+      for (const r of records) {
+        const n = r.target && r.target.__gwMedia;
+        if (n && (r.oldValue !== null) !== r.target.hasAttribute('controls')) n.last = 'widget';
+      }
+    }) : null;
     const note = (e) => {
       const v = e.target;
       if (!v || v.localName !== 'video') return;
       try {
-        const n = v.__gwMedia || (v.__gwMedia = { blocks: 0, blockedAt: null, playAt: null, last: null, blockedWithError: false });
+        let n = v.__gwMedia;
+        if (!n) {
+          n = v.__gwMedia = { blocks: 0, blockedAt: null, playAt: null, last: null, blockedWithError: false };
+          if (widgetChanges) widgetChanges.observe(v, { attributes: true, attributeFilter: ['controls'], attributeOldValue: true });
+        }
         const at = Math.round(performance.now());
         if (e.type === 'blocked') {
           n.blocks++;
