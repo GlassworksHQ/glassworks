@@ -628,7 +628,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun setDialogWidth(widthDp: Float) {
         if (!wide || fillWindow) return
-        val width = minOf(ctx.px(widthDp), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        val width = minOf(centeredWidthPx(ctx.px(viewportDp.first), widthDp * ctx.dp), (viewportDp.first * ctx.dp * 0.95f).toInt())
         val lp = panel.layoutParams
         if (lp.width != width) {
             lp.width = width
@@ -1416,6 +1416,16 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** The dialog's width (`--ha-dialog-width-md`) and the height it leaves the window (`--ha-space-20`). */
         const val DIALOG_WIDTH = 580f
+
+        /**
+         * A [width] px box centered in [viewport] px, as Chrome draws it: each edge snapped to its nearest pixel, not
+         * the width cut down. The camera's 500 px tall Talk dialog is 888.89 CSS px wide, 1333.33 at 1.5x: HA's spans
+         * 143.33..1476.67, so 1334 pixels, where a truncated width drew 1333 (#2880).
+         */
+        internal fun centeredWidthPx(viewport: Int, width: Float): Int {
+            val start = (viewport - width) / 2f
+            return Math.round(start + width) - Math.round(start)
+        }
         const val DIALOG_MARGIN = 80f
         const val DIALOG_RADIUS = 24f
         const val SHEET_RADIUS = 20f

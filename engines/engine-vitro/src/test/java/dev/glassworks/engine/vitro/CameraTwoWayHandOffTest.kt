@@ -1184,9 +1184,13 @@ class CameraTwoWayHandOffTest {
         checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180)
     }
 
+    /**
+     * 580 px of video under the header and Talk: 1031.11 px wide at 16:9 and 773.33 at 4:3, centered in 1280. HA's
+     * dialog spans 124.44..1155.56 and 253.33..1026.67, so 1032 and 774 pixels once Chrome snaps its edges (#2880).
+     */
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun theDialogGrowsWithTheActualCameraAspectRatio() {
-        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304)
+        checkViewport(1280, 800, 1032 to 580, 774 to 580, 1216 to 304)
     }
 
     @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
@@ -1201,7 +1205,7 @@ class CameraTwoWayHandOffTest {
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun rotationRefitsTheSameCameraDialogWithoutReplacingThePeer() {
-        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304, rotate = true)
+        checkViewport(1280, 800, 1032 to 580, 774 to 580, 1216 to 304, rotate = true)
     }
 
     @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
