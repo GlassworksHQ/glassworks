@@ -165,9 +165,26 @@ public class TextSensorEntity(
     disabledByDefault: Boolean = false,
     private val get: () -> String?,
 ) : ApiEntity(objectId, name, icon, category, disabledByDefault) {
+    private var deviceClass: String = ""
+
+    /**
+     * A text sensor that also reports a device class. The parameter sits before [get], so the
+     * constructor above keeps its positions for existing callers.
+     *
+     * @param deviceClass Home Assistant's text sensor device class, `timestamp` or `date`, or "". Home
+     *   Assistant then reads the text as that kind of value.
+     */
+    public constructor(
+        objectId: String, name: String, icon: String = "", category: EntityCategory = EntityCategory.NONE,
+        disabledByDefault: Boolean = false, deviceClass: String, get: () -> String?,
+    ) : this(objectId, name, icon, category, disabledByDefault, get) {
+        this.deviceClass = deviceClass
+    }
+
     override val listType: Int = Msg.LIST_ENTITIES_TEXT_SENSOR
     override val stateType: Int = Msg.TEXT_SENSOR_STATE
     override fun info(): ProtoWriter = base().string(5, icon).bool(6, disabledByDefault).uint32(7, category.value)
+        .string(8, deviceClass)
     override fun state(): ProtoWriter {
         val v = get()
         return ProtoWriter().fixed32(1, key, true).string(2, v).bool(3, v == null)
