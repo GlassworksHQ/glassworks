@@ -62,9 +62,17 @@ const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow'];
  *   - a More Info case with `device_viewports`: those bottom-sheet viewports in addition to its centered `dialog` on [CANVAS];
  *   - any other case: [] (runs on [CANVAS]).
  */
-/** [fixture] with the access token HA's MJPEG stream needs for More Info's camera [moreInfo] (#2938). */
+/**
+ * [fixture] with the access token HA's MJPEG stream needs for More Info's camera [moreInfo]: HA's
+ * computeMJPEGStreamUrl draws the stream only with one (frontend 20261125.1), and for the fake camera endpoint the
+ * fictional entity id suffices. A copy, so the case keeps its own fixture; snapshots (no More Info camera), STREAM
+ * cameras and a camera with a token of its own are left alone. The device batches and the host capture both use it,
+ * so both draw the same camera (#2938: the host refs stayed black at "Connecting" without it).
+ */
 export function withMjpegToken(moreInfo, fixture) {
-  return fixture;
+  const state = moreInfo?.startsWith('camera.') && fixture?.states?.[moreInfo];
+  if (!state || state.attributes?.supported_features & 2 || state.attributes?.access_token) return fixture;
+  return { ...fixture, states: { ...fixture.states, [moreInfo]: { ...state, attributes: { ...state.attributes, access_token: moreInfo } } } };
 }
 
 export function caseViewports(c) {
@@ -521,13 +529,9 @@ export function planBatches(cases, {
   return out.map((b, i) => {
     const first = b.cases[0];
     const fx = b.fixture;
-    // HA's computeMJPEGStreamUrl needs an access_token. For the fake camera endpoint the
-    // fictional entity ID itself suffices. Leave snapshots, STREAM and the shared input alone.
-    const camera = first.more_info;
-    const state = camera?.startsWith('camera.') && fx.states?.[camera];
-    if (state && !(state.attributes?.supported_features & 2) && !state.attributes?.access_token) {
-      fx.states[camera] = { ...state, attributes: { ...state.attributes, access_token: camera } };
-    }
+    // HA's computeMJPEGStreamUrl needs an access_token (withMjpegToken; the host capture uses it too).
+    const tokened = withMjpegToken(first.more_info, fx);
+    if (tokened !== fx) fx.states = tokened.states;
     if (first.fixture && 'user_data' in first.fixture) fx.user_data = first.fixture.user_data;
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;

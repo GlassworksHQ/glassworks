@@ -45,7 +45,7 @@ import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, pickerDeviceKeys, scrubGraphCalls } from './lib/scrub.mjs';
 import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
-import { buttonCardTemplates } from './lib/batches.mjs';
+import { buttonCardTemplates, withMjpegToken } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
@@ -1098,7 +1098,8 @@ function profileLocale(c) {
 /** Points the fake HA at one case: its states, registries and data come from the case's `fixture` from now on. */
 async function fakeCase(c) {
   if (!c.fixture || typeof c.fixture !== 'object') throw new Error('no `fixture` in the case: the fake HA has nothing to serve it (see the README, "Fixtures")');
-  return fakePost('/vitro-parity/case', { id: c.id, fixture: c.fixture });
+  // More Info's camera with the access token its MJPEG stream needs, as the device batches give it (#2938).
+  return fakePost('/vitro-parity/case', { id: c.id, fixture: withMjpegToken(c.more_info, c.fixture) });
 }
 
 const round = (v) => Math.round(v * 100) / 100;
