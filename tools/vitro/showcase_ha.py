@@ -45,6 +45,7 @@ import math
 import mimetypes
 import os
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -2433,6 +2434,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/manifest.json":
             return self.send_bytes(200, json.dumps(MANIFEST).encode(), "application/manifest+json")
+        if path == getattr(self.server, "relay_check", None):
+            # --avd-relay's check (#2867): the relay starts only once this fake echoes it back.
+            return self.send_bytes(200, path.encode(), "text/plain")
         if path == "/api/" or path == "/api":
             return self.send_json({"message": "API running."})
         if path == "/api/config":
@@ -2628,7 +2632,8 @@ def on_wsl():
     return os.path.exists("/proc/sys/fs/binfmt_misc/WSLInterop")
 
 
-def start_avd_relay(listen_port, upstream_port, runner=subprocess.Popen, wsl=on_wsl, python=None, ready_seconds=15):
+def start_avd_relay(listen_port, upstream_port, runner=subprocess.Popen, wsl=on_wsl, python=None, ready_seconds=15,
+                    check_path=None):
     """tcp_relay.py on Windows' loopback, in front of this fake in WSL (#2867). Returns the function that stops it.
 
     An emulator Windows started reaches Windows' loopback by Android's host alias, but not WSL's: wslrelay forwards Windows'
@@ -2645,8 +2650,11 @@ def start_avd_relay(listen_port, upstream_port, runner=subprocess.Popen, wsl=on_
     # The source goes in as -c, since Windows' Python can't open WSL's files by their Linux path, and it starts in
     # /mnt/c, since a Windows program started from a Linux directory fails. Its stdin is a pipe it watches: when the
     # fake closes it, or dies, the relay stops. Its stdout says when it listens.
+    # With [check_path], the relay first asks Windows' 127.0.0.1:upstream_port for it: only this fake answers it, so
+    # the relay never stands in front of some other server on that port.
+    check = ["--check-path", check_path] if check_path else []
     proc = runner([py, "-I", "-c", source, "--listen", f"127.0.0.1:{listen_port}", "--to", f"127.0.0.1:{upstream_port}",
-                   "--exit-on-stdin-eof"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, cwd="/mnt/c")
+                   "--exit-on-stdin-eof", *check], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, cwd="/mnt/c")
 
     def stop():
         try:
@@ -2666,25 +2674,46 @@ def start_avd_relay(listen_port, upstream_port, runner=subprocess.Popen, wsl=on_
     reader.start()
     reader.join(ready_seconds)
     if not (line and line[0].startswith("tcp_relay: ")):
-        code = proc.poll()
+        try:
+            code = proc.wait(timeout=2)     # stdout's end can come before the exit is reaped
+        except subprocess.TimeoutExpired:
+            code = None
         stop()
         raise SystemExit(f"--avd-relay: no relay on Windows' 127.0.0.1:{listen_port}: "
-                         + (f"it exited with {code} (is the port free, and python.exe a real Python?)" if code is not None
+                         + (f"it exited with {code} (is the port free, does this fake answer on Windows' "
+                            f"127.0.0.1:{upstream_port}, and is python.exe a real Python?)" if code is not None
                             else f"it didn't listen within {ready_seconds:g} s"))
     return stop
 
 
-def serve_until_stopped(srv, stop=lambda: None):
-    """Serves until Ctrl-C or SIGTERM; `stop` (the relay's) runs either way."""
-    def term(signum, frame):
+def serve_until_stopped(srv, start=lambda: (lambda: None)):
+    """Serves until Ctrl-C or SIGTERM. [start] (the relay's) runs once the fake is serving, since the relay checks it
+    answers before it listens, and returns the stop that runs however serving ends. A signal while [start] runs waits
+    for it to return its stop, so a relay that has started is always stopped."""
+    starting, pending = [True], []
+
+    def interrupt(signum, frame):
+        if starting[0]:
+            pending.append(signum)
+            return
         raise KeyboardInterrupt
-    before = signal.signal(signal.SIGTERM, term)
+    before = {sig: signal.signal(sig, interrupt) for sig in (signal.SIGINT, signal.SIGTERM)}
+    serving = threading.Thread(target=srv.serve_forever, name="showcase_ha", daemon=True)
+    stop = lambda: None  # noqa: E731
     try:
-        srv.serve_forever()
+        serving.start()
+        stop = start()
+        starting[0] = False
+        if pending:
+            raise KeyboardInterrupt
+        while serving.is_alive():
+            serving.join(0.5)
     except KeyboardInterrupt:
         pass
     finally:
-        signal.signal(signal.SIGTERM, before)
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
+        srv.shutdown()
         stop()
 
 
@@ -2703,11 +2732,15 @@ def main():
     print(f"Vitro showcase Home Assistant {HA_VERSION}, frontend {hafrontend.VERSION}, on {base}", flush=True)
     for view in VIEWS:
         print(f"  {base}/{DASHBOARD}/{view}", flush=True)
-    stop = lambda: None  # noqa: E731
-    if a.avd_relay:
-        stop = start_avd_relay(a.avd_relay, srv.server_address[1])
+
+    def relay():
+        if not a.avd_relay:
+            return lambda: None
+        srv.relay_check = f"/__glassworks_relay/{secrets.token_hex(16)}"
+        stop = start_avd_relay(a.avd_relay, srv.server_address[1], check_path=srv.relay_check)
         print(f"  a Windows emulator: Android's host alias, port {a.avd_relay} (tools/vitro/tcp_relay.py)", flush=True)
-    serve_until_stopped(srv, stop)
+        return stop
+    serve_until_stopped(srv, relay)
 
 
 if __name__ == "__main__":

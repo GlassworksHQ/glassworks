@@ -28,16 +28,17 @@ def free_port():
 
 class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def relay_to(self, port, **kw):
-        """A relay in front of LOOP:port; returns the relay's own port."""
-        stop, bound = asyncio.Event(), asyncio.get_running_loop().create_future()
-        task = asyncio.ensure_future(R.serve((LOOP, 0), (LOOP, port), ready=bound.set_result, stop=stop, **kw))
-        self.addAsyncCleanup(self.finish, task, stop)
+        """A relay in front of LOOP:port; returns the relay's own port (its task and stop: self.task, self.stop)."""
+        self.stop, bound = asyncio.Event(), asyncio.get_running_loop().create_future()
+        self.task = asyncio.ensure_future(R.serve((LOOP, 0), (LOOP, port), ready=bound.set_result, stop=self.stop, **kw))
+        self.addAsyncCleanup(self.finish, self.task, self.stop)
         return await asyncio.wait_for(bound, 5)
 
     @staticmethod
     async def finish(task, stop):
         stop.set()
-        await asyncio.wait_for(task, 5)
+        if not task.done():
+            await asyncio.wait_for(task, 5)
 
     async def upstream(self, handler):
         srv = await asyncio.start_server(handler, LOOP, 0)
@@ -126,6 +127,71 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         w.close()
         self.assertTrue(await self.until(lambda: open_now[0] == 0, seconds=3), "not after the 60 s quiet period")
 
+    async def test_a_client_quiet_before_its_request_still_gets_its_reply(self):
+        # CodeRabbit on #2902: the quiet period after a client's end-of-stream starts there, not at the connection.
+        async def slow(r, w):
+            await r.readline()
+            await asyncio.sleep(0.2)
+            w.write(b"reply")
+            await w.drain()
+            w.close()
+        port = await self.relay_to(await self.upstream(slow), idle_after_eof=0.3)
+        r, w = await asyncio.open_connection(LOOP, port)
+        await asyncio.sleep(0.6)            # quiet for longer than idle_after_eof before its request
+        w.write(b"GET / HTTP/1.0\r\n")
+        w.write_eof()
+        self.assertEqual(await asyncio.wait_for(r.read(), 5), b"reply")
+        w.close()
+
+    async def test_stopping_ends_the_sessions_it_still_relays(self):
+        # CodeRabbit on #2902: a stopped relay (its parent gone) mustn't stay up for a session that's still open.
+        up, open_now = await self.idle_upstream()
+        port = await self.relay_to(up)
+        r, w = await asyncio.open_connection(LOOP, port)
+        w.write(b"GET / HTTP/1.1\r\n\r\n")
+        await w.drain()
+        self.assertTrue(await self.until(lambda: open_now[0] == 1))
+        self.stop.set()
+        await asyncio.wait_for(self.task, 3)
+        self.assertTrue(await self.until(lambda: open_now[0] == 0, seconds=3))
+        self.assertEqual(await asyncio.wait_for(r.read(), 3), b"", "the client's side is closed too")
+        w.close()
+
+    async def test_it_starts_only_in_front_of_the_server_it_was_started_for(self):
+        async def http(r, w):
+            line = await r.readline()
+            # The right one echoes the path; any other answers 200 with a page, as a single-page app does.
+            w.write(b"HTTP/1.0 200 OK\r\n\r\n/__check/right" if line.startswith(b"GET /__check/right ")
+                    else b"HTTP/1.0 200 OK\r\n\r\n<!doctype html>")
+            await w.drain()
+            w.close()
+        up = await self.upstream(http)
+        await R.check_upstream((LOOP, up), "/__check/right")
+        for to, path in (((LOOP, up), "/__check/wrong"), ((LOOP, free_port()), "/__check/right")):
+            with self.assertRaises(R.UpstreamMismatch, msg=str((to, path))):
+                await R.check_upstream(to, path, seconds=0.5)
+
+    async def test_the_check_reads_the_whole_answer_and_waits_for_a_late_upstream(self):
+        # The echo can come in a later segment than the status line, and wslrelay can take a moment to forward a port
+        # WSL just bound: the check reads to the end, and asks again while nothing answers.
+        async def split(r, w):
+            await r.readline()
+            w.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n")
+            await w.drain()
+            await asyncio.sleep(0.1)
+            w.write(b"/__check/late")
+            await w.drain()
+            w.close()
+        port = free_port()
+
+        async def start_late():
+            await asyncio.sleep(0.6)
+            srv = await asyncio.start_server(split, LOOP, port)
+            self.addAsyncCleanup(self.close_server, srv)
+        late = asyncio.ensure_future(start_late())
+        await R.check_upstream((LOOP, port), "/__check/late", seconds=5)
+        await late
+
     async def test_an_upstream_thats_down_closes_the_client_instead_of_hanging(self):
         port = await self.relay_to(free_port())
         r, w = await asyncio.open_connection(LOOP, port)
@@ -141,6 +207,31 @@ class AddressTest(unittest.TestCase):
         for spec in ("0.0.0.0:8093", "192.0.2.10:8093", "homeassistant.local:8123", "8093", "127.0.0.1:x"):
             with self.assertRaises(argparse.ArgumentTypeError, msg=spec):
                 R.loopback(spec)
+
+
+class ListenerTest(unittest.TestCase):
+    def test_on_windows_no_other_socket_can_share_its_port(self):
+        set_opts = []
+
+        class Sock:
+            def __init__(self, *a):
+                pass
+
+            def setsockopt(self, *a):
+                set_opts.append(a)
+
+            def bind(self, addr):
+                self.addr = addr
+
+            def listen(self, n):
+                pass
+
+            def setblocking(self, flag):
+                pass
+        with mock.patch.object(R.socket, "socket", Sock), mock.patch.object(R.socket, "SO_EXCLUSIVEADDRUSE", -5, create=True):
+            sock = R.listener("localhost", 8093)
+        self.assertEqual(set_opts, [(R.socket.SOL_SOCKET, -5, 1)])
+        self.assertEqual(sock.addr, ("127.0.0.1", 8093))
 
 
 class ExitTest(unittest.TestCase):
@@ -176,6 +267,25 @@ class ExitTest(unittest.TestCase):
                 R.main(["--listen", f"{LOOP}:{port}", "--to", f"{LOOP}:9", "--exit-on-stdin-eof"])
         self.assertEqual(e.exception.code, 1)
         self.assertIn(f"tcp_relay: can't listen on 127.0.0.1:{port}", said.getvalue())
+
+
+    def test_a_wrong_upstream_ends_it_with_a_message(self):
+        with socket.socket() as wrong:
+            wrong.bind((LOOP, 0))
+            wrong.listen()
+            port = wrong.getsockname()[1]
+
+            def answer():
+                c, _ = wrong.accept()
+                with c:
+                    c.recv(1024)
+                    c.sendall(b"HTTP/1.0 404 Not Found\r\n\r\n")
+            threading.Thread(target=answer, daemon=True).start()
+            said = io.StringIO()
+            with mock.patch.object(sys, "stderr", said), self.assertRaises(SystemExit) as e:
+                R.main(["--listen", f"{LOOP}:0", "--to", f"{LOOP}:{port}", "--check-path", "/__check/x"])
+        self.assertEqual(e.exception.code, 3)
+        self.assertIn("isn't the server this relay was started for (HTTP/1.0 404 Not Found)", said.getvalue())
 
 
 if __name__ == "__main__":
