@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 /** A two-way camera's screen registers the Talk player only for itself (#2880, DeviceParityRun). */
@@ -16,12 +17,15 @@ class TalkPlayerTest {
     @After fun clean() = CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
 
     @Test fun aScreenThatFailsHalfwayLeavesNoTalkPlayerForTheNext() {
-        runCatching {
+        // Only the screen's own failure is caught: an assertion inside fails the test.
+        val halfway = IllegalStateException("the screen failed halfway")
+        val thrown = runCatching {
             TalkPlayer.open(canTalk = true).use {
                 assertNotNull(CameraStreamFactories.provider(CameraStreamKind.WEB_RTC))
-                error("the screen failed halfway")
+                throw halfway
             }
-        }
+        }.exceptionOrNull()
+        assertSame(halfway, thrown)
         TalkPlayer.open(canTalk = false).use {
             assertNull("the next screen has no Talk player", CameraStreamFactories.provider(CameraStreamKind.WEB_RTC))
         }
