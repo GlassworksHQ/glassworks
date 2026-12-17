@@ -41,9 +41,12 @@ class El extends Node {
   hasAttribute() { return false; }
 }
 
-/** A `<video>` as GeckoView has one: `readyState` (2 = HAVE_CURRENT_DATA, a frame up), playing unless [paused]. */
-function video(readyState, paused = false) {
-  const v = new El('video', { props: { readyState, paused, plays: 0, pauses: 0, isConnected: true, refuse: false } });
+/**
+ * A `<video>` as GeckoView has one: `readyState` (2 = HAVE_CURRENT_DATA, a frame up), playing unless [paused], with the
+ * browser's own [controls] (HA's More Info camera player has them).
+ */
+function video(readyState, paused = false, controls = false) {
+  const v = new El('video', { props: { readyState, paused, controls, plays: 0, pauses: 0, isConnected: true, refuse: false } });
   v.pause = () => { v.pauses++; v.paused = true; };
   // [refuse]: the page refuses to play (a rejected promise), as an autoplay rule or a reloading source can.
   v.play = () => { v.plays++; if (v.refuse) return Promise.reject(new Error('NotAllowedError')); v.paused = false; return Promise.resolve(); };
@@ -160,4 +163,31 @@ test("a capture's frozen probes keep its hold; the probe after it ends it, and t
   assert.deepEqual([v.plays, v.paused], [1, false]);
   await pageProbe({ freeze: true }, () => []);
   assert.deepEqual([v.pauses, v.paused], [2, true]);
+});
+
+test("the dump says each video's state at capture: paused, frame up, controls, held by the probe, play refused (#2884)", async () => {
+  const held = video(4, false, true);
+  const pausedByThePage = video(4, true, true);
+  const none = video(0);
+  page([held, pausedByThePage, none]);
+  const dump = await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual(dump.videos, [
+    { player: 'ha-hls-player', paused: true, readyState: 4, controls: true, held: true, refused: false },
+    { player: 'ha-hls-player', paused: true, readyState: 4, controls: true, held: false, refused: false },
+    { player: 'ha-hls-player', paused: false, readyState: 0, controls: false, held: false, refused: false },
+  ]);
+});
+
+test('a refused play shows in the dump until a play goes through (#2884)', async () => {
+  const v = video(4, false, true);
+  page([v]);
+  await pageProbe({ freeze: true }, () => []);
+  v.refuse = true;
+  await pageProbe({}, () => []);
+  let [state] = (await pageProbe({ freeze: true }, () => [])).videos;
+  assert.deepEqual([state.paused, state.held, state.refused], [true, true, true]);
+  v.refuse = false;
+  await pageProbe({}, () => []);
+  [state] = (await pageProbe({}, () => [])).videos;
+  assert.deepEqual([state.paused, state.held, state.refused], [false, false, false]);
 });

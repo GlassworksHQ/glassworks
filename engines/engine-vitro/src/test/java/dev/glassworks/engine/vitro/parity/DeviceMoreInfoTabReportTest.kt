@@ -71,6 +71,8 @@ class DeviceMoreInfoTabReportTest {
         vitroMode: String = "dialog",
         webMounts: JSONArray? = null,
         vitroMounts: JSONArray? = null,
+        webVideos: JSONArray? = null,
+        vitroVideos: JSONArray? = null,
     ): JSONObject {
         val dir = tmp.newFolder()
         val outDir = tmp.newFolder()
@@ -149,7 +151,7 @@ class DeviceMoreInfoTabReportTest {
             .put("dump", JSONObject()
                 .put("dpr", d).put("viewX", 0).put("viewY", 0).put("innerWidth", cssW).put("innerHeight", cssH)
                 .put("slots", webSlots).put("texts", JSONArray()).put("regions", webRegs).put("charts", webCharts)
-                .apply { webMounts?.let { put("dialogMounts", it) } })
+                .apply { webMounts?.let { put("dialogMounts", it) }; webVideos?.let { put("videos", it) } })
         val vitJson = JSONObject()
             .put("batch", "b000").put("engine", "vitro").put("ready", vitroReady).put("stable", true).put("framed", true).put("ms", 100)
             .apply { vitroDialogError?.let { put("dialogError", it) } }
@@ -157,7 +159,7 @@ class DeviceMoreInfoTabReportTest {
             .put("dump", JSONObject()
                 .put("native", true)
                 .put("slots", vitSlots).put("texts", JSONArray()).put("regions", vitRegs).put("charts", vitCharts)
-                .apply { vitroMounts?.let { put("dialogMounts", it) } })
+                .apply { vitroMounts?.let { put("dialogMounts", it) }; vitroVideos?.let { put("videos", it) } })
         File(bDir, "web.json").writeText(webJson.toString())
         File(bDir, "vitro.json").writeText(vitJson.toString())
         File(dir, "run-0.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 100)).toString())
@@ -334,5 +336,41 @@ class DeviceMoreInfoTabReportTest {
             vitroMounts = JSONArray().put(mount(559, 1080, 5400, false, "dialog")),
         )
         assertEquals(emptyList<String>(), notes(card).filter { it.startsWith("More Info's mode") })
+    }
+    private fun video(paused: Boolean, held: Boolean, refused: Boolean = false, controls: Boolean = true, readyState: Int = 4) =
+        JSONObject().put("player", "ha-hls-player").put("paused", paused).put("readyState", readyState)
+            .put("controls", controls).put("held", held).put("refused", refused)
+
+    /**
+     * #2884: GeckoView's play button over a paused camera video showed on one side of b235 and not the other. When the
+     * sides' videos differ in what draws (paused, controls), the row says each side's state at capture. A note only:
+     * runReport asserts `match` on these identical pixels.
+     */
+    @Test
+    fun videosThatDifferAtCapturePrintEachSidesState() {
+        val card = runReport(
+            handoff = true,
+            webVideos = JSONArray().put(video(paused = false, held = false)),
+            vitroVideos = JSONArray().put(video(paused = true, held = false, refused = true)).put(video(paused = true, held = true, controls = false, readyState = 2)),
+        )
+        assertEquals(
+            listOf(
+                "A camera video differs at capture (diagnostic only; player, paused, readyState, controls, held by the probe, " +
+                    "play refused): web ha-hls-player playing 4 controls not held not refused; Vitro ha-hls-player paused 4 " +
+                    "controls not held refused, ha-hls-player paused 2 no controls held not refused",
+            ),
+            notes(card).filter { it.startsWith("A camera video") },
+        )
+    }
+
+    @Test
+    fun videosThatDrawTheSameOnBothSidesPrintNothing() {
+        // Held on one side and paused by the page on the other: both paused with controls, so both draw GeckoView's button.
+        val card = runReport(
+            handoff = true,
+            webVideos = JSONArray().put(video(paused = true, held = true)),
+            vitroVideos = JSONArray().put(video(paused = true, held = false)),
+        )
+        assertEquals(emptyList<String>(), notes(card).filter { it.startsWith("A camera video") })
     }
 }
