@@ -62,17 +62,20 @@ const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow'];
  *   - a More Info case with `device_viewports`: those bottom-sheet viewports in addition to its centered `dialog` on [CANVAS];
  *   - any other case: [] (runs on [CANVAS]).
  */
+/** The access token More Info's camera gets: made up, and shaped like no real one (hard rule 2, secret scanners). */
+export const PARITY_CAMERA_TOKEN = 'parity-fixture-token';
+
 /**
  * [fixture] with the access token HA's MJPEG stream needs for More Info's camera [moreInfo]: HA's
- * computeMJPEGStreamUrl draws the stream only with one (frontend 20261125.1), and for the fake camera endpoint the
- * fictional entity id suffices. A copy, so the case keeps its own fixture; snapshots (no More Info camera), STREAM
+ * computeMJPEGStreamUrl draws the stream only with one (frontend 20261125.1), and the fake camera endpoint takes any
+ * ([PARITY_CAMERA_TOKEN]). A copy, so the case keeps its own fixture; snapshots (no More Info camera), STREAM
  * cameras and a camera with a token of its own are left alone. The device batches and the host capture both use it,
  * so both draw the same camera (#2938: the host refs stayed black at "Connecting" without it).
  */
 export function withMjpegToken(moreInfo, fixture) {
   const state = moreInfo?.startsWith('camera.') && fixture?.states?.[moreInfo];
   if (!state || state.attributes?.supported_features & 2 || state.attributes?.access_token) return fixture;
-  return { ...fixture, states: { ...fixture.states, [moreInfo]: { ...state, attributes: { ...state.attributes, access_token: moreInfo } } } };
+  return { ...fixture, states: { ...fixture.states, [moreInfo]: { ...state, attributes: { ...state.attributes, access_token: PARITY_CAMERA_TOKEN } } } };
 }
 
 export function caseViewports(c) {
