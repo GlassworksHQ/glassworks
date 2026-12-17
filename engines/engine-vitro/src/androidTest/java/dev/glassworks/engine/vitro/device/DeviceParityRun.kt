@@ -1283,8 +1283,8 @@ class DeviceParityRun {
     private companion object {
         const val TAG = "VitroDeviceParity"
 
-        /** HA's page on GeckoView's software 2D canvas (see where the engine is made). */
-        val GECKO_PREFS: Map<String, Any> = mapOf("gfx.canvas.accelerated" to false)
+        /** HA's page on GeckoView's software 2D canvas (see where the engine is made), and its refused plays told (#2884). */
+        val GECKO_PREFS: Map<String, Any> = ParityGeckoPrefs.PREFS
 
         /** The least a web screen waits before it can be captured, whatever its flags say. */
         const val WEB_SETTLE_MS = 5_000L

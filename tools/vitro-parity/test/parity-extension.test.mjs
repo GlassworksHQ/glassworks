@@ -30,9 +30,9 @@ function heldXhr(held, asked) {
  * Runs the content script on a stub page and returns what the page-world boot did. [pageFaces] are the faces the page's
  * own `@font-face` rules put in `document.fonts` (HA's, once its code has run: [haFaces]), and [elements] what the
  * page's tree holds (`querySelectorAll('*')`), and [extra] any other page globals a test gives it. The page's timers
- * don't run by themselves: `timers` holds them.
+ * don't run by themselves: `timers` holds them. [doc] adds members to the page's `document`.
  */
-function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', search = null, pageFaces = [], elements = [], ha = null, stored: storedInit = {}, localInit = {}, extra = {} } = {}) {
+function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', search = null, pageFaces = [], elements = [], ha = null, stored: storedInit = {}, localInit = {}, extra = {}, doc = {} } = {}) {
   const faces = [];
   const loads = [];
   const asked = [];
@@ -72,6 +72,8 @@ function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefine
       },
       querySelector: (sel) => (sel === 'home-assistant' ? ha : null), querySelectorAll: () => elements, createElement: () => ({ remove() {} }),
       head: { appendChild(el) { injected.push(el.textContent); runInContext(el.textContent, context); } },
+      // A test's own document members (the media note's listeners).
+      ...doc,
     },
     // A test's own page globals (customElements, matchMedia, the window's size).
     ...extra,
@@ -966,4 +968,73 @@ test('the dialog note keeps the latest 20 connects: one after 20 is kept, and th
   assert.equal(m.length, 20);
   assert.equal(m[0].at, 101);
   assert.deepEqual(m[19], { at: 999, w: 720, h: 5400, sheetQuery: true, mode: 'bottom-sheet' });
+});
+
+/**
+ * HA's page with the media note (#2884): the document and every shadow root HA attaches keep the listeners the page
+ * gives them, so a test fires a video's media events where GeckoView does, in the video's own tree (a media event
+ * doesn't leave its shadow root). [Element] attaches a root that keeps listeners, or one that takes none ([bare]).
+ */
+function mediaPage({ pathname = '/', bare = false } = {}) {
+  const keeps = (owner) => Object.assign(owner, { heard: [], addEventListener(type, fn, capture) { owner.heard.push({ type, fn, capture }); } });
+  const doc = keeps({});
+  const clock = { now: 0 };
+  class Element { attachShadow() { return bare ? {} : keeps({}); } }
+  const page = boot({ pathname, doc, extra: { Element, performance: { now: () => clock.now } } });
+  // What GeckoView's dispatch does for a listener of [root]'s: each one for [type], with the video as its target.
+  const fire = (root, type, target) => { for (const l of root.heard) if (l.type === type) l.fn({ type, target }); };
+  const attach = () => new page.context.Element().attachShadow({ mode: 'open' });
+  return { ...page, doc, clock, fire, attach };
+}
+
+/** A `<video>` as the page has one: no error, a source (networkState 1, NETWORK_IDLE). */
+const pageVideo = (props = {}) => ({ localName: 'video', error: null, networkState: 1, ...props });
+
+test("each video's refused plays, plays and playings are noted in HA's shadow roots and its document, as they happen (#2884)", () => {
+  const { doc, clock, fire, attach } = mediaPage();
+  const root = attach();
+  // Listened for from the start, in the capture phase: before HA's own listeners, which could stop the event.
+  for (const owner of [doc, root]) {
+    assert.deepEqual(owner.heard.map((l) => [l.type, l.capture]), [['blocked', true], ['play', true], ['playing', true]]);
+  }
+  const v = pageVideo();
+  clock.now = 3800.4; fire(root, 'playing', v);
+  clock.now = 3900.6; fire(root, 'blocked', v);
+  assert.deepEqual({ ...v.__gwMedia }, { blocks: 1, blockedAt: 3901, playAt: 3800, last: 'blocked', blockedWithError: false });
+  // A play after it: GeckoView's widget hides its button on `play` and on `playing`.
+  clock.now = 4100; fire(root, 'play', v);
+  assert.deepEqual({ ...v.__gwMedia }, { blocks: 1, blockedAt: 3901, playAt: 4100, last: 'play', blockedWithError: false });
+  clock.now = 4200; fire(root, 'blocked', v);
+  assert.deepEqual([v.__gwMedia.blocks, v.__gwMedia.last], [2, 'blocked']);
+  // A video in HA's light DOM, heard on the document.
+  const light = pageVideo();
+  fire(doc, 'blocked', light);
+  assert.deepEqual([light.__gwMedia.blocks, light.__gwMedia.last], [1, 'blocked']);
+  // Anything else's events are no video's.
+  const audio = { localName: 'audio' };
+  fire(root, 'blocked', audio);
+  assert.equal(audio.__gwMedia, undefined);
+});
+
+test("a play refused while the video has an error or no source is noted as one GeckoView's widget hides its button for (#2884)", () => {
+  const { fire, attach } = mediaPage();
+  const root = attach();
+  const noSource = pageVideo({ networkState: 3 });
+  fire(root, 'blocked', noSource);
+  assert.equal(noSource.__gwMedia.blockedWithError, true);
+  const failed = pageVideo({ error: { code: 4 } });
+  fire(root, 'blocked', failed);
+  assert.equal(failed.__gwMedia.blockedWithError, true);
+  // The widget reads the error as the refusal comes: a later refusal with the source back shows the button again.
+  failed.error = null;
+  fire(root, 'blocked', failed);
+  assert.deepEqual([failed.__gwMedia.blocks, failed.__gwMedia.blockedWithError], [2, false]);
+});
+
+test("a shadow root that takes no listener still attaches as HA's does, and an island page notes no video (#2884)", () => {
+  const bare = mediaPage({ bare: true });
+  assert.deepEqual(bare.attach(), {});
+  const island = mediaPage({ pathname: '/__vitro/island/abc' });
+  assert.deepEqual(island.doc.heard, []);
+  assert.deepEqual(island.attach().heard, []);
 });

@@ -341,6 +341,44 @@ class DeviceMoreInfoTabReportTest {
         JSONObject().put("player", "ha-hls-player").put("paused", paused).put("readyState", readyState)
             .put("controls", controls).put("held", held).put("refused", refused)
 
+    /** [video] with the probe's note of GeckoView's no-controls play button (#2884): refused plays, and when. */
+    private fun noted(playButton: Boolean, blocks: Int, blockedAt: Long?, playAt: Long?) =
+        video(paused = true, held = true, controls = false).put("playButton", playButton).put("blocks", blocks)
+            .put("blockedAt", blockedAt ?: JSONObject.NULL).put("playAt", playAt ?: JSONObject.NULL)
+
+    /**
+     * #2884, b235 on #2921's run: each side's camera video paused by the capture with no controls, yet only the hand-off
+     * drew GeckoView's play button. Its no-controls widget shows the button on a refused play and hides it on the next
+     * play: the probe's `playButton` says which, and sides whose buttons differ print each side's refusals.
+     */
+    @Test
+    fun videosThatDifferOnlyInThePlayButtonPrintEachSidesRefusals() {
+        val card = runReport(
+            handoff = true,
+            webVideos = JSONArray().put(noted(playButton = false, blocks = 0, blockedAt = null, playAt = 5100)),
+            vitroVideos = JSONArray().put(noted(playButton = true, blocks = 1, blockedAt = 3901, playAt = 3800)),
+        )
+        assertEquals(
+            listOf(
+                "A camera video differs at capture (diagnostic only; player, paused, readyState, controls, held by the probe, " +
+                    "play refused): web ha-hls-player paused 4 no controls held not refused, no play button (0 plays refused, " +
+                    "the last at - ms; the last play at 5100 ms); Vitro ha-hls-player paused 4 no controls held not refused, " +
+                    "GeckoView's play button (1 play refused, the last at 3901 ms; the last play at 3800 ms)",
+            ),
+            notes(card).filter { it.startsWith("A camera video") },
+        )
+    }
+
+    @Test
+    fun theSamePlayButtonOnBothSidesPrintsNothing() {
+        val card = runReport(
+            handoff = true,
+            webVideos = JSONArray().put(noted(playButton = true, blocks = 2, blockedAt = 6000, playAt = 5100)),
+            vitroVideos = JSONArray().put(noted(playButton = true, blocks = 1, blockedAt = 3901, playAt = null)),
+        )
+        assertEquals(emptyList<String>(), notes(card).filter { it.startsWith("A camera video") })
+    }
+
     /**
      * #2884: GeckoView's play button over a paused camera video showed on one side of b235 and not the other. When the
      * sides' videos differ in what draws (paused, controls), the row says each side's state at capture. A note only:

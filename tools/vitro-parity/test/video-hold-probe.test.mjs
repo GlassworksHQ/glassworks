@@ -172,10 +172,13 @@ test("the dump says each video's state at capture: paused, frame up, controls, h
   const none = video(0);
   page([held, pausedByThePage, none]);
   const dump = await pageProbe({ freeze: true }, () => []);
+  // No media event noted (the content script's note, #2884): no refused play, no play, and a video with controls has
+  // another widget, whose button the dump doesn't model (null).
+  const quiet = { blocks: 0, blockedAt: null, playAt: null };
   assert.deepEqual(dump.videos, [
-    { player: 'ha-hls-player', paused: true, readyState: 4, controls: true, held: true, refused: false },
-    { player: 'ha-hls-player', paused: true, readyState: 4, controls: true, held: false, refused: false },
-    { player: 'ha-hls-player', paused: false, readyState: 0, controls: false, held: false, refused: false },
+    { player: 'ha-hls-player', paused: true, readyState: 4, controls: true, held: true, refused: false, ...quiet, playButton: null },
+    { player: 'ha-hls-player', paused: true, readyState: 4, controls: true, held: false, refused: false, ...quiet, playButton: null },
+    { player: 'ha-hls-player', paused: false, readyState: 0, controls: false, held: false, refused: false, ...quiet, playButton: false },
   ]);
 });
 
@@ -273,4 +276,31 @@ test("a play that resolves after the next capture held the video again leaves th
   await pageProbe({}, () => []);
   [state] = (await pageProbe({}, () => [])).videos;
   assert.deepEqual([state.paused, state.held], [false, false]);
+});
+
+/** [v] with the content script's note of its media events (parity-extension/content.js `recordVideoBlocks`, #2884). */
+const noted = (v, note) => Object.assign(v, { __gwMedia: { blocks: 1, blockedAt: 3901, playAt: 3800, last: 'blocked', blockedWithError: false, ...note } });
+
+test("the dump says whether GeckoView's play button is up on a video with no controls: a refused play since its last play (#2884)", async () => {
+  // b235 on #2921's run: the hand-off's camera video, paused by the capture, no controls, a play refused after it played.
+  const refused = noted(video(4, false));
+  const playedSince = noted(video(4, false), { playAt: 4100, last: 'play' });
+  const playing = noted(video(4, false), { blocks: 0, blockedAt: null, last: 'playing' });
+  const erred = noted(video(4, false), { blockedWithError: true });
+  page([refused, playedSince, playing, erred]);
+  const dump = await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual(dump.videos.map((s) => [s.playButton, s.blocks, s.blockedAt, s.playAt]), [
+    [true, 1, 3901, 3800],
+    [false, 1, 3901, 4100],
+    [false, 0, null, 3800],
+    // GeckoView's widget hides its button for a refusal that came with the video's error or no source.
+    [false, 1, 3901, 3800],
+  ]);
+});
+
+test("a video with controls has GeckoView's controls widget, not the no-controls one: its button isn't modelled (#2884)", async () => {
+  const v = noted(video(4, false, true));
+  page([v]);
+  const [state] = (await pageProbe({ freeze: true }, () => [])).videos;
+  assert.deepEqual([state.controls, state.playButton, state.blocks], [true, null, 1]);
 });
