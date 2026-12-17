@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 import zlib
@@ -389,6 +390,14 @@ class ShowcaseTest(unittest.TestCase):
         self.assertEqual(tr["component.lock.entity_component._.state.locked"], "Locked")
         ic = self.ws.call("frontend/get_icons", category="entity_component")["result"]["resources"]
         self.assertIn("lightbulb", ic["light"]["_"]["default"])
+
+    def test_system_data_is_read_like_user_data(self):
+        # #2897: HA's Overview reads its home and security settings with frontend/get_system_data. HA core answers it as it
+        # does frontend/get_user_data; unknown_command made the frontend log "Failed to load home configuration".
+        for key in ("home", "security"):
+            r = self.ws.call("frontend/get_system_data", key=key)
+            self.assertTrue(r["success"], key)
+            self.assertEqual(r["result"], {"value": None})
 
     def test_user_data_and_notification_subscriptions(self):
         for cmd, kw in (("frontend/subscribe_user_data", {"key": "core"}), ("frontend/subscribe_system_data", {"key": "default_panel"}),
@@ -812,6 +821,40 @@ class ShowcaseTest(unittest.TestCase):
         self.ws.call("call_service", domain="light", service="turn_off", target={"entity_id": "light.desk_lamp"})
         second = self.ws.until(lambda m: m.get("id") == mid and m["type"] == "event")["event"]
         self.assertEqual(second["result"], "7.4 °C, None/255 off")
+
+    def test_render_template_reads_the_frontends_variables_live_too(self):
+        # #2897: HA's home strategy greets the user with {{ user }} in the Overview's header, a variable the frontend sends
+        # with the template. HA core renders with them; dropping them made the card an "unknown name user" error.
+        self.ws.n += 1
+        mid = self.ws.n
+        self.ws.send({"id": mid, "type": "render_template", "template": "Hi {{ user }}, the lamp is {{ states('light.desk_lamp') }}",
+                      "variables": {"user": "Vitro Showcase"}})
+        self.assertTrue(self.ws.until(lambda m: m.get("id") == mid and m["type"] == "result")["success"])
+        self.assertEqual(self.ws.until(lambda m: m.get("id") == mid and m["type"] == "event")["event"]["result"],
+                         "Hi Vitro Showcase, the lamp is on")
+        self.ws.call("call_service", domain="light", service="turn_off", target={"entity_id": "light.desk_lamp"})
+        self.assertEqual(self.ws.until(lambda m: m.get("id") == mid and m["type"] == "event")["event"]["result"],
+                         "Hi Vitro Showcase, the lamp is off", "a live render keeps the variables")
+        self.assertEqual(S.render_template(self.hub, "{% if user %}Hi {{ user }}{% else %}Hi{% endif %}", {"user": "Alex"})[0],
+                         "Hi Alex", "an {% if %} reads them too")
+
+    def test_a_render_copies_the_variables_once_and_never_hands_out_the_callers(self):
+        # One detached copy per render_template, shared by its expressions and conditions (Codacy, #2900).
+        items = ["Studio", "Lounge"]
+        variables = {"areas": items}
+        seen = []
+
+        class Spy(S._Eval):
+            def __init__(self, text, hub, variables=None):
+                super().__init__(text, hub, variables)
+                seen.append(self.env["areas"])
+        with mock.patch.object(S, "_Eval", Spy):
+            text, _ = S.render_template(self.hub, "{{ areas | length }} {% if areas %}{{ areas | length }}{% endif %}", variables)
+        self.assertEqual(text, "2 2")
+        self.assertEqual(variables, {"areas": ["Studio", "Lounge"]})
+        self.assertEqual(len(seen), 3, "two expressions and a condition")
+        self.assertTrue(all(v is seen[0] for v in seen), "one copy for the whole render")
+        self.assertIsNot(seen[0], items, "never the caller's own list")
 
     def test_template_filters_and_numbers(self):
         def render(t):
