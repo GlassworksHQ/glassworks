@@ -60,11 +60,50 @@ internal class HaButton(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (!wraps) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (!wraps) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return roundStartSlotPill(widthMeasureSpec)
+        }
         // The label as tall as its lines; the pill 40 px, the label centered on it (overflowing it, unclipped).
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         setMeasuredDimension(measuredWidth, ctx.px(40f))
     }
+    /**
+     * A content-sized pill with a start icon or spinner, as GeckoView sizes it (#2267): its borders, paddings, icon and
+     * gap in whole device pixels (each 1 px border snapped to one), plus its label's exact advance, the sum rounded.
+     * Android's wrap-content label rounds that advance up on its own, so "Stop talking" (112.01 px at 1.5x) made a
+     * 193 px pill where HA's is 192. The label keeps its rounded-up width and runs into the end padding by the fraction.
+     */
+    private fun roundStartSlotPill(widthMeasureSpec: Int) {
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY || label.visibility != VISIBLE) return
+        if (startIcon?.visibility != VISIBLE && startSpinner?.visibility != VISIBLE) return
+        val lp = label.layoutParams as LayoutParams
+        // Only when the label sets the pill's width, whole and on one line.
+        if (paddingLeft + lp.leftMargin + label.measuredWidth + lp.rightMargin + paddingRight != measuredWidth) return
+        val line = label.layout ?: return
+        if (line.lineCount != 1 || line.getEllipsisCount(0) != 0) return
+        val spare = label.measuredWidth - exactAdvance()
+        if (spare > .5f && spare < 1f) setMeasuredDimension(measuredWidth - 1, measuredHeight)
+    }
+
+    // The label's exact advance, shaped once per text, typeface and size. The laid-out line can't stand in for it: it
+    // reports the rounded-up width (113 for "Stop talking", whose advance is 112.01 at 1.5x).
+    private var advanceText: String? = null
+    private var advanceFace: android.graphics.Typeface? = null
+    private var advanceSize = 0f
+    private var advance = 0f
+
+    private fun exactAdvance(): Float {
+        val text = label.text
+        if (!android.text.TextUtils.equals(text, advanceText) || label.typeface !== advanceFace || label.textSize != advanceSize) {
+            advance = android.text.Layout.getDesiredWidth(text, label.paint)
+            advanceText = text.toString()
+            advanceFace = label.typeface
+            advanceSize = label.textSize
+        }
+        return advance
+    }
+
     private val spinner = HaSpinner(ctx, 14f, small = true)
     private val fill = GradientDrawable().apply { cornerRadius = 999f * ctx.dp }
     private var loading = false

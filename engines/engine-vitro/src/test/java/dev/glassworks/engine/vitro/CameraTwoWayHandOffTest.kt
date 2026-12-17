@@ -537,6 +537,54 @@ class CameraTwoWayHandOffTest {
         assertFalse(dialog.isShowing)
     }
 
+    /**
+     * #2267: at 1.5x, GeckoView draws the pill 80 px of borders, paddings, icon and gap (each 1 px border snapped to a
+     * device pixel) plus its label's exact advance, the sum rounded, and ends it 16 CSS px from the row's end. HA's
+     * pills on the same emulator, narrow (320 CSS px) and regular (560) dialog rows: Stop connecting at 276, Stop on at
+     * 264, Start at 261 in the narrow row. Vitro rounded the label up on its own and drew Stop a pixel wider.
+     */
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w320dp-h640dp-hdpi")
+    fun theTalkPillsStartWhereHasDoAtOneAndAHalf() {
+        val want = mapOf(CameraMicrophone.State.CONNECTING to 276, CameraMicrophone.State.ON to 264, CameraMicrophone.State.OFF to 261)
+        for (dark in listOf(false, true)) for (rowCss in listOf(320, 560)) for ((state, narrowLeft) in want) {
+            val row = CameraTalkRow(ctx(dark = dark)) {}
+            row.update(state, .5f, true, false)
+            val width = (rowCss * 1.5f).toInt()
+            row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            row.layout(0, 0, width, row.measuredHeight)
+            val b = row.button
+            val label = (0 until b.childCount).map { b.getChildAt(it) }.filterIsInstance<android.widget.TextView>().single()
+            val case = "$state dark=$dark row=$rowCss label='${label.text}' ${label.width} px in a ${b.width} px pill"
+            assertEquals(case, narrowLeft + (rowCss - 320) * 3 / 2, b.left)
+            assertEquals("$case: 16 CSS px from the end", 24, width - b.right)
+            // The label keeps its whole advance: it can run into the end padding by the fraction, never be cut.
+            assertEquals(case, b.contentDescription, label.text.toString())
+            assertTrue("$case: label fits inside the pill", label.right <= b.width)
+            assertEquals("$case: not cut", label.text.toString(), (label.layout?.text ?: label.text).toString())
+        }
+    }
+
+    /** #2267, right to left: the pill still ends 16 CSS px from the row's end, now its left, as HA's does. */
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w320dp-h640dp-hdpi")
+    fun theTalkPillKeepsItsEndInsetRightToLeft() {
+        // Right to left only in an app that says it supports it (the test app doesn't by itself; BarCardLayoutTest).
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            for (state in listOf(CameraMicrophone.State.ON, CameraMicrophone.State.OFF)) {
+                val row = CameraTalkRow(ctx()) {}
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                row.update(state, .5f, true, false)
+                row.measure(MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                row.layout(0, 0, 480, row.measuredHeight)
+                assertEquals("$state", 24, row.button.left)
+                assertEquals("$state: as wide as left to right", if (state == CameraMicrophone.State.ON) 192 else 195, row.button.width)
+            }
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
     @Test @Config(qualifiers = "mdpi")
     fun microphoneRowMatchesThePinnedPlayerEventsInBothThemes() {
         val cases = JSONArray(java.io.File("src/test/resources/dev/glassworks/engine/vitro/camera-talk.json").readText())
