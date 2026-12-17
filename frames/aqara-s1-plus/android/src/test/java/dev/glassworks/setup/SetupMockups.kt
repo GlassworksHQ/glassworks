@@ -157,7 +157,16 @@ class SetupMockups {
         val follow = SetupOverlay(a, frame, panes(a, frame, coordinator, followUp = true))
         a.setContentView(follow)
         follow.render(model("radio"))
+        Mockup.idle()
         Mockup.assertFits("setup-radio-details", follow)
+        if (a.resources.configuration.screenWidthDp == 500) {
+            // A scroll viewport can hide the code and serial path even when the row itself fits.
+            val path = Mockup.label(follow, "socket://$ip:6638")
+            val visible = android.graphics.Rect()
+            check(path.getGlobalVisibleRect(visible) && visible.height() == path.height) {
+                "Serial path below the QR code is clipped in portrait: $visible"
+            }
+        }
 
         val device = ThisDeviceStep({ ThisDeviceStep.Grants(false, false) }, { false }, {}, { false }, { false })
         val updates = SilentUpdatesStep({ SilentUpdates.TargetTooLow("14", 34, 33) }, { false }, {})

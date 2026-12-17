@@ -25,6 +25,8 @@ class DetailRow(
         gravity = if (stack) Gravity.CENTER_HORIZONTAL else align
         words.layoutParams = if (stack) LayoutParams(-1, -2) else LayoutParams(0, -2, 1f)
         val lp = companionView.layoutParams as LayoutParams
+        // Drop any resolved side margins from the previous orientation before centering.
+        lp.setMargins(0, 0, 0, 0)
         val first = getChildAt(0) === companionView
         lp.marginStart = if (!stack && !first) gap else 0
         lp.marginEnd = if (!stack && first) gap else 0

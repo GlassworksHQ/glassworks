@@ -188,6 +188,7 @@ class NotificationsMockups {
             actions = listOf("View the camera", "Snooze notifications", "Open the garage"))
         val o = Mockup.show(NotificationOverlay(Mockup.activity(), NotificationsHub(), images, now = { now }))
         o.update(NotificationsHub.State(cards = listOf(e), list = listOf(e, washer)))
+        Mockup.idle() // Let single-line labels settle their horizontal scroll before taking the picture.
         Mockup.assertFits("notification-actions", o)
         check(Mockup.label(o, "Snooze notifications").isShown)
         o.openList()
