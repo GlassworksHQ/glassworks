@@ -72,8 +72,11 @@ function page({ twoWay = true } = {}) {
   return { cam, meter: () => meter, player };
 }
 
+// The capture and the device run hold the page's Date (holdClock: Date.now() stands still); the probe's waits run on
+// performance.now(), which moves.
 let clock = 1_000_000;
-Date.now = () => clock;
+Date.now = () => 1_797_528_842_795;
+globalThis.performance = { now: () => clock };
 
 /** Polls the probe as the run does (every 100 ms here), until it returns the dialog or [n] polls pass. */
 function poll(opts, n = 20) {
@@ -103,7 +106,7 @@ test('the level waits out the meter\'s 150 ms fade before the dialog is the slot
   let open = null;
   while (!(open = moreInfoDialog(opts)) && clock - t0 < 2000) clock += 50;
   assert.ok(open);
-  assert.ok(clock - window.__gwCameraTalkAt >= 300, 'the last change at least 300 ms before');
+  assert.ok(performance.now() - window.__gwCameraTalkAt >= 300, 'the last change at least 300 ms before');
 });
 
 test('no Talk row yet (the player has not said two_way_audio): it waits and sends nothing', () => {

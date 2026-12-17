@@ -1393,17 +1393,18 @@ export function moreInfoDialog(opts) {
       if (player) {
         player.dispatchEvent(new CustomEvent('stream-type-changed', { detail: { type: 'web_rtc' } }));
         player.dispatchEvent(new CustomEvent('microphone-changed', { detail: { state: talk } }));
-        window.__gwCameraTalkAt = Date.now();
+        window.__gwCameraTalkAt = nowMs();
       }
       return null;
     }
     const meter = sr.querySelector('.microphone-meter');
     if (talk === 'on' && meter && meter.style.getPropertyValue('--microphone-level') !== '0.5') {
       meter.style.setProperty('--microphone-level', '0.5');
-      window.__gwCameraTalkAt = Date.now();
+      window.__gwCameraTalkAt = nowMs();
       return null;
     }
-    if (Date.now() - (window.__gwCameraTalkAt || 0) < 300) return null;
+    // performance.now(): holdClock stands Date.now() still in the capture and the device run.
+    if (nowMs() - (window.__gwCameraTalkAt || 0) < 300) return null;
     return open;
   }
   const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;
