@@ -43,7 +43,7 @@ function player(visible = true) {
   p._showControls = () => { p._controlsVisible = true; };
   p.statusChanged = (status) => { p._status = status; p._showControls(); };
   // Lit draws the change after the microtask the property set queues.
-  Object.defineProperty(p, 'updateComplete', { get: () => Promise.resolve().then(() => { p.rendered = p._controlsVisible; return true; }) });
+  Object.defineProperty(p, 'updateComplete', { configurable: true, get: () => Promise.resolve().then(() => { p.rendered = p._controlsVisible; return true; }) });
   return p;
 }
 
@@ -109,4 +109,23 @@ test("a capture leaves HA's stream status alone: a connecting player keeps its c
   await pageProbe({ freeze: true }, () => []);
   assert.equal(p._status, status);
   assert.deepEqual({ ...p._status }, { connecting: true, type: undefined });
+});
+
+test("a capture's probe answers only once HA has drawn the hidden overlay: it waits for the player's update (#2940 review)", async () => {
+  const p = player(true);
+  // Lit's update, held back until the test lets it finish: the overlay is drawn hidden only then.
+  let finish = null;
+  Object.defineProperty(p, 'updateComplete', {
+    configurable: true,
+    get: () => new Promise((resolve) => { finish = () => { p.rendered = p._controlsVisible; resolve(true); }; }),
+  });
+  page([p]);
+  let answered = false;
+  const probe = pageProbe({ freeze: true }, () => []).then(() => { answered = true; });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  // Hidden but not drawn yet: the probe hasn't answered, so the screenshot that follows it can't come yet.
+  assert.deepEqual([p._controlsVisible, p.rendered, answered], [false, true, false]);
+  finish();
+  await probe;
+  assert.deepEqual([p.rendered, answered], [false, true]);
 });
