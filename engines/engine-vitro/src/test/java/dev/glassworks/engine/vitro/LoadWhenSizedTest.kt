@@ -104,6 +104,14 @@ class LoadWhenSizedTest {
         assertEquals(emptyList<String>(), loads)
     }
 
+    @Test fun aCancelledLoadNeverRuns() {
+        val (view, surface) = surfacePage()
+        LoadWhenSized.cancel(view)
+        sizeSurface(surface)
+        frame()
+        assertEquals(emptyList<String>(), loads)
+    }
+
     @Test fun aPageHiddenWhileItWaitsDoesntLoad() {
         val (view, surface) = surfacePage()
         // Handed back: the fallback's view stays attached but hidden behind the native view.

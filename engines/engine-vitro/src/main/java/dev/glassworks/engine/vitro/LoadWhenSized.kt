@@ -8,7 +8,6 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
-import java.util.WeakHashMap
 
 /**
  * Holds HA's page back from the fallback until the fallback can show it at its size (#2884).
@@ -25,21 +24,24 @@ import java.util.WeakHashMap
  * - A view without one (a TextureView, the legacy engine's WebView) loads once it's laid out at a size.
  * - A view already showing loads at once.
  *
- * A newer load for the same view replaces a waiting one. There's no timeout: a page that's never laid out never loads,
- * just as HA's page waits in a hidden tab. Main thread only.
+ * A newer load for the same view replaces a waiting one, and [cancel] drops one (the native view back first). A page torn
+ * down while it waits (its view off the window by the next turn: VitroEngine's dispose) lets go of it and never loads;
+ * one moved between parents in a pass keeps waiting. The waiting load lives on its view (a tag), so nothing outlives it.
+ * There's no timeout: a page that's never laid out never loads, just as HA's page waits in a hidden tab. Main thread only.
  */
 internal object LoadWhenSized {
-    /** Each view's waiting load, as the call that cancels it. */
-    private val waiting = WeakHashMap<View, () -> Unit>()
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     /** Runs [load] for [view] now if it can show it at its size, else once it can, in place of any load still waiting. */
     fun replace(view: View, load: () -> Unit) {
-        waiting.remove(view)?.invoke()
+        cancel(view)
         val surface = surfaceIn(view)
         if (surface?.let(::showing) ?: sized(view)) return load()
         lateinit var cancel: () -> Unit
-        val run = Runnable { cancel(); load() }
-        cancel = if (surface != null) {
+        // Only into a page on screen (`isShown`: visible all the way up to a window, so false once detached too). One
+        // handed back (hidden) or torn down since is dropped, and the next hand-off replaces it.
+        val run = Runnable { cancel(); if (view.isShown) load() }
+        val disarm: () -> Unit = if (surface != null) {
             val callback = object : SurfaceHolder.Callback {
                 override fun surfaceCreated(holder: SurfaceHolder) = Unit
                 override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
@@ -48,7 +50,7 @@ internal object LoadWhenSized {
                 }
             }
             surface.holder.addCallback(callback)
-            ({ surface.holder.removeCallback(callback); done(view, run, cancel) })
+            ({ surface.holder.removeCallback(callback) })
         } else {
             val listener = object : View.OnLayoutChangeListener {
                 override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
@@ -56,15 +58,25 @@ internal object LoadWhenSized {
                 }
             }
             view.addOnLayoutChangeListener(listener)
-            ({ view.removeOnLayoutChangeListener(listener); done(view, run, cancel) })
+            ({ view.removeOnLayoutChangeListener(listener) })
         }
-        waiting[view] = cancel
+        val detach = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) { main.post { if (!v.isAttachedToWindow) cancel() } }
+        }
+        view.addOnAttachStateChangeListener(detach)
+        cancel = {
+            disarm()
+            view.removeOnAttachStateChangeListener(detach)
+            view.removeCallbacks(run)
+            if (view.getTag(R.id.vitro_load_when_sized) === cancel) view.setTag(R.id.vitro_load_when_sized, null)
+        }
+        view.setTag(R.id.vitro_load_when_sized, cancel)
     }
 
-    private fun done(view: View, run: Runnable, cancel: () -> Unit) {
-        view.removeCallbacks(run)
-        if (waiting[view] === cancel) waiting.remove(view)
-    }
+    /** Drops [view]'s waiting load, if any: it never runs. */
+    @Suppress("UNCHECKED_CAST")
+    fun cancel(view: View) = (view.getTag(R.id.vitro_load_when_sized) as? () -> Unit)?.invoke()
 
     /** Its size from its last layout, kept as it's moved between parents (detaching clears `isLaidOut`, not this). */
     private fun sized(view: View) = view.width > 0 && view.height > 0

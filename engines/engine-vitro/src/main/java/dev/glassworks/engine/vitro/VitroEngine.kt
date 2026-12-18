@@ -1412,11 +1412,11 @@ class VitroEngine(
                 publishDrawing()
             }
             fallbackFront = false
-            vitroView.visibility = View.VISIBLE
-            vitroView.dashboardShown = true
+            vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
             // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
             // fade with it, show again.
             val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show() }
+            LoadWhenSized.cancel(fp.view) // a page HA's frontend hadn't shown yet isn't loaded behind the dashboard (#2884)
             curtain.back(left && fp.view.visibility == View.VISIBLE) {
                 islandSurfaces.show()
                 // Ask while Gecko still has a surface. The native view already covers it.
