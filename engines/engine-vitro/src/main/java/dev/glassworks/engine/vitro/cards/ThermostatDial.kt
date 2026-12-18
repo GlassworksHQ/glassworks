@@ -958,12 +958,21 @@ internal class ThermostatDialView(
      * [lineBaseline] as GeckoView puts it in a line of [lineH] px at [top]: the face's ascent and descent rounded up and
      * the leading split over them ([CssLineBoxSpan.geckoAbove]), so 16 px Roboto on its 38.4 px line is 27.7 px down,
      * where Blink's split gives 27.4 and the glyphs land a device px higher in a text drawn at whole px (the label and
-     * the current temperature, #1314). The big number and the state keep [lineBaseline]: they matched.
+     * the current temperature, #1314), and the big number's whole part and decimals: a device px high on the device run
+     * with Blink's split (#2235). Its unit and the state keep [lineBaseline]: they match.
      */
     private fun geckoLineBaseline(top: Float, lineH: Float, p: Paint): Float {
         p.getFontMetrics(fmBuf)
         return top + CssLineBoxSpan.geckoAbove(-fmBuf.ascent, fmBuf.descent, p.textSize, lineH)
     }
+
+    /**
+     * [geckoLineBaseline] on the device px GeckoView draws it on: the baseline in app units (60 a CSS px, so float
+     * noise can't cross a half px), snapped to the nearest device px with a half going down the page. The big number's
+     * whole part and decimals land on a half px at the large dial: ".0" at 300.5 device px, which Blink's split put at
+     * 300.3 and a float sum at 300.49985, both a px above HA's (#2235).
+     */
+    private fun geckoSnappedBaseline(top: Float, lineH: Float, p: Paint): Float = geckoSnapBaseline(geckoLineBaseline(top, lineH, p), dp)
 
     /**
      * HA's `.info`: the label, the target (or the two ends of a range) and the current temperature, each a block, the
@@ -1201,11 +1210,11 @@ internal class ThermostatDialView(
         unitPaint.textAlign = Paint.Align.LEFT
         decPaint.textAlign = Paint.Align.LEFT
         val bigLine = 1.12f * bigPaint.textSize
-        canvas.drawText(whole, x, lineBaseline(top, bigLine, bigPaint), bigPaint)
+        canvas.drawText(whole, x, geckoSnappedBaseline(top, bigLine, bigPaint), bigPaint)
         val sideX = x + bigPaint.measureText(whole)
         val decLine = 1.33f * decPaint.textSize
         val decTop = top + bigLine - 4f * dp - decLine
-        if (dec.isNotEmpty()) canvas.drawText(dec, sideX, lineBaseline(decTop, decLine, decPaint), decPaint)
+        if (dec.isNotEmpty()) canvas.drawText(dec, sideX, geckoSnappedBaseline(decTop, decLine, decPaint), decPaint)
         val unitLine = 1.2f * unitPaint.textSize
         if (humidifier) {
             // `.addon.bottom`: a baseline-aligned row; the empty decimals' box has its baseline at its bottom, and
@@ -1743,4 +1752,14 @@ internal class ThermostatDialView(
             return if (at < 0) text to "" else text.substring(0, at) to text.substring(at)
         }
     }
+}
+
+/**
+ * A baseline at [px] device px on the device px GeckoView draws it on, at [density]: in whole app units, as many a
+ * device px as Gecko's grid has ([GeckoTextCut.appUnitsPerDevPx]: 60 a CSS px over the density, rounded), then the
+ * nearest device px, a half going down the page ([ThermostatDialView]'s big number, #2235).
+ */
+internal fun geckoSnapBaseline(px: Float, density: Float): Float {
+    val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
+    return kotlin.math.floor(dev.glassworks.engine.vitro.ui.GeckoTextCut.toAppUnits(px, au).toDouble() / au + 0.5).toFloat()
 }
