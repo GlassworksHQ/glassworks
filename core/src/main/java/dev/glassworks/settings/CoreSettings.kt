@@ -237,8 +237,20 @@ class CoreSettings(
                 prefs.screensaverSec = v
                 done(null)
             }.keyed("screensaver_after"),
+            if (selected().isEmpty() || !offBeforeSaver()) null else SettingsItem.Info(
+                title = { settingsText("settings.screen.saverHidden") },
+                detail = { settingsText("settings.screen.saverHiddenHint") },
+                fixable = { true },
+            ),
         )
     }
+
+    /**
+     * The screen turns off before the screensaver's delay is up, so it never shows (#2929): both count from the last
+     * activity, and Home Assistant's *Idle timeout* stays the time the screen is off by (the Panel night mode blueprint
+     * shortens it at night).
+     */
+    private fun offBeforeSaver() = prefs.screenMode != "always" && prefs.idleOffSec in 1..prefs.screensaverSec
 
     private fun rangeSlider() = SettingsItem.Slider(
         settingsText("settings.screen.range"), value = { prefs.presenceRangeM }, min = 0f, max = RANGE_MAX_M, step = 0.1f,

@@ -21,6 +21,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.SensorEventBuilder
 import org.robolectric.shadows.ShadowSensor
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowPowerManager
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.KioskPrefs
@@ -77,6 +78,21 @@ class PanelDeviceScreenNumbersTest {
         mode.command(always)
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse("a repeated selection leaves an explicit off alone", lock.isHeld)
+    }
+
+    /** #2929: as the panel's own switch, "always" wakes only a screen that is off, so a screensaver on it stays up. */
+    @Test fun selectingAlwaysLeavesALitScreenAndItsScreensaverAlone() = withDevice { _, _ ->
+        prefs.screenMode = "presence"
+        shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(true)
+        runtime.screen.start(app)
+        assertTrue(runtime.screen.screenOn)
+        ShadowLog.clear()
+        val mode = entityList().single { it.objectId == "screen_mode" }
+        mode.command(ProtoMessage(ProtoWriter().fixed32(1, mode.key, true).string(2, "always").toByteArray()))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("always", prefs.screenMode)
+        assertTrue(runtime.screen.screenOn)
+        assertFalse("no wake ends the idle period", ShadowLog.getLogs().any { it.msg == "wake (screen mode)" })
     }
 
     /** A panel set to stay on ("always") turns off when idle again once HA sets a timeout, as the panel's own row does. */

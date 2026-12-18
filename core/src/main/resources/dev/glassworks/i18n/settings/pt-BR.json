@@ -130,6 +130,8 @@
   "settings.screen.saver": "Protetor de tela",
   "settings.screen.none": "Nenhum",
   "settings.screen.saverAfter": "Iniciar protetor de tela",
+  "settings.screen.saverHidden": "O protetor de tela não vai aparecer",
+  "settings.screen.saverHiddenHint": "A tela desliga antes de ele começar. Inicie o protetor de tela mais cedo ou desligue a tela mais tarde.",
   "settings.screen.idle": "Desligar após inatividade",
   "settings.screen.invalidRotation": "Rotação inválida: {v}",
   "settings.screen.lock": "Bloqueio de tela",

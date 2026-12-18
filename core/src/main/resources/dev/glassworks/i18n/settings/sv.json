@@ -130,6 +130,8 @@
   "settings.screen.saver": "Skärmsläckare",
   "settings.screen.none": "Ingen",
   "settings.screen.saverAfter": "Starta skärmsläckaren",
+  "settings.screen.saverHidden": "Skärmsläckaren visas inte",
+  "settings.screen.saverHiddenHint": "Skärmen stängs av innan den startar. Starta skärmsläckaren tidigare eller stäng av skärmen senare.",
   "settings.screen.idle": "Stäng av vid inaktivitet",
   "settings.screen.invalidRotation": "Inte en rotation: {v}",
   "settings.screen.lock": "Skärmlås",

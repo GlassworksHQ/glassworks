@@ -130,6 +130,8 @@
   "settings.screen.saver": "Bildschirmschoner",
   "settings.screen.none": "Keiner",
   "settings.screen.saverAfter": "Bildschirmschoner starten",
+  "settings.screen.saverHidden": "Bildschirmschoner erscheint nicht",
+  "settings.screen.saverHiddenHint": "Der Bildschirm geht vorher aus. Starte den Bildschirmschoner früher oder schalte den Bildschirm später aus.",
   "settings.screen.idle": "Bei Inaktivität ausschalten",
   "settings.screen.invalidRotation": "Ungültige Drehung: {v}",
   "settings.screen.lock": "Displaysperre",

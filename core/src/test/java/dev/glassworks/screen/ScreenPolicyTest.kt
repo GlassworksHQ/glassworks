@@ -139,6 +139,49 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
+    /** #2929: with the screen not following presence, someone walking past neither ends nor puts off the screensaver. */
+    @Test fun inAlwaysPresenceLeavesTheScreensaverAlone() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings(screenMode = "always"))
+        var idle = 0L
+        var ends = 0
+        screen.onIdle = { idle = it; if (it == 0L) ends++ }
+        screen.start(context)
+        try {
+            advance(60_000)
+            ends = 0
+            presence.presence!!(true, 1f)
+            screen.arrived()
+            advance(10_000)
+            assertEquals("nothing ended the idle period", 0, ends)
+            assertTrue("near doesn't hold it back", idle >= 70_000)
+            assertTrue("presence is still reported", screen.near)
+            screen.userActivity()
+            assertEquals("a touch still ends it", 1, ends)
+        } finally { screen.stop() }
+    }
+
+    /**
+     * #2929: a screen that starts following presence counts its idle timeout from that moment, so a screensaver that has
+     * been up longer than the timeout keeps showing for the whole timeout instead of going dark on the next tick.
+     */
+    @Test fun turningPresenceOnCountsTheIdleTimeoutFromThen() {
+        val settings = Settings(screenMode = "always")
+        val screen = policy(settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
+        var idle = 0L
+        screen.onIdle = { idle = it }
+        screen.start(context)
+        try {
+            advance(300_000)
+            settings.screenMode = "presence"
+            advance(119_000)
+            assertFalse("not off before the timeout", screen.blackout)
+            assertTrue("the screensaver kept its time", idle >= 419_000)
+            advance(2_000)
+            assertTrue("off after the timeout", screen.blackout)
+        } finally { screen.stop() }
+    }
+
     private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private val holdFile get() = File(context.noBackupFilesDir, "test_hold")

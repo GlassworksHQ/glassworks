@@ -498,8 +498,9 @@ class KioskPrefs(
         get() = sp.getString(SCREENSAVER, "").orEmpty()
         set(v) = sp.edit().putString(SCREENSAVER, v).apply()
 
+    /** Shorter than [idleOffSec]'s default, or the screen would turn off before the screensaver starts (#2929). */
     var screensaverSec: Int
-        get() = sp.getInt(SCREENSAVER_SEC, 120)
+        get() = sp.getInt(SCREENSAVER_SEC, 60)
         set(v) = sp.edit().putInt(SCREENSAVER_SEC, v).apply()
 
     override var idleOffSec: Int

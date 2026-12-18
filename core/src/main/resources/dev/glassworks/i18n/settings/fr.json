@@ -130,6 +130,8 @@
   "settings.screen.saver": "Écran de veille",
   "settings.screen.none": "Aucun",
   "settings.screen.saverAfter": "Délai de l’écran de veille",
+  "settings.screen.saverHidden": "L’écran de veille ne s’affichera pas",
+  "settings.screen.saverHiddenHint": "L’écran s’éteint avant qu’il ne démarre. Lance l’écran de veille plus tôt, ou éteins l’écran plus tard.",
   "settings.screen.idle": "Éteindre en cas d’inactivité",
   "settings.screen.invalidRotation": "Rotation incorrecte : {v}",
   "settings.screen.lock": "Verrouillage de l’écran",

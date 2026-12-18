@@ -130,6 +130,8 @@
   "settings.screen.saver": "Wygaszacz ekranu",
   "settings.screen.none": "Brak",
   "settings.screen.saverAfter": "Uruchom wygaszacz",
+  "settings.screen.saverHidden": "Wygaszacz się nie pojawi",
+  "settings.screen.saverHiddenHint": "Ekran wyłączy się wcześniej. Uruchom wygaszacz szybciej albo wyłączaj ekran później.",
   "settings.screen.idle": "Wyłącz przy bezczynności",
   "settings.screen.invalidRotation": "To nie jest obrót: {v}",
   "settings.screen.lock": "Blokada ekranu",
