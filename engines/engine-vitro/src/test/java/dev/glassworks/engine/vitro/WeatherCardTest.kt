@@ -70,6 +70,7 @@ class WeatherCardTest {
         config: String = """{"type": "weather-forecast", "entity": "weather.home"}""",
         state: String = "sunny",
         now: () -> Long = System::currentTimeMillis,
+        haVersion: String? = null,
     ): WeatherCardView {
         val store = EntityStore()
         store.putLocal(EntityState("weather.home", state, mapOf("temperature" to 12.2, "temperature_unit" to "°C", "humidity" to 76) + attributes))
@@ -78,6 +79,7 @@ class WeatherCardTest {
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = now,
+            haConfig = { JSONObject().apply { haVersion?.let { put("version", it) } } },
         )
         return WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
     }
@@ -130,6 +132,30 @@ class WeatherCardTest {
         val shown = texts(card(mapOf("forecast" to forecast, "precipitation_unit" to "mm"), now = { then }))
         assertTrue(shown.toString(), "14.7\u00A0°C / 9.1\u00A0°C" in shown)
         assertTrue(shown.toString(), shown.none { "0.4" in it })
+    }
+
+    /**
+     * A 0° high or low shows on every HA release Vitro supports (#2949). HA's own `getWeatherExtrema` dropped a 0° as
+     * "none" (`!tempHigh`) until 20261125.x, and 20261028.8 (HA 2026.11.3) took the fix too: Vitro follows the fix on
+     * every release, as it does for HA's logic bugs.
+     */
+    @Test
+    fun aZeroDegreeHighOrLowShowsOnEverySupportedRelease() {
+        // As todayIsTheCardsNowNotTheDevicesClock: the forecast attribute on the card's own day, with three entries
+        // (HA's getLegacyForecast takes a list of more than two).
+        val then = System.currentTimeMillis() + 40L * 86_400_000L
+        fun today(t: Double, low: Double?) = listOf(
+            mapOf("datetime" to iso(0, then), "condition" to "snowy", "temperature" to t, "templow" to low, "precipitation" to 0.4),
+            mapOf("datetime" to iso(1, then), "condition" to "rainy", "temperature" to 12.5, "templow" to 8.7, "precipitation" to 6.1),
+            mapOf("datetime" to iso(2, then), "condition" to "cloudy", "temperature" to 11.0, "templow" to 7.0, "precipitation" to 0.0),
+        )
+        for (version in listOf("2026.11.0", "2026.11.3", "2026.12.0")) {
+            // A 0° low, and a 0° high with no low (the high is then the low too).
+            val low = texts(card(mapOf("forecast" to today(3.0, 0.0), "precipitation_unit" to "mm"), now = { then }, haVersion = version))
+            assertTrue("$version: $low", "3\u00A0°C / 0\u00A0°C" in low)
+            val high = texts(card(mapOf("forecast" to today(0.0, null), "precipitation_unit" to "mm"), now = { then }, haVersion = version))
+            assertTrue("$version: $high", "0\u00A0°C / 0\u00A0°C" in high)
+        }
     }
 
     @Test
