@@ -16,6 +16,8 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
@@ -34,7 +36,7 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
  * hourly statistics before it, as HA does), drawn as HA's charts stack them (`state-history-charts`): one timeline
  * for the entities without a unit, then one line chart per unit with its legend. The charts share the y-axis width.
  */
-class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val entities = config.entities().filter { it.isEntity }
     private val entityIds = entities.map { it.entity }
     /**
@@ -104,6 +106,20 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     /** The line charts and legends a fixed slot sizes ([measureInSlot]). */
     private val slotCharts = ArrayList<SlotChart>()
     private val fixedHeight = hasFixedHeight(config)
+
+    /**
+     * The card's exact height ([ExactHeight], #3007): each line chart's default height from the cell's exact width
+     * ([ExactOrigin.exactWidthOf]), not its whole-px one. NaN in a fixed slot, with no line chart or no exact width.
+     */
+    override val exactHeightPx: Float
+        get() {
+            val lines = shown?.lines
+            if (fixedHeight || lines.isNullOrEmpty()) return Float.NaN
+            val exact = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
+            var charts = 0
+            for (line in lines) charts += line.host.chart.measuredHeight
+            return exactHistoryHeightPx(measuredHeight, charts, lines.size, exact, drawnBorderAcrossPx, ctx.dp)
+        }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (fixedHeight && slotCharts.isNotEmpty() && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
@@ -459,6 +475,17 @@ internal fun areaStyleColor(color: Int, colorAlpha: Int): Int =
     Color.argb(Math.round(colorAlpha * ECHARTS_AREA_OPACITY), Color.red(color), Color.green(color), Color.blue(color))
 
 private const val ECHARTS_AREA_OPACITY = 0.7f
+
+/**
+ * A history graph card's exact height, device px: its [measured] height with its [count] line charts' whole-px
+ * heights ([charts], summed) replaced by their default one ([defaultHistoryChartHeight]) from the card's [exactWidthPx] less its [borderPx] and 32 px
+ * of content padding. A 497.8 CSS px card at 1.5x: 464.47 px charts, 232.23 tall (348.35 px where the view is 349), so
+ * 429 px is 428.35, HA's 285.567 (#3007).
+ */
+internal fun exactHistoryHeightPx(measured: Int, charts: Int, count: Int, exactWidthPx: Float, borderPx: Int, dp: Float): Float {
+    val chart = defaultHistoryChartHeight((exactWidthPx - borderPx) / dp.toDouble() - 32.0) * dp
+    return measured - charts + count * chart
+}
 
 /** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
 internal fun defaultHistoryChartHeight(widthCss: Double): Float = min(max(widthCss.toFloat() / 2f, 200f), 350f)

@@ -125,6 +125,16 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aHistoryGraphIsHalfItsExactWidthTall() {
+        // s-history-graph-base at w498 (#3007 after table): HA's card is 497.8 CSS px wide and 285.567 tall, 428.35 device
+        // px. Its chart is half of 497.8 - 2/1.5 - 32 = 464.47: 232.23 px, 348.35 where Vitro's whole-px view is 349.
+        assertEquals(428.35f, dev.glassworks.engine.vitro.cards.exactHistoryHeightPx(429, 349, 1, 746.7f, 2, 1.5f), 0.01f)
+        // Two charts: each one's fraction counts.
+        assertEquals(428.35f * 2 - 80f, dev.glassworks.engine.vitro.cards.exactHistoryHeightPx(778, 698, 2, 746.7f, 2, 1.5f), 0.02f)
+        // A 150 px card: its chart is the 200 px minimum, 300 device px, and nothing changes.
+        assertEquals(428f, dev.glassworks.engine.vitro.cards.exactHistoryHeightPx(428, 300, 1, 225f, 2, 1.5f), 0f)
+    }
+
     @Test fun aStackMovesEachChildByTheFractionsAboveIt() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val column = object : LinearLayout(activity.get()) {

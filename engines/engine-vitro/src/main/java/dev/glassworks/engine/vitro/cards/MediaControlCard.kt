@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -64,7 +65,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * button; an unavailable one shows only its name. Under 350 px the controls shrink and the progress bar goes; under
  * 300 px only an idle, on or off player keeps its controls.
  */
-class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val eid = config.entity
     private val background = MediaBackgroundView()
     private val stateIcon = MdiIconView(ctx.context)
@@ -87,6 +88,23 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     // the join button whole there. A LinearLayout clips each child at its own bounds and at its padding: the rows below
     // the name end at the padding, which cut that icon in half (device run, 2026-12-02).
     private val player = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+    private val nameRow = LinearLayout(ctx.context)
+
+    /**
+     * The card's exact height ([ExactHeight], #3007): its view's, less what its whole-px rows round. The name row is
+     * GeckoView's 24.167 CSS px ([NAME_ROW_GECKO_CSS]), 36.25 device px at 1.5x, where its view is 37; the title block is
+     * 46.56 (69.84 px), where its view is 70. HA's paused player is 240.1 px tall, an off one 86.25 (#2203). NaN with a name
+     * on more than one line, whose lines are whole px.
+     */
+    override val exactHeightPx: Float
+        get() {
+            if (nameRow.measuredHeight != nameRow.minimumHeight) return Float.NaN
+            var h = measuredHeight - nameRow.measuredHeight + NAME_ROW_GECKO_CSS * ctx.dp
+            if (lower.visibility == VISIBLE && titleControls.visibility == VISIBLE && mediaInfo.visibility == VISIBLE) {
+                h += (MARQUEE_CSS + 4f + DESCRIPTION_LINE_CSS) * ctx.dp - mediaInfo.measuredHeight
+            }
+            return h
+        }
 
     private var last: EntityState? = null
     private var narrow = false
@@ -109,7 +127,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     init {
         addView(background, LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        val nameRow = LinearLayout(ctx.context).apply {
+        nameRow.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(stateIcon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
@@ -670,6 +688,11 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         private const val MARQUEE_CSS = 20.16f
         /** The artist line's: HA's 1.6 line height at 14 px. */
         private const val DESCRIPTION_LINE_CSS = 22.4f
+        /**
+         * `.icon-name`'s height in GeckoView: an off player is 57.5 CSS px, its 16 px padding twice and its 1 px borders
+         * each one device px (0.667 CSS px at 1.5x) around a 24.167 px row (1450 app units), on the device run (#3007).
+         */
+        private const val NAME_ROW_GECKO_CSS = 1450f / 60f
         const val PAUSE = 1
         const val SEEK = 2
         const val PREVIOUS_TRACK = 16
