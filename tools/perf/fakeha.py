@@ -1155,11 +1155,14 @@ class Handler(BaseHTTPRequestHandler):
         """HA's camera_proxy_stream: the camera as multipart JPEG pictures at its frame rate, for as long
         as the client reads (camera.mjpeg_frames, decoded from the same segments). The fake checks no
         token, as its sign-in accepts anyone. A home may send pictures of its own for a camera (the parity
-        harness's still: fakehome.camera_mjpeg), as (their type, the pictures, pictures a second)."""
+        harness's still: fakehome.camera_mjpeg), as (their type, the pictures, pictures a second), and how many it
+        opens with at once, if more than one."""
         own = getattr(D, "camera_mjpeg", None)
         mine = own and own(cam)
+        opening = 1
         if mine:
-            ctype, frames, fps = mine
+            ctype, frames, fps = mine[:3]
+            opening = mine[3] if len(mine) > 3 else 1
         else:
             prof = getattr(D, "CAMERA_PROFILES", {}).get(cam)
             if not prof:
@@ -1187,7 +1190,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 k += 1
                 Handler.hub.mjpeg_frame(n)
-                time.sleep(max(0.0, t0 + k / fps - time.monotonic()))
+                if k < opening:
+                    continue
+                time.sleep(max(0.0, t0 + (k - opening + 1) / fps - time.monotonic()))
         except OSError:
             pass                        # the client went (BrokenPipe, reset): the stream ends with it
         finally:
