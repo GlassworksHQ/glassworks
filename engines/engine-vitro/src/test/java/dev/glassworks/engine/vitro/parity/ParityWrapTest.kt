@@ -487,6 +487,51 @@ class ParityWrapTest {
         assertTrue(reason, "(2 line(s) vs 3)" in reason)
     }
 
+    @Test
+    fun aVitroLineTallerThanItsGlyphsShowsByItsGlyphs() {
+        // #2987: a line height (LineHeightSpan.Standard, as a markdown card's) puts a line's box above its glyphs. A box
+        // that ends between the third line's top and its glyphs hides it: HA's two of three pass, its three fail.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply {
+            text = SpannableString(SENSOR).apply { setSpan(LineHeightSpan.Standard(32), 0, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE) }
+            textSize = 14f
+            includeFontPadding = false
+        }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300))
+        layout()
+        assertEquals("the setup: the same breaks", whole, vitroBreaks(tv))
+        val glyphTop = tv.layout.getLineBaseline(2) + tv.paint.ascent()
+        val cut = floor(glyphTop).toInt() - 2
+        assertTrue("the setup: the third line's box starts at ${tv.layout.getLineTop(2)}, above $cut", tv.layout.getLineTop(2) < cut - 2)
+        box.layoutParams = FrameLayout.LayoutParams(190, cut)
+        layout()
+        val h = height(tv, 3, 32.0)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = 32, shown = 2))))
+        val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = 32))).single()
+        assertTrue(reason, "(3 line(s) vs 2)" in reason)
+    }
+
+    @Test
+    fun aVitroTextItsParentClipsToItsFirstLineComparesNoLaterLine() {
+        // #2987: a box one line tall. No later line shows, so none is compared: HA's one of three passes, its three fail.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300))
+        layout()
+        val one = tv.layout.getLineBottom(0)
+        box.layoutParams = FrameLayout.LayoutParams(190, one)
+        layout()
+        assertEquals("the setup: the box is one line tall", one, box.height)
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 1))))
+        val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))).single()
+        assertTrue(reason, "(3 line(s) vs 1)" in reason)
+    }
+
     private companion object {
         const val SENSOR = "Upstairs Guest Bedroom Reading Nook Temperature Next To The Window"
         const val LIGHT = "Upstairs Guest Bedroom Reading Nook"
