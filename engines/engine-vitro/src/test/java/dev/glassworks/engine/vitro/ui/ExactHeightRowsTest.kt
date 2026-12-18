@@ -167,6 +167,42 @@ class ExactHeightRowsTest {
         layout(0, 0, 100, measuredHeight)
     }
 
+    @Test fun aSidebarSectionRoundsItsRowsFromItsExactTop_inOnePass() {
+        // A sidebar (#3009): a 38.4 px section, 36 px of gap, then a section of three 38.4 px rows 12 px apart, at 74.4 px.
+        // Its rows round from that 0.4: 50.4 and 100.8 past its top are drawn at 51 and 101 (50 from 0), and its bottom,
+        // 139.2 past it, at 140 (139 from 0). One measure and layout: the column measures the section again at its new
+        // fraction, so its height is right in the same pass.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val c = SidebarColumn(activity.get(), 36)
+            c.addView(Block(activity.get(), 38, 38.4f), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val g = HaGridLayout(activity.get(), 1, 0, 12, stretch = false)
+            repeat(3) { g.addView(Block(activity.get(), 38, 38.4f)) }
+            c.addView(g, LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            c.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            c.layout(0, 0, 100, c.measuredHeight)
+            assertEquals(0.4f, (g.layoutParams as SidebarColumn.SectionParams).originFractionY, 1e-4f)
+            assertEquals(listOf(0, 51, 101), tops(g))
+            assertEquals(140, g.measuredHeight)
+        }
+    }
+
+    @Test fun underASectionThatReportsNoExactHeightASidebarSectionIsWhole() {
+        // A section that reports none ends the exact run, as in a grid (#3007): the one under it takes no fraction.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val c = SidebarColumn(activity.get(), 36)
+            c.addView(Block(activity.get(), 38, 38.4f), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            c.addView(Plain(activity.get(), 38), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val g = HaGridLayout(activity.get(), 1, 0, 12, stretch = false)
+            repeat(3) { g.addView(Block(activity.get(), 38, 38.4f)) }
+            c.addView(g, LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            c.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            c.layout(0, 0, 100, c.measuredHeight)
+            assertEquals(0f, (c.getChildAt(1).layoutParams as SidebarColumn.SectionParams).originFractionY, 0f)
+            assertEquals(0f, (g.layoutParams as SidebarColumn.SectionParams).originFractionY, 0f)
+            assertEquals(listOf(0, 50, 101), tops(g))
+        }
+    }
+
     @Test fun aColumnIsAsTallAsItsExactCardsSoTheLastIsntCut() {
         // Ten headings at 1.5x: 384 px of cards where the views are 380. The last one moves down 4 px (3.6 above it), so
         // the column is 6 + 384 = 390 px tall, not 386, and nothing of it is past the column's bottom.

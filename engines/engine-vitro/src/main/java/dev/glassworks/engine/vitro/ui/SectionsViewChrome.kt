@@ -346,6 +346,14 @@ internal class ViewHeaderLayout(
 internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(context) {
     var onShownChanged: (() -> Unit)? = null
 
+    /** A section's params: they carry its exact-top fraction ([ExactOrigin.ofY]), which its rows round from (#3009). */
+    class SectionParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
+        override var originFractionY = 0f
+
+        constructor(source: ViewGroup.LayoutParams) : super(source)
+        constructor(source: LinearLayout.LayoutParams) : super(source)
+    }
+
     init {
         orientation = VERTICAL
         // HA's sections are `overflow: visible`: a card that spills past its section (layout-card's tracks) draws on.
@@ -360,9 +368,19 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
         super.setVisibility(visibility)
         if (changed) onShownChanged?.invoke()
     }
-    // As tall as its sections' exact heights, which [onLayout] moves them by (#3007 review).
+
+    override fun checkLayoutParams(p: ViewGroup.LayoutParams?): Boolean = p is SectionParams
+    override fun generateLayoutParams(p: ViewGroup.LayoutParams?): LayoutParams = when (p) {
+        is LinearLayout.LayoutParams -> SectionParams(p)
+        null -> SectionParams(generateDefaultLayoutParams())
+        else -> SectionParams(p)
+    }
+
+    // Each section's exact-top fraction, which its rows round from: a new one measures them again (#3009). As tall as
+    // its sections' exact heights, which [onLayout] moves them by (#3007 review).
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (ExactHeight.giveFractionsY(this)) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
         val grow = ExactHeight.grownBy(this)
         if (grow != 0) setMeasuredDimension(measuredWidth, measuredHeight + grow)
