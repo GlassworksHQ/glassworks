@@ -766,7 +766,8 @@ class CameraTwoWayHandOffTest {
         val viewport = frame as CameraViewport
         viewport.picture(1600, 900, video = false)
         layout()
-        assertEquals("the stored 4:1 ratio still sizes the player", 240, frame.height)
+        // 20261125.5 (HA #56199): in this bottom sheet the player fills the sheet; the 4:1 ratio sizes only the dialog's.
+        assertEquals("the bottom sheet's player fills it", 292, frame.height)
         requireNotNull(badge(sheet, "Full screen")).performClick()
         layout()
         assertEquals(480, frame.height)
@@ -796,7 +797,7 @@ class CameraTwoWayHandOffTest {
         layout()
         assertFalse(sheet.isDismissed)
         assertTrue(sheet.headerChromeView.isShown)
-        assertEquals(260, frame.height)
+        assertEquals(292, frame.height) // 20261125.5: the bottom sheet's player fills it
         requireNotNull(badge(sheet, "Full screen")).performClick()
         layout()
         assertTrue(frame.keepScreenOn)
@@ -976,7 +977,7 @@ class CameraTwoWayHandOffTest {
             assertEquals(40, full.width)
             assertEquals(40, full.height)
             assertEquals(952, full.right)
-            assertEquals(252, full.bottom)
+            assertEquals(284, full.bottom) // 8 px over the filled player's bottom (20261125.5)
             assertEquals(1f, full.alpha, 0f)
             val t = android.os.SystemClock.uptimeMillis()
             fun tap(time: Long) {
@@ -1016,7 +1017,7 @@ class CameraTwoWayHandOffTest {
             }
             layout()
             assertFalse(sheet.isDismissed)
-            assertEquals(260, frame.height)
+            assertEquals(292, frame.height)
             assertTrue(sheet.headerChromeView.isShown)
             assertTrue(button().isEnabled)
             assertEquals(1, created)
@@ -1063,7 +1064,7 @@ class CameraTwoWayHandOffTest {
             requireNotNull(badge(sheet, "Exit full screen")).performClick()
             layout()
             assertTrue(sheet.headerChromeView.isShown)
-            assertEquals(260, frame.height)
+            assertEquals(292, frame.height)
             assertEquals(1, created)
             sheet.dismiss()
             assertFalse(frame.keepScreenOn)
@@ -1259,7 +1260,13 @@ class CameraTwoWayHandOffTest {
             assertEquals(if (width > 870 && height > 500) 40 else 48, panel.top)
             assertEquals((w - panel.width) / 2, panel.left)
             assertEquals(size.first, frame.width)
-            assertEquals(size.second, frame.height)
+            // The sheet keeps the mode it opened in (the window's first size), as panel.top above does.
+            if (width <= 870 || height <= 500) {
+                // 20261125.5 (HA #56199): the bottom sheet's player fills the sheet above Talk, the picture fitted inside.
+                assertEquals(body.height - body.paddingTop - body.paddingBottom - talk.height, frame.height)
+            } else {
+                assertEquals(size.second, frame.height)
+            }
             // The picture's own width rounds: 1031.11 and 773.33 leave the player's black in the frame's last column.
             assertEquals(mapOf(1032 to 1031, 774 to 773)[size.first] ?: size.first, (stream.view.parent.parent as View).width)
             assertEquals(0, frame.top)
