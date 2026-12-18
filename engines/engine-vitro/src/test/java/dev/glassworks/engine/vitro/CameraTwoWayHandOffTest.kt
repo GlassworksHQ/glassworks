@@ -1253,6 +1253,8 @@ class CameraTwoWayHandOffTest {
             assertEquals((w - panel.width) / 2, panel.left)
             assertEquals(size.first, frame.width)
             assertEquals(size.second, frame.height)
+            // The picture's own width rounds: 1031.11 and 773.33 leave the player's black in the frame's last column.
+            assertEquals(mapOf(1032 to 1031, 774 to 773)[size.first] ?: size.first, (stream.view.parent.parent as View).width)
             assertEquals(0, frame.top)
             assertEquals(frame.bottom, talk.top)
             assertEquals(72, talk.height)

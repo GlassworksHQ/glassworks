@@ -168,6 +168,12 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val height = if (fullscreen) limit else minOf(limit, Math.round(MeasureSpec.getSize(widthMeasureSpec) / aspect))
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+                // The browser snaps each of the dialog's edges but draws the picture at its own width rounded, so a
+                // fractional dialog (1333.33 px in 1334) shows the player's black in its last column (#2880).
+                val picture = host.dialogWidthPx.takeIf { it > 0f }?.let { minOf(measuredWidth, Math.round(it)) } ?: measuredWidth
+                if (picture < measuredWidth) for (v in arrayOf(image, streamHost)) {
+                    v.measure(MeasureSpec.makeMeasureSpec(picture, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY))
+                }
             }
         }.apply {
             keepScreenOn = true
