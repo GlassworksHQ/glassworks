@@ -21,7 +21,6 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -32,7 +31,6 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -995,61 +993,6 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
 
         val CHEVRON_BACK = chevronAt(6.5f)
         val CHEVRON_FRONT = chevronAt(-0.5f)
-    }
-}
-
-/**
- * `ha-control-button` as `ha-more-info-cover-buttons` styles it: up to 104 × 64 px, `--ha-border-radius-xl` corners on
- * `--disabled-color` at 20 %, a 22 px icon over its 12 px / 500 label, 4 px apart (`.content`, at 95 %), the label on
- * GeckoView's `normal` line. Disabled, the icon and label take `--disabled-text-color`.
- */
-internal class CoverActionButton(private val ctx: VitroCardContext) : FrameLayout(ctx.context) {
-    private val icon = MdiIconView(ctx.context)
-    private val text = cssText(ctx, 12f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-        maxLines = 1
-        gravity = Gravity.CENTER
-        val fm = paint.fontMetrics
-        minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0].toInt()
-    }
-    private var iconName = ""
-    var label: String = ""
-        private set
-
-    init {
-        background = GradientDrawable().apply {
-            cornerRadius = 16f * ctx.dp
-            setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))
-        }
-        val content = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            alpha = 0.95f
-            addView(icon, LinearLayout.LayoutParams(ctx.px(22f), ctx.px(22f)).apply { bottomMargin = ctx.px(4f) })
-            addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        }
-        addView(content, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-        isClickable = true
-        isFocusable = true
-        applyHaRipple(this, 16f * ctx.dp, ctx.theme.dark)
-    }
-
-    /** `flex: 1; max-width: 104px`. */
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = min(MeasureSpec.getSize(widthMeasureSpec), ctx.px(104f))
-        super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightMeasureSpec)
-    }
-
-    fun bind(iconName: String, caption: String, label: String, enabled: Boolean) {
-        this.label = label
-        contentDescription = label
-        isEnabled = enabled
-        val color = if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
-        if (this.iconName != iconName || icon.tintColor != color) {
-            this.iconName = iconName
-            icon.setIcon(iconName, color)
-        }
-        if (text.text?.toString() != caption) text.text = caption
-        text.setTextColor(color)
     }
 }
 

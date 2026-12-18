@@ -458,9 +458,10 @@ class MoreInfoCoverTest {
 
     // ---- touch: the drawing as HA's pointer handlers read it ----
 
-    /** A touch on the control at [units] of its 200-unit height. */
+    /** A touch on the control at [units] of its 200-unit height (the drawing's box, inside the room it keeps). */
     private fun touch(v: View, action: Int, units: Double, at: Long = 0L): Boolean {
-        val y = (units / 200.0 * v.height).toFloat()
+        val c = v as CoverControlView
+        val y = (c.inset + units / 200.0 * c.drawingSize).toFloat()
         val e = android.view.MotionEvent.obtain(0L, at, action, v.width / 2f, y, 0)
         return v.dispatchTouchEvent(e).also { e.recycle() }
     }
