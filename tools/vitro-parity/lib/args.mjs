@@ -354,9 +354,11 @@ export function oracleStamp(oraclePatch, oraclePatchSha256) {
 /**
  * The revision of the text records a capture writes (#2589): 2 adds each wrapped text's line starts (`breaks`) and HA's
  * line height for it (`lh`, CSS px); 3 (#2987) adds, on a wrapped text an ancestor cuts vertically, how many of its
- * lines show (`shown`, from its first to the last that shows), so a text without it shows its last line.
+ * lines show (`shown`, from its first to the last that shows), so a text without it shows its last line; 4 (#2997)
+ * adds, where a line clamp's ellipsis cuts the last of them, where (`cut`), so a text with the count and no cut has no
+ * ellipsis.
  */
-export const TEXT_REV = 3;
+export const TEXT_REV = 4;
 
 /** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
 export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV, oraclePatch, oraclePatchSha256 }) {
@@ -376,7 +378,8 @@ export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_E
     captureEnv,
     // #2589: the text records' revision. At 2 every text that wraps records where each later line starts (`breaks`)
     // and its line height (`lh`); a reference without it (revision 1) has neither, only its texts' heights. At 3
-    // (#2987) one an ancestor cuts vertically records how many of its lines show (`shown`).
+    // (#2987) one an ancestor cuts vertically records how many of its lines show (`shown`), and at 4 (#2997) where a line
+    // clamp's ellipsis cuts the last of them (`cut`).
     textRev: TEXT_REV,
     ...rest,
   };
