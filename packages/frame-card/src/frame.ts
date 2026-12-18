@@ -140,7 +140,7 @@ export interface FrameDesign {
   /** its frame agent, the root-side service the app asks for what it can't do itself (docs/frame-agent.md); leave it out for none */
   agent?: { capabilities: AgentCapability[] };
   /** href: where it installs from, only for a frame without `kiln` */
-  install: { how: string; href?: string };
+  install: { how: string; href?: string; compatibility?: string };
   /** `label`: the card's tag in the frame's own words, instead of the value's default (e.g. reversible: partly). */
   ratings: Record<RatingKey, { value: string; detail?: string; label?: string }>;
   ratingsNote?: string;
