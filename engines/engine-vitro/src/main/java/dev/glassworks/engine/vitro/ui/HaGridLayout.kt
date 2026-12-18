@@ -106,12 +106,12 @@ internal class HaGridLayout(
      * column the grid has, whatever its [span] was when it was added.
      */
     class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1, val full: Boolean = false) :
-        ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT), ExactOrigin.Carrier {
+        ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT), ExactOrigin.Carrier, ExactOrigin.CarrierY {
         /** How far the cell's exact left is from its whole px ([ExactOrigin]), set as the grid measures and places it. */
         override var originFraction = 0f
 
         /** How far the cell's exact top is from its whole px ([ExactOrigin.ofY]), set as the grid measures it (#3007 review). */
-        var originFractionY = 0f
+        override var originFractionY = 0f
 
         /** The width spec the child last measured at without a height, and the height it took then (-1: none yet). */
         internal var naturalWidthSpec = 0

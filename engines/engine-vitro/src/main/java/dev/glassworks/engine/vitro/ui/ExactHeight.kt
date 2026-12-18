@@ -90,6 +90,34 @@ interface ExactHeight {
         }
 
         /**
+         * Gives a vertical stack's children ([stack]) their exact-top fractions ([ExactOrigin.CarrierY]), which a grid in
+         * one rounds its own rows from, as [HaGridLayout] gives its cells theirs (#3009): the fraction of its exact top
+         * as [stack] places it, its whole-px top plus the fractions of the [ExactHeight]s above it, while every child up
+         * to it reports one; 0 from the first that doesn't (main's whole px). Whether any changed: a new one lays the
+         * child out again, and the stack measures again. Right after the stack's own measure, no allocation.
+         */
+        fun giveFractionsY(group: ViewGroup): Boolean {
+            var extra = 0.0
+            var exactRun = true
+            var changed = false
+            for (i in 0 until group.childCount) {
+                val c = group.getChildAt(i)
+                if (c.visibility == View.GONE) continue
+                val exact = if (exactRun) of(c, c.measuredHeight) else Double.NaN
+                if (exact.isNaN()) exactRun = false
+                val f = if (exactRun) ExactOrigin.fraction(extra) else 0f
+                val p = c.layoutParams as? ExactOrigin.CarrierY
+                if (p != null && p.originFractionY != f) {
+                    p.originFractionY = f
+                    ExactOrigin.relayout(c)
+                    changed = true
+                }
+                if (exactRun) extra += exact - c.measuredHeight
+            }
+            return changed
+        }
+
+        /**
          * How many px a vertical stack of [ExactHeight] children ([stack]) grows by, after its own measure: its exact
          * bottom rounded half up, never above where [stack] moves its last child, so no child is past its bottom
          * (#3007 review). Under a child that reports no exact height, main's height: less what its children measured past

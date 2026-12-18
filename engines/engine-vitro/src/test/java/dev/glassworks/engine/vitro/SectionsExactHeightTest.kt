@@ -37,7 +37,7 @@ class SectionsExactHeightTest {
     private fun headingTops(view: String, store: EntityStore = EntityStore()): List<Int> = cardTops(view, store) { it is HeadingCardView }
 
     /** The tops of the view's cards [pick] chooses, device px from the first one's. */
-    private fun cardTops(view: String, store: EntityStore, pick: (android.view.View) -> Boolean): List<Int> {
+    private fun cardTops(view: String, store: EntityStore, w: Int = 720, pick: (android.view.View) -> Boolean): List<Int> {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val vitro = VitroView(controller.get(), store, 0xFF000000.toInt()).apply {
                 useTestSession()
@@ -45,7 +45,6 @@ class SectionsExactHeightTest {
             }
             controller.get().setContentView(vitro)
             vitro.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$view]}""")), null)
-            val w = 720
             val h = 2400
             repeat(3) {
                 ShadowLooper.idleMainLooper()
@@ -120,6 +119,19 @@ class SectionsExactHeightTest {
         // and 151 (whole px gave 100 and 150).
         val cards = listOf("A", "B", "C", "D").joinToString(",") { """{"type":"heading","heading":"$it"}""" }
         assertEquals(listOf(0, 50, 101, 151), headingTops("""{"type":"masonry","cards":[$cards]}"""))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h1600dp-land-hdpi")
+    fun aSidebarSectionAtAFractionalTopRoundsItsOwnRowsFromIt() {
+        // The sidebar column (#3009) as the sections grid above: its second section starts at 74.4 px, drawn at 74, and
+        // its headings 50.4 px apart round from that 74.4 to 125 and 175. Given no fraction, they rounded from 74: 124.
+        val nested = """{"type":"grid","cards":[{"type":"heading","heading":"B"},{"type":"heading","heading":"C"},{"type":"heading","heading":"D"}]}"""
+        val view = """{"type":"sections","max_columns":2,"sections":[${heading("M")}],"sidebar":{"sections":[${heading("A")},$nested]}}"""
+        val at = IntArray(2)
+        val w = 1440
+        val tops = cardTops(view, EntityStore(), w) { v -> v is HeadingCardView && v.getLocationInWindow(at).let { at[0] > w / 2 } }
+        assertEquals(listOf(0, 74, 125, 175), tops)
     }
 
     @Test fun sectionsUnderSubtitleHeadingsStayWhole() {
