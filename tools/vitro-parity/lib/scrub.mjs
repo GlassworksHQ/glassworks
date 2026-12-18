@@ -36,15 +36,53 @@ const TOKEN_PARAM = /([?&](token|access_token|authSig)=)[^&"'\s]+/g;
 
 /** Text with the origin, token, IPs (but RFC 5737 and RFC 3849), MACs, JWTs and token parameters replaced. */
 export function scrubText(text, creds) {
+  return scrubTextAt(text, [], creds).text;
+}
+
+/**
+ * [scrubText], with [offsets] into [text] moved to the same places in what it writes (#2589: a wrapped text's line
+ * starts). Each replacement shifts the offsets after it by what it adds or takes away; one inside a replaced address
+ * goes to where its replacement starts.
+ */
+export function scrubTextAt(text, offsets, creds) {
   let s = String(text);
+  let at = [...offsets];
+  // One pass: each match of [re] (global) replaced by [repl]'s answer, as String.replace does, the offsets with it.
+  const pass = (re, repl) => {
+    const spans = [];
+    s = s.replace(re, (...a) => {
+      const groups = typeof a[a.length - 1] === 'object' && a[a.length - 1] !== null;
+      const start = a[a.length - (groups ? 3 : 2)];
+      const r = repl(...a);
+      spans.push([start, a[0].length, r.length]);
+      return r;
+    });
+    at = at.map((o) => {
+      let shift = 0;
+      for (const [start, len, n] of spans) {
+        if (o >= start + len) shift += n - len;
+        else if (o > start) return start + shift;
+      }
+      return o + shift;
+    });
+  };
+  // A literal, every occurrence (split and join).
+  const literal = (needle, repl) => {
+    if (!needle) { s = s.split(needle).join(repl); return; }
+    pass(new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), () => repl);
+  };
   if (creds) {
-    s = s.split(creds.token).join('<token>').split(creds.origin).join('');
-    s = s.split(new URL(creds.origin).host).join('homeassistant.local');
+    literal(creds.token, '<token>');
+    literal(creds.origin, '');
+    literal(new URL(creds.origin).host, 'homeassistant.local');
   }
-  return s.replace(JWT, '<token>').replace(TOKEN_PARAM, '$1redacted').replace(MAC, '00:00:5e:00:53:00').replace(IPV6, '2001:db8::1').replace(IPV4, (m, a, b, c, d) => {
-    // Version-like strings ("1.2.3.4") stay; only plausible addresses go.
-    return [a, b, c, d].every((p) => +p <= 255) ? '192.0.2.1' : m;
-  });
+  pass(JWT, () => '<token>');
+  pass(TOKEN_PARAM, (m, p1) => p1 + 'redacted');
+  pass(MAC, () => '00:00:5e:00:53:00');
+  pass(IPV6, () => '2001:db8::1');
+  // Version-like strings ("1.2.3.4") stay; only plausible addresses go.
+  pass(IPV4, (m, a, b, c, d) => ([a, b, c, d].every((p) => +p <= 255) ? '192.0.2.1' : m));
+  return { text: s, offsets: at };
 }
 
 /** [v] with private keys dropped at every depth, objects inside arrays included. */

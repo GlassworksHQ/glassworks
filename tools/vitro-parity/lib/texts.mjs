@@ -105,23 +105,36 @@ export const slotTexts = (slot) => {
   // `text`), so the host can tell a different break or line count from a match, and the least distance between two of
   // its lines (`pitch`): a line an inline icon, a larger span or a fallback font's glyph makes taller only moves its
   // neighbours further away, so the least is the run's own spacing. Only a range that takes more than one line box is
-  // read character by character; a one-line run returns no breaks.
-  const lineBreaks = (n, raw, range) => {
+  // read character by character; a one-line run returns no breaks. Where white-space keeps newlines (pre, pre-wrap,
+  // pre-line, break-spaces), each one in a run starts a line, a blank one too: the glyph after n of them is n lines
+  // down, its offset recorded n times (as Vitro's layout starts a line at each), and the gap to it n lines'.
+  const lineBreaks = (n, raw, range, s) => {
     if ([...range.getClientRects()].filter((b) => b.width > 0 && b.height > 0).length < 2) return { breaks: [] };
     const out = [];
     let pitch = null;
     const one = document.createRange();
-    let k = -1, space = true, top = null;
+    const keepsNewlines = /^(pre|pre-wrap|pre-line|break-spaces)$/.test(s.whiteSpace) ||
+      /^(preserve|preserve-breaks|break-spaces)$/.test(s.whiteSpaceCollapse || '');
+    let k = -1, space = true, top = null, newlines = 0;
     for (let i = raw.length - raw.trimStart().length, end = raw.trimEnd().length; i < end; i++) {
       // A run of whitespace is one space in the collapsed text.
-      if (/\s/.test(raw[i])) { if (!space) { k++; space = true; } continue; }
+      if (/\s/.test(raw[i])) {
+        if (!space) { k++; space = true; }
+        if (keepsNewlines && raw[i] === '\n') newlines++;
+        continue;
+      }
       k++; space = false;
+      const lines = Math.max(1, newlines);
+      newlines = 0;
       one.setStart(n, i); one.setEnd(n, i + 1);
       const b = [...one.getClientRects()].find((x) => x.height > 0);
       if (!b) continue;
-      if (top !== null && b.top > top + b.height / 2) {
-        pitch = pitch === null ? b.top - top : Math.min(pitch, b.top - top);
-        out.push(k);
+      // A new line is any move down: a text node's characters on one line share its line box's top, and lines closer
+      // than their glyphs are tall (a 4 px line-height under 16 px glyphs) still move it, by less than half a glyph.
+      if (top !== null && b.top > top + 0.5) {
+        const gap = (b.top - top) / lines;
+        pitch = pitch === null ? gap : Math.min(pitch, gap);
+        for (let j = 0; j < lines; j++) out.push(k);
       }
       top = b.top;
     }
@@ -166,7 +179,7 @@ export const slotTexts = (slot) => {
           if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) clipped = true;
           if (e.localName === 'ha-card' || topLayer(e)) break;
         }
-        const { breaks, pitch } = lineBreaks(n, raw, range);
+        const { breaks, pitch } = lineBreaks(n, raw, range, s);
         // Both values: an explicit false outweighs the bounds the comparison would otherwise guess from.
         out.push({ clipped,
           text, x: r.x + scrollX - slot.x, y: r.y + scrollY - slot.y, w: r.width, h: r.height,

@@ -109,7 +109,9 @@ data class ParityResult(
  * [acceptDrift] (a baseline update or a collect run, which record drift rather than judge it).
  */
 fun fatalResults(results: List<ParityResult>, acceptDrift: Boolean): List<ParityResult> = results.filter {
-    it.status == ParityStatus.ERROR || it.status == ParityStatus.NO_REFERENCE || (!acceptDrift && it.status == ParityStatus.REGRESSION)
+    it.status == ParityStatus.ERROR || it.status == ParityStatus.NO_REFERENCE ||
+        // A baseline update accepts drift it can record; a wrap (#2589) it can't, so it still fails the run.
+        (it.status == ParityStatus.REGRESSION && (!acceptDrift || it.measure?.wrapBreaks.orEmpty().isNotEmpty()))
 }
 
 internal fun pct(v: Double) = String.format(Locale.ROOT, "%.1f%%", v * 100)
@@ -359,7 +361,7 @@ object ParityCompare {
         val first = layout.getLineForOffset(vt.offsets[idx])
         val last = layout.getLineForOffset(vt.offsets[idx + needle.length - 1])
         val vitroLines = last - first + 1
-        val lines = haLines(t.box.h, contentHeight(all, t), t.lh ?: lineHeight(vt, first, last, t.size, density))
+        val lines = haLines(t.box.h, contentHeight(all, t), t.lh ?: lineHeight(vt, first, last, density))
         if (ref.textRev >= ParityReference.TEXT_REV_BREAKS) {
             val missing = listOfNotNull("line starts".takeIf { t.breaks == null }, "line height".takeIf { t.lh == null })
             if (missing.isNotEmpty() && (lines > 1 || t.breaks != null)) {
@@ -394,16 +396,16 @@ object ParityCompare {
     const val GLYPH_EM = 1.17
 
     /**
-     * The distance between two lines of [vt] at [size] (CSS px), HA's `line-height` as Vitro lays it out: the least
-     * between two baselines of its lines [first] to [last] (a span's line height, as a markdown card sets it, which the
+     * The distance between two lines of [vt] (CSS px), HA's `line-height` as Vitro lays it out: the least between two
+     * baselines of its lines [first] to [last] (a span's line height or size, as a markdown card sets them, which the
      * TextView's own line height doesn't hold; a taller line only moves its neighbours further), else, on one line, its
-     * TextView's line height.
+     * TextView's line height. Vitro's own spacing, at the size it draws: not scaled again by HA's.
      */
-    fun lineHeight(vt: VitroText, first: Int, last: Int, size: Double, density: Float): Double {
+    fun lineHeight(vt: VitroText, first: Int, last: Int, density: Float): Double {
         val layout = vt.layout
         val px = layout?.let { l -> (first until last).minOfOrNull { (l.getLineBaseline(it + 1) - l.getLineBaseline(it)).toFloat() } }
             ?: (vt.view as? android.widget.TextView)?.lineHeight?.toFloat() ?: vt.paint.fontSpacing
-        return px / density * (size / (vt.paint.textSize / density))
+        return px / density.toDouble()
     }
 
     /**
@@ -422,6 +424,8 @@ object ParityCompare {
             k - idx
         }
         if (vitro == ha) return null
+        // A reference written wrong: a line start past its text fails the case with that, never the run.
+        ha.firstOrNull { it < 0 || it > needle.length }?.let { return "“${needle.take(40)}”: a line start at $it is past its ${needle.length} characters" }
         val n = ha.indices.firstOrNull { it >= vitro.size || ha[it] != vitro[it] } ?: ha.size
         fun starts(at: Int?) = at?.let { "“" + needle.substring(it).substringBefore(' ').take(24) + "”" } ?: "no line"
         return "“${needle.take(40)}”: line ${n + 2} starts at ${starts(ha.getOrNull(n))} in HA, ${starts(vitro.getOrNull(n))} in Vitro " +

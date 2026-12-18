@@ -42,7 +42,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
-import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, pickerDeviceKeys, scrubGraphCalls } from './lib/scrub.mjs';
+import { referencedEntities, scrubStates, scrubText, scrubTextAt, checkDenylist, findPrivate, hasMacFragment, pickerDeviceKeys, scrubGraphCalls } from './lib/scrub.mjs';
 import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates, withMjpegToken, withoutMjpegToken } from './lib/batches.mjs';
@@ -1446,6 +1446,13 @@ async function capture() {
             await page.evaluate(FREEZE_JS);
             texts = [];
             for (const [i, s] of slots.entries()) for (const t of await page.evaluate(slotTexts, s)) texts.push({ slot: i, ...roundRect(t) });
+            // A wrapped text's line starts are offsets into its text: scrubbed here with it, so they stay where its
+            // words are (the whole reference is scrubbed again below, which leaves a scrubbed text as it is).
+            texts = texts.map((t) => {
+              if (!t.breaks) return t;
+              const { text, offsets } = scrubTextAt(t.text, t.breaks, creds);
+              return { ...t, text, breaks: offsets };
+            });
             if (c.more_info) slots = slots.map(({ scope, ...rest }) => rest);
             // The templates Vitro asks for, rendered now.
             templates = {};

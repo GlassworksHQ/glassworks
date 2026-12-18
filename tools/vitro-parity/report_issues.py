@@ -80,7 +80,7 @@ DEVICE_KNOWN_META = ("level",)
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
 SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
          "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "chrome-pos": 1.0, "chrome-color": 0.02,
-         "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text": 0.5}
+         "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text-wrap": 0.5, "text": 0.5}
 UNBOUNDED = 1e9  # an infinite bounds Δ (a card one side lacks), as JSON can hold it
 
 # The panel frames the device run drew at before it drew every card at a spread of widths: an issue's record of
@@ -101,14 +101,14 @@ ALL_CARDS = "all-cards"
 CARD = "card"
 
 # Categorical checks rank first (a missing card or text is the cause, whatever the pixels say), in this order.
-CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text-chars", "text")
+CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text-chars", "text-wrap", "text")
 
 CHECK_WORDS = {
     "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "texts": "texts found",
     "cards": "card count", "ink": "ink", "shape": "shape (SSIM)", "weight": "text weight", "width": "text width",
     "size": "text size", "chrome-pos": "chrome position", "chrome-color": "chrome color",
     "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
-    "text-chars": "text characters", "text": "text",
+    "text-chars": "text characters", "text-wrap": "line breaks", "text": "text",
 }
 
 
@@ -202,6 +202,11 @@ def host_checks(r, threshold):
     if len(extra) > t["text-extra"]:
         checks["text-extra"] = len(extra)
         shown["text-extra"] = f"{len(extra)} extra: " + ", ".join(f"“{m[:40]}”" for m in extra[:3])
+    # A text HA and Vitro break into lines differently (#2589, ParityMeasure.wrapBreaks): no threshold takes it in.
+    wraps = [t["wrap"] for t in r.get("texts") or [] if t.get("wrap")]
+    if wraps:
+        checks["text-wrap"] = len(wraps)
+        shown["text-wrap"] = f"{len(wraps)} break differently: " + "; ".join(w[:120] for w in wraps[:2])
     return checks, shown
 
 
@@ -479,6 +484,7 @@ def title(fam):
         "text-extra": "shows text HA doesn't",
         "text-cut": "cuts a long text at another character than HA",
         "text-chars": "shows other characters than HA",
+        "text-wrap": "breaks a text into lines differently from HA",
         "text": "shows its text differently from HA",
     }[fam.check]
     return f"Vitro parity{where}: {name} {what}"
@@ -1196,7 +1202,8 @@ def value(check, v):
 def threshold(source, check):
     if source == "host":
         return {"bounds": f"{HOST_THRESHOLD['bounds']:.0f} px", "font": f"{HOST_THRESHOLD['font']:.0f} px",
-                "texts": "none missing", "text-extra": "none extra", "cards": "the same count"}[check]
+                "texts": "none missing", "text-extra": "none extra", "text-wrap": "the same line breaks",
+                "cards": "the same count"}[check]
     return {"ink": pct(DEVICE_GATES["ink"]), "shape": f"at least SSIM {DEVICE_GATES['shape']:.2f}",
             "region": f"Δ{DEVICE_GATES['region']:.2f}",
             "weight": "±" + pct(DEVICE_GATES["weight"]), "width": "±" + pct(DEVICE_GATES["width"]),
