@@ -15,8 +15,15 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
-/** more-info-camera.ts:175–226, 335–394. The player stays audible while the user talks. */
-internal class CameraTalkRow(private val ctx: VitroCardContext, private val toggle: () -> Unit) : FrameLayout(ctx.context) {
+/**
+ * more-info-camera.ts:175–226, 335–394. The player stays audible while the user talks. [probe] is the parity harness's
+ * microphone ([probeMicrophone]).
+ */
+internal class CameraTalkRow(
+    private val ctx: VitroCardContext,
+    private val probe: (State, Float) -> Unit = { _, _ -> },
+    private val toggle: () -> Unit,
+) : FrameLayout(ctx.context) {
     /** more-info-camera.ts: two 16 px paddings around a 40 px button. */
     companion object { const val HEIGHT_DP = 72f }
 
@@ -72,6 +79,13 @@ internal class CameraTalkRow(private val ctx: VitroCardContext, private val togg
         }
         update(State.OFF, 0f, false, false)
     }
+
+    /**
+     * The parity harness's microphone (#2880): the sheet draws [state] at [level] on a WebRTC stream, through the calls
+     * a talking player makes (MoreInfoCamera's `peer` and `render`), as HA's side is sent `ha-camera-player`'s events.
+     * Never CameraTalk: no permission, no Assist hand-over, no recorder.
+     */
+    internal fun probeMicrophone(state: State, level: Float) = probe(state, level)
 
     fun update(state: State, level: Float, webRtc: Boolean, unavailable: Boolean) {
         val canStart = webRtc && !unavailable && state != State.DENIED

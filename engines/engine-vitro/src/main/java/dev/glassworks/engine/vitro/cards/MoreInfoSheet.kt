@@ -626,9 +626,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         return true
     }
 
+    private var exactWidthPx = 0f
     private fun setDialogWidth(widthDp: Float) {
         if (!wide || fillWindow) return
-        val width = minOf(ctx.px(widthDp), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        exactWidthPx = minOf(widthDp * ctx.dp, viewportDp.first * ctx.dp * 0.95f)
+        val width = minOf(centeredWidthPx(ctx.px(viewportDp.first), widthDp * ctx.dp), (viewportDp.first * ctx.dp * 0.95f).toInt())
         val lp = panel.layoutParams
         if (lp.width != width) {
             lp.width = width
@@ -655,6 +657,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             setDialogWidth((height * aspect).coerceIn(DIALOG_WIDTH, 1920f))
             return ctx.px(height)
         }
+        override val dialogWidthPx get() = if (!wide || fillWindow || panel.fullscreen) 0f else exactWidthPx
 
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
@@ -1416,6 +1419,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** The dialog's width (`--ha-dialog-width-md`) and the height it leaves the window (`--ha-space-20`). */
         const val DIALOG_WIDTH = 580f
+
         const val DIALOG_MARGIN = 80f
         const val DIALOG_RADIUS = 24f
         const val SHEET_RADIUS = 20f

@@ -1245,8 +1245,20 @@ CAMERA_STILL = "images/camera.png"
 # and streams left open fill GeckoView's per-host connection limit. Under Vitro's MJPEG player's 15 s drop, with
 # headroom (StillStreamCadence in test_fakehome reads both sides from source).
 STILL_MJPEG_INTERVAL_S = 13
+# Pictures the MJPEG stream opens with, at once (#2938): the host capture's Chromium (Playwright's HeadlessChrome 141)
+# draws a multipart picture, and fires the <img>'s `load` that takes HA's camera out of "Connecting", only once the next
+# part has come, so with one the host refs stayed black at "Connecting" for the interval. Both are the same bytes, and
+# land as the stream opens, before any settle: the cadence after them is unchanged.
+STILL_MJPEG_OPENING = 2
 # The still's HLS loop, in seconds, when its video is missing (still_video.LOOP_S; a committed video says its own).
 STILL_LOOP_S = 4
+
+
+def camera_two_way_audio(cam):
+    """fakeha's `camera/capabilities` hook: whether the case gives this camera two-way audio (its fixture's
+    `camera_capabilities`, e.g. `{"camera.front_door": {"two_way_audio": true}}`, #2880), so HA's dialog and Vitro's
+    sheet offer Talk. Without it a camera has none, as every camera case before."""
+    return (fixture().get("camera_capabilities") or {}).get(cam, {}).get("two_way_audio") is True
 
 
 def camera_still(cam):
@@ -1263,12 +1275,13 @@ def camera_still(cam):
 
 
 def camera_mjpeg(cam):
-    """fakeha's MJPEG hook: the camera's still as every picture of its stream, byte for byte the snapshot's. None for a
-    camera the case doesn't have, which fakeha answers 404 as HA does (and without a fixtures folder)."""
+    """fakeha's MJPEG hook: the camera's still as every picture of its stream, byte for byte the snapshot's, the first
+    STILL_MJPEG_OPENING of them at once. None for a camera the case doesn't have, which fakeha answers 404 as HA does
+    (and without a fixtures folder)."""
     if cam not in (CASE["fixture"].get("states") or {}):
         return None
     still = camera_still(cam)
-    return still and (still[1], [still[0]], 1 / STILL_MJPEG_INTERVAL_S)
+    return still and (still[1], [still[0]], 1 / STILL_MJPEG_INTERVAL_S, STILL_MJPEG_OPENING)
 
 
 def still_video(data):

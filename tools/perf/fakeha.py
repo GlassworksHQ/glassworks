@@ -783,11 +783,19 @@ def _stream_types(cam):
     return ["hls"] if types is None else types.get(cam)
 
 
+def _no_two_way_audio(cam):
+    """A home without the hook (Clarity's): no camera has two-way audio."""
+    return False
+
+
 def _camera_capabilities(c, m):
-    types = _stream_types(m.get("entity_id"))
+    cam = m.get("entity_id")
+    types = _stream_types(cam)
     if types is None:
         return c.result(m["id"], None, success=False, error={"code": "not_found", "message": "Camera not found"})
-    c.result(m["id"], {"frontend_stream_types": types, "two_way_audio": False})
+    # A home may give a camera two-way audio (fakehome: a case's `camera_capabilities`, #2880); else none, as before.
+    two_way = getattr(D, "camera_two_way_audio", _no_two_way_audio)
+    c.result(m["id"], {"frontend_stream_types": types, "two_way_audio": bool(two_way(cam))})
 
 
 def _webrtc(error_code):
@@ -1155,11 +1163,14 @@ class Handler(BaseHTTPRequestHandler):
         """HA's camera_proxy_stream: the camera as multipart JPEG pictures at its frame rate, for as long
         as the client reads (camera.mjpeg_frames, decoded from the same segments). The fake checks no
         token, as its sign-in accepts anyone. A home may send pictures of its own for a camera (the parity
-        harness's still: fakehome.camera_mjpeg), as (their type, the pictures, pictures a second)."""
+        harness's still: fakehome.camera_mjpeg), as (their type, the pictures, pictures a second), and how many it
+        opens with at once, if more than one."""
         own = getattr(D, "camera_mjpeg", None)
         mine = own and own(cam)
+        opening = 1
         if mine:
-            ctype, frames, fps = mine
+            ctype, frames, fps = mine[:3]
+            opening = mine[3] if len(mine) > 3 else 1
         else:
             prof = getattr(D, "CAMERA_PROFILES", {}).get(cam)
             if not prof:
@@ -1187,7 +1198,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 k += 1
                 Handler.hub.mjpeg_frame(n)
-                time.sleep(max(0.0, t0 + k / fps - time.monotonic()))
+                if k < opening:
+                    continue
+                time.sleep(max(0.0, t0 + (k - opening + 1) / fps - time.monotonic()))
         except OSError:
             pass                        # the client went (BrokenPipe, reset): the stream ends with it
         finally:
