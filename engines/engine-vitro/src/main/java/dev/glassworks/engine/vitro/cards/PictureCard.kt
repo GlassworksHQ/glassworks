@@ -96,6 +96,31 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** Its camera's feed, or null. Tests. */
     internal val feedForTests: LiveCameraFeed? get() = feed
 
+    /**
+     * hui-image's `ha-camera-placeholder` (20261125.5, HA #56271): while the `camera_image` camera is unavailable, a 40 px
+     * video-off icon in the secondary text color on `--ha-color-fill-neutral-normal-resting` takes the picture's box (its
+     * ratio, else the last picture's height, else 16:9), and no picture is asked for until the camera is back.
+     */
+    private val placeholder: FrameLayout? = cameraImage?.let {
+        FrameLayout(ctx.context).apply {
+            visibility = GONE
+            setBackgroundColor(dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-neutral-normal-resting"])
+                ?: if (ctx.theme.dark) 0xff202020.toInt() else 0xffe6e6e6.toInt())
+            addView(dev.glassworks.engine.vitro.ui.MdiIconView(ctx.context).apply { setIcon("mdi:video-off-outline", ctx.theme.secondaryTextColor) },
+                LayoutParams(ctx.px(40f), ctx.px(40f), android.view.Gravity.CENTER))
+        }
+    }
+    private var cameraUnavailable = false
+
+    private fun setCameraUnavailable(unavailable: Boolean) {
+        if (unavailable == cameraUnavailable) return
+        cameraUnavailable = unavailable
+        placeholder?.visibility = if (unavailable) VISIBLE else GONE
+        img.visibility = if (unavailable) INVISIBLE else VISIBLE
+        streamHost.visibility = if (unavailable) INVISIBLE else VISIBLE
+        if (unavailable) feed?.stop() else followShown()
+    }
+
     /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. */
     private val configuredAspect: Float? = parseAspectRatioOrNull(config.raw.opt("aspect_ratio"))
     /** Width / height fallback before a natural-aspect image loads (HA's 56.25% / 16:9). */
@@ -168,6 +193,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     init {
         addView(img, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (isLive) addView(streamHost, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        placeholder?.let { addView(it, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        // Before the picture's own observers, so they see whether the camera is there.
+        cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable") } }
         val showName = config.raw.optBoolean("show_name", true)
         val showState = config.raw.optBoolean("show_state", true)
         val glanceEntities = if (config.type == "picture-glance") config.entities().filter { it.isEntity } else emptyList()
@@ -228,8 +256,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         fun showPicture(pic: String?) {
             val generation = ++pictureGeneration
             latestPicture = pic
-            // Live cards are refreshed by the feed; others load once per state change.
-            if (isLive) return
+            // Live cards are refreshed by the feed; others load once per state change, and none while the camera is out.
+            if (isLive || cameraUnavailable) return
             if (pic == null) {
                 img.setImageDrawable(null)
                 return
@@ -370,7 +398,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             // The slot's height, at least `min-height: 75px` (one 56 px row: the card runs over the gap below).
             val height = maxOf(MeasureSpec.getSize(heightMeasureSpec), minHeight)
             val box = slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: MATCH_PARENT
-            for (v in listOf(img, streamHost)) v.layoutParams?.height = box
+            for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
             super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             return
         }
@@ -384,7 +412,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // and the picture keeps its natural height at the top (#1740, picture-entity-wide-masonry / -wide-sections).
         val fills = configuredAspect == null && imageAspect != null && ctx.cardLayout == "grid"
         val box = if (height > naturalHeight && !fills) content else MATCH_PARENT
-        for (v in listOf(img, streamHost)) v.layoutParams?.height = box
+        for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 
@@ -448,6 +476,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** Plays (starting if it hasn't) while the card and its window show, and pauses otherwise. */
     private fun followShown() {
         val f = feed ?: return
+        if (cameraUnavailable) return
         guarded("camera") {
             if (isShown && windowVisible) {
                 f.start()
@@ -466,7 +495,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      */
     internal fun startEarly() {
         val f = feed ?: return
-        if (isAttachedToWindow || !f.capabilitiesKnown) return
+        if (isAttachedToWindow || !f.capabilitiesKnown || cameraUnavailable) return
         guarded("camera") { f.start() }
         ctx.main.post { if (!isAttachedToWindow) guarded("camera") { f.stop() } }
     }
