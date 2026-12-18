@@ -220,6 +220,16 @@ class SectionsExactHeightTest {
         assertEquals(cardsBottom, height)
     }
 
+    @Test fun aTitledStackStretchedToItsRowKeepsItsExactHeight() {
+        // A section of two stacks side by side: a titled stack over a tile (103.2 + the tile) and four headings (189.6). The
+        // row is 189.6, so the titled stack is stretched to it, and keeps its exact height. The section under them starts
+        // 36 px lower, at 225.6: 226, where main's whole px put it at 224.
+        val titled = """{"type":"vertical-stack","title":"Kitchen","grid_options":{"columns":6},"cards":[{"type":"tile","entity":"light.hall"}]}"""
+        val headings = """{"type":"vertical-stack","grid_options":{"columns":6},"cards":[${listOf("A", "B", "C", "D").joinToString(",") { headingCard(it) }}]}"""
+        val view = sections("""{"type":"grid","cards":[$titled,$headings]}""", heading("E"))
+        assertEquals(listOf(0, 50, 101, 151, 226), headingTops(view, lights))
+    }
+
     @Test fun aStackWithACardThatReportsNothingReportsNothing() {
         // Two stacks of a heading over an entities card, which reports no exact height: neither stack reports one, so the
         // sections are main's whole px. Each is 38 + 12 + the entities card, then 36 px to the next section.
