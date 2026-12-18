@@ -317,8 +317,24 @@ internal class LogbookList(context: Context) : FractionalColumn(context) {
 /** One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed. */
 internal class LogbookRow(context: Context) : android.widget.LinearLayout(context), FractionalHeight {
     var line: FractionalHeight? = null
+
+    /**
+     * A one-line text the row centers as a flex column does (`.time`: `justify-content: center`), on the baseline
+     * GeckoView gives it ([GeckoSnap.centeredBaseline]: halved in app units, drawn on the nearest device px), not on
+     * Android's floored center, a device px higher at 1.5 (#2285).
+     */
+    var centered: android.widget.TextView? = null
+
     override fun fractionalHeight(): Float = line?.fractionalHeight() ?: measuredHeight.toFloat()
     override fun placeAt(exactTop: Float, top: Int) { line?.placeAt(exactTop, top) }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val text = centered ?: return
+        val dp = resources.displayMetrics.density
+        val paint = text.paint
+        text.baselineAt(GeckoSnap.centeredBaseline(0, GeckoSnap.au(height.toFloat(), dp), GeckoSnap.lineAu(paint, dp), paint, dp))
+    }
 }
 
 /**
