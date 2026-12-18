@@ -94,8 +94,8 @@ class SettingsMenuTest {
 
     @Test
     fun theS1sSectionsInOrder() {
-        assertEquals(listOf("dashboard", "screen", "appearance", "device", "voice", "sendspin", "radio", "log", "security", "labs", "about"), menu().map { it.id })
-        assertEquals(listOf("Home Assistant & dashboard", "Screen", "Appearance", "S1 Plus", "Voice", "Music", "Radio", "Log", "Security", "Labs", "About"), menu().map { it.title })
+        assertEquals(listOf("dashboard", "screen", "appearance", "device", "voice", "sendspin", "radio", "log", "security", "about"), menu().map { it.id })
+        assertEquals(listOf("Home Assistant & dashboard", "Screen", "Appearance", "S1 Plus", "Voice", "Music", "Radio", "Log", "Security", "About"), menu().map { it.title })
         assertEquals("Zigbee / Thread radio", menu().first { it.id == "radio" }.heading)
     }
 
@@ -128,7 +128,7 @@ class SettingsMenuTest {
     @Test
     fun theSectionsAsDrawn() {
         val m = menu().associate { it.id to titles(it.items) }
-        assertEquals(listOf("Home Assistant", "info", "Full screen", "Zoom", "Secure hosts"), m["dashboard"])
+        assertEquals(listOf("Home Assistant", "info", "Vitro (Beta)", "Full screen", "Zoom", "Secure hosts"), m["dashboard"])
         // What needs someone at the panel (#33's drawing 07): "Allow setup over the network" (#34), the panel's own way to
         // open pairing for the setup page again, and the factory reset. "Close" shows only while pairing is re-armed.
         assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${FactoryReset.TITLE}"), m["security"])
@@ -138,8 +138,6 @@ class SettingsMenuTest {
             ),
             m["screen"],
         )
-        // Experimental features, off by default: what Labs is, then Vitro.
-        assertEquals(listOf("note", CoreSettings.VITRO_TITLE), m[CoreSettings.LABS])
         assertEquals(listOf(AqaraS1Plus.SETTINGS_TITLE), m["device"])
         assertEquals(listOf("info", CoreSettings.LICENCES_TITLE, "info"), m["about"])
         assertEquals(listOf("info"), m["log"]) // the screen and sensor line moved here from About
@@ -214,7 +212,7 @@ class SettingsMenuTest {
             is SettingsItem.Duration -> i.save(300) { problems += it }
             else -> {}
         }
-        assertEquals(List(8) { null }, problems)
+        assertEquals(List(9) { null }, problems)
         assertEquals(KioskPrefs.AUTO, prefs.urlSetting) // blank = auto
         assertEquals(1.5f, prefs.zoom)
         assertEquals("ha.local", prefs.extraSecureHosts)
@@ -323,9 +321,9 @@ class SettingsMenuTest {
     }
 
     @Test
-    fun theLabsSwitchTurnsVitroOnForTheNextStart() {
+    fun theDashboardSwitchTurnsVitroOnForTheNextStart() {
         val prefs = KioskPrefs(app)
-        val vitro = menu().first { it.id == CoreSettings.LABS }.items.filterIsInstance<SettingsItem.Switch>().single()
+        val vitro = menu().first { it.id == "dashboard" }.items.filterIsInstance<SettingsItem.Switch>().single { it.title == "Vitro (Beta)" }
         assertFalse("off by default", vitro.value())
         assertTrue("the engine is picked at start", vitro.restartsApp)
         var why: String? = "not saved"
@@ -336,24 +334,23 @@ class SettingsMenuTest {
     }
 
     @Test
-    fun theLabsPageSaysWhyTheAppTurnedVitroOffUntilItIsOnAgain() {
+    fun theDashboardPageSaysWhyTheAppTurnedVitroOffUntilItIsOnAgain() {
         val prefs = KioskPrefs(app)
         // VitroSentinel turned it off after the app crashed twice at start.
         prefs.vitroEnabled = true
         prefs.turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
-        val labs = menu().first { it.id == CoreSettings.LABS }.items
-        assertEquals(listOf("note", "info", CoreSettings.VITRO_TITLE), titles(labs))
-        val why = labs.filterIsInstance<SettingsItem.Info>().single()
-        assertEquals(CoreSettings.VITRO_OFF_TITLE, why.title())
+        val dashboard = menu().first { it.id == "dashboard" }.items
+        val why = dashboard.filterIsInstance<SettingsItem.Info>().single { it.title() == CoreSettings.VITRO_OFF_TITLE }
         assertEquals(CoreSettings.VITRO_OFF_DETAIL + " The last time: ClassCastException in WeatherCardView.showMetric.", why.detail())
         assertTrue("amber: something the person can act on", why.fixable())
-        val vitro = labs.filterIsInstance<SettingsItem.Switch>().single()
+        val vitro = dashboard.filterIsInstance<SettingsItem.Switch>().single { it.title == "Vitro (Beta)" }
+        assertEquals("the explanation sits above the switch", why, dashboard[dashboard.indexOf(vitro) - 1])
         assertFalse(vitro.value())
         // Turned on by hand: a clean slate, and the note goes.
         vitro.save(true) { }
         assertTrue(prefs.vitroEnabled)
         assertEquals(null, prefs.vitroTurnedOff)
-        assertEquals(listOf("note", CoreSettings.VITRO_TITLE), titles(menu().first { it.id == CoreSettings.LABS }.items))
+        assertFalse(menu().first { it.id == "dashboard" }.items.any { it is SettingsItem.Info && it.title() == CoreSettings.VITRO_OFF_TITLE })
         prefs.vitroEnabled = false
     }
 
@@ -368,7 +365,7 @@ class SettingsMenuTest {
                 else -> null
             }
         }
-        assertEquals(listOf("Home Assistant", "Zoom", "Secure hosts", CoreSettings.VITRO_TITLE), restarts)
+        assertEquals(listOf("Home Assistant", CoreSettings.VITRO_TITLE, "Zoom", "Secure hosts"), restarts)
     }
 
     @Test
@@ -389,13 +386,13 @@ class SettingsMenuTest {
             dev.glassworks.dashboard.Dashboard("energy", "Energy"),
         )
         val reloaded = mutableListOf<String>()
-        fun build(list: List<dev.glassworks.dashboard.Dashboard>) = CoreSettings(
+        fun build(list: List<dev.glassworks.dashboard.Dashboard>) = settingsOrder(CoreSettings(
             prefs, "1.0.0", status = { "" }, deviceSettings = null,
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
             live = CoreSettings.Live(dashboard = { reloaded += it }),
             hardware = MenuFixture.S1_HARDWARE,
             dashboards = { list },
-        ).sections().getValue(SettingsPlace.DASHBOARD)
+        ).sections(), emptyList()).single { it.id == "dashboard" }
 
         // Hidden until Home Assistant is known.
         assertTrue(build(dashes).items.none { it is SettingsItem.Choice && it.title == CoreSettings.DASHBOARD_ROW_TITLE })
@@ -406,7 +403,7 @@ class SettingsMenuTest {
 
         // Shown right under Home Assistant when custom dashboards exist; no Custom option while on Default.
         val page = build(dashes)
-        assertEquals(listOf("Home Assistant", "Dashboard", "Full screen", "Zoom", "Secure hosts"), titles(page.items))
+        assertEquals(listOf("Home Assistant", "Dashboard", "Vitro (Beta)", "Full screen", "Zoom", "Secure hosts"), titles(page.items))
         val choice = page.items[1] as SettingsItem.Choice
         assertTrue("each panel owns its dashboard", choice.perPanel)
         assertFalse("reloads in place without restart", SettingsChange.restarts(choice))

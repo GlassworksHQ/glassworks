@@ -112,10 +112,11 @@ object S1Settings {
         // The installed shards (#940): read when the page is, never at start.
         val shards = runCatching { runtime.extensions?.page(context) { restartLater(runtime, context) } ?: shardsNotice() }
             .onFailure { Log.w(TAG, "the Shards page failed", it) }.getOrNull()
-        val ha = withHaLink(settingsOrder(core.sections() + listOfNotNull(shards?.let { SettingsPlace.SHARDS to it }), sections)) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
-        // Each running shard's own settings, after the panel's (step 5), under Shards in the sidebar with the page above.
+        // Include running shards before settingsOrder prunes links to missing sections.
         val shardSections = runtime.extensions?.settings().orEmpty()
-        return KioskSettingsOverlay.Model(ha + shardSections, version, sections.map { it.id }.toSet(), frameName(runtime))
+        val ordered = settingsOrder(core.sections() + listOfNotNull(shards?.let { SettingsPlace.SHARDS to it }), sections + shardSections)
+        val ha = withHaLink(ordered) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
+        return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime))
     }
 
     /** The factory reset's steps on this app: HaAuth's sign-out, the core's settings files, the Manage page's browsers. */
@@ -136,7 +137,7 @@ object S1Settings {
     }
 
     /** As the Overview's Restart app: the app restarts after the answer has gone out (AppManage.ACTION_DELAY_MS). */
-    private fun restartLater(runtime: Glassworks, context: Context) {
+    internal fun restartLater(runtime: Glassworks, context: Context) {
         val app = context.applicationContext
         val i = Intent(app, runtime.components.mainActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("restart", true)
         Handler(Looper.getMainLooper()).postDelayed({

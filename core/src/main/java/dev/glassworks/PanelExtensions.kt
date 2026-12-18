@@ -21,6 +21,17 @@ interface PanelExtensions {
     fun screensavers(): List<Pair<String, String>>
     fun settings(): List<SettingsSection>
     fun page(context: Context, restart: () -> Unit): SettingsSection
+
+    data class Offer(val id: String, val name: String, val description: String, val uses: List<String>)
+
+    /** Released official shards this panel can add during setup. */
+    fun offers(context: Context): List<Offer> = emptyList()
+
+    /** Setup owns the restart, after its channel closes. */
+    fun installAndEnable(context: Context, ids: List<String>, done: (String?) -> Unit) {
+        done(if (ids.isEmpty()) null else dev.glassworks.settings.settingsText("settings.shards.github"))
+    }
+
     fun clear(context: Context): Boolean
     fun manage(context: Context, restart: () -> Unit): ManageExtensions
     /**

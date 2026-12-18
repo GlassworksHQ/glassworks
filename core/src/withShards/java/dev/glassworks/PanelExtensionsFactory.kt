@@ -33,11 +33,16 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
     override fun run(context: Context, services: ShardServices): List<ShardPane> = host(context).panes(services)
     override fun started(context: Context, id: String) = host(context).store.markStarted(id)
     override fun page(context: Context, restart: () -> Unit) =
-        ShardsPage(host(context), restart = restart, catalog = catalogPage(context, restart), status = ::statusOf).section()
+        ShardsPage(host(context), restart = restart, catalog = catalogPage(context, debugCatalog(context) ?: OfficialCatalog.shipped, restart),
+            status = ::statusOf, configurable = { id -> active.any { it.shardId == id && it.section() != null } }).section()
     override fun clear(context: Context) = host(context).removeAll()
 
-    /** "Add a shard" (#2483): the official shards from the catalog this app ships, or a debug build's test catalog. */
-    private fun catalogPage(context: Context, restart: () -> Unit): CatalogPage {
+    override fun offers(context: Context) = catalogPage(context, OfficialCatalog.shipped).offers()
+
+    override fun installAndEnable(context: Context, ids: List<String>, done: (String?) -> Unit) =
+        catalogPage(context, OfficialCatalog.shipped).installAndEnable(ids, done)
+
+    private fun catalogPage(context: Context, catalog: OfficialCatalog, restart: () -> Unit = {}): CatalogPage {
         val host = host(context)
         val app = context.applicationContext ?: context
         val installer = synchronized(this) {
@@ -45,10 +50,9 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
                 host.store, host.links(runtime.releases.id), File(app.cacheDir, "shard-catalog"),
                 freeSpace = { app.filesDir.usableSpace },
                 background = { work -> Thread(work, "gw-shard-catalog").apply { isDaemon = true }.start() },
-                restart = restart,
             ).also { installer = it }
         }
-        return CatalogPage(debugCatalog(app) ?: OfficialCatalog.shipped, host.store, installer, host.panel, CatalogPage.hardware(app))
+        return CatalogPage(catalog, host.store, installer, host.panel, restart, CatalogPage.hardware(app))
     }
 
     override fun manage(context: Context, restart: () -> Unit): ManageExtensions {

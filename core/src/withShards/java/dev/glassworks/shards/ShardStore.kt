@@ -27,7 +27,7 @@ import java.security.SecureRandom
  * An update keeps the version before it until the new one has started once ([markStarted]), so a new version that
  * doesn't start can go back ([rollBack]). [remove] deletes the files, the shard's preferences and the pinned key.
  *
- * Shards install turned off. [state] is written with `commit()`, so a crash a moment later still finds what was
+ * By default, shards install turned off. [state] is written with `commit()`, so a crash a moment later still finds what was
  * decided. One call at a time: the device's thread and the Shards pages' share it.
  */
 class ShardStore(
@@ -167,11 +167,11 @@ class ShardStore(
 
     /**
      * Installs [staged], or updates the shard it is, from the copy [stage] verified: checked again first, since another
-     * install may have come between. A new shard installs off; an update keeps the shard on or off as it was. [link]:
+     * install may have come between. Only an explicit catalog install sets [enableNew]. Updates keep their state. [link]:
      * where it came from, to check for updates; null keeps the one the shard has. Returns the installed shard. Throws
      * [ShardRefusal] or [IOException]. The copy is gone after, either way.
      */
-    @Synchronized fun install(staged: Staged, link: String? = null): Installed {
+    @Synchronized fun install(staged: Staged, link: String? = null, enableNew: Boolean = false): Installed {
         val copy = staged.file
         try {
             if (!copy.isFile) throw IOException("the package's copy is gone")
@@ -210,7 +210,7 @@ class ShardStore(
                 e.remove("$id.$PREVIOUS")
             }
             if (pinned == null) e.putString("$id.$KEY", pkg.publisher.toString())
-            if (current == null) e.putBoolean("$id.$ENABLED", false)
+            if (current == null) e.putBoolean("$id.$ENABLED", enableNew)
             if (link != null) e.putString("$id.$LINK", link)
             if (!e.commit()) {
                 // SharedPreferences changed in memory even though the disk write failed: put it back before the new

@@ -6,11 +6,15 @@ package dev.glassworks.manage
 
 import android.app.Application
 import android.content.Context
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.shard.format.ShardManifest
 import dev.glassworks.shard.format.ShardPackage
 import dev.glassworks.shard.format.ShardPackageWriter
 import dev.glassworks.shard.format.ShardSigningKey
+import dev.glassworks.shards.CatalogInstaller
+import dev.glassworks.shards.CatalogPage
+import dev.glassworks.shards.OfficialCatalog
 import dev.glassworks.shards.ShardHost
 import dev.glassworks.shards.ShardLinks
 import dev.glassworks.shards.ShardsPage
@@ -28,6 +32,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -88,6 +93,41 @@ class ManageShardsTest {
     }
 
     private fun token(page: String): String = Regex("""name="t" value="([0-9a-f]+)"""").find(page)!!.groupValues[1]
+
+    @Test fun catalogCardsRequireAnAdministratorConfirmationAndThePanelCode() {
+        val b = admin()
+        val url = OfficialCatalog.url("hello", "1.0.0")
+        val bytes = gwp()
+        served[url] = { bytes }
+        val entry = OfficialCatalog.Entry(
+            "hello", "Hello", "A greeting.", "1.0.0", "Example Labs", 1, "1.2.0", 26,
+            emptyList(), listOf("network"), emptyList(), KEY.publicKey.fingerprint, "MIT", "https://example.com/",
+            OfficialCatalog.Gwp(url, MessageDigest.getInstance("SHA-256").digest(bytes), bytes.size.toLong()),
+        )
+        val installer = CatalogInstaller(host.store, links, work, { free }, { it() })
+        val catalog = CatalogPage(OfficialCatalog(listOf(entry)), host.store, installer, host.panel, { restarts++ }) { true }
+        f.statusFn = { f.status.copy(sections = f.status.sections + ShardsPage(host, catalog = catalog) {}.section()) }
+        val key = "catalog:hello/install"
+        val form = mapOf("key" to key, "section" to "shards", "value" to SettingsItem.Action.RUN)
+        val other = withCode(f)
+        assertFalse(other.get("/shards").text().contains(key))
+        assertEquals(403, other.post("/settings", form + ("csrf" to other.csrf())).status)
+        f.now += 31_000
+        val page = b.get("/shards").text()
+        assertTrue(page.contains("""name="key" value="$key""""))
+        assertTrue(page.contains(">Install and enable</button>"))
+        assertFalse(page.contains(KEY.publicKey.fingerprint))
+        val request = form + ("csrf" to b.csrf())
+        val question = b.post("/settings", request)
+        assertTrue(question.text().contains("Install and enable Hello?"))
+        val asked = b.post("/settings", request + ("answer" to question.answer()!!))
+        assertTrue(asked.text().contains("Enter the code shown on the panel"))
+        assertTrue(fetched.isEmpty())
+        val code = f.shown.last()!!.code
+        assertEquals(303, b.post("/settings", request + mapOf("answer" to asked.answer()!!, "code" to code)).status)
+        assertEquals(setOf("hello"), host.store.enabledIds())
+        assertEquals(1, restarts)
+    }
 
     @Test fun anUploadWithoutASignInIsRefusedBeforeItsBodyIsRead() {
         val x = fixture()
@@ -302,7 +342,8 @@ class ManageShardsTest {
         assertTrue(b.get("/shards").text().contains("Example Labs · key ${KEY.publicKey.fingerprint}"))
         officialKeys += KEY.publicKey
         val screen = b.get("/shards").text()
-        assertTrue(screen.contains("From Glassworks · key ${KEY.publicKey.fingerprint}"))
+        assertTrue(screen.contains("From Glassworks"))
+        assertFalse(screen.contains(KEY.publicKey.fingerprint))
         assertFalse(screen.contains("Example Labs"))
     }
 

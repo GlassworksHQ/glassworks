@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
 
 /**
  * The settings sections the app has itself, before and after the panes': Home Assistant & dashboard, Screen, Sound, Appearance, Log,
- * Security, Labs and About (#63). Network has nothing yet. Durations are picked, the
+ * Security, Vitro details and About (#63). Network has nothing yet. Durations are picked, the
  * presence range is a slider: nothing on the Screen page is typed (#63 round 2). Values are read when the menu opens; each change
  * applies on its own. The ones Gecko reads at start (the dashboard's address, zoom, secure hosts) ask
  * for a restart, as their adb extras always did.
@@ -56,7 +56,7 @@ class CoreSettings(
     private val volume: MasterVolume? = null,
     /** The Lovelace dashboards known for the panel's Home Assistant, for the Dashboard picker. */
     private val dashboards: () -> List<Dashboard> = { emptyList() },
-    /** How Vitro draws the dashboard now, for Labs ([dev.glassworks.engine.Engine.drawing]); null while Vitro is off. */
+    /** How Vitro draws the dashboard now, for the details page ([dev.glassworks.engine.Engine.drawing]); null while Vitro is off. */
     private val drawing: () -> dev.glassworks.engine.Drawing? = { null },
     /** The frame's Device section ([dev.glassworks.frame.Frame.deviceSection]); [deviceSettings] appends to it. */
     private val device: SettingsSection? = null,
@@ -113,6 +113,9 @@ class CoreSettings(
             },
             dashboard(),
             account()?.let { SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { account().orEmpty() }) },
+            vitroTurnedOff(),
+            vitro(),
+            SettingsItem.Link(VITRO_DETAILS_TITLE, "", section = VITRO_DETAILS),
             switch(settingsText("settings.dashboard.full"), settingsText("settings.dashboard.fullHint"), { prefs.hideHeader }) {
                 prefs.hideHeader = it
                 prefs.hideSidebar = it
@@ -152,12 +155,8 @@ class CoreSettings(
             if (prefs.lanSetupArmed) closeSetup() else null,
             live.factoryReset?.let(::factoryReset),
         )),
-        // Experimental features, off until someone turns them on, the same on the panel and on the Manage page.
-        SettingsPlace.LABS to SettingsSection(LABS, LABS_TITLE, listOfNotNull(
-            SettingsItem.Note { LABS_NOTE },
-            vitroTurnedOff(),
-            vitro(),
-        ) + VitroDrawingRows.items(drawing)),
+        // Keep the pane API's ordering slot. settingsOrder omits the page and its link when Vitro is off.
+        SettingsPlace.LABS to SettingsSection(VITRO_DETAILS, VITRO_DETAILS_TITLE, VitroDrawingRows.items(drawing)),
         SettingsPlace.ABOUT to SettingsSection("about", settingsText("settings.about.title"), listOf(
             SettingsItem.Info(title = { "$product $version" }, detail = { "" }),
             licences,
@@ -408,7 +407,7 @@ class CoreSettings(
     private fun vitro() = SettingsItem.Switch(VITRO_TITLE, VITRO_DETAIL, { prefs.vitroEnabled }, restartsApp = true) { v, done ->
         prefs.vitroEnabled = v
         done(null)
-    }
+    }.keyed(VITRO_KEY)
 
     /**
      * Why Vitro is off when the app turned it off itself (VitroSentinel: two failed starts in a row, or three crashes in
@@ -609,24 +608,23 @@ class CoreSettings(
         /** Why the screen stays dark and how to fix it, with the app's name as Android's settings list it. */
         fun wakeBlockedDetail(product: String): String =
             settingsText("settings.screen.wakeBlockedDetail", "product" to product)
-        /** The Labs page's id: a System page on both surfaces, before About. */
-        const val LABS = "labs"
-        val LABS_TITLE: String get() = settingsText("settings.labs.title")
-        val LABS_NOTE: String get() = settingsText("settings.labs.note")
+        internal const val VITRO_KEY = "Vitro renderer"
+        const val VITRO_DETAILS = "vitro"
+        val VITRO_DETAILS_TITLE: String get() = settingsText("settings.labs.title")
         val VITRO_TITLE: String get() = settingsText("settings.labs.vitro")
         val VITRO_DETAIL: String get() = settingsText("settings.labs.detail")
         val VITRO_OFF_TITLE: String get() = settingsText("settings.labs.disabled")
-        /** Labs' detail when two failed starts in a row turned Vitro off (dev.glassworks.VitroSentinel.STRIKES). */
+        /** Shown when two failed starts in a row turned Vitro off (dev.glassworks.VitroSentinel.STRIKES). */
         val VITRO_OFF_DETAIL: String get() = settingsText("settings.labs.early")
-        /** Labs' detail when crashes in Vitro a while after each start turned it off (dev.glassworks.VitroSentinel.LATE_STRIKES). */
+        /** Shown when crashes in Vitro a while after each start turned it off (dev.glassworks.VitroSentinel.LATE_STRIKES). */
         val VITRO_OFF_LATE_DETAIL: String get() = settingsText("settings.labs.late")
 
-        /** What Labs says about [off]: what turned Vitro off, then the reason VitroSentinel recorded for the last time. */
+        /** What turned Vitro off and the last reason VitroSentinel recorded. */
         fun vitroOffDetail(off: KioskPrefs.VitroTurnedOff): String =
             settingsText("settings.labs.reason", "detail" to if (off.late) VITRO_OFF_LATE_DETAIL else VITRO_OFF_DETAIL,
                 "reason" to off.reason.trim().trimEnd('.'))
         /** What the panel says once, at the first start after VitroSentinel turned Vitro off. */
-        val VITRO_OFF_NOTICE: String get() = settingsText("settings.labs.notice")
+        val VITRO_OFF_NOTICE: String get() = settingsText("settings.labs.notice", "dashboard" to DASHBOARD_TITLE)
         val LICENCES_TITLE: String get() = settingsText("settings.about.licenses")
         val LICENCES_DETAIL: String get() = settingsText("settings.about.licensesHint")
 

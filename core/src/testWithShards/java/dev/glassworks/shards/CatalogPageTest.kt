@@ -5,6 +5,7 @@
 package dev.glassworks.shards
 
 import android.app.Application
+import dev.glassworks.PanelExtensions.Offer
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
@@ -15,6 +16,7 @@ import dev.glassworks.shard.format.ShardSigningKey
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,7 +56,7 @@ class CatalogPageTest {
     /** Runs each install at once unless a test holds it. */
     private var hold: MutableList<() -> Unit>? = null
     private val installer by lazy {
-        CatalogInstaller(host.store, links, File(work, "downloads"), { 8L shl 30 }, { w -> hold?.add(w) ?: w() }) { restarts++ }
+        CatalogInstaller(host.store, links, File(work, "downloads"), { 8L shl 30 }, { w -> hold?.add(w) ?: w() })
     }
 
     private fun gwp(version: String, key: ShardSigningKey = KEY, id: String = "chime", uses: List<String> = listOf("network", "speaker")): ByteArray {
@@ -70,10 +72,10 @@ class CatalogPageTest {
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 
     /** A catalog with one entry, [version], released as [bytes] (or not released when null), served as [serve]. */
-    private fun catalog(version: String, bytes: ByteArray?, serve: ByteArray? = bytes, extra: JSONObject.() -> Unit = {}): OfficialCatalog {
-        val url = OfficialCatalog.url("chime", version)
+    private fun catalog(version: String, bytes: ByteArray?, serve: ByteArray? = bytes, id: String = "chime", extra: JSONObject.() -> Unit = {}): OfficialCatalog {
+        val url = OfficialCatalog.url(id, version)
         if (serve != null) served[url] = serve
-        val e = JSONObject().put("id", "chime").put("name", "Chime").put("description", "Rings.").put("version", version)
+        val e = JSONObject().put("id", id).put("name", "Chime").put("description", "Rings.").put("version", version)
             .put("publisher", "Glassworks").put("apiVersion", 1).put("minApp", "1.2.0").put("minSdk", 26).put("abis", JSONArray(listOf<String>()))
             .put("uses", JSONArray(listOf("network", "speaker"))).put("requires", JSONArray(listOf("speaker"))).put("key", KEY.publicKey.fingerprint)
             .put("license", "MIT").put("source", "https://github.com/GlassworksHQ/glassworks/tree/main/shards/chime")
@@ -82,7 +84,7 @@ class CatalogPageTest {
         return OfficialCatalog.parse(JSONObject().put("format", 1).put("shards", JSONArray(listOf(e))).toString(), official = { true })
     }
 
-    private fun page(c: OfficialCatalog) = CatalogPage(c, host.store, installer, panel) { it in hardware }
+    private fun page(c: OfficialCatalog) = CatalogPage(c, host.store, installer, panel, { restarts++ }) { it in hardware }
     private fun group(c: OfficialCatalog) = page(c).items().filterIsInstance<SettingsItem.Group>().single()
     private fun state(c: OfficialCatalog) = group(c).items.last()
     private fun run(item: SettingsItem): String? {
@@ -91,36 +93,43 @@ class CatalogPageTest {
         return answer
     }
 
-    @Test fun `an entry not released yet isn't offered, and with none released there are no rows`() {
-        assertEquals(emptyList<SettingsItem>(), page(catalog("1.0.0", null)).items())
+    @Test fun `unreleased entries are previews without install controls or setup offers`() {
+        val c = catalog("1.0.0", null)
+        assertEquals("It isn't released yet.", (state(c) as SettingsItem.Info).title())
+        assertTrue(page(c).offers().isEmpty())
     }
 
     @Test fun `the page says to install on Manage only when it offers nothing itself`() {
         fun notes(c: OfficialCatalog) = ShardsPage(host, catalog = page(c)) {}.section().items
             .filterIsInstance<SettingsItem.Note>().map { it.text() }
         val none = "No shards installed yet. You can install one on the Manage page."
-        assertTrue(none in notes(catalog("1.0.0", null)))
+        assertTrue(none in notes(OfficialCatalog(emptyList())))
         assertTrue(none !in notes(catalog("1.0.0", gwp("1.0.0"))))
     }
 
     @Test fun `install asks first, and on Manage needs an administrator and the code`() {
         val install = state(catalog("1.0.0", gwp("1.0.0"))) as SettingsItem.Action
-        assertEquals("Install Chime 1.0.0", install.title)
-        assertEquals("Install Chime?", install.confirm!!.title)
+        assertEquals("Install and enable Chime 1.0.0", install.title)
+        assertEquals("Install and enable Chime?", install.confirm!!.title)
         assertTrue(install.confirm!!.detail.contains(ShardsPage.TRUST))
         assertTrue(install.needsCode)
         assertTrue(install.needsHomeAssistant)
-        assertEquals("Chime · From Glassworks", group(catalog("1.0.0", gwp("1.0.0"))).title)
+        assertEquals("Chime", group(catalog("1.0.0", gwp("1.0.0"))).title)
     }
 
-    @Test fun `installing downloads the catalog's package, checks it, installs it off, and then it's installed`() {
+    @Test fun `installing downloads the catalog's package, checks it, enables it and restarts`() {
         val c = catalog("1.0.0", gwp("1.0.0"))
         assertNull(run(state(c)))
         assertEquals(listOf(OfficialCatalog.url("chime", "1.0.0")), fetched)
         val installed = host.store.installed("chime")!!
         assertEquals("1.0.0", installed.manifest.version)
-        assertEquals(false, installed.enabled)
-        assertEquals(0, restarts)
+        assertTrue(installed.enabled)
+        assertEquals(1, restarts)
+        val restarted = ShardHost(app, AppBuild("1.2.0", 10200, debug = false))
+        assertEquals(setOf("chime"), restarted.store.enabledIds())
+        val section = ShardsPage(restarted, configurable = { it == "chime" }) {}.section()
+        val link = section.items.filterIsInstance<SettingsItem.Group>().single().items.filterIsInstance<SettingsItem.Link>().single()
+        assertEquals("shard_chime", link.section)
         val now = state(c) as SettingsItem.Info
         assertEquals("Installed", now.title())
         assertEquals("Version 1.0.0", now.detail())
@@ -197,6 +206,57 @@ class CatalogPageTest {
         hold!!.single()()
         assertNull(answer)
         assertEquals("Installed", (state(c) as SettingsItem.Info).title())
+    }
+
+    private fun setup(page: CatalogPage, vararg ids: String): String? {
+        val answers = mutableListOf<String?>()
+        page.installAndEnable(ids.toList(), answers::add)
+        return answers.single()
+    }
+
+    @Test fun `setup lists compatible new releases and validates every selection before downloading`() {
+        val c = page(catalog("1.0.0", gwp("1.0.0")))
+        assertEquals(listOf(Offer("chime", "Chime", "Rings.", listOf("network", "speaker"))), c.offers())
+        assertNotNull(setup(c, "chime", "unknown"))
+        assertNotNull(setup(c, "chime", "chime"))
+        hardware = emptySet()
+        assertTrue(c.offers().isEmpty())
+        assertNotNull(setup(c, "chime"))
+        assertTrue(fetched.isEmpty())
+    }
+
+    @Test fun `setup enables only the selection in order without restarting or touching existing shards`() {
+        host.store.install(gwp("1.0.0", id = "other").inputStream())
+        fun entry(id: String) = catalog("1.1.0", gwp("1.1.0", id = id), id = id).entries.single()
+        val c = page(OfficialCatalog(listOf(entry("chime"), entry("other"), entry("light"))))
+        assertEquals(listOf("chime", "light"), c.offers().map { it.id })
+        assertNotNull(setup(c, "other"))
+        assertNull(setup(c, "light", "chime"))
+        assertEquals(listOf("light", "chime").map { OfficialCatalog.url(it, "1.1.0") }, fetched)
+        assertEquals(setOf("light", "chime"), host.store.enabledIds())
+        assertTrue(c.offers().isEmpty())
+        assertNotNull(setup(c, "light"))
+        assertEquals("1.0.0", host.store.installed("other")!!.manifest.version)
+        assertEquals(0, restarts)
+    }
+
+    @Test fun `a different signer or undeclared uses cannot be enabled even when the digest matches`() {
+        for (bytes in listOf(gwp("1.0.0", key = ShardSigningKey.generate()), gwp("1.0.0", uses = listOf("camera")))) {
+            assertNotNull(setup(page(catalog("1.0.0", bytes)), "chime"))
+            assertNull(host.store.installed("chime"))
+        }
+        assertEquals(0, restarts)
+    }
+
+    @Test fun `setup cannot replace a shard installed while the download was pending`() {
+        hold = ArrayList()
+        var answer: String? = null
+        page(catalog("1.1.0", gwp("1.1.0"))).installAndEnable(listOf("chime")) { answer = it }
+        host.store.install(gwp("1.0.0").inputStream())
+        hold!!.single()()
+        assertNotNull(answer)
+        assertEquals("1.0.0", host.store.installed("chime")!!.manifest.version)
+        assertTrue(host.store.enabledIds().isEmpty())
     }
 
     private companion object {

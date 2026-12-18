@@ -91,7 +91,7 @@ class ShardsMockups {
             entry("photos", "Photos", "1.1.0", listOf("network"), emptyList(), "A full-screen clock over photos."),
             entry("intercom", "Intercom", "0.2.0", listOf("network", "microphone", "speaker"), listOf("microphone", "speaker"), "Turns the panel into an intercom."),
         ))).toString()
-        val installer = CatalogInstaller(host.store, { _, _, _ -> error("no downloads in a mock-up") }, File(work, "downloads"), { 8L shl 30 }, {}, {})
+        val installer = CatalogInstaller(host.store, { _, _, _ -> error("no downloads in a mock-up") }, File(work, "downloads"), { 8L shl 30 }, {})
         return CatalogPage(OfficialCatalog.parse(text, official = { true }), host.store, installer, ShardPanel(1, "1.2.0", 34, "armeabi-v7a")) { true }
     }
 
@@ -108,9 +108,16 @@ class ShardsMockups {
         SettingsItem.Switch("Chime", "Plays the doorbell's sound on the panel", { true }) { _, d -> d(null) },
     ))
 
-    @Test fun panel() {
+    @Test fun panel() = panel(true)
+    @Test fun catalog() = panel(false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h932dp-port-hdpi")
+    fun phone() = panel(false, phone = true)
+
+    private fun panel(withInstalled: Boolean, phone: Boolean = false) {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
-        installed()
+        if (withInstalled) installed()
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
         val frame = AqaraS1Plus()
         val hardware = ScreenHardware.of(frame, emptyList(), app)
@@ -120,10 +127,17 @@ class ShardsMockups {
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
             hardware = hardware,
         )
-        val shards = ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = catalog(intercomInstalled = true), status = statuses::get).section()
-        o.show(KioskSettingsOverlay.Model(settingsOrder(core.sections() + (SettingsPlace.SHARDS to shards), emptyList()) + doorbellSettings(), "1.2.0", emptySet()))
+        val shards = ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = catalog(intercomInstalled = withInstalled), status = statuses::get, configurable = { it == "doorbell" }).section()
+        val running = if (withInstalled) listOf(doorbellSettings()) else emptyList()
+        val sections = settingsOrder(core.sections() + (SettingsPlace.SHARDS to shards), running)
+        o.show(KioskSettingsOverlay.Model(sections, "1.2.0", frame = "Aqara S1 Plus"))
         o.previewSection(ShardsPage.ID)
         Mockup.idle()
+        if (!withInstalled) {
+            if (phone) Mockup.save("shards-marketplace-phone-$suffix", o, w = 540, h = 1398)
+            else Mockup.save("shards-marketplace-$suffix", o)
+            return
+        }
         Mockup.save("shards-panel-$suffix", o)
         Mockup.save("shards-panel-tall-$suffix", o, h = 1500)
         Mockup.save("shards-panel-catalog-$suffix", o, h = 2900)
@@ -139,7 +153,7 @@ class ShardsMockups {
         val shards = ManageShards(host, links, updates, freeSpace = { 8L shl 30 }, restart = {}, now = { f.now })
         f = ManageFixture(shards = shards)
         val page = catalog(intercomInstalled = false)
-        f.statusFn = { f.status.copy(sections = f.status.sections + ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = page, status = statuses::get).section() + doorbellSettings()) }
+        f.statusFn = { f.status.copy(sections = f.status.sections + ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = page, status = statuses::get, configurable = { it == "doorbell" }).section() + doorbellSettings()) }
         val b = f.Browser().also { it.signInWithHa() }
         File(out, "shards-list-$suffix.html").writeBytes(b.get("/shards").body)
         // The update the doorbell's link has, on the install screen.
