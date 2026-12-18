@@ -152,6 +152,16 @@ internal object GeckoBins {
         gecko: FloatArray, android: FloatArray, n: Int, x0: Float, clusterEnd: (Int) -> Int,
         bin: Float = BIN, maxRuns: Int = MAX_RUNS,
     ): IntArray? {
-        return intArrayOf(n)
+        val ends = ArrayList<Int>()
+        var i = 0
+        while (i < n) {
+            // Android's own advances from Gecko's start of the run, against Gecko's start of each later cluster.
+            var end = clusterEnd(i)
+            while (end < n && of(x0 + gecko[i] + android[end] - android[i], bin) == of(x0 + gecko[end], bin)) end = clusterEnd(end)
+            ends += end
+            if (ends.size > maxRuns) return null
+            i = end
+        }
+        return ends.toIntArray()
     }
 }
