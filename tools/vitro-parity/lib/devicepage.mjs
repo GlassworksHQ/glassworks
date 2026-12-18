@@ -1655,6 +1655,16 @@ export function toastState(opts) {
   return null;
 }
 
+/** How long the capture waits for a native panel to have nothing pending ([panelWaitDone]) before it fails the case. */
+export const PANEL_READY_MS = 30_000;
+
+/**
+ * Whether the capture's wait for a native panel is over (#3017): [pending] is [panelState]'s count. Today: always.
+ */
+export function panelWaitDone(pending, elapsedMs) {
+  return true;
+}
+
 /**
  * HA's native panel (`opts.panel`, e.g. `/history?...` or `/logbook?...`) on the page (#2122): finds `ha-panel-<name>`,
  * counts visible loading spinners inside it, and when `opts.panelAction === 'add_target'`, opens the sources pane's
