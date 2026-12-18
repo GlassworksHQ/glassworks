@@ -50,6 +50,7 @@ interface ExactHeight {
          * allocation.
          */
         fun stack(group: ViewGroup) {
+            // The grown height ([grownBy]) moves the same way: one rounding of the fractions above each child.
             var extra = 0.0
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
@@ -59,6 +60,23 @@ interface ExactHeight {
                 if (by != 0) c.offsetTopAndBottom(by)
                 extra += of(c, c.measuredHeight) - c.measuredHeight
             }
+        }
+
+        /**
+         * How many px a vertical stack of [ExactHeight] children ([stack]) grows by, after its own measure: its exact
+         * bottom rounded half up, never above where [stack] moves its last child, so no child is past its bottom
+         * (#3007 review). Measure only, no allocation.
+         */
+        fun grownBy(group: ViewGroup): Int {
+            var extra = 0.0
+            var lastShift = 0
+            for (i in 0 until group.childCount) {
+                val c = group.getChildAt(i)
+                if (c.visibility == View.GONE) continue
+                lastShift = ExactOrigin.roundHalfUp(extra)
+                extra += of(c, c.measuredHeight) - c.measuredHeight
+            }
+            return maxOf(ExactOrigin.roundHalfUp(extra), lastShift)
         }
     }
 }

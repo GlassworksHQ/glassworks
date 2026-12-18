@@ -106,6 +106,9 @@ internal class HaGridLayout(
         /** How far the cell's exact left is from its whole px ([ExactOrigin]), set as the grid measures and places it. */
         override var originFraction = 0f
 
+        /** How far the cell's exact top is from its whole px ([ExactOrigin.ofY]), set as the grid measures it (#3007 review). */
+        var originFractionY = 0f
+
         /** The width spec the child last measured at without a height, and the height it took then (-1: none yet). */
         internal var naturalWidthSpec = 0
         internal var naturalHeight = -1
@@ -127,6 +130,10 @@ internal class HaGridLayout(
     private var colOf = IntArray(0)
     private var rowTop = IntArray(0)
     private var rowHeight = IntArray(0)
+
+    /** Each row's exact top past the padding, device px, when its rows are exact ([exactHeightPx]); rounded at layout from the grid's own fraction. */
+    private var rowExact = DoubleArray(0)
+    private var exactRows = false
     private var contentLeft = 0
     private var colWidth = 0f
 
@@ -271,7 +278,9 @@ internal class HaGridLayout(
         }
         val rowCount = cells.withIndex().maxOfOrNull { (k, c) -> c.first + spans[k].second } ?: 0
         var y = paddingTop
-        if (items.none { it.exact != it.height.toDouble() }) {
+        val fy = ExactOrigin.ofY(this)
+        exactRows = items.any { it.exact != it.height.toDouble() }
+        if (!exactRows) {
             exactHeightPx = Float.NaN
             rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
             rowTop = IntArray(rowHeight.size)
@@ -280,19 +289,32 @@ internal class HaGridLayout(
                 y += rowHeight[r] + if (r < rowHeight.lastIndex) rowGap else 0
             }
         } else {
-            // A card a fraction of a px tall: the rows from the exact heights, each edge its exact position rounded.
+            // A card a fraction of a px tall: the rows from the exact heights, each edge its exact position rounded, from
+            // this grid's own exact top (a section placed at 74.4 px).
             val exact = HaCssGrid.rowsExact(rowCount, items, rowGap)
             rowHeight = IntArray(exact.size)
             rowTop = IntArray(exact.size)
+            rowExact = DoubleArray(exact.size)
             var at = 0.0
             for (r in exact.indices) {
-                val top = ExactOrigin.roundHalfUp(at)
+                rowExact[r] = at
+                val top = ExactOrigin.snap(fy, at)
                 rowTop[r] = paddingTop + top
-                rowHeight[r] = ExactOrigin.roundHalfUp(at + exact[r]) - top
+                rowHeight[r] = ExactOrigin.snap(fy, at + exact[r]) - top
                 at += exact[r] + if (r < exact.lastIndex) rowGap else 0
             }
-            y = paddingTop + ExactOrigin.roundHalfUp(at)
+            y = paddingTop + ExactOrigin.snap(fy, at)
             exactHeightPx = (paddingTop + at + paddingBottom).toFloat()
+        }
+        // Each cell's exact-top fraction, which a grid in it rounds its own rows from. A new one lays it out again.
+        for (i in shown) {
+            val lp = getChildAt(i).layoutParams as? LayoutParams ?: continue
+            val r = rowOf[i]
+            val f = ExactOrigin.fraction(fy + paddingTop + if (exactRows) rowExact[r] else (rowTop[r] - paddingTop).toDouble())
+            if (lp.originFractionY != f) {
+                lp.originFractionY = f
+                ExactOrigin.relayout(getChildAt(i))
+            }
         }
         if (stretch) {
             for (i in shown) {
@@ -321,11 +343,13 @@ internal class HaGridLayout(
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // Exact rows from this grid's fraction now: its parent may have given it a new one since it measured.
+        val fy = if (exactRows) ExactOrigin.ofY(this) else 0f
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) continue
             val x = contentLeft + ExactOrigin.place(this, child, colOf[i] * (trackPx + gap))
-            val y = rowTop[rowOf[i]]
+            val y = if (exactRows) paddingTop + ExactOrigin.snap(fy, rowExact[rowOf[i]]) else rowTop[rowOf[i]]
             guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight) }
         }
     }
