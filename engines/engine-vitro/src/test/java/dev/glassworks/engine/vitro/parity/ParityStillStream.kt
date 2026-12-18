@@ -21,21 +21,41 @@ import java.security.MessageDigest
  * The host harness's HLS player (#2967): a camera's still, playing as the fake HA's stream of it plays in the host
  * capture's browser. The fake serves that browser a still's VP9 rendition (fakehome.camera_video, #2943), so HA's side
  * plays it and its controls are held hidden; Robolectric decodes no video, so this shows the picture the video is of,
- * at the video's size, connected at once (its first frame). Only for a still with such a rendition committed (as
- * fakehome.still_video finds it: the picture's SHA-256 and codec `vp9` in a `fixtures/videos/<name>/source.json`):
- * without one HA's side never plays either, and Vitro's stays connecting, as before. Test code only.
+ * at the video's size, connected at once (its first frame). The still is the one fakehome streams ([still], as
+ * fakehome.camera_still finds it), and only one with such a rendition committed plays (as fakehome.still_video finds it:
+ * the picture's SHA-256 and codec `vp9` in a `fixtures/videos/<name>/source.json`): without one HA's side never plays
+ * either, and Vitro's stays connecting, as before. Test code only.
  */
 internal object ParityStillStream {
-    /** HLS for a camera whose [picture] (its `entity_picture`) is a corpus still under [fixtures] with a VP9 rendition. */
+    /** HLS of the still fakehome streams for a camera with that [picture] (its `entity_picture`), when it has a VP9 rendition. */
     fun factory(context: Context, fixtures: File, picture: (String) -> String?): CameraStreamFactory = object : CameraStreamFactory {
         override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
             if (kind != CameraStreamKind.HLS) return null
-            val pic = picture(entityId)?.substringBefore('?')?.takeIf { it.startsWith(ParityCase.FIXTURE_PREFIX) } ?: return null
-            val still = File(fixtures, pic.removePrefix(ParityCase.FIXTURE_PREFIX)).takeIf { it.isFile } ?: return null
-            val bytes = still.readBytes()
+            val bytes = still(fixtures, picture(entityId))?.readBytes() ?: return null
             val (w, h) = playable(fixtures, bytes) ?: return null
             return Stream(context, bytes, w, h)
         }
+    }
+
+    /** The corpus's default camera still (fakehome.CAMERA_STILL). */
+    private const val CAMERA_STILL = "images/camera.png"
+
+    /**
+     * The still fakehome streams for a camera whose `entity_picture` is [picture] (fakehome.camera_still): the corpus
+     * file it names under [ParityCase.FIXTURE_PREFIX], else (none, another URL, or one outside the fixtures) the default
+     * [CAMERA_STILL]; null when that's missing too.
+     */
+    fun still(fixtures: File, picture: String?): File? {
+        val pic = picture?.substringBefore('?').orEmpty()
+        val own = if (pic.startsWith(ParityCase.FIXTURE_PREFIX)) fixtureFile(fixtures, pic.removePrefix(ParityCase.FIXTURE_PREFIX)) else null
+        return own ?: fixtureFile(fixtures, CAMERA_STILL)
+    }
+
+    /** The file at [rel] under [fixtures], or null: one that resolves outside it, or is missing (fakehome.fixture_file). */
+    private fun fixtureFile(fixtures: File, rel: String): File? {
+        val base = fixtures.canonicalFile
+        val full = File(base, rel).canonicalFile
+        return full.takeIf { it.path.startsWith(base.path + File.separator) && it.isFile }
     }
 
     /** The (width, height) of the committed VP9 rendition of the still [bytes] under [fixtures]' videos, or null. */
