@@ -127,8 +127,9 @@ class ExactHeightRowsTest {
 
     @Test fun aMediaPlayerIsItsGeckoRowsTall() {
         // home-media-players-floors' players at 1.5x (#3007 after table): a paused one 241 px in Vitro (a 37 px name row,
-        // a 70 px title block) is HA's 240.1 (36.25 and 69.84); an off one, no title block, 87 is 86.25.
-        assertEquals(240.1f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(241, 37, 37, true, 70, 1.5f), 0.01f)
+        // a 70 px title block) is 240.09 (36.25 and 69.84), HA's 240.10 to its dump's 160.067 CSS px; an off one, no title
+        // block, 87 is 86.25.
+        assertEquals(240.1f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(241, 37, 37, true, 70, 1.5f), 0.02f)
         assertEquals(86.25f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(87, 37, 37, false, 70, 1.5f), 0.01f)
         // A name on two lines: its row is taller than the minimum, its lines whole px, so no exact height.
         assertTrue(dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(120, 67, 37, true, 70, 1.5f).isNaN())
