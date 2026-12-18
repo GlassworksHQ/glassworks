@@ -344,7 +344,9 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         }
         val android = androidKeep()
         val shown = transformationMethod?.getTransformation(text, this) ?: text
-        if ((!rtlEllipsis || android == GeckoTextCut.WHOLE) &&
+        // A left-to-right line with right-to-left text that Android cuts keeps other characters than Gecko (#3045).
+        val visualCut = !rtlEllipsis && android != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(shown)
+        if ((!rtlEllipsis || android == GeckoTextCut.WHOLE) && !visualCut &&
             keepFor(shown, box, android, l.width, l.getLineWidth(0)) == android && !ellipsisKerns(shown, android)) {
             remember(widthMeasureSpec, -1)
             return
@@ -597,8 +599,15 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             prefix
         } else null
         if (rtlEllipsis) gravity = Gravity.CENTER_VERTICAL or (if (rtl == null) Gravity.LEFT else Gravity.RIGHT)
-        if (current !is Cut || current.keep != keep || current.inner !== inner || current.rtl != rtl) {
-            transformationMethod = Cut(inner, keep, rtl)
+        // A left-to-right line with right-to-left text (#3045): Gecko's ellipsis hides what is at the line's right
+        // edge, so it keeps the clusters that fit from the left, for a Hebrew name its last letters.
+        // When none with ink fits, the cut stays as made above (a bare clip, or after inline content its "…").
+        val ltr = if (rtl == null && !rtlEllipsis && box != null && keep != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(shown)) {
+            GeckoTextCut.ltrPrefix(own(inner)?.getTransformation(text, this) ?: text, paint, box, resources.displayMetrics.density)
+                .takeIf { it.isNotEmpty() }?.also { keep = 0 }
+        } else null
+        if (current !is Cut || current.keep != keep || current.inner !== inner || current.rtl != rtl || current.ltr != ltr) {
+            transformationMethod = Cut(inner, keep, rtl, ltr)
         }
         if (ellipsize != null) ellipsize = null
         setHorizontallyScrolling(true)
@@ -610,8 +619,12 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     }
 
 
-    /** The text cut after [keep] chars with "…" ([NativeCut.keep]'s answer), over [inner]'s transformation. */
-    private class Cut(val inner: TransformationMethod?, val keep: Int, val rtl: String?) : TransformationMethod {
+    /**
+     * The text cut after [keep] chars with "…" ([NativeCut.keep]'s answer), over [inner]'s transformation; or, in a menu
+     * that reads right to left ([rtl]) or a left-to-right line with right-to-left text ([ltr]), the clusters Gecko keeps
+     * from the visual start ([GeckoTextCut.rtlPrefix], [GeckoTextCut.ltrPrefix]).
+     */
+    private class Cut(val inner: TransformationMethod?, val keep: Int, val rtl: String?, val ltr: String? = null) : TransformationMethod {
         override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
             val t = inner?.getTransformation(source, view) ?: source ?: return null
             // No visual cluster fits with a marker. Clip the original line on
@@ -620,7 +633,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             if (keep == GeckoTextCut.WHOLE || keep == GeckoTextCut.CLIP || keep >= t.length) return t
             // The "…" is a run of its own, as Gecko's marker is: an empty metric-affecting span makes Minikin shape it
             // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).
-            val prefix = if (rtl == null) SpannableStringBuilder(t, 0, keep) else SpannableStringBuilder("\u200f$rtl")
+            val prefix = when {
+                rtl != null -> SpannableStringBuilder("\u200f$rtl")
+                ltr != null -> SpannableStringBuilder("\u200e$ltr")
+                else -> SpannableStringBuilder(t, 0, keep)
+            }
             return prefix.append(GeckoTextCut.ELLIPSIS).apply {
                 setSpan(GeckoMarkerRun(), length - 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }

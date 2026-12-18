@@ -159,31 +159,57 @@ internal object GeckoTextCut {
      * characters in their original logical order, with the marker in the RTL paragraph.
      * If none has ink, Gecko clips the original line without a marker.
      */
-    fun rtlPrefix(text: CharSequence, paint: Paint, box: Float, density: Float): String {
+    fun rtlPrefix(text: CharSequence, paint: Paint, box: Float, density: Float): String = visualPrefix(text, paint, box, density, rtl = true)
+
+    /**
+     * [rtlPrefix]'s mirror for a left-to-right line that holds right-to-left text (#3045). Gecko's ellipsis hides what
+     * sits at the line's end edge, its right, so it keeps the clusters that fit from the visual left: for a Hebrew name
+     * in a left-to-right page, its last letters ("…ורת המטבח" of "מנורת המטבח" is drawn "ורת המטבח…"). They come back in
+     * logical order, for a left-to-right paragraph to lay out before the "…"; "" when none with ink fits.
+     */
+    fun ltrPrefix(text: CharSequence, paint: Paint, box: Float, density: Float): String = visualPrefix(text, paint, box, density, rtl = false)
+
+    private fun visualPrefix(text: CharSequence, paint: Paint, box: Float, density: Float, rtl: Boolean): String {
         val au = appUnitsPerDevPx(density)
-        val widths = cachedAdvances(text, paint, au)
-        val bidi = Bidi(text.toString(), Bidi.DIRECTION_RIGHT_TO_LEFT)
+        return visualPrefix(text, cachedAdvances(text, paint, au), toAppUnits(box, au) - markerWidth(paint, au), rtl)
+    }
+
+    /**
+     * [rtlPrefix] and [ltrPrefix] on advances already in app units ([widths], one per char of [text]) and the [room] the
+     * marker leaves, in a right-to-left ([rtl]) or left-to-right paragraph: whole clusters from the paragraph's visual
+     * start, in their logical order.
+     */
+    internal fun visualPrefix(text: CharSequence, widths: IntArray, room: Long, rtl: Boolean): String {
+        val bidi = Bidi(text.toString(), if (rtl) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT)
         val clusters = widths.indices.filter { it == 0 || widths[it] != 0 || text[it].isWhitespace() }
         val order = Array(clusters.size) { it }
         val levels = ByteArray(order.size) { bidi.getLevelAt(clusters[it]).toByte() }
         Bidi.reorderVisually(levels, 0, order, 0, order.size)
-        var room = toAppUnits(box, au) - markerWidth(paint, au)
+        var left = room
         val kept = BooleanArray(order.size)
-        for (visual in order.indices.reversed()) {
+        for (visual in if (rtl) order.indices.reversed() else order.indices) {
             val index = order[visual]
-            room -= widths[clusters[index]]
-            if (room < 0) break
+            left -= widths[clusters[index]]
+            if (left < 0) break
             kept[index] = true
         }
         if (clusters.indices.none { kept[it] && !text[clusters[it]].isWhitespace() }) return ""
+        // The level of the paragraph's other direction: a run of it the cut starts in keeps that direction.
+        val other = if (rtl) 0 else 1
         return buildString {
             for (i in clusters.indices) if (kept[i]) {
-                // Preserve the direction of the remaining suffix, even if the cut
-                // removed its last strong letter ("Turbo 2" becomes " 2").
-                if (i > 0 && !kept[i - 1] && levels[i].toInt() % 2 == 0) append('\u200e')
+                // Preserve the direction of the remaining piece, even if the cut removed its strong letter on the
+                // cut side ("Turbo 2" becomes " 2" in a right-to-left menu).
+                if (i > 0 && !kept[i - 1] && levels[i].toInt() % 2 == other) append(if (rtl) '\u200e' else '\u200f')
                 append(text, clusters[i], clusters.getOrNull(i + 1) ?: text.length)
             }
         }
+    }
+
+    /** Whether [text] holds a right-to-left letter (Hebrew, Arabic and the like). */
+    fun hasRtl(text: CharSequence): Boolean = text.any {
+        val d = Character.getDirectionality(it)
+        d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
     }
 
     /** [keep] on advances already in app units ([adv], one per char of [text]), the box and the marker too. */

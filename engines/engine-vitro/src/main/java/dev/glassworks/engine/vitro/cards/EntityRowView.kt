@@ -63,7 +63,7 @@ internal class EntityRowView(
     private val stateAlignStart: Boolean = false,
     private val badgeInsetAu: Int = SpecialRows.badgeIconInsetAu(paint, ctx.dp),
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
-    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true)
+    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, density = ctx.context.resources.displayMetrics.density)
     private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
     private var badgePicture: EntityRowSupport.RowBadgePicture? = null
     private val showingSwitch: Boolean get() = switch != null && switch.visibility != GONE
@@ -507,7 +507,7 @@ internal class EntityRowView(
      * (Android 9 and up, and from Android 13 for the boring layout too). An ellipsized left-to-right name is cut by
      * Android's own ellipsis ([NativeCut]) and laid out as one boring line of the kept characters and the "…".
      */
-    private class RowText(val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean) {
+    private class RowText(val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean, private val density: Float = 1f) {
         /**
          * Android 13's BoringLayout calls, with fallback fonts' line heights, in a class of their own: Android 10's
          * verifier can't find them, and one inline here would have it verify RowText again at every start
@@ -715,6 +715,7 @@ internal class EntityRowView(
             if (dir.isRtl(text, 0, text.length)) return null
             val keep = cutKeep(width)
             if (keep == GeckoTextCut.CLIP) return null
+            if (keep != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(text)) return visualCutLine(width, dir)
             if (keep != GeckoTextCut.WHOLE && EntityRowSupport.ellipsisKerns(text, keep, paint)) {
                 val shown = SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS).apply {
                     setSpan(GeckoMarkerRun(), keep, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -728,6 +729,22 @@ internal class EntityRowView(
                 else if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
             return if (Platform.hasBoringFallbackLineSpacing) Api33.make(shown, paint, width, alignment, m)
                 else BoringLayout.make(shown, paint, width, alignment, 1f, 0f, m, false)
+        }
+
+        /**
+         * A left-to-right line with right-to-left text, cut as Gecko cuts it (#3045): the clusters that fit from the
+         * left ([GeckoTextCut.ltrPrefix]), for a Hebrew name its last letters, then the "…". Null when none with ink
+         * fits (the row then draws the name [squeezes]).
+         */
+        private fun visualCutLine(width: Int, dir: TextDirectionHeuristic): Layout? {
+            val prefix = GeckoTextCut.ltrPrefix(text, paint, width.toFloat(), density)
+            if (prefix.isEmpty()) return null
+            val shown = SpannableStringBuilder(prefix).append(GeckoTextCut.ELLIPSIS).apply {
+                setSpan(GeckoMarkerRun(), length - 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            val w = ceil(Layout.getDesiredWidth(shown, paint).toDouble()).toInt().coerceAtLeast(width.coerceAtLeast(1))
+            return StaticLayout.Builder.obtain(shown, 0, shown.length, paint, w).setAlignment(alignment).setTextDirection(dir)
+                .setLineSpacing(0f, 1f).setIncludePad(false).apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }.build()
         }
 
         /**
