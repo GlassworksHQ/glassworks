@@ -52,6 +52,21 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
      */
     private var offset = 0f
 
+    /**
+     * Takes [originOffset] now, for a parent that knows it before it measures the column: a list's item, whose fraction
+     * the list carries down from the items above it (#2285). The layout after the measure then finds nothing changed.
+     */
+    fun settleOrigin() {
+        offset = originOffset()
+    }
+
+    /**
+     * The exact height the last measure stacked, px: the children's exact heights (or their own, for the rest), margins
+     * and padding, unrounded. The column's own height is that, rounded from [originOffset].
+     */
+    var exactHeight = 0f
+        private set
+
     /** Heights given by the column's owner, for children that are plain views. */
     private val given = HashMap<View, () -> Float>()
 
@@ -122,6 +137,7 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
                 changed = true
             }
         }
+        exactHeight = total - offset + paddingBottom
         if (changed) {
             lastPasses = 2
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)

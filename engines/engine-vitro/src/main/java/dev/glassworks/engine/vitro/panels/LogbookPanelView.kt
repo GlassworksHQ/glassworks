@@ -11,13 +11,13 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.BaseAdapter
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.ListView
 import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookEntry
+import dev.glassworks.engine.vitro.cards.LogbookItem
 import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.LogbookUsersFeed
 import dev.glassworks.engine.vitro.cards.cssText
@@ -80,6 +80,7 @@ internal class LogbookPanelView(
         users.stop()
         filterInput = null
         entries = emptyList()
+        fractions.clear()
         adapter.notifyDataSetChanged()
         results.removeAllViews()
     }
@@ -165,6 +166,7 @@ internal class LogbookPanelView(
     private fun render(next: List<LogbookEntry>) {
         if (next === entries && timeline.parent != null) return
         entries = next
+        fractions.clear()
         if (next.isEmpty()) {
             if (query.targetCount > 0 || query.filters.active) showEmpty(hasTargets = true)
             else message(HaText.ui("ui.components.logbook.entries_not_found"))
@@ -198,6 +200,23 @@ internal class LogbookPanelView(
         if (floating.text != label) rows.setDate(floating, label)
     }
 
+    /**
+     * Each shown item's exact-top fraction ([LogbookItem.fraction]) by position, for the entries shown now. lit-virtualizer
+     * puts an item at the sum of the measured heights above it, so the fraction is carried down from the item laid out
+     * just above, which the ListView has measured when it asks for the next one. An item scrolled back into view keeps
+     * the fraction it had; one never shown under a measured item starts at 0. Nothing off screen is measured.
+     */
+    private val fractions = HashMap<Int, Float>()
+
+    private fun fractionAt(position: Int): Float {
+        if (position == 0) return 0f
+        val above = list.getChildAt(position - 1 - list.firstVisiblePosition) as? LogbookItem
+        val f = if (above != null && above.position == position - 1 && !above.isLayoutRequested) above.nextFraction
+        else fractions[position] ?: 0f
+        fractions[position] = f
+        return f
+    }
+
     /** Like lit-virtualizer, each visible item owns its day's header if it starts the day. */
     private inner class Entries : BaseAdapter() {
         override fun getCount() = entries.size
@@ -219,8 +238,10 @@ internal class LogbookPanelView(
                 }
                 ctx.watchEntity(id)
             }
-            val box = convertView as? LinearLayout ?: LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            val box = convertView as? LogbookItem ?: LogbookItem(context)
             box.removeAllViews()
+            box.position = position
+            box.fraction = fractionAt(position)
             if (first) box.addView(rows.dateView(date(e)), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val row = rows.row(e, first, last, HaLogbook.NameDetail.AREA)
             row.isClickable = false

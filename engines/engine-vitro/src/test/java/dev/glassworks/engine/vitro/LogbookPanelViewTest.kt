@@ -331,6 +331,95 @@ class LogbookPanelViewTest {
         val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
         val expected = snap.centeredBaseline(0, snap.au(row.height.toFloat(), dp), snap.lineAu(time.paint, dp), time.paint, dp)
         assertEquals("the time's baseline in its ${row.height} px row", expected, time.top + time.baseline)
+        assertEquals("a 72 CSS px row", 108, row.height)
+        assertEquals("Gecko's baseline in it, as the device strips have it", 60, time.top + time.baseline)
+    }
+
+    /** Events [secondsAgo] before now, oldest first, as HA streams them. */
+    private fun eventsAgo(vararg secondsAgo: Long) = JSONObject().put("events", JSONArray().apply {
+        secondsAgo.sortedDescending().forEach { put(JSONObject().put("when", now / 1000 - it).put("entity_id", "light.kitchen").put("state", "on")) }
+    })
+
+    private fun items(v: View) = list(v).let { l -> (0 until l.childCount).map { l.getChildAt(it) as dev.glassworks.engine.vitro.cards.LogbookItem } }
+
+    /**
+     * #2285: each item of the wide list starts where the exact heights above it end, as lit-virtualizer stacks them, not
+     * at the whole px the ListView sums. A day's 38.4 CSS px header is 57.6 device px at 1.5, so the first day's two
+     * items end 0.4 px above the whole px the list puts the second day at, and that day's header is 57 px where whole px
+     * made it 58: its row a px higher, where HA has it (logbook-panel-light, wide: the second day a px low).
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aSecondDaysItemStartsWhereTheExactHeightsAboveItEnd() {
+        val v = panel(wide = true)
+        subs.single().event(eventsAgo(100, 200, 86_400 + 100), true)
+        settle(v)
+        val items = items(v)
+        assertEquals(3, items.size)
+        val header = items[0].getChildAt(0) as dev.glassworks.engine.vitro.cards.LogbookDate
+        assertEquals("a day header, 38.4 CSS px", 57.6f, header.fractionalHeight(), 0.001f)
+        var exact = 0f
+        for ((i, item) in items.withIndex()) {
+            assertEquals("item $i's fraction: the exact heights above it, less its whole px", exact - (item.top - items[0].top), item.fraction, 0.001f)
+            exact += (0 until item.childCount).sumOf { c ->
+                val child = item.getChildAt(c)
+                ((child as? dev.glassworks.engine.vitro.cards.FractionalHeight)?.fractionalHeight() ?: child.height.toFloat()).toDouble()
+            }.toFloat()
+        }
+        assertEquals("the second day's item, 0.4 px over its whole px", -0.4f, items[2].fraction, 0.001f)
+        assertEquals("the first day's header", 58, items[0].getChildAt(0).height)
+        assertEquals("the second day's header, from 0.4 px up", 57, items[2].getChildAt(0).height)
+        assertEquals("its row right under it", 57, items[2].getChildAt(1).top)
+        assertTrue("stacked in the pass that bound it, none asked for again", items.none { it.isLayoutRequested } && !list(v).isLayoutRequested)
+    }
+
+    /**
+     * #2285: an item stacks from the fraction the list gives it in the very measure that follows, so a list that binds
+     * an item as it scrolls lays it out once: 57.6 px from 0.4 px over its px is 57.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun anItemStacksFromItsFractionInTheMeasureAfterIt() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        class Exact(private val h: Float) : View(activity), dev.glassworks.engine.vitro.cards.FractionalHeight {
+            override fun fractionalHeight() = h
+        }
+        val item = dev.glassworks.engine.vitro.cards.LogbookItem(activity)
+        item.addView(Exact(57.6f), android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        item.addView(Exact(108f), android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        item.fraction = -0.4f
+        item.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertEquals("the header from 0.4 px over the item's px", 57, item.getChildAt(0).measuredHeight)
+        assertEquals(165, item.measuredHeight)
+        assertEquals("the next item's fraction", 0.2f, item.nextFraction, 0.001f)
+    }
+
+    /**
+     * #2285: a row whose exact top is a fraction under its px centers its time from there, as GeckoView snaps it on the
+     * page; nothing else in the row or its item moves. In a row of an odd px count, 109 here, any part of a px above its
+     * top puts Gecko's baseline a px higher.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aRowAtAFractionalTopCentersItsTimeFromIt() {
+        val v = panel(wide = true)
+        subs.single().event(events(1), true)
+        settle(v)
+        val item = items(v).single()
+        val row = all(item).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single()
+        val time = row.getChildAt(0) as TextView
+        val dp = row.resources.displayMetrics.density
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        row.layout(row.left, row.top, row.right, row.top + 109)
+        fun others() = all(item).filter { it !== time && (it.parent === row || it.parent === item) }.map { it.top }.toList()
+        row.placeAt(row.top.toFloat(), row.top)
+        val whole = time.top + time.baseline
+        val kept = others()
+        row.placeAt(row.top - 0.4f, row.top)
+        val expected = snap.centeredBaseline(snap.au(-0.4f, dp), snap.au(109f, dp), snap.lineAu(time.paint, dp), time.paint, dp)
+        assertEquals("the time from 0.4 px above the row's px", expected, time.top + time.baseline)
+        assertEquals("a px higher than from the px itself", whole - 1, time.top + time.baseline)
+        assertEquals("the header, the node and the body keep their tops", kept, others())
     }
 
     @Test
