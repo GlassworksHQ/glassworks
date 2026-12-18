@@ -10,6 +10,7 @@ import android.graphics.Insets
 import android.os.Looper
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -130,6 +131,25 @@ class SafeAreaContentTest {
         assertEquals("the dock reserves it (#2208)", 256 + 24, vv.sidebar.inset)
         assertEquals(12, vv.header.paddingLeft)
         assertEquals("--safe-area-content-inset-left: 0", 0, vv.contentHost.paddingLeft)
+    }
+
+    private fun backRow(vv: VitroView): ViewGroup {
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        return all(vv.contentHost).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single { it.isShown }
+    }
+
+    @Test fun aSubviewsBackRowSitsBelowTheTopInset() = withView(subview, 960, bars(0, 32, 0, 0)) { vv, _ ->
+        // A subview hides the dashboard's header; HA keeps hui-root's .header, `padding-top: inset-top` (#2973 review).
+        val row = backRow(vv)
+        assertEquals("padding-top: inset-top", 32, row.paddingTop)
+        assertEquals("--header-height + the top inset", 56 + 32, row.height)
+        assertTrue("the back arrow below the inset", row.getChildAt(0).top >= 32)
+    }
+
+    @Test fun withNoTopInsetASubviewsBackRowDoesntMove() = withView(subview, 960, null) { vv, _ ->
+        val row = backRow(vv)
+        assertEquals(0, row.paddingTop)
+        assertEquals(56, row.height)
     }
 
     @Test fun aMasonryViewsCardsScrollUnderTheBottomInset() = withView(masonry, 960, bars(0, 0, 0, 48)) { vv, layout ->
