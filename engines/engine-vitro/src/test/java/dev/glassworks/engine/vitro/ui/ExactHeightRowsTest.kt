@@ -125,6 +125,15 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aMediaPlayerIsItsGeckoRowsTall() {
+        // home-media-players-floors' players at 1.5x (#3007 after table): a paused one 241 px in Vitro (a 37 px name row,
+        // a 70 px title block) is HA's 240.1 (36.25 and 69.84); an off one, no title block, 87 is 86.25.
+        assertEquals(240.1f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(241, 37, 37, true, 70, 1.5f), 0.01f)
+        assertEquals(86.25f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(87, 37, 37, false, 70, 1.5f), 0.01f)
+        // A name on two lines: its row is taller than the minimum, its lines whole px, so no exact height.
+        assertTrue(dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(120, 67, 37, true, 70, 1.5f).isNaN())
+    }
+
     @Test fun aHistoryGraphIsHalfItsExactWidthTall() {
         // s-history-graph-base at w498 (#3007 after table): HA's card is 497.8 CSS px wide and 285.567 tall, 428.35 device
         // px. Its chart is half of 497.8 - 2/1.5 - 32 = 464.47: 232.23 px, 348.35 where Vitro's whole-px view is 349.
