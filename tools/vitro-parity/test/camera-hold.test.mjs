@@ -46,7 +46,9 @@ function player(visible = true) {
 }
 
 /** HA's ha-camera-stream with its status (`{type, connecting}`). */
-const stream = (connecting) => new El('ha-camera-stream', { props: { _status: { type: connecting ? undefined : 'hls', connecting } } });
+const stream = (connecting, id = 'camera.porch', state = 'streaming') => new El('ha-camera-stream', {
+  props: { _status: { type: connecting ? undefined : 'hls', connecting }, stateObj: { entity_id: id, state } },
+});
 
 function page(nodes) {
   const dialog = new El('ha-more-info-dialog', { shadow: [new El('ha-more-info-camera', { shadow: nodes })] });
@@ -92,13 +94,20 @@ test("released after the capture, HA's player shows its overlay on the next stat
 });
 
 test('the capture counts the camera streams still connecting, in shadow roots too, and waits at most 10 s for them (#2943)', () => {
-  page([stream(true), stream(false), stream(true), new El('ha-camera-stream')]);
-  assert.equal(camerasConnecting(), 2);
+  page([stream(true), stream(false), stream(true, 'camera.yard'), new El('ha-camera-stream')]);
+  assert.deepEqual(camerasConnecting(), ['camera.porch', 'camera.yard']);
   page([stream(false)]);
-  assert.equal(camerasConnecting(), 0);
+  assert.deepEqual(camerasConnecting(), []);
   assert.equal(CAMERA_CONNECT_MS, 10000);
   assert.equal(streamWaitDone(2, 9999), false);
   assert.equal(streamWaitDone(0, 10), true);
+});
+
+test("an unavailable camera's stream, which never connects, isn't waited for: HA draws it so (#2943 review)", () => {
+  page([stream(true, 'camera.front_porch', 'unavailable'), stream(true, 'camera.yard')]);
+  assert.deepEqual(camerasConnecting(), ['camera.yard']);
+  page([stream(true, 'camera.front_porch', 'unavailable')]);
+  assert.deepEqual(camerasConnecting(), []);
 });
 
 test('a camera stream still connecting after 10 s fails the capture, never a ref of a stream that never played (#2943 review)', () => {
@@ -116,9 +125,12 @@ test("a camera streamed in a codec other than VP9 fails the host capture, naming
     { camera: 'camera.garage', codec: 'avc1.4d401f' },
     { camera: 'camera.yard' },
   ] };
-  assert.deepEqual(streamCodecGaps(cameras), ['camera.garage (avc1.4d401f)', 'camera.yard (none)']);
-  assert.deepEqual(streamCodecGaps({ hls: [{ camera: 'camera.porch', codec: 'vp09.00.21.08' }] }), []);
-  assert.deepEqual(streamCodecGaps({}), []);
+  const all = ['camera.porch', 'camera.garage', 'camera.yard'];
+  assert.deepEqual(streamCodecGaps(cameras, all), ['camera.garage (avc1.4d401f)', 'camera.yard (none)']);
+  // Only the cameras this page is connecting: a stream an earlier case left in the fake's record isn't this case's.
+  assert.deepEqual(streamCodecGaps(cameras, ['camera.porch', 'camera.yard']), ['camera.yard (none)']);
+  assert.deepEqual(streamCodecGaps({ hls: [{ camera: 'camera.porch', codec: 'vp09.00.21.08' }] }, all), []);
+  assert.deepEqual(streamCodecGaps({}, all), []);
 });
 
 test("the capture's settle waits for the streams, then holds the overlay before each screenshot (#2943)", () => {
@@ -127,7 +139,10 @@ test("the capture's settle waits for the streams, then holds the overlay before 
   const settle = capture.slice(capture.indexOf('async function settle('), capture.indexOf('async function settle(') + 4000);
   assert.match(settle, /await awaitCameraStreams\(page\);[\s\S]*for \(let i = 0; i < 8; i\+\+\) \{\s*await page\.evaluate\(FREEZE_JS\);\s*(?:\/\/[^\n]*\n\s*)*await page\.evaluate\(holdCameraControls\);/);
   assert.match(settle, /await page\.evaluate\(releaseCameraControls\);/);
-  assert.match(capture, /async function awaitCameraStreams\(page\) \{[\s\S]{0,400}streamWaitDone\(await page\.evaluate\(camerasConnecting\), Date\.now\(\) - t0\)/);
-  // Then the codecs the fake HA served: a gap fails the case with its cameras named.
-  assert.match(capture, /async function awaitCameraStreams\(page\) \{[\s\S]{0,600}streamCodecGaps\(await \(await fetch\(creds\.origin \+ '\/clarity\/cameras'\)\)\.json\(\)\)[\s\S]{0,200}throw new Error\(/);
+  // Each turn of the wait: the cameras still connecting; while there are any, the codecs the fake HA served them in (a
+  // gap fails the case, named, before the wait runs out); then the 10 s rule.
+  const wait = capture.slice(capture.indexOf('async function awaitCameraStreams(page) {'), capture.indexOf('async function settle('));
+  assert.match(wait, /for \(;;\) \{\s*const connecting = await page\.evaluate\(camerasConnecting\);/);
+  assert.match(wait, /if \(connecting\.length\) \{\s*const gaps = streamCodecGaps\(await \(await fetch\(creds\.origin \+ '\/clarity\/cameras'\)\)\.json\(\), connecting\);\s*if \(gaps\.length\) \{\s*throw new Error\(/);
+  assert.match(wait, /\}\s*if \(streamWaitDone\(connecting\.length, Date\.now\(\) - t0\)\) return;\s*await page\.waitForTimeout\(250\);\s*\}/);
 });
