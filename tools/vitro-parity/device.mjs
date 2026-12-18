@@ -29,7 +29,7 @@
 // from it.
 import { createServer } from 'node:http';
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -52,6 +52,7 @@ import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
 import { cameraRecord } from './lib/camerarecord.mjs';
+import { finishRunFiles, startRunFiles } from './lib/runfiles.mjs';
 
 const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -246,9 +247,9 @@ async function main() {
   const releaseOf = (b) => byId.get(b.cases[0]).ha || DEFAULT_RELEASE;
   const mine = byRelease(sortByViewport(shardOf(all, si, sn)), releaseOf, DEFAULT_RELEASE);
   const out = resolve(args.out);
-  mkdirSync(out, { recursive: true });
-  // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
-  for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
+  // An earlier run's summaries and plans of another shard count are gone, and this shard's own: the report reads only
+  // the screens the summaries list, and fails a plan left without its summary (#2945). Then this shard's plan.
+  startRunFiles(out, si, sn, mine.map((b) => b.id));
   console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info && !c.dialog && !c.toast)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
 
   // Every release the shard draws is one frontend_pin.py pins: an unknown one fails here, not mid-run.
@@ -1050,7 +1051,7 @@ async function main() {
     // issue fixed (report_issues.py).
     ...(want ? { partial: { cases: cases.length, corpus: corpusSize } } : {}),
   };
-  writeFileSync(join(out, `run-${si}-of-${sn}.json`), JSON.stringify(summary, null, 1));
+  finishRunFiles(out, si, sn, summary);
   if (heapFailure) throw heapFailure;
   const adbRedrawn = Object.keys(adbScreens).length;
   console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own${adbRedrawn ? `, ${adbRedrawn} screen(s) drawn again after an adb drop` : ''}; ${out}`);
