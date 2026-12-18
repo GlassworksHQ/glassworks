@@ -1289,7 +1289,7 @@ class VitroFallbackReturnTest {
         val fp = fb.fallbackPage()
         page.goBack()
         idle()
-        // The surface comes during the fade back, while HA's page is still under the native view and shown.
+        // A late surface right after the hand-back. HA's page never painted, so nothing fades and its view is hidden at once.
         val holder = shadowOf((fp.view as ViewGroup).getChildAt(0) as SurfaceView).fakeSurfaceHolder
         holder.callbacks.toList().forEach { it.surfaceChanged(holder, 1, 1080, 1920) }
         settleHandoff()
