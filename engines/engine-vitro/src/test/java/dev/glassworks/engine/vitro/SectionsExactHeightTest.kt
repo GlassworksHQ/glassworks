@@ -61,6 +61,13 @@ class SectionsExactHeightTest {
         assertEquals(listOf(0, 74, 149, 223), tops(listOf("A", "B", "C", "D").joinToString(",") { heading(it) }))
     }
 
+    @Test fun aSectionAtAFractionalTopRoundsItsOwnRowsFromIt() {
+        // The second section starts at 74.4 px, drawn at 74. Its headings are 50.4 px apart (38.4 and its grid's 8 CSS px
+        // gap): 124.8 and 175.2 from the top, drawn at 125 and 175. Rounding them from the section's drawn top gave 124.
+        val nested = """{"type":"grid","cards":[{"type":"heading","heading":"B"},{"type":"heading","heading":"C"},{"type":"heading","heading":"D"}]}"""
+        assertEquals(listOf(0, 74, 125, 175), tops(heading("A") + "," + nested))
+    }
+
     @Test fun oneHeadingAboveASectionRoundsToWhereItWas() {
         // 74.4 rounds to 74: the one heading above a card moves nothing, so this is the whole-px control.
         assertEquals(listOf(0, 74), tops(listOf("A", "B").joinToString(",") { heading(it) }))

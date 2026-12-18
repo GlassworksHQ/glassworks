@@ -99,6 +99,32 @@ class ExactHeightRowsTest {
         }
     }
 
+    private fun column(context: Context, vararg blocks: Pair<Int, Float>): CardColumn = CardColumn(context, 6, 0).apply {
+        for ((whole, exact) in blocks) addView(Block(context, whole, exact), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+        measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        layout(0, 0, 100, measuredHeight)
+    }
+
+    @Test fun aColumnIsAsTallAsItsExactCardsSoTheLastIsntCut() {
+        // Ten headings at 1.5x: 384 px of cards where the views are 380. The last one moves down 4 px (3.6 above it), so
+        // the column is 6 + 384 = 390 px tall, not 386, and nothing of it is past the column's bottom.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val c = column(activity.get(), *Array(10) { 38 to 38.4f })
+            assertEquals(390, c.measuredHeight)
+            assertTrue("the last card's bottom ${c.getChildAt(9).bottom} within ${c.measuredHeight}", c.getChildAt(9).bottom <= c.measuredHeight - c.paddingBottom)
+        }
+    }
+
+    @Test fun aColumnNeverEndsAboveItsLastCard() {
+        // Cards shorter than their views: 44.6 and 44.7 px in 45 px views. The second doesn't move (-0.4 rounds to 0),
+        // and the exact bottom (-0.7) would round a px up into it: the column keeps the last card's bottom, 96.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val c = column(activity.get(), 45 to 44.6f, 45 to 44.7f)
+            assertEquals(96, c.getChildAt(1).bottom)
+            assertEquals(96, c.measuredHeight)
+        }
+    }
+
     @Test fun aStackMovesEachChildByTheFractionsAboveIt() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val column = object : LinearLayout(activity.get()) {
