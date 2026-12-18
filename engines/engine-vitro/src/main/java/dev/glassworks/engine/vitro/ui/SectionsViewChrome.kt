@@ -360,6 +360,11 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
         super.setVisibility(visibility)
         if (changed) onShownChanged?.invoke()
     }
+    // A section a fraction of a px tall (a heading's) moves the ones under it as GeckoView does (#3005).
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        ExactHeight.stack(this)
+    }
 }
 
 /**

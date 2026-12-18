@@ -41,7 +41,14 @@ internal class HaGridLayout(
     private val colGap: Int,
     private val rowGap: Int,
     private val stretch: Boolean,
-) : ViewGroup(context), CullableContainer {
+) : ViewGroup(context), CullableContainer, ExactHeight {
+    /**
+     * The grid's exact height, device px, when a card in it is a fraction of a px tall ([ExactHeight]); NaN when its
+     * measured height is exact. Its rows' edges are then each its exact position rounded, as GeckoView draws them (#3005).
+     */
+    override var exactHeightPx: Float = Float.NaN
+        private set
+
     /** The view's culling ([ViewportCull]), once it found this grid; null: every child drawn. */
     override var cull: ViewportCull? = null
 
@@ -259,15 +266,33 @@ internal class HaGridLayout(
                 }
                 child.measuredHeight
             }
-            items += HaCssGrid.Item(row, spans[k].second, fixed ?: height)
+            val whole = fixed ?: height
+            items += HaCssGrid.Item(row, spans[k].second, whole, if (fixed != null) whole.toDouble() else ExactHeight.of(child, whole))
         }
         val rowCount = cells.withIndex().maxOfOrNull { (k, c) -> c.first + spans[k].second } ?: 0
-        rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
-        rowTop = IntArray(rowHeight.size)
         var y = paddingTop
-        for (r in rowHeight.indices) {
-            rowTop[r] = y
-            y += rowHeight[r] + if (r < rowHeight.lastIndex) rowGap else 0
+        if (items.none { it.exact != it.height.toDouble() }) {
+            exactHeightPx = Float.NaN
+            rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
+            rowTop = IntArray(rowHeight.size)
+            for (r in rowHeight.indices) {
+                rowTop[r] = y
+                y += rowHeight[r] + if (r < rowHeight.lastIndex) rowGap else 0
+            }
+        } else {
+            // A card a fraction of a px tall: the rows from the exact heights, each edge its exact position rounded.
+            val exact = HaCssGrid.rowsExact(rowCount, items, rowGap)
+            rowHeight = IntArray(exact.size)
+            rowTop = IntArray(exact.size)
+            var at = 0.0
+            for (r in exact.indices) {
+                val top = ExactOrigin.roundHalfUp(at)
+                rowTop[r] = paddingTop + top
+                rowHeight[r] = ExactOrigin.roundHalfUp(at + exact[r]) - top
+                at += exact[r] + if (r < exact.lastIndex) rowGap else 0
+            }
+            y = paddingTop + ExactOrigin.roundHalfUp(at)
+            exactHeightPx = (paddingTop + at + paddingBottom).toFloat()
         }
         if (stretch) {
             for (i in shown) {
@@ -316,8 +341,8 @@ internal class HaGridLayout(
  * rows in a grid whose height is its content (§11.5, then §11.6's maximize step with indefinite free space).
  */
 object HaCssGrid {
-    /** An item [span] rows tall from [row], whose content is [height] px. */
-    data class Item(val row: Int, val span: Int, val height: Int)
+    /** An item [span] rows tall from [row], whose content is [height] px, [exact] px before it was rounded ([ExactHeight]). */
+    data class Item(val row: Int, val span: Int, val height: Int, val exact: Double = height.toDouble())
 
     /**
      * Each item's (row, column), for items given as (columns, rows) spans: the placement cursor starts at the first
@@ -358,12 +383,15 @@ object HaCssGrid {
      * the growth limits, equally among the rows that have none yet. A row nothing sized is its base size; every row ends
      * at its growth limit, since the grid's height is its content.
      */
-    fun rows(count: Int, items: List<Item>, gap: Int): IntArray {
+    fun rows(count: Int, items: List<Item>, gap: Int): IntArray = rowsExact(count, items, gap).let { r -> IntArray(count) { r[it].roundToInt() } }
+
+    /** [rows] before rounding, from the items' [Item.exact] heights. */
+    fun rowsExact(count: Int, items: List<Item>, gap: Int): DoubleArray {
         val inf = Double.POSITIVE_INFINITY
         val base = DoubleArray(count)
         val limit = DoubleArray(count) { inf }
         for (item in items) if (item.span == 1 && item.row < count) {
-            val h = item.height.toDouble()
+            val h = item.exact
             base[item.row] = max(base[item.row], h)
             limit[item.row] = if (limit[item.row] == inf) h else max(limit[item.row], h)
         }
@@ -374,7 +402,7 @@ object HaCssGrid {
             val planned = DoubleArray(count)
             for (item in group) {
                 val tracks = item.row until item.row + item.span
-                var space = item.height - tracks.sumOf { t -> base[t] } - gap.toDouble() * (item.span - 1)
+                var space = item.exact - tracks.sumOf { t -> base[t] } - gap.toDouble() * (item.span - 1)
                 if (space <= 0) continue
                 val inc = DoubleArray(count)
                 while (space > 1e-9) {
@@ -399,7 +427,7 @@ object HaCssGrid {
             for (item in group) {
                 val tracks = item.row until item.row + item.span
                 fun affected(t: Int) = if (limit[t] == inf) base[t] else limit[t]
-                val space = item.height - tracks.sumOf { t -> affected(t) } - gap.toDouble() * (item.span - 1)
+                val space = item.exact - tracks.sumOf { t -> affected(t) } - gap.toDouble() * (item.span - 1)
                 if (space <= 0) continue
                 val open = tracks.filter { t -> limit[t] == inf }.ifEmpty { tracks.toList() }
                 for (t in open) plannedLimit[t] = max(plannedLimit[t], space / open.size)
@@ -412,7 +440,7 @@ object HaCssGrid {
                 }
             }
         }
-        return IntArray(count) { r -> (if (limit[r] == inf) base[r] else limit[r]).roundToInt() }
+        return DoubleArray(count) { r -> if (limit[r] == inf) base[r] else limit[r] }
     }
 }
 

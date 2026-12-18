@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -219,8 +220,22 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
 }
 
 /** Native HA `heading` card (`custom:mushroom-title-card` is [MushroomTitleCardView]). */
-class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context) {
+class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight {
     private val unsubs = ArrayList<() -> Unit>()
+
+    // What the card's exact height is made of: its row's CSS height, its minimum, the row once added, and whether a
+    // subtitle's line (drawn at whole px) is under it.
+    private var rowCss = 0f
+    private var minCss = 24f
+    private var rowView: View? = null
+    private var subtitled = false
+
+    /**
+     * The card's exact height, device px: the taller of its row (25.6 CSS px with a title) and its minimum (24), 38.4 px
+     * at 1.5x where the view is 38 (#3005). NaN with a subtitle under the row.
+     */
+    override val exactHeightPx: Float
+        get() = if (subtitled) Float.NaN else maxOf(minCss, if (rowView?.parent === this) rowCss else 0f) * ctx.dp
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
     private val binders = ArrayList<() -> (() -> Unit)>()
@@ -280,8 +295,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             return maxOf(if (isSubtitle) 16.8f else 25.6f, if (icons) 18f else 0f, badgeHeight)
         }
         var rowHeight = 0f
+        minCss = cardMinHeight
+        subtitled = subtitle.isNotEmpty()
+        rowView = row
         fun applyRowHeight(height: Float) {
             rowHeight = height
+            rowCss = height
             row.minimumHeight = (height * ctx.dp).roundToInt()
             row.lineBox = height * ctx.dp
             setPadding(ctx.px(4f), ((cardMinHeight - height).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)

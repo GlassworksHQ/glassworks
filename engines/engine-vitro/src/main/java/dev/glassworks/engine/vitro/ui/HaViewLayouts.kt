@@ -216,4 +216,10 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         }
         super.onMeasure(widthMeasureSpec, unbounded)
     }
+
+    // A card a fraction of a px tall (a heading's 25.6 CSS px title) moves the ones under it as GeckoView does (#3005).
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        ExactHeight.stack(this)
+    }
 }

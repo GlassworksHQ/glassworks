@@ -1,0 +1,122 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.view.View
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Rows and stacks of views a fraction of a px tall ([ExactHeight], #3005), as GeckoView draws them: each edge at its
+ * exact position rounded half up (a tie goes down the page), the exact heights summed, never their rounded ones.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ExactHeightRowsTest {
+    /** A view [whole] px tall whose exact height is [exactHeightPx]. */
+    private class Block(context: Context, private val whole: Int, override val exactHeightPx: Float) : View(context), ExactHeight {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), whole)
+    }
+
+    private fun grid(gap: Int, vararg blocks: Pair<Int, Float>, test: (HaGridLayout) -> Unit) {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val g = HaGridLayout(activity.get(), 1, 0, gap, stretch = false)
+            for ((whole, exact) in blocks) g.addView(Block(activity.get(), whole, exact))
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            test(g)
+        }
+    }
+
+    private fun tops(g: ViewGroup) = (0 until g.childCount).map { g.getChildAt(it).top }
+
+    @Test fun aTieRoundsDownThePage() {
+        // 10.5 px blocks: their tops at 10.5 (a tie: 11) and 21, the grid 31.5 (a tie: 32).
+        grid(0, 10 to 10.5f, 10 to 10.5f, 10 to 10.5f) { g ->
+            assertEquals(listOf(0, 11, 21), tops(g))
+            assertEquals(32, g.measuredHeight)
+            assertEquals(31.5f, g.exactHeightPx, 0f)
+        }
+    }
+
+    @Test fun theGapsAddToTheExactSum() {
+        // 10.5 px blocks 3 px apart: tops at 13.5 (14) and 27.
+        grid(3, 10 to 10.5f, 10 to 10.5f, 10 to 10.5f) { g ->
+            assertEquals(listOf(0, 14, 27), tops(g))
+            assertEquals(37.5f, g.exactHeightPx, 0f)
+            assertEquals(38, g.measuredHeight)
+        }
+    }
+
+    @Test fun aFractionUnderAHalfRoundsUp_andSumsBeforeItDoes() {
+        // 38.4 px blocks (a heading at 1.5x): 38.4, 76.8 and 115.2 round to 38, 77 and 115; whole px gave 38, 76, 114.
+        grid(0, 38 to 38.4f, 38 to 38.4f, 38 to 38.4f, 38 to 38.4f) { g ->
+            assertEquals(listOf(0, 38, 77, 115), tops(g))
+            assertEquals(154, g.measuredHeight)
+        }
+    }
+
+    @Test fun aCellStretchedToItsRowIsTheRowsRoundedHeight() {
+        // A grid section's cells stretch to their row: a 10.5 px row's edges are at 0 and 10.5 (a tie: 11), so it's 11.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val g = HaGridLayout(activity.get(), 2, 0, 0, stretch = true)
+            g.addView(Block(activity.get(), 10, 10.5f), HaGridLayout.LayoutParams(1))
+            val cell = View(activity.get())
+            g.addView(cell, HaGridLayout.LayoutParams(1))
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(11, cell.height)
+        }
+    }
+
+    @Test fun noExactHeightKeepsTheWholeRows() {
+        // NaN: the measured height is exact, and the grid says so too.
+        grid(0, 10 to Float.NaN, 10 to Float.NaN, 10 to Float.NaN) { g ->
+            assertEquals(listOf(0, 10, 20), tops(g))
+            assertTrue(g.exactHeightPx.isNaN())
+        }
+    }
+
+    @Test fun anExactHeightAPxOrMoreFromTheMeasuredOneIsntTrusted() {
+        // A view laid out taller than its CSS height (stretched, or its own content): its measured height stands.
+        grid(0, 10 to 11.5f, 10 to 11.5f, 10 to 11.5f) { g ->
+            assertEquals(listOf(0, 10, 20), tops(g))
+            assertTrue(g.exactHeightPx.isNaN())
+        }
+    }
+
+    @Test fun aStackMovesEachChildByTheFractionsAboveIt() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val column = object : LinearLayout(activity.get()) {
+                override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                    super.onLayout(changed, l, t, r, b)
+                    ExactHeight.stack(this)
+                }
+            }.apply { orientation = LinearLayout.VERTICAL }
+            repeat(4) { column.addView(Block(activity.get(), 38, 38.4f), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 6 }) }
+            column.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            column.layout(0, 0, 100, column.measuredHeight)
+            // 6 + 38.4 a block: 6, 50.4 (50), 94.8 (95), 139.2 (139); whole px gave 6, 50, 94, 138.
+            assertEquals(listOf(6, 50, 95, 139), tops(column))
+            // Laid out again, it moves them from where its own layout put them, not twice.
+            column.requestLayout()
+            column.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            column.layout(0, 0, 100, column.measuredHeight)
+            assertEquals(listOf(6, 50, 95, 139), tops(column))
+        }
+    }
+}
