@@ -27,7 +27,6 @@
 // --cases-file: the case ids to draw, one a line (pr.yml's selection on a pull request, affected.py). A run that
 // draws less than the whole corpus says so in its manifest (`partial`), and report_issues.py never closes an issue
 // from it.
-import { createServer } from 'node:http';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -52,6 +51,7 @@ import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
 import { cameraRecord } from './lib/camerarecord.mjs';
+import { controlServer } from './lib/control.mjs';
 import { finishRunFiles, startRunFiles } from './lib/runfiles.mjs';
 
 const run = promisify(execFile);
@@ -444,7 +444,8 @@ async function main() {
     sampler = null;
     return s ? s.stop().catch(() => null) : null;
   };
-  const server = createServer(async (req, res) => {
+  // Each answer closes its connection: the test app never posts on one the server dropped while it drew (#2994).
+  const server = controlServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://x');
       if (req.method === 'GET' && u.pathname === '/plan') {
