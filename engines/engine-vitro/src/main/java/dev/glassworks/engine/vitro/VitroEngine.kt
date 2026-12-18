@@ -1466,7 +1466,7 @@ class VitroEngine(
             if (!fallbackFresh) fp.restart()
             fallbackFresh = false
             fallbackPainted = false
-            fp.load(url)
+            LoadWhenSized.replace(fp.view) { fp.load(url) } // HA boots at the window's size, not 0×0 (#2884)
         }
 
         /** The native view last built ([VitroView.onMetrics]) and its place, shown again when HA's frontend hands the page back. */
