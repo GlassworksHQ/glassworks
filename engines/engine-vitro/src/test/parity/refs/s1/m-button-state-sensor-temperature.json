@@ -4,7 +4,7 @@
  "source": "fakeha",
  "pngSha256": "815ab1354b1b79e53eea04015c6ea509f36c68ed72fcf2a8b0aa718a2fd6132c",
  "captureEnv": 3,
- "haVersion": "2026.12.0b2",
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
