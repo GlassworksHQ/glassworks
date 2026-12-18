@@ -47,7 +47,15 @@ const markSvg = (size: number) => {
 };
 
 /** The name's size: as large as the wordmark (118 px) when it fits, smaller for long names, which may wrap. */
-const nameSize = (name: string) => (name.length <= 10 ? 118 : name.length <= 14 ? 100 : name.length <= 18 ? 86 : 76);
+function nameSize(name: string) {
+  if (name.length <= 10) return 118;
+  if (name.length <= 14) return 100;
+  if (name.length <= 18) return 86;
+  if (name.length <= 40) return 76;
+  if (name.length <= 60) return 66;
+  if (name.length <= 84) return 56;
+  return 44;
+}
 
 export type Tile = {
   /** top left, small caps: "Frame · Beta", "Pane" */
@@ -61,6 +69,10 @@ export type Tile = {
 export function tileImage({ label, name, line }: Tile) {
   const fonts = [inter(200), inter(400), inter(500)].filter((f) => f !== undefined);
   const mark = 150;
+  const fontSize = nameSize(name);
+  const lineHeight = 1.04;
+  // Reserve room inside the tile for the label and footer, even for unusually wide titles.
+  const maxLines = Math.floor(280 / (fontSize * lineHeight));
   return new ImageResponse(
     (
       <div
@@ -111,11 +123,14 @@ export function tileImage({ label, name, line }: Tile) {
             <img src={markSvg(mark)} width={mark} height={mark} alt="" />
             <div
               style={{
-                display: "flex",
+                display: "block",
                 flex: 1,
-                fontSize: nameSize(name),
+                fontSize,
                 fontWeight: 200,
-                lineHeight: 1.04,
+                lineHeight,
+                lineClamp: maxLines,
+                wordBreak: "break-word",
+                overflow: "hidden",
                 letterSpacing: "-0.03em",
               }}
             >
