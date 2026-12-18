@@ -258,10 +258,23 @@ internal class EntityRowView(
 
     private val rtl: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
 
-    private fun textDir(): TextDirectionHeuristic =
-        if (rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
+    /**
+     * The name's paragraph direction. HA's `hui-generic-entity-row` sets no `dir` on it, so in a left-to-right page it is
+     * left to right whatever its first letter: a Hebrew name starts by the icon, as GeckoView draws it (#2828). The rule
+     * is [GeckoCutText][dev.glassworks.engine.vitro.ui.GeckoCutText]'s, which the row of views drew: left to right where
+     * the first strong letter is right to left (where that view shows a mark), else the first strong letter's. In a
+     * right-to-left page (HA's language, or a row laid out right to left) it stays the first strong letter's.
+     */
+    private fun textDir(): TextDirectionHeuristic = when {
+        rtl -> TextDirectionHeuristics.FIRSTSTRONG_RTL
+        !dev.glassworks.engine.vitro.ui.pageRtl(this) &&
+            dev.glassworks.engine.vitro.ui.directionMark(this, rtl = false, text = name.text) != null -> TextDirectionHeuristics.LTR
+        else -> TextDirectionHeuristics.FIRSTSTRONG_LTR
+    }
+    /** The state's paragraph direction: its first strong letter's, as its TextView took it (#2828 changes names only). */
     private fun stateDir(): TextDirectionHeuristic =
-        if (!stateAlignStart && (rtl || ctx.context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL != 0)) TextDirectionHeuristics.LTR else textDir()
+        if (!stateAlignStart && (rtl || ctx.context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL != 0)) TextDirectionHeuristics.LTR
+        else if (rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
 
     /**
      * The end's height: the toggle's, the state's line, or for a state that wraps its lines, each [STATE_LINE_CSS] tall
