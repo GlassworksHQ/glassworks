@@ -2,7 +2,7 @@
  "case": "more-info-camera-stream",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "ac5a8419f419cf138e8ed82691f3bc1a269c0cfb1edfae7c54af258a51dec901",
+ "pngSha256": "673145f18696f36c1054597787f2a0f1e6fb4a4428661d5eca70d4e6cd0df090",
  "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -58,19 +58,6 @@
    "size": 20,
    "weight": 500,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Connecting",
-   "x": 29,
-   "y": 83,
-   "w": 61.27,
-   "h": 14,
-   "size": 12,
-   "weight": 500,
-   "color": "rgb(255, 255, 255)",
    "transform": "none"
   }
  ],

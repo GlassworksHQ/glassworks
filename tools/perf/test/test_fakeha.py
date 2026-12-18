@@ -614,6 +614,31 @@ class FakeHA(unittest.TestCase):
         self.assertGreaterEqual(n, 120)
         self.assertEqual(self.http("GET", f"{base}/segment/{n}.m4s")[2], f"seg{n % 120:03d}-720p".encode())
 
+    def test_a_homes_own_codec_names_the_master_playlist_and_the_fetch_log_says_which_it_served(self):
+        """#2943: a home playing a video of its own in another codec (the parity harness's VP9 rendition, for the host
+        capture's browser) names it in the master playlist's CODECS, and /clarity/cameras says which codec each
+        stream's fetches got, so a run can prove which one its browser played. Without the hook: H.264, as before."""
+        ws = self.connect()
+
+        def stream():
+            st, _ = ws.call({"type": "camera/stream", "entity_id": "camera.clarity_cam_0"})
+            url = st["result"]["url"]
+            token = url.split("/")[3]
+            fakeha.Handler.hub.cam_streams[token]["t0"] -= 3
+            master = self.http("GET", url)[2].decode()
+            self.http("GET", url.rsplit("/", 1)[0] + "/playlist.m3u8")
+            codec = [h["codec"] for h in self.cameras()["hls"] if h["token"] == token]
+            return master, codec
+
+        master, codec = stream()
+        self.assertIn('CODECS="avc1.4d401f"', master)
+        self.assertEqual(codec, ["avc1.4d401f"])
+        with mock.patch.object(fakeha.D, "camera_codecs", lambda cam: "vp09.00.21.08", create=True):
+            master, codec = stream()
+        self.assertIn('CODECS="vp09.00.21.08"', master)
+        self.assertNotIn("avc1", master)
+        self.assertEqual(codec, ["vp09.00.21.08"])
+
     def cameras(self):
         return json.loads(self.http("GET", "/clarity/cameras")[2])
 

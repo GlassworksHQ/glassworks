@@ -2,7 +2,7 @@
  "case": "more-info-camera-talk-off",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "c61a0c5e5b79b1233014bdb0b8753ff73709e01dc21e6c6945e77dcb0d730d79",
+ "pngSha256": "b8af257a472c9494cd1c326909d3440890526d327aa7361aa0d1554941ec0320",
  "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -58,19 +58,6 @@
    "size": 20,
    "weight": 500,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Connecting",
-   "x": 29,
-   "y": 83,
-   "w": 61.27,
-   "h": 14,
-   "size": 12,
-   "weight": 500,
-   "color": "rgb(255, 255, 255)",
    "transform": "none"
   },
   {
