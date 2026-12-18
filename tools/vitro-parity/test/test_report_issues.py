@@ -357,6 +357,21 @@ class DedupeTest(unittest.TestCase):
         self.assertTrue(R.worse_than(fs[0], R.open_record(e)))
         self.assertFalse(R.worse_than(fs[0], R.open_record(dict(e, extraText=2))))
 
+    def test_a_host_wrap_only_regression_is_a_finding_of_its_own(self):
+        # #2589: a text HA and Vitro break into lines differently fails the host run on its own, and no threshold,
+        # baseline or open.json entry takes it in: the reporter files it as its own check.
+        wrap = "“Upstairs Guest Bedroom Reading Nook”: 1 line(s) in HA (text height 16.4 px), 2 in Vitro"
+        r = dict(host("tile-a"), texts=[{"text": "Upstairs Guest Bedroom Reading Nook", "sizeHa": 14, "wrap": wrap},
+                                        {"text": "On", "sizeHa": 14}])
+        checks, shown = R.host_checks(r, {})
+        self.assertEqual(checks["text-wrap"], 1)
+        self.assertIn("2 in Vitro", shown["text-wrap"])
+        self.assertNotIn("text-wrap", R.host_checks(host("tile-a"), {})[0])
+        self.assertEqual(R.threshold("host", "text-wrap"), "the same line breaks")
+        fx = Fixture(self.tmp.name)
+        _, md = fx.run(fx.host_report([r]))
+        self.assertIn("| file | `host · native · tile · text-wrap · one` | 1 |", md)
+
     def test_a_changed_slot_delta_is_commented_once(self):
         # open.json records one card fewer (-1); the run shows one more (+1): a comment. The next, unchanged run
         # matches the delta that comment recorded and plans nothing.
