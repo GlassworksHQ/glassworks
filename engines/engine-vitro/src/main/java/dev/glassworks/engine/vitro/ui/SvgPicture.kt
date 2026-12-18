@@ -89,11 +89,14 @@ internal object SvgPicture {
         abandoned.set(0)
         off = false
         queueRetries = QUEUE_RETRIES
-        svgUrls.clear()
+        forgetUrls()
     }
 
     /** The full URLs whose body was an SVG this draws ([prepare]): a picture shown at its width is drawn at it (#2207). */
     private val svgUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Forgets which URLs were SVGs, with the pictures ([VitroImageCache.clear]: another sign-in). */
+    fun forgetUrls() = svgUrls.clear()
 
     /** Whether the picture at [url] (its full URL) was an SVG this draws. */
     fun isSvg(url: String): Boolean = url in svgUrls

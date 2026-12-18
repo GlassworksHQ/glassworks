@@ -61,6 +61,7 @@ internal object VitroImageCache {
             trimEpoch++
             bitmaps.evictAll()
             synchronized(svgs) { svgs.clear() }
+            SvgPicture.forgetUrls()
         }
         for (l in clearListeners) l()
     }
