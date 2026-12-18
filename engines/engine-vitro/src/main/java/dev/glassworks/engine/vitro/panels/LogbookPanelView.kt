@@ -50,6 +50,8 @@ internal class LogbookPanelView(
     private val rows = LogbookRows(ctx, { users.users },
         if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true)
     private val adapter = Entries()
+    override val insetScroller: android.view.ViewGroup get() = list
+
     private val list = ListView(context).apply {
         divider = null
         dividerHeight = 0

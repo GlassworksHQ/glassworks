@@ -754,6 +754,9 @@ renders above:
   **@fontsource/jetbrains-mono** 5.3.0 (OFL-1.1) with **opentype.js** 2.0.0 (MIT, "Copyright (c) 2020
   Frederik De Bleser", https://github.com/opentypejs/opentype.js). opentype.js only runs at build
   time and isn't shipped.
+- **sharp** 0.35.5 (Apache-2.0, Copyright Lovell Fuller and contributors, https://sharp.pixelplumbing.com/)
+  converts blog covers to PNG at build time. The site serves only the resulting images.
+  [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).
 - **Pagefind** 1.6.0 (MIT, "Copyright (c) Pagefind", https://github.com/Pagefind/pagefind): the docs'
   search. It builds the index after `next build`, and its browser script, WebAssembly and index are
   served under `/_next/static/pagefind/`.
@@ -818,8 +821,8 @@ renders above:
   https://github.com/home-assistant/core (tag `2026.12.0b2`). **Distributed in the source tree** under Apache-2.0
   with this notice; not in an APK, the bundle or a web page. The parity harness's fake HA answers the frontend's
   `frontend/get_translations` and `frontend/get_icons` with it.
-- **Home Assistant frontend's English, German and French UI strings**
-  (`engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale/strings-{en,de,fr}.json`, test data
+- **Home Assistant frontend's English, German, French and Russian UI strings**
+  (`engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale/strings-{en,de,fr,ru}.json`, test data
   in the repo): the values, unmodified, of the frontend keys Vitro's code names, copied from the pinned frontend
   20261125.1's `static/translations` by `tools/vitro-parity/locale-data.mjs`. Apache-2.0
   ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,

@@ -34,7 +34,37 @@ import org.robolectric.shadows.ShadowLooper
 class VitroDumpTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun captureReadsTheExistingStatisticsSceneWithoutAssumingTheTickMargin() {
+    fun captureReadsTheExistingStatisticsSceneWithoutAssumingTheTickMargin() = captureReadsTheStatisticsScene()
+
+    /**
+     * #2980: the font loader's count ([WebFonts.pending]) is one for the whole test JVM, and an earlier test can leave it
+     * up: work whose result was posted to that test's main looper never comes back (FontViewsTest). This test's own
+     * `fontsReady` reads don't depend on it, and the count is left as the earlier test left it.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun fontWorkLeftByAnEarlierTestDoesntChangeWhatThisOneReads() {
+        // Whatever this JVM's earlier tests left, plus one more as a leaking test leaves it.
+        val left = WebFonts.pending.incrementAndGet()
+        try {
+            captureReadsTheStatisticsScene()
+            assertEquals("the earlier tests' count is left as it was", left, WebFonts.pending.get())
+        } finally {
+            WebFonts.pending.decrementAndGet()
+        }
+    }
+
+    private fun captureReadsTheStatisticsScene() {
+        // Its fontsReady reads count only this test's font work: a count another test left up is set aside meanwhile.
+        val leftover = WebFonts.pending.getAndSet(0)
+        try {
+            readStatisticsScene()
+        } finally {
+            WebFonts.pending.addAndGet(leftover)
+        }
+    }
+
+    private fun readStatisticsScene() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val view = VitroView(activity.get(), EntityStore(), 0xFF000000.toInt())
             view.useTestSession(accessToken = { FakeHaServer.TOKEN })

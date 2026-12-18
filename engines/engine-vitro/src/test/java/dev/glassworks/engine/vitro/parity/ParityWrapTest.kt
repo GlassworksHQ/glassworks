@@ -1,0 +1,307 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextUtils
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.LineHeightSpan
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * A wrapped text breaks into the same lines on both sides, or the host fails it (#2589): the bounds and the first line's
+ * position can match while HA fits on one line what Vitro wraps, or ends a line at "Window" where Vitro ends it at "The".
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ParityWrapTest {
+    private val slot = FrameLayout(RuntimeEnvironment.getApplication())
+
+    private fun label(value: String, width: Int, setup: TextView.() -> Unit = {}): TextView = TextView(slot.context).apply {
+        text = value
+        textSize = 14f
+        includeFontPadding = false
+        setup()
+        slot.addView(this, FrameLayout.LayoutParams(width, 300))
+    }
+
+    /**
+     * HA's run, as the capture records it: [h] its range's height; at revision 2 [breaks], where each later line starts,
+     * and [lh], its line height.
+     */
+    private fun ha(text: String, h: Double, breaks: List<Int>? = null, clipped: Boolean = false, lh: Number? = null, weight: Int = 400, size: Int = 14) = JSONObject()
+        .put("slot", 0).put("text", text).put("size", size).put("weight", weight).put("clipped", clipped)
+        .put("x", 0).put("y", 0).put("w", 120).put("h", h)
+        .apply { if (breaks != null) put("breaks", JSONArray(breaks)) }
+        .apply { if (lh != null) put("lh", lh) }
+
+    private fun reference(textRev: Int, texts: List<JSONObject>) = ParityReference(File("none.png"), JSONObject()
+        .put("slots", JSONArray().put(JSONObject("""{"x":0,"y":0,"w":480,"h":600}""")))
+        .put("texts", JSONArray(texts))
+        .apply { if (textRev > 1) put("textRev", textRev) })
+
+    /** [textRev]: the reference's text revision; 1 is one taken before #2589 (no `textRev`). */
+    private fun measure(textRev: Int, vararg texts: JSONObject): ParityMeasure {
+        layout()
+        val ref = reference(textRev, texts.toList())
+        val case = ParityCase.parse("wrap", JSONObject("""{"card":{"type":"tile"}}"""))
+        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        try {
+            val render = VitroRender(bitmap, 1f, listOf(CssRect(0.0, 0.0, 480.0, 600.0)), listOf(slot), slot, emptyList(), emptyList(), emptyList())
+            return ParityCompare.measureStructure(case, ref, render)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun layout() {
+        slot.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        slot.layout(0, 0, 480, 600)
+    }
+
+    /** HA's range height for [lines] lines at [tv]'s line height: one line's glyph height in 14 px Roboto, then a line each. */
+    private fun height(tv: TextView, lines: Int, lineHeight: Double = tv.lineHeight.toDouble()): Double = C14 + (lines - 1) * lineHeight
+
+    /** Where Vitro's layout starts each later line (Minikin's breaks, as the view laid it out). */
+    private fun vitroBreaks(tv: TextView): List<Int> = (1 until tv.layout.lineCount).map { tv.layout.getLineStart(it) }
+
+    private fun wraps(m: ParityMeasure) = m.over(Threshold()).filter { "break into lines differently" in it }
+
+    /** The start of the word before the one at [at]: a break one word earlier. */
+    private fun wordBefore(text: String, at: Int) = text.lastIndexOf(' ', at - 2) + 1
+
+    @Test
+    fun aReferenceBeforeTextRevisionTwoIsJudgedByTheLineCountItsHeightGives() {
+        // s-bubble-scrolling_effect-false: HA's one line, Vitro's two; the reference has no line starts at all.
+        val tv = label(LIGHT, 150)
+        layout()
+        assertEquals("the setup: Vitro wraps once", 2, tv.layout.lineCount)
+        val reason = wraps(measure(1, ha(LIGHT, height(tv, 1)))).single()
+        assertTrue(reason, "1 line(s) in HA" in reason && "2 in Vitro" in reason)
+        // Two lines on both sides passes; three in HA fails.
+        assertEquals(emptyList<String>(), wraps(measure(1, ha(LIGHT, height(tv, 2)))))
+        assertEquals(1, wraps(measure(1, ha(LIGHT, height(tv, 3)))).size)
+        // And HA's two lines against Vitro's one.
+        slot.removeAllViews()
+        val wide = label(LIGHT, 470)
+        assertEquals(1, wraps(measure(1, ha(LIGHT, height(wide, 2)))).size)
+    }
+
+    @Test
+    fun theLineCountTakesTheLineHeightIntoAccount() {
+        // Sensor numbers from #2589's reference: 13 px Roboto, 15.2 px of glyphs and lines 17.8 px apart.
+        assertEquals(1, ParityCompare.haLines(15.2, 15.2, 17.8))
+        assertEquals(2, ParityCompare.haLines(33.0, 15.2, 17.8))
+        // 14 px text: three lines at a 1.5 line height are as tall as a fourth line would make them at 1.2.
+        val c = 16.4
+        val at15 = 21.0
+        val at12 = 16.8
+        assertEquals(3, ParityCompare.haLines(c + 2 * at15, c, at15))
+        assertEquals(4, ParityCompare.haLines(c + 2 * at15, c, at12))
+        assertEquals(3, ParityCompare.haLines(c + 2 * at12, c, at12))
+        // Through the host: a 1.2 and a 1.5 line height, each at its own count.
+        for (lineHeight in listOf(17, 21)) {
+            slot.removeAllViews()
+            val tv = label(SENSOR, 150) { setLineHeight(lineHeight) }
+            layout()
+            assertEquals("line height $lineHeight", emptyList<String>(), wraps(measure(1, ha(SENSOR, height(tv, tv.layout.lineCount)))))
+        }
+    }
+
+    @Test
+    fun atTextRevisionTwoADifferentBreakFailsAndSaysWhere() {
+        // m-bubble-state-wrap-sensor-long-name: two lines on both sides, HA's first ending a word earlier.
+        val tv = label(SENSOR, 300)
+        layout()
+        val vitro = vitroBreaks(tv)
+        assertEquals("the setup: Vitro wraps once", 1, vitro.size)
+        val ha = listOf(wordBefore(SENSOR, vitro[0]))
+        val m = measure(2, ha(SENSOR, height(tv, 2), ha, lh = tv.lineHeight))
+        val reason = wraps(m).single()
+        val haWord = SENSOR.substring(ha[0]).substringBefore(' ')
+        val vitroWord = SENSOR.substring(vitro[0]).substringBefore(' ')
+        assertTrue(reason, "line 2" in reason && "“$haWord”" in reason && "“$vitroWord”" in reason)
+        // A known drift can't take it in: no baseline entry records a wrap.
+        assertTrue(ParityBaseline.worseThan(JSONObject(), m).any { "break into lines differently" in it })
+        // The same breaks pass.
+        assertEquals(emptyList<String>(), wraps(measure(2, ha(SENSOR, height(tv, 2), vitro, lh = tv.lineHeight))))
+    }
+
+    @Test
+    fun aVitroLineStartCountsInTheCollapsedTextAsHaRecordsIt() {
+        // Vitro's source has runs of spaces (a template's output): its line starts are offsets into that source, and
+        // HA's into the collapsed text. The same breaks pass; one a word earlier fails.
+        val tv = label(SENSOR.replace(" ", "   "), 300)
+        layout()
+        val vitro = vitroBreaks(tv).map { at -> tv.text.substring(0, at).replace(Regex("\\s+"), " ").length }
+        assertEquals("the setup: Vitro wraps once", 1, vitro.size)
+        assertEquals(emptyList<String>(), wraps(measure(2, ha(SENSOR, height(tv, 2), vitro, lh = tv.lineHeight))))
+        assertEquals(1, wraps(measure(2, ha(SENSOR, height(tv, 2), listOf(wordBefore(SENSOR, vitro[0])), lh = tv.lineHeight))).size)
+    }
+
+    @Test
+    fun atTextRevisionTwoAWrappedTextWithoutLineStartsOrItsLineHeightFails() {
+        val tv = label(SENSOR, 300)
+        layout()
+        val vitro = vitroBreaks(tv)
+        val neither = wraps(measure(2, ha(SENSOR, height(tv, 2)))).single()
+        assertTrue(neither, "no line starts or line height at text revision 2" in neither)
+        val noBreaks = wraps(measure(2, ha(SENSOR, height(tv, 2), lh = tv.lineHeight))).single()
+        assertTrue(noBreaks, "no line starts at text revision 2" in noBreaks)
+        val noHeight = wraps(measure(2, ha(SENSOR, height(tv, 2), vitro))).single()
+        assertTrue(noHeight, "no line height at text revision 2" in noHeight)
+        // One line needs none.
+        slot.removeAllViews()
+        val wide = label(LIGHT, 470)
+        assertEquals(emptyList<String>(), wraps(measure(2, ha(LIGHT, height(wide, 1)))))
+    }
+
+    @Test
+    fun aTextHaCutsOrVitroElidesIsNotJudgedHere() {
+        // Where each engine cuts a long text is the device run's to judge (its `text-cut` check), not a wrap.
+        val tv = label(SENSOR, 150)
+        layout()
+        assertEquals(emptyList<String>(), wraps(measure(1, ha(SENSOR, height(tv, 1), clipped = true))))
+        slot.removeAllViews()
+        val cut = label(SENSOR, 150) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        assertEquals(emptyList<String>(), wraps(measure(2, ha(SENSOR, height(cut, 3), listOf(9, 20), lh = 17))))
+    }
+
+    @Test
+    fun atTextRevisionTwoTheLineCountUsesTheLineHeightHaRecorded() {
+        // Vitro's lines are 17 px apart; HA's record says 40. Its 57 px tall text is two of HA's lines, where Vitro's
+        // spacing would count three: the count that decides whether line starts are due is HA's.
+        val tv = label(SENSOR, 150) { setLineHeight(17) }
+        layout()
+        val reason = wraps(measure(2, ha(SENSOR, C14 + 40, lh = 40))).single()
+        assertTrue(reason, "2 line(s) by its height" in reason)
+    }
+
+    @Test
+    fun aVitroLineHeightOffByThirtyPercentStillCountsTwoLines() {
+        // A reference before revision 2 has no line height of HA's: the step between its lines is Vitro's. Two lines
+        // still count as two with Vitro's 30 % over or under HA's.
+        for (off in listOf(0.7, 1.3)) {
+            assertEquals("off by $off", 2, ParityCompare.haLines(15.2 + 17.8, 15.2, 17.8 * off))
+            assertEquals("off by $off", 1, ParityCompare.haLines(15.2, 15.2, 17.8 * off))
+        }
+        // Through the host: Vitro's lines 17 px apart, HA's 17 / 1.3 and 17 / 0.7.
+        val tv = label(LIGHT, 150) { setLineHeight(17) }
+        layout()
+        assertEquals("the setup: Vitro wraps once", 2, tv.layout.lineCount)
+        for (haLine in listOf(17 / 1.3, 17 / 0.7)) {
+            assertEquals("HA's lines $haLine px apart", emptyList<String>(), wraps(measure(1, ha(LIGHT, height(tv, 2, haLine)))))
+        }
+    }
+
+    @Test
+    fun beforeTextRevisionTwoTheStepIsTheLineSpacingVitroLaysOut() {
+        // s1 markdown-cardmod-line-clamp: Vitro's markdown sets its 22.4 px lines with a span, which the TextView's own
+        // line height (16 px) doesn't hold. HA's three lines, 60.8 px tall, are Vitro's three.
+        val tv = label("", 190) { text = SpannableString(SENSOR).apply { setSpan(LineHeightSpan.Standard(22), 0, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE) } }
+        layout()
+        assertEquals("the setup: three lines", 3, tv.layout.lineCount)
+        assertTrue("the setup: the TextView's own line height isn't the span's (${tv.lineHeight})", tv.lineHeight < 19)
+        assertEquals(emptyList<String>(), wraps(measure(1, ha(SENSOR, height(tv, 3, 22.0)))))
+        val four = wraps(measure(1, ha(SENSOR, height(tv, 4, 22.0)))).single()
+        assertTrue(four, "4 line(s) in HA" in four && "3 in Vitro" in four)
+        // A larger last word makes Vitro's last line taller: the step is still the spacing of its own lines.
+        slot.removeAllViews()
+        val word = SENSOR.lastIndexOf(' ') + 1
+        val mixed = label("", 220) { text = SpannableString(SENSOR).apply { setSpan(AbsoluteSizeSpan(28), word, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE) } }
+        layout()
+        val baselines = (0 until mixed.layout.lineCount).map { mixed.layout.getLineBaseline(it) }
+        assertEquals("the setup: three lines", 3, baselines.size)
+        assertTrue("the setup: a taller last line ($baselines)", baselines[2] - baselines[1] > baselines[1] - baselines[0] + 6)
+        assertEquals(emptyList<String>(), wraps(measure(1, ha(SENSOR, height(mixed, 3, (baselines[1] - baselines[0]).toDouble())))))
+    }
+
+    @Test
+    fun aSpanSizedTextStepsByTheSpacingVitroLaysItOutWith() {
+        // A markdown heading: 28 px text in a span, in a TextView whose own paint is 14 px. Its lines are laid out
+        // 28 px text apart already: the step is that, not that scaled again by HA's size over the paint's.
+        val tv = label("", 400) { text = SpannableString(SENSOR).apply { setSpan(AbsoluteSizeSpan(28), 0, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE) } }
+        layout()
+        val baselines = (0 until tv.layout.lineCount).map { tv.layout.getLineBaseline(it) }
+        assertEquals("the setup: three lines", 3, baselines.size)
+        val step = (baselines[1] - baselines[0]).toDouble()
+        assertEquals(emptyList<String>(), wraps(measure(1, ha(SENSOR, 1.17 * 28 + 2 * step, size = 28))))
+        assertEquals(1, wraps(measure(1, ha(SENSOR, 1.17 * 28 + 3 * step, size = 28))).size)
+    }
+
+    @Test
+    fun aBlankLineVitroKeepsStartsALineAsTheRecordDoes() {
+        // "alpha", a blank line, "beta" (HA's pre-line text, a template's newlines): Vitro starts a line at the blank
+        // one and at "beta", both at offset 6 of the collapsed "alpha beta", as the capture records them.
+        val tv = label("alpha\n\nbeta", 300)
+        layout()
+        assertEquals("the setup: three lines", 3, tv.layout.lineCount)
+        assertEquals(emptyList<String>(), wraps(measure(2, ha("alpha beta", height(tv, 3), listOf(6, 6), lh = tv.lineHeight))))
+        val one = wraps(measure(2, ha("alpha beta", height(tv, 3), listOf(6), lh = tv.lineHeight))).single()
+        assertTrue(one, "(2 line(s) vs 3)" in one)
+    }
+
+    @Test
+    fun aBaselineUpdateNeverTakesAWrapIn() {
+        // An update run accepts drift it can record in baseline.json; a wrap it can't, so it fails the run (and
+        // commits nothing) as an ordinary one does.
+        val tv = label(LIGHT, 150)
+        layout()
+        val frame = ParityFrame.load().first()
+        val case = ParityCase.parse("wrap", JSONObject("""{"card":{"type":"tile"}}"""))
+        val wrapped = measure(1, ha(LIGHT, height(tv, 1)))
+        val bounds = measure(1, ha(LIGHT, height(tv, 2)))
+        val wrap = ParityResult("committed", frame, case, ParityStatus.REGRESSION, wrapped, wraps(wrapped), emptyList(), null)
+        val drift = ParityResult("committed", frame, case, ParityStatus.REGRESSION, bounds, listOf("bounds Δ3.0 px > 2.0"), emptyList(), null)
+        assertEquals(listOf(wrap), fatalResults(listOf(wrap, drift), acceptDrift = true))
+        assertEquals(listOf(wrap, drift), fatalResults(listOf(wrap, drift), acceptDrift = false))
+    }
+
+    @Test
+    fun aLineStartPastTheTextFailsWithAReasonNotAnException() {
+        // A reference written wrong (an offset past its text): the case fails and says so; the run goes on.
+        val tv = label(SENSOR, 300)
+        layout()
+        val reason = wraps(measure(2, ha(SENSOR, height(tv, 2), listOf(SENSOR.length + 5), lh = tv.lineHeight))).single()
+        assertTrue(reason, "past its ${SENSOR.length} characters" in reason)
+    }
+
+    @Test
+    fun oneLinesGlyphHeightComesFromHaOneLineTextsInTheSameStyle() {
+        val t = ha(SENSOR, 40.0)
+        fun c(vararg others: JSONObject): Double = reference(1, listOf(t, *others)).texts.let { all -> ParityCompare.contentHeight(all, all.first()) }
+        // No sibling: Roboto's ascent plus descent at 14 px.
+        assertEquals(C14, c(), 0.01)
+        // A one-line sibling in the same size and weight gives it.
+        assertEquals(15.9, c(ha("Kitchen", 15.9), ha("Hall", 16.2)), 0.001)
+        // Not one in another weight, one HA cuts, one that wraps, or one too tall for a line.
+        assertEquals(C14, c(ha("Kitchen", 15.9, weight = 500), ha("Hall", 15.0, clipped = true), ha("Den", 14.0, listOf(4), lh = 17), ha("Attic", 21.0)), 0.01)
+    }
+
+    private companion object {
+        const val SENSOR = "Upstairs Guest Bedroom Reading Nook Temperature Next To The Window"
+        const val LIGHT = "Upstairs Guest Bedroom Reading Nook"
+
+        /** One line's glyph height in 14 px Roboto (ascent + descent, 1.17 em), as the record's range height gives it. */
+        const val C14 = 1.17 * 14
+    }
+}
