@@ -67,6 +67,11 @@ class Moves(unittest.TestCase):
         side = text(dx=0.25 + D.TOLERANCE * 2)
         self.assertEqual([("s1/tile", "“Kitchen” dx", 0.25, side["dx"])], D.diff(report(result()), report(result(texts=[side]))).details)
 
+    def test_two_thousandths_of_a_css_px_move_a_text(self):
+        # The tolerance is the harness's float noise, far under a device pixel: 0.002 CSS px moves, 0.0005 doesn't.
+        self.assertEqual(1, len(D.diff(report(result()), report(result(texts=[text(dy=-0.498)]))).details))
+        self.assertEqual(0, len(D.diff(report(result()), report(result(texts=[text(dy=-0.4995)]))).details))
+
     def test_a_position_only_one_run_has(self):
         # HA cuts a text across in one run only: found in both, its dx (unknown where HA cuts it) on one side.
         cut = text(dx=None)
