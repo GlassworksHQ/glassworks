@@ -41,15 +41,23 @@ export function releaseCameraControls() {
   }
 }
 
-/** Runs in HA's page: how many `ha-camera-stream`s (shadow roots included) are still connecting (`_status.connecting`). */
+/**
+ * Runs in HA's page: the camera of each `ha-camera-stream` (shadow roots included) still connecting
+ * (`_status.connecting`), by its `stateObj`'s entity id. Not an unavailable camera's: HA never connects its stream,
+ * and draws it so (#2943 review).
+ */
 export function camerasConnecting() {
   const roots = [document];
   for (let i = 0; i < roots.length; i++) {
     for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
   }
-  let n = 0;
-  for (const root of roots) for (const s of root.querySelectorAll('ha-camera-stream')) if (s._status && s._status.connecting === true) n++;
-  return n;
+  const ids = [];
+  for (const root of roots) {
+    for (const s of root.querySelectorAll('ha-camera-stream')) {
+      if (s._status && s._status.connecting === true && s.stateObj?.state !== 'unavailable') ids.push(s.stateObj?.entity_id ?? null);
+    }
+  }
+  return ids;
 }
 
 /** How long the capture waits for camera streams to connect: an HLS stream takes 2-3 s (two 1 s segments first). */
@@ -70,12 +78,13 @@ export function streamWaitDone(connecting, elapsedMs) {
 }
 
 /**
- * The cameras the fake HA streamed (its /clarity/cameras `hls`) in a codec other than VP9, as "camera (CODECS)", each
- * once: the host browser (HeadlessChrome) plays no H.264, so such a stream never plays there (#2943 review). A corpus
- * still with no VP9 rendition falls back to H.264 (fakehome.camera_codecs).
+ * Of [ids] (the cameras the page is connecting), those the fake HA streamed (its /clarity/cameras `hls`) in a codec
+ * other than VP9, as "camera (CODECS)", each once: the host browser (HeadlessChrome) plays no H.264, so such a stream
+ * never plays there (#2943 review). A corpus still with no VP9 rendition falls back to H.264
+ * (fakehome.camera_codecs). Other cameras' streams in the fake's record are an earlier case's.
  */
-export function streamCodecGaps(cameras) {
-  const gaps = (cameras?.hls || []).filter((s) => !String(s.codec || '').startsWith('vp09.'))
+export function streamCodecGaps(cameras, ids) {
+  const gaps = (cameras?.hls || []).filter((s) => ids.includes(s.camera) && !String(s.codec || '').startsWith('vp09.'))
     .map((s) => `${s.camera} (${s.codec || 'none'})`);
   return [...new Set(gaps)];
 }

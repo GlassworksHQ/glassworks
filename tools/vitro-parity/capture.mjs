@@ -981,12 +981,19 @@ async function settleMasonry(page) {
  */
 async function awaitCameraStreams(page) {
   const t0 = Date.now();
-  while (!streamWaitDone(await page.evaluate(camerasConnecting), Date.now() - t0)) await page.waitForTimeout(250);
-  // A stream in a codec this browser can't play (a still with no VP9 rendition) fails the case, named (#2943 review).
-  const gaps = streamCodecGaps(await (await fetch(creds.origin + '/clarity/cameras')).json());
-  if (gaps.length) {
-    throw new Error(`the host browser plays no H.264, and the fake HA streamed ${gaps.join(', ')}: give each camera ` +
-      "still a VP9 rendition in the corpus's fixtures/videos (tools/vitro-parity/still_video.py)");
+  for (;;) {
+    const connecting = await page.evaluate(camerasConnecting);
+    // A stream in a codec this browser can't play (a still with no VP9 rendition) never connects: the case fails,
+    // naming it, before the wait runs out (#2943 review).
+    if (connecting.length) {
+      const gaps = streamCodecGaps(await (await fetch(creds.origin + '/clarity/cameras')).json(), connecting);
+      if (gaps.length) {
+        throw new Error(`the host browser plays no H.264, and the fake HA streamed ${gaps.join(', ')}: give each ` +
+          "camera still a VP9 rendition in the corpus's fixtures/videos (tools/vitro-parity/still_video.py)");
+      }
+    }
+    if (streamWaitDone(connecting.length, Date.now() - t0)) return;
+    await page.waitForTimeout(250);
   }
 }
 
