@@ -196,6 +196,29 @@ class CameraTalkTest {
         stopped()
     }
 
+    /**
+     * `held` is one flag for every page, freed only by its grant's release: a test that ends with a page's microphone
+     * taken and never dismissed would leave the next test's pages unable to talk (#2984). resetForTests() forgets it.
+     */
+    @org.junit.After
+    fun forgetGrants() {
+        // A test here that ends with a page's microphone taken must not leave the next one without (#2984).
+        CameraTalkPage.resetForTests()
+    }
+
+    @Test fun aGrantATestNeverReleasedIsForgottenForTheNextTest() {
+        val abandoned = CameraTalkPage(host).open(FakeHaServer.BASE) { s, _ -> state = s }.apply { attach(mic) }
+        abandoned.toggle()
+        permission(true)
+        assertEquals("the abandoned page records", listOf("pause", "record"), log)
+        CameraTalkPage.resetForTests()
+        log.clear()
+        val next = CameraTalkPage(host).open(FakeHaServer.BASE) { s, _ -> state = s }.apply { attach(mic) }
+        next.toggle()
+        permission(true)
+        assertEquals("the next page takes the microphone for its own recorder", listOf("pause", "record"), log)
+    }
+
     @Test fun aReplacementWithoutAssistCannotRecordBeforeTheOldRecorderStops() {
         val page = CameraTalkPage(host)
         fun open() = page.open(FakeHaServer.BASE) { s, _ -> state = s }.apply { attach(mic) }
