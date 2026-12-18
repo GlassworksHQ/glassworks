@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 
 /**
@@ -101,20 +102,38 @@ internal class MoreInfoSheetHeader(
     val bar: LinearLayout = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        // Keep Android's row order LTR and mirror explicitly from HA's page direction so panels without supportsRtl match.
+        val rtl = pageRtl(this)
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
         applySides(wideHeader)
-        addView(closeButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+        if (rtl) {
+            breadcrumbView.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+            titleView.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+        }
         // .title: the breadcrumb's 16 px line 18 px down, the name's 24 px line under it (22 px down without one).
         val titles = FrameLayout(ctx.context).apply {
             addView(breadcrumbView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(16f)).apply { topMargin = ctx.px(18f) })
             addView(titleView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(24f)).apply { topMargin = ctx.px(34f) })
         }
-        addView(titles, LinearLayout.LayoutParams(0, ctx.px(HEIGHT_DP), 1f).apply {
-            marginStart = ctx.px(4f)
-            marginEnd = ctx.px(4f)
-        })
-        addView(historyButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+        val titleLp = LinearLayout.LayoutParams(0, ctx.px(HEIGHT_DP), 1f).apply {
+            leftMargin = ctx.px(4f)
+            rightMargin = ctx.px(4f)
+        }
+        val closeLp = LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f))
+        val historyLp = LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f))
         // A child view's action: never beside History, which a child view hides.
-        addView(headerActions, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        val actionsLp = LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f))
+        if (rtl) {
+            addView(headerActions, actionsLp)
+            addView(historyButton, historyLp)
+            addView(titles, titleLp)
+            addView(closeButton, closeLp)
+        } else {
+            addView(closeButton, closeLp)
+            addView(titles, titleLp)
+            addView(historyButton, historyLp)
+            addView(headerActions, actionsLp)
+        }
     }
 
     /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */

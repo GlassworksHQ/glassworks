@@ -10,6 +10,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.text.method.SingleLineTransformationMethod
 import android.text.method.TransformationMethod
+import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
 import android.view.Gravity
 import android.view.View
@@ -39,6 +40,23 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     internal var exactEllipsis = false
     /** HA's paragraph direction for an exact menu cut, independent of its first strong character. */
     internal var rtlEllipsis = false
+
+    /** Gecko's `line-height: normal` box and baseline for a menu line ([setNormalLineBox]), or 0 to use Android's. */
+    private var normalLinePx = 0
+    private var normalAbovePx = 0
+    private var normalAscentPx = 0
+    private var normalDescentPx = 0
+
+    /** Sets Gecko's `line-height: normal` box ([linePx] tall, baseline [abovePx] down) and fallback metrics for [Cut]. */
+    internal fun setNormalLineBox(linePx: Int, abovePx: Int, ascentPx: Int = abovePx, descentPx: Int = linePx - abovePx) {
+        if (normalLinePx == linePx && normalAbovePx == abovePx && normalAscentPx == ascentPx && normalDescentPx == descentPx) return
+        normalLinePx = linePx
+        normalAbovePx = abovePx
+        normalAscentPx = ascentPx
+        normalDescentPx = descentPx
+        shiftLayout = null
+        invalidate()
+    }
 
     /** The content box's exact width in device px, when the layout knows it better than whole px; else null. */
     var exactBox: Float? = null
@@ -180,6 +198,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         lastWidthSpec = measuredWidthSpec
         lastHeightSpec = measuredHeightSpec
         super.onLayout(changed, left, top, right, bottom)
+        updateRtlLeftOrigin()
     }
 
     /**
@@ -387,11 +406,28 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             val l = layout ?: return 0
             if (l.lineCount != 1 || gravity and Gravity.VERTICAL_GRAVITY_MASK != Gravity.CENTER_VERTICAL) return 0
             val box = height - extendedPaddingTop - extendedPaddingBottom
-            if (box <= 0 || l.height <= box) return 0
+            if (box <= 0) return 0
+            val baseline = l.getLineBaseline(0)
+            if (normalLinePx > 0) {
+                if (shiftLayout === l && shiftBaseline == baseline && shiftHeight == l.height && shiftBox == box &&
+                    shiftSize == paint.textSize && shiftFace === paint.typeface &&
+                    shiftPadLeft == compoundPaddingLeft && shiftPadRight == compoundPaddingRight) return shift
+                // Match Gecko's `line-height: normal` baseline inside the content box instead of TextView's int centering.
+                shift = normalAbovePx - baseline
+                shiftLayout = l
+                shiftBaseline = baseline
+                shiftHeight = l.height
+                shiftBox = box
+                shiftSize = paint.textSize
+                shiftFace = paint.typeface
+                shiftPadLeft = compoundPaddingLeft
+                shiftPadRight = compoundPaddingRight
+                return shift
+            }
+            if (l.height <= box) return 0
             // Drawn every frame: the answer is kept for this layout, box and font.
             // TextView reuses one BoringLayout across texts, so the layout's own baseline and height are in the key:
             // includeFontPadding, or (Android 13 and later) a taller fallback glyph in the new text, moves them.
-            val baseline = l.getLineBaseline(0)
             if (shiftLayout === l && shiftBaseline == baseline && shiftHeight == l.height && shiftBox == box &&
                 shiftSize == paint.textSize && shiftFace === paint.typeface &&
                 shiftPadLeft == compoundPaddingLeft && shiftPadRight == compoundPaddingRight) return shift
@@ -502,6 +538,23 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         return true
     }
 
+    /**
+     * Android draws a left-aligned RTL line from `left - (int)extent`, dropping the fractional width, and splits
+     * letter-spacing half-and-half where Gecko puts all of it on each glyph's left (#2292). Move the draw to match.
+     */
+    private fun updateRtlLeftOrigin() {
+        if (!rtlEllipsis) return
+        val l = layout ?: return
+        val horiz = gravity and Gravity.HORIZONTAL_GRAVITY_MASK
+        val origin = if (horiz == Gravity.LEFT && l.lineCount == 1 && l.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT) {
+            val extent = l.getLineMax(0)
+            val frac = extent - extent.toInt()
+            val spacing = paint.letterSpacing * textSize
+            frac + spacing / 2f
+        } else 0f
+        textOriginPx = origin
+    }
+
     private fun oneLine() = maxLines == 1 && (ellipsize == TextUtils.TruncateAt.END || transformationMethod is Cut)
 
     /** What Android's own layout kept: [GeckoTextCut.WHOLE] when it isn't ellipsized, else the chars before "…". */
@@ -547,8 +600,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             prefix
         } else null
         if (rtlEllipsis) gravity = Gravity.CENTER_VERTICAL or (if (rtl == null) Gravity.LEFT else Gravity.RIGHT)
-        if (current !is Cut || current.keep != keep || current.inner !== inner || current.rtl != rtl) {
-            transformationMethod = Cut(inner, keep, rtl)
+        val keepA = if (rtl != null) normalAscentPx else 0
+        val keepD = if (rtl != null) normalDescentPx else 0
+        if (current !is Cut || current.keep != keep || current.inner !== inner || current.rtl != rtl ||
+            current.keepAscent != keepA || current.keepDescent != keepD) {
+            transformationMethod = Cut(inner, keep, rtl, keepA, keepD)
         }
         if (ellipsize != null) ellipsize = null
         setHorizontallyScrolling(true)
@@ -561,7 +617,10 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
 
 
     /** The text cut after [keep] chars with "…" ([NativeCut.keep]'s answer), over [inner]'s transformation. */
-    private class Cut(val inner: TransformationMethod?, val keep: Int, val rtl: String?) : TransformationMethod {
+    private class Cut(
+        val inner: TransformationMethod?, val keep: Int, val rtl: String?,
+        val keepAscent: Int = 0, val keepDescent: Int = 0,
+    ) : TransformationMethod {
         override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
             val t = inner?.getTransformation(source, view) ?: source ?: return null
             // No visual cluster fits with a marker. Clip the original line on
@@ -573,11 +632,25 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             val prefix = if (rtl == null) SpannableStringBuilder(t, 0, keep) else SpannableStringBuilder("\u200f$rtl")
             return prefix.append(GeckoTextCut.ELLIPSIS).apply {
                 setSpan(GeckoMarkerRun(), length - 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                // Keep the hidden fallback font's ascent/descent when an RTL cut leaves only Latin glyphs (#2292).
+                if (keepAscent > 0 || keepDescent > 0) {
+                    setSpan(KeepLineMetricsSpan(keepAscent, keepDescent), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                }
             }
         }
 
         override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
             inner?.onFocusChanged(view, sourceText, focused, direction, previouslyFocusedRect)
+        }
+    }
+
+    /** Ensures a cut RTL line never shrinks below the full string's fallback font metrics (#2292). */
+    private class KeepLineMetricsSpan(private val ascent: Int, private val descent: Int) : LineHeightSpan {
+        override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: android.graphics.Paint.FontMetricsInt) {
+            if (-ascent < fm.ascent) fm.ascent = -ascent
+            if (descent > fm.descent) fm.descent = descent
+            if (fm.ascent < fm.top) fm.top = fm.ascent
+            if (fm.descent > fm.bottom) fm.bottom = fm.descent
         }
     }
 }

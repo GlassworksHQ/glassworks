@@ -1,0 +1,249 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoClimateView
+import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
+import dev.glassworks.engine.vitro.cards.SelectFlow
+import dev.glassworks.engine.vitro.cards.ThermostatDialView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * More Info RTL mirroring (#3047) and select menu RTL text offsets (#2292).
+ *
+ * Intentionally does NOT set FLAG_SUPPORTS_RTL: real panels lack supportsRtl, so Android keeps
+ * every view's layoutDirection LTR and only HA's profile language says the page is right to left.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MoreInfoRtlMirrorTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val previousLocale = HaLocale.current
+
+    @After fun tearDown() {
+        HaLocale.set(previousLocale, notify = false)
+        HaDisplay.reset()
+        HaText.reset()
+    }
+
+    private fun ctx(lang: String): VitroCardContext {
+        HaLocale.set(previousLocale.copy(language = lang), notify = false)
+        return VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), false),
+            resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+    }
+
+    private fun all(v: View): List<View> =
+        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun leftIn(v: View, root: View): Int {
+        var left = 0
+        var cur: View = v
+        while (cur !== root) {
+            left += cur.left
+            cur = cur.parent as View
+        }
+        return left
+    }
+
+    private fun drawnBaseline(t: GeckoCutText, root: View): Int {
+        val shift = t.lineBoxShiftPx
+        // drawOnLineBox translates by (extendedPaddingTop + shift) with no TextView centering offset.
+        return topIn(t, root) + if (shift != 0) t.extendedPaddingTop + t.layout.getLineBaseline(0) + shift else t.baseline
+    }
+
+    private fun topIn(v: View, root: View): Int {
+        var top = 0
+        var cur: View = v
+        while (cur !== root) {
+            top += cur.top
+            cur = cur.parent as View
+        }
+        return top
+    }
+
+    private fun layout(v: View, w: Int, h: Int) {
+        v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+    }
+
+    private fun climateState() = EntityState(
+        "climate.living_room", "cool",
+        mapOf(
+            "friendly_name" to "Living Room",
+            "hvac_modes" to listOf("off", "cool"),
+            "preset_modes" to listOf("none", "eco"),
+            "fan_modes" to listOf("auto", "low"),
+            "min_temp" to 16.0, "max_temp" to 30.0,
+            "temperature" to 24.0, "current_temperature" to 26.0,
+            "supported_features" to (1 or 8 or 16),
+        ),
+    )
+
+    @Test fun headerMirrorsCloseAndHistoryInRtlWithoutSupportsRtl() {
+        val rtl = MoreInfoSheetHeader(ctx("he"), wideHeader = true, isShowingHistory = { false }, onClose = {}, onHistory = {})
+        assertEquals(View.LAYOUT_DIRECTION_LTR, rtl.bar.layoutDirection)
+        layout(rtl.bar, 870, 102)
+        assertTrue(
+            "Hebrew header must place close button to the right of history (close=${rtl.closeButton.left}, history=${rtl.historyButton.left})",
+            rtl.closeButton.left > rtl.historyButton.left,
+        )
+
+        val ltr = MoreInfoSheetHeader(ctx("en"), wideHeader = true, isShowingHistory = { false }, onClose = {}, onHistory = {})
+        layout(ltr.bar, 870, 102)
+        assertTrue(
+            "English header must place close button to the left of history (close=${ltr.closeButton.left}, history=${ltr.historyButton.left})",
+            ltr.closeButton.left < ltr.historyButton.left,
+        )
+    }
+
+    @Test fun climateSteppersPutPlusLeftOfMinusInRtlAndKeepDescriptionsMatched() {
+        val s = climateState()
+        store.putLocal(s)
+
+        val rtlView = MoreInfoClimateView(ctx("he"), s.entityId).apply { bind(s) }
+        layout(rtlView, 870, 1200)
+        val rtlFrame = all(rtlView).filterIsInstance<ThermostatDialView>().map { it.parent as FrameLayout }.first { it.visibility == View.VISIBLE }
+        val rtlSteps = rtlFrame.getChildAt(1) as LinearLayout
+        val rtlFirst = rtlSteps.getChildAt(0)
+        val rtlSecond = rtlSteps.getChildAt(1)
+        assertEquals("left button must be + in RTL", 1, rtlFirst.tag)
+        assertEquals("right button must be - in RTL", -1, rtlSecond.tag)
+        assertTrue("plus must sit left of minus in RTL", rtlFirst.left < rtlSecond.left)
+        assertEquals(HaText.ui("ui.components.climate-control.temperature_up"), rtlFirst.contentDescription)
+        assertEquals(HaText.ui("ui.components.climate-control.temperature_down"), rtlSecond.contentDescription)
+
+        val ltrView = MoreInfoClimateView(ctx("en"), s.entityId).apply { bind(s) }
+        layout(ltrView, 870, 1200)
+        val ltrFrame = all(ltrView).filterIsInstance<ThermostatDialView>().map { it.parent as FrameLayout }.first { it.visibility == View.VISIBLE }
+        val ltrSteps = ltrFrame.getChildAt(1) as LinearLayout
+        assertEquals("left button must be - in LTR", -1, ltrSteps.getChildAt(0).tag)
+        assertEquals("right button must be + in LTR", 1, ltrSteps.getChildAt(1).tag)
+    }
+
+    @Test fun selectFlowLaysOutMenusRightToLeftInRtl() {
+        val s = climateState()
+        store.putLocal(s)
+
+        val rtlView = MoreInfoClimateView(ctx("he"), s.entityId).apply { bind(s) }
+        layout(rtlView, 870, 1200)
+        val rtlFlow = all(rtlView).filterIsInstance<SelectFlow>().first()
+        val rtlMenus = (0 until rtlFlow.childCount).map { rtlFlow.getChildAt(it) }.filter { it.visibility == View.VISIBLE }
+        assertEquals(3, rtlMenus.size)
+        assertTrue("Mode menu must sit right of Preset in RTL", rtlMenus[0].left > rtlMenus[1].left)
+        assertTrue("Preset menu must sit right of Fan in RTL", rtlMenus[1].left > rtlMenus[2].left)
+
+        val ltrView = MoreInfoClimateView(ctx("en"), s.entityId).apply { bind(s) }
+        layout(ltrView, 870, 1200)
+        val ltrFlow = all(ltrView).filterIsInstance<SelectFlow>().first()
+        val ltrMenus = (0 until ltrFlow.childCount).map { ltrFlow.getChildAt(it) }.filter { it.visibility == View.VISIBLE }
+        assertEquals(3, ltrMenus.size)
+        assertTrue("Mode menu must sit left of Preset in LTR", ltrMenus[0].left < ltrMenus[1].left)
+        assertTrue("Preset menu must sit left of Fan in LTR", ltrMenus[1].left < ltrMenus[2].left)
+    }
+
+    @Test fun coverButtonsMirrorOrderInRtl() {
+        val s = EntityState(
+            "cover.shade", "open",
+            mapOf("friendly_name" to "Shade", "current_position" to 50, "supported_features" to (1 or 2 or 4 or 8)),
+        )
+        store.putLocal(s)
+
+        val rtlCover = MoreInfoCoverView(ctx("he"), s.entityId).apply { update(s) }
+        layout(rtlCover, 870, 1000)
+        val rtlOpen = all(rtlCover).first { it.contentDescription == HaText.ui("ui.card.cover.open_cover") }
+        val rtlClose = all(rtlCover).first { it.contentDescription == HaText.ui("ui.card.cover.close_cover") }
+        assertTrue("Open must sit right of Close in RTL", leftIn(rtlOpen, rtlCover) > leftIn(rtlClose, rtlCover))
+
+        val ltrCover = MoreInfoCoverView(ctx("en"), s.entityId).apply { update(s) }
+        layout(ltrCover, 870, 1000)
+        val ltrOpen = all(ltrCover).first { it.contentDescription == HaText.ui("ui.card.cover.open_cover") }
+        val ltrClose = all(ltrCover).first { it.contentDescription == HaText.ui("ui.card.cover.close_cover") }
+        assertTrue("Open must sit left of Close in LTR", leftIn(ltrOpen, ltrCover) < leftIn(ltrClose, ltrCover))
+    }
+
+    @Test fun rtlSelectMenuMatchesGeckoNormalLineBoxesCutMetricsAndLeftOrigin() {
+        val c = ctx("he")
+
+        fun measureMenu(widthDp: Float, labelStr: String, valueStr: String): Pair<GeckoCutText, GeckoCutText> {
+            val menu = HaControlSelectMenu(c, "mdi:fan", labelStr)
+            menu.setLabel(labelStr)
+            menu.bind(listOf("v" to valueStr), "v", true)
+            val host = FrameLayout(activity)
+            host.addView(menu, FrameLayout.LayoutParams(c.px(widthDp), c.px(48f)))
+            activity.setContentView(host)
+            layout(host, c.px(widthDp), c.px(48f))
+            repeat(2) { menu.viewTreeObserver.dispatchOnPreDraw() }
+            val texts = all(menu).filterIsInstance<GeckoCutText>()
+            return texts[0] to texts[1]
+        }
+
+        // Mixed Hebrew/Latin value cut to Latin-only at 120 CSS px keeps hidden Hebrew metrics (baseline 57, not 55).
+        val (cutLabel, cutValue) = measureMenu(120f, "מצב מאורר", "Turbo 2 מהירות גבוהה")
+        assertEquals("label box height at 12 CSS px / 1.5x", 26, cutLabel.height)
+        assertEquals("value box height at 14 CSS px / 1.5x", 30, cutValue.height)
+        val cutValueRoot = cutValue.parent.parent as View
+        assertEquals("label baseline matches Gecko", 28, drawnBaseline(cutLabel, cutValueRoot))
+        assertEquals("cut Latin-only value baseline keeps Hebrew height", 57, drawnBaseline(cutValue, cutValueRoot))
+        assertTrue("cut value layout must retain Hebrew descent/ascent height (>=29, got ${cutValue.layout.height})", cutValue.layout.height >= 29)
+        assertTrue("left-aligned RTL label shifts right to match Gecko spacing/extent (${cutLabel.textOriginPx})", cutLabel.textOriginPx > 0.5f)
+
+        // Latin-only value ("Auto") uses Roboto's normalLine (28 px, baseline 56) while Hebrew label stays 26 px (baseline 29).
+        val (autoLabel, autoValue) = measureMenu(120f, "מצב מאורר", "Auto")
+        val autoRoot = autoValue.parent.parent as View
+        assertEquals(26, autoLabel.height)
+        assertEquals(28, autoValue.height)
+        assertEquals(29, drawnBaseline(autoLabel, autoRoot))
+        assertEquals(56, drawnBaseline(autoValue, autoRoot))
+
+        // LTR menu stays completely unchanged (1.4 line box, zero textOriginPx).
+        val enCtx = ctx("en")
+        val enMenu = HaControlSelectMenu(enCtx, "mdi:fan", "Fan mode")
+        enMenu.setLabel("Fan mode")
+        enMenu.bind(listOf("v" to "Auto"), "v", true)
+        val enHost = FrameLayout(activity)
+        enHost.addView(enMenu, FrameLayout.LayoutParams(enCtx.px(120f), enCtx.px(48f)))
+        activity.setContentView(enHost)
+        layout(enHost, enCtx.px(120f), enCtx.px(48f))
+        val (enLabel, enValue) = all(enMenu).filterIsInstance<GeckoCutText>()
+        assertEquals(25, enLabel.height)
+        assertEquals(29, enValue.height)
+        assertEquals(0f, enLabel.textOriginPx, 0f)
+        assertEquals(0f, enValue.textOriginPx, 0f)
+    }
+}

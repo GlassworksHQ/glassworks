@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -344,15 +345,27 @@ internal class SelectFlow(private val ctx: VitroCardContext) : ViewGroup(ctx.con
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = pageRtl(this)
         var y = 0
         // An empty row (none is measured, but a subclass or a future change could add one) has nothing to lay out.
         for (row in rows.filter { it.isNotEmpty() }) {
             val w = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
-            var x = if (wraps) (width - w) / 2 else 0
+            var x = when {
+                rtl && wraps -> (width + w) / 2
+                rtl -> width
+                wraps -> (width - w) / 2
+                else -> 0
+            }
             val rowH = row.maxOf { it.measuredHeight }
             for (k in row) {
-                k.layout(x, y, x + k.measuredWidth, y + k.measuredHeight)
-                x += k.measuredWidth + gap
+                if (rtl) {
+                    x -= k.measuredWidth
+                    k.layout(x, y, x + k.measuredWidth, y + k.measuredHeight)
+                    x -= gap
+                } else {
+                    k.layout(x, y, x + k.measuredWidth, y + k.measuredHeight)
+                    x += k.measuredWidth + gap
+                }
             }
             y += rowH + gap
         }

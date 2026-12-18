@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -746,7 +747,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */
-    private fun showBackHeader() = header.showBack(layoutDirection == LAYOUT_DIRECTION_RTL)
+    private fun showBackHeader() = header.showBack(pageRtl(this))
 
     /** Header bar for the main dialog view: Close (`×`). */
     private fun showCloseHeader() = header.showClose()
