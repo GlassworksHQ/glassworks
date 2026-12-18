@@ -44,10 +44,11 @@ class VitroDumpTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun fontWorkLeftByAnEarlierTestDoesntChangeWhatThisOneReads() {
-        WebFonts.pending.incrementAndGet()
+        // Whatever this JVM's earlier tests left, plus one more as a leaking test leaves it.
+        val left = WebFonts.pending.incrementAndGet()
         try {
             captureReadsTheStatisticsScene()
-            assertEquals("the earlier test's count is left as it was", 1, WebFonts.pending.get())
+            assertEquals("the earlier tests' count is left as it was", left, WebFonts.pending.get())
         } finally {
             WebFonts.pending.decrementAndGet()
         }
