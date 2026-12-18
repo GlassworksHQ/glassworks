@@ -1665,6 +1665,9 @@ export function panelWaitDone(pending, elapsedMs) {
   return true;
 }
 
+/** Waits until nothing of a native panel's page is pending ([panelWaitDone], #3017). Today: not at all. */
+export async function awaitPanelReady(page, panel, now = Date.now) {}
+
 /**
  * HA's native panel (`opts.panel`, e.g. `/history?...` or `/logbook?...`) on the page (#2122): finds `ha-panel-<name>`,
  * counts visible loading spinners inside it, and when `opts.panelAction === 'add_target'`, opens the sources pane's

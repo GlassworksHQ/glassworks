@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PANEL_READY_MS, panelWaitDone } from '../lib/devicepage.mjs';
+import { PANEL_READY_MS, awaitPanelReady, panelWaitDone } from '../lib/devicepage.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -22,15 +22,40 @@ test('the capture shoots a native panel only once nothing of it is pending, and 
     'out of time: the case fails, never captured with raw states');
 });
 
-test("capture.mjs's settle waits on panelState for a panel case before its screenshots (#3017)", () => {
+/** A page whose panel reports [counts] pending, one per poll (the last one on), on a clock its waits move. */
+function fakePage(counts) {
+  const page = { t: 0, polls: [], waits: 0 };
+  page.evaluate = async (src) => { page.polls.push(src); return counts[Math.min(page.polls.length - 1, counts.length - 1)]; };
+  page.waitForTimeout = async (ms) => { page.waits++; page.t += ms; };
+  page.now = () => page.t;
+  return page;
+}
+
+test('the capture polls panelState until its panel has nothing pending, every 250 ms (#3017)', async () => {
+  const page = fakePage([2, 1, 0, 3]);
+  await awaitPanelReady(page, '/logbook?entity_id=light.kitchen', page.now);
+  assert.equal(page.polls.length, 3, 'polled until 0, then no more');
+  assert.equal(page.t, 500, 'two 250 ms pauses between');
+  assert.match(page.polls[0], /panelState|ha-panel-/, "the device run's own panelState");
+  assert.ok(page.polls[0].includes(JSON.stringify({ panel: '/logbook?entity_id=light.kitchen' })), 'for this panel');
+});
+
+test('a panel that never gets there fails its case after the wait, and a card or a view waits on nothing (#3017)', async () => {
+  const stuck = fakePage([1]);
+  await assert.rejects(awaitPanelReady(stuck, '/logbook', stuck.now), /1 item\(s\) of the panel still pending after 30 s/);
+  assert.equal(stuck.t, PANEL_READY_MS, 'polled to the end of the wait');
+  const card = fakePage([1]);
+  await awaitPanelReady(card, null, card.now);
+  assert.equal(card.polls.length, 0);
+});
+
+test("capture.mjs's settle waits on the panel for a panel case before its screenshots (#3017)", () => {
   const src = readFileSync(join(HERE, '..', 'capture.mjs'), 'utf8');
+  assert.match(src, /import \{[^}]*\bawaitPanelReady\b[^}]*\} from '\.\/lib\/devicepage\.mjs';/);
   const settle = src.slice(src.indexOf('async function settle('), src.indexOf('function clipFor('));
   const at = settle.indexOf('await awaitPanelReady(page, panel)');
   assert.ok(at > 0, 'settle awaits the panel');
   assert.ok(at < settle.indexOf('fullShot('), 'before its screenshots');
-  const wait = src.slice(src.indexOf('async function awaitPanelReady('), src.indexOf('async function settle('));
-  assert.match(wait, /panelState/, "it reads the device run's own panelState");
-  assert.match(wait, /panelWaitDone\(/, 'and decides with panelWaitDone');
   const calls = [...src.matchAll(/await settle\(page,[^\n]*panelElement\(c\)[^\n]*/g)].map((m) => m[0]);
   assert.ok(calls.length >= 3, `the setup: settle calls for panel cases (${calls.length})`);
   for (const call of calls) assert.match(call, /c\.panel\)\);$/, `each passes its panel: ${call}`);
