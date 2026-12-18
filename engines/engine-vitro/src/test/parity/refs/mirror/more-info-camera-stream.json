@@ -2,9 +2,10 @@
  "case": "more-info-camera-stream",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "673145f18696f36c1054597787f2a0f1e6fb4a4428661d5eca70d4e6cd0df090",
+ "pngSha256": "b6cfd091804e849401b1155f8bd64bcc72efb2c1d8bd167d8abdfab0594a4624",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

@@ -119,6 +119,9 @@ internal interface MoreInfoHost {
     /** The camera dialog's width before the browser snaps its edges ([centeredWidthPx]), in device pixels; 0 when the sheet sets none. */
     val dialogWidthPx: Float get() = 0f
 
+    /** `ha-adaptive-dialog`'s bottom sheet (a window at most 870 px wide or 500 px tall), not its dialog. */
+    val bottomSheet: Boolean get() = false
+
     /** Expand the camera without detaching its surface. Back leaves fullscreen before closing the sheet. */
     fun cameraFullscreen(exit: (() -> Unit)?)
 

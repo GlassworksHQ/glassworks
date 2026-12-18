@@ -18,7 +18,7 @@ import transitions as T  # noqa: E402
 
 SHARED = ["assumed_state", "attribution", "device_class", "entity_picture", "friendly_name", "group_entities", "icon",
           "supported_features", "unit_of_measurement"]
-# The default release's (HA core 2026.12.0b2) capability attributes of the domains the corpus's cases use. A domain
+# The default release's (HA core 2026.12.2) capability attributes of the domains the corpus's cases use. A domain
 # that isn't here keeps only SHARED: its state attributes all go (an alarm panel's code_format, a lock's changed_by).
 DOMAINS = {
     "automation": ["id"],
@@ -81,7 +81,7 @@ class CoreTableTest(unittest.TestCase):
                 try:
                     found = hacore.unavailable_attributes(z)
                 except SyntaxError as e:
-                    # The pinned cores' source (2026.11.3, 2026.12.0b2) takes Python 3.14 (`except A, B:`): whoever has
+                    # The pinned cores' source (2026.11.3, 2026.12.2) takes Python 3.14 (`except A, B:`): whoever has
                     # the wheel cached is told so.
                     self.fail(f"parsing HA {core}'s source needs Python 3.14: run with ~/py314 or a 3.14 interpreter "
                               f"(Python {sys.version.split()[0]}: {e})")

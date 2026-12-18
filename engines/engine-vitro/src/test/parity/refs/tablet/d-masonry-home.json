@@ -2,9 +2,9 @@
  "case": "d-masonry-home",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "5ace806ee42ec957573cc16ac3e47e2a2bbfadf24b61fe39acd565ea71eb0536",
+ "pngSha256": "18a4d3a053e6cc032149074acc4b8d040610427bb445145096417247fd628d26",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -35,12 +35,12 @@
    "x": 8,
    "y": 330.8,
    "w": 310,
-   "h": 152.84,
+   "h": 162.84,
    "type": "hui-media-control-card"
   },
   {
    "x": 8,
-   "y": 491.64,
+   "y": 501.64,
    "w": 310,
    "h": 197.89,
    "type": "hui-gauge-card"

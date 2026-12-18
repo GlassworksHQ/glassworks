@@ -99,9 +99,10 @@ class CameraTwoWayHandOffTest {
         entities: EntityStore = store,
         base: String = FakeHaServer.BASE,
         pageStorage: () -> JSONObject? = { null },
+        version: String? = null,
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     ) = VitroCardContext(
-        haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }) },
+        haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }).apply { version?.let { put("version", it) } } },
         callWs = callWs,
         cameraPlayers = players, pageStorage = pageStorage,
         context = activity, haBase = base, store = entities,
@@ -158,15 +159,16 @@ class CameraTwoWayHandOffTest {
         return views.singleOrNull { it.isShown && it.contentDescription == aria }
     }
 
-    private fun showsLive(sheet: MoreInfoSheet) =
-        badge(sheet, "Streaming with WebRTC. Show connection details") != null
+    private fun showsLive(sheet: MoreInfoSheet) = badge(sheet, "Live") != null
 
     @Test @Config(qualifiers = "mdpi")
     fun streamBadgeFollowsTheVisiblePlayerAndOpensConnectionDetails() {
         val rows = JSONArray(java.io.File("src/test/resources/dev/glassworks/engine/vitro/camera-badge.json").readText())
-        assertEquals(10, rows.length())
+        assertEquals(16, rows.length())
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
+            // An unavailable camera and a lost connection have no player here: CameraBadgeStateTest covers their badge.
+            if (row.has("unavailable") || row.has("disconnected")) continue
             val kinds = JSONArray()
             if (!row.isNull("type") && row.getString("type") != "mjpeg") kinds.put(row.getString("type"))
             if (row.has("upgrading")) kinds.put(row.getString("upgrading"))
@@ -206,7 +208,9 @@ class CameraTwoWayHandOffTest {
             assertEquals(row.getInt("dot"), dot.measuredWidth)
             val fill = dot.background as android.graphics.drawable.GradientDrawable
             assertEquals(requireNotNull(ThemeResolver.parseColor(row.getString("color"))), fill.color?.defaultColor)
-            assertEquals(row.getBoolean("spinner"), children.getChildAt(2).isShown)
+            // 20261125.5 dropped the upgrade's spinner and second protocol: the dot and the label alone.
+            assertFalse(row.getBoolean("spinner"))
+            assertEquals(2, children.childCount)
             val lp = button.layoutParams as android.view.ViewGroup.MarginLayoutParams
             assertEquals(row.getInt("x"), lp.marginStart)
             assertEquals(row.getInt("y"), lp.topMargin)
@@ -242,7 +246,8 @@ class CameraTwoWayHandOffTest {
             idle()
             clock.idleFor(java.time.Duration.ofSeconds(4))
             assertTrue(button.isShown)
-            assertEquals(if (row.isNull("type") || row.has("upgrading")) 1f else 0f, button.alpha, 0f)
+            // Only a stream that isn't live keeps it over the picture: an upgrade in the background no longer does.
+            assertEquals(if (row.isNull("type")) 1f else 0f, button.alpha, 0f)
             sheet.dismiss()
             idle()
         }
@@ -310,6 +315,8 @@ class CameraTwoWayHandOffTest {
             }
         }.exceptionOrNull()
         assertTrue(thrown === halfway)
+        // 20261125.5 shows the controls when whether it's live changes (not the stream type): away and back.
+        button.update(CameraStatus(connecting = false, unavailable = true))
         button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
         assertEquals("let go: the next status change shows the controls", 1f, button.alpha, 0f)
     }
@@ -386,15 +393,16 @@ class CameraTwoWayHandOffTest {
 
     @Test @Config(qualifiers = "hdpi")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    fun focusedBadgeInvalidatesTheNewOutlineWhenAnUpgradeAppears() {
+    fun focusedBadgeInvalidatesTheNewOutlineWhenItsStateWidensIt() {
         val button = playerWithBadge()
         val frame = button.parent as View
-        fun showHls(upgrading: CameraStreamKind?) {
-            button.update(CameraStatus(CameraStreamKind.HLS, connecting = false, upgrading = upgrading))
+        // "Live" to the wider "Unavailable" (20261125.5 has no upgrade segment to widen it).
+        fun showHls(unavailable: Boolean) {
+            button.update(if (unavailable) CameraStatus(connecting = false, unavailable = true) else CameraStatus(CameraStreamKind.HLS, connecting = false))
             frame.measure(MeasureSpec.makeMeasureSpec(360, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(240, MeasureSpec.EXACTLY))
             frame.layout(0, 0, 360, 240)
         }
-        showHls(null)
+        showHls(false)
         assertTrue(button.requestFocusFromTouch())
         val outline = org.robolectric.util.ReflectionHelpers.getField<Drawable>(button, "outline")
         val overlay = requireNotNull(outline.callback)
@@ -408,7 +416,7 @@ class CameraTwoWayHandOffTest {
         }
         outline.callback = observer
         try {
-            showHls(CameraStreamKind.WEB_RTC)
+            showHls(true)
             assertTrue(button.isFocused)
             assertTrue(outline.bounds.right > old.right)
             assertTrue(damage.contains(old))
@@ -623,7 +631,7 @@ class CameraTwoWayHandOffTest {
         showWindow(activity.window.decorView)
         sheet.show(id)
         idle()
-        requireNotNull(badge(sheet, "Connecting to the camera. Show connection details")).performClick()
+        requireNotNull(badge(sheet, "Connecting")).performClick()
         idle()
         val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         fun visible(label: String): View? {
@@ -773,7 +781,7 @@ class CameraTwoWayHandOffTest {
         val layout: () -> Unit,
     )
 
-    private fun waitingCamera(): WaitingCamera {
+    private fun waitingCamera(version: String? = null): WaitingCamera {
         store.putLocal(camera())
         answer(capabilities(true))
         val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
@@ -784,7 +792,7 @@ class CameraTwoWayHandOffTest {
         }
         val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), pageStorage = {
             JSONObject().put("cameraAspectRatios", JSONObject().put(id, 4).toString())
-        })
+        }, version = version)
         context.session.cameraTalk = CameraTalkPage(RecordingHost())
         val sheet = MoreInfoSheet(context) {}
         (activity.window.decorView as android.view.ViewGroup).addView(sheet)
@@ -801,6 +809,20 @@ class CameraTwoWayHandOffTest {
         return WaitingCamera(sheet, frame, surface, stream, ::layout)
     }
 
+    /** The bottom sheet's player fills it from 2026.12 (HaChange.CAMERA_MORE_INFO_FILL); before, the stored 4:1 ratio sizes it. */
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun theBottomSheetsPlayerFillsItFrom2026_12() {
+        for ((version, height) in listOf("2026.11.3" to 240, "2026.12.2" to 292)) {
+            val camera = waitingCamera(version)
+            (camera.frame as CameraViewport).picture(1600, 900, video = false)
+            camera.layout()
+            assertEquals(version, height, camera.frame.height)
+            camera.sheet.dismiss()
+            (camera.sheet.parent as? android.view.ViewGroup)?.removeView(camera.sheet)
+            idle()
+        }
+    }
+
     @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
     fun storedRatioSizesThePlayerButZoomFollowsThePosterUntilVideoArrives() {
         val camera = waitingCamera()
@@ -812,7 +834,8 @@ class CameraTwoWayHandOffTest {
         val viewport = frame as CameraViewport
         viewport.picture(1600, 900, video = false)
         layout()
-        assertEquals("the stored 4:1 ratio still sizes the player", 240, frame.height)
+        // 20261125.5 (HA #56199): in this bottom sheet the player fills the sheet; the 4:1 ratio sizes only the dialog's.
+        assertEquals("the bottom sheet's player fills it", 292, frame.height)
         requireNotNull(badge(sheet, "Full screen")).performClick()
         layout()
         assertEquals(480, frame.height)
@@ -842,7 +865,7 @@ class CameraTwoWayHandOffTest {
         layout()
         assertFalse(sheet.isDismissed)
         assertTrue(sheet.headerChromeView.isShown)
-        assertEquals(260, frame.height)
+        assertEquals(292, frame.height) // 20261125.5: the bottom sheet's player fills it
         requireNotNull(badge(sheet, "Full screen")).performClick()
         layout()
         assertTrue(frame.keepScreenOn)
@@ -1022,7 +1045,7 @@ class CameraTwoWayHandOffTest {
             assertEquals(40, full.width)
             assertEquals(40, full.height)
             assertEquals(952, full.right)
-            assertEquals(252, full.bottom)
+            assertEquals(284, full.bottom) // 8 px over the filled player's bottom (20261125.5)
             assertEquals(1f, full.alpha, 0f)
             val t = android.os.SystemClock.uptimeMillis()
             fun tap(time: Long) {
@@ -1062,7 +1085,7 @@ class CameraTwoWayHandOffTest {
             }
             layout()
             assertFalse(sheet.isDismissed)
-            assertEquals(260, frame.height)
+            assertEquals(292, frame.height)
             assertTrue(sheet.headerChromeView.isShown)
             assertTrue(button().isEnabled)
             assertEquals(1, created)
@@ -1109,14 +1132,14 @@ class CameraTwoWayHandOffTest {
             requireNotNull(badge(sheet, "Exit full screen")).performClick()
             layout()
             assertTrue(sheet.headerChromeView.isShown)
-            assertEquals(260, frame.height)
+            assertEquals(292, frame.height)
             assertEquals(1, created)
             sheet.dismiss()
             assertFalse(frame.keepScreenOn)
             return
         }
         if (!reconnect) {
-            requireNotNull(badge(sheet, "Streaming with WebRTC. Show connection details")).performClick()
+            requireNotNull(badge(sheet, "Live")).performClick()
             idle()
             val details = org.robolectric.shadows.ShadowDialog.getLatestDialog()
             assertTrue(details.isShowing)
@@ -1305,7 +1328,13 @@ class CameraTwoWayHandOffTest {
             assertEquals(if (width > 870 && height > 500) 40 else 48, panel.top)
             assertEquals((w - panel.width) / 2, panel.left)
             assertEquals(size.first, frame.width)
-            assertEquals(size.second, frame.height)
+            // The sheet keeps the mode it opened in (the window's first size), as panel.top above does.
+            if (width <= 870 || height <= 500) {
+                // 20261125.5 (HA #56199): the bottom sheet's player fills the sheet above Talk, the picture fitted inside.
+                assertEquals(body.height - body.paddingTop - body.paddingBottom - talk.height, frame.height)
+            } else {
+                assertEquals(size.second, frame.height)
+            }
             // The picture's own width rounds: 1031.11 and 773.33 leave the player's black in the frame's last column.
             assertEquals(mapOf(1032 to 1031, 774 to 773)[size.first] ?: size.first, (stream.view.parent.parent as View).width)
             assertEquals(0, frame.top)

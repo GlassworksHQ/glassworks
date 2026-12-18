@@ -56,8 +56,9 @@ class CameraStreamInfoTest {
 
     private fun open(dark: Boolean = true): Dialog = details(dark).show()
 
-    private fun details(dark: Boolean, status: CameraStatus = CameraStatus(WEB_RTC, false)): CameraStreamInfo {
+    private fun details(dark: Boolean, status: CameraStatus = CameraStatus(WEB_RTC, false), version: String? = null): CameraStreamInfo {
         val ctx = VitroCardContext(
+            haConfig = { org.json.JSONObject().apply { version?.let { put("version", it) } } },
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
             accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
@@ -78,6 +79,19 @@ class CameraStreamInfoTest {
         val views = ArrayList<View>()
         findViewsWithText(views, prefix, View.FIND_VIEWS_WITH_TEXT)
         return views.filterIsInstance<TextView>().single { it.text.startsWith(prefix) }
+    }
+
+    /** Before 2026.12 (HaChange.CAMERA_STREAM_STATE) the dialog has no alert for an unavailable or disconnected camera. */
+    @Test fun theUnavailableAndDisconnectedAlertsComeWith2026_12() {
+        fun alerts(v: View): Int = (if (v is dev.glassworks.engine.vitro.cards.HaAlert) 1 else 0) +
+            ((v as? ViewGroup)?.let { g -> (0 until g.childCount).sumOf { alerts(g.getChildAt(it)) } } ?: 0)
+        for (status in listOf(CameraStatus(connecting = false, unavailable = true), CameraStatus(connecting = false, disconnected = "home_assistant"))) {
+            for ((version, count) in listOf("2026.11.3" to 0, "2026.12.2" to 1)) {
+                val dialog = details(true, status, version).show()
+                assertEquals("$status on $version", count, alerts(layout(dialog)))
+                dialog.dismiss()
+            }
+        }
     }
 
     @Test fun protocolUsesTheListHeadlineAndSupportingTextStylesInBothThemes() {
