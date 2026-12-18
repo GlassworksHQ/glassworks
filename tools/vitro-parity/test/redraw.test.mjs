@@ -42,7 +42,7 @@ test('a retry applies the same camera fixture adjustment as the initial plan', (
   };
   const [parent] = planBatches([c], { heightOf: () => 100 });
   const [retry] = splitBatch(parent, new Map([[c.id, c]]), 'crash');
-  assert.equal(parent.fixture.states[camera].attributes.access_token, camera);
+  assert.equal(parent.fixture.states[camera].attributes.access_token, 'parity-fixture-token');
   assert.deepEqual(retry.fixture, parent.fixture);
   assert.equal(c.fixture.states[camera].attributes.access_token, undefined);
 });

@@ -741,14 +741,18 @@ class Cameras(unittest.TestCase):
 
     def test_the_mjpeg_stream_is_the_snapshot_again_and_again(self):
         self.with_camera()
-        ctype, frames, fps = H.camera_mjpeg(self.CAM)
+        ctype, frames, fps, burst = H.camera_mjpeg(self.CAM)
         self.assertEqual((ctype, frames), ("image/png", [H.camera_still(self.CAM)[0]]))
         self.assertEqual(fps, 1 / H.STILL_MJPEG_INTERVAL_S)     # its cadence: StillStreamCadence
+        # Two pictures at once to open (#2938): the host capture's Chromium draws a multipart picture only once the
+        # next part has come, so with one it stayed black and "Connecting" for the interval.
+        self.assertEqual(burst, 2)
 
     def test_the_served_stream_sends_its_first_part_at_once_then_one_an_interval(self):
-        """fakeha's loop with this home, on a stub clock: the still's first part before any wait, then a whole part
-        after each wait of the interval, for as long as the client stays (here, until the stub ends it at the fourth
-        wait, as a client gone at its next write would). A stream that stopped writing would leave the client open."""
+        """fakeha's loop with this home, on a stub clock: the still's first two parts before any wait (#2938: the host
+        capture's Chromium draws a multipart picture only once the next part has come), then a whole part after each
+        wait of the interval, for as long as the client stays (here, until the stub ends it at the fourth wait, as a
+        client gone at its next write would). A stream that stopped writing would leave the client open."""
         import io
         from unittest import mock
         import fakeha
@@ -779,8 +783,8 @@ class Cameras(unittest.TestCase):
         finally:
             fakeha.Handler.hub, fakeha.D = hub, d
         self.assertEqual(writes, [("status", 200)])
-        # Before the n-th wait, n whole parts: the first went out before any wait, and one more after each.
-        self.assertEqual([sent for _, sent in waits], [part * n for n in range(1, 5)])
+        # Before the n-th wait, n + 1 whole parts: the first two went out before any wait, and one more after each.
+        self.assertEqual([sent for _, sent in waits], [part * n for n in range(2, 6)])
         self.assertEqual([w for w, _ in waits], [H.STILL_MJPEG_INTERVAL_S] * 4)
 
     def test_an_unknown_cameras_mjpeg_stream_is_not_found(self):
