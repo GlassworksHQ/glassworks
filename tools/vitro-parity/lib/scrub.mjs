@@ -47,16 +47,9 @@ export function scrubText(text, creds) {
 export function scrubTextAt(text, offsets, creds) {
   let s = String(text);
   let at = [...offsets];
-  // One pass: each match of [re] (global) replaced by [repl]'s answer, as String.replace does, the offsets with it.
-  const pass = (re, repl) => {
-    const spans = [];
-    s = s.replace(re, (...a) => {
-      const groups = typeof a[a.length - 1] === 'object' && a[a.length - 1] !== null;
-      const start = a[a.length - (groups ? 3 : 2)];
-      const r = repl(...a);
-      spans.push([start, a[0].length, r.length]);
-      return r;
-    });
+  // The offsets moved past what [spans] ([start, length, written length]) replaced; one inside a match goes to where
+  // its replacement starts.
+  const move = (spans) => {
     at = at.map((o) => {
       let shift = 0;
       for (const [start, len, n] of spans) {
@@ -66,10 +59,33 @@ export function scrubTextAt(text, offsets, creds) {
       return o + shift;
     });
   };
-  // A literal, every occurrence (split and join).
+  // One pass: each match of [re] (global) replaced by [repl]'s answer, as String.replace does, the offsets with it. A
+  // match written back as it was (a version-like "address") moves nothing.
+  const pass = (re, repl) => {
+    const spans = [];
+    s = s.replace(re, (...a) => {
+      const groups = typeof a[a.length - 1] === 'object' && a[a.length - 1] !== null;
+      const start = a[a.length - (groups ? 3 : 2)];
+      const r = repl(...a);
+      if (r !== a[0]) spans.push([start, a[0].length, r.length]);
+      return r;
+    });
+    move(spans);
+  };
+  // A literal, every occurrence left to right, as split and join replace it: found with indexOf, never a RegExp built
+  // from the text (the token or origin can hold any character).
   const literal = (needle, repl) => {
     if (!needle) { s = s.split(needle).join(repl); return; }
-    pass(new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), () => repl);
+    if (needle === repl) return;
+    const spans = [];
+    let out = '', from = 0;
+    for (let i = s.indexOf(needle); i !== -1; i = s.indexOf(needle, i + needle.length)) {
+      out += s.slice(from, i) + repl;
+      spans.push([i, needle.length, repl.length]);
+      from = i + needle.length;
+    }
+    s = out + s.slice(from);
+    move(spans);
   };
   if (creds) {
     literal(creds.token, '<token>');
