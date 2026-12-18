@@ -99,9 +99,10 @@ class CameraTwoWayHandOffTest {
         entities: EntityStore = store,
         base: String = FakeHaServer.BASE,
         pageStorage: () -> JSONObject? = { null },
+        version: String? = null,
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     ) = VitroCardContext(
-        haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }) },
+        haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }).apply { version?.let { put("version", it) } } },
         callWs = callWs,
         cameraPlayers = players, pageStorage = pageStorage,
         context = activity, haBase = base, store = entities,
@@ -780,7 +781,7 @@ class CameraTwoWayHandOffTest {
         val layout: () -> Unit,
     )
 
-    private fun waitingCamera(): WaitingCamera {
+    private fun waitingCamera(version: String? = null): WaitingCamera {
         store.putLocal(camera())
         answer(capabilities(true))
         val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
@@ -791,7 +792,7 @@ class CameraTwoWayHandOffTest {
         }
         val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), pageStorage = {
             JSONObject().put("cameraAspectRatios", JSONObject().put(id, 4).toString())
-        })
+        }, version = version)
         context.session.cameraTalk = CameraTalkPage(RecordingHost())
         val sheet = MoreInfoSheet(context) {}
         (activity.window.decorView as android.view.ViewGroup).addView(sheet)
@@ -806,6 +807,20 @@ class CameraTwoWayHandOffTest {
         val surface = stream.view.parent.parent as View
         val frame = surface.parent as View
         return WaitingCamera(sheet, frame, surface, stream, ::layout)
+    }
+
+    /** The bottom sheet's player fills it from 2026.12 (HaChange.CAMERA_MORE_INFO_FILL); before, the stored 4:1 ratio sizes it. */
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun theBottomSheetsPlayerFillsItFrom2026_12() {
+        for ((version, height) in listOf("2026.11.3" to 240, "2026.12.2" to 292)) {
+            val camera = waitingCamera(version)
+            (camera.frame as CameraViewport).picture(1600, 900, video = false)
+            camera.layout()
+            assertEquals(version, height, camera.frame.height)
+            camera.sheet.dismiss()
+            (camera.sheet.parent as? android.view.ViewGroup)?.removeView(camera.sheet)
+            idle()
+        }
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")

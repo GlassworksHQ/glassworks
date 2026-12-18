@@ -96,6 +96,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** Its camera's feed, or null. Tests. */
     internal val feedForTests: LiveCameraFeed? get() = feed
 
+    /** Whether HA's camera placeholder shows in place of the picture. Tests. */
+    internal val placeholderShownForTests: Boolean get() = placeholder?.visibility == VISIBLE
+
     /**
      * hui-image's `ha-camera-placeholder` (20261125.5, HA #56271): while the `camera_image` camera is unavailable, a 40 px
      * video-off icon in the secondary text color on `--ha-color-fill-neutral-normal-resting` takes the picture's box (its

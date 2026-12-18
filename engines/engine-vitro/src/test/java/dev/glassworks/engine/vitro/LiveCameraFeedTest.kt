@@ -172,7 +172,8 @@ class LiveCameraFeedTest {
         },
     )
 
-    private fun context(store: EntityStore, kinds: Set<CameraStreamKind> = setOf(WEB_RTC, HLS, MJPEG)) = VitroCardContext(
+    private fun context(store: EntityStore, kinds: Set<CameraStreamKind> = setOf(WEB_RTC, HLS, MJPEG), version: String? = null) = VitroCardContext(
+        haConfig = { JSONObject().apply { version?.let { put("version", it) } } },
         context = activity,
         haBase = "http://192.0.2.10:8123",
         store = store,
@@ -969,6 +970,21 @@ class LiveCameraFeedTest {
         ctx,
         LovelaceParser.parseCard(JSONObject("""{"type": "picture-entity", "entity": "camera.porch", "camera_view": "live"$extra}""")),
     )
+
+    /** HA's placeholder for an unavailable camera's picture comes with 2026.12 (HaChange.CAMERA_PLACEHOLDER). */
+    @Test
+    fun anUnavailableCamerasPlaceholderComesWith2026_12() {
+        for ((version, shown) in listOf("2026.11.3" to false, "2026.12.2" to true, null to true)) {
+            val s = EntityStore().apply { putLocal(EntityState("camera.porch", "unavailable", mapOf("supported_features" to 2))) }
+            val c = PictureCardView(context(s, version = version),
+                LovelaceParser.parseCard(JSONObject("""{"type": "picture-glance", "camera_image": "camera.porch", "entities": []}""")))
+            activity.setContentView(c)
+            showWindow(activity.window.decorView)
+            idle()
+            assertEquals(version ?: "the newest", shown, c.placeholderShownForTests)
+        }
+        activity.setContentView(View(activity))
+    }
 
     @Test
     fun homeAreaCameraUsesOnlyStillsEvenWithAStreamAvailable() {

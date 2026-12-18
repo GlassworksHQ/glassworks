@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,14 +32,46 @@ import org.robolectric.annotation.Config
 class CameraBadgeStateTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private fun badge(): CameraStreamBadge {
+    private fun badge(version: String? = null): CameraStreamBadge {
         val ctx = VitroCardContext(
+            haConfig = { JSONObject().apply { version?.let { put("version", it) } } },
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
         return CameraStreamBadge(ctx) { null }
+    }
+
+    /**
+     * Before 2026.12 (HaChange.CAMERA_STREAM_STATE) the badge names the protocol in use and, while a faster one loads,
+     * that one after a spinner, and the upgrade keeps it over the picture: 20261125.1's badge, as 2026.11 draws it.
+     */
+    @Test
+    fun aBadgeBefore2026_12NamesTheProtocolAndItsUpgrade() {
+        fun shown(b: CameraStreamBadge): List<String> {
+            val out = ArrayList<String>()
+            fun walk(v: android.view.View) {
+                if (v.visibility != android.view.View.VISIBLE) return
+                if (v is TextView) out += v.text.toString()
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(b)
+            return out
+        }
+        for ((version, upgrading, live) in listOf(
+            Triple("2026.11.3", listOf("MJPEG", "HLS"), listOf("HLS")),
+            Triple("2026.12.2", listOf("Live"), listOf("Live")),
+        )) {
+            val b = badge(version)
+            b.captureHold = true // the controls hidden, so the badge's own rule is what shows
+            b.update(CameraStatus(MJPEG, connecting = false, upgrading = HLS))
+            assertEquals(version, upgrading, shown(b))
+            assertEquals("$version: an upgrade keeps the badge over the picture", if (version == "2026.11.3") 1f else 0f, b.alpha)
+            b.update(CameraStatus(HLS, connecting = false))
+            assertEquals(version, live, shown(b))
+            assertEquals(version, 0f, b.alpha)
+        }
     }
 
     /** `connection`: disconnected over unavailable over connecting (or no stream type yet) over live. */
