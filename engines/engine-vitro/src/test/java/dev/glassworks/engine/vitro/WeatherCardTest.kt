@@ -159,28 +159,13 @@ class WeatherCardTest {
     }
 
     @Test
-    fun extremaBefore202612KeepHasFalsyChecks() {
-        val now = System.currentTimeMillis()
-        fun day(n: Int, t: Double?, low: Double?) = ForecastDay(iso(n, now), "sunny", t, low, null, null)
-        fun extrema(vararg days: ForecastDay) = WeatherCardView.extrema(days.toList(), now, since202612 = false)
-        // Today's entries only, up to the first that isn't today.
-        assertEquals(15.0 to 3.0, extrema(day(0, 12.0, 3.0), day(0, 15.0, 5.0), day(1, 30.0, -9.0)))
-        // No templow: the temperature is the low.
-        assertEquals(12.0 to 7.0, extrema(day(0, 12.0, null), day(0, 7.0, null)))
-        // A 0 °C high or low is "none" in HA 2026.11's JavaScript (`!tempHigh`), so it never shows.
-        assertEquals(null to 4.0, extrema(day(0, 0.0, 4.0)))
-        // A forecast that starts tomorrow has no extrema at all.
-        assertEquals(null to null, extrema(day(1, 12.0, 3.0)))
-    }
-
-    @Test
-    fun extremaFrom202612CountZeroAndSkipMissingTemperatures() {
+    fun extremaCountZeroAndSkipMissingTemperatures() {
         val now = System.currentTimeMillis()
         fun day(n: Int, t: Double?, low: Double?) = ForecastDay(iso(n, now), "sunny", t, low, null, null)
         fun extrema(vararg days: ForecastDay) = WeatherCardView.extrema(days.toList(), now)
         assertEquals(15.0 to 3.0, extrema(day(0, 12.0, 3.0), day(0, 15.0, 5.0), day(1, 30.0, -9.0)))
         assertEquals(12.0 to 7.0, extrema(day(0, 12.0, null), day(0, 7.0, null)))
-        // HA 2026.12's getWeatherExtrema: a 0 °C high (or low) is a value.
+        // A 0 °C high (or low) is a value.
         assertEquals(0.0 to 4.0, extrema(day(0, 0.0, 4.0)))
         assertEquals(2.0 to 0.0, extrema(day(0, 2.0, 0.0)))
         // An hour without a temperature is skipped, not taken as the high.
@@ -837,7 +822,7 @@ class WeatherCardTest {
                 parseFc("2026-11-12T23:00:00Z", "sunny", 20.0, 10.0), // Nov 12 UTC (today), Nov 13 Tokyo
                 parseFc("2026-11-13T01:00:00Z", "cloudy", 30.0, 5.0), // Nov 13 UTC (tomorrow), Nov 13 Tokyo
             )
-            val (high, low) = WeatherForecastHelpers.extrema(items, nowMs, since202612 = true, roundTemperature = false)
+            val (high, low) = WeatherForecastHelpers.extrema(items, nowMs, roundTemperature = false)
             assertEquals("today's high uses device zone (UTC Nov 12 only)", 20.0, high!!, 0.0)
             assertEquals("today's low uses device zone (UTC Nov 12 only)", 10.0, low!!, 0.0)
             val groups = WeatherForecastHelpers.groupForecastByDay(items)
