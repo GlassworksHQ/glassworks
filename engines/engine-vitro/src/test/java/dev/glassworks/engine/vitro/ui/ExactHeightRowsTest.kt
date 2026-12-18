@@ -26,10 +26,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ExactHeightRowsTest {
-    /** A view [whole] px tall whose exact height is [exactHeightPx]. */
-    private class Block(context: Context, private val whole: Int, override val exactHeightPx: Float) : View(context), ExactHeight {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), whole)
+    /**
+     * A view [whole] px tall (or the exact height a parent gives it) whose exact height is [exactHeightPx], and main's
+     * [mainHeightPx] (-1: the measured one).
+     */
+    private class Block(context: Context, private val whole: Int, override val exactHeightPx: Float, override val mainHeightPx: Int = -1) :
+        View(context), ExactHeight {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec),
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else whole)
     }
 
     /** A view [whole] px tall that reports no exact height: a card that isn't [ExactHeight] yet. */
@@ -82,7 +86,8 @@ class ExactHeightRowsTest {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val g = HaGridLayout(activity.get(), 2, 0, 0, stretch = true)
             g.addView(Block(activity.get(), 10, 10.5f), HaGridLayout.LayoutParams(1))
-            val cell = View(activity.get())
+            // A cell that reports its exact height (0 px of its own), so the row is exact.
+            val cell = Block(activity.get(), 0, 0f)
             g.addView(cell, HaGridLayout.LayoutParams(1))
             g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             g.layout(0, 0, 100, g.measuredHeight)
@@ -120,6 +125,19 @@ class ExactHeightRowsTest {
             val c = column(activity.get(), listOf(38 to 38.4f, 38 to 38.4f, 38 to -1f, 38 to 38.4f))
             assertEquals(listOf(6, 44, 82, 120), tops(c))
             assertEquals(158, c.measuredHeight)
+        }
+    }
+
+    @Test fun underTheExactPrefixAColumnIsWhereMainPutsIt() {
+        // A grid that rounds its exact 38.4 px from its fraction to 39 where main has it 38 (mainHeightPx), then two cards
+        // that report none: they're where main puts them, 44 and 82, not under the 39 px (45 and 83).
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val c = CardColumn(activity.get(), 6, 0)
+            c.addView(Block(activity.get(), 39, 38.4f, mainHeightPx = 38), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            repeat(2) { c.addView(Plain(activity.get(), 38), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT)) }
+            c.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            c.layout(0, 0, 100, c.measuredHeight)
+            assertEquals(listOf(6, 44, 82), tops(c))
         }
     }
 

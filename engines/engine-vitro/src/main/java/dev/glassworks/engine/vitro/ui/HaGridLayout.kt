@@ -49,6 +49,10 @@ internal class HaGridLayout(
     override var exactHeightPx: Float = Float.NaN
         private set
 
+    /** Main's whole-px height when this grid's exact rows round to another ([ExactHeight.mainHeightPx]); else -1. */
+    override var mainHeightPx: Int = -1
+        private set
+
     /** The view's culling ([ViewportCull]), once it found this grid; null: every child drawn. */
     override var cull: ViewportCull? = null
 
@@ -279,9 +283,10 @@ internal class HaGridLayout(
                 }
                 child.measuredHeight
             }
-            val whole = fixed ?: height
+            // Main's height (a grid in it may measure past it, rounding its exact rows from its fraction).
+            val whole = fixed ?: ExactHeight.mainOf(child, height)
             // A fixed slot is its CSS height; a card its own exact one when it reports it ([ExactHeight]), else NaN.
-            val exact = if (fixed != null) whole.toDouble() else ExactHeight.of(child, whole)
+            val exact = if (fixed != null) whole.toDouble() else ExactHeight.of(child, height)
             items += HaCssGrid.Item(row, spans[k].second, whole, if (exact.isNaN()) whole.toDouble() else exact)
             if (exact.isNaN()) unreported += k
         }
@@ -301,6 +306,7 @@ internal class HaGridLayout(
         }
         exactRows = items.any { it.row < exactPrefix && it.exact != it.height.toDouble() }
         exactHeightPx = Float.NaN
+        mainHeightPx = -1
         if (exactRows) {
             // A card a fraction of a px tall in the exact rows: their heights from the exact ones, each edge its exact
             // position rounded, from this grid's own exact top (a section placed at 74.4 px).
@@ -315,6 +321,7 @@ internal class HaGridLayout(
                 at += exact[r] + if (r < exact.lastIndex) rowGap else 0
             }
             if (exactPrefix == rowCount) {
+                mainHeightPx = y + paddingBottom
                 y = paddingTop + ExactOrigin.snap(fy, at)
                 exactHeightPx = (paddingTop + at + paddingBottom).toFloat()
             }

@@ -14,8 +14,15 @@ import kotlin.math.abs
  * parent that stacks it ([HaGridLayout]) reads the exact height here and rounds the edges after it the same way.
  */
 interface ExactHeight {
-    /** The view's exact height in device px after its measure, or NaN when its measured height is exact. Layout only. */
+    /** The view's exact height in device px after its measure, or NaN when it reports none. Layout only. */
     val exactHeightPx: Float
+
+    /**
+     * The view's height as main lays it out, whole px, when its measured one differs (a grid whose exact rows round from
+     * its fraction); -1 when it's the measured one. What the layout under a card that reports no exact height is laid
+     * out from, so that from there down it's main's (#3007).
+     */
+    val mainHeightPx: Int get() = -1
 
     companion object {
         /**
@@ -42,24 +49,43 @@ interface ExactHeight {
             }
         }
 
+        /** [view]'s height as main lays it out ([mainHeightPx]), through the same wrappers as [of]; else [natural]. */
+        fun mainOf(view: View, natural: Int): Int {
+            var v: View = view
+            var insets = 0
+            while (true) {
+                if (v is ExactHeight) return v.mainHeightPx.let { if (it >= 0) it + insets else natural }
+                val g = v as? ViewGroup ?: return natural
+                if (g.childCount != 1) return natural
+                val c = g.getChildAt(0)
+                if (c.visibility == View.GONE) return natural
+                val m = c.layoutParams as? ViewGroup.MarginLayoutParams
+                insets += g.paddingTop + g.paddingBottom + (m?.topMargin ?: 0) + (m?.bottomMargin ?: 0)
+                v = c
+            }
+        }
+
         /**
          * A vertical stack's children (a masonry column's cards, a sections sidebar's sections), laid out top to bottom
          * at whole-px heights, moved to where GeckoView draws them: each at its laid-out top plus the fractions of the
          * [ExactHeight]s above it, rounded half up, while every child above it reports one. From the first that doesn't,
-         * the children stay where the stack's own layout put them, as on main. Right after that layout: moves only, no
-         * layout, no allocation.
+         * the children are where main puts them: their laid-out tops less what the children above measured past main's
+         * heights ([mainOf]). Right after the stack's own layout: moves only, no layout, no allocation.
          */
         fun stack(group: ViewGroup) {
             var extra = 0.0
+            var pastMain = 0
+            var exactRun = true
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
-                val exact = of(c, c.measuredHeight)
-                if (exact.isNaN()) return
                 val top = c.top
-                val by = ExactOrigin.roundHalfUp(top + extra) - top
+                val exact = if (exactRun) of(c, c.measuredHeight) else Double.NaN
+                if (exact.isNaN()) exactRun = false
+                val by = if (exactRun) ExactOrigin.roundHalfUp(top + extra) - top else -pastMain
                 if (by != 0) c.offsetTopAndBottom(by)
-                extra += exact - c.measuredHeight
+                if (exactRun) extra += exact - c.measuredHeight
+                pastMain += c.measuredHeight - mainOf(c, c.measuredHeight)
             }
         }
 
