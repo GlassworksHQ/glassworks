@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { pageProbe } from '../lib/devicepage.mjs';
-import { holdCameraControls, releaseCameraControls, camerasConnecting, CAMERA_CONNECT_MS, streamWaitDone, streamCodecGaps } from '../lib/camerahold.mjs';
+import { holdCameraControls, releaseCameraControls, camerasConnecting, CAMERA_CONNECT_MS, streamWaitDone, streamCodecGaps, cameraCodecGaps } from '../lib/camerahold.mjs';
 
 class Node {
   constructor(children = []) {
@@ -133,6 +133,23 @@ test("a camera streamed in a codec other than VP9 fails the host capture, naming
   assert.deepEqual(streamCodecGaps({}, all), []);
 });
 
+test("the codec check asks only the fake HA, and a report it can't read is no gap: the 10 s rule still holds (#2943 review)", async () => {
+  const calls = [];
+  const answering = (status, body) => async (url) => { calls.push(url); return { ok: status === 200, status, json: async () => body }; };
+  const h264 = { hls: [{ camera: 'camera.porch', codec: 'avc1.4d401f' }] };
+  // A real HA (--real-ha) has no /clarity/cameras: never asked.
+  assert.deepEqual(await cameraCodecGaps(answering(200, h264), 'http://192.0.2.10:8123', ['camera.porch'], false), []);
+  assert.deepEqual(calls, []);
+  // The fake: asked, and its gap named.
+  assert.deepEqual(await cameraCodecGaps(answering(200, h264), 'http://127.0.0.1:8124', ['camera.porch'], true), ['camera.porch (avc1.4d401f)']);
+  assert.deepEqual(calls, ['http://127.0.0.1:8124/clarity/cameras']);
+  // A report it can't have (a non-200, a failed fetch, a body that isn't JSON): no gap, no other error.
+  assert.deepEqual(await cameraCodecGaps(answering(404, null), 'http://127.0.0.1:8124', ['camera.porch'], true), []);
+  assert.deepEqual(await cameraCodecGaps(async () => { throw new TypeError('fetch failed'); }, 'http://127.0.0.1:8124', ['camera.porch'], true), []);
+  const notJson = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token'); } });
+  assert.deepEqual(await cameraCodecGaps(notJson, 'http://127.0.0.1:8124', ['camera.porch'], true), []);
+});
+
 test("the capture's settle waits for the streams, then holds the overlay before each screenshot (#2943)", () => {
   const capture = readFileSync(fileURLToPath(new URL('../capture.mjs', import.meta.url)), 'utf8');
   assert.match(capture, /import \{[^}]*\bcamerasConnecting\b[^}]*\} from '\.\/lib\/camerahold\.mjs'/);
@@ -143,6 +160,6 @@ test("the capture's settle waits for the streams, then holds the overlay before 
   // gap fails the case, named, before the wait runs out); then the 10 s rule.
   const wait = capture.slice(capture.indexOf('async function awaitCameraStreams(page) {'), capture.indexOf('async function settle('));
   assert.match(wait, /for \(;;\) \{\s*const connecting = await page\.evaluate\(camerasConnecting\);/);
-  assert.match(wait, /if \(connecting\.length\) \{\s*const gaps = streamCodecGaps\(await \(await fetch\(creds\.origin \+ '\/clarity\/cameras'\)\)\.json\(\), connecting\);\s*if \(gaps\.length\) \{\s*throw new Error\(/);
+  assert.match(wait, /if \(connecting\.length\) \{\s*const gaps = await cameraCodecGaps\(fetch, creds\.origin, connecting, fakeMode\);\s*if \(gaps\.length\) \{\s*throw new Error\(/);
   assert.match(wait, /\}\s*if \(streamWaitDone\(connecting\.length, Date\.now\(\) - t0\)\) return;\s*await page\.waitForTimeout\(250\);\s*\}/);
 });
