@@ -153,8 +153,10 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         /**
          * The label's line from where GeckoView starts it: HA centres the whole advance, the letter spacing Gecko puts
          * after every letter included, on the column, to a fraction of a px (after is left of a right-to-left letter).
-         * Android draws a centred line from `(left + right - (extent & ~1)) >> 1`, its advance floored to an even px
-         * (Layout.drawText, not [Layout.getLineLeft]), and spaces each letter half before and half after it
+         * Android draws a centred line from `(left + right - (extent & ~1)) >> 1` (Layout.getLineStartPos, not
+         * [Layout.getLineLeft]) with the extent signed: a left-to-right line starts there, its advance floored to an even
+         * px; a right-to-left one ends there and runs left, its advance taken up to an even px. Android spaces each letter
+         * half before and half after it
          * ([GeckoCutText.textOriginPx] moves the draw by the difference). Layout only; a line cut short keeps Android's
          * place. Measured once per text, layout, width and size: a dialog laid out again keeps its place.
          */
@@ -173,8 +175,11 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
                 val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
                 val advance = GeckoTextCut.advances(text, label.paint, au).sum().toFloat() / au
                 val spacing = label.paint.letterSpacing * label.textSize
-                val gecko = (box - advance) / 2f + if (line.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT) spacing else 0f
-                val androidLeft = (box - (line.getLineMax(0).toInt() and 1.inv())) shr 1
+                val rtl = line.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
+                val gecko = (box - advance) / 2f + if (rtl) spacing else 0f
+                val extent = line.getLineMax(0)
+                val androidLeft = if (rtl) ((box - (-extent.toInt() and 1.inv())) shr 1) - extent
+                else ((box - (extent.toInt() and 1.inv())) shr 1).toFloat()
                 if (advance <= box) origin = gecko - (androidLeft + spacing / 2f)
             }
             label.textOriginPx = origin
