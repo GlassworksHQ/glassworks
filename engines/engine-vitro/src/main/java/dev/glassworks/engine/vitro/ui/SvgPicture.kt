@@ -145,8 +145,9 @@ internal object SvgPicture {
         val markup = bytes.copyOf(length)
         svgUrls += url
         return {
+            // A draw at a picture's width (#2207) that fails is that size's, not the picture's: no verdict on the URL.
             render(markup, markup.size, maxDim, checked.width, checked.height, widthPx, capPx)
-                ?: null.also { fallBack(url, "markup AndroidSVG can't read", needsFrontend) }
+                ?: null.also { if (widthPx <= 0) fallBack(url, "markup AndroidSVG can't read", needsFrontend) }
         }
     }
 
@@ -168,8 +169,18 @@ internal object SvgPicture {
      */
     private class Job(
         val url: String, val draw: () -> Bitmap?, val finish: (Bitmap?) -> Unit, val needsFrontend: (String, String) -> Unit,
+        val sized: Boolean,
     ) : Runnable {
         val attempt = AtomicInteger(1)
+
+        /**
+         * Its view to HA's frontend for [reason]: the URL's verdict ([SvgFallback]). Not for a [sized] draw (a picture
+         * card's width, #2207): its failure is that size's, so the picture keeps what it shows and every other caller
+         * still gets it at 720 (#2969 review).
+         */
+        fun refuse(reason: String) {
+            if (!sized) fallBack(url, reason, needsFrontend)
+        }
 
         /** Settles it now, on whatever attempt: false when it was already settled. */
         fun settle(): Boolean {
@@ -183,7 +194,7 @@ internal object SvgPicture {
         /** Settles it with no picture, its view to HA's frontend for [reason]. */
         fun fallBackNow(reason: String) {
             if (!settle()) return
-            fallBack(url, reason, needsFrontend)
+            refuse(reason)
             finish(null)
         }
 
@@ -224,8 +235,7 @@ internal object SvgPicture {
                     watch.schedule({ submit(this, 0) }, FAILED_RETRY_MS, TimeUnit.MILLISECONDS)
                 }
                 else -> {
-                    val reason = if (failed is StackOverflowError) "a draw that overflowed AndroidSVG's stack" else "a draw that failed twice"
-                    fallBack(url, reason, needsFrontend)
+                    refuse(if (failed is StackOverflowError) "a draw that overflowed AndroidSVG's stack" else "a draw that failed twice")
                     finish(null)
                 }
             }
@@ -237,8 +247,8 @@ internal object SvgPicture {
      * full it asks again every [QUEUE_RETRY_MS] (a busy moment isn't the picture's fault), and after [queueRetries] its
      * view goes to HA's frontend ([BUSY]) rather than leaving it blank.
      */
-    fun draw(url: String, draw: () -> Bitmap?, finish: (Bitmap?) -> Unit, needsFrontend: (String, String) -> Unit) =
-        submit(Job(url, draw, finish, needsFrontend), 0)
+    fun draw(url: String, draw: () -> Bitmap?, finish: (Bitmap?) -> Unit, sized: Boolean = false, needsFrontend: (String, String) -> Unit) =
+        submit(Job(url, draw, finish, needsFrontend, sized), 0)
 
     private fun submit(job: Job, attempt: Int) {
         try {
@@ -265,7 +275,7 @@ internal object SvgPicture {
             off = true
             Log.w(TAG, "$left SVG draws haven't finished: SVG pictures go to HA's frontend for the rest of the session")
         }
-        fallBack(job.url, "a draw that took more than $timeout ms", job.needsFrontend)
+        job.refuse("a draw that took more than $timeout ms")
         job.finish(null)
         synchronized(replacing) {
             if (svgThread === runningOn) {

@@ -98,6 +98,7 @@ internal object VitroImageCache {
                 trimEpoch++
                 bitmaps.evictAll()
                 synchronized(svgs) { svgs.clear() }
+                SvgPicture.forgetUrls()
             }
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
                 bitmaps.trimToSize(bitmaps.maxSize() / 2)

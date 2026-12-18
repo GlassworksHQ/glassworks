@@ -413,7 +413,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
     /** Lets the SVG at [rawUrl] drawn [widthPx] wide go from the cache: the view that showed it has another width now. */
     fun dropSvgSize(rawUrl: String, widthPx: Int) {
-        absoluteUrl(rawUrl)?.let { VitroImageCache.removeBitmap("$it#svg$widthPx") }
+        absoluteUrl(rawUrl)?.let { VitroImageCache.removeBitmap("$it svg$widthPx") }
     }
 
     private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, svgWidthPx: Int, done: (Bitmap?) -> Unit) {
@@ -431,8 +431,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
         val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
-        // An SVG drawn at a width is its own entry; a bitmap picture asked for at one is the same picture as without.
-        val sizedKey = if (svgWidthPx > 0) "$cacheKey#svg$svgWidthPx" else null
+        // An SVG drawn at a width is its own entry (after a space, which no resolved URL has); a bitmap is the same picture.
+        val sizedKey = if (svgWidthPx > 0) "$cacheKey svg$svgWidthPx" else null
         val capPx = context.resources.displayMetrics.let { max(it.widthPixels, it.heightPixels) }
         val load = ImageLoads.start("image", fullUrl)
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
@@ -498,7 +498,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 val draw = svg
                 when {
                     requeued -> Unit
-                    bmp == null && draw != null -> SvgPicture.draw(fullUrl, draw, finish) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                    bmp == null && draw != null -> SvgPicture.draw(fullUrl, draw, finish, svgWidthPx > 0) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
                     else -> finish(bmp)
                 }
             }
