@@ -117,12 +117,16 @@ internal class MoreInfoCoverView(
         val controls = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            // HA's drawing is `svg { overflow: visible }`: a closed curtain's or gate's knob reaches past the control's
+            // edge (its centre on the frame's, 190 of 200), and nothing clips it there.
+            clipChildren = false
         }
         MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         MoreInfoFlex.addGap(this)
         val size = controlSizePx()
-        mainControl.addView(control, LayoutParams(size, size))
+        mainControl.clipChildren = false
+        mainControl.addView(control, controlParams(size))
         // .main-control's 16 px gap.
         mainControl.addView(modes, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { topMargin = ctx.px(16f) })
         controls.addView(mainControl, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(24f) })
@@ -169,6 +173,13 @@ internal class MoreInfoCoverView(
         return (sheet - ctx.px(48f)).coerceAtLeast(0)
     }
 
+    /** [size] for the drawing, with the room [CoverControlView.inset] keeps around it taken back by negative margins. */
+    private fun controlParams(size: Int): LayoutParams {
+        val inset = kotlin.math.ceil(size * COVER_OVERFLOW / CoverShapes.VIEWBOX).toInt()
+        control.inset = inset
+        return LayoutParams(size + 2 * inset, size + 2 * inset).apply { setMargins(-inset, -inset, -inset, -inset) }
+    }
+
     /** `.control`'s `width: clamp(200px, 45vh, 300px)`, at most the content's width. */
     private fun controlSizePx(): Int {
         val vh = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
@@ -179,7 +190,7 @@ internal class MoreInfoCoverView(
     /** Resize in place so the selected mode, favorites and pending commands survive a rotation. */
     fun resize(available: Int, height: Int) {
         val size = minOf(height, ctx.px(300f), available)
-        control.layoutParams = LayoutParams(size, size)
+        control.layoutParams = controlParams(size)
         buttonRow.layoutParams = buttonRow.layoutParams.apply { width = min(ctx.px(360f), available) }
         favorites.layoutParams = favorites.layoutParams.apply { width = min(ctx.px(384f), available) }
     }
@@ -369,6 +380,12 @@ internal class MoreInfoCoverView(
  * value as HA's do and send it after half a second; TalkBack reads it as a slider. With animations off (HA's reduced
  * motion), the drawing jumps where HA's springs would ease.
  */
+/**
+ * [CoverControlView.inset] in drawing units: the knob's 12 past its centre on the frame's edge (190 of 200), less the 10
+ * to the drawing's edge, and its shadow.
+ */
+private const val COVER_OVERFLOW = 8.0
+
 internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.context) {
     var onCommand: ((CoverCommand) -> Unit)? = null
     var onDragChanged: ((CoverDrag?) -> Unit)? = null
@@ -418,6 +435,22 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         // The drop shadows are blurred masks, which only a software canvas draws.
         setLayerType(LAYER_TYPE_SOFTWARE, null)
     }
+
+    /**
+     * Room kept on every side of the drawing, px. HA's drawing is `svg { overflow: visible }`: a closed curtain's or
+     * gate's knob (its centre on the frame's edge, 190 of 200, radius 12) and its shadow reach past the 200 units. The
+     * software layer holds only the view's own bounds, so the view is this much larger than the drawing on each side
+     * and its layout margins take it back ([MoreInfoCoverView]).
+     */
+    internal var inset = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** The drawing's side, px: the view less [inset] on both sides. */
+    internal val drawingSize: Int get() = width - 2 * inset
 
     /** `--cover-drawing-frame`: the disabled color mixed 20 % into the dialog's surface. */
     private fun frameColor(): Int {
@@ -606,9 +639,10 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     private var gesture: Gesture? = null
 
     private fun pointerValue(ev: MotionEvent, shape: CoverShape): Double? {
-        if (width <= 0 || height <= 0) return null
-        var x = ev.x / width * CoverShapes.VIEWBOX
-        val y = ev.y / height * CoverShapes.VIEWBOX
+        val box = drawingSize
+        if (box <= 0 || height - 2 * inset <= 0) return null
+        var x = (ev.x - inset) / box * CoverShapes.VIEWBOX
+        val y = (ev.y - inset) / (height - 2 * inset) * CoverShapes.VIEWBOX
         if (shape.horizontal && rtl) x = CoverShapes.VIEWBOX - x
         return shape.valueAt(x, y)
     }
@@ -806,7 +840,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
 
     override fun onDraw(canvas: Canvas) {
         val st = s ?: return
-        val k = width / CoverShapes.VIEWBOX.toFloat()
+        val k = drawingSize / CoverShapes.VIEWBOX.toFloat()
         val shape = shape
         val unknown = valueUnknown()
         val changing = valueChanging()
@@ -818,6 +852,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         val p = painter?.also { it.canvas = canvas } ?: CoverPainter(canvas, palette).also { painter = it }
 
         canvas.save()
+        canvas.translate(inset.toFloat(), inset.toFloat())
         canvas.scale(k, k)
         p.rect(0.0, 0.0, CoverShapes.VIEWBOX, CoverShapes.VIEWBOX, palette.frame, rx = 22.0)
         val flip = shape.horizontal && rtl
@@ -856,7 +891,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             val w = 3f * ctx.dp
             ring.strokeWidth = w
             val r = 28f * ctx.dp
-            canvas.drawRoundRect(w / 2, w / 2, width - w / 2, height - w / 2, r, r, ring)
+            canvas.drawRoundRect(inset + w / 2, inset + w / 2, width - inset - w / 2, height - inset - w / 2, r, r, ring)
         }
     }
 

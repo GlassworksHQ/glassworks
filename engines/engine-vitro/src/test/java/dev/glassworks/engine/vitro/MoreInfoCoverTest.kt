@@ -110,16 +110,20 @@ class MoreInfoCoverTest {
             var top = 0
             var at: View = control
             while (at !== v) { left += at.left - at.scrollX; top += at.top - at.scrollY; at = at.parent as View }
+            // The drawing's own box: the view keeps room around it (CoverControlView.inset).
+            left += control.inset
+            top += control.inset
+            val size = control.drawingSize
             val shape = dev.glassworks.engine.vitro.cards.CoverShapes.of(deviceClass, dev.glassworks.engine.vitro.cards.CoverMode.POSITION)
-            val y = top + Math.round(shape.handleAt(0.0)[1] / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * control.height).toInt()
-            // The first column outside the control, where the knob's outer cap is.
-            val x = if (rtl) left - 1 else left + control.width
+            val y = top + Math.round(shape.handleAt(0.0)[1] / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * size).toInt()
+            // The first column outside the drawing, where the knob's outer cap is.
+            val x = if (rtl) left - 1 else left + size
             val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
             v.draw(android.graphics.Canvas(bmp))
             // The knob's fill inside the control, 9 units in from its centre (past the chevrons): the drawing itself shows.
-            val inward = Math.round(9 / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * control.width).toInt()
-            val cx = Math.round(shape.handleAt(0.0)[0] / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * control.width).toInt()
-            val inside = bmp.getPixel(if (rtl) left + control.width - cx + inward else left + cx - inward, y)
+            val inward = Math.round(9 / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * size).toInt()
+            val cx = Math.round(shape.handleAt(0.0)[0] / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * size).toInt()
+            val inside = bmp.getPixel(if (rtl) left + size - cx + inward else left + cx - inward, y)
             assertTrue("$what: the knob's fill draws: #${Integer.toHexString(inside)}", android.graphics.Color.red(inside) > 200)
             val px = bmp.getPixel(x, y)
             assertTrue("$what: the knob at ($x, $y), not the sheet: #${Integer.toHexString(px)}",

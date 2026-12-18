@@ -117,12 +117,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
     private var cameraUnavailable = false
 
-    private fun setCameraUnavailable(unavailable: Boolean) {
+    private fun setCameraUnavailable(unavailable: Boolean, picture: String?) {
         if (unavailable == cameraUnavailable) return
         cameraUnavailable = unavailable
         placeholder?.visibility = if (unavailable) VISIBLE else GONE
         img.visibility = if (unavailable) INVISIBLE else VISIBLE
         streamHost.visibility = if (unavailable) INVISIBLE else VISIBLE
+        // Back: the feed's first snapshot reads the picture it came back with (the picture's own observer runs after this one).
+        if (!unavailable) latestPicture = picture
         if (unavailable) feed?.stop() else followShown()
     }
 
@@ -201,7 +203,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         placeholder?.let { addView(it, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
         // Before the picture's own observers, so they see whether the camera is there.
         // From 2026.12 (HaChange.CAMERA_PLACEHOLDER): an older Home Assistant keeps asking for the picture.
-        if (placeholder != null) cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable") } }
+        if (placeholder != null) cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable", s?.entityPicture) } }
         val showName = config.raw.optBoolean("show_name", true)
         val showState = config.raw.optBoolean("show_state", true)
         val glanceEntities = if (config.type == "picture-glance") config.entities().filter { it.isEntity } else emptyList()

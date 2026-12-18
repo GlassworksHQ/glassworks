@@ -265,8 +265,8 @@ internal class LiveCameraFeed(
         if (running) return
         running = true
         live += this
-        // The badge says when Home Assistant's connection is lost (`ha-camera-stream`'s `_connection.connected`).
-        unwatchConnection = CameraStatus.watchConnection(ctx) { if (running && onStreamStatus != null) scheduleRecompute() }
+        // The badge says when Home Assistant's connection is lost (`_connection.connected`) or the camera is unavailable.
+        unwatchConnection = CameraStatus.watch(ctx, entityId) { if (running && onStreamStatus != null) scheduleRecompute() }
         watchPlayers()
         active = true
         shown = true

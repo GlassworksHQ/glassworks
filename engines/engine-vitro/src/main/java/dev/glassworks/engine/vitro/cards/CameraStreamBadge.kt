@@ -78,9 +78,23 @@ internal data class CameraStatus(
         else of(plan, slots, selected, unavailable = ctx.store[entityId]?.state == "unavailable", connected = ctx.haConnected(),
             webRtcFailed = webRtcFailed)
 
-        /** From 2026.12, [onChange] on the main thread when Home Assistant's connection drops or returns; the handle ends it. */
-        fun watchConnection(ctx: VitroCardContext, onChange: () -> Unit): (() -> Unit)? =
-            if (!HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())) null else ctx.watchConnection { ctx.main.post { onChange() } }
+        /**
+         * From 2026.12, [onChange] on the main thread when what [reported] reads changes outside the stream: Home
+         * Assistant's connection drops or returns, or [entityId] goes unavailable or comes back. The handle ends both.
+         */
+        fun watch(ctx: VitroCardContext, entityId: String, onChange: () -> Unit): (() -> Unit)? {
+            if (!HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())) return null
+            var unavailable = ctx.store[entityId]?.state == "unavailable"
+            val connection = ctx.watchConnection { ctx.main.post { onChange() } }
+            val entity = ctx.store.subscribe(entityId) { s ->
+                val now = s?.state == "unavailable"
+                if (now != unavailable) {
+                    unavailable = now
+                    ctx.main.post { onChange() }
+                }
+            }
+            return { connection(); entity() }
+        }
 
         /** `ha-camera-stream._computeStatus`: Home Assistant gone (unless WebRTC plays on), then unavailable, then WebRTC alone failed. */
         fun of(
