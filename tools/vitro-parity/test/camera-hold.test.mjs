@@ -1,0 +1,113 @@
+// The host capture settles HA's camera player as the device run does (#2943): it waits for each camera stream to
+// connect (an HLS stream plays 2-3 s after the dialog opens: its master playlist answers once two segments are made),
+// then hides HA's controls overlay and holds it hidden, the same calls as lib/devicepage.mjs's capture probe
+// (#2934/#2940). One rule on both sides: the overlay is a 3 s timer, and a shot inside it or not was a race.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { pageProbe } from '../lib/devicepage.mjs';
+import { holdCameraControls, releaseCameraControls, camerasConnecting, CAMERA_CONNECT_MS, streamWaitDone } from '../lib/camerahold.mjs';
+
+class Node {
+  constructor(children = []) {
+    this.children = children;
+    this.childNodes = children;
+    for (const c of children) c.parentNode = this;
+  }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  querySelectorAll(sel) { return sel === '*' ? this.all() : this.all().filter((e) => e.localName === sel); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+}
+
+class El extends Node {
+  constructor(localName, { shadow = null, children = [], props = {} } = {}) {
+    super(children);
+    this.localName = localName;
+    this.shadowRoot = shadow ? new Node(shadow) : null;
+    if (this.shadowRoot) { this.shadowRoot.host = this; this.shadowRoot.nodeType = 11; }
+    Object.assign(this, props);
+  }
+  getBoundingClientRect() { return { x: 0, y: 0, left: 0, top: 0, right: 324, bottom: 182, width: 324, height: 182 }; }
+  matches(sel) { return sel === this.localName; }
+  closest() { return null; }
+  getAttribute() { return null; }
+  hasAttribute() { return false; }
+}
+
+/** HA's ha-camera-player (frontend 20261125.1), as camera-overlay-probe.test.mjs has it. */
+function player(visible = true) {
+  const p = new El('ha-camera-player', { props: { _controlsVisible: visible, hides: 0, rendered: visible } });
+  p._hideControls = () => { p.hides++; p._controlsVisible = false; };
+  p._showControls = () => { p._controlsVisible = true; };
+  p.statusChanged = () => { p._showControls(); };
+  Object.defineProperty(p, 'updateComplete', { configurable: true, get: () => Promise.resolve().then(() => { p.rendered = p._controlsVisible; return true; }) });
+  return p;
+}
+
+/** HA's ha-camera-stream with its status (`{type, connecting}`). */
+const stream = (connecting) => new El('ha-camera-stream', { props: { _status: { type: connecting ? undefined : 'hls', connecting } } });
+
+function page(nodes) {
+  const dialog = new El('ha-more-info-dialog', { shadow: [new El('ha-more-info-camera', { shadow: nodes })] });
+  const view = new El('hui-sections-view', { shadow: [], children: [dialog], props: { hasUpdated: true } });
+  globalThis.document = new Node([view]);
+  globalThis.document.body = new Node([]);
+  globalThis.document.documentElement = { scrollWidth: 1080, scrollHeight: 720 };
+  globalThis.document.fonts = { ready: Promise.resolve() };
+  globalThis.customElements = { get: () => true };
+  globalThis.window = { innerWidth: 1080, innerHeight: 720, scrollX: 0, scrollY: 0, devicePixelRatio: 1.5 };
+  Object.assign(globalThis, { innerWidth: 1080, innerHeight: 720, scrollX: 0, scrollY: 0 });
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+}
+
+const state = (p) => [p._controlsVisible, p.rendered, p.hides];
+
+test("the host capture hides and holds HA's camera overlay exactly as the device run's capture probe does (#2943)", async () => {
+  const run = async (hold) => {
+    const shown = player(true);
+    const hidden = player(false);
+    const foreign = new El('ha-camera-player', { props: { _controlsVisible: true } });
+    page([shown, hidden, foreign]);
+    await hold();
+    const after = [state(shown), state(hidden), foreign._controlsVisible];
+    // A status change mid-capture (the stream connecting) doesn't bring the overlay back while held.
+    shown.statusChanged();
+    after.push(shown._controlsVisible);
+    return after;
+  };
+  const device = await run(() => pageProbe({ freeze: true }, () => []));
+  const host = await run(holdCameraControls);
+  assert.deepEqual(host, device);
+  assert.deepEqual(host, [[false, false, 1], [false, false, 0], true, false]);
+});
+
+test("released after the capture, HA's player shows its overlay on the next status change again, as the device run's does (#2943)", async () => {
+  const p = player(true);
+  page([p]);
+  await holdCameraControls();
+  releaseCameraControls();
+  p.statusChanged();
+  assert.equal(p._controlsVisible, true);
+});
+
+test('the capture counts the camera streams still connecting, in shadow roots too, and waits at most 10 s for them (#2943)', () => {
+  page([stream(true), stream(false), stream(true), new El('ha-camera-stream')]);
+  assert.equal(camerasConnecting(), 2);
+  page([stream(false)]);
+  assert.equal(camerasConnecting(), 0);
+  assert.equal(CAMERA_CONNECT_MS, 10000);
+  assert.equal(streamWaitDone(2, 9999), false);
+  assert.equal(streamWaitDone(0, 10), true);
+  // One that never connects (an unavailable camera) is captured as HA draws it, "Connecting" and all.
+  assert.equal(streamWaitDone(1, 10000), true);
+});
+
+test("the capture's settle waits for the streams, then holds the overlay before each screenshot (#2943)", () => {
+  const capture = readFileSync(fileURLToPath(new URL('../capture.mjs', import.meta.url)), 'utf8');
+  assert.match(capture, /import \{[^}]*\bcamerasConnecting\b[^}]*\} from '\.\/lib\/camerahold\.mjs'/);
+  const settle = capture.slice(capture.indexOf('async function settle('), capture.indexOf('async function settle(') + 4000);
+  assert.match(settle, /await awaitCameraStreams\(page\);[\s\S]*for \(let i = 0; i < 8; i\+\+\) \{\s*await page\.evaluate\(FREEZE_JS\);\s*(?:\/\/[^\n]*\n\s*)*await page\.evaluate\(holdCameraControls\);/);
+  assert.match(settle, /await page\.evaluate\(releaseCameraControls\);/);
+  assert.match(capture, /async function awaitCameraStreams\(page\) \{[\s\S]{0,400}streamWaitDone\(await page\.evaluate\(camerasConnecting\), Date\.now\(\) - t0\)/);
+});
