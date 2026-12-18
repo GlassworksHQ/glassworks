@@ -260,6 +260,8 @@ class DeviceParityReportTest {
         val adbRedrawn = LinkedHashMap<String, String>()
         dir.listFiles().orEmpty().filter { it.name.startsWith("run-") && it.name.endsWith(".json") }.forEach { f ->
             val o = JSONObject(f.readText())
+            // device.mjs writes its summary before it throws a heap failure (#2014): that run stopped, whatever it drew.
+            o.optString("heapError").takeIf { it.isNotBlank() }?.let { errors += "${f.name}: the run stopped on the emulator's heap: $it" }
             o.optJSONObject("screenMs")?.keys()?.forEach { drawn += it }
             o.optJSONObject("skipped")?.let { s -> s.keys().forEach { skipped[it] = s.getString(it) } }
             o.optJSONObject("adb")?.let { s -> s.keys().forEach { adbRedrawn[it] = adbRedrawNote(s.getJSONObject(it)) ?: "" } }
@@ -278,6 +280,18 @@ class DeviceParityReportTest {
                 }
             }
         }
+        // Judged only with its run's summary (#2945): drawn screens and no `run-*-of-*.json` are a draw that never finished
+        // (device.sh's draw timeout killed it), and nothing in the folder may pass as judged.
+        incompleteRun(
+            manifests = dir.listFiles().orEmpty().count { it.name.startsWith("run-") && it.name.endsWith(".json") },
+            batches = dir.listFiles().orEmpty().count { File(it, "batch.json").isFile },
+            drawn = drawn.size,
+        )?.let { errors += it }
+        // A shard's plan without its summary (#2945): its draw never finished, whatever an earlier run or another shard left.
+        errors += unfinishedShards(dir)
+        // device.mjs lists a screen as drawn only once its batch.json is written: one listed without it is a folder that
+        // lost what the run drew, never a screen to leave unjudged (Codacy on #2947).
+        missingScreens(dir, drawn)?.let { errors += it }
         for (b in dir.listFiles().orEmpty().filter { File(it, "batch.json").isFile && it.name in drawn }.sortedBy { it.name }) {
             val batch = JSONObject(File(b, "batch.json").readText())
             val web = JSONObject(File(b, "web.json").readText())
@@ -1043,6 +1057,41 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        private val PLAN_FILE = Regex("""plan-(\d+)-of-(\d+)\.json""")
+
+        /**
+         * Each shard that left its plan (`plan-I-of-N.json`, which device.mjs writes as the shard starts) and no summary
+         * in [dir], named with its planned screens (#2945). A plan with its summary, of no screens too, is a finished run.
+         */
+        internal fun unfinishedShards(dir: File): List<String> = dir.listFiles().orEmpty().sortedBy { it.name }.mapNotNull { f ->
+            val (si, sn) = PLAN_FILE.matchEntire(f.name)?.destructured ?: return@mapNotNull null
+            if (File(dir, "run-$si-of-$sn.json").isFile) return@mapNotNull null
+            val screens = JSONObject(f.readText()).optJSONArray("screens")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
+            val named = if (screens.isEmpty()) "" else " (${screens.take(8).joinToString(", ")}${if (screens.size > 8) ", …" else ""})"
+            "shard $si/$sn planned ${screens.size} screen(s)$named and left no run summary (run-$si-of-$sn.json): its draw didn't finish, so none of them is judged"
+        }
+
+        /** The screens a run's summaries list as drawn ([drawn]) with no `batch.json` in [dir], as one error, or null. */
+        internal fun missingScreens(dir: File, drawn: Set<String>): String? {
+            val missing = drawn.filter { !File(File(dir, it), "batch.json").isFile }.sorted()
+            if (missing.isEmpty()) return null
+            val named = missing.take(8).joinToString(", ") + if (missing.size > 8) ", …" else ""
+            return "the run's summary lists ${missing.size} drawn screen(s) with no folder here ($named): none of them is judged"
+        }
+
+        /**
+         * Why a run's folder can't be judged (#2945), or null: screens drawn and no run summary (`run-*-of-*.json`, which
+         * device.mjs writes last, so a draw killed by device.sh's timeout leaves none), no summary and nothing at all, or a
+         * summary that drew none of the screens here. Without it the report would be green over nothing.
+         */
+        internal fun incompleteRun(manifests: Int, batches: Int, drawn: Int): String? = when {
+            manifests == 0 && batches > 0 ->
+                "the run left $batches drawn screen(s) and no run summary (run-*-of-*.json): its draw didn't finish (device.sh's draw timeout?), so none of it is judged"
+            manifests == 0 -> "no run here: no run summary (run-*-of-*.json) and no drawn screen"
+            drawn == 0 && batches > 0 -> "the run's summary lists none of the $batches screen(s) here: none of them is judged"
+            else -> null
+        }
+
         /**
          * Verifies that a batch with an expected `canvas` (especially viewport profiles: `narrow`, `compact`, `wide`)
          * was actually captured at `canvas × density` and that GeckoView's page size (`innerWidth`/`innerHeight`)
