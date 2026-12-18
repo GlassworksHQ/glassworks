@@ -3,12 +3,12 @@
 // frontend, no browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUILT_KEYS } from '../lib/localekeys.mjs';
-import { FRAGMENTS, testStrings, usedKeys, within } from '../lib/localestrings.mjs';
+import { FRAGMENTS, TEST_LANGUAGES, testStrings, usedKeys, within } from '../lib/localestrings.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const JAVA = join(ROOT, 'engines/engine-vitro/src/main/java');
@@ -66,7 +66,7 @@ test('a host fixture cannot supply a label only found in an unrelated panel frag
   const base = join(dir, 'static/translations');
   for (const part of ['', 'lovelace', 'config', 'history', 'logbook', 'map']) {
     mkdirSync(join(base, part), { recursive: true });
-    for (const lang of ['en', 'de', 'fr']) {
+    for (const lang of TEST_LANGUAGES) {
       const file = join(base, part, lang + '-' + 'a'.repeat(32) + '.json');
       writeFileSync(file, JSON.stringify({ ui: { common: { cancel: part || 'core' }, panel: { [part]: { title: part } } } }));
     }
@@ -81,4 +81,16 @@ test('a host fixture cannot supply a label only found in an unrelated panel frag
       'ui.panel.logbook.title': 'logbook',
     });
   }
+});
+
+test('the test strings cover a language with few and many plural forms, so Vitro\'s choice of them is tested (#2971)', () => {
+  // German and French have only one and other. HA 20261125.1-.3 lost Russian's and Polish's few and many in every
+  // browser (an English-only Intl.PluralRules polyfill); nothing in the tests read them.
+  const fewMany = TEST_LANGUAGES.filter((lang) => {
+    const categories = new Intl.PluralRules(lang).resolvedOptions().pluralCategories;
+    return categories.includes('few') && categories.includes('many');
+  });
+  assert.ok(fewMany.length, `none of ${TEST_LANGUAGES.join(', ')} has few and many plural forms`);
+  const dir = join(ROOT, 'engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale');
+  for (const lang of fewMany) assert.ok(existsSync(join(dir, `strings-${lang}.json`)), `strings-${lang}.json`);
 });

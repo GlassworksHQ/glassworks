@@ -1,0 +1,66 @@
+{
+ "title": "Docked expanded sidebar (256 dp) with the current dashboard's row selected and two notifications on its badge (dark, wide & compact, #2999).",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "compact"
+ ],
+ "chrome": {
+  "sidebar": "docked"
+ },
+ "view_config": {
+  "title": "Living room",
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "conversation.home_assistant",
+    "pl": "conversation"
+   }
+  ],
+  "show_in_sidebar": true,
+  "notifications": {
+   "backup_done": {
+    "notification_id": "backup_done",
+    "title": "Backup",
+    "message": "The nightly backup finished.",
+    "created_at": "2026-11-12T09:00:00-06:00"
+   },
+   "update_ready": {
+    "notification_id": "update_ready",
+    "title": "Update",
+    "message": "A new version is ready to install.",
+    "created_at": "2026-11-12T09:30:00-06:00"
+   }
+  }
+ }
+}

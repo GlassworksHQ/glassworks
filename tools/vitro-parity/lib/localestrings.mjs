@@ -18,7 +18,7 @@ export function within(dir, name) {
 }
 
 /** The languages the tests and the parity corpus read in. */
-export const TEST_LANGUAGES = ['en', 'de', 'fr'];
+export const TEST_LANGUAGES = ['en', 'de', 'fr', 'ru'];
 
 // Match HaFrontend's merge order. A later fragment can override an earlier translation.
 export const FRAGMENTS = ['lovelace', 'config', 'history', 'logbook'];

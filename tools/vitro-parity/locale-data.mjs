@@ -20,15 +20,15 @@
 // test string files are HA frontend strings (Apache-2.0), listed there too.
 //
 // HA's UI words aren't bundled: Vitro reads them from the signed-in HA (HaFrontend). For the tests only, this script
-// also copies HA's English, German and French for every frontend key Vitro's code names from the pinned frontend
-// (core, then the fragments) into engines/engine-vitro/src/test/resources/…/locale/strings-<lang>.json, and fails on
-// a key the frontend doesn't have.
+// also copies HA's English, German, French and Russian (few and many plural forms, #2971) for every frontend key
+// Vitro's code names from the pinned frontend (core, then the fragments) into
+// engines/engine-vitro/src/test/resources/…/locale/strings-<lang>.json, and fails on a key the frontend doesn't have.
 //
 // Touches: reads the harness's pinned frontend (tools/vitro-parity/frontend_pin.py fetches it into ~/.cache/glassworks-perf on first
 // use), reads engines/engine-vitro's Kotlin sources, launches headless Chromium (playwright-core; CHROME=<path>, or
 // Google Chrome) on about:blank with no network, and writes
 // engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale/ (<tag>.json per locale and
-// languages.json) and the three test string files. No Home Assistant, no device.
+// languages.json) and the test string files. No Home Assistant, no device.
 //
 //   node tools/vitro-parity/locale-data.mjs              # everything: the tables (a browser) and the test strings
 //   node tools/vitro-parity/locale-data.mjs --strings    # the test strings only, no browser
@@ -36,7 +36,7 @@
 //
 // The test strings are every frontend key Vitro's code names (lib/localekeys.mjs: each literal, and BUILT_KEYS, the
 // keys it builds at run time), so never add one to the string files by hand (#1966: lanes did, to strings-en.json
-// only, and a real run then dropped them): a built key goes in BUILT_KEYS, and `--strings` writes all three languages.
+// only, and a real run then dropped them): a built key goes in BUILT_KEYS, and `--strings` writes every test language.
 // `--check` also fails when languages.json names another frontend than the pin, or other languages than it ships.
 //
 // The tables are one browser's capture (languages.json records its Chromium and Node's ICU): a full run refuses
