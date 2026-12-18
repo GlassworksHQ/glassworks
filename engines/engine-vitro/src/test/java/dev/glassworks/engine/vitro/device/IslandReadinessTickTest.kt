@@ -1,0 +1,66 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.device
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * An island page whose card ticks (#2560): a playing mini-media-player moves its progress about once a second, a Lit
+ * update each time. CI's b526 (run 50172759541, shard 9) waited 56 s on three w150 pages that had their card, settled,
+ * their art in and one undefined element (`hc-lovelace`) all along, reporting `updating 1` through the wait and 0 at the
+ * capture: on a loaded emulator the update count flipped between reports, and each flip started the 3 s hold
+ * ([IslandReadiness.KEPT_MS]) again. A page whose undefined count has held that long and that has reported no update
+ * pending within it is what the page keeps; one whose updates never drop to none still waits, and a new undefined count
+ * starts the hold again.
+ */
+class IslandReadinessTickTest {
+    private val held = mutableMapOf<String, Pair<String, Long>>()
+
+    private fun done(at: Long, updating: Int, undefined: Int = 1) = IslandReadiness.done(
+        "p", JSONObject().put("card", true).put("settled", true).put("updating", updating).put("undefinedElements", undefined), held, at,
+    )
+
+    /** The page's reports every 500 ms from 0 to [until]: [updating] and [undefined] at each. Whether it's done at each. */
+    private fun reports(until: Long, updating: (Long) -> Int, undefined: (Long) -> Int = { 1 }) =
+        (0..until step 500).associateWith { done(it, updating(it), undefined(it)) }
+
+    /** 1 and 0 in turn, from 1 at 0 s: a tick each second. */
+    private val ticking = { t: Long -> if (t / 500 % 2 == 0L) 1 else 0 }
+
+    @Test
+    fun aTickingPageIsDoneOnceItsUndefinedCountHasHeldThreeSeconds() {
+        val done = reports(IslandReadiness.KEPT_MS, ticking)
+        assertFalse("2.5 s held", done.getValue(IslandReadiness.KEPT_MS - 500))
+        assertTrue("3 s held, an idle report 0.5 s ago", done.getValue(IslandReadiness.KEPT_MS))
+    }
+
+    @Test
+    fun itsLastIdleReportCountsForThreeSeconds() {
+        // Ticking to 3 s (the last idle report at 2.5 s), then updates that change but never drop to none (1 and 2).
+        val done = reports(6_000, { t -> if (t <= 3_000) ticking(t) else if (t / 500 % 2 == 0L) 1 else 2 })
+        assertTrue("2.5 s after it", done.getValue(5_000))
+        assertFalse("3 s after it", done.getValue(5_500))
+        assertFalse(done.getValue(6_000))
+    }
+
+    @Test
+    fun aPageWhoseUpdatesNeverDropToNoneStillWaits() {
+        val done = reports(60_000, { t -> if (t / 500 % 2 == 0L) 1 else 2 })
+        assertEquals(emptyList<Long>(), done.filterValues { it }.keys.toList())
+    }
+
+    @Test
+    fun aNewUndefinedCountStartsTheHoldAgain() {
+        // Ticking all along; a second undefined element from 2 s.
+        val done = reports(6_000, ticking, { t -> if (t < 2_000) 1 else 2 })
+        assertFalse(done.getValue(3_000))
+        assertFalse(done.getValue(4_500))
+        assertTrue("3 s after it changed", done.getValue(5_000))
+    }
+}

@@ -1190,9 +1190,9 @@ class DeviceParityRun {
             // reports read after it. Resume full passes on any progress or a failed poll.
             passes.awaitNext(!pagesIn && reported, deadline, ISLAND_PASS_MS, SystemClock::elapsedRealtime, SystemClock::sleep) {
                 val reports = runCatching { JSONObject(http("GET", "$control/island/states", timeoutMs = 500)) }
-                    .getOrNull() ?: return@awaitNext false
+                    .getOrNull() ?: return@awaitNext IslandPasses.Poll.FAILED
                 val at = SystemClock.elapsedRealtime()
-                pending.none { pageDone(it, reports, at) }
+                if (pending.none { pageDone(it, reports, at) }) IslandPasses.Poll.PENDING else IslandPasses.Poll.PROGRESS
             }
         }
         Log.i(TAG, "islands: $drawn of $total drawn, $done of $total pages done${if (reported) "" else " (no island page reported)"} after " +

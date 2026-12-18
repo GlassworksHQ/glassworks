@@ -21,6 +21,16 @@ internal class IslandPasses(
      */
     data class Island(val page: String?, val undrawn: Boolean, val partial: Boolean, val done: Boolean)
 
+    /** What one poll of the island pages' reports found ([awaitNext]). */
+    enum class Poll {
+        /** Read, and no pending page is done yet. */
+        PENDING,
+        /** Read, and a pending page is done. */
+        PROGRESS,
+        /** Not read: the control server didn't answer in time. */
+        FAILED,
+    }
+
     /**
      * 1620 x 8100 screenshots compete with Gecko for software compositing time (#2560).
      * While page reports block settling, poll them between shots. Resume on progress,
@@ -28,11 +38,11 @@ internal class IslandPasses(
      */
     fun awaitNext(
         pending: Boolean, deadline: Long, passMs: Long, clock: () -> Long, sleep: (Long) -> Unit,
-        stillPending: () -> Boolean,
+        poll: () -> Poll,
     ) {
         val until = minOf(clock() + passMs, deadline - 2 * passMs)
         sleep(500)
-        while (pending && clock() < until && stillPending()) {
+        while (pending && clock() < until && poll() == Poll.PENDING) {
             val remaining = until - clock()
             if (remaining <= 0) return
             sleep(minOf(500, remaining))
