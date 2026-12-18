@@ -120,24 +120,23 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
     /**
      * The − and + where GeckoView snaps them (#2235 (d)). HA's `.controls` gaps share the column's leftover as
      * fractions, and `.buttons` sits 10 px over the dial's bottom from that fractional top, its border box snapped to
-     * the nearest device px. [MoreInfoFlex]'s weights truncate the first gap, and the current values' line boxes are
-     * whole px (67 for HA's 67.2 at 1.5x), so the dial can sit up to a px over HA's (narrow sheet: 771 for 771.6) and
-     * the buttons a whole px high (1164 for 1164.6, snapped to 1165). The dial's exact top is the current values' exact
-     * height and half of the exact leftover; the buttons' bottom margin puts their top on its snapped px. A local fix
-     * that #2989 (exact flex gaps) would replace. Measure only: the frame is measured again when the margin changes.
+     * the nearest device px. [MoreInfoFlex]'s weights truncate the first gap, and Vitro's sizes are whole px (the
+     * current values' 67 for HA's 67.2 at 1.5x), so the dial can sit up to a px over HA's (narrow sheet: 771 for 771.6)
+     * and the buttons a whole px high (1164 for 1164.6, snapped to 1165). HA's places come from CSS sizes alone, at this
+     * density: the column's height less its content ([exactContent]) is the leftover, half of it over the dial; only
+     * the buttons' margin maps that to Vitro's px. A local fix that #2989 (exact flex gaps) would replace. Measure only:
+     * the frame is measured again when the margin changes.
      */
     private fun placeSteppers() {
         val dp = ctx.dp
-        val rowShown = current.measuredHeight > 0
-        // HA's `.current div`: the label's line, 4 px, the value's line, each line 1.2 of its size.
-        val exactRow = if (rowShown) (14f * 1.2f + 20f * 1.2f) * ctx.theme.fontScale * dp + 4f * dp else 0f
-        val above = exactRow - current.measuredHeight
-        val leftover = (gapAbove.measuredHeight + gapBelow.measuredHeight - above).coerceAtLeast(0f)
+        val (above, content) = exactContent()
+        // No leftover while the column wraps its content (its gaps took none), as HA's flex has none to share.
+        val leftover = if (gapAbove.measuredHeight + gapBelow.measuredHeight == 0) 0f else (measuredHeight - content).coerceAtLeast(0f)
+        // `.buttons`: 10 px over the bottom of the 320 px dial, 48 px tall.
+        val exactTop = above + leftover / 2f + (320f - 10f - 48f) * dp
         val dialTop = current.measuredHeight + (current.layoutParams as LayoutParams).bottomMargin + gapAbove.measuredHeight
-        val exactDialTop = dialTop - gapAbove.measuredHeight + above + leftover / 2f
         for ((frame, steps) in listOf(temperatureFrame to temperatureSteps, humidityFrame to humiditySteps)) {
             val lp = steps.layoutParams as FrameLayout.LayoutParams
-            val exactTop = exactDialTop + frame.measuredHeight - 10f * dp - steps.measuredHeight
             // Gecko snaps the border box's top to the nearest device px; the margin puts Vitro's top there.
             val margin = if (frame.measuredHeight > 0 && steps.measuredHeight > 0) {
                 dialTop + frame.measuredHeight - steps.measuredHeight - kotlin.math.floor(exactTop + 0.5f).toInt()
@@ -147,6 +146,22 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             frame.forceLayout()
             frame.measure(MeasureSpec.makeMeasureSpec(frame.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(frame.measuredHeight, MeasureSpec.EXACTLY))
         }
+    }
+
+    /**
+     * HA's column in device px at this density, from its CSS: how far the dial's top is under the column's top with no
+     * leftover (`.current`'s lines, 4 px between them, its 40 px margin), and the whole content's height (that, the
+     * 320 px dial, the toggle's 24 + 48 when shown, the 24 px over the menus, and the menus' rows: 48 px each, 12
+     * apart).
+     */
+    private fun exactContent(): Pair<Float, Float> {
+        val dp = ctx.dp
+        val row = if (current.measuredHeight > 0) ((14f + 20f) * 1.2f * ctx.theme.fontScale + 4f) * dp else 0f
+        val above = row + 40f * dp
+        val toggleShown = toggle.visibility != GONE
+        val rows = if (selects.measuredHeight > 0) (selects.measuredHeight + ctx.px(12f)) / (ctx.px(48f) + ctx.px(12f)) else 0
+        val menus = if (rows > 0) (rows * 48f + (rows - 1) * 12f) * dp else 0f
+        return above to above + 320f * dp + (if (toggleShown) (24f + 48f) * dp else 0f) + 24f * dp + menus
     }
 
     /**
