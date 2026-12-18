@@ -337,7 +337,7 @@ Vitro writes text, numbers, dates and times the way HA's frontend does for the u
 node tools/vitro-parity/locale-data.mjs
 ```
 
-It asks headless Chromium's `Intl` (the browser the references are captured with) about every language the pinned frontend ships, writing `engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale/`. For the tests and this harness only, it also copies HA's English, German and French for the frontend keys Vitro's code names (any `"ui.…"` or `"state.…"` key) into `src/test/resources/…/locale/strings-<lang>.json`. Rerun it after a frontend or Chromium update, or after adding a key to Vitro's code: it fails on a key the frontend doesn't have. The `locale-*` cases draw German and French profiles.
+It asks headless Chromium's `Intl` (the browser the references are captured with) about every language the pinned frontend ships, writing `engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale/`. For the tests and this harness only, it also copies HA's English, German, French and Russian (`TEST_LANGUAGES` in `lib/localestrings.mjs`; Russian for its few and many plural forms) for the frontend keys Vitro's code names (any `"ui.…"` or `"state.…"` key) into `src/test/resources/…/locale/strings-<lang>.json`. Rerun it after a frontend or Chromium update, or after adding a key to Vitro's code: it fails on a key the frontend doesn't have. The `locale-*` cases draw German and French profiles.
 
 ## Thresholds and the baseline
 
