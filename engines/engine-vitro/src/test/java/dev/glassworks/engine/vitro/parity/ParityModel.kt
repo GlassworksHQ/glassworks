@@ -451,6 +451,13 @@ data class RefText(
     val slot: Int, val text: String, val box: CssRect, val size: Double, val weight: Int, val transform: String,
     /** HA cuts this text itself (overflow, an ellipsis): null in references taken before the capture recorded it. */
     val clipped: Boolean? = null,
+    /**
+     * Where each later line of HA's wrapped text starts, as offsets into its whitespace-collapsed text (#2589): null for
+     * one line, and in a reference at a text revision before [ParityReference.TEXT_REV_BREAKS].
+     */
+    val breaks: List<Int>? = null,
+    /** HA's line height for a wrapped text (CSS px), recorded with [breaks] (#2589): null where they are. */
+    val lh: Double? = null,
 )
 
 /** What capture.mjs recorded for one case on one frame. */
@@ -458,6 +465,13 @@ class ParityReference(val png: File, val json: JSONObject) {
     val now: Long get() = json.getLong("now")
     val clip: CssRect get() = CssRect.finite(json.getJSONObject("clip"), "clip")
     val stable: Boolean get() = json.optBoolean("stable", true)
+
+    /**
+     * Its text records' revision (#2589): at [TEXT_REV_BREAKS] each wrapped text records its line starts
+     * ([RefText.breaks]) and HA's line height ([RefText.lh]); one taken before (no `textRev`) is revision 1, with only
+     * its texts' heights.
+     */
+    val textRev: Int get() = json.optInt("textRev", 1)
     val states: JSONObject get() = json.optJSONObject("states") ?: JSONObject()
 
     /** A transition case's states before its change (`transition` in the case): what the card drew first. */
@@ -502,7 +516,9 @@ class ParityReference(val png: File, val json: JSONObject) {
                 val size = it.optDouble("size")
                 require(size.isFinite()) { "reference text $i has a missing or invalid size" }
                 RefText(it.optInt("slot"), it.getString("text"), CssRect.finite(it, "text $i"), size, it.optInt("weight", 400), it.optString("transform", "none"),
-                    if (it.has("clipped")) it.optBoolean("clipped") else null)
+                    if (it.has("clipped")) it.optBoolean("clipped") else null,
+                    it.optJSONArray("breaks")?.let { b -> (0 until b.length()).map(b::getInt) },
+                    it.optDouble("lh").takeIf { lh -> lh.isFinite() && lh > 0 })
             }.filter { t -> slotRects.getOrNull(t.slot)?.let { s -> touchesOnly(t.box, s) } != true }
         }.orEmpty()
     }
@@ -516,6 +532,9 @@ class ParityReference(val png: File, val json: JSONObject) {
     companion object {
         /** The most text runs the capture keeps for a page (`lib/texts.mjs`'s `out.slice(0, 300)`). */
         const val TEXT_CAP = 300
+
+        /** The text revision from which a wrapped text records its line starts (lib/args.mjs `TEXT_REV`). */
+        const val TEXT_REV_BREAKS = 2
 
         /** Whether [box] (relative to [slot]) overlaps the slot by no more than 1 CSS px on either axis. */
         internal fun touchesOnly(box: CssRect, slot: CssRect): Boolean =

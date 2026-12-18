@@ -214,3 +214,17 @@ test('the environment flag only applies to a capture, never prepare or compariso
   }
   assert.throws(() => parseArgs(['prepare', '--cases', 'c', '--capture-env', '3']), /--capture-env/);
 });
+
+test('a case reference names its text records\' revision, 2: each wrapped text records its line starts and line height (#2589)', () => {
+  // The host compares line starts in a reference at revision 2, where a wrapped text without them fails; one taken
+  // before (no textRev) has only the line count its texts' heights give.
+  const ref = buildCaseRef({ fake: true, png: PNG, fields: { case: 'c', frame: 's1', now: 1 } });
+  assert.equal(ref.textRev, 2);
+  // The revision and the environment are the capture's own: a field that carries either (an old reference's, carried
+  // through a refresh) is refused, never written over them.
+  for (const stamp of [{ textRev: 1 }, { captureEnv: 1 }]) {
+    assert.throws(() => buildCaseRef({ fake: true, png: PNG, fields: { case: 'c', frame: 's1', now: 1, ...stamp }, captureEnv: 4 }), /the capture's own/);
+  }
+  const shared = buildSharedRef({ fake: true, haVersion: 'x', haConfig: {}, themes: {} });
+  assert.ok(!Object.hasOwn(shared, 'textRev'));
+});

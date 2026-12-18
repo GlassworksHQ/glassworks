@@ -74,6 +74,9 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
     private val selects = SelectFlow(ctx)
     private val defaultIcons = mapOf(preset to "mdi:tune-variant", fan to "mdi:fan", swing to "mdi:arrow-oscillating", swingHorizontal to "mdi:arrow-oscillating")
     private var control = Control.TEMPERATURE
+    private val gapAbove: View
+    private val gapBelow: View
+    private val stepsMargin = ctx.px(10f)
 
     /** The picks waiting on HA ([wire]'s `_callServiceHelper`), each menu's, for the state [pickedOn] they were made on. */
     private val picked = HashMap<HaControlSelectMenu, String>()
@@ -85,7 +88,7 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         current.addView(currentHumidity.root, LayoutParams(0, WRAP_CONTENT, 1f))
         addView(current, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(40f) })
         // `.controls` (flex: 1): the dial and the toggle, centred between the current values and the menus.
-        MoreInfoFlex.addGap(this)
+        gapAbove = MoreInfoFlex.addGap(this)
         val dial = ctx.px(320f)
         for ((frame, pair) in listOf(temperatureFrame to (temperature to temperatureSteps), humidityFrame to (humidity to humiditySteps))) {
             frame.addView(pair.first, FrameLayout.LayoutParams(dial, dial))
@@ -101,12 +104,64 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         // `.controls > *:not(:last-child)`: 24 px between the dial and the toggle.
         controls.addView(toggle, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { topMargin = ctx.px(24f) })
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        MoreInfoFlex.addGap(this)
+        gapBelow = MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: 24 px over the menus.
         addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
         for (menu in listOf(mode, preset, fan, swing, swingHorizontal)) selects.addView(menu, android.view.ViewGroup.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
         addView(selectContainer(ctx, selects))
         wire()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        placeSteppers()
+    }
+
+    /**
+     * The − and + where GeckoView snaps them (#2235 (d)). HA's `.controls` gaps share the column's leftover as
+     * fractions, and `.buttons` sits 10 px over the dial's bottom from that fractional top, its border box snapped to
+     * the nearest device px. [MoreInfoFlex]'s weights truncate the first gap, and Vitro's sizes are whole px (the
+     * current values' 67 for HA's 67.2 at 1.5x), so the dial can sit up to a px over HA's (narrow sheet: 771 for 771.6)
+     * and the buttons a whole px high (1164 for 1164.6, snapped to 1165). HA's places come from CSS sizes alone, at this
+     * density: the column's height less its content ([exactContent]) is the leftover, half of it over the dial; only
+     * the buttons' margin maps that to Vitro's px. A local fix that #2989 (exact flex gaps) would replace. Measure only:
+     * the frame is measured again when the margin changes.
+     */
+    private fun placeSteppers() {
+        val dp = ctx.dp
+        val (above, content) = exactContent()
+        // No leftover while the column wraps its content (its gaps took none), as HA's flex has none to share.
+        val leftover = if (gapAbove.measuredHeight + gapBelow.measuredHeight == 0) 0f else (measuredHeight - content).coerceAtLeast(0f)
+        // `.buttons`: 10 px over the bottom of the 320 px dial, 48 px tall.
+        val exactTop = above + leftover / 2f + (320f - 10f - 48f) * dp
+        val dialTop = current.measuredHeight + (current.layoutParams as LayoutParams).bottomMargin + gapAbove.measuredHeight
+        for ((frame, steps) in listOf(temperatureFrame to temperatureSteps, humidityFrame to humiditySteps)) {
+            val lp = steps.layoutParams as FrameLayout.LayoutParams
+            // Gecko snaps the border box's top to the nearest device px; the margin puts Vitro's top there.
+            val margin = if (frame.measuredHeight > 0 && steps.measuredHeight > 0) {
+                dialTop + frame.measuredHeight - steps.measuredHeight - kotlin.math.floor(exactTop + 0.5f).toInt()
+            } else stepsMargin
+            if (lp.bottomMargin == margin) continue
+            lp.bottomMargin = margin
+            frame.forceLayout()
+            frame.measure(MeasureSpec.makeMeasureSpec(frame.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(frame.measuredHeight, MeasureSpec.EXACTLY))
+        }
+    }
+
+    /**
+     * HA's column in device px at this density, from its CSS: how far the dial's top is under the column's top with no
+     * leftover (`.current`'s lines, 4 px between them, its 40 px margin), and the whole content's height (that, the
+     * 320 px dial, the toggle's 24 + 48 when shown, the 24 px over the menus, and the menus' rows: 48 px each, 12
+     * apart).
+     */
+    private fun exactContent(): Pair<Float, Float> {
+        val dp = ctx.dp
+        val row = if (current.measuredHeight > 0) ((14f + 20f) * 1.2f * ctx.theme.fontScale + 4f) * dp else 0f
+        val above = row + 40f * dp
+        val toggleShown = toggle.visibility != GONE
+        val rows = if (selects.measuredHeight > 0) (selects.measuredHeight + ctx.px(12f)) / (ctx.px(48f) + ctx.px(12f)) else 0
+        val menus = if (rows > 0) (rows * 48f + (rows - 1) * 12f) * dp else 0f
+        return above to above + 320f * dp + (if (toggleShown) (24f + 48f) * dp else 0f) + 24f * dp + menus
     }
 
     /**
