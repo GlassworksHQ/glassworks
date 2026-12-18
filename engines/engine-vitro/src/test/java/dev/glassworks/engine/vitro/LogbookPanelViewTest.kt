@@ -313,6 +313,26 @@ class LogbookPanelViewTest {
         assertTrue(handedOff.isEmpty())
     }
 
+    /**
+     * #2285: the wide panel's time (`.time`, a flex column centering its one 19.2 px line) sits on the baseline GeckoView
+     * centers it on, halving in app units and drawing it on the nearest device px, not on Android's floored center: a
+     * device px above HA's at 1.5 (logbook-panel-stored-integrations-dark, wide: ink 323.2 against 324.2).
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aTimelineRowsTimeSitsOnGeckosCenteredBaseline() {
+        val v = panel(wide = true)
+        subs.single().event(events(1), true)
+        settle(v)
+        val row = all(list(v)).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().first()
+        val time = row.getChildAt(0) as TextView
+        val dp = row.resources.displayMetrics.density
+        assertEquals(1.5f, dp)
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        val expected = snap.centeredBaseline(0, snap.au(row.height.toFloat(), dp), snap.lineAu(time.paint, dp), time.paint, dp)
+        assertEquals("the time's baseline in its ${row.height} px row", expected, time.top + time.baseline)
+    }
+
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun focusingTheVisibleIntegrationSearchKeepsTheSourcesScrollPosition() {
