@@ -742,9 +742,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             view.useTestSession(
                 testSession(
                     haBase = http.base,
-                    // A two-way camera's case (#2880): a WebRTC player that can talk and never plays, as CameraTalkProbe says.
+                    // A two-way camera's case (#2880): a WebRTC player that can talk and never plays, as CameraTalkProbe says,
+                    // and the fake's HLS of its still, which plays as HA's does in the host capture (#2967).
                     cameraPlayers = if (case.cameraCanTalk || case.moreInfoCameraTalk != null) {
-                        dev.glassworks.engine.vitro.camera.CameraPlayers(mapOf(dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC to dev.glassworks.engine.vitro.device.CameraTalkProbe.webRtc))
+                        dev.glassworks.engine.vitro.camera.CameraPlayers(mapOf(
+                            dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC to dev.glassworks.engine.vitro.device.CameraTalkProbe.webRtc,
+                            dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS to
+                                ParityStillStream.factory(activity, File(root, "fixtures")) { id -> store[id]?.entityPicture },
+                        ))
                     } else null,
                     store = store,
                     accessToken = { if (islands) ParityIslands.TOKEN else null },
