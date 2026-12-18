@@ -1655,6 +1655,38 @@ export function toastState(opts) {
   return null;
 }
 
+/** How long the capture waits for a native panel to have nothing pending ([panelWaitDone]) before it fails the case. */
+export const PANEL_READY_MS = 30_000;
+
+/**
+ * Whether the capture's wait for a native panel is over (#3017): nothing of it is pending ([pending], [panelState]'s
+ * count: HA's fragment and entity_component translations loaded, the Activity rows formatted with them, no spinner),
+ * as the device run's web side waits before it compares. A page with raw states (`on` where HA shows "On") holds
+ * still like any other, so the capture's two equal screenshots alone took two logbook refs that way. One still pending
+ * after [PANEL_READY_MS] throws: the case fails, never captured before HA's strings.
+ */
+export function panelWaitDone(pending, elapsedMs) {
+  if (pending === 0) return true;
+  if (elapsedMs >= PANEL_READY_MS) {
+    throw new Error(`${pending} item(s) of the panel still pending after ${PANEL_READY_MS / 1000} s: HA's translations, ` +
+      'its Activity rows or a spinner (lib/devicepage.mjs panelState)');
+  }
+  return false;
+}
+
+/**
+ * Waits until nothing of a native panel's page is pending ([panelWaitDone], #3017), polling [panelState] in the page
+ * every 250 ms: the device run's own wait, which also re-renders Activity rows drawn before HA's strings arrived. Its
+ * count only: the elements it finds stay in the page. [panel]: the case's `panel` path, or null for a card or a view
+ * (nothing to wait for). [page]: Playwright's; [now]: the clock.
+ */
+export async function awaitPanelReady(page, panel, now = Date.now) {
+  if (!panel) return;
+  const t0 = now();
+  const pending = `(() => { const s = (${panelState})(${JSON.stringify({ panel })}); return s ? s.pending : 0; })()`;
+  while (!panelWaitDone(await page.evaluate(pending), now() - t0)) await page.waitForTimeout(250);
+}
+
 /**
  * HA's native panel (`opts.panel`, e.g. `/history?...` or `/logbook?...`) on the page (#2122): finds `ha-panel-<name>`,
  * counts visible loading spinners inside it, and when `opts.panelAction === 'add_target'`, opens the sources pane's

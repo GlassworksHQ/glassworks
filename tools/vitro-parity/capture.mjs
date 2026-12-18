@@ -54,7 +54,7 @@ import { typePickerSearch } from './lib/pickersearch.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureFrames, fixtureResources } from './lib/fixtures.mjs';
-import { masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
+import { awaitPanelReady, masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { installCaptureFonts, ROBOTO_FACES } from './lib/panel-fonts.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -997,7 +997,7 @@ async function awaitCameraStreams(page, since) {
   }
 }
 
-async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false) {
+async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false, panel = null) {
   const t0 = Date.now();
   // A camera player the last case held (below) gets HA's own overlay behaviour back first.
   await page.evaluate(releaseCameraControls);
@@ -1025,6 +1025,9 @@ async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = 
     await page.waitForTimeout(250);
   }
   if (expectType && info.slots[0]?.type !== expectType) throw new Error(`expected <${expectType}>, the page shows <${info.slots[0]?.type}>`);
+  // A native panel's strings and rows (#3017): raw states hold still as well as HA's own. Every settle of a case
+  // passes its panel, after a transition or a grow too (Codacy r4981175750).
+  await awaitPanelReady(page, panel);
   await page.evaluate(async () => { await document.fonts.ready; });
   await page.waitForTimeout(800);
   await awaitMediaMeasure(page);
@@ -1327,7 +1330,7 @@ async function capture() {
             // A window an earlier attempt (or a failed case) grew goes back to the panel's size first.
             await restoreWindow(page);
             // A retry after the change meets the page as the change left it: a card HA hid stays hidden.
-            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : panelElement(c), c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c), Boolean(statesBefore)));
+            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : panelElement(c), c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c), Boolean(statesBefore), c.panel));
             // A transition case (`transition`: a change pushed after the first render): the card drew its first states; the fake HA now
             // changes them (an entity going unavailable, coming back, removed, added, a control's state) and the
             // page draws again. The states before are kept, so Vitro draws the same change.
@@ -1339,7 +1342,7 @@ async function capture() {
               if (c.card && info.slots.length) clipBefore = clipFor(info.slots[0], info);
               await fakePost('/vitro-parity/transition', { states: c.transition.states });
               await page.waitForTimeout(300);
-              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c), true));
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c), true, c.panel));
             }
             // A More Info case (#885): the dialog opens over the card's view, as a tap on the card opens it, and settles.
             if (c.more_info) {
@@ -1352,7 +1355,7 @@ async function capture() {
               if (c.more_info_camera_talk) {
                 await page.waitForFunction(moreInfoDialog, { moreInfo: c.more_info, moreInfoCameraTalk: c.more_info_camera_talk }, { timeout: 15000, polling: 100 });
               }
-              ({ stable } = await settle(page, cardElement(c.card), 15000, true));
+              ({ stable } = await settle(page, cardElement(c.card), 15000, true, false, false, c.panel));
             }
             // A graph waits on one-shot answers (the statistics card asks for statistics after its metadata): a call
             // still unanswered means the card isn't drawn yet. Wait for them (10 s at most), then settle again.
@@ -1374,7 +1377,7 @@ async function capture() {
               // grown for, or the screenshot would cut it short. Grown again if not, a few times at most.
               for (let grows = 1; ; grows++) {
                 await growTo(page, Math.ceil(info.docH));
-                ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c)));
+                ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c), false, c.panel));
                 if (afterGrow({ docHeight: info.docH, viewportHeight: page.viewportSize().height, grows }) === 'fits') break;
               }
             }
@@ -1384,11 +1387,11 @@ async function capture() {
             for (let grows = 1; c.panel && info.slots[0]?.scrollExcess > 0; grows++) {
               if (grows > 3) throw new Error(`the ${panelElement(c)} page still scrolls inside after 3 grows`);
               await growTo(page, page.viewportSize().height + Math.ceil(info.slots[0].scrollExcess));
-              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c)));
+              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c), false, c.panel));
             }
             if (c.panel && c.panel_action) {
               await panelAction(page, c.panel_action, c.panel_search);
-              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c)));
+              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c), false, c.panel));
             }
             if (mode === 'pinned') {
               // The whole capture with a fine pointer, as its reference will say: touch off before anything is
@@ -1396,7 +1399,7 @@ async function capture() {
               log(`${frame.id}/${c.id}: a pinned card on a page taller than the window: captured with a fine pointer`);
               touchOff.add(page);
               await setTouch(page, false);
-              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c)));
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c), false, c.panel));
             }
             const hidden = !info.slots.length && c.card && statesBefore && clipBefore;
             if (!info.slots.length && c.card && !hidden) throw new Error('no card on the page');
