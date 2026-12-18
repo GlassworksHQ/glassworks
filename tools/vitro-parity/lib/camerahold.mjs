@@ -56,9 +56,26 @@ export function camerasConnecting() {
 export const CAMERA_CONNECT_MS = 10000;
 
 /**
- * Whether the capture's wait for camera streams is over: none is connecting, or [CAMERA_CONNECT_MS] went by. One that
- * never connects (an unavailable camera) is then captured as HA draws it, "Connecting" and all.
+ * Whether the capture's wait for camera streams is over: none is connecting. One still connecting after
+ * [CAMERA_CONNECT_MS] throws: the hold would hide its "Connecting" badge with the rest of the overlay, and the ref
+ * would be a player that never played (#2943 review).
  */
 export function streamWaitDone(connecting, elapsedMs) {
-  return connecting === 0 || elapsedMs >= CAMERA_CONNECT_MS;
+  if (connecting === 0) return true;
+  if (elapsedMs >= CAMERA_CONNECT_MS) {
+    throw new Error(`${connecting} camera stream(s) still connecting after ${CAMERA_CONNECT_MS / 1000} s: the fake HA's ` +
+      '/clarity/cameras says what each served');
+  }
+  return false;
+}
+
+/**
+ * The cameras the fake HA streamed (its /clarity/cameras `hls`) in a codec other than VP9, as "camera (CODECS)", each
+ * once: the host browser (HeadlessChrome) plays no H.264, so such a stream never plays there (#2943 review). A corpus
+ * still with no VP9 rendition falls back to H.264 (fakehome.camera_codecs).
+ */
+export function streamCodecGaps(cameras) {
+  const gaps = (cameras?.hls || []).filter((s) => !String(s.codec || '').startsWith('vp09.'))
+    .map((s) => `${s.camera} (${s.codec || 'none'})`);
+  return [...new Set(gaps)];
 }

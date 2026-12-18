@@ -46,7 +46,7 @@ import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate,
 import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates, withMjpegToken, withoutMjpegToken } from './lib/batches.mjs';
-import { camerasConnecting, holdCameraControls, releaseCameraControls, streamWaitDone } from './lib/camerahold.mjs';
+import { camerasConnecting, holdCameraControls, releaseCameraControls, streamCodecGaps, streamWaitDone } from './lib/camerahold.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
@@ -982,6 +982,12 @@ async function settleMasonry(page) {
 async function awaitCameraStreams(page) {
   const t0 = Date.now();
   while (!streamWaitDone(await page.evaluate(camerasConnecting), Date.now() - t0)) await page.waitForTimeout(250);
+  // A stream in a codec this browser can't play (a still with no VP9 rendition) fails the case, named (#2943 review).
+  const gaps = streamCodecGaps(await (await fetch(creds.origin + '/clarity/cameras')).json());
+  if (gaps.length) {
+    throw new Error(`the host browser plays no H.264, and the fake HA streamed ${gaps.join(', ')}: give each camera ` +
+      "still a VP9 rendition in the corpus's fixtures/videos (tools/vitro-parity/still_video.py)");
+  }
 }
 
 async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false) {

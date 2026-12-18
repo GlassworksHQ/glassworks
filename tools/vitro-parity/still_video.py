@@ -116,17 +116,11 @@ def libvpx_version():
 def likeness(folder_a, folder_b):
     """(YUV PSNR in dB, SSIM) of the first decoded frame of two videos' loops, as ffmpeg's psnr and ssim filters
     measure them: how close a rendition is to another of the same still (#2943)."""
-    def first(folder):
-        data = b""
-        for f in FILES[1:3]:
-            with open(os.path.join(folder, f), "rb") as fh:
-                data += fh.read()
-        return data
     with tempfile.TemporaryDirectory(prefix="gw-likeness-") as tmp:
         a, b = os.path.join(tmp, "a.mp4"), os.path.join(tmp, "b.mp4")
         for path, folder in ((a, folder_a), (b, folder_b)):
             with open(path, "wb") as f:
-                f.write(first(folder))
+                f.write(joined(folder))
         out = {}
         for name, key in (("psnr", r"average:([0-9.]+|inf)"), ("ssim", r"All:([0-9.]+)")):
             err = subprocess.run(["ffmpeg", "-hide_banner", "-i", a, "-i", b, "-lavfi",
@@ -139,6 +133,16 @@ def likeness(folder_a, folder_b):
     return out["psnr"], out["ssim"]
 
 
+def joined(folder, files=FILES[1:3]):
+    """A video's init segment and [files] after it, as one fMP4 a decoder reads from a pipe: by default the first
+    segment, enough to read the stream's description or decode its first frame."""
+    data = b""
+    for f in files:
+        with open(os.path.join(folder, f), "rb") as fh:
+            data += fh.read()
+    return data
+
+
 def x264_version(folder):
     """The x264 build that coded a video, from the version x264 writes into its first frame."""
     with open(os.path.join(folder, "seg000.m4s"), "rb") as f:
@@ -149,10 +153,7 @@ def x264_version(folder):
 def frame_hashes(folder):
     """The SHA-256 of every decoded frame of a video's loop (ffmpeg's framehash), in order. Not framemd5: a 32-digit hex
     string in the parity folder's JSON reads as an HA registry id to ParityHarnessSelfTest."""
-    data = b""
-    for f in FILES[1:]:
-        with open(os.path.join(folder, f), "rb") as fh:
-            data += fh.read()
+    data = joined(folder, FILES[1:])
     out = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "mp4", "-i", "pipe:0", "-f", "framehash",
                           "-hash", "sha256", "-"],
                          input=data, capture_output=True, check=True).stdout.decode()
@@ -168,10 +169,7 @@ def size(w, h):
 
 def video_size(folder):
     """(width, height) of a video's stream, as ffprobe reads it."""
-    data = b""
-    for f in FILES[1:3]:
-        with open(os.path.join(folder, f), "rb") as fh:
-            data += fh.read()
+    data = joined(folder)
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                           "-of", "csv=p=0", "-f", "mp4", "pipe:0"], input=data, capture_output=True, check=True).stdout
     w, h = out.decode().strip().split(",")
@@ -180,10 +178,7 @@ def video_size(folder):
 
 def stream_info(folder):
     """ffprobe's description of a video's stream (codec, profile, pixel format, colour), from its first segment."""
-    data = b""
-    for f in FILES[1:3]:
-        with open(os.path.join(folder, f), "rb") as fh:
-            data += fh.read()
+    data = joined(folder)
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_streams", "-of", "json", "-"],
                          input=data, capture_output=True, check=True).stdout
     return json.loads(out)["streams"][0]
@@ -200,6 +195,8 @@ def png_size(path):
 def make(picture, out, codec="h264"):
     """Make the video of the PNG at `picture` in the empty folder `out`, in `codec` (h264 or vp9), with its source.json;
     returns that record."""
+    if codec not in HLS_CODECS:
+        raise ValueError(f"no camera still video in {codec!r}: one of {', '.join(sorted(HLS_CODECS))}")
     if codec == "vp9":
         if not have_ffmpeg() or not libvpx_version():
             raise Missing("the camera still's VP9 rendition needs ffmpeg with libvpx-vp9")
