@@ -131,6 +131,11 @@ internal class SurfaceRecovery(
         view.viewTreeObserver.registerFrameCommitCallback(callback)
     }
 
+    @android.annotation.TargetApi(Build.VERSION_CODES.Q)
+    private fun unregisterCommit(observer: ViewTreeObserver, callback: Runnable) {
+        observer.unregisterFrameCommitCallback(callback)
+    }
+
     /** From [view]'s `onAttachedToWindow`. */
     fun attach() {
         detach()
@@ -150,7 +155,7 @@ internal class SurfaceRecovery(
         observer?.takeIf { it.isAlive }?.let { o ->
             o.removeOnPreDrawListener(preDraw)
             o.removeOnDrawListener(draw)
-            if (Platform.hasFrameCommitCallbacks) pendingCommit?.let { o.unregisterFrameCommitCallback(it) }
+            if (Platform.hasFrameCommitCallbacks) pendingCommit?.let { unregisterCommit(o, it) }
         }
         pendingCommit = null
         observer = null
