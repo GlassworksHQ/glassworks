@@ -354,7 +354,7 @@ export function oracleStamp(oraclePatch, oraclePatchSha256) {
 /**
  * The revision of the text records a capture writes (#2589): 2 adds each wrapped text's line starts (`breaks`) and HA's
  * line height for it (`lh`, CSS px); 3 (#2987) adds, on a wrapped text an ancestor cuts vertically, how many of its
- * lines show (`shown`), so a text without it shows them all.
+ * lines show (`shown`, from its first to the last that shows), so a text without it shows its last line.
  */
 export const TEXT_REV = 3;
 

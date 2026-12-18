@@ -359,9 +359,10 @@ object ParityCompare {
      * for the step (the record has no other), against the lines Vitro's layout takes for the range.
      *
      * #2987: where HA's record says how many of its lines show ([RefText.shown]), and at
-     * [ParityReference.TEXT_REV_SHOWN], where a text without the count shows them all, only the lines that show are
-     * compared: HA's first [RefText.shown], and Vitro's from its first to the last before one that doesn't show
-     * ([showsLine], a line of Vitro's layout: a parent that clips it can hide one).
+     * [ParityReference.TEXT_REV_SHOWN], where a text without the count shows its last line, only the lines up to the
+     * last that shows are compared: HA's first [RefText.shown], and Vitro's from its first to the last that shows
+     * ([showsLine], a line of Vitro's layout: a parent that clips it can hide one). A line cut from above is compared:
+     * both sides laid it out.
      */
     fun wrapCheck(ref: ParityReference, all: List<RefText>, t: RefText, vt: VitroText, idx: Int, needle: String, density: Float, showsLine: (Int) -> Boolean = { true }): String? {
         val layout = vt.layout ?: return null
@@ -421,13 +422,14 @@ object ParityCompare {
      * #2589: where HA breaks the matched text into lines ([ha], offsets into it, as the capture records them) against where
      * Vitro's layout does: Minikin's own line starts, read from the layout (no per-glyph work), mapped into the same
      * whitespace-collapsed text. Null when they agree; else the first line that starts differently, with the word each
-     * side starts it with, and both line counts. With [showsLine], Vitro's lines end before the first that doesn't show.
+     * side starts it with, and both line counts. With [showsLine], Vitro's lines end at the last that shows.
      */
     fun wrapDiff(vt: VitroText, idx: Int, needle: String, ha: List<Int>, showsLine: ((Int) -> Boolean)? = null): String? {
         val layout = vt.layout ?: return null
         val end = idx + needle.length
         val later = layout.getLineForOffset(vt.offsets[idx]) + 1..layout.getLineForOffset(vt.offsets[end - 1])
-        val vitro = (if (showsLine == null) later.toList() else later.takeWhile(showsLine)).map { line ->
+        val upTo = if (showsLine == null) later.last else later.lastOrNull(showsLine) ?: later.first - 1
+        val vitro = (later.first..upTo).map { line ->
             val at = layout.getLineStart(line)
             var k = idx
             while (k < end && vt.offsets[k] < at) k++

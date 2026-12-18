@@ -451,7 +451,7 @@ data class RefText(
     val slot: Int, val text: String, val box: CssRect, val size: Double, val weight: Int, val transform: String,
     /**
      * HA cuts this text itself across (overflow, an ellipsis): null in references taken before the capture recorded it.
-     * A text cut from below isn't: its lines that show are [shown].
+     * A text cut vertically isn't: its lines that show are [shown].
      */
     val clipped: Boolean? = null,
     /**
@@ -462,9 +462,10 @@ data class RefText(
     /** HA's line height for a wrapped text (CSS px), recorded with [breaks] (#2589): null where they are. */
     val lh: Double? = null,
     /**
-     * How many of a wrapped text's lines show, from its first, where an ancestor cuts it from below (a line clamp, a
-     * max-height that hides its overflow; #2987). [box], [breaks] and [lh] stay the whole text's. Null where no line is
-     * hidden, and in a reference at a text revision before [ParityReference.TEXT_REV_SHOWN], where it isn't known.
+     * How many of a wrapped text's lines show where an ancestor cuts it from below (a line clamp, a max-height that hides
+     * its overflow; #2987): counted from its first line, any an ancestor hides from above too, to its last that shows.
+     * [box], [breaks] and [lh] stay the whole text's. Null where its last line shows, and in a reference at a text
+     * revision before [ParityReference.TEXT_REV_SHOWN], where it isn't known.
      */
     val shown: Int? = null,
 )
@@ -548,7 +549,7 @@ class ParityReference(val png: File, val json: JSONObject) {
 
         /**
          * The text revision from which a wrapped text an ancestor cuts from below records how many of its lines show
-         * ([RefText.shown]), so one without the count shows them all (#2987).
+         * ([RefText.shown]), so one without the count shows its last line (#2987).
          */
         const val TEXT_REV_SHOWN = 3
 
