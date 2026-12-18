@@ -813,14 +813,16 @@ renders above:
   they draw made-up fixtures: the album art and person picture they show
   (`engines/engine-vitro/src/test/parity/fixtures/images/`) are drawn by `tools/vitro-parity/fixture_images.py`
   (this project's, MIT).
-- **Home Assistant core's English entity texts and icons** (`tools/vitro-parity/hacore-2026.12.0b2.json`, and for the cases that keep HA 2026.11's references `hacore-2026.11.0.json` from the 2026.11.0 wheel (SHA-256 `7ca5fbde…391b00f7`), test
-  data in the repo): the `entity_component`, `entity` and `title` parts of each integration's
-  `translations/en.json` and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut from the
-  `homeassistant` 2026.12.0b2 wheel on PyPI (SHA-256 `bfad648f…f431890ae6`) by `tools/vitro-parity/hacore.py`.
+- **Home Assistant core's entity texts and icons** (`tools/vitro-parity/hacore-2026.12.2.json`, and for the cases
+  that keep HA 2026.11's references `hacore-2026.11.3.json`, test data in the repo): the `entity_component`, `entity`
+  and `title` parts of each integration's `translations/en.json`, and of its German, French, Hebrew and Russian
+  translations, and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut by
+  `tools/vitro-parity/hacore.py` from the `homeassistant` 2026.12.2 wheel on PyPI (SHA-256 `ba1da4da…870ef6e6`) and
+  the 2026.11.3 wheel (SHA-256 `1812e29d…fd97348d`).
   Apache-2.0 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,
-  https://github.com/home-assistant/core (tag `2026.12.0b2`). **Distributed in the source tree** under Apache-2.0
-  with this notice; not in an APK, the bundle or a web page. The parity harness's fake HA answers the frontend's
-  `frontend/get_translations` and `frontend/get_icons` with it.
+  https://github.com/home-assistant/core (tags `2026.12.2` and `2026.11.3`). **Distributed in the source tree** under
+  Apache-2.0 with this notice; not in an APK, the bundle or a web page. The parity harness's fake HA answers the
+  frontend's `frontend/get_translations` and `frontend/get_icons` with it.
 - **Home Assistant frontend's English, German, French and Russian UI strings**
   (`engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale/strings-{en,de,fr,ru}.json`, test data
   in the repo): the values, unmodified, of the frontend keys Vitro's code names, copied from the pinned frontend

@@ -378,6 +378,15 @@ class Home(unittest.TestCase):
         self.assertEqual(H.translations_for("entity_component", ["weather"], "en"), H.translations("entity_component", ["weather"]))
         self.assertEqual(H.translations_for("entity_component", ["weather"], "xx"), H.translations("entity_component", ["weather"]))
 
+    def test_translations_in_russian_and_hebrew(self):
+        # Russian has few and many plural forms (#2971's case), Hebrew is right to left (#3000's): HA core's own words.
+        ru = H.translations_for("entity_component", ["binary_sensor", "light"], "ru")
+        self.assertEqual(ru["component.light.entity_component._.state.off"], "Выключено")
+        self.assertEqual(ru["component.binary_sensor.entity_component.door.state.off"], "Закрыто")
+        he = H.translations_for("entity_component", ["climate", "light"], "he")
+        self.assertEqual(he["component.light.entity_component._.state.off"], "כבוי")
+        self.assertEqual(he["component.climate.entity_component._.state_attributes.fan_mode.name"], "מצב מאורר")
+
     def test_the_users_profile_is_the_cases(self):
         self.assertIsNone(H.user_data("language"))
         self.case({"user_data": {"language": {"language": "fr", "number_format": "space_comma"}}})
@@ -1190,6 +1199,24 @@ class Corpus(unittest.TestCase):
                 if got is not None and got != want:
                     missing.append(f"{cid}: expects {e} {want}, the fixture says {got}")
         self.assertEqual(missing, [])
+
+    def test_every_cases_language_has_ha_cores_texts_in_each_release(self):
+        # A case in a language hacore.py doesn't take gets HA core's English state words and attribute names in that
+        # language's frontend, which HA never shows. Each release's committed hacore-<version>.json has every one of them.
+        import frontend_pin
+        import hacore
+        wrong = []
+        for cid, doc in self.cases():
+            lang = (((doc.get("fixture") or {}).get("user_data") or {}).get("language") or {}).get("language")
+            if lang and lang != "en" and lang not in hacore.LANGUAGES:
+                wrong.append(f"{cid}: {lang} isn't in hacore.py's LANGUAGES")
+        for release, (_, _, core) in sorted(frontend_pin.RELEASES.items()):
+            with open(os.path.join(HERE, "..", f"hacore-{core}.json"), encoding="utf-8") as fh:
+                localized = json.load(fh)["localized"]
+            for lang in hacore.LANGUAGES:
+                if not localized.get(lang):
+                    wrong.append(f"hacore-{core}.json has no {lang} texts: rerun hacore.py for {release}")
+        self.assertEqual(wrong, [])
 
     def test_every_camera_shows_a_drawn_still(self):
         # A camera's every path serves its fixture picture (fakehome.camera_still, #1275): one fixture_images.py draws,
