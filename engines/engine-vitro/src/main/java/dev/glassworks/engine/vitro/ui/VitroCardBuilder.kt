@@ -223,14 +223,18 @@ private val buildFrames = ThreadLocal<ArrayList<View>?>()
 /**
  * HA's stack host (`hui-stack-card`, the vertical and horizontal stacks' and the grid's): its `h1.card-header`
  * title when the config has one, over its `#root` (`flex: 1`, so a stretched stack's cards take the rest of its
- * height). [pad] applies the card's card-mod padding to the outermost view.
+ * height). [pad] applies the card's card-mod padding to the outermost view. Over a vertical stack ([ExactStackColumn]),
+ * the title's column keeps their exact heights too (#2475).
  */
 internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (View) -> Unit, root: View): View {
     val title = card.title?.takeIf { it.isNotEmpty() } ?: return root.also(pad)
-    return LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    val exact = root is ExactStackColumn
+    return (if (exact) ExactStackColumn(context) else LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }).apply {
         pad(this)
-        addView(stackTitle(ctx, title), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val header = stackTitle(ctx, title)
+        // Its 24 and 16 px paddings, and its line box: 1.2 times its font size, as [stackTitle] sets it.
+        val headerView = if (exact) ExactTextBlock(context, header, 24f + 16f, 1.2f * header.textSize) else header
+        addView(headerView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(root, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
 }
@@ -327,8 +331,7 @@ internal fun VitroView.buildCardWithVars(
             override fun adoptIsland(key: String): WebIslandCardView.Island? = this@buildCardWithVars.adoptIsland(key)
             // Arbitrary unrecognized custom cards (Tier 3) -> stripped Micro-Web Island
             override fun island(b: CardBuild): View = WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
-            override fun verticalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
+            override fun verticalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, ExactStackColumn(context).apply {
                 gapBetweenShown(verticalGap, vertical = true)
                 card.childCards.forEach { child ->
                     addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

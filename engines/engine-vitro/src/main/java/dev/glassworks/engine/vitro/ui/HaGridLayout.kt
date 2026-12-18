@@ -43,8 +43,9 @@ internal class HaGridLayout(
     private val stretch: Boolean,
 ) : ViewGroup(context), CullableContainer, ExactHeight {
     /**
-     * The grid's exact height, device px, when a card in it is a fraction of a px tall ([ExactHeight]); NaN when its
-     * measured height is exact. Its rows' edges are then each its exact position rounded, as GeckoView draws them (#3005).
+     * The grid's exact height, device px, when a card in it is a fraction of a px tall ([ExactHeight]). Its rows' edges
+     * are then each its exact position rounded, as GeckoView draws them (#3005). When every card in it is a known whole
+     * height (fixed rows, or whole [ExactHeight]s), its measured height (#2475). NaN when a card in it reports none.
      */
     override var exactHeightPx: Float = Float.NaN
         private set
@@ -325,6 +326,10 @@ internal class HaGridLayout(
                 y = paddingTop + ExactOrigin.snap(fy, at)
                 exactHeightPx = (paddingTop + at + paddingBottom).toFloat()
             }
+        } else if (exactPrefix == rowCount) {
+            // Every row whole and known (a section of fixed-row tiles): the grid is its whole height, so a section under
+            // it still starts at its exact top (#2475).
+            exactHeightPx = (y + paddingBottom).toFloat()
         }
         // Each cell's exact-top fraction, which a grid in it rounds its own rows from (none past the exact rows). A new
         // one lays it out again.
