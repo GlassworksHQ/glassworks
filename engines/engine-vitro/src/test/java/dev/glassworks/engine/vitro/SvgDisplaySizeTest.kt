@@ -52,6 +52,7 @@ class SvgDisplaySizeTest {
     private val pendingBefore = VitroCardContext.pendingImageLoads.get()
     private val requests = CopyOnWriteArrayList<String>()
     private val renders = AtomicInteger()
+    private val frontend = CopyOnWriteArrayList<Pair<String, String>>()
 
     /** A 2:1 plan, a 1:3 tower, and a PNG. */
     private val bodies = mapOf(
@@ -79,7 +80,7 @@ class SvgDisplaySizeTest {
             accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, showToast = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            svgNeedsFrontend = { _, _ -> },
+            svgNeedsFrontend = { url, why -> frontend += url to why },
         )
     }
 
@@ -92,6 +93,7 @@ class SvgDisplaySizeTest {
 
     @After fun stop() {
         SvgPicture.beforeRenderForTests = null
+        SvgPicture.drawTimeoutMs = SvgPicture.DRAW_TIMEOUT_MS
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         SvgPicture.resetForTests()
         VitroImageCache.clear()
@@ -238,6 +240,65 @@ class SvgDisplaySizeTest {
         assertEquals(true, SvgPicture.isSvg("$base/local/plan.svg"))
         VitroImageCache.clear()
         assertEquals(false, SvgPicture.isSvg("$base/local/plan.svg"))
+    }
+
+    /** [url] loaded as every other caller loads it (no width): 720 px wide when drawn. */
+    private fun plain(url: String): Bitmap? {
+        var got: Bitmap? = null
+        ctx.loadImage(url) { got = it }
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        return got
+    }
+
+    /** A sized draw that fails refuses nothing: no verdict on the URL, and its 720 px picture still draws (#2969 review). */
+    private fun checkNoVerdict(what: String) {
+        assertEquals("$what: nothing sent to HA's frontend", emptyList<Pair<String, String>>(), frontend.toList())
+        assertEquals("$what: no verdict on the URL", null, SvgFallback.reason("$base/local/plan.svg"))
+        SvgPicture.beforeRenderForTests = null
+        assertEquals("$what: the 720 px picture still draws", VitroCardContext.MAX_IMAGE_DIM, plain("/local/plan.svg")?.width)
+    }
+
+    @Test fun aSizedDrawThatFailsRefusesNothing() {
+        SvgPicture.beforeRenderForTests = { throw IllegalStateException("draw failed") }
+        resize(card("/local/plan.svg"), 984)
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        checkNoVerdict("an exception")
+    }
+
+    @Test fun aSizedDrawThatFailsTwiceRefusesNothing() {
+        // An Error (out of memory, mostly) is tried once more, then given up on.
+        SvgPicture.beforeRenderForTests = { renders.incrementAndGet(); throw OutOfMemoryError("draw failed") }
+        resize(card("/local/plan.svg"), 984)
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertEquals("tried twice", 2, renders.get())
+        checkNoVerdict("twice an error")
+    }
+
+    @Test fun aSizedDrawPastItsDeadlineRefusesNothing() {
+        val gate = CountDownLatch(1)
+        SvgPicture.drawTimeoutMs = 300
+        SvgPicture.beforeRenderForTests = { gate.await(10, TimeUnit.SECONDS) }
+        try {
+            resize(card("/local/plan.svg"), 984)
+            awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        } finally {
+            gate.countDown()
+        }
+        SvgPicture.drawTimeoutMs = SvgPicture.DRAW_TIMEOUT_MS
+        checkNoVerdict("the deadline")
+    }
+
+    @Test fun aCriticalTrimForgetsWhichUrlsWereSvgs() {
+        layOut(card("/local/plan.svg"), 984)
+        assertEquals(true, SvgPicture.isSvg("$base/local/plan.svg"))
+        VitroImageCache.trim(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+        assertEquals(false, SvgPicture.isSvg("$base/local/plan.svg"))
+    }
+
+    @Test fun aUrlThatEndsLikeASizedPicturesKeyIsItsOwnPicture() {
+        // The plan drawn at 984 for a card, then a URL whose fragment spells that width: a picture of its own, 720 wide.
+        layOut(card("/local/plan.svg"), 984)
+        assertEquals(VitroCardContext.MAX_IMAGE_DIM, plain("/local/plan.svg#svg984")?.width)
     }
 
     private fun png(w: Int, h: Int): ByteArray {
