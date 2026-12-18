@@ -36,6 +36,8 @@ data class TextCheck(
     val described: Boolean = false,
     /** Raw x offset where Chromium reserves space for a number spinner that GeckoView omits. */
     val nativeInputDx: Double? = null,
+    /** HA and Vitro break this text into lines differently: where (#2589, [ParityCompare.wrapDiff]), or null. */
+    val wrap: String? = null,
 ) {
     val found get() = sizeVitro != null || described || elided
 }
@@ -68,6 +70,9 @@ data class ParityMeasure(
     val positionDelta: Double get() = texts.maxOfOrNull { max(abs(it.dx ?: 0.0), abs(it.dy ?: 0.0)) } ?: 0.0
     val missingTexts: List<String> get() = texts.filter { !it.found }.map { it.text }
 
+    /** Texts HA and Vitro break into lines differently ([TextCheck.wrap]): always a failure, never a known drift. */
+    val wrapBreaks: List<String> get() = texts.mapNotNull { it.wrap }
+
     /** HA texts Vitro holds but cuts with an ellipsis here: noted, not judged ([TextCheck.elided]). */
     val cutTexts: List<String> get() = texts.filter { it.elided }.map { it.text }
 
@@ -79,8 +84,12 @@ data class ParityMeasure(
         // A card Vitro adds (or drops) can sit outside the reference crop, where neither the pixels nor the
         // common slots' bounds see it: a different number of cards is itself a failure.
         if (slotsHa != slotsVitro) add("HA shows $slotsHa card slot(s), Vitro $slotsVitro")
+        if (wrapBreaks.isNotEmpty()) add(wrapReason(wrapBreaks))
     }
 }
+
+/** The reason for [wraps] (#2589): no threshold or baseline entry takes a wrap in. */
+fun wrapReason(wraps: List<String>) = "${wraps.size} text(s) break into lines differently: ${wraps.first()}"
 
 data class ParityResult(
     val corpus: String,
@@ -328,13 +337,95 @@ object ParityCompare {
                 val end = ParityViews.offsetIn(render.root, editor).first + editor.width
                 end / render.density.toDouble() - slotAt.x - haEnd
             } else null
+            // #2589: on every text neither side cuts (an elided match never gets here).
+            val wrap = if (haCut) null else wrapCheck(ref, references, t, vt, idx, needle, render.density)
             texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - (t.box.y + t.box.h / 2),
-                nativeInputDx = if (fieldDx != null) rawDx else null)
+                nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap)
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
         val capped = ref.textsCapped
         val extra = if (capped) emptyList() else vitroTexts.flatMap { (i, runs) -> extraTexts(render, i, runs, claimed) }
         return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra, extraUnjudged = capped)
+    }
+
+    /**
+     * #2589: whether HA and Vitro break the matched text into the same lines. At [ParityReference.TEXT_REV_BREAKS] the
+     * reference records where each later line starts ([wrapDiff]) and HA's line height, and a text that wraps without
+     * them fails. Before it, the line count HA's text height gives ([haLines]), with Vitro's line spacing for the range
+     * for the step (the record has no other), against the lines Vitro's layout takes for the range.
+     */
+    fun wrapCheck(ref: ParityReference, all: List<RefText>, t: RefText, vt: VitroText, idx: Int, needle: String, density: Float): String? {
+        val layout = vt.layout ?: return null
+        val first = layout.getLineForOffset(vt.offsets[idx])
+        val last = layout.getLineForOffset(vt.offsets[idx + needle.length - 1])
+        val vitroLines = last - first + 1
+        val lines = haLines(t.box.h, contentHeight(all, t), t.lh ?: lineHeight(vt, first, last, t.size, density))
+        if (ref.textRev >= ParityReference.TEXT_REV_BREAKS) {
+            val missing = listOfNotNull("line starts".takeIf { t.breaks == null }, "line height".takeIf { t.lh == null })
+            if (missing.isNotEmpty() && (lines > 1 || t.breaks != null)) {
+                return "“${needle.take(40)}”: $lines line(s) by its height, and no ${missing.joinToString(" or ")} at text revision ${ref.textRev}"
+            }
+            return wrapDiff(vt, idx, needle, t.breaks.orEmpty())
+        }
+        return if (lines == vitroLines) null
+        else "“${needle.take(40)}”: $lines line(s) in HA (text height ${num(t.box.h)} px), $vitroLines in Vitro"
+    }
+
+    /**
+     * The lines HA's text takes, from its record's height (#2589): the range's box runs from its first line's glyph top
+     * to its last line's glyph bottom, so its height is [content] (one line's) plus a [lineHeight] for each line after.
+     * Rounded: two lines count right with a [lineHeight] from a third under the real one to twice it.
+     */
+    fun haLines(h: Double, content: Double, lineHeight: Double): Int =
+        if (lineHeight <= 0.0) 1 else maxOf(1, 1 + ((h - content) / lineHeight).roundToInt())
+
+    /**
+     * One line's glyph height for [t] in HA's font (CSS px): the shortest of the record's one-line texts in its size and
+     * weight (no line starts, not cut, and no taller than a quarter over [GLYPH_EM] of the size), else [GLYPH_EM] of the
+     * size. Nothing of Vitro's: HA's own record.
+     */
+    fun contentHeight(all: List<RefText>, t: RefText): Double {
+        val em = GLYPH_EM * t.size
+        return all.filter { it.size == t.size && it.weight == t.weight && it.clipped != true && it.breaks == null && it.box.h <= em * 1.25 }
+            .minOfOrNull { it.box.h } ?: em
+    }
+
+    /** Roboto's ascent plus descent per em (0.927 + 0.244): one line's glyph height where no sibling gives it. */
+    const val GLYPH_EM = 1.17
+
+    /**
+     * The distance between two lines of [vt] at [size] (CSS px), HA's `line-height` as Vitro lays it out: the least
+     * between two baselines of its lines [first] to [last] (a span's line height, as a markdown card sets it, which the
+     * TextView's own line height doesn't hold; a taller line only moves its neighbours further), else, on one line, its
+     * TextView's line height.
+     */
+    fun lineHeight(vt: VitroText, first: Int, last: Int, size: Double, density: Float): Double {
+        val layout = vt.layout
+        val px = layout?.let { l -> (first until last).minOfOrNull { (l.getLineBaseline(it + 1) - l.getLineBaseline(it)).toFloat() } }
+            ?: (vt.view as? android.widget.TextView)?.lineHeight?.toFloat() ?: vt.paint.fontSpacing
+        return px / density * (size / (vt.paint.textSize / density))
+    }
+
+    /**
+     * #2589: where HA breaks the matched text into lines ([ha], offsets into it, as the capture records them) against where
+     * Vitro's layout does: Minikin's own line starts, read from the layout (no per-glyph work), mapped into the same
+     * whitespace-collapsed text. Null when they agree; else the first line that starts differently, with the word each
+     * side starts it with, and both line counts.
+     */
+    fun wrapDiff(vt: VitroText, idx: Int, needle: String, ha: List<Int>): String? {
+        val layout = vt.layout ?: return null
+        val end = idx + needle.length
+        val vitro = (layout.getLineForOffset(vt.offsets[idx]) + 1..layout.getLineForOffset(vt.offsets[end - 1])).map { line ->
+            val at = layout.getLineStart(line)
+            var k = idx
+            while (k < end && vt.offsets[k] < at) k++
+            k - idx
+        }
+        if (vitro == ha) return null
+        val n = ha.indices.firstOrNull { it >= vitro.size || ha[it] != vitro[it] } ?: ha.size
+        fun starts(at: Int?) = at?.let { "“" + needle.substring(it).substringBefore(' ').take(24) + "”" } ?: "no line"
+        return "“${needle.take(40)}”: line ${n + 2} starts at ${starts(ha.getOrNull(n))} in HA, ${starts(vitro.getOrNull(n))} in Vitro " +
+            "(${ha.size + 1} line(s) vs ${vitro.size + 1})"
     }
 
     /**
@@ -470,6 +561,7 @@ class ParityBaseline(private val file: File) {
             if (m.fontDelta > b.optDouble("font", 0.0) + FONT_SLACK) add("font Δ${num(m.fontDelta)} > baseline ${num(b.optDouble("font"))}")
             if (m.missingTexts.size > b.optInt("missingText", 0)) add("${m.missingTexts.size} texts missing > baseline ${b.optInt("missingText")}")
             if (m.extraTexts.size > b.optInt("extraText", 0)) add("${m.extraTexts.size} extra Vitro texts > baseline ${b.optInt("extraText")}")
+            if (m.wrapBreaks.isNotEmpty()) add(wrapReason(m.wrapBreaks))
             // Vitro's card count minus HA's: a known mismatch is accepted as it is, a new or changed one isn't.
             val slots = m.slotsVitro - m.slotsHa
             if (slots != 0 && slots != b.optInt("slotDelta", 0)) add("Vitro shows ${m.slotsVitro} card(s) for HA's ${m.slotsHa}; baseline: ${b.optInt("slotDelta", 0)} more")
@@ -566,6 +658,7 @@ object ParityReportWriter {
                     put("dx", t.dx ?: JSONObject.NULL); put("dy", t.dy ?: JSONObject.NULL)
                     t.nativeInputDx?.let { put("nativeInputDx", it) }
                     if (t.described) put("described", true)
+                    t.wrap?.let { put("wrap", it) }
                 }
             }))
         }
