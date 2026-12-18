@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
 import android.view.View.MeasureSpec
+import dev.glassworks.engine.vitro.cards.GeckoBigNumber
 import dev.glassworks.engine.vitro.cards.HumidifierCardView
 import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
@@ -139,5 +140,15 @@ class ThermostatSmallDialColumnTest {
         val drawn = baselines(HumidifierCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "humidifier", "entity": "humidifier.humidifier_on"}"""))))
         assertEquals("the label ($drawn)", 239, drawn["Humidifying"])
         assertEquals("the current humidity ($drawn)", 333, drawn["41%"])
+    }
+
+    @Test fun theNumbersBoxIsTheTallerOfItsWholePartAndItsAddon() {
+        // In CSS px (dp 1): 32 px, its decimals at 0.42 em and its unit at 0.33 em.
+        assertEquals(17.8752f + 12.672f + 8f, GeckoBigNumber.height(32f, 13.44f, 10.56f, false, 1f), 0.001f)
+        assertEquals(2f * (17.8752f + 12.672f + 8f), GeckoBigNumber.height(64f, 26.88f, 21.12f, false, 2f), 0.001f)
+        // 57 px: the whole part's 63.84 line is the taller.
+        assertEquals(63.84f, GeckoBigNumber.height(57f, 23.94f, 18.81f, false, 1f), 0.001f)
+        // The unit beside the number (a humidifier): the whole part's line.
+        assertEquals(35.84f, GeckoBigNumber.height(32f, 13.44f, 10.56f, true, 1f), 0.001f)
     }
 }
