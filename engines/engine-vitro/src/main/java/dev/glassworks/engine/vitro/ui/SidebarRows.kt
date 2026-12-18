@@ -190,9 +190,13 @@ internal class SidebarRows(
 
     private fun badge(item: FrameLayout, count: Int) {
         val size = theme.headerSize(false) * (if (expanded) 1f else 0.65f)
-        val badge = label(count.toString(), size, 400, color("text-accent-color", color("text-primary-color", -1))).apply {
+        // `.badge` is a flex box that centres its text exactly: drawn from Gecko's centre, not Layout's (#2198).
+        val ink = color("text-accent-color", color("text-primary-color", -1))
+        val badge = label(count.toString(), size, 400, ink, GeckoCutText(context).apply { centreExactly = true }).apply {
             background = GradientDrawable().apply { cornerRadius = px(if (expanded) 16 else 8).toFloat(); setColor(theme.accentColor) }
             gravity = Gravity.CENTER
+            // Its line laid out at its box, not scrolled into it: what centreExactly centres in.
+            setHorizontallyScrolling(false)
             val pad = px(if (expanded) 6 else 4)
             setPadding(pad, 0, pad, 0)
             minWidth = px(if (expanded) 20 else 16)

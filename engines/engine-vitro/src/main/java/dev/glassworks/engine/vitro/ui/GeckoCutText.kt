@@ -88,6 +88,48 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             invalidate()
         }
 
+    /**
+     * A centred line (set with [Gravity.CENTER_HORIZONTAL]) drawn from where GeckoView starts it, through [textOriginPx]: HA
+     * centres the whole advance, the letter spacing Gecko puts after every letter included, to a fraction of a px (after
+     * is left of a right-to-left letter). Android draws a centred line from `(left + right - (extent & ~1)) >> 1`
+     * (Layout.getLineStartPos, not [Layout.getLineLeft]) with the extent signed: a left-to-right line starts there, its
+     * advance floored to an even px; a right-to-left one ends there and runs left, its advance taken up to an even px.
+     * Android spaces each letter half before and half after it. The More Info climate label was a px right (#2235), the
+     * sidebar's badge digit half a px (#2198). Layout only; a line cut short keeps Android's place. Measured once per
+     * text, layout, width and size: a view laid out again keeps its place. The line is laid out at the content box's width: a
+     * one-line view that scrolls horizontally (`isSingleLine`) lays it out far wider and scrolls it in instead.
+     */
+    var centreExactly: Boolean = false
+    private var centredLayout: Layout? = null
+    private var centredText: CharSequence? = null
+    private var centredBox = 0
+    private var centredSize = 0f
+
+    private fun centre() {
+        val line = layout
+        val box = width - compoundPaddingLeft - compoundPaddingRight
+        val shown = text
+        val size = textSize
+        if (line === centredLayout && shown === centredText && box == centredBox && size == centredSize) return
+        centredLayout = line
+        centredText = shown
+        centredBox = box
+        centredSize = size
+        var origin = 0f
+        if (line != null && line.lineCount == 1 && shown.isNotEmpty() && box > 0) {
+            val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
+            val advance = GeckoTextCut.advances(shown, paint, au).sum().toFloat() / au
+            val spacing = paint.letterSpacing * textSize
+            val rtl = line.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
+            val gecko = (box - advance) / 2f + if (rtl) spacing else 0f
+            val extent = line.getLineMax(0)
+            val androidLeft = if (rtl) ((box - (-extent.toInt() and 1.inv())) shr 1) - extent
+            else ((box - (extent.toInt() and 1.inv())) shr 1).toFloat()
+            if (advance <= box) origin = gecko - (androidLeft + spacing / 2f)
+        }
+        textOriginPx = origin
+    }
+
     /** Where this view draws its line from, in its own px: its content left, moved by [textOriginPx] (#2933). */
     fun drawLeftPx(): Float = compoundPaddingLeft.toFloat()
 
@@ -180,6 +222,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         lastWidthSpec = measuredWidthSpec
         lastHeightSpec = measuredHeightSpec
         super.onLayout(changed, left, top, right, bottom)
+        if (centreExactly) centre()
     }
 
     /**

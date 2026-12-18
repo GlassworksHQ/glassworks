@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.text.Layout
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -18,7 +17,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
-import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -167,20 +165,16 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
     /**
      * `.current div`: the label (14 px at 80 %, 0.4 px tracking, 4 px under it) over the value (20 px / 500). The label
      * sits where GeckoView draws it (#2235): its baseline on Gecko's line box ([lineBox] `gecko`), and its line from
-     * where Gecko's centred advance starts ([centreLabel]).
+     * where Gecko's centred advance starts ([GeckoCutText.centreExactly]).
      */
     private inner class CurrentValue {
         val label = (cssLine(ctx, 14f, ctx.theme.primaryTextColor) as GeckoCutText).apply {
             alpha = 0.8f
             setCssLetterSpacing(0.4f / 14f)
             gravity = Gravity.CENTER
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> centreLabel() }
+            centreExactly = true
         }
         private var labelText: String? = null
-        private var centredLayout: Layout? = null
-        private var centredText: CharSequence? = null
-        private var centredBox = 0
-        private var centredSize = 0f
         val value: TextView = cssLine(ctx, 20f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
         val root = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
@@ -205,40 +199,6 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             return true
         }
 
-        /**
-         * The label's line from where GeckoView starts it: HA centres the whole advance, the letter spacing Gecko puts
-         * after every letter included, on the column, to a fraction of a px (after is left of a right-to-left letter).
-         * Android draws a centred line from `(left + right - (extent & ~1)) >> 1` (Layout.getLineStartPos, not
-         * [Layout.getLineLeft]) with the extent signed: a left-to-right line starts there, its advance floored to an even
-         * px; a right-to-left one ends there and runs left, its advance taken up to an even px. Android spaces each letter
-         * half before and half after it
-         * ([GeckoCutText.textOriginPx] moves the draw by the difference). Layout only; a line cut short keeps Android's
-         * place. Measured once per text, layout, width and size: a dialog laid out again keeps its place.
-         */
-        private fun centreLabel() {
-            val line = label.layout
-            val box = label.width - label.compoundPaddingLeft - label.compoundPaddingRight
-            val text = label.text
-            val size = label.textSize
-            if (line === centredLayout && text === centredText && box == centredBox && size == centredSize) return
-            centredLayout = line
-            centredText = text
-            centredBox = box
-            centredSize = size
-            var origin = 0f
-            if (line != null && line.lineCount == 1 && text.isNotEmpty() && box > 0) {
-                val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
-                val advance = GeckoTextCut.advances(text, label.paint, au).sum().toFloat() / au
-                val spacing = label.paint.letterSpacing * label.textSize
-                val rtl = line.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
-                val gecko = (box - advance) / 2f + if (rtl) spacing else 0f
-                val extent = line.getLineMax(0)
-                val androidLeft = if (rtl) ((box - (-extent.toInt() and 1.inv())) shr 1) - extent
-                else ((box - (extent.toInt() and 1.inv())) shr 1).toFloat()
-                if (advance <= box) origin = gecko - (androidLeft + spacing / 2f)
-            }
-            label.textOriginPx = origin
-        }
     }
 
     /**
