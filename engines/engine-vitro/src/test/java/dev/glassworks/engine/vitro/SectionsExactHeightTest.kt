@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -37,7 +38,13 @@ class SectionsExactHeightTest {
     private fun headingTops(view: String, store: EntityStore = EntityStore()): List<Int> = cardTops(view, store) { it is HeadingCardView }
 
     /** The tops of the view's cards [pick] chooses, device px from the first one's. */
-    private fun cardTops(view: String, store: EntityStore, w: Int = 720, pick: (android.view.View) -> Boolean): List<Int> {
+    private fun cardTops(view: String, store: EntityStore, w: Int = 720, pick: (android.view.View) -> Boolean): List<Int> = laidOut(view, store, w) { vitro ->
+        val at = IntArray(2)
+        ParityViews.all(vitro).filter(pick).map { it.getLocationInWindow(at); at[1] }.toList().let { ys -> ys.map { it - ys.first() } }
+    }
+
+    /** What [read] finds in one [view] config, measured and laid out three times [w] px wide. */
+    private fun <T> laidOut(view: String, store: EntityStore, w: Int = 720, read: (VitroView) -> T): T {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val vitro = VitroView(controller.get(), store, 0xFF000000.toInt()).apply {
                 useTestSession()
@@ -51,8 +58,7 @@ class SectionsExactHeightTest {
                 vitro.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
                 vitro.layout(0, 0, w, h)
             }
-            val at = IntArray(2)
-            return ParityViews.all(vitro).filter(pick).map { it.getLocationInWindow(at); at[1] }.toList().let { ys -> ys.map { it - ys.first() } }
+            return read(vitro)
         }
     }
 
@@ -91,14 +97,155 @@ class SectionsExactHeightTest {
     }
 
     @Test fun aSectionThatReportsNoExactHeightEndsTheExactSections() {
-        // Three heading sections (0, 74.4, 148.8: 0, 74, 149), then a tile's section, which reports no exact height: from
-        // it down the sections are main's whole px (222, then 342 for the heading under it), not 223.2 and 343.2 (#3007).
-        val store = EntityStore().apply {
-            putLocal(dev.glassworks.engine.vitro.data.EntityState("light.hall", "on", mapOf("friendly_name" to "Hall")))
-        }
+        // Three heading sections (0, 74.4, 148.8: 0, 74, 149), then an entities card's section, which reports no exact
+        // height: from it down the sections are main's whole px (222, then 222 + its height + 36 for the heading under
+        // it), not 223.2 and the rest (#3007).
+        val entities = """{"type":"grid","cards":[{"type":"entities","entities":["light.hall"]}]}"""
+        val view = """{"type":"sections","max_columns":1,"sections":[${heading("A")},${heading("B")},${heading("C")},$entities,${heading("D")}]}"""
+        assertEquals(listOf(0, 74, 149, 222 + ENTITIES_PX + 36), headingTops(view, lights))
+    }
+
+    @Test fun aSectionOfFixedRowTilesKeepsTheSectionsExact() {
+        // A tile in a sections grid is its fixed row, 56 CSS px (84 px): whole and known, so its section is too (#2475).
+        // It starts at 223.2 (223), and the heading under it at 223.2 + 84 + 36 = 343.2: 343, where main had 342.
         val tile = """{"type":"grid","cards":[{"type":"tile","entity":"light.hall"}]}"""
         val view = """{"type":"sections","max_columns":1,"sections":[${heading("A")},${heading("B")},${heading("C")},$tile,${heading("D")}]}"""
-        assertEquals(listOf(0, 74, 149, 342), headingTops(view, store))
+        assertEquals(listOf(0, 74, 149, 343), headingTops(view, lights))
+    }
+
+    @Test fun aSectionWithOneRowThatReportsNothingReportsNothing() {
+        // A tile's fixed row over an entities card's row, which reports no exact height: the section reports none either,
+        // so from it down the sections are main's whole px. It starts at 222, its rows 84 + 12 + the entities card, and
+        // the heading under it 36 px lower, not at 223.2 and the rest.
+        val mixed = """{"type":"grid","cards":[{"type":"tile","entity":"light.hall"},{"type":"entities","entities":["light.hall"]}]}"""
+        val view = sections(heading("A"), heading("B"), heading("C"), mixed, heading("D"))
+        assertEquals(listOf(0, 74, 149, 222 + 84 + 12 + ENTITIES_PX + 36), headingTops(view, lights))
+    }
+
+    private val lights get() = EntityStore().apply {
+        for (id in listOf("light.hall", "light.desk")) {
+            putLocal(dev.glassworks.engine.vitro.data.EntityState(id, "on", mapOf("friendly_name" to id.substringAfter('.'))))
+        }
+    }
+
+    private fun stack(vararg cards: String, title: String? = null) =
+        """{"type":"grid","cards":[{"type":"vertical-stack",${title?.let { "\"title\":\"$it\"," } ?: ""}"cards":[${cards.joinToString(",")}]}]}"""
+
+    private fun headingCard(text: String) = """{"type":"heading","heading":"$text"}"""
+
+    private fun sections(vararg sections: String) = """{"type":"sections","max_columns":1,"sections":[${sections.joinToString(",")}]}"""
+
+    @Test fun aVerticalStackOfHeadingsIsItsExactHeightTall() {
+        // vertical-stack (#2475): two headings (38.4 px) 8 CSS px (12 px) apart, 88.8 px. The section under it starts
+        // 36 px lower, at 124.8: 125, where whole px put it at 124.
+        assertEquals(listOf(0, 50, 125), headingTops(sections(stack(headingCard("A"), headingCard("B")), heading("C"))))
+    }
+
+    @Test fun aStackTitleIsItsExactLineBox() {
+        // vertical-stack-title (#2475): the title's 28.8 CSS px line and its 24 and 16 px paddings are 103.2 px, so the
+        // heading under it starts at 103.2 (103), and the next section at 103.2 + 38.4 + 36 = 177.6 (178): 75 apart.
+        // Whole px put them 74 apart.
+        assertEquals(listOf(0, 75), headingTops(sections(stack(headingCard("A"), title = "Kitchen"), heading("B"))))
+    }
+
+    @Test fun tilesInAStackAreTheirWholeHeight() {
+        // A tile at its own height in a stack is 56 CSS px, whole, so a stack of a heading and a tile is still exact
+        // (#2475): 38.4 + 12 + the tile, then 36 px to the next section. Two of them put the heading under them at
+        // 172.8 + 2 tiles: one px lower than whole px did.
+        val tile = """{"type":"tile","entity":"light.hall"}"""
+        val tops = headingTops(sections(stack(headingCard("A"), tile), stack(headingCard("B"), tile), heading("C")), lights)
+        assertEquals(listOf(0, 86 + TILE_PX, 173 + 2 * TILE_PX), tops)
+    }
+
+    @Test fun aVerticalTileInAStackIsItsExactHeight() {
+        // tile-vertical-in-stack (#2475 device run): HA's vertical tile is 153.2 px tall in a stack (its 22.4 and 14.4
+        // CSS px lines), where Vitro's view rounds each line up and is 154. The section under it starts 36 px lower,
+        // at 189.2: 189, not 190.
+        val vertical = """{"type":"tile","entity":"light.hall","vertical":true}"""
+        val tops = cardTops(sections(stack(vertical), heading("B")), lights) { it is HeadingCardView || it is dev.glassworks.engine.vitro.cards.TileCardView }
+        assertEquals(listOf(0, 189), tops)
+    }
+
+    @Test fun aVerticalStackInCardIsItsExactHeight() {
+        // vertical-stack-in-card (#2475): its title is a 28.8 CSS px line under 20 and over 24 px of padding, 109.2 px,
+        // inside the card's whole-px border. The heading in it starts at the border + 109.2, the next section 38.4 + the
+        // bottom border + 36 px later: 0.4 + 38.4 past whole px, so a px lower than whole px put it.
+        val card = """{"type":"grid","cards":[{"type":"custom:vertical-stack-in-card","title":"Lights","cards":[${headingCard("A")}]}]}"""
+        assertEquals(listOf(0, 38 + BORDER_PX + 36 + 1), headingTops(sections(card, heading("B"))))
+    }
+
+    @Test fun aStackAtAFractionalTopRoundsItsCardsFromIt() {
+        // Under a heading's section, a stack starts at 74.4 (drawn at 74). Its second heading is 50.4 px into it, at
+        // 124.8: 125. Rounding from the stack's drawn top gave 124.
+        assertEquals(listOf(0, 74, 125), headingTops(sections(heading("A"), stack(headingCard("B"), headingCard("C")))))
+    }
+
+    @Test fun aStackInAStackRoundsFromItsOwnExactTop() {
+        // Under a heading's section, a stack at 74.4 holds a heading, then a titled stack 50.4 px down: at 124.8, a
+        // fraction of -0.2. Its title's 103.2 px put its tile at 228 exactly. Rounded from the outer stack's 0.4, the
+        // tile was a px low, at 229.
+        val inner = """{"type":"vertical-stack","title":"Kitchen","cards":[{"type":"tile","entity":"light.hall"}]}"""
+        val tops = cardTops(sections(heading("A"), stack(headingCard("B"), inner)), lights) {
+            it is HeadingCardView || it is dev.glassworks.engine.vitro.cards.TileCardView
+        }
+        assertEquals(listOf(0, 74, 228), tops)
+    }
+
+    @Test fun aTitledStackAtAFractionalTopIsAsTallAsGeckoViewDrawsIt() {
+        // Under a heading's section, a stack starts at 74.4: its title's 103.2 px and a tile end at 177.6 + the tile, a
+        // px lower than whole px drawn from 74. The stack grows by that px, so it's as tall as its row and keeps its exact
+        // height: the next section starts 36 px under it, at 213.6 + the tile, where whole px put it at 213.
+        val view = sections(heading("A"), stack("""{"type":"tile","entity":"light.hall"}""", title = "Kitchen"), heading("C"))
+        assertEquals(listOf(0, 214 + TILE_PX), headingTops(view, lights))
+        assertEquals(104 + TILE_PX, stackHeight(view, lights) { it is dev.glassworks.engine.vitro.cards.TileCardView })
+    }
+
+    /** The height of the stack around the first card [inStack] picks: in the stack's own [ContainedCard], past the card's. */
+    private fun stackHeight(view: String, store: EntityStore, inStack: (android.view.View) -> Boolean): Int = laidOut(view, store) { vitro ->
+        var v = (ParityViews.all(vitro).first(inStack).parent as android.view.View)
+        while (v !is ContainedCard || v.getChildAt(0) is HeadingCardView) v = v.parent as android.view.View
+        v.getChildAt(0).height
+    }
+
+    @Test fun aStackInAStackAtAFractionalTopHoldsItsLastCard() {
+        // A titled stack in a stack, under a heading's section: it starts at 74.4, and its title's 103.2 px put its cards
+        // at 177.6, drawn a px under its title's whole 103. It grows by that px from its own top's fraction, so its cards
+        // end inside it, not a px past its bottom.
+        val inner = """{"type":"vertical-stack","title":"Kitchen","cards":[{"type":"tile","entity":"light.hall"}]}"""
+        val (cardsBottom, height) = laidOut(sections(heading("A"), stack(inner)), lights) { vitro ->
+            val cards = ParityViews.all(vitro).first { it is dev.glassworks.engine.vitro.cards.TileCardView }.parent as android.view.View
+            cards.bottom to (cards.parent as android.view.View).height
+        }
+        assertEquals(104 + TILE_PX, cardsBottom)
+        assertEquals(cardsBottom, height)
+    }
+
+    @Test fun aStackWithACardThatReportsNothingReportsNothing() {
+        // Two stacks of a heading over an entities card, which reports no exact height: neither stack reports one, so the
+        // sections are main's whole px. Each is 38 + 12 + the entities card, then 36 px to the next section.
+        val entities = """{"type":"entities","entities":["light.hall"]}"""
+        val each = 38 + 12 + ENTITIES_IN_STACK_PX + 36
+        val tops = headingTops(sections(stack(headingCard("A"), entities), stack(headingCard("B"), entities), heading("C")), lights)
+        assertEquals(listOf(0, each, 2 * each), tops)
+    }
+
+    @Test fun aMasonryVerticalStackOfHeadingsIsItsExactHeight() {
+        // In a masonry column: the stack's 88.8 px and the 8 CSS px (12 px) between cards put the heading under it at
+        // 100.8: 101, where whole px put it at 100.
+        val view = """{"type":"masonry","cards":[{"type":"vertical-stack","cards":[${headingCard("A")},${headingCard("B")}]},${headingCard("C")}]}"""
+        assertEquals(listOf(0, 50, 101), headingTops(view))
+        // 88.8 px drawn from 0: the stack grows from 88 to 89, so the heading in it isn't past its bottom.
+        assertEquals(89, stackHeight(view, EntityStore()) { it is HeadingCardView })
+    }
+
+    private companion object {
+        /** A tile at its own height in a stack, and an entities card of one row, device px: main's whole px. */
+        const val TILE_PX = 83
+        const val ENTITIES_PX = 110
+        const val ENTITIES_IN_STACK_PX = 110
+
+        /** A card's border at the bottom, device px. */
+        const val BORDER_PX = 1
     }
 
     @Test fun oneHeadingAboveASectionRoundsToWhereItWas() {
