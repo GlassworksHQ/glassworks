@@ -11,9 +11,13 @@ import android.text.Layout
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.method.SingleLineTransformationMethod
+import android.text.style.AlignmentSpan
 import android.text.style.CharacterStyle
+import android.text.style.LeadingMarginSpan
+import android.text.style.LineBackgroundSpan
 import android.text.style.LineHeightSpan
 import android.text.style.ParagraphStyle
+import android.text.style.TabStopSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.TextView
@@ -172,7 +176,10 @@ internal class GeckoTextRuns {
      * no allocation. The caller tells the text is the same, char by char ([GeckoCutText]'s same-text check).
      */
     fun rebind(tv: TextView) {
-        if (preparedText != null) preparedText = tv.text
+        val t = tv.text
+        // The very text measured, with nothing on it that styles a char or a paragraph; else measured again at the
+        // next layout (and drawn whole until then): a detached view may hold another text's starts, a span its own look.
+        preparedText = if (preparedOk && TextUtils.equals(startsOf, t) && !styled(t)) t else null
     }
 
     /**
@@ -209,8 +216,10 @@ internal class GeckoTextRuns {
         // The text is the one measured (the caller checked it is that very object); the paint may have changed since.
         if (!measuredWith(p, density) || !simple) return false
         // Set from the start by its alignment, not only by where its line falls: a right-aligned line exactly as wide
-        // as its box also starts at 0 (a row's state), where a wider box would set it further right.
-        return l.lineCount == 1 && l.getEllipsisCount(0) == 0 && l.getParagraphDirection(0) == Layout.DIR_LEFT_TO_RIGHT &&
+        // as its box also starts at 0 (a row's state), where a wider box would set it further right. And the whole text
+        // on that one line: on Android 6 and 7, `maxLines = 1` with no ellipsis keeps the first of the lines it wraps to.
+        return l.lineCount == 1 && l.getLineEnd(0) == l.text.length && l.getEllipsisCount(0) == 0 &&
+            l.getParagraphDirection(0) == Layout.DIR_LEFT_TO_RIGHT &&
             l.getParagraphAlignment(0) == Layout.Alignment.ALIGN_NORMAL && l.getLineLeft(0) == 0f
     }
 
@@ -265,6 +274,21 @@ internal class GeckoTextRuns {
     private companion object {
         /** No runs: the text draws whole, as Android lays it out. */
         const val WHOLE = -1
+
+        /**
+         * Whether [t] carries a span that changes how its line draws: a char's style, or a margin, a background, an
+         * alignment or tab stops. Spans' edges are walked from before the text, so one covering it all counts; nothing
+         * is allocated (a rebind runs on every render).
+         */
+        fun styled(t: CharSequence): Boolean {
+            if (t !is Spanned) return false
+            val n = t.length
+            return t.nextSpanTransition(-1, n, CharacterStyle::class.java) < n ||
+                t.nextSpanTransition(-1, n, LeadingMarginSpan::class.java) < n ||
+                t.nextSpanTransition(-1, n, LineBackgroundSpan::class.java) < n ||
+                t.nextSpanTransition(-1, n, AlignmentSpan::class.java) < n ||
+                t.nextSpanTransition(-1, n, TabStopSpan::class.java) < n
+        }
 
         /** A text with no line break or control char, and no span but a line height ([CssLineBoxSpan]'s). */
         fun plainLine(t: CharSequence): Boolean {

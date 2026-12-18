@@ -199,6 +199,17 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     /** Draws the line in runs, from [originPx] past the view's whole px; false when TextView should draw it. */
     private fun drawLine(canvas: Canvas, originPx: Float): Boolean = runs?.drawLine(canvas, this, originPx) ?: false
 
+    /**
+     * A new translation moves the line's fraction of a px, and so its glyphs' bins (HaButton's footer label,
+     * `centerRunAt`). With hardware rendering a translation only redraws the parent from this view's recorded draw, so
+     * a line drawn in runs draws again.
+     */
+    override fun setTranslationX(translationX: Float) {
+        if (translationX == this.translationX) return
+        super.setTranslationX(translationX)
+        if (runs?.drawsInRuns(this) == true) invalidate()
+    }
+
     /** Whether the line draws in runs as it is now (tests). */
     internal fun drawsInRuns(): Boolean = runs?.drawsInRuns(this) ?: false
 

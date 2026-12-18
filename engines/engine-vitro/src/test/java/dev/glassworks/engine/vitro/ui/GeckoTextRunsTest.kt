@@ -154,8 +154,11 @@ class GeckoTextRunsTest {
         assertEquals("glyphs out of Gecko's bin", emptyList<String>(), missed)
     }
 
-    private fun line(text: String, width: Int = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), setup: GeckoCutText.() -> Unit = {}): GeckoCutText =
-        GeckoCutText(activity).apply {
+    private fun line(
+        text: String, width: Int = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        make: () -> GeckoCutText = { GeckoCutText(activity) }, setup: GeckoCutText.() -> Unit = {},
+    ): GeckoCutText =
+        make().apply {
             layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
             textSize = 14f
             cssTypeface = VitroFonts.typeface(activity, Inter.MEDIUM, 14f)
@@ -217,5 +220,155 @@ class GeckoTextRunsTest {
         assertEquals("a hinted paint", false, line("Add target") { paintFlags = paintFlags and CSS_TEXT_FLAGS.inv(); paint.hinting = Paint.HINTING_ON }.drawsInRuns())
         assertEquals("letter spacing", false, line("Add target") { letterSpacing = 0.05f }.drawsInRuns())
         assertEquals("centred", false, line("Add target", narrow(200)) { gravity = android.view.Gravity.CENTER }.drawsInRuns())
+        // A right-to-left page draws its texts whole (its views resolve right to left only in an app that says it
+        // supports it; the test app doesn't by itself).
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            assertEquals("on a right-to-left page", false, line("Add target") { layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL }.drawsInRuns())
+        } finally {
+            activity.applicationInfo.flags = activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL.inv()
+        }
+    }
+
+    private fun relayout(v: android.view.View) {
+        v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+    }
+
+    /** The same chars as a styled text: drawn as TextView draws it, never at the plain text's runs (its span kept). */
+    @Test
+    fun theSameCharsWithASpanDrawWhole() {
+        val v = line("Add target")
+        assertTrue("plain, in runs", v.drawsInRuns())
+        v.text = android.text.SpannableString("Add target").apply {
+            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, 3, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        assertEquals("the styled text at once", false, v.drawsInRuns())
+        relayout(v)
+        assertEquals("and after its layout", false, v.drawsInRuns())
+    }
+
+    /**
+     * A view off its window isn't laid out, so a new text there isn't measured: given the same text again, it must
+     * never draw at the runs of the text it had before (a list's cached view: "Living Room", then "Kitchen" twice).
+     */
+    @Test
+    fun aViewGivenTheSameTextWhileDetachedNeverDrawsAnotherTextsRuns() {
+        val root = android.widget.FrameLayout(activity)
+        activity.setContentView(root)
+        // A fixed width: a new text of the same height keeps its layout, laid out again in place (no layout pass).
+        val v = line("Living Room", MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY)) {
+            layoutParams = android.view.ViewGroup.LayoutParams(400, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        root.addView(v)
+        v.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        assertTrue("in runs", v.drawsInRuns())
+        root.removeView(v)
+        assertEquals("off its window, not laid out", false, v.isLaidOut)
+        v.text = "Kitchen"
+        v.text = "Kitchen"
+        assertEquals("not at Living Room's runs", false, v.drawsInRuns())
+        root.addView(v)
+        v.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        assertTrue("Kitchen's own runs after its layout", v.drawsInRuns())
+        val canvas = Recorder()
+        v.draw(canvas)
+        assertEquals("every run within Kitchen", "Kitchen".length, canvas.runs.maxOf { it.second })
+    }
+
+    /**
+     * On Android 6, as on 14: `maxLines = 1` with no ellipsis, too narrow for the text. A line drawn in runs holds the
+     * whole text (the gate checks the line's end, for a platform that keeps only the first of the lines it wraps to).
+     */
+    @Test
+    @Config(sdk = [23])
+    fun onAndroid6ALineDrawnInRunsHoldsTheWholeText() {
+        val first = line("Add target and more", narrow(60)) { maxLines = 1 }
+        val l = first.layout
+        assertTrue(
+            "${l.lineCount} line(s), the first to ${l.getLineEnd(0)} of ${first.text.length}, in runs ${first.drawsInRuns()}",
+            !first.drawsInRuns() || (l.lineCount == 1 && l.getLineEnd(0) == first.text.length),
+        )
+    }
+
+    /** A new translation moves the line's bins: it draws again, once (a translation alone redraws only the parent). */
+    @Test
+    fun aLineGivenANewTranslationDrawsAgain() {
+        var drawn = 0
+        val v = line("Add target", make = {
+            object : GeckoCutText(activity) {
+                override fun invalidate() {
+                    drawn++
+                    super.invalidate()
+                }
+            }
+        })
+        assertTrue("in runs", v.drawsInRuns())
+        drawn = 0
+        v.translationX = 0.3f
+        assertEquals("drawn again", 1, drawn)
+        v.translationX = 0.3f
+        assertEquals("the same translation again: nothing", 1, drawn)
+    }
+
+    /** A label in a parent moved by a fraction: its glyphs land in the bins of where the parent draws it. */
+    @Test
+    fun aLabelInAParentMovedByAFractionKeepsItsGlyphsInGeckosBins() {
+        val t = "Add target"
+        val v = line(t)
+        val parent = android.widget.FrameLayout(activity).apply { addView(v) }
+        relayout(v)
+        val own = androidStarts(t, v.paint)
+        val gecko = GeckoTextRuns().starts(t, v.paint, 1f)
+        val missed = mutableListOf<String>()
+        for (k in 0 until 60) {
+            parent.translationX = k / 60f
+            val canvas = Recorder()
+            v.draw(canvas)
+            for ((start, end, x) in canvas.runs) for (j in start until end) {
+                val drawn = GeckoBins.of(parent.translationX + x + own[j] - own[start])
+                val geckos = geckoBin(k + 60L * v.compoundPaddingLeft, gecko[j], 60)
+                if (drawn != geckos) missed += "$k/60 '${t[j]}' bin $drawn, Gecko's $geckos"
+            }
+        }
+        assertEquals("glyphs out of Gecko's bin", emptyList<String>(), missed)
+    }
+
+    /**
+     * A line a view lays out and draws itself (the entity row's name, [GeckoTextRuns.drawLayout]): its glyphs in
+     * Gecko's bins from its fraction, and whole in a right-to-left view.
+     */
+    @Test
+    fun aLayoutDrawnByItsViewKeepsItsGlyphsInGeckosBins() {
+        val t = "Add target"
+        val p = android.text.TextPaint(cssPaint(Inter.MEDIUM, 14f))
+        val m = android.text.BoringLayout.isBoring(t, p)!!
+        val l = android.text.BoringLayout.make(t, p, m.width, android.text.Layout.Alignment.ALIGN_NORMAL, 1f, 0f, m, false)
+        val runs = GeckoTextRuns()
+        runs.prepare(l, 1f)
+        val own = androidStarts(t, p)
+        val gecko = GeckoTextRuns().starts(t, p, 1f)
+        val host = android.view.View(activity)
+        val missed = mutableListOf<String>()
+        for (k in 0 until 60) {
+            val past = 53f + k / 60f
+            val canvas = Recorder()
+            assertTrue("in runs at $k/60", runs.drawLayout(canvas, l, past, 1f, host))
+            for ((start, end, x) in canvas.runs) for (j in start until end) {
+                val drawn = GeckoBins.of(past + x + own[j] - own[start])
+                val geckos = geckoBin(53L * 60 + k, gecko[j], 60)
+                if (drawn != geckos) missed += "$k/60 '${t[j]}' bin $drawn, Gecko's $geckos"
+            }
+        }
+        assertEquals("glyphs out of Gecko's bin", emptyList<String>(), missed)
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            host.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+            assertEquals("in a right-to-left view", false, runs.drawLayout(Recorder(), l, 53f, 1f, host))
+        } finally {
+            activity.applicationInfo.flags = activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL.inv()
+        }
     }
 }
