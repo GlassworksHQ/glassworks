@@ -48,8 +48,8 @@ class ParityWrapTest {
      * HA's run, as the capture records it: [h] its range's height; at revision 2 [breaks], where each later line starts,
      * and [lh], its line height.
      */
-    private fun ha(text: String, h: Double, breaks: List<Int>? = null, clipped: Boolean = false, lh: Number? = null, weight: Int = 400) = JSONObject()
-        .put("slot", 0).put("text", text).put("size", 14).put("weight", weight).put("clipped", clipped)
+    private fun ha(text: String, h: Double, breaks: List<Int>? = null, clipped: Boolean = false, lh: Number? = null, weight: Int = 400, size: Int = 14) = JSONObject()
+        .put("slot", 0).put("text", text).put("size", size).put("weight", weight).put("clipped", clipped)
         .put("x", 0).put("y", 0).put("w", 120).put("h", h)
         .apply { if (breaks != null) put("breaks", JSONArray(breaks)) }
         .apply { if (lh != null) put("lh", lh) }
@@ -233,6 +233,56 @@ class ParityWrapTest {
         assertEquals("the setup: three lines", 3, baselines.size)
         assertTrue("the setup: a taller last line ($baselines)", baselines[2] - baselines[1] > baselines[1] - baselines[0] + 6)
         assertEquals(emptyList<String>(), wraps(measure(1, ha(SENSOR, height(mixed, 3, (baselines[1] - baselines[0]).toDouble())))))
+    }
+
+    @Test
+    fun aSpanSizedTextStepsByTheSpacingVitroLaysItOutWith() {
+        // A markdown heading: 28 px text in a span, in a TextView whose own paint is 14 px. Its lines are laid out
+        // 28 px text apart already: the step is that, not that scaled again by HA's size over the paint's.
+        val tv = label("", 400) { text = SpannableString(SENSOR).apply { setSpan(AbsoluteSizeSpan(28), 0, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE) } }
+        layout()
+        val baselines = (0 until tv.layout.lineCount).map { tv.layout.getLineBaseline(it) }
+        assertEquals("the setup: three lines", 3, baselines.size)
+        val step = (baselines[1] - baselines[0]).toDouble()
+        assertEquals(emptyList<String>(), wraps(measure(1, ha(SENSOR, 1.17 * 28 + 2 * step, size = 28))))
+        assertEquals(1, wraps(measure(1, ha(SENSOR, 1.17 * 28 + 3 * step, size = 28))).size)
+    }
+
+    @Test
+    fun aBlankLineVitroKeepsStartsALineAsTheRecordDoes() {
+        // "alpha", a blank line, "beta" (HA's pre-line text, a template's newlines): Vitro starts a line at the blank
+        // one and at "beta", both at offset 6 of the collapsed "alpha beta", as the capture records them.
+        val tv = label("alpha\n\nbeta", 300)
+        layout()
+        assertEquals("the setup: three lines", 3, tv.layout.lineCount)
+        assertEquals(emptyList<String>(), wraps(measure(2, ha("alpha beta", height(tv, 3), listOf(6, 6), lh = tv.lineHeight))))
+        val one = wraps(measure(2, ha("alpha beta", height(tv, 3), listOf(6), lh = tv.lineHeight))).single()
+        assertTrue(one, "(2 line(s) vs 3)" in one)
+    }
+
+    @Test
+    fun aBaselineUpdateNeverTakesAWrapIn() {
+        // An update run accepts drift it can record in baseline.json; a wrap it can't, so it fails the run (and
+        // commits nothing) as an ordinary one does.
+        val tv = label(LIGHT, 150)
+        layout()
+        val frame = ParityFrame.load().first()
+        val case = ParityCase.parse("wrap", JSONObject("""{"card":{"type":"tile"}}"""))
+        val wrapped = measure(1, ha(LIGHT, height(tv, 1)))
+        val bounds = measure(1, ha(LIGHT, height(tv, 2)))
+        val wrap = ParityResult("committed", frame, case, ParityStatus.REGRESSION, wrapped, wraps(wrapped), emptyList(), null)
+        val drift = ParityResult("committed", frame, case, ParityStatus.REGRESSION, bounds, listOf("bounds Δ3.0 px > 2.0"), emptyList(), null)
+        assertEquals(listOf(wrap), fatalResults(listOf(wrap, drift), acceptDrift = true))
+        assertEquals(listOf(wrap, drift), fatalResults(listOf(wrap, drift), acceptDrift = false))
+    }
+
+    @Test
+    fun aLineStartPastTheTextFailsWithAReasonNotAnException() {
+        // A reference written wrong (an offset past its text): the case fails and says so; the run goes on.
+        val tv = label(SENSOR, 300)
+        layout()
+        val reason = wraps(measure(2, ha(SENSOR, height(tv, 2), listOf(SENSOR.length + 5), lh = tv.lineHeight))).single()
+        assertTrue(reason, "past its ${SENSOR.length} characters" in reason)
     }
 
     @Test

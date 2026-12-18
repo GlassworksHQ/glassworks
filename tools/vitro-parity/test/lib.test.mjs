@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { parseArgs, pick } from '../lib/args.mjs';
 import { assetDestination } from '../lib/assets.mjs';
-import { denyPattern, referencedEntities, scrubStates, scrubText } from '../lib/scrub.mjs';
+import { denyPattern, referencedEntities, scrubStates, scrubText, scrubTextAt } from '../lib/scrub.mjs';
 import { installCaptureFonts, islandFontFaces } from '../lib/panel-fonts.mjs';
 
 test('parseArgs takes known options with values', () => {
@@ -63,6 +63,23 @@ test('even demo media choices are scrubbed outside the fake home', () => {
 test('scrub drops API keys at every depth', () => {
   const states = { 'sensor.x': { s: '1', a: { api_key: 'k1', nested: { api_key: 'k2', list: [{ api_key: 'k3', keep: 1 }] } } } };
   assert.deepEqual(scrubStates(states, null)['sensor.x'].a, { nested: { list: [{ keep: 1 }] } });
+});
+
+test('a wrapped text scrubbed keeps its line starts where its words went (#2589)', () => {
+  // HA's "192.168.100.100 X" breaks before "X" (16); scrubbed to "192.0.2.1 X", "X" is at 10.
+  assert.deepEqual(scrubTextAt('192.168.100.100 X', [16], null), { text: '192.0.2.1 X', offsets: [10] });
+  // Before, between and after replacements; one inside an address goes to where its replacement starts.
+  assert.deepEqual(scrubTextAt('a 10.1.2.3 b fe80::1c2b:3cff:fe4d:5e6f c', [0, 2, 11, 13, 39, 41], null),
+    { text: 'a 192.0.2.1 b 2001:db8::1 c', offsets: [0, 2, 12, 14, 26, 28] });
+  assert.deepEqual(scrubTextAt('ip 10.1.2.3', [5], null).offsets, [3]);
+  // The HA origin and token too, and a text with nothing to scrub as it was.
+  const creds = { token: 'tok123', origin: 'http://ha.example:8123' };
+  assert.deepEqual(scrubTextAt('at http://ha.example:8123/x tok123 end', [28, 35], creds), { text: 'at /x <token> end', offsets: [6, 14] });
+  assert.deepEqual(scrubTextAt('alpha beta', [6], creds), { text: 'alpha beta', offsets: [6] });
+  // scrubText is what scrubTextAt writes.
+  for (const s of ['host 10.1.2.3 and 192.0.2.7', 'eyJabcdefghijk.abcdefghijkl.abcdefghijkl x?token=a&b', 'aa:bb:cc:dd:ee:ff']) {
+    assert.equal(scrubTextAt(s, [], null).text, scrubText(s, null));
+  }
 });
 
 test('scrub replaces IPv6 literals, but not times, CSS or the documentation prefix', () => {

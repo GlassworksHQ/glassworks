@@ -188,7 +188,8 @@ test('texts: a text that wraps records where each later line starts, in its whit
 });
 
 test('texts: line starts count in the collapsed text, not the source with its runs of spaces and newlines', { skip }, async () => {
-  const [c] = await texts(wrapped('  alpha   beta\n gamma  delta '), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  // Two newlines where white-space collapses them start no blank line: one space, one line start.
+  const [c] = await texts(wrapped('  alpha   beta\n\n gamma  delta '), [{ x: 0, y: 0, w: 500, h: 200 }]);
   assert.deepEqual(c.map((t) => [t.text, t.breaks]), [['alpha beta gamma delta', [11, 17]]]);
 });
 
@@ -231,3 +232,25 @@ test('texts: a line made taller by a larger inline leaves the line height a wrap
   assert.ok(mixed.h > one.h + 3 * plain.lh + 1, `the setup: taller than four even lines (h ${mixed.h})`);
   assert.ok(Math.abs(mixed.lh - plain.lh) < 0.01, `lh ${mixed.lh}, plain ${plain.lh}`);
 });
+
+test('texts: a blank line white-space keeps is a line of its own in the line starts', { skip }, async () => {
+  // HA's pre-line or pre-wrap text "alpha", a blank line, "beta": three lines, the third starting at "beta" after a
+  // line with no glyph on it. Vitro's layout starts a line at each, so the record does too: the same offset twice.
+  const [[plain]] = await texts(wrapped('alpha beta gamma delta'), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  for (const ws of ['pre-line', 'pre-wrap']) {
+    const html = `<div style="position:absolute;left:0;top:0;width:30ch;font:16px monospace;white-space:${ws}">alpha\n\nbeta</div>`;
+    const [[t]] = await texts(html, [{ x: 0, y: 0, w: 500, h: 200 }]);
+    assert.deepEqual([t.text, t.breaks], ['alpha beta', [6, 6]], ws);
+    // Its line height is one line's, not the two its glyphs are apart.
+    assert.ok(Math.abs(t.lh - plain.lh) < 0.01, `${ws}: lh ${t.lh}, plain ${plain.lh}`);
+  }
+});
+
+test('texts: lines closer than their glyphs are tall still record where each starts', { skip }, async () => {
+  // A 4 px line height under 16 px glyphs: the lines overlap, each still its own. A 24 px control breaks the same.
+  for (const lh of ['4px', '24px']) {
+    const [[t]] = await texts(wrapped('alpha beta gamma delta', 10, lh), [{ x: 0, y: 0, w: 500, h: 200 }]);
+    assert.deepEqual([t.breaks, t.lh], [[11, 17], parseFloat(lh)], lh);
+  }
+});
+

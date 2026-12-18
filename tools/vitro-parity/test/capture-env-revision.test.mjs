@@ -220,6 +220,11 @@ test('a case reference names its text records\' revision, 2: each wrapped text r
   // before (no textRev) has only the line count its texts' heights give.
   const ref = buildCaseRef({ fake: true, png: PNG, fields: { case: 'c', frame: 's1', now: 1 } });
   assert.equal(ref.textRev, 2);
+  // The revision and the environment are the capture's own: a field that carries either (an old reference's, carried
+  // through a refresh) is refused, never written over them.
+  for (const stamp of [{ textRev: 1 }, { captureEnv: 1 }]) {
+    assert.throws(() => buildCaseRef({ fake: true, png: PNG, fields: { case: 'c', frame: 's1', now: 1, ...stamp }, captureEnv: 4 }), /the capture's own/);
+  }
   const shared = buildSharedRef({ fake: true, haVersion: 'x', haConfig: {}, themes: {} });
   assert.ok(!Object.hasOwn(shared, 'textRev'));
 });
