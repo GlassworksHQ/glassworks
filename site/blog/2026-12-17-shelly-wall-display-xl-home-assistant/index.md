@@ -33,9 +33,11 @@ Start with the display detached from its wall base and unplugged from USB. If it
 1. Open [Kiln for the Shelly Wall Display XL](https://kiln.glassworks.dev/shelly-wall-display-xl) in **Chrome or Edge on your computer**. Have a **USB-A to USB-C data cable** ready. Avoid USB-C to USB-C for this install because the XL can lose power during a write.
 2. Hold the button shown above while you connect the XL to your computer. Release it after about two seconds. **The screen should stay dark.**
 3. Click **Connect** in Kiln and select **Rockchip Loader** in the browser's device picker. Follow the prompts to save the backup and install Glassworks. Keep the backup ZIP somewhere you can find it again.
-4. Leave the USB cable connected through the restarts. If the browser asks you to select the panel again, follow the device name Kiln shows for that step. The name changes as Android starts.
+4. **Leave USB connected through the restarts.** When Android starts, the panel may sit at **“Wall Display XL is starting…”** or **“Glassworks is starting…”** while Kiln finishes setup. Glassworks deliberately keeps Shelly’s launcher from starting so it can’t take back control of the panel. Continue in Kiln and select the device it names if the browser asks again.
 
-If the Shelly home screen appears in step 2, the panel started normally. Before starting an install, disconnect USB and try again with the top of the rocker held down. If the screen stays dark but the device picker is empty, check that the cable carries data and follow Kiln's driver guidance for your computer.
+### If Kiln can’t find the XL on the first connection
+
+If you see the Shelly home screen in step 2, the panel started normally. Before you click **Install**, you can unplug USB and repeat step 2. If the screen stays dark but the device picker is empty, check that the cable carries data and follow Kiln's driver guidance for your computer.
 
 ## Connect the panel to Home Assistant
 
