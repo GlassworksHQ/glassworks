@@ -72,10 +72,15 @@ test('a wrapped text scrubbed keeps its line starts where its words went (#2589)
   assert.deepEqual(scrubTextAt('a 10.1.2.3 b fe80::1c2b:3cff:fe4d:5e6f c', [0, 2, 11, 13, 39, 41], null),
     { text: 'a 192.0.2.1 b 2001:db8::1 c', offsets: [0, 2, 12, 14, 26, 28] });
   assert.deepEqual(scrubTextAt('ip 10.1.2.3', [5], null).offsets, [3]);
+  // A version-like "address" the scrub keeps (999.999.999.999), or a token that is its own replacement, moves nothing.
+  assert.deepEqual(scrubTextAt('999.999.999.999 X', [4, 16], null), { text: '999.999.999.999 X', offsets: [4, 16] });
+  assert.deepEqual(scrubTextAt('a <token> b', [4, 10], { token: '<token>', origin: 'http://ha.example' }), { text: 'a <token> b', offsets: [4, 10] });
   // The HA origin and token too, and a text with nothing to scrub as it was.
   const creds = { token: 'tok123', origin: 'http://ha.example:8123' };
   assert.deepEqual(scrubTextAt('at http://ha.example:8123/x tok123 end', [28, 35], creds), { text: 'at /x <token> end', offsets: [6, 14] });
   assert.deepEqual(scrubTextAt('alpha beta', [6], creds), { text: 'alpha beta', offsets: [6] });
+  // Every occurrence, each moving what comes after it.
+  assert.deepEqual(scrubTextAt('tok123 x tok123', [7, 9], creds), { text: '<token> x <token>', offsets: [8, 10] });
   // scrubText is what scrubTextAt writes.
   for (const s of ['host 10.1.2.3 and 192.0.2.7', 'eyJabcdefghijk.abcdefghijkl.abcdefghijkl x?token=a&b', 'aa:bb:cc:dd:ee:ff']) {
     assert.equal(scrubTextAt(s, [], null).text, scrubText(s, null));
