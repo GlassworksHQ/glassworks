@@ -53,6 +53,7 @@ class PlatformTest {
         Triple("hasDescendantInvalidated", 26) { it.hasDescendantInvalidated },
         Triple("hasFrameMetrics", 26) { it.hasFrameMetrics },
         Triple("hasAccessibilityPaneTitle", 28) { it.hasAccessibilityPaneTitle },
+        Triple("hasAccessibilityHintText", 26) { it.hasAccessibilityHintText },
         Triple("hasWindowInsetsController", 30) { it.hasWindowInsetsController },
         Triple("hasWindowMetrics", 30) { it.hasWindowMetrics },
         Triple("hasStateDescription", 30) { it.hasStateDescription },

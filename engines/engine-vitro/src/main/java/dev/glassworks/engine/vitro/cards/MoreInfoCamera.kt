@@ -19,6 +19,8 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import org.json.JSONObject
 
@@ -64,6 +66,10 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val ctx = host.ctx
+        // 20261125.5 (HA #56199): in the bottom sheet the player fills the sheet's height, the picture fitted in its
+        // middle (`ha-camera-player[fill]`), with the Talk row under it. Before 2026.12 (HaChange.CAMERA_MORE_INFO_FILL)
+        // the picture's ratio sizes the player there too.
+        val fill = host.bottomSheet && HaRelease.has(HaChange.CAMERA_MORE_INFO_FILL, ctx.haConfig())
         val image = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         // The stream sits over its poster. The feed starts once the sheet is in a window
         // that shows, pauses while the window is hidden (the screen off, the app in the background) and goes on when it
@@ -166,7 +172,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
 
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val height = if (fullscreen) limit else minOf(limit, Math.round(MeasureSpec.getSize(widthMeasureSpec) / aspect))
+                val height = when {
+                    fullscreen -> limit
+                    fill && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY -> MeasureSpec.getSize(heightMeasureSpec)
+                    else -> minOf(limit, Math.round(MeasureSpec.getSize(widthMeasureSpec) / aspect))
+                }
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
                 // The browser snaps each of the dialog's edges but draws the picture at its own width rounded, so a
                 // fractional dialog (1333.33 px in 1334) shows the player's black in its last column (#2880).
@@ -191,7 +201,8 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             frame.resize()
         }
         frame.addView(overlay, 2, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        host.body.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (fill) host.fillHeight()
+        host.body.addView(frame, if (fill) LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f) else LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         var picture: String? = ctx.store[entityId]?.entityPicture
         // It comes first for a video slot: with every slot held by the cards behind, it takes one of theirs.
