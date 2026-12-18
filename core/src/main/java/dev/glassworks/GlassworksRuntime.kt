@@ -27,6 +27,7 @@ import dev.glassworks.auth.SignInServer
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.device.DeviceHost
 import dev.glassworks.device.PanelDevice
+import dev.glassworks.setup.SetupDashboard
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.PanesStep
 import dev.glassworks.setup.SetupPane
@@ -123,6 +124,7 @@ class GlassworksRuntime(
             val prefs = KioskPrefs(ctx)
             val silent = SilentUpdates.Fresh { updates?.let { u -> u.rootService?.let { SilentUpdates.read(ctx, it) }?.also(u::noticeSilent) } }
             listOfNotNull(
+                if (touch) SetupDashboard(ctx).step(this) else null,
                 // Not on a device a frame recognises (the Mirror): its recipe sets both, whatever input it reports.
                 thisDevice(ctx).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && touch },
                 SilentUpdatesStep(silent, { prefs.silentUpdatesAnswered }, { prefs.silentUpdatesAnswered = true }, { touch })
@@ -168,6 +170,7 @@ class GlassworksRuntime(
         }
         prefs.checkCornerHint(before())
         val setup = SetupPrefs(ctx)
+        if (!setup.dashboardMigrated) setup.dashboardAnswered = before()
         if (!setup.thisDeviceMigrated) {
             if (before()) setup.thisDeviceAnswered = true
             setup.thisDeviceMigrated = true

@@ -65,7 +65,7 @@ kiosk|screen_mode|String|"always"
 kiosk|screen_off_by_request|Boolean|false
 kiosk|screen_rotation|String|null
 kiosk|screensaver|String|""
-kiosk|screensaver_sec|Int|120
+kiosk|screensaver_sec|Int|60
 kiosk|secure_hosts|String|""
 kiosk|sendspin_enabled|Boolean|true
 kiosk|sendspin_flac|Boolean|true
@@ -113,6 +113,7 @@ sendspin|output_delay_ms|Int|0
 sendspin|pairing_psk|String|null
 sendspin|records|String|null
 sendspin|volume|Int|60
+setup|dashboard_answered|Boolean|false
 setup|this_device_answered|Boolean|false
 setup|this_device_migrated|Boolean|false
 timers|anchor|String|null

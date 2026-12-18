@@ -20,6 +20,15 @@ class SetupPrefs(context: Context) {
         get() = sp.getBoolean("this_device_migrated", false)
         set(v) = sp.edit().putBoolean("this_device_migrated", v).apply()
 
+    var dashboardAnswered: Boolean
+        get() = sp.getBoolean("dashboard_answered", false)
+        set(v) { sp.edit().putBoolean("dashboard_answered", v).commit() }
+
+    val dashboardMigrated: Boolean get() = sp.contains("dashboard_answered")
+
     /** A factory reset (#33): forgets every answer, and keeps only that the once-per-install check ran. False when not written. */
-    fun reset(): Boolean = sp.edit().clear().putBoolean("this_device_migrated", thisDeviceMigrated).commit()
+    fun reset(): Boolean = sp.edit().clear()
+        .putBoolean("this_device_migrated", thisDeviceMigrated)
+        .putBoolean("dashboard_answered", false)
+        .commit()
 }
