@@ -269,7 +269,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
 
     /** The insets [owner] passes on, after what the frame took: HA's safe area (#2208). */
     override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
-        val area = SafeArea.of(insets)
+        val area = SafeArea.of(insets, this)
         if (area != safe) {
             safe = area
             refresh()

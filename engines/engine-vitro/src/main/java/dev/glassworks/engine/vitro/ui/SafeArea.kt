@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.view.View
 import android.view.WindowInsets
 import dev.glassworks.platform.Platform
 
@@ -16,9 +17,12 @@ internal data class SafeArea(val left: Int, val top: Int, val right: Int, val bo
     companion object {
         val NONE = SafeArea(0, 0, 0, 0)
 
-        /** The safe area [insets] leave (Platform.safeAreaInsets: the system bars and the cutout, the larger). */
-        fun of(insets: WindowInsets): SafeArea {
-            val (left, top, right, bottom) = Platform.safeAreaInsets(insets)
+        /**
+         * The safe area [insets] leave [view] (Platform.safeAreaInsets: the system bars and the cutout, the larger;
+         * not the bars its window's legacy immersive flags hide).
+         */
+        fun of(insets: WindowInsets, view: View): SafeArea {
+            val (left, top, right, bottom) = Platform.safeAreaInsets(insets, view.rootView)
             return SafeArea(left, top, right, bottom)
         }
     }

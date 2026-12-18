@@ -31,6 +31,7 @@ import android.os.Process
 import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
+import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -237,19 +238,26 @@ open class PlatformApi(
      * system bars and the display cutout (Android 9), the larger on each side. Never the keyboard: Android 11 reports
      * the bars alone; before it, the bars' share is the smaller of the system window insets (the keyboard taken in
      * when the window resizes for it, 0 where the frame took or hid the bars) and the stable ones (the bars as if
-     * shown, consumed or not).
+     * shown, consumed or not), and nothing for a bar the window's legacy immersive flags hide ([root]'s, the decor's:
+     * the navigation bar's sides, the status bar's top), whose stable inset still counts it.
      */
-    fun safeAreaInsets(insets: WindowInsets): IntArray {
-        val bars = if (hasWindowInsetsController) Api30.systemBars(insets) else legacySystemBars(insets)
+    fun safeAreaInsets(insets: WindowInsets, root: View? = null): IntArray {
+        val bars = if (hasWindowInsetsController) Api30.systemBars(insets) else legacySystemBars(insets, root)
         val cut = if (apiLevel >= 28) Api28.cutout(insets) else null
         return IntArray(4) { maxOf(bars[it], cut?.get(it) ?: 0) }
     }
 
     @Suppress("DEPRECATION") // The only reports before Android 11 (Api30.systemBars).
-    private fun legacySystemBars(i: WindowInsets) = intArrayOf(
-        minOf(i.systemWindowInsetLeft, i.stableInsetLeft), minOf(i.systemWindowInsetTop, i.stableInsetTop),
-        minOf(i.systemWindowInsetRight, i.stableInsetRight), minOf(i.systemWindowInsetBottom, i.stableInsetBottom),
-    )
+    private fun legacySystemBars(i: WindowInsets, root: View?): IntArray {
+        val ui = root?.systemUiVisibility ?: 0
+        val navigation = ui and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0
+        val status = ui and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
+        fun side(window: Int, stable: Int, shown: Boolean) = if (shown) minOf(window, stable) else 0
+        return intArrayOf(
+            side(i.systemWindowInsetLeft, i.stableInsetLeft, navigation), side(i.systemWindowInsetTop, i.stableInsetTop, status),
+            side(i.systemWindowInsetRight, i.stableInsetRight, navigation), side(i.systemWindowInsetBottom, i.stableInsetBottom, navigation),
+        )
+    }
 
     /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
     val hasWindowMetrics: Boolean get() = apiLevel >= 30
