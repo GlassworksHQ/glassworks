@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 
 /**
@@ -32,10 +33,21 @@ internal fun TileCardView.tileExactHeightPx(
     if (!isTile || fixedInfo || container == null || container.childCount != 1 || inlineFeatures != null) return Float.NaN
     if (missingWarning?.visibility == View.VISIBLE) return Float.NaN
     val row = container.getChildAt(0)
+    val dp = resources.displayMetrics.density
     // Horizontal, only at its minimum: a taller row (larger text) has a height this doesn't know.
-    if (!vertical && row.measuredHeight != row.minimumHeight) return Float.NaN
-    var rowCss = if (vertical) 10f + 36f + 10f + 10f else 56f
-    if (vertical && title.visibility != View.GONE) rowCss += 22.4f
-    if (vertical && state.visibility != View.GONE) rowCss += 14.4f
-    return measuredHeight - row.measuredHeight + rowCss * resources.displayMetrics.density
+    if (!vertical) return if (row.measuredHeight == row.minimumHeight) measuredHeight - row.measuredHeight + 56f * dp else Float.NaN
+    val icon = ((row as? ViewGroup)?.getChildAt(0)?.layoutParams as? ViewGroup.MarginLayoutParams) ?: return Float.NaN
+    var linesPx = 0
+    var linesCss = 0f
+    if (title.visibility != View.GONE) { linesPx += title.layoutParams.height; linesCss += 22.4f }
+    if (state.visibility != View.GONE) { linesPx += state.layoutParams.height; linesCss += 14.4f }
+    return verticalTileExactPx(measuredHeight, row.measuredHeight, row.paddingTop + row.paddingBottom, icon.height + icon.bottomMargin, linesPx, linesCss, dp)
 }
+
+/**
+ * A vertical tile's exact height, device px ([tileExactHeightPx]): the [card]'s whole px less its info [row]'s, plus the
+ * row's exact height, 10 + 36 + 10 + 10 CSS px and its lines' [linesCss]. [padPx], [iconPx] (the icon and its gap) and
+ * [linesPx] are the whole px the view lays the row out from.
+ */
+internal fun verticalTileExactPx(card: Int, row: Int, padPx: Int, iconPx: Int, linesPx: Int, linesCss: Float, dp: Float): Float =
+    card - row + (10f + 36f + 10f + 10f + linesCss) * dp
