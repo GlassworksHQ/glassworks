@@ -275,6 +275,43 @@ class EntityRowViewTest {
         assertEquals(listOf("Hal", "Stai", "Por", "Pati", "Kitc"), read)
     }
 
+    /**
+     * #2828: HA's `hui-generic-entity-row` sets no `dir` on its name, so the name takes the page's direction. In a
+     * left-to-right dashboard a name in Hebrew or Arabic is a left-to-right paragraph, from the name box's left edge by
+     * the icon, where Android's first-strong default set it against the box's right edge, by the toggle.
+     */
+    @Test
+    fun aRightToLeftNameInALeftToRightCardStartsByTheIcon() {
+        val names = linkedMapOf("light.kitchen" to "מנורת המטבח", "light.hall" to "مصباح المدخل", "light.porch" to "2. (מנורה) בכניסה")
+        for ((id, name) in names) put(id, "on", "friendly_name" to name)
+        val ids = names.keys.joinToString(", ") { "\"$it\"" }
+        val (card, _) = render("""{"type": "entities", "entities": [$ids]}""", widthPx = 464)
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        assertEquals(names.size, rows.size)
+        for (row in rows) {
+            val t = row.drawnTexts().first()
+            assertEquals("${t.text}: a left-to-right paragraph", android.text.Layout.DIR_LEFT_TO_RIGHT, t.layout.getParagraphDirection(0))
+            assertTrue("${t.text}: at its box's left edge, ${t.layout.getLineLeft(0)}", t.layout.getLineLeft(0) < 0.5f)
+        }
+    }
+
+    /** #2828: in a Hebrew dashboard the row keeps its name's first strong direction (#3027 tracks right-to-left pages). */
+    @Test
+    fun inARightToLeftLanguageANameKeepsItsFirstStrongDirection() {
+        put("light.kitchen", "on", "friendly_name" to "מנורת המטבח")
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = 464)
+            val t = all(card).filterIsInstance<EntityRowView>().single().drawnTexts().first()
+            val paint = android.text.TextPaint(t.paint)
+            val firstStrong = android.text.StaticLayout.Builder.obtain(t.text, 0, t.text.length, paint, 400)
+                .setTextDirection(android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR).build()
+            assertEquals("${t.text}: the first strong letter's paragraph", firstStrong.getParagraphDirection(0), t.layout.getParagraphDirection(0))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
+    }
+
     @Test
     fun aNameThatFitsKeepsAndroidsReading() {
         // Only a name cut bare is read at Gecko's advances: one that fits its box has no exact clip and shows every
