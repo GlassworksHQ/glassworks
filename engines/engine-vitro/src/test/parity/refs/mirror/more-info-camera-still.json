@@ -2,7 +2,7 @@
  "case": "more-info-camera-still",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "16c9151d72944e6947931bd5f5ce52586827162a4bae846638815ef0c02fc461",
+ "pngSha256": "0671064ca28b053e87afb340ba9800a332266a810f692c50e24357dd5f693e54",
  "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -58,19 +58,6 @@
    "size": 20,
    "weight": 500,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "MJPEG",
-   "x": 29,
-   "y": 83,
-   "w": 39.8,
-   "h": 14,
-   "size": 12,
-   "weight": 500,
-   "color": "rgb(255, 255, 255)",
    "transform": "none"
   }
  ],
