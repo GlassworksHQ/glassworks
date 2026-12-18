@@ -84,11 +84,10 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
     val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
     val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
     val border = if (borderCssPx > 0f) (borderCssPx * dp).toInt().coerceAtLeast(1) else 0
-    val toolbar = SubviewToolbar(this, panel, border, borderColor).apply {
+    val toolbar = SubviewToolbar(this, panel, border, borderColor, px(height)).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(headerBackground(theme))
-        minimumHeight = px(height)
     }
     toolbar.addView(MdiIconView(context).apply {
         setIcon("mdi:arrow-left", color)
@@ -131,13 +130,22 @@ private val HEADER_BORDER = Regex("""^(\d+(?:\.\d+)?)px\s+solid\s+(.+)$""")
 // whole pairs of divider pixels for centering. Both toolbar implementations draw the full rule.
 internal fun toolbarBottomPadding(border: Int) = border - border % 2
 
-/** HA's `.toolbar`, its bottom border ([border] device px of [borderColor]) drawn inside its height. */
+/**
+ * HA's `.toolbar`, its bottom border ([border] device px of [borderColor]) drawn inside its height ([headerPx],
+ * `--header-height`). A subview's keeps hui-root's `.header` below the top inset (`padding-top: inset-top`) and is
+ * taller by it (#2973 review), as the safe area [VitroView.contentHost] holds; a strategy panel's waits for the panels'
+ * own (#2957).
+ */
 internal class SubviewToolbar(
-    private val owner: VitroView, private val panel: Boolean, private val border: Int, borderColor: Int,
+    private val owner: VitroView, private val panel: Boolean, private val border: Int, borderColor: Int, private val headerPx: Int,
 ) : LinearLayout(owner.context) {
     private val paint = android.graphics.Paint().apply { color = borderColor }
 
+    /** The top inset this was last measured with. */
+    private var insetTop = 0
+
     init {
+        minimumHeight = headerPx
         setWillNotDraw(border <= 0)
         // A strategy panel has fixed insets, even when rebuilt behind another page before layout.
         if (panel) setPaddingRelative(owner.px(12f), 0, owner.px(12f), toolbarBottomPadding(border))
@@ -147,7 +155,10 @@ internal class SubviewToolbar(
         val narrow = (MeasureSpec.getSize(widthMeasureSpec) + owner.sidebar.inset) / owner.dp <= 870f
         if (!panel) {
             val side = owner.px(if (narrow) 4f else 12f)
-            setPaddingRelative(side, 0, side, toolbarBottomPadding(border))
+            insetTop = owner.contentHost.safe.top
+            setPaddingRelative(side, insetTop, side, toolbarBottomPadding(border))
+            // setMinimumHeight asks for a layout every time: only on a change.
+            if (minimumHeight != headerPx + insetTop) minimumHeight = headerPx + insetTop
         }
         (getChildAt(1).layoutParams as LayoutParams).apply {
             marginStart = owner.px(if (narrow) 8f else 24f)
@@ -155,6 +166,12 @@ internal class SubviewToolbar(
         }
         (getChildAt(2) as? HeaderButtons)?.bind(narrow)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    // A safe area that changes while this is shown: measured again (one built later reads it when it's measured).
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        if (!panel && SafeArea.of(insets, this).top != insetTop) requestLayout()
+        return super.onApplyWindowInsets(insets)
     }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
