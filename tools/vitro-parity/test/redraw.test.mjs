@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures } from '../lib/redraw.mjs';
+import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures, withoutScreens } from '../lib/redraw.mjs';
 import { planBatches } from '../lib/batches.mjs';
 
 test('an overflow retry keeps the other half out of an auto-entities glob (#2708)', () => {
@@ -252,4 +252,69 @@ test("device.mjs fails a width loop's cards and logs the count (#1840)", () => {
   assert.match(src, /const sections = batchSections\(batch\.cases\.map\(\(c\) => byId\.get\(c\)\)\);/);
   assert.match(src, /widthLoopFailures\(\{ batch, step, r, counts, sections \}\)/);
   assert.match(src, /redrawNote\(r\.batch, why, r, counts\)/);
+});
+
+/** Vitro's result for a screen: framed unless [framed] is false (DeviceParityRun's "NO FRAME after its layout"). */
+const vitroResult = (framed = true) => ({ engine: 'vitro', ready: true, framed });
+
+test("two Vitro screens in a row with no frame after their layout start the app again, for both (#2946)", () => {
+  // CI's job 154703925531, shard 18: from b011 on, every Vitro screen of that app start drew no frame (its window's
+  // buffer queue stuck), each drawn once more and blank again, 7 cards failed. A fresh app start draws them.
+  const s = frameStall.start();
+  assert.deepEqual(frameStall(s, 'b011', vitroResult(false)), { restart: false });
+  assert.deepEqual(frameStall(s, 'b011', vitroResult(false)), { restart: true, screens: ['b011'] }, 'its own redraw counts: two in a row');
+  // The run starts over with the restart: the next unframed screen is one, not three.
+  assert.deepEqual(frameStall(s, 'b012', vitroResult(false)), { restart: false });
+  // And over again at the new app start (DeviceParityRun's).
+  frameStall.newStart(s);
+  assert.deepEqual(frameStall(s, 'b011', vitroResult(false)), { restart: false });
+  assert.deepEqual(frameStall(s, 'b014', vitroResult(false)), { restart: true, screens: ['b011', 'b014'] });
+});
+
+test("a framed screen between two unframed ones, or a new app start, breaks the run; the web side doesn't", () => {
+  const s = frameStall.start();
+  frameStall(s, 'b001', vitroResult(false));
+  frameStall(s, 'b002', vitroResult(true));
+  assert.deepEqual(frameStall(s, 'b003', vitroResult(false)), { restart: false });
+  // Every screen, its redraws too, draws the web side between two Vitro results: it says nothing of Vitro's window.
+  assert.deepEqual(frameStall(s, 'b004', { engine: 'web', framed: true }), { restart: false });
+  assert.deepEqual(frameStall(s, 'b004', vitroResult(false)), { restart: true, screens: ['b003', 'b004'] });
+  frameStall.newStart(s);
+  frameStall(s, 'b005', vitroResult(false));
+  frameStall.newStart(s);
+  assert.deepEqual(frameStall(s, 'b006', vitroResult(false)), { restart: false });
+});
+
+test("a shard starts the app again for no frame at most FRAME_RESTARTS times", () => {
+  const s = frameStall.start();
+  for (let i = 0; i < FRAME_RESTARTS; i++) {
+    frameStall(s, `b${i}`, vitroResult(false));
+    assert.equal(frameStall(s, `b${i}`, vitroResult(false)).restart, true, `restart ${i + 1}`);
+    frameStall.newStart(s);
+  }
+  frameStall(s, 'bx', vitroResult(false));
+  assert.deepEqual(frameStall(s, 'bx', vitroResult(false)), { restart: false, spent: true });
+});
+
+test("a screen queued again for a fresh app start gets its blank-capture retry again (Codacy on #2954)", () => {
+  // Drawn blank on the stalled start, then drawn once more there and blank again: redrawn holds 'blank'.
+  const batch = { id: 'b011', cases: ['chrome-header-tabs-dark'], redrawn: 'blank', blank: true };
+  const blank = { engine: 'vitro', ready: true, framed: true, blank: true };
+  assert.equal(redrawReason({ ...batch, blank: true }, blank), null, 'the stalled start spent its one redraw');
+  const fresh = freshDraw(batch);
+  assert.equal(fresh, batch);
+  assert.equal(fresh.redrawn, undefined);
+  assert.equal(fresh.blank, false);
+  // On the fresh start, a transient blank capture is drawn once more as on any screen.
+  fresh.blank = true;
+  assert.equal(redrawReason(fresh, blank), 'blank');
+  assert.deepEqual(fresh.cases, ['chrome-header-tabs-dark'], 'its plan stays');
+});
+
+test("the screens queued again leave the run's drawn screens, the others' times kept", () => {
+  const done = { b001: 1200, b002: 3400, b003: 560 };
+  const after = withoutScreens(done, ['b002']);
+  assert.deepEqual(after, { b001: 1200, b003: 560 });
+  assert.deepEqual(done, { b001: 1200, b002: 3400, b003: 560 }, 'a new object');
+  assert.deepEqual(withoutScreens(done, []), done);
 });
