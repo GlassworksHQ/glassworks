@@ -216,6 +216,58 @@ class CameraTwoWayHandOffTest {
 
     private fun View.pixels() = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
 
+    @Test fun aCaptureHoldsTheControlsHiddenThroughAStatusChangeAndThenLetsThemGo() {
+        // A device parity capture settles Vitro's camera controls hidden and holds them so (#2930), as the web probe
+        // settles HA's overlay with `_hideControls` and holds `_showControls` aside (#2940). Outside a capture nothing
+        // changes: the next status change shows them again.
+        val button = playerWithBadge()
+        var overlay: Boolean? = null
+        button.onControls = { overlay = it }
+        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+        assertEquals("shown after a status change", 1f, button.alpha, 0f)
+        val hold = dev.glassworks.engine.vitro.device.CameraControlsHold.hold(sequenceOf(button))
+        assertEquals("hidden at once for the capture", 0f, button.alpha, 0f)
+        assertEquals(false, overlay)
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
+        button.reveal()
+        idle()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4))
+        assertEquals("a status change mid-capture doesn't show them", 0f, button.alpha, 0f)
+        assertEquals(false, overlay)
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = true))
+        assertEquals("connecting shows the badge, as HA's does", 1f, button.alpha, 0f)
+        assertEquals("but not the controls", false, overlay)
+        hold.close()
+        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+        assertEquals("after the capture a status change shows them again", 1f, button.alpha, 0f)
+        assertEquals(true, overlay)
+    }
+
+    @Test fun aScreenThatFailsMidCaptureLetsTheControlsGo() {
+        // DeviceParityRun closes the hold in the screen's `finally`: a screen that fails halfway leaves no camera held for
+        // the next, as its Talk player (TalkPlayerTest).
+        val button = playerWithBadge()
+        // Past connecting, so a held badge is hidden (a connecting one shows, as HA's does).
+        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+        val halfway = IllegalStateException("the screen failed mid-capture")
+        val thrown = runCatching {
+            dev.glassworks.engine.vitro.device.CameraControlsHold.hold(sequenceOf(button)).use {
+                assertEquals(0f, button.alpha, 0f)
+                throw halfway
+            }
+        }.exceptionOrNull()
+        assertTrue(thrown === halfway)
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
+        assertEquals("let go: the next status change shows the controls", 1f, button.alpha, 0f)
+    }
+
+    @Test fun nothingOutsideTheHarnessHoldsTheControls() {
+        // The hold is the device parity harness's: product code never turns it on.
+        val setters = java.io.File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { Regex("""captureHold\s*=\s*true""").containsMatchIn(it.readText()) }.map { it.path }.toList()
+        assertEquals(emptyList<String>(), setters)
+    }
+
     @Test @Config(qualifiers = "hdpi")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun badgeBorderBlendsOverTheEntireScrimIncludingTheOuterPixel() {
@@ -1132,9 +1184,13 @@ class CameraTwoWayHandOffTest {
         checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180)
     }
 
+    /**
+     * 580 px of video under the header and Talk: 1031.11 px wide at 16:9 and 773.33 at 4:3, centered in 1280. HA's
+     * dialog spans 124.44..1155.56 and 253.33..1026.67, so 1032 and 774 pixels once Chrome snaps its edges (#2880).
+     */
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun theDialogGrowsWithTheActualCameraAspectRatio() {
-        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304)
+        checkViewport(1280, 800, 1032 to 580, 774 to 580, 1216 to 304)
     }
 
     @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
@@ -1149,7 +1205,7 @@ class CameraTwoWayHandOffTest {
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun rotationRefitsTheSameCameraDialogWithoutReplacingThePeer() {
-        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304, rotate = true)
+        checkViewport(1280, 800, 1032 to 580, 774 to 580, 1216 to 304, rotate = true)
     }
 
     @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
@@ -1197,6 +1253,8 @@ class CameraTwoWayHandOffTest {
             assertEquals((w - panel.width) / 2, panel.left)
             assertEquals(size.first, frame.width)
             assertEquals(size.second, frame.height)
+            // The picture's own width rounds: 1031.11 and 773.33 leave the player's black in the frame's last column.
+            assertEquals(mapOf(1032 to 1031, 774 to 773)[size.first] ?: size.first, (stream.view.parent.parent as View).width)
             assertEquals(0, frame.top)
             assertEquals(frame.bottom, talk.top)
             assertEquals(72, talk.height)

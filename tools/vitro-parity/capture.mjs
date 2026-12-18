@@ -1317,6 +1317,10 @@ async function capture() {
                 await page.waitForFunction(moreInfoDialog, { moreInfoLightColor: true }, { timeout: 10000 });
               }
               if (Array.isArray(c.more_info_clean_areas)) await openVacuumCleanAreas(page, c.more_info_clean_areas);
+              // A two-way camera's Talk state (#2880): its player's events, as the device run's probe sends them.
+              if (c.more_info_camera_talk) {
+                await page.waitForFunction(moreInfoDialog, { moreInfo: c.more_info, moreInfoCameraTalk: c.more_info_camera_talk }, { timeout: 15000, polling: 100 });
+              }
               ({ stable } = await settle(page, cardElement(c.card), 15000, true));
             }
             // A graph waits on one-shot answers (the statistics card asks for statistics after its metadata): a call

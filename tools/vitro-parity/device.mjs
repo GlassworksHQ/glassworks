@@ -51,6 +51,7 @@ import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.m
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
+import { cameraRecord } from './lib/camerarecord.mjs';
 import { finishRunFiles, startRunFiles } from './lib/runfiles.mjs';
 
 const run = promisify(execFile);
@@ -468,6 +469,8 @@ async function main() {
           ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
+          // A two-way camera's Talk state (#2880): the probe sends HA's dialog its player's events.
+          ...(current.more_info_camera_talk ? { moreInfoCameraTalk: current.more_info_camera_talk } : {}),
         } : (dialogKind ? { dialogKind } : {});
         const panelOpts = current?.panel ? {
           panel: current.panel,
@@ -594,6 +597,10 @@ async function main() {
           ...(current.more_info && current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // And the vacuum's clean-areas view with its picks, which DeviceParityRun opens in Vitro's sheet (#1907).
           ...(current.more_info && Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
+          // And the camera's Talk state, which DeviceParityRun tells Vitro's sheet (#2880, CameraTalkStep).
+          ...(current.more_info && current.more_info_camera_talk ? { moreInfoCameraTalk: current.more_info_camera_talk } : {}),
+          // A two-way camera, Talk step or not: Vitro's page gets a WebRTC player that can talk (CameraTalkProbe).
+          ...(current.camera_can_talk ? { cameraCanTalk: true } : {}),
           // A native panel screen (#2122): History or Logbook, optional recorder prefs and Add target picker step.
           ...(current.panel ? { panel: current.panel } : {}),
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
@@ -697,6 +704,9 @@ async function main() {
           const batch = views.get(r.batch);
           Object.assign(r, oracleStamp(batch.fixture?.oracle_patch, batch.oraclePatchSha256));
         }
+        // What the fake's camera transports served by then (lib/camerarecord.mjs), on a screen that streamed one.
+        const cameras = cameraRecord(await fetch(`${fake.origin}/clarity/cameras`).then((x) => x.json()).catch(() => null));
+        if (cameras) r.fakeCameras = cameras;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
         console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
         guard.drew(r.batch, r.engine, r.dump?.slots?.length ?? 0, views.get(r.batch)?.expectSlots);
@@ -888,7 +898,11 @@ async function main() {
   // included, can't scroll out of a ring buffer filled by later screens. HWUI's warnings (OpenGLRenderer) and Vitro's
   // own say when a window lost its surface and when Vitro asked for a new one (#1318).
   const LAUNCH_LOG = 'logcat -d -b main,system,crash -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W ' +
-    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
+    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V ' +
+    // Vitro's camera players (#2880): its feed's fallbacks, and what Media3 and Android's codecs say when a stream
+    // loads, fails or never draws. Warnings only from the codecs, which are chatty at info.
+    'VitroCamera:V ExoPlayerImpl:V ExoPlayerImplInternal:V MediaCodecRenderer:V MediaCodecVideoRenderer:V ' +
+    'MediaCodecUtil:W HlsPlaylistTracker:V DefaultHttpDataSource:V MediaCodec:W CCodec:W *:S';
   /** The lines of a launch's log that say why a screen died: the crash, a native fault, a kill, the app's own errors. */
   const CRASH_LINE = /FATAL|AndroidRuntime|\b(libc|DEBUG|lowmemorykiller|lmkd)\b|ActivityManager.*(died|[Kk]ill|crash|ANR|not responding)|Exception|VitroDeviceParity/;
   const launchLogs = [];

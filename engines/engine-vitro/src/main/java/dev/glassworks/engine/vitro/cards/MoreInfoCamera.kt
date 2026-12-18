@@ -168,6 +168,12 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val height = if (fullscreen) limit else minOf(limit, Math.round(MeasureSpec.getSize(widthMeasureSpec) / aspect))
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+                // The browser snaps each of the dialog's edges but draws the picture at its own width rounded, so a
+                // fractional dialog (1333.33 px in 1334) shows the player's black in its last column (#2880).
+                val picture = host.dialogWidthPx.takeIf { it > 0f }?.let { minOf(measuredWidth, Math.round(it)) } ?: measuredWidth
+                if (picture < measuredWidth) for (v in arrayOf(image, streamHost)) {
+                    v.measure(MeasureSpec.makeMeasureSpec(picture, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY))
+                }
             }
         }.apply {
             keepScreenOn = true
@@ -202,14 +208,19 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         var unavailable = initial?.state == "unavailable"
         var micLevel = 0f
         fun refresh() { row?.update(micState, micLevel, rtc, unavailable) }
-        val talk = page?.open(ctx.haBase) { state, level ->
+        // What a talking player reports: whether its stream is a WebRTC peer's, which has the microphone
+        // (LiveCameraFeed.onMicrophone), and the microphone's state and level (CameraTalk). The parity harness reports
+        // both with no microphone (CameraTalkRow.probeMicrophone, #2880).
+        fun peer(webRtc: Boolean) { rtc = webRtc }
+        fun render(state: CameraMicrophone.State, level: Float) {
             micState = state
             frame.updateRow()
             micLevel = level
             refresh()
         }
+        val talk = page?.open(ctx.haBase, ::render)
         if (talk != null) {
-            row = CameraTalkRow(ctx, talk::toggle).apply {
+            row = CameraTalkRow(ctx, { state, level -> peer(true); render(state, level) }, talk::toggle).apply {
                 visibility = View.GONE
                 onError = { ctx.showToast(dev.glassworks.engine.vitro.ui.HaToast(it)) }
             }
@@ -220,7 +231,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 }
             }
             feed.onMicrophone = { mic ->
-                rtc = mic != null
+                peer(mic != null)
                 talk.attach(mic)
                 refresh()
             }

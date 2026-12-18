@@ -2,8 +2,8 @@
 """The parity harness's camera stills as HLS videos (#1275), made once and committed.
 
 A live camera in the parity corpus shows one still on every path (fakehome.py, camera_still). Its HLS stream is a
-video of that picture: a loop of LOOP_S one-second fMP4 segments, every frame an IDR at one fixed quantizer, so each
-frame is coded alone from the same picture and decodes to the same pixels. The videos are committed under the
+video of that picture: a loop of LOOP_S one-second fMP4 segments, each an IDR of the picture at one fixed quantizer and
+then P-frames that repeat it (skipped blocks only), so every frame decodes to the same pixels. The videos are committed under the
 corpus's fixtures/videos/<name>/, next to a source.json that records the picture's SHA-256, its size, the decoded
 frame's SHA-256 and the ffmpeg and x264 that made it. The fake HA serves them as they are, so the device job needs no
 ffmpeg.
@@ -44,11 +44,29 @@ LOOP_S = 4
 FILES = ["index.m3u8", "init.mp4"] + [f"seg{n:03d}.m4s" for n in range(LOOP_S // camera.SEGMENT_S)]
 
 
+def gop():
+    """Frames per segment: one IDR, then P-frames."""
+    return camera.FPS * camera.SEGMENT_S
+
+
+def zones():
+    """x264's zones that code every P-frame at the top quantizer (51), one zone per segment after its IDR. The P-frames
+    repeat a picture the IDR already holds, so at 51 their residual rounds to nothing: every block is skipped, and each
+    decodes to the IDR's pixels exactly. At the IDR's quantizer (18) each would refine the last a little and the picture
+    would change within the segment (frame_hashes says so)."""
+    n = gop()
+    return "/".join(f"{s + 1},{s + n - 1},q=51" for s in range(0, LOOP_S * camera.FPS, n))
+
+
 def args(src):
     """ffmpeg's arguments for the HLS loop of one picture, as camera.py's streams are made (H.264 main at level 3.1,
     which fakeha's master playlist names as avc1.4d401f; fMP4 segments of camera.SEGMENT_S; no B-frames; bitexact; one
-    thread), with every frame an IDR at one fixed quantizer. With P-frames, each would refine the last a little and the
-    picture would change within each segment; a bitrate target could give each IDR another quantizer.
+    thread): each segment an IDR at one fixed quantizer, then P-frames that repeat it ([zones]). A bitrate target could
+    give each IDR another quantizer.
+
+    Not every frame an IDR: Android's software decoder (OMX.google.h264.decoder, the parity emulator's only H.264
+    decoder) took an IDR-only stream's segments and never put out a frame, in a card and in More Info alike (#2880),
+    where camera.py's IDR-then-P streams play. GeckoView played both.
 
     The picture is converted with BT.601's matrix to limited range, and the stream says so (smpte170m, tv), so a
     decoder doesn't have to guess which matrix to undo.
@@ -63,9 +81,9 @@ def args(src):
             "-t", str(LOOP_S),
             "-vf", "scale=ceil(iw/64)*64:-2:out_color_matrix=bt601:out_range=tv,format=yuv420p",
             "-c:v", "libx264", "-profile:v", "main", "-level:v", "3.1", "-pix_fmt", "yuv420p", "-preset", "veryfast",
-            "-bf", "0", "-g", "1", "-keyint_min", "1", "-sc_threshold", "0", "-qp", "18",
+            "-bf", "0", "-g", str(gop()), "-keyint_min", str(gop()), "-sc_threshold", "0", "-qp", "18",
             "-colorspace", "smpte170m", "-color_primaries", "smpte170m", "-color_trc", "smpte170m", "-color_range", "tv",
-            "-threads", "1", "-x264-params", "threads=1", "-fflags", "+bitexact", "-flags:v", "+bitexact",
+            "-threads", "1", "-x264-params", f"threads=1:zones={zones()}", "-fflags", "+bitexact", "-flags:v", "+bitexact",
             "-map_metadata", "-1", "-f", "hls", "-hls_time", str(camera.SEGMENT_S), "-hls_segment_type", "fmp4",
             "-hls_fmp4_init_filename", "init.mp4", "-hls_segment_filename", "seg%03d.m4s",
             "-hls_playlist_type", "vod", "index.m3u8"]
