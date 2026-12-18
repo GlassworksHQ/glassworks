@@ -181,6 +181,11 @@ test("the report is waited for no longer than the camera wait has left, its body
   assert.deepEqual(await cameraCodecGaps(slowBody, 'http://127.0.0.1:8124', ['camera.porch'], { fake: true, since: now - 12000, waitStart: now - 9900, now }), []);
   assert.ok(signal instanceof AbortSignal, 'the fetch has a signal');
   assert.ok(Date.now() - t < 2000, `gave up within the wait's budget (${Date.now() - t} ms)`);
+  // A fetch that never answers at all, likewise.
+  const never = (url, init) => new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(init.signal.reason)));
+  const t2 = Date.now();
+  assert.deepEqual(await cameraCodecGaps(never, 'http://127.0.0.1:8124', ['camera.porch'], { fake: true, since: now - 12000, waitStart: Date.now() - 9900, now: Date.now() }), []);
+  assert.ok(Date.now() - t2 < 2000, `gave up within the wait's budget (${Date.now() - t2} ms)`);
   // None left: not asked at all.
   let asked = false;
   assert.deepEqual(await cameraCodecGaps(async () => { asked = true; return { ok: true, json: async () => ({}) }; }, 'http://127.0.0.1:8124', ['camera.porch'], { fake: true, since: now - 12000, waitStart: now - 10000, now }), []);
