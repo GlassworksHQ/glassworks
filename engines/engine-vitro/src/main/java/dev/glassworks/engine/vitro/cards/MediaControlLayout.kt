@@ -14,18 +14,22 @@ import android.widget.LinearLayout
  */
 private const val NAME_ROW_GECKO_CSS = 1450f / 60f
 
+/** `.media-info` in GeckoView, app units (1/60 CSS px): the marquee's 20.16 px line (1210), 4 px, the 22.4 px line (1344). */
+private val TITLE_BLOCK_GECKO_CSS =
+    (Math.round(MediaControlCardView.MARQUEE_CSS * 60f) + 240 + Math.round(MediaControlCardView.DESCRIPTION_LINE_CSS * 60f)) / 60f
+
 /**
  * A media control card's exact height, device px ([dev.glassworks.engine.vitro.ui.ExactHeight], #3007): its [measured]
  * height less what its whole-px rows round. The name row ([nameRow], at least [nameRowMin]) is GeckoView's 24.167 CSS
- * px, 36.25 device px at 1.5x where its view is 37; the title block ([mediaInfo], when [titleShown]) is 46.56 (69.84 px)
- * where its view is 70. HA's paused player is 240.1 px tall, an off one 86.25 (#2203). NaN with a name on more than one
+ * px, 36.25 device px at 1.5x where its view is 37; the title block ([mediaInfo], when [titleShown]) is GeckoView's
+ * 46.567 (69.85 px: its lines in whole app units, the 20.16 px marquee 1210 of them) where its view is 70. HA's paused player is 240.1 px tall, an off one 86.25 (#2203). NaN with a name on more than one
  * line, whose lines are whole px.
  */
 internal fun mediaControlExactHeightPx(measured: Int, nameRow: Int, nameRowMin: Int, titleShown: Boolean, mediaInfo: Int, dp: Float): Float {
     if (nameRow != nameRowMin) return Float.NaN
     var h = measured - nameRow + NAME_ROW_GECKO_CSS * dp
     if (titleShown) {
-        h += (MediaControlCardView.MARQUEE_CSS + 4f + MediaControlCardView.DESCRIPTION_LINE_CSS) * dp - mediaInfo
+        h += TITLE_BLOCK_GECKO_CSS * dp - mediaInfo
     }
     return h
 }
