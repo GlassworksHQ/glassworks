@@ -234,8 +234,10 @@ open class PlatformApi(
 
     /**
      * What a page's `env(safe-area-inset-*)` reads from these insets, in px (left, top, right, bottom): the visible
-     * system bars and the display cutout (Android 9), the larger on each side. Not the keyboard from Android 11, which
-     * reports the bars alone; before it, the system window insets are all there is.
+     * system bars and the display cutout (Android 9), the larger on each side. Never the keyboard: Android 11 reports
+     * the bars alone; before it, the bars' share is the smaller of the system window insets (the keyboard taken in
+     * when the window resizes for it, 0 where the frame took or hid the bars) and the stable ones (the bars as if
+     * shown, consumed or not).
      */
     fun safeAreaInsets(insets: WindowInsets): IntArray {
         val bars = if (hasWindowInsetsController) Api30.systemBars(insets) else legacySystemBars(insets)
@@ -243,9 +245,11 @@ open class PlatformApi(
         return IntArray(4) { maxOf(bars[it], cut?.get(it) ?: 0) }
     }
 
-    @Suppress("DEPRECATION") // The system window insets are the only report before Android 11 (Api30.systemBars).
-    private fun legacySystemBars(i: WindowInsets) =
-        intArrayOf(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
+    @Suppress("DEPRECATION") // The only reports before Android 11 (Api30.systemBars).
+    private fun legacySystemBars(i: WindowInsets) = intArrayOf(
+        minOf(i.systemWindowInsetLeft, i.stableInsetLeft), minOf(i.systemWindowInsetTop, i.stableInsetTop),
+        minOf(i.systemWindowInsetRight, i.stableInsetRight), minOf(i.systemWindowInsetBottom, i.stableInsetBottom),
+    )
 
     /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
     val hasWindowMetrics: Boolean get() = apiLevel >= 30
