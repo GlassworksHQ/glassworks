@@ -254,3 +254,45 @@ test('texts: lines closer than their glyphs are tall still record where each sta
   }
 });
 
+
+// #2987: a text an ancestor cuts vertically (a line clamp, a max-height that hides its overflow) records how many of its
+// lines show, so the host compares only those; its range, line starts and line height stay the whole text's, as a text
+// cut horizontally keeps its whole width.
+const PAGE = [{ x: 0, y: 0, w: 500, h: 200 }];
+const clamp = (lines, text = 'alpha beta gamma delta', chars = 10) =>
+  `<div style="position:absolute;left:0;top:0;width:${chars}ch;font:16px monospace;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${lines};overflow:hidden">${text}</div>`;
+
+test('texts: a line clamp records the lines that show, and keeps the whole range, line starts and line height (#2987)', { skip }, async () => {
+  const [[whole]] = await texts(wrapped('alpha beta gamma delta'), PAGE);
+  const [[two]] = await texts(clamp(2), PAGE);
+  assert.deepEqual([two.text, two.breaks, two.shown, two.clipped], ['alpha beta gamma delta', [11, 17], 2, false]);
+  assert.ok(Math.abs(two.h - whole.h) < 0.01, `h ${two.h}, unclamped ${whole.h}`);
+  assert.ok(Math.abs(two.lh - whole.lh) < 0.01, `lh ${two.lh}, unclamped ${whole.lh}`);
+  // A clamp at as many lines as the text takes hides none: no count.
+  const [[three]] = await texts(clamp(3), PAGE);
+  assert.deepEqual([three.breaks, Object.hasOwn(three, 'shown')], [[11, 17], false]);
+  // A run the clamp hides whole isn't recorded; the one that shows takes one line and hides none of it.
+  const [lines] = await texts(clamp(1, 'Now playing<br>Up next', 30), PAGE);
+  assert.deepEqual(lines.map((t) => [t.text, Object.hasOwn(t, 'shown')]), [['Now playing', false]]);
+});
+
+test('texts: a line shows when more than half a pixel of its glyphs does, below its box or above it (#2987)', { skip }, async () => {
+  // Lines 24 px apart. The third line's glyph top and the first line's glyph bottom, from the text laid out whole.
+  const [[whole]] = await texts(wrapped('alpha beta gamma delta', 10, '24px'), PAGE);
+  const [[one]] = await texts(wrapped('alpha', 10, '24px'), PAGE);
+  const third = whole.y + whole.h - one.h;
+  const firstBottom = whole.y + one.h;
+  // A box of [height] that hides its overflow, the text [shift] px up in it.
+  const cut = async (height, shift = 0) => (await texts(`<div style="position:absolute;left:0;top:0;width:500px;height:${height}px;overflow:hidden">
+    <div style="position:absolute;left:0;top:${-shift}px;width:10ch;font:16px monospace;line-height:24px">alpha beta gamma delta</div></div>`, PAGE))[0][0];
+  // Below: a 0.3 px sliver of the third line shows none of it; a pixel shows it, and then no line is hidden.
+  assert.equal((await cut(third + 0.3)).shown, 2, 'a 0.3 px sliver of the third line');
+  assert.ok(!Object.hasOwn(await cut(third + 1), 'shown'), 'a pixel of the third line');
+  // A max-height through the second line's glyphs shows it, and hides the third.
+  assert.equal((await cut(30)).shown, 2, 'the second line cut through');
+  // Above: the count is of the lines from the first; a text whose first line is hidden records none. A 0.3 px sliver
+  // of the first line is hidden; a pixel of it shows, with the third hidden below.
+  const shift = (sliver) => firstBottom - sliver;
+  assert.ok(!Object.hasOwn(await cut(third - shift(0.3) - 2, shift(0.3)), 'shown'), 'a 0.3 px sliver of the first line');
+  assert.equal((await cut(third - shift(1) - 2, shift(1))).shown, 2, 'a pixel of the first line');
+});

@@ -46,13 +46,14 @@ class ParityWrapTest {
 
     /**
      * HA's run, as the capture records it: [h] its range's height; at revision 2 [breaks], where each later line starts,
-     * and [lh], its line height.
+     * and [lh], its line height; at revision 3 [shown], the lines of it that show where an ancestor cuts it vertically.
      */
-    private fun ha(text: String, h: Double, breaks: List<Int>? = null, clipped: Boolean = false, lh: Number? = null, weight: Int = 400, size: Int = 14) = JSONObject()
+    private fun ha(text: String, h: Double, breaks: List<Int>? = null, clipped: Boolean = false, lh: Number? = null, weight: Int = 400, size: Int = 14, shown: Int? = null) = JSONObject()
         .put("slot", 0).put("text", text).put("size", size).put("weight", weight).put("clipped", clipped)
         .put("x", 0).put("y", 0).put("w", 120).put("h", h)
         .apply { if (breaks != null) put("breaks", JSONArray(breaks)) }
         .apply { if (lh != null) put("lh", lh) }
+        .apply { if (shown != null) put("shown", shown) }
 
     private fun reference(textRev: Int, texts: List<JSONObject>) = ParityReference(File("none.png"), JSONObject()
         .put("slots", JSONArray().put(JSONObject("""{"x":0,"y":0,"w":480,"h":600}""")))
@@ -295,6 +296,82 @@ class ParityWrapTest {
         assertEquals(15.9, c(ha("Kitchen", 15.9), ha("Hall", 16.2)), 0.001)
         // Not one in another weight, one HA cuts, one that wraps, or one too tall for a line.
         assertEquals(C14, c(ha("Kitchen", 15.9, weight = 500), ha("Hall", 15.0, clipped = true), ha("Den", 14.0, listOf(4), lh = 17), ha("Attic", 21.0)), 0.01)
+    }
+
+    /** Where Vitro's layout of [text] at [width] starts each later line, laid out whole. */
+    private fun wholeBreaks(text: String, width: Int): List<Int> {
+        val tv = label(text, width)
+        layout()
+        return vitroBreaks(tv).also { slot.removeAllViews() }
+    }
+
+    @Test
+    fun aClampVitroElidesIsJudgedByTheLinesHaShowsAndAHiddenLineStartIsNeverCompared() {
+        // markdown-cardmod-line-clamp's first paragraph (#2987): HA lays out three lines and shows two
+        // (-webkit-line-clamp: 2), Vitro clamps it at two with "…". Vitro's elided match is judged by the lines that show.
+        val whole = wholeBreaks(SENSOR, 190)
+        assertEquals("the setup: three lines", 2, whole.size)
+        val clamp = label(SENSOR, 190) { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        layout()
+        assertTrue("the setup: Vitro elides it", ParityViews.elided(clamp, 0, SENSOR.length))
+        val h = height(clamp, 3)
+        val m = measure(3, ha(SENSOR, h, whole, lh = clamp.lineHeight, shown = 2))
+        assertEquals(emptyList<String>(), wraps(m))
+        assertEquals("a match, not an elided note", false, m.texts.single().elided)
+        // The hidden line's start is never compared, wrong or not; a shown line's start a word earlier fails.
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, listOf(whole[0], whole[1] - 4), lh = clamp.lineHeight, shown = 2))))
+        val earlier = wraps(measure(3, ha(SENSOR, h, listOf(wordBefore(SENSOR, whole[0]), whole[1]), lh = clamp.lineHeight, shown = 2))).single()
+        assertTrue(earlier, "line 2" in earlier && "(2 line(s) vs 2)" in earlier)
+    }
+
+    @Test
+    fun aClampVitroLosesFailsOnTheLineHaHides() {
+        // Vitro drawing all three lines of a text HA clamps at two: the line nobody sees in HA shows in Vitro.
+        val tv = label(SENSOR, 190)
+        layout()
+        val breaks = vitroBreaks(tv)
+        assertEquals("the setup: three lines", 2, breaks.size)
+        val reason = wraps(measure(3, ha(SENSOR, height(tv, 3), breaks, lh = tv.lineHeight, shown = 2))).single()
+        assertTrue(reason, "(2 line(s) vs 3)" in reason)
+        // HA showing all three passes.
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, height(tv, 3), breaks, lh = tv.lineHeight))))
+    }
+
+    @Test
+    fun beforeTextRevisionThreeAClampVitroElidesIsStillOnlyNoted() {
+        // A reference without the count, at revision 2 or 3: Vitro's elided match is noted, not judged, as before #2987.
+        val whole = wholeBreaks(SENSOR, 190)
+        val clamp = label(SENSOR, 190) { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        layout()
+        for (rev in listOf(2, 3)) {
+            val m = measure(rev, ha(SENSOR, height(clamp, 3), whole, lh = clamp.lineHeight))
+            assertEquals("revision $rev", emptyList<String>(), wraps(m))
+            assertEquals("revision $rev", true, m.texts.single().elided)
+        }
+    }
+
+    @Test
+    fun aVitroLineItsParentClipsAwayDoesntShow() {
+        // A max-height that hides its overflow (#2987): Vitro's text laid out whole, three lines, in a box that clips it
+        // to two. Against HA's two of three it passes; against HA's three, at revision 3, it fails. At revision 2 a text
+        // without the count is judged by Vitro's laid-out lines, as before.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, 300))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300))
+        layout()
+        assertEquals("the setup: three lines", 3, tv.layout.lineCount)
+        val twoLines = tv.layout.getLineBottom(1)
+        box.layoutParams = FrameLayout.LayoutParams(190, twoLines)
+        layout()
+        assertEquals("the setup: the box is two lines tall", twoLines, box.height)
+        assertTrue("the setup: the box clips its children", box.clipChildren)
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+        val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))).single()
+        assertTrue(reason, "(3 line(s) vs 2)" in reason)
+        assertEquals(emptyList<String>(), wraps(measure(2, ha(SENSOR, h, whole, lh = tv.lineHeight))))
     }
 
     private companion object {
