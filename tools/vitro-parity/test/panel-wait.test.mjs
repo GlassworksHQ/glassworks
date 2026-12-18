@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PANEL_READY_MS, awaitPanelReady, panelWaitDone } from '../lib/devicepage.mjs';
@@ -47,6 +48,13 @@ test('a panel that never gets there fails its case after the wait, and a card or
   const card = fakePage([1]);
   await awaitPanelReady(card, null, card.now);
   assert.equal(card.polls.length, 0);
+});
+
+test("each poll is panelState's own count, run in the page: a page with no panel yet is pending (#3017)", async () => {
+  // The script awaitPanelReady sends, run against a document with no ha-panel-logbook drawn yet.
+  const page = fakePage([]);
+  page.evaluate = async (src) => { page.polls.push(src); return vm.runInNewContext(src, { document: { querySelectorAll: () => [] } }); };
+  await assert.rejects(awaitPanelReady(page, '/logbook', page.now), /1 item\(s\) of the panel still pending/);
 });
 
 test("capture.mjs's settle waits on the panel for a panel case before its screenshots (#3017)", () => {
