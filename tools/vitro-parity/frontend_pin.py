@@ -25,7 +25,7 @@ LICENSE = "Apache-2.0"
 
 # release: (frontend build, its wheel's SHA-256, the HA core release the fake reports and takes texts and icons from)
 RELEASES = {
-    "2026.12": ("20261125.1", "56292fc59343a1e15e0eae2502c5443975f66ab085b12e7c0d68e3e72429df89", "2026.12.0b2"),
+    "2026.12": ("20261125.5", "a926b04318d8a086a86892f6ca69b81e0d8cad70f2408ceeb3303be86b6d1b74", "2026.12.2"),
     "2026.11": ("20261028.5", "df2af7a45296c6701de41b1d7e8582179c48ccf942ca17df0bea99aab4258730", "2026.11.0"),
 }
 DEFAULT = "2026.12"
