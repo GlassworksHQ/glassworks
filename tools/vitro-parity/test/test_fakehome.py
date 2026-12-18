@@ -994,14 +994,18 @@ class StillVideoVp9(unittest.TestCase):
         self.assertEqual(diffs, [])
 
     def test_check_reports_a_byte_that_differs(self):
-        # --check compares every file and source.json's record (the pass/fail of the test above).
+        # --check compares every file and source.json's record (the pass/fail of the test above). Against a video this
+        # libvpx just made, not the committed one, so the one byte is all that differs whichever libvpx is here.
         import still_video as V
         need_ffmpeg(self)
+        if not V.libvpx_version():
+            self.skipTest("no libvpx-vp9 in this ffmpeg")
         import shutil
         import tempfile
         tmp = tempfile.mkdtemp(prefix="gw-vp9-")
         self.addCleanup(shutil.rmtree, tmp, True)
-        shutil.copytree(V.folder(self.VIDEO), os.path.join(tmp, self.VIDEO))
+        os.mkdir(os.path.join(tmp, self.VIDEO))
+        V.make(os.path.join(V.FIXTURES, V.STILLS[self.VIDEO]), os.path.join(tmp, self.VIDEO), "vp9")
         with open(os.path.join(tmp, self.VIDEO, "seg002.m4s"), "r+b") as f:
             f.seek(-1, 2)
             last = f.read(1)
@@ -1010,6 +1014,13 @@ class StillVideoVp9(unittest.TestCase):
         with mock.patch.object(V, "folder", lambda name: os.path.join(tmp, name)):
             diffs, _ = V.check(self.VIDEO)
         self.assertEqual(diffs, ["seg002.m4s differs"])
+
+    def test_a_codec_still_video_cant_make_is_refused_before_ffmpeg_runs(self):
+        # Anything but h264 or vp9 would be coded as H.264 and recorded as one (#2943 review).
+        import still_video as V
+        with mock.patch.object(V.subprocess, "run", side_effect=AssertionError("ffmpeg ran")):
+            with self.assertRaisesRegex(ValueError, "'av1'.*h264, vp9"):
+                V.make(os.path.join(V.FIXTURES, V.STILLS[self.VIDEO]), "unused", "av1")
 
     def test_the_host_capture_gets_vp9_and_every_other_client_h264(self):
         import still_video as V

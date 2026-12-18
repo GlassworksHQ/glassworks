@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { pageProbe } from '../lib/devicepage.mjs';
-import { holdCameraControls, releaseCameraControls, camerasConnecting, CAMERA_CONNECT_MS, streamWaitDone } from '../lib/camerahold.mjs';
+import { holdCameraControls, releaseCameraControls, camerasConnecting, CAMERA_CONNECT_MS, streamWaitDone, streamCodecGaps } from '../lib/camerahold.mjs';
 
 class Node {
   constructor(children = []) {
@@ -99,8 +99,26 @@ test('the capture counts the camera streams still connecting, in shadow roots to
   assert.equal(CAMERA_CONNECT_MS, 10000);
   assert.equal(streamWaitDone(2, 9999), false);
   assert.equal(streamWaitDone(0, 10), true);
-  // One that never connects (an unavailable camera) is captured as HA draws it, "Connecting" and all.
-  assert.equal(streamWaitDone(1, 10000), true);
+});
+
+test('a camera stream still connecting after 10 s fails the capture, never a ref of a stream that never played (#2943 review)', () => {
+  // The hold hides HA's "Connecting" badge with the rest of the overlay, so such a ref would be a blank player.
+  assert.throws(() => streamWaitDone(1, 10000), /1 camera stream\(s\) still connecting after 10 s/);
+  assert.throws(() => streamWaitDone(2, 12000), /2 camera stream\(s\)/);
+});
+
+test("a camera streamed in a codec other than VP9 fails the host capture, naming it, as its browser plays none (#2943 review)", () => {
+  // /clarity/cameras: each HLS stream and the CODECS its master playlist named. A corpus still with no VP9 rendition
+  // falls back to H.264 there (fakehome.camera_codecs), which HeadlessChrome never plays.
+  const cameras = { hls: [
+    { camera: 'camera.porch', codec: 'vp09.00.21.08' },
+    { camera: 'camera.garage', codec: 'avc1.4d401f' },
+    { camera: 'camera.garage', codec: 'avc1.4d401f' },
+    { camera: 'camera.yard' },
+  ] };
+  assert.deepEqual(streamCodecGaps(cameras), ['camera.garage (avc1.4d401f)', 'camera.yard (none)']);
+  assert.deepEqual(streamCodecGaps({ hls: [{ camera: 'camera.porch', codec: 'vp09.00.21.08' }] }), []);
+  assert.deepEqual(streamCodecGaps({}), []);
 });
 
 test("the capture's settle waits for the streams, then holds the overlay before each screenshot (#2943)", () => {
@@ -110,4 +128,6 @@ test("the capture's settle waits for the streams, then holds the overlay before 
   assert.match(settle, /await awaitCameraStreams\(page\);[\s\S]*for \(let i = 0; i < 8; i\+\+\) \{\s*await page\.evaluate\(FREEZE_JS\);\s*(?:\/\/[^\n]*\n\s*)*await page\.evaluate\(holdCameraControls\);/);
   assert.match(settle, /await page\.evaluate\(releaseCameraControls\);/);
   assert.match(capture, /async function awaitCameraStreams\(page\) \{[\s\S]{0,400}streamWaitDone\(await page\.evaluate\(camerasConnecting\), Date\.now\(\) - t0\)/);
+  // Then the codecs the fake HA served: a gap fails the case with its cameras named.
+  assert.match(capture, /async function awaitCameraStreams\(page\) \{[\s\S]{0,600}streamCodecGaps\(await \(await fetch\(creds\.origin \+ '\/clarity\/cameras'\)\)\.json\(\)\)[\s\S]{0,200}throw new Error\(/);
 });
