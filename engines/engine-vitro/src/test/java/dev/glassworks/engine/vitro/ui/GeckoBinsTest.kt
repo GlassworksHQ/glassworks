@@ -14,8 +14,8 @@ class GeckoBinsTest {
     /** Starts from per-char advances: n + 1 entries, the last the line's end. */
     private fun starts(vararg advances: Float) = FloatArray(advances.size + 1).also { s -> advances.forEachIndexed { k, a -> s[k + 1] = s[k] + a } }
 
-    /** A cluster is a char and every zero-advance char after it, as GeckoTextRuns groups them. */
-    private fun clusters(at: FloatArray, n: Int): (Int) -> Int = { i ->
+    /** A cluster is a char and every zero-advance char after it, as GeckoTextRuns groups them: each char's end. */
+    private fun clusters(at: FloatArray, n: Int): IntArray = IntArray(n) { i ->
         var j = i + 1
         while (j < n && at[j + 1] == at[j]) j++
         j
@@ -23,7 +23,9 @@ class GeckoBinsTest {
 
     private fun runs(gecko: FloatArray, android: FloatArray, x0: Float, maxRuns: Int = GeckoBins.MAX_RUNS): IntArray? {
         val n = gecko.size - 1
-        return GeckoBins.runs(gecko, android, n, x0, clusters(gecko, n), maxRuns = maxRuns)
+        val ends = IntArray(maxRuns)
+        val count = GeckoBins.runs(gecko, android, n, x0, clusters(gecko, n), ends, maxRuns = maxRuns)
+        return if (count < 0) null else ends.copyOf(count)
     }
 
     // Ten chars, Gecko 0.02 px wider each than Android: the drift is 0.08 of a quarter px a char.
