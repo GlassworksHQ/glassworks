@@ -25,6 +25,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.floor
 
 /**
  * A wrapped text breaks into the same lines on both sides, or the host fails it (#2589): the bounds and the first line's
@@ -60,14 +62,14 @@ class ParityWrapTest {
         .put("texts", JSONArray(texts))
         .apply { if (textRev > 1) put("textRev", textRev) })
 
-    /** [textRev]: the reference's text revision; 1 is one taken before #2589 (no `textRev`). */
-    private fun measure(textRev: Int, vararg texts: JSONObject): ParityMeasure {
+    /** [textRev]: the reference's text revision; 1 is one taken before #2589 (no `textRev`). [density]: device px per CSS px. */
+    private fun measure(textRev: Int, vararg texts: JSONObject, density: Float = 1f): ParityMeasure {
         layout()
         val ref = reference(textRev, texts.toList())
         val case = ParityCase.parse("wrap", JSONObject("""{"card":{"type":"tile"}}"""))
         val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         try {
-            val render = VitroRender(bitmap, 1f, listOf(CssRect(0.0, 0.0, 480.0, 600.0)), listOf(slot), slot, emptyList(), emptyList(), emptyList())
+            val render = VitroRender(bitmap, density, listOf(CssRect(0.0, 0.0, 480.0, 600.0)), listOf(slot), slot, emptyList(), emptyList(), emptyList())
             return ParityCompare.measureStructure(case, ref, render)
         } finally {
             bitmap.recycle()
@@ -368,7 +370,11 @@ class ParityWrapTest {
         assertEquals("the setup: the box is two lines tall", twoLines, box.height)
         assertTrue("the setup: the box clips its children", box.clipChildren)
         val h = height(tv, 3)
-        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+        val m = measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))
+        assertEquals(emptyList<String>(), wraps(m))
+        // Vitro's range is the whole text here, as HA's box is: placed by the whole of both.
+        val dy = m.texts.single().dy!!
+        assertTrue("dy $dy", abs(dy) < tv.lineHeight / 4.0)
         val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))).single()
         assertTrue(reason, "(3 line(s) vs 2)" in reason)
         assertEquals(emptyList<String>(), wraps(measure(2, ha(SENSOR, h, whole, lh = tv.lineHeight))))
@@ -434,6 +440,51 @@ class ParityWrapTest {
             assertTrue("$above line(s) from above: $reason", "(4 line(s) vs 3)" in reason)
             slot.removeAllViews()
         }
+    }
+
+    @Test
+    fun aClampVitroElidesIsPlacedByTheLinesHaShows() {
+        // CodeRabbit r4976959703: HA's box is its whole text's, three lines, and Vitro's elided range its two. HA's centre
+        // for dy is its first [RefText.shown] lines', as [ParityCompare.haLines] counts them: a glyph height and a line.
+        val whole = wholeBreaks(SENSOR, 190)
+        val clamp = label(SENSOR, 190) { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        layout()
+        val lh = clamp.lineHeight
+        val dy = measure(3, ha(SENSOR, height(clamp, 3), whole, lh = lh, shown = 2)).texts.single().dy!!
+        assertTrue("dy $dy, a line ${lh}", abs(dy) < lh / 4.0)
+    }
+
+    @Test
+    fun aVitroLineShowsWhenMoreThanHalfACssPixelOfItsGlyphsDoes() {
+        // CodeRabbit r4976959714: the capture's rule for HA's lines (more than half a CSS px of a glyph shows) on Vitro's.
+        // Three lines in a box that clips the third a pixel or two into its glyphs.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300))
+        layout()
+        assertEquals("the setup: the same breaks", whole, vitroBreaks(tv))
+        val glyphTop = tv.layout.getLineBaseline(2) + tv.paint.ascent()
+        val h = height(tv, 3)
+        val lh = tv.lineHeight
+        fun clipAt(px: Int): Float {
+            box.layoutParams = FrameLayout.LayoutParams(190, px)
+            layout()
+            assertEquals("the setup: the box is $px px tall", px, box.height)
+            return px - glyphTop
+        }
+        fun twoOfThree(density: Float) = wraps(measure(3, ha(SENSOR, h, whole, lh = lh, shown = 2), density = density))
+        // A device pixel or less of the third line's glyphs at density 3 is a third of a CSS px: hidden, as HA hides it.
+        val pixel = clipAt(floor(glyphTop).toInt() + 1)
+        assertTrue("the setup: $pixel px", pixel > 0f && pixel <= 1f)
+        assertEquals(emptyList<String>(), twoOfThree(3f))
+        // One to two device pixels: at density 4 half a CSS px or less, hidden; at density 1 more, so it shows.
+        val two = clipAt(floor(glyphTop).toInt() + 2)
+        assertTrue("the setup: $two px", two > 1f && two <= 2f)
+        assertEquals(emptyList<String>(), twoOfThree(4f))
+        val reason = twoOfThree(1f).single()
+        assertTrue(reason, "(2 line(s) vs 3)" in reason)
     }
 
     private companion object {

@@ -318,3 +318,32 @@ test('texts: a text cut from above counts its hidden first lines, and records no
   const both = await cut(top(3) - shift - 2, shift);
   assert.deepEqual([both.breaks, both.shown], [[11, 17, 23], 3], 'two from above, one from below');
 });
+
+test('texts: a line at a box\'s top edge shows when more than half a pixel of its glyphs does (#2987)', { skip }, async () => {
+  // Lines 24 px apart, in a box 3 px tall, shorter than the gap between two lines' glyphs: only the first line's glyph
+  // bottom reaches into it, so that line alone decides the count.
+  const text = 'alpha beta gamma delta';
+  const [[whole]] = await texts(wrapped(text, 10, '24px'), PAGE);
+  const [[one]] = await texts(wrapped('alpha', 10, '24px'), PAGE);
+  assert.ok(24 - one.h > 4, `the setup: ${24 - one.h} px between two lines' glyphs`);
+  // The first line's glyph bottom [into] px below the box's top.
+  const cut = async (into) => (await texts(`<div style="position:absolute;left:0;top:0;width:500px;height:3px;overflow:hidden">
+    <div style="position:absolute;left:0;top:${into - whole.y - one.h}px;width:10ch;font:16px monospace;line-height:24px">${text}</div></div>`, PAGE))[0][0];
+  assert.equal((await cut(1)).shown, 1, 'a pixel of the first line');
+  assert.notEqual((await cut(0.3))?.shown, 1, 'a 0.3 px sliver of the first line');
+});
+
+test('texts: a box that hides its overflow cuts its text at its padding edge, not across its border (#2987)', { skip }, async () => {
+  const text = 'alpha beta gamma delta';
+  const [[whole]] = await texts(wrapped(text, 10, '24px'), PAGE);
+  const [[one]] = await texts(wrapped('alpha', 10, '24px'), PAGE);
+  // Below: the third line's glyphs start a pixel or two under the box's content and run on across its 6 px border.
+  const third = whole.y + whole.h - one.h;
+  const [[below]] = await texts(`<div style="position:absolute;left:0;top:0;width:500px;height:${Math.floor(third) - 1}px;border-bottom:6px solid;overflow:hidden">
+    <div style="width:10ch;font:16px monospace;line-height:24px">${text}</div></div>`, PAGE);
+  assert.deepEqual([below.breaks, below.shown], [[11, 17], 2], 'the third line in the bottom border');
+  // Above: a one-line text whose glyphs end a pixel above the box's content, inside its 10 px top border, isn't shown.
+  const [above] = await texts(`<div style="position:absolute;left:0;top:0;width:500px;height:40px;border-top:10px solid;overflow:hidden">
+    <div style="position:absolute;left:0;top:${-1 - one.y - one.h}px;width:10ch;font:16px monospace;line-height:24px">alpha</div></div>`, PAGE);
+  assert.deepEqual(above.map((t) => t.text), [], 'a text in the top border');
+});
