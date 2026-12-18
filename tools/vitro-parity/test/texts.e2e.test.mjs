@@ -176,3 +176,58 @@ test('texts: a value an ancestor cuts is clipped, though it fits its own box', {
   const [c] = await texts(html, [{ x: 0, y: 0, w: 500, h: 200 }]);
   assert.deepEqual(c.map((t) => [t.text, t.clipped]), [['Kitchen', true]]);
 });
+
+// #2589: where HA breaks a wrapped text into lines, so the host can tell a different break or line count from a match.
+// A monospace text at a width of 10 characters: "alpha beta" fills the first line, "gamma" the second, "delta" the third.
+const wrapped = (text, chars = 10, lineHeight = 'normal') =>
+  `<div style="position:absolute;left:0;top:0;width:${chars}ch;font:16px monospace;line-height:${lineHeight};white-space:normal">${text}</div>`;
+
+test('texts: a text that wraps records where each later line starts, in its whitespace-collapsed text', { skip }, async () => {
+  const [c] = await texts(wrapped('alpha beta gamma delta'), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  assert.deepEqual(c.map((t) => [t.text, t.breaks]), [['alpha beta gamma delta', [11, 17]]]);
+});
+
+test('texts: line starts count in the collapsed text, not the source with its runs of spaces and newlines', { skip }, async () => {
+  const [c] = await texts(wrapped('  alpha   beta\n gamma  delta '), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  assert.deepEqual(c.map((t) => [t.text, t.breaks]), [['alpha beta gamma delta', [11, 17]]]);
+});
+
+test('texts: a text on one line records no breaks and no line height', { skip }, async () => {
+  const [c] = await texts(wrapped('alpha beta', 30), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  assert.deepEqual(c.map((t) => [t.text, Object.hasOwn(t, 'breaks'), Object.hasOwn(t, 'lh')]), [['alpha beta', false, false]]);
+});
+
+test('texts: a text that wraps records its own line height, so the host counts its lines without Vitro\'s', { skip }, async () => {
+  const [[at24]] = await texts(wrapped('alpha beta gamma delta', 10, '24px'), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  assert.equal(at24.lh, 24);
+  // A unitless line height resolves to px.
+  const [[at15]] = await texts(wrapped('alpha beta gamma delta', 10, '1.5'), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  assert.equal(at15.lh, 24);
+  // `normal` is the font's own: the distance between its lines, which their glyphs show, and the range's height is
+  // one line's glyphs plus that for each line after.
+  const [[normal]] = await texts(wrapped('alpha beta gamma delta'), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  assert.ok(normal.lh > 16 && normal.lh < 24, `lh ${normal.lh}`);
+  const [[one]] = await texts(wrapped('alpha beta', 30), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  assert.ok(Math.abs(normal.h - (one.h + 2 * normal.lh)) < 0.5, `h ${normal.h}, one line ${one.h}, lh ${normal.lh}`);
+});
+
+test('texts: a line made taller by a larger inline leaves the line height a wrapped text records as its own', { skip }, async () => {
+  const big = (c, lh = 'normal') => `<span style="font-size:32px;line-height:${lh}">${c}</span>`;
+  const run = async (html, text) => (await texts(html, [{ x: 0, y: 0, w: 500, h: 400 }]))[0].find((t) => t.text === text);
+  // A 20 px line height: a larger letter (40 px lines) before the run makes its first line taller, and its only two
+  // lines further apart than 20 px. It records the 20 px it is set to.
+  const set = await run(wrapped(`${big('X', '40px')}alpha beta gamma`, 10, '20px'), 'alpha beta gamma');
+  const [[even]] = await texts(wrapped('alpha beta gamma', 10, '20px'), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  assert.equal(set.breaks.length, 1, 'the setup: two lines');
+  assert.equal(even.breaks.length, 1, 'the setup: two lines without the letter');
+  assert.ok(set.h > even.h + 1, `the setup: its lines are further apart than 20 px (h ${set.h}, ${even.h} without the letter)`);
+  assert.equal(set.lh, 20);
+  // `normal`: larger letters on its first and last lines. It records the spacing of its own lines between them, as a
+  // run without them does.
+  const [[plain]] = await texts(wrapped('alpha beta gamma delta'), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  const mixed = await run(wrapped(`${big('X')}alpha beta gamma delta epsilon${big('Y')}`), 'alpha beta gamma delta epsilon');
+  assert.equal(mixed.breaks.length, 3, 'the setup: four lines');
+  const [[one]] = await texts(wrapped('alpha beta', 30), [{ x: 0, y: 0, w: 500, h: 200 }]);
+  assert.ok(mixed.h > one.h + 3 * plain.lh + 1, `the setup: taller than four even lines (h ${mixed.h})`);
+  assert.ok(Math.abs(mixed.lh - plain.lh) < 0.01, `lh ${mixed.lh}, plain ${plain.lh}`);
+});
