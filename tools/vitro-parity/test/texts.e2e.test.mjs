@@ -418,6 +418,18 @@ test('texts: a max-height that hides its overflow records the lines that show an
   assert.deepEqual([t.shown, Object.hasOwn(t, 'cut')], [2, false]);
 });
 
+test("texts: a clamp's lines an ancestor hides before its ellipsis record no cut (#2997)", { skip }, async () => {
+  // Codacy r4979386606: a three-line clamp inside an ancestor two lines tall that hides its overflow. The second line is
+  // the last that shows, but the clamp's ellipsis is on the third: no ellipsis cuts the second, so no cut. The same
+  // clamp in an ancestor three lines tall shows its ellipsis line, and records it.
+  const html = (lines) => `<div style="position:absolute;left:0;top:0;width:500px;height:${lines * 19}px;overflow:hidden">${clamp(3, CLAMPED, 11)}</div>`;
+  const [[two]] = await texts(html(2), PAGE);
+  assert.deepEqual([two.shown, Object.hasOwn(two, 'cut')], [2, false], 'two lines of a three-line clamp');
+  const [[three]] = await texts(html(3), PAGE);
+  assert.equal(three.shown, 3, 'the setup: three lines show');
+  assert.ok(Object.hasOwn(three, 'cut'), 'the clamp line shows, with its ellipsis');
+});
+
 test('texts: the cut is in UTF-16 units of the collapsed text, as the host reads it, past emoji and a combining mark (#2997)', { skip }, async () => {
   // Two emoji (two units each, one code point) and a combining acute (its own unit) before the ellipsis: a count of code
   // points or of graphemes would come out two or three short.
