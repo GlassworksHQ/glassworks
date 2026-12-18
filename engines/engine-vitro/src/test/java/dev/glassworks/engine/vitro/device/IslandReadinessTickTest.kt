@@ -56,6 +56,16 @@ class IslandReadinessTickTest {
     }
 
     @Test
+    fun anIdleReportWhileItsPairIsKeptStillCounts() {
+        // CodeRabbit r4980433226: no update pending (one undefined element) every 500 ms to 5.5 s, kept from 3 s by its
+        // unchanged pair; then ticking from 6 s. Its idle report at 5.5 s is within 3 s and its undefined count has held
+        // since 0: still done at 6 s, not waiting on an idle report from 2.5 s, the last one before its pair was kept.
+        val done = reports(6_500, { t -> if (t < 6_000) 0 else 1 })
+        assertTrue("the setup: kept by its pair", done.getValue(5_500))
+        assertTrue("ticking from 6 s", done.getValue(6_000))
+    }
+
+    @Test
     fun aHoldDoesntOutliveAReportWithNothingPending() {
         // Codacy r4980073553: a count held 3 s (kept), then a report with nothing pending, then the same count 100 ms
         // later. Its hold starts again, whether the page ticks or holds still.
