@@ -24,10 +24,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.ForecastDay
-import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -345,8 +343,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             s == null -> WeatherForecastHelpers.SecondaryInfo(null, "")
             secondaryInfoAttribute != null -> WeatherForecastHelpers.secondaryInfoForAttribute(ctx.haConfig(), s, secondaryInfoAttribute, roundTemperature)
             else -> WeatherForecastHelpers.defaultSecondaryInfo(
-                ctx.haConfig(), s, forecast, ctx.now(),
-                HaRelease.has(HaChange.WEATHER_EXTREMA, ctx.haConfig()), roundTemperature,
+                ctx.haConfig(), s, forecast, ctx.now(), roundTemperature,
             )
         }
         metric.text = info.text
@@ -589,8 +586,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     companion object {
         private const val UNAVAILABLE_DP = 100f
 
-        internal fun extrema(forecast: List<ForecastDay>, nowMs: Long, since202612: Boolean = true): Pair<Double?, Double?> =
-            WeatherForecastHelpers.extrema(forecast, nowMs, since202612)
+        internal fun extrema(forecast: List<ForecastDay>, nowMs: Long): Pair<Double?, Double?> =
+            WeatherForecastHelpers.extrema(forecast, nowMs)
 
         /** HA's English condition names, until the weather domain's translations are in. */
         fun conditionLabel(state: String): String = when (state) {

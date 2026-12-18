@@ -335,12 +335,14 @@ internal object WeatherForecastHelpers {
 
     /**
      * `getWeatherExtrema` (`data/weather.ts:349-395`): today's high and low over the forecast's leading entries
-     * falling on today (`nowMs`'s day of month), rounding each chosen value when [roundTemperature] is true.
+     * falling on today (`nowMs`'s day of month), rounding each chosen value when [roundTemperature] is true. A 0° high
+     * or low is a value and an hour without a temperature is skipped, on every HA release: HA's own code took a 0° as
+     * "none" (`!tempHigh`) until 20261125.x and 20261028.8 (HA 2026.11.3) fixed it, and Vitro follows HA's fixes on
+     * every release it supports (#2949).
      */
     fun extrema(
         forecast: List<ForecastDay>,
         nowMs: Long,
-        since202612: Boolean = true,
         roundTemperature: Boolean = false,
     ): Pair<Double?, Double?> {
         val cal = Calendar.getInstance(HaLocale.deviceTimeZone())
@@ -348,31 +350,17 @@ internal object WeatherForecastHelpers {
         val today = cal.get(Calendar.DAY_OF_MONTH)
         var high: Double? = null
         var low: Double? = null
-        if (since202612) {
-            for (day in forecast) {
-                val ms = parseIsoMs(day.datetime) ?: break
-                cal.timeInMillis = ms
-                if (cal.get(Calendar.DAY_OF_MONTH) != today) break
-                val t = day.temperature?.takeIf { !it.isNaN() } ?: continue
-                if (high == null || t > high) high = if (roundTemperature) jsRound(t, 0) else t
-                val tl = day.templow?.takeIf { !it.isNaN() }
-                if (tl != null && (low == null || tl < low)) low = if (roundTemperature) jsRound(tl, 0) else tl
-                if (tl == null && (low == null || t < low)) low = if (roundTemperature) jsRound(t, 0) else t
-            }
-            return high to low
-        }
-        fun unset(v: Double?) = v == null || v == 0.0 || v.isNaN()
         for (day in forecast) {
             val ms = parseIsoMs(day.datetime) ?: break
             cal.timeInMillis = ms
             if (cal.get(Calendar.DAY_OF_MONTH) != today) break
-            val t = day.temperature
-            if (t != null && (unset(high) || t > high!!)) high = if (roundTemperature) jsRound(t, 0) else t
-            val tl = day.templow
-            if (tl != null && (unset(low) || tl < low!!)) low = if (roundTemperature) jsRound(tl, 0) else tl
-            if (unset(tl) && t != null && (unset(low) || t < low!!)) low = if (roundTemperature) jsRound(t, 0) else t
+            val t = day.temperature?.takeIf { !it.isNaN() } ?: continue
+            if (high == null || t > high) high = if (roundTemperature) jsRound(t, 0) else t
+            val tl = day.templow?.takeIf { !it.isNaN() }
+            if (tl != null && (low == null || tl < low)) low = if (roundTemperature) jsRound(tl, 0) else tl
+            if (tl == null && (low == null || t < low)) low = if (roundTemperature) jsRound(t, 0) else t
         }
-        return high.takeUnless { unset(it) } to low.takeUnless { unset(it) }
+        return high to low
     }
 
     /**
@@ -384,11 +372,10 @@ internal object WeatherForecastHelpers {
         state: EntityState?,
         forecast: List<ForecastDay>,
         nowMs: Long,
-        since202612: Boolean,
         roundTemperature: Boolean,
     ): SecondaryInfo {
         if (state == null) return SecondaryInfo(null, "")
-        val (high, low) = extrema(forecast, nowMs, since202612, roundTemperature)
+        val (high, low) = extrema(forecast, nowMs, roundTemperature)
         if (high != null || low != null) {
             val text = listOfNotNull(high, low).joinToString(" / ") { v ->
                 formatWeatherAttributeValue(haConfig, state, "temperature", v)

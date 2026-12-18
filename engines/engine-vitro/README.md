@@ -389,7 +389,6 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
 | `GAUGE_LEVEL_FROM_MIN` | 2026.12 | A gauge's single level starts at `min`; before, at 0 | `cards/GaugeCard.kt` |
-| `WEATHER_EXTREMA` | 2026.12 | The weather card's high and low count a reading of 0° | `cards/WeatherCard.kt` |
 | `RELEASE_NOTES_LANGUAGE` | 2026.12 | `update/release_notes` takes the user's `language`. An older Home Assistant refuses the key, so it goes only to one known to be 2026.12 or later | `cards/MoreInfoUpdate.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.

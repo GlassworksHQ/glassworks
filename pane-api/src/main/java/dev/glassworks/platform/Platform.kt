@@ -31,6 +31,7 @@ import android.os.Process
 import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
+import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -237,6 +238,32 @@ open class PlatformApi(
 
     /** Bottom space occupied by the soft keyboard in these insets. Older releases need the visible window frame. */
     fun imeBottom(insets: WindowInsets): Int = if (hasWindowInsetsController) Api30.imeBottom(insets) else 0
+
+    /**
+     * What a page's `env(safe-area-inset-*)` reads from these insets, in px (left, top, right, bottom): the visible
+     * system bars and the display cutout (Android 9), the larger on each side. Never the keyboard: Android 11 reports
+     * the bars alone; before it, the bars' share is the smaller of the system window insets (the keyboard taken in
+     * when the window resizes for it, 0 where the frame took or hid the bars) and the stable ones (the bars as if
+     * shown, consumed or not), and nothing for a bar the window's legacy immersive flags hide ([root]'s, the decor's:
+     * the navigation bar's sides, the status bar's top), whose stable inset still counts it.
+     */
+    fun safeAreaInsets(insets: WindowInsets, root: View? = null): IntArray {
+        val bars = if (hasWindowInsetsController) Api30.systemBars(insets) else legacySystemBars(insets, root)
+        val cut = if (apiLevel >= 28) Api28.cutout(insets) else null
+        return IntArray(4) { maxOf(bars[it], cut?.get(it) ?: 0) }
+    }
+
+    @Suppress("DEPRECATION") // The only reports before Android 11 (Api30.systemBars).
+    private fun legacySystemBars(i: WindowInsets, root: View?): IntArray {
+        val ui = root?.systemUiVisibility ?: 0
+        val navigation = ui and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0
+        val status = ui and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
+        fun side(window: Int, stable: Int, shown: Boolean) = if (shown) minOf(window, stable) else 0
+        return intArrayOf(
+            side(i.systemWindowInsetLeft, i.stableInsetLeft, navigation), side(i.systemWindowInsetTop, i.stableInsetTop, status),
+            side(i.systemWindowInsetRight, i.stableInsetRight, navigation), side(i.systemWindowInsetBottom, i.stableInsetBottom, navigation),
+        )
+    }
 
     /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
     val hasWindowMetrics: Boolean get() = apiLevel >= 30
@@ -496,9 +523,23 @@ open class PlatformApi(
     // everything that extends them again at every start (docs/research/art-start-path.md, StartPathVerifyTest).
     // Their arguments and results are types Android 10 has.
 
+    private object Api28 {
+        fun cutout(insets: WindowInsets): IntArray? {
+            if (Build.VERSION.SDK_INT < 28) return null
+            val c = insets.displayCutout ?: return null
+            return intArrayOf(c.safeInsetLeft, c.safeInsetTop, c.safeInsetRight, c.safeInsetBottom)
+        }
+    }
+
     private object Api30 {
         fun imeBottom(insets: WindowInsets): Int =
             if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
+
+        fun systemBars(insets: WindowInsets): IntArray {
+            if (Build.VERSION.SDK_INT < 30) return IntArray(4)
+            val b = insets.getInsets(WindowInsets.Type.systemBars())
+            return intArrayOf(b.left, b.top, b.right, b.bottom)
+        }
 
         fun hideSystemBars(window: Window, owner: Window? = null): Boolean {
             // Keep the SDK check next to the calls so legacy NewApi lint can verify the boundary too.

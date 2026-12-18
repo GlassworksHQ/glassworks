@@ -97,9 +97,6 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A gauge's single level starts at `min`; before, at 0. */
     GAUGE_LEVEL_FROM_MIN(2026, 12),
 
-    /** The weather card's high and low count a 0°. */
-    WEATHER_EXTREMA(2026, 12),
-
     /** `update/release_notes` takes the user's `language` (an older HA refuses the key). */
     RELEASE_NOTES_LANGUAGE(2026, 12),
 }

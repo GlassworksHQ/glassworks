@@ -48,7 +48,11 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         private set
     var inset = 0
         private set
-    val docked get() = inset > owner.px(56f)
+    /** The window's safe area this sidebar was last given (#2208): HA's `--safe-area-inset-*`. */
+    var safe = SafeArea.NONE
+        private set
+    /** The dock expanded, not the rail: wider than the rail and the left inset it reserves too (#2208). */
+    val docked get() = inset > owner.px(56f) + safe.left
     internal val panelView: View? get() = if (childCount > 0) getChildAt(0) else null
     internal val isReady: Boolean get() = feed?.waitingForSettings != true
     private val dock get() = pending ?: storedDock()
@@ -203,7 +207,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         val hidden = owner.hideHeader && owner.header.hideSidebar
         if (!drawer || hidden) close()
         motion.target(drawer, if (drawer) open else next, hidden)
-        val size = if (drawer) 0 else owner.px(if (next && !motion.running) 256f else 56f)
+        // home-assistant-main.ts: `--ha-sidebar-width: calc(56px | 256px + var(--safe-area-inset-left))` (#2208).
+        val size = if (drawer) 0 else owner.px(if (next && !motion.running) 256f else 56f) + safe.left
         if (inset != size) {
             inset = size
             owner.header.dockedSidebarRendered = size > 0
@@ -230,7 +235,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         }
         if (!visible) return
         val full = drawer || next || motion.running
-        val shellWidth = owner.px(if (full) 256f else 56f)
+        // The modal drawer is wa-drawer's 256 px, the left inset not added (`--ha-sidebar-width: unset`).
+        val shellWidth = owner.px(if (full) 256f else 56f) + if (drawer) 0 else safe.left
         (layoutParams as LayoutParams).width = if (drawer) LayoutParams.MATCH_PARENT else shellWidth
         if (drawer && !open) return // Slide the existing rows out.
         if (!dirty && (!drawer || width == measuredWidth)) return
@@ -239,7 +245,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         val items = if (feed?.waitingForSettings == true) emptyList() else SidebarPanel.visible(panels(), admin, prefs)
         val selected = panel?.sidebarPath ?: owner.drawnDashboard().orEmpty().ifEmpty { "lovelace" }
         val style = owner.headerTheme()
-        val rows = SidebarRows(owner, style, drawer, full, selected)
+        val rows = SidebarRows(owner, style, drawer, full, selected, safe)
         val child = rows.build(items, user, feed?.notifications ?: 0, if (admin) feed?.problems ?: 0 else null)
         // Badge and avatar updates replace the rows. Keep the same position for
         // this user, clamped to the updated list once its children have a height.
@@ -259,6 +265,16 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         removeAllViews()
         val w = if (drawer) shellWidth.coerceAtMost(width) else shellWidth - owner.px(1f).coerceAtLeast(1)
         addView(child, LayoutParams(w, LayoutParams.MATCH_PARENT, Gravity.START))
+    }
+
+    /** The insets [owner] passes on, after what the frame took: HA's safe area (#2208). */
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        val area = SafeArea.of(insets, this)
+        if (area != safe) {
+            safe = area
+            refresh()
+        }
+        return super.onApplyWindowInsets(insets)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
