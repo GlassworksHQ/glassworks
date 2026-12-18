@@ -80,7 +80,7 @@ internal class LogbookPanelView(
         users.stop()
         filterInput = null
         entries = emptyList()
-        fractions.clear()
+        fractions = FloatArray(0)
         adapter.notifyDataSetChanged()
         results.removeAllViews()
     }
@@ -166,7 +166,7 @@ internal class LogbookPanelView(
     private fun render(next: List<LogbookEntry>) {
         if (next === entries && timeline.parent != null) return
         entries = next
-        fractions.clear()
+        fractions = FloatArray(next.size) { Float.NaN }
         if (next.isEmpty()) {
             if (query.targetCount > 0 || query.filters.active) showEmpty(hasTargets = true)
             else message(HaText.ui("ui.components.logbook.entries_not_found"))
@@ -204,16 +204,18 @@ internal class LogbookPanelView(
      * Each shown item's exact-top fraction ([LogbookItem.fraction]) by position, for the entries shown now. lit-virtualizer
      * puts an item at the sum of the measured heights above it, so the fraction is carried down from the item laid out
      * just above, which the ListView has measured when it asks for the next one. An item scrolled back into view keeps
-     * the fraction it had; one never shown under a measured item starts at 0. Nothing off screen is measured.
+     * the fraction it had; one never shown under a measured item starts at 0. Nothing off screen is measured. NaN is
+     * "not known yet", so a known 0 stays one. Sized to the entries when they're rendered.
      */
-    private val fractions = HashMap<Int, Float>()
+    private var fractions = FloatArray(0)
 
     private fun fractionAt(position: Int): Float {
         if (position == 0) return 0f
         val above = list.getChildAt(position - 1 - list.firstVisiblePosition) as? LogbookItem
+        val cached = if (position < fractions.size) fractions[position] else Float.NaN
         val f = if (above != null && above.position == position - 1 && !above.isLayoutRequested) above.nextFraction
-        else fractions[position] ?: 0f
-        fractions[position] = f
+        else if (cached.isNaN()) 0f else cached
+        if (position < fractions.size) fractions[position] = f
         return f
     }
 
