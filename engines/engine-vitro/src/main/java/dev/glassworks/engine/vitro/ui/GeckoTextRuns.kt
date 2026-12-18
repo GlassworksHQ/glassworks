@@ -15,6 +15,7 @@ import android.text.style.CharacterStyle
 import android.text.style.LineHeightSpan
 import android.text.style.ParagraphStyle
 import android.view.Gravity
+import android.view.View
 import android.widget.TextView
 import kotlin.math.floor
 
@@ -31,6 +32,10 @@ internal class GeckoTextRuns {
     private var startsFace: Typeface? = null
     private var startsFeatures: String? = null
     private var startsDensity = 0f
+    private var startsSpacing = 0f
+    private var startsScaleX = 0f
+    private var startsFlags = 0
+    private var startsHinting = 0
 
     private var starts = FloatArray(1)
 
@@ -41,10 +46,14 @@ internal class GeckoTextRuns {
     /** Whether [startsOf] can be drawn in runs at all ([isSimpleText]). */
     private var simple = false
 
-    /** The runs for the fraction [runsFraction]: [runCount] ends in [ends], or [WHOLE]. */
-    private val ends = IntArray(GeckoBins.MAX_RUNS)
+    /**
+     * The runs for the fraction [runsFraction] at the cap [runsCap]: [runCount] ends in [ends], or [WHOLE]. [ends] is
+     * sized to the text when it's measured: a run per cluster at most.
+     */
+    private var ends = IntArray(0)
     private var runCount = WHOLE
     private var runsFraction = Float.NaN
+    private var runsCap = 0
 
     /** The text a [TextView] was [prepare]d for, and whether its text can be drawn in runs ([drawLine]). */
     private var preparedText: CharSequence? = null
@@ -71,17 +80,15 @@ internal class GeckoTextRuns {
         p.getTextWidths(t, 0, n, w)
         val own = FloatArray(n + 1)
         for (i in 0 until n) own[i + 1] = own[i] + w[i]
-        // A cluster is a char and every char after it that advances 0 (a surrogate's low half, a mark): never split.
-        val clusters = IntArray(n)
-        for (i in 0 until n) {
-            var j = i + 1
-            while (j < n && out[j + 1] == out[j] && !Character.isWhitespace(t[j])) j++
-            clusters[i] = j
-        }
+        // Only a simple text is drawn in runs, so only it needs its clusters, and room for a run per cluster at most.
+        val isSimple = n > 0 && isSimpleText(t)
         startsOf = t; startsSize = p.textSize; startsFace = p.typeface; startsFeatures = p.fontFeatureSettings
-        startsDensity = density
-        starts = out; android = own; clusterEnds = clusters
-        simple = n > 0 && isSimpleText(t)
+        startsDensity = density; startsSpacing = p.letterSpacing; startsScaleX = p.textScaleX; startsFlags = p.flags
+        startsHinting = p.hinting
+        starts = out; android = own
+        clusterEnds = if (isSimple) clusterEnds(out, t) else IntArray(0)
+        ends = IntArray(if (isSimple) n else 0)
+        simple = isSimple
         runsFraction = Float.NaN
         return out
     }
@@ -90,42 +97,57 @@ internal class GeckoTextRuns {
     private fun measuredFor(t: CharSequence, p: Paint, density: Float): Boolean =
         startsOf != null && TextUtils.equals(startsOf, t) && measuredWith(p, density)
 
-    /** Whether [starts] was last measured in [p]'s font, size and features at [density]. */
+    /**
+     * Whether [starts] was last measured in [p] as it is now at [density]: its font, size and features, and all else
+     * that moves a glyph (letter spacing, scale, flags and hinting). A paint measured with letter spacing that then
+     * drops it passes the draw gate, and must not draw at the spaced starts.
+     */
     private fun measuredWith(p: Paint, density: Float): Boolean =
-        p.textSize == startsSize && p.typeface === startsFace && p.fontFeatureSettings == startsFeatures && density == startsDensity
+        p.textSize == startsSize && p.typeface === startsFace && p.fontFeatureSettings == startsFeatures && density == startsDensity &&
+            p.letterSpacing == startsSpacing && p.textScaleX == startsScaleX && p.flags == startsFlags && p.hinting == startsHinting
 
     /**
-     * The runs for a line drawn from [x0] (device px, on the page's whole px): [GeckoBins.runs] from its fraction, kept
-     * until the fraction changes. A marquee moves every frame, and this is arithmetic on the measured starts.
+     * The runs for a line drawn from [x0] (device px, on the page's whole px): [GeckoBins.runs] from its fraction, at
+     * most [maxRuns], kept until the fraction changes. A marquee moves every frame, and this is arithmetic on the
+     * measured starts.
      */
-    private fun runsAt(x0: Float): Int {
+    private fun runsAt(x0: Float, maxRuns: Int): Int {
         val f = x0 - floor(x0)
-        if (f == runsFraction) return runCount
+        if (f == runsFraction && maxRuns == runsCap) return runCount
         runsFraction = f
+        runsCap = maxRuns
         val n = startsOf?.length ?: 0
-        runCount = if (simple) GeckoBins.runs(starts, android, n, f, clusterEnds, ends) else WHOLE
+        runCount = if (simple) GeckoBins.runs(starts, android, n, f, clusterEnds, ends, maxRuns = maxRuns) else WHOLE
         return runCount
     }
 
     /**
-     * [t] drawn from [x] with each run where [starts] puts it, on the whole text as the shaping context. Text with a
-     * right-to-left or complex-script char, an emoji or a combining mark is drawn whole instead ([isSimpleText]): its
-     * joins and clusters are Android's to shape, and one call can't split them. So is a text past [GeckoBins.MAX_RUNS].
+     * [t] drawn from [x] with each run where [starts] puts it, on the whole text as the shaping context: Bubble Card's
+     * marquee, in as many runs as it takes, as it drew before the bin rule. Text with a right-to-left or complex-script
+     * char, an emoji or a combining mark is drawn whole instead ([isSimpleText]): its joins and clusters are Android's
+     * to shape, and one call can't split them.
      */
     fun draw(canvas: Canvas, t: String, x: Float, baseline: Float, p: Paint, density: Float) {
         starts(t, p, density)
-        val count = runsAt(x)
+        val count = runsAt(x, Int.MAX_VALUE)
         if (count == WHOLE) {
             canvas.drawText(t, 0, t.length, x, baseline, p)
             return
         }
-        drawRuns(canvas, t, count, x, baseline, p)
+        drawRuns(canvas, t, count, x, baseline, p, 0f)
     }
 
-    private fun drawRuns(canvas: Canvas, t: String, count: Int, x: Float, baseline: Float, p: Paint) {
+    /**
+     * Each run on Gecko's start of it, from [x]; [past] is how far right of its whole px the canvas itself is drawn. A
+     * start on a bin's edge is Gecko's exactly, and goes right; drawn on the float that stands for it, Skia could take
+     * the left, so it's drawn [GeckoBins.NUDGE] right of it.
+     */
+    private fun drawRuns(canvas: Canvas, t: String, count: Int, x: Float, baseline: Float, p: Paint, past: Float) {
         var i = 0
         for (r in 0 until count) {
-            canvas.drawTextRun(t, i, ends[r], 0, t.length, x + starts[i], baseline, false, p)
+            val at = x + starts[i]
+            val drawAt = if (GeckoBins.onEdge(at + past)) at + GeckoBins.NUDGE else at
+            canvas.drawTextRun(t, i, ends[r], 0, t.length, drawAt, baseline, false, p)
             i = ends[r]
         }
     }
@@ -138,23 +160,79 @@ internal class GeckoTextRuns {
     fun prepare(tv: TextView) {
         val t = tv.text
         if (t === preparedText && (!preparedOk || measuredFor(t, tv.paint, tv.resources.displayMetrics.density))) return
+        preparations++
         preparedText = t
         preparedOk = plainLine(t)
         if (preparedOk) starts(t.toString(), tv.paint, tv.resources.displayMetrics.density)
     }
 
     /**
+     * [tv] was given the text [prepare] measured again, as another object (a card sets its text on every render): what
+     * was measured stands for it. Points at the new object only, so [drawsInRuns]' identity check holds; no measuring,
+     * no allocation. The caller tells the text is the same, char by char ([GeckoCutText]'s same-text check).
+     */
+    fun rebind(tv: TextView) {
+        if (preparedText != null) preparedText = tv.text
+    }
+
+    /**
+     * [prepare] for a line a view lays out and draws itself ([dev.glassworks.engine.vitro.cards.EntityRowView]'s name
+     * and state), when the view lays it out: the same measure, keyed on the layout's text.
+     */
+    fun prepare(l: Layout, density: Float) {
+        val t = l.text
+        if (t === preparedText && (!preparedOk || measuredFor(t, l.paint, density))) return
+        preparations++
+        preparedText = t
+        preparedOk = plainLine(t)
+        if (preparedOk) starts(t.toString(), l.paint, density)
+    }
+
+    /**
+     * Draws [l]'s one line at the canvas origin as [Layout.draw] does, with its glyphs where GeckoView puts them, and
+     * says so; false (nothing drawn) under the same gate as [drawLine]. [past] is how far right of a whole px that
+     * origin is drawn; [view] is the view drawing it, whose page's direction counts as a text view's does.
+     */
+    fun drawLayout(canvas: Canvas, l: Layout, past: Float, density: Float, view: View): Boolean {
+        if (view.layoutDirection != View.LAYOUT_DIRECTION_LTR) return false
+        if (!preparedOk || l.text !== preparedText || !lineInRuns(l, l.paint, density)) return false
+        val count = runsAt(past, GeckoBins.MAX_RUNS)
+        if (count == WHOLE) return false
+        drawRuns(canvas, startsOf ?: "", count, 0f, l.getLineBaseline(0).toFloat(), l.paint, past)
+        return true
+    }
+
+    /** One whole line set from the left, in CSS's paint, of the text [prepare] measured: the gate both views share. */
+    private fun lineInRuns(l: Layout, p: Paint, density: Float): Boolean {
+        if (p.flags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS || p.hinting != Paint.HINTING_OFF) return false
+        if (p.letterSpacing != 0f || p.textScaleX != 1f) return false
+        // The text is the one measured (the caller checked it is that very object); the paint may have changed since.
+        if (!measuredWith(p, density) || !simple) return false
+        // Set from the start by its alignment, not only by where its line falls: a right-aligned line exactly as wide
+        // as its box also starts at 0 (a row's state), where a wider box would set it further right.
+        return l.lineCount == 1 && l.getEllipsisCount(0) == 0 && l.getParagraphDirection(0) == Layout.DIR_LEFT_TO_RIGHT &&
+            l.getParagraphAlignment(0) == Layout.Alignment.ALIGN_NORMAL && l.getLineLeft(0) == 0f
+    }
+
+    /** How many times [prepare] did its work past the same-text check (tests: a same-text bind does none). */
+    internal var preparations = 0
+        private set
+
+    /**
      * Draws [tv]'s one line as [TextView.onDraw] does, with its glyphs where GeckoView puts them, and says so; false
      * (nothing drawn) when [tv] should draw itself: anything [prepare] didn't measure, a text that isn't one whole
      * line set from the left in CSS's paint (wrapped, cut with a "…", right-to-left, centred, scrolled, a shadow or a
      * compound drawable), or one needing more than [GeckoBins.MAX_RUNS] runs. [originPx] is how far right of its whole
-     * px the view's canvas starts (a text drawn from its exact origin, [GeckoCutText.textOriginPx]).
+     * px the view's canvas starts (a text drawn from its exact origin, [GeckoCutText.textOriginPx]). Its parents lay it
+     * out at whole px, but a view's own `translationX`, or a parent's, moves it by a fraction (HaButton centres its
+     * label so, "Add target" among them): that counts in where its glyphs land.
      */
     fun drawLine(canvas: Canvas, tv: TextView, originPx: Float): Boolean {
         if (!drawsInRuns(tv)) return false
         val l = tv.layout
         val left = tv.compoundPaddingLeft
-        val count = runsAt(originPx + left)
+        val past = originPx + viewTranslationX(tv)
+        val count = runsAt(past + left, GeckoBins.MAX_RUNS)
         if (count == WHOLE) return false
         val p = tv.paint
         p.color = tv.currentTextColor
@@ -165,27 +243,23 @@ internal class GeckoTextRuns {
         val save = canvas.save()
         canvas.clipRect(left.toFloat(), 0f, (tv.width - tv.compoundPaddingRight).toFloat(), clipBottom.toFloat())
         val baseline = tv.extendedPaddingTop + verticalOffset(tv, l) + l.getLineBaseline(0)
-        drawRuns(canvas, startsOf ?: "", count, left.toFloat(), baseline.toFloat(), p)
+        drawRuns(canvas, startsOf ?: "", count, left.toFloat(), baseline.toFloat(), p, past)
         canvas.restoreToCount(save)
         return true
     }
 
     /** [drawLine]'s gate, before the runs: read from the view as it is, no measuring. */
     internal fun drawsInRuns(tv: TextView): Boolean {
-        if (!preparedOk || tv.text !== preparedText) return false
-        val p = tv.paint
-        if (p.flags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS || p.hinting != Paint.HINTING_OFF) return false
-        if (p.letterSpacing != 0f || p.textScaleX != 1f || tv.shadowRadius != 0f) return false
-        // The text is the one measured ([prepare] measured this very object); the paint may have changed since.
-        if (!measuredWith(p, tv.resources.displayMetrics.density) || !simple) return false
+        if (!preparedOk || tv.text !== preparedText || tv.shadowRadius != 0f) return false
+        // A right-to-left page sets its texts from the other side: drawn whole, as before.
+        if (tv.layoutDirection != View.LAYOUT_DIRECTION_LTR) return false
         val method = tv.transformationMethod
         if (method != null && method !is SingleLineTransformationMethod) return false
         if (tv.ellipsize == TextUtils.TruncateAt.MARQUEE || tv.scrollX != 0 || tv.scrollY != 0) return false
         if (tv.compoundPaddingLeft != tv.paddingLeft || tv.compoundPaddingRight != tv.paddingRight ||
             tv.compoundPaddingTop != tv.paddingTop || tv.compoundPaddingBottom != tv.paddingBottom) return false
         val l = tv.layout ?: return false
-        return l.lineCount == 1 && l.getEllipsisCount(0) == 0 && l.getParagraphDirection(0) == Layout.DIR_LEFT_TO_RIGHT &&
-            l.getLineLeft(0) == 0f
+        return lineInRuns(l, tv.paint, tv.resources.displayMetrics.density)
     }
 
     private companion object {
@@ -210,6 +284,36 @@ internal class GeckoTextRuns {
             return if (gravity == Gravity.BOTTOM) box - l.height else (box - l.height) shr 1
         }
     }
+}
+
+/**
+ * The `translationX` of [v] and of every view it's drawn in: how far right of their whole px they draw it. Layout puts
+ * views at whole px; a translation (HaButton centring its label) moves one by a fraction. A walk up the parents, a few
+ * float adds, no allocation: read at draw.
+ */
+internal fun viewTranslationX(v: View): Float {
+    var x = 0f
+    var at: View? = v
+    while (at != null) {
+        x += at.translationX
+        at = at.parent as? View
+    }
+    return x
+}
+
+/**
+ * Where the cluster each char of [t] starts ends, from Gecko's [starts] (its length + 1 entries): a char and every
+ * char after it that advances 0 and isn't a space (a surrogate's low half, a mark), never split into two runs. One pass
+ * from the end, so a long run of marks costs its length, not its square.
+ */
+internal fun clusterEnds(starts: FloatArray, t: CharSequence): IntArray {
+    val n = t.length
+    val ends = IntArray(n)
+    for (i in n - 1 downTo 0) {
+        val next = i + 1
+        ends[i] = if (next < n && starts[next + 1] == starts[next] && !Character.isWhitespace(t[next])) ends[next] else next
+    }
+    return ends
 }
 
 /**
@@ -253,6 +357,24 @@ internal object GeckoBins {
     /** The bin [x] (device px) lands in at [bin] px. */
     fun of(x: Float, bin: Float = BIN): Long = floor(x / bin + 0.5f).toLong()
 
+    /** How near a bin's edge, in bins, a position is on it: a float's error at a page's x, with room. */
+    private const val EDGE = 1e-3f
+
+    /** How far right of an edge a run that starts on it is drawn, px: far under anything drawn, past a float's error. */
+    const val NUDGE = 1e-3f
+
+    /** Whether [x] is on the edge between two bins, where a float's error picks the side. */
+    fun onEdge(x: Float, bin: Float = BIN): Boolean {
+        val b = x / bin
+        return kotlin.math.abs(b - floor(b) - 0.5f) < EDGE
+    }
+
+    /**
+     * The bin GeckoView draws a glyph at [x] in. Its positions are whole app units, so one on an edge is exactly on it
+     * and goes right, where the float sum that stands for it can land a hair under.
+     */
+    fun ofGecko(x: Float, bin: Float = BIN): Long = of(x + EDGE * bin, bin)
+
     /**
      * Writes into [ends] the ends of the fewest runs that put every cluster of an [n]-char text in Gecko's bin, and
      * says how many: [gecko] and [android] are each char's start from the line's start, Gecko's and Android's ([n] + 1
@@ -266,9 +388,15 @@ internal object GeckoBins {
         var count = 0
         var i = 0
         while (i < n) {
-            // Android's own advances from Gecko's start of the run, against Gecko's start of each later cluster.
+            // Android's own advances from Gecko's start of the run, against Gecko's start of each later cluster. A glyph
+            // that Android's advances put on a bin's edge lands on either side by a float's error, so it starts a run of
+            // its own, on Gecko's start, which is where Gecko's bin is decided too.
             var end = clusterEnds[i]
-            while (end < n && of(x0 + gecko[i] + android[end] - android[i], bin) == of(x0 + gecko[end], bin)) end = clusterEnds[end]
+            while (end < n) {
+                val drawn = x0 + gecko[i] + android[end] - android[i]
+                if (onEdge(drawn, bin) || of(drawn, bin) != ofGecko(x0 + gecko[end], bin)) break
+                end = clusterEnds[end]
+            }
             if (count == maxRuns) return -1
             ends[count++] = end
             i = end

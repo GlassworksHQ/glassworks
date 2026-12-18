@@ -154,12 +154,16 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         // Its ligatures first: a change of features lays the text out again, and the cut below waits for that pass.
         // (TextView's constructor sets its text before [ligatureRule] exists.)
         ligatureRule?.pick(text)
-        // Its glyph runs for the new text (#2195), measured now as the cut is, never at draw.
-        if (isLaidOut) runs?.prepare(this)
         // The same text again (TextView says so for every setText) keeps its cut, and its layout pass. Many cards set
-        // their text on every render, so the same text is told apart char by char, with no copy of it.
-        if (TextUtils.equals(text, lastText)) return
+        // their text on every render, so the same text is told apart char by char, with no copy of it. Its glyph runs
+        // stand too: the new object is only pointed at, nothing measured or allocated (#2195).
+        if (TextUtils.equals(text, lastText)) {
+            runs?.rebind(this)
+            return
+        }
         lastText = text?.toString()
+        // A new text's glyph runs (#2195), measured once as its cut is: never at draw, and not on a same-text bind.
+        if (isLaidOut) runs?.prepare(this)
         if (!measuring && !clip && oneLine()) recut()
     }
 
@@ -197,6 +201,9 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
 
     /** Whether the line draws in runs as it is now (tests). */
     internal fun drawsInRuns(): Boolean = runs?.drawsInRuns(this) ?: false
+
+    /** How many times its glyph runs were prepared past the same-text check (tests). */
+    internal fun runPreparations(): Int = runs?.preparations ?: 0
 
     /**
      * Cuts a new text again in place. When TextView has asked for a layout pass itself (the text's size may change),

@@ -33,6 +33,8 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.GeckoTextRuns
+import dev.glassworks.engine.vitro.ui.viewTranslationX
 
 /**
  * A plain entities-card row, `hui-generic-entity-row` with a toggle or its state at the end, as one view: it draws the
@@ -63,8 +65,8 @@ internal class EntityRowView(
     private val stateAlignStart: Boolean = false,
     private val badgeInsetAu: Int = SpecialRows.badgeIconInsetAu(paint, ctx.dp),
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
-    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true)
-    private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
+    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, ctx.dp)
+    private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false, ctx.dp) else null
     private var badgePicture: EntityRowSupport.RowBadgePicture? = null
     private val showingSwitch: Boolean get() = switch != null && switch.visibility != GONE
 
@@ -471,8 +473,10 @@ internal class EntityRowView(
     override fun onDraw(canvas: Canvas) {
         if (placedFor != width) place(width)
         drawIcon(canvas)
-        name.draw(canvas, nameLeft, nameTop, nameShown, nameHeight)
-        if (!showingSwitch) state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight) }
+        // Where the row is drawn past its whole px (a parent's translation): its glyphs' bins count from there.
+        val past = viewTranslationX(this)
+        name.draw(canvas, nameLeft, nameTop, nameShown, nameHeight, past, this)
+        if (!showingSwitch) state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight, past, this) }
     }
 
     /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box, or the 40 px entity picture. */
@@ -494,7 +498,10 @@ internal class EntityRowView(
      * (Android 9 and up, and from Android 13 for the boring layout too). An ellipsized left-to-right name is cut by
      * Android's own ellipsis ([NativeCut]) and laid out as one boring line of the kept characters and the "…".
      */
-    private class RowText(val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean) {
+    private class RowText(val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean, private val dp: Float) {
+        /** Its line's glyphs where GeckoView draws them, as a CSS text's view draws them (#2195, [GeckoTextRuns.drawLayout]). */
+        private val runs = GeckoTextRuns()
+
         /**
          * Android 13's BoringLayout calls, with fallback fonts' line heights, in a class of their own: Android 10's
          * verifier can't find them, and one inline here would have it verify RowText again at every start
@@ -665,6 +672,8 @@ internal class EntityRowView(
             val e = ellipsize && this.ellipsize
             if (layout != null && laidWidth == width && laidEllipsized == e && laidDir === dir && laidAlign == alignment) return
             layout = make(width, dir, e); laidWidth = width; laidEllipsized = e; laidDir = dir; laidAlign = alignment
+            // Its glyph runs, measured as it's laid out: only for the whole text, as a view's cut line draws whole too.
+            layout?.let { l -> if (TextUtils.equals(l.text, text)) runs.prepare(l, dp) }
         }
 
         private fun make(width: Int, dir: TextDirectionHeuristic, ellipsize: Boolean): Layout {
@@ -746,13 +755,17 @@ internal class EntityRowView(
             return { i -> (i + 0.5f) * extra }
         }
 
-        /** Draws the line at ([left], [top]), clipped to [width] x [height], as a TextView clips to itself. */
-        fun draw(canvas: Canvas, left: Int, top: Int, width: Int, height: Int) {
+        /**
+         * Draws the line at ([left], [top]), clipped to [width] x [height], as a TextView clips to itself; its glyphs in
+         * GeckoView's bins where its view's would be ([past]: how far right of its whole px the row is drawn; [view],
+         * the row, whose page's direction counts).
+         */
+        fun draw(canvas: Canvas, left: Int, top: Int, width: Int, height: Int, past: Float, view: View) {
             val l = layout ?: return
             canvas.save()
             canvas.clipRect(left, top, left + width, top + height)
             canvas.translate(left.toFloat(), top.toFloat())
-            l.draw(canvas)
+            if (!runs.drawLayout(canvas, l, past + left, dp, view)) l.draw(canvas)
             canvas.restore()
         }
     }
