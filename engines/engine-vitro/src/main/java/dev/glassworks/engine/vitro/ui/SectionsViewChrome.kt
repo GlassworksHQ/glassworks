@@ -346,6 +346,14 @@ internal class ViewHeaderLayout(
 internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(context) {
     var onShownChanged: (() -> Unit)? = null
 
+    /** A section's params: they carry its exact-top fraction ([ExactOrigin.ofY]), which its rows round from (#3009). */
+    class SectionParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
+        override var originFractionY = 0f
+
+        constructor(source: ViewGroup.LayoutParams) : super(source)
+        constructor(source: LinearLayout.LayoutParams) : super(source)
+    }
+
     init {
         orientation = VERTICAL
         // HA's sections are `overflow: visible`: a card that spills past its section (layout-card's tracks) draws on.
@@ -359,6 +367,29 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
         val changed = visibility != this.visibility
         super.setVisibility(visibility)
         if (changed) onShownChanged?.invoke()
+    }
+
+    override fun checkLayoutParams(p: ViewGroup.LayoutParams?): Boolean = p is SectionParams
+    override fun generateLayoutParams(p: ViewGroup.LayoutParams?): LayoutParams = when (p) {
+        is LinearLayout.LayoutParams -> SectionParams(p)
+        null -> SectionParams(generateDefaultLayoutParams())
+        else -> SectionParams(p)
+    }
+
+    // Each section's exact-top fraction, which its rows round from: a new one measures them again (#3009). As tall as
+    // its sections' exact heights, which [onLayout] moves them by (#3007 review).
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (ExactHeight.giveFractionsY(this)) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+        val grow = ExactHeight.grownBy(this)
+        if (grow != 0) setMeasuredDimension(measuredWidth, measuredHeight + grow)
+    }
+
+    // A section a fraction of a px tall (a heading's) moves the ones under it as GeckoView does (#3005).
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        ExactHeight.stack(this)
     }
 }
 

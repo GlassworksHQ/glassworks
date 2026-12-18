@@ -153,10 +153,12 @@ object ParityCompare {
     fun standalone(needle: String): Boolean = needle.length <= 2 && needle.all { it.isLetterOrDigit() }
 
     /**
-     * Where [needle] first occurs in [vt] at or after [from] where [slot] shows it ([VitroRender.showsIn]), or -1.
+     * Where [needle] first occurs in [vt] at or after [from] where [slot] shows it, or -1.
      * capture.mjs keeps only the runs that show in their slot, so a text Vitro lays out past the slot's edge (the weather
      * forecast's fifth high, "15.3°", whose "°" the forecast's scroller cuts off at the card's edge) is no match for
-     * the text HA shows next to it (that day's low, "7" and "°").
+     * the text HA shows next to it (that day's low, "7" and "°"). Any line of a wrapped occurrence can show it ([shows]):
+     * one whose first lines are laid out above the slot shows by a later line, as the capture keeps a run any of whose
+     * range shows (#3001).
      */
     fun shownOccurrence(render: VitroRender, vt: VitroText, needle: String, from: Int, slot: CssRect?, exact: Boolean = false): Int {
         var at = from
@@ -165,7 +167,7 @@ object ParityCompare {
             if (idx < 0) return idx
             // [exact]: only where the run has the text in HA's own case.
             val sameCase = !exact || vt.normalized.regionMatches(idx, needle, 0, needle.length, ignoreCase = false)
-            if (sameCase && (slot == null || render.showsIn(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1, slot))) return idx
+            if (sameCase && (slot == null || shows(render, vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1, slot, null))) return idx
             at = idx + 1
         }
     }

@@ -1,15 +1,15 @@
 {
   "issue": "#2554",
   "introduced_by": "home-assistant/frontend#29669",
-  "version": "20261125.1",
+  "version": "20261125.5",
   "chunks": {
     "/frontend_latest/2434.d62f6bdd3c8ee7d5.js": {
       "sha256": "0cbd052864e52686c1af68ee5cf9ff856463344d0189846509af4492b0a2b837",
       "before": "const e=this._autofocusElement;",
       "after": "const e=(()=>{const el=this.querySelector(\"[autofocus]\");if(el)return el;for(const slot of this.querySelectorAll(\"slot\")){for(const node of slot.assignedElements({flatten:true})){if(node.matches(\"[autofocus]\"))return node;const nested=node.querySelector(\"[autofocus]\");if(nested)return nested}}return null})();"
     },
-    "/frontend_latest/45268.03a2d4d53c7806b5.js": {
-      "sha256": "24f24ab069c9f360e6f497ceb4e81695db8356d1c6cc79c714cee1e1be331b9b",
+    "/frontend_latest/45268.daaa05435fc66304.js": {
+      "sha256": "a615e8fd2ef7f631a94524da6123459636203fe69ac2c7a987f0931c5bff69ed",
       "before": "const e=this._autofocusElement;",
       "after": "const e=(()=>{const el=this.querySelector(\"[autofocus]\");if(el)return el;for(const slot of this.querySelectorAll(\"slot\")){for(const node of slot.assignedElements({flatten:true})){if(node.matches(\"[autofocus]\"))return node;const nested=node.querySelector(\"[autofocus]\");if(nested)return nested}}return null})();"
     },

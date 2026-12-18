@@ -213,6 +213,12 @@ open class PlatformApi(
     val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
 
     /**
+     * `AccessibilityNodeInfo.setHintText`, which TalkBack reads after a control's name (what selecting it does), exists
+     * (Android 8). Below it a node has no hint.
+     */
+    val hasAccessibilityHintText: Boolean get() = apiLevel >= 26
+
+    /**
      * `AccessibilityNodeInfo.setStateDescription` exists (Android 11): a slider can tell TalkBack what its value reads
      * as (`2,700 K`). Below it, TalkBack reads a slider's value as a percentage of its range.
      */

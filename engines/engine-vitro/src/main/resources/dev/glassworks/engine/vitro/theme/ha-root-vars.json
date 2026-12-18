@@ -1,7 +1,7 @@
 {
- "_comment": "Home Assistant frontend 20261125.1's :root custom properties with its default theme, as it declares them (Apache-2.0, Copyright Home Assistant contributors), from tools/vitro-parity/ha-root-vars.mjs. Don't edit: run the script again.",
+ "_comment": "Home Assistant frontend 20261125.5's :root custom properties with its default theme, as it declares them (Apache-2.0, Copyright Home Assistant contributors), from tools/vitro-parity/ha-root-vars.mjs. Don't edit: run the script again.",
  "release": "2026.12",
- "frontend": "20261125.1",
+ "frontend": "20261125.5",
  "light": {
   "accent-color": "#ff9800",
   "amber-color": "#ffc107",

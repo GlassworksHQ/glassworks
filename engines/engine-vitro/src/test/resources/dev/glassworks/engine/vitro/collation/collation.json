@@ -1,6 +1,6 @@
 {
  "_comment": "HA's stringCompare order (Intl.Collator(language, { numeric: true }), stable): written by tools/vitro-parity/collation-oracle.mjs.",
- "frontend": "20261125.1",
+ "frontend": "20261125.5",
  "icu": "78.3",
  "names": [
   "Lamp 10",

@@ -2,9 +2,9 @@
  "case": "more-info-cover-door-open",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "b823196ef8264f92aaeaeb42edc6ee32cc99128bd45bce5ed0b68671051a041d",
+ "pngSha256": "b3d13f02c9668b9a59ec46a6db1474590bb42aeff3981a2519a43bf9797abd24",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

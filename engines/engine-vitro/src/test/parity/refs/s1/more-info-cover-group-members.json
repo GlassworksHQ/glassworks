@@ -2,9 +2,9 @@
  "case": "more-info-cover-group-members",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "175e309194c87b4bca657399ac3cc2990066c2804681e359befebda9d6da851a",
+ "pngSha256": "d753a439f6dd1bf7887aafe29a6a17e057180e3a2d5837eae21716e6f1f2331f",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

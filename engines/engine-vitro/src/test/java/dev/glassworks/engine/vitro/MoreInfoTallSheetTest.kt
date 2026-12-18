@@ -415,8 +415,8 @@ class MoreInfoTallSheetTest {
         val buttons = all(s).filterIsInstance<CoverActionButton>().first().parent as View
         fun check(w: Int, h: Int, size: Int, row: Int) {
             s.resize(w, h)
-            assertEquals(size, control.width)
-            assertEquals(size, control.height)
+            assertEquals(size, control.drawingSize)
+            assertEquals(size, control.height - 2 * control.inset)
             assertEquals(row, buttons.width)
         }
         check(1000, 700, 300, 360)

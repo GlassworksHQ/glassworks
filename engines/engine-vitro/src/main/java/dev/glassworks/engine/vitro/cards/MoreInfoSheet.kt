@@ -658,6 +658,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return ctx.px(height)
         }
         override val dialogWidthPx get() = if (!wide || fillWindow || panel.fullscreen) 0f else exactWidthPx
+        override val bottomSheet get() = !wide
 
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx

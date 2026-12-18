@@ -384,14 +384,14 @@ class ParityWrapTest {
 
     /**
      * Vitro's [text] laid out whole at 190 px in a box that clips it: [above] px of it cut from above (the text moved up
-     * in the box), and the box [height] tall. The box sits 100 px down the slot, so what it cuts from above is still in
-     * the slot, as in a card: only the box hides it.
+     * in the box), and the box [height] tall. The box sits [down] px down the slot, 100 by default, so what it cuts from
+     * above is still in the slot, as in a card: only the box hides it.
      */
-    private fun cutText(text: String, above: Int, height: Int): TextView {
+    private fun cutText(text: String, above: Int, height: Int, down: Int = 100): TextView {
         val box = FrameLayout(slot.context)
         val tv = TextView(slot.context).apply { this.text = text; textSize = 14f; includeFontPadding = false }
         box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = -above })
-        slot.addView(box, FrameLayout.LayoutParams(190, height).apply { topMargin = 100 })
+        slot.addView(box, FrameLayout.LayoutParams(190, height).apply { topMargin = down })
         layout()
         assertEquals("the setup: the box is $height px tall", height, box.height)
         assertEquals("the setup: the text is $above px up in it", -above, tv.top)
@@ -416,6 +416,60 @@ class ParityWrapTest {
         // A line start a word earlier in a hidden line still fails: it's compared.
         val earlier = wraps(measure(3, ha(SENSOR, h, listOf(wordBefore(SENSOR, whole[0]), whole[1]), lh = lh))).single()
         assertTrue(earlier, "line 2" in earlier)
+    }
+
+    /** HA texts the host doesn't find in Vitro's views, or Vitro texts it finds that HA doesn't show. */
+    private fun unmatched(m: ParityMeasure) = m.over(Threshold()).filter { "not found in Vitro's views" in it || "HA doesn't show" in it }
+
+    @Test
+    fun aTextWhoseFirstLinesAreAboveTheSlotIsMatchedByALaterLine() {
+        // #3001: the box at the slot's top, the text moved up in it by its first two lines, so only its third line
+        // shows, inside the slot. HA keeps the text (some of its range shows in the slot), its box starting two lines
+        // above the slot. Vitro's occurrence is matched by the line that shows: found, its wrap judged, and no extra.
+        val whole = wholeBreaks(SENSOR, 190)
+        assertEquals("the setup: three lines", 2, whole.size)
+        val probe = label(SENSOR, 190)
+        layout()
+        val twoUp = probe.layout.getLineBottom(1)
+        val h = height(probe, 3)
+        val lh = probe.lineHeight
+        slot.removeAllViews()
+        cutText(SENSOR, twoUp, 300, down = 0)
+        val m = measure(3, ha(SENSOR, h, whole, lh = lh).put("y", -twoUp))
+        assertEquals(emptyList<String>(), unmatched(m))
+        assertTrue("found: ${m.texts.single()}", m.texts.single().sizeVitro != null)
+        assertEquals(emptyList<String>(), wraps(m))
+        // Its wrap is judged: a line start a word earlier fails.
+        val earlier = wraps(measure(3, ha(SENSOR, h, listOf(wordBefore(SENSOR, whole[0]), whole[1]), lh = lh).put("y", -twoUp))).single()
+        assertTrue(earlier, "line 2" in earlier)
+    }
+
+    @Test
+    fun aTextWhoseLaterLinesAreBelowTheSlotIsMatchedByItsFirstButNotAWordInThem() {
+        // #3001: the other way round, the box at the slot's bottom with only the text's first line in the slot. The
+        // text is matched by that line; a word only its last line has is not in the slot, so it's no match.
+        val whole = wholeBreaks(SENSOR, 190)
+        val probe = label(SENSOR, 190)
+        layout()
+        val one = probe.layout.getLineBottom(0)
+        val lastWord = SENSOR.substring(probe.layout.getLineStart(2)).trim().split(' ').last()
+        assertTrue("the setup: \"$lastWord\" is on the last line only", SENSOR.indexOf(lastWord) >= probe.layout.getLineStart(2))
+        slot.removeAllViews()
+        cutText(SENSOR, 0, 300, down = 600 - one)
+        val m = measure(3, ha(SENSOR, height(probe, 3), whole, lh = probe.lineHeight, shown = 1))
+        assertEquals(emptyList<String>(), unmatched(m))
+        assertTrue("found: ${m.texts.single()}", m.texts.single().sizeVitro != null)
+        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        try {
+            val render = VitroRender(bitmap, 1f, listOf(CssRect(0.0, 0.0, 480.0, 600.0)), listOf(slot), slot, emptyList(), emptyList(), emptyList())
+            val vt = render.texts(0).single()
+            assertEquals(0, ParityCompare.shownOccurrence(render, vt, SENSOR, 0, render.slots[0]))
+            assertEquals(-1, ParityCompare.shownOccurrence(render, vt, lastWord, 0, render.slots[0]))
+            // The same word in a slot that takes in the box is found.
+            assertTrue(ParityCompare.shownOccurrence(render, vt, lastWord, 0, CssRect(0.0, 0.0, 480.0, 1000.0)) > 0)
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     @Test

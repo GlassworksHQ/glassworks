@@ -2,9 +2,10 @@
  "case": "more-info-camera-still",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2c4ec752139872bb4eb014cf25f74477bdd7feef446af774529a284b2c596032",
+ "pngSha256": "2e3f0a28e701aa67888488156913392346db71b8a14be41e458e1e73369676c5",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

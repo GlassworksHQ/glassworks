@@ -11,7 +11,7 @@ the part the fake answers with to hacore-<version>.json next to it, which is com
 It also reads, from the same wheel's Python source (parsed, never imported or run), which attributes HA keeps in the
 state of an entity that isn't available (`unavailable`: the shared ones every entity writes, and each domain's
 capability attributes), so the transition cases' unavailable states hold what HA's do (transitions.py). Parsing HA's
-source takes Python 3.12 or newer, and 3.14 for the pinned cores, 2026.11.3 and 2026.12.0b2 (their `except A, B:`). Only regenerating needs
+source takes Python 3.12 or newer, and 3.14 for the pinned cores, 2026.11.3 and 2026.12.2 (their `except A, B:`). Only regenerating needs
 it: CI and the tests read the committed JSON (test_unavailable.py's wheel check, which runs only with the wheel cached,
 fails on an older Python and says to use 3.14).
 
@@ -35,8 +35,8 @@ import frontend_pin  # noqa: E402
 
 # The homeassistant wheels of the harness's releases (frontend_pin.RELEASES): version -> (SHA-256, PyPI URL).
 WHEELS = {
-    "2026.12.0b2": ("bfad648f673ef53cb51e79e0a14fe4e9a86ba232b0e5b69bc3604ef431890ae6",
-                    "https://files.pythonhosted.org/packages/c3/99/08d483a1bb5467fa23af8d8c5eda9644ed1dfd1285057830a7c1afcec9d9/"),
+    "2026.12.2": ("ba1da4daddd82935861078a7dfd118e8e9565b0e0a38bc670c9aa559870ef6e6",
+                  "https://files.pythonhosted.org/packages/d6/81/64b96a81f15c64595a240c7daf5eab7cb960e575a5217adabdb0a4f7d4b2/"),
     "2026.11.3": ("1812e29d14ae255441427abdbbb14941e753689f7add6c967f9d6075fd97348d",
                   "https://files.pythonhosted.org/packages/28/03/f6b655bae36492b3c2cfc17145d559309081c68ec21c578bc78e4cb027f3/"),
 }
