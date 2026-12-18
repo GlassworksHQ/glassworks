@@ -2,7 +2,7 @@
  "case": "more-info-camera-talk-off-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "c08427c012775162ecba483b58e404959f8c5cdc1722685825fcd9826afe1e6b",
+ "pngSha256": "4ff53e6acfaddb64024b9cd77932812dd7ce61ca9f09b5d1a7c42c19623ec9a7",
  "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -58,19 +58,6 @@
    "size": 20,
    "weight": 500,
    "color": "rgb(20, 20, 20)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Connecting",
-   "x": 29,
-   "y": 83,
-   "w": 61.27,
-   "h": 14,
-   "size": 12,
-   "weight": 500,
-   "color": "rgb(255, 255, 255)",
    "transform": "none"
   },
   {

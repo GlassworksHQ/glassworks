@@ -2,7 +2,7 @@
  "case": "more-info-camera-talk-connecting-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "8187ce8350b5bd6d8dc04c7b9868c90132b3739eb3ec78f7cff3c0d8c2edf60d",
+ "pngSha256": "b1bdcd35603e97eb18c901b5f37c4d20fc9db4d5360c36602069ed537439ae26",
  "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -58,19 +58,6 @@
    "size": 20,
    "weight": 500,
    "color": "rgb(20, 20, 20)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Connecting",
-   "x": 29,
-   "y": 83,
-   "w": 61.27,
-   "h": 14,
-   "size": 12,
-   "weight": 500,
-   "color": "rgb(255, 255, 255)",
    "transform": "none"
   },
   {
