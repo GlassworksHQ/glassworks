@@ -42,7 +42,7 @@ class IslandMissTest {
         fun next(pending: Boolean, until: Long, deadline: Long = 54_000) {
             passes.awaitNext(pending, deadline, 3_000, { now }, { now += it }) {
                 polls++
-                now < until
+                if (now < until) IslandPasses.Poll.PENDING else IslandPasses.Poll.PROGRESS
             }
         }
         next(true, 1_500)
