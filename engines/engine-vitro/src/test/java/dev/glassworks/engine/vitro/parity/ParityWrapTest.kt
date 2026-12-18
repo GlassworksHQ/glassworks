@@ -532,6 +532,25 @@ class ParityWrapTest {
         assertTrue(reason, "(3 line(s) vs 1)" in reason)
     }
 
+    @Test
+    fun aVitroLineItsParentsClipBoundsHideDoesntShow() {
+        // CodeRabbit r4977605209: Markdown's MdBox clips `overflow: hidden` by its clip bounds, with clipChildren off. A
+        // box 40 px down the slot whose clip bounds show two of the text's three lines: HA's two of three pass, its
+        // three fail.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context).apply { clipChildren = false }
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300).apply { topMargin = 40 })
+        layout()
+        assertEquals("the setup: the same breaks", whole, vitroBreaks(tv))
+        box.clipBounds = android.graphics.Rect(0, 0, 190, tv.layout.getLineBottom(1))
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+        val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))).single()
+        assertTrue(reason, "(3 line(s) vs 2)" in reason)
+    }
+
     private companion object {
         const val SENSOR = "Upstairs Guest Bedroom Reading Nook Temperature Next To The Window"
         const val LIGHT = "Upstairs Guest Bedroom Reading Nook"

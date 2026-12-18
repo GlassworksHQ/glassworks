@@ -347,3 +347,20 @@ test('texts: a box that hides its overflow cuts its text at its padding edge, no
     <div style="position:absolute;left:0;top:${-1 - one.y - one.h}px;width:10ch;font:16px monospace;line-height:24px">alpha</div></div>`, PAGE);
   assert.deepEqual(above.map((t) => t.text), [], 'a text in the top border');
 });
+
+test('texts: a line shows by how much of its glyphs shows, and a wrapped run none of whose glyphs shows isn\'t recorded (#2987)', { skip }, async () => {
+  // Lines 24 px apart, in a box [height] px tall 50 px down the page that hides its overflow; the text's first glyph top
+  // [at] px above the box's top.
+  const text = 'alpha beta gamma delta';
+  const [[whole]] = await texts(wrapped(text, 10, '24px'), PAGE);
+  const [[one]] = await texts(wrapped('alpha', 10, '24px'), PAGE);
+  const cut = async (at, height) => (await texts(`<div style="position:absolute;left:0;top:50px;width:500px;height:${height}px;overflow:hidden">
+    <div style="position:absolute;left:0;top:${-(at + whole.y)}px;width:10ch;font:16px monospace;line-height:24px">${text}</div></div>`, PAGE))[0];
+  // A band inside the second line's glyphs: 1 px of them shows that line (the third hidden below); 0.25 px shows none.
+  const mid = 24 + one.h / 2;
+  assert.deepEqual((await cut(mid, 1)).map((t) => [t.text, t.shown]), [[text, 2]], 'a 1 px band');
+  assert.deepEqual((await cut(mid, 0.25)).map((t) => t.text), [], 'a 0.25 px band');
+  // A box between the first and second lines' glyphs: its range passes the slot, but no glyph shows.
+  assert.ok(24 - one.h > 4, `the setup: ${24 - one.h} px between two lines' glyphs`);
+  assert.deepEqual((await cut(one.h + 1, 3)).map((t) => t.text), [], 'a box between two rows of glyphs');
+});
