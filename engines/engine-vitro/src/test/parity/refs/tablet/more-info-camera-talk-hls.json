@@ -1,0 +1,228 @@
+{
+ "case": "more-info-camera-talk-hls",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "ff7fef4859c262091506f2a21efff05bcd87190eba8f09a0c3b9aba4dda1b4ad",
+ "captureEnv": 4,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 116,
+  "y": 32,
+  "width": 1048,
+  "height": 736
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 124.44,
+   "y": 40,
+   "w": 1031.11,
+   "h": 719.98,
+   "type": "ha-more-info-dialog",
+   "mode": "dialog",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Front Porch",
+   "x": 60,
+   "y": 18,
+   "w": 72.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Camera",
+   "x": 60,
+   "y": 34,
+   "w": 69.58,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Connecting",
+   "x": 29,
+   "y": 83,
+   "w": 61.27,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Start talking",
+   "x": 921.61,
+   "y": 675.98,
+   "w": 76.5,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(122, 122, 122)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "camera.clarity_hls_1": {
+   "s": "streaming",
+   "a": {
+    "friendly_name": "Front Porch Camera",
+    "supported_features": 2,
+    "frontend_stream_type": "hls",
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+   },
+   "lc": 1794494280,
+   "lu": 1794494280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "camera.clarity_hls_1",
+    "pl": "onvif",
+    "di": "device-1",
+    "en": "Camera",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Front Porch"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "camera"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "camera": {
+     "_": {
+      "default": "mdi:video",
+      "state": {
+       "off": "mdi:video-off"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.camera.entity_component._.state.idle": "Idle",
+    "component.camera.entity_component._.state.recording": "Recording",
+    "component.camera.entity_component._.state.streaming": "Streaming",
+    "component.camera.entity_component._.state_attributes.access_token.name": "Access token",
+    "component.camera.entity_component._.state_attributes.brand.name": "Brand",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.name": "Stream type",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.state.hls": "HLS",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.state.webrtc": "WebRTC",
+    "component.camera.entity_component._.state_attributes.model_name.name": "Model",
+    "component.camera.entity_component._.state_attributes.motion_detection.name": "Motion detection",
+    "component.camera.entity_component._.state_attributes.motion_detection.state.false": "Disabled",
+    "component.camera.entity_component._.state_attributes.motion_detection.state.true": "Enabled"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "camera.clarity_hls_1"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-front-porch-camera",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "camera.clarity_hls_1",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-camera-clarity_hls_1",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Camera",
+    "platform": "onvif",
+    "translation_key": null,
+    "unique_id": "camera.clarity_hls_1",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
+  {
+   "request": {
+    "type": "camera/capabilities",
+    "entity_id": "camera.clarity_hls_1"
+   },
+   "events": [],
+   "result": {
+    "frontend_stream_types": [
+     "hls"
+    ],
+    "two_way_audio": true
+   }
+  }
+ ]
+}

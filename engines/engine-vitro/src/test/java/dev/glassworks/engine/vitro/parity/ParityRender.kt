@@ -742,6 +742,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             view.useTestSession(
                 testSession(
                     haBase = http.base,
+                    // A two-way camera's case (#2880): a WebRTC player that can talk and never plays, as CameraTalkProbe says.
+                    cameraPlayers = if (case.cameraCanTalk || case.moreInfoCameraTalk != null) {
+                        dev.glassworks.engine.vitro.camera.CameraPlayers(mapOf(dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC to dev.glassworks.engine.vitro.device.CameraTalkProbe.webRtc))
+                    } else null,
                     store = store,
                     accessToken = { if (islands) ParityIslands.TOKEN else null },
                     islandServer = islandServer,
@@ -823,6 +827,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     },
                 ),
             )
+            // A Talk case (#2880): a page that can talk, as a panel's, whose host grants no microphone.
+            if (case.cameraCanTalk || case.moreInfoCameraTalk != null) view.session?.cameraTalk = dev.glassworks.engine.vitro.camera.CameraTalkPage(ParityTalkHost)
             shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it, haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
             // A panel case (#1736) draws over a view with nothing in it, as the panel opens over whatever was on screen.
@@ -878,6 +884,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         settle(view, ref, w, h)
                     }
                     if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
+                    // A Talk case (#2880): the sheet's microphone row in the case's state, as HA's dialog is told it.
+                    if (ref != null) case.moreInfoCameraTalk?.let { talk ->
+                        val sheet = view.openSheet ?: error("$id: the camera dialog didn't open")
+                        ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.CameraTalkRow>().singleOrNull { it.isShown }
+                            ?.probeMicrophone(dev.glassworks.engine.vitro.device.CameraTalkProbe.state(talk), dev.glassworks.engine.vitro.device.CameraTalkProbe.level(talk))
+                            ?: error("${case.id}: Vitro's camera sheet shows no Talk row")
+                        settle(view, ref, w, h)
+                    }
                 } finally {
                     android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, scale)
                     // Whatever the open did, the recorder goes with it: no later case's hand-off lands in this list.
@@ -1209,4 +1223,19 @@ internal fun pinPanelViewport(view: View, width: Int, height: Int) {
         this.width = width
         this.height = height
     }
+}
+
+/** A Talk case's page host (#2880): it grants no microphone permission and never hands Assist's microphone over. */
+private object ParityTalkHost : dev.glassworks.engine.PageHost {
+    override fun onPageStart(url: String) {}
+    override fun onPageStop(success: Boolean) {}
+    override fun onFirstPaint() {}
+    override fun onLocationChange(url: String?) {}
+    override fun redirect(url: String): String? = null
+    override fun onContentGone(killed: Boolean) {}
+    override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
+    override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit { ready(false); return {} }
+    override fun trusts(url: String): Boolean = false
+    override fun onConnect(port: dev.glassworks.engine.PagePort) {}
+    override fun onPortMessage(port: dev.glassworks.engine.PagePort, message: org.json.JSONObject) {}
 }

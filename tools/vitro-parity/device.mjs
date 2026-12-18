@@ -43,7 +43,7 @@ import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
-import { mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
+import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
@@ -51,6 +51,7 @@ import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.m
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
+import { cameraRecord } from './lib/camerarecord.mjs';
 import { finishRunFiles, startRunFiles } from './lib/runfiles.mjs';
 
 const run = promisify(execFile);
@@ -370,6 +371,10 @@ async function main() {
    * drawn again: its cards stay unsettled (not judged), and the log says so.
    */
   let unframedSplits = 0;
+  // Vitro screens with no frame after their layout, in a row in this app start, and the restarts spent on them (#2946):
+  // after two, the next /next ends the app start ([restartPending]) and a fresh one draws them (lib/redraw.mjs frameStall).
+  const frameState = frameStall.start();
+  let restartPending = false;
   /**
    * The halvings each original screen may spend finding the card that hands it to HA's frontend when Vitro's log names
    * none (lib/culprits.mjs). Past it, the part's cards are reported unsettled (not judged), and the shard goes on.
@@ -408,7 +413,7 @@ async function main() {
   let drawStart = 0;
   /** The screens drawn again after an adb drop, and what dropped (the manifest's `adb`). */
   const adbScreens = {};
-  const done = {};
+  let done = {};
   const failures = {};
   // Screens whose canvas size never took, and planned screens a side drew empty (#2747): they fail the run.
   const guard = new ScreenGuard();
@@ -464,6 +469,8 @@ async function main() {
           ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
+          // A two-way camera's Talk state (#2880): the probe sends HA's dialog its player's events.
+          ...(current.more_info_camera_talk ? { moreInfoCameraTalk: current.more_info_camera_talk } : {}),
         } : (dialogKind ? { dialogKind } : {});
         const panelOpts = current?.panel ? {
           panel: current.panel,
@@ -522,6 +529,13 @@ async function main() {
         return send(res, 200, Object.fromEntries([...islandStates].map(([k, v]) => [k, { ...v, age: now - v.at }])));
       }
       if (req.method === 'GET' && u.pathname === '/next') {
+        // Vitro's window stopped handing frames for this app start (frameStall): this start draws nothing more, and the
+        // driver's loop starts a fresh one for the screens still queued (a screen waiting for its release's fake waits on).
+        if (restartPending) {
+          restartPending = false;
+          current = null;
+          return send(res, 200, { done: true });
+        }
         const screen = waiting || queue.shift() || null;
         waiting = null;
         current = screen;
@@ -583,6 +597,10 @@ async function main() {
           ...(current.more_info && current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // And the vacuum's clean-areas view with its picks, which DeviceParityRun opens in Vitro's sheet (#1907).
           ...(current.more_info && Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
+          // And the camera's Talk state, which DeviceParityRun tells Vitro's sheet (#2880, CameraTalkStep).
+          ...(current.more_info && current.more_info_camera_talk ? { moreInfoCameraTalk: current.more_info_camera_talk } : {}),
+          // A two-way camera, Talk step or not: Vitro's page gets a WebRTC player that can talk (CameraTalkProbe).
+          ...(current.camera_can_talk ? { cameraCanTalk: true } : {}),
           // A native panel screen (#2122): History or Logbook, optional recorder prefs and Add target picker step.
           ...(current.panel ? { panel: current.panel } : {}),
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
@@ -686,6 +704,9 @@ async function main() {
           const batch = views.get(r.batch);
           Object.assign(r, oracleStamp(batch.fixture?.oracle_patch, batch.oraclePatchSha256));
         }
+        // What the fake's camera transports served by then (lib/camerarecord.mjs), on a screen that streamed one.
+        const cameras = cameraRecord(await fetch(`${fake.origin}/clarity/cameras`).then((x) => x.json()).catch(() => null));
+        if (cameras) r.fakeCameras = cameras;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
         console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
         guard.drew(r.batch, r.engine, r.dump?.slots?.length ?? 0, views.get(r.batch)?.expectSlots);
@@ -742,6 +763,22 @@ async function main() {
           // What to do with the result, in lib/redraw.mjs's order: drawn once more (at most once a screen) for a capture
           // that stayed blank, at once; split for an overflow, no frame or HA's frontend; drawn once more for an island
           // not drawn, or islands that hadn't gone still (#1721), once the screen isn't split for another reason; else kept.
+          // Two Vitro screens in a row with no frame after their layout, a screen's own redraw included: its window stopped
+          // handing frames for this app start (#2946: CI's shard 18 drew 7 cards blank, each redraw in the same start blank
+          // too). This screen goes back on the queue, never kept, and the app starts again before it. An earlier screen of
+          // the run that was kept is drawn again too; one split or drawn again already has its parts on the queue.
+          const stall = frameStall(frameState, batch.id, r);
+          if (stall.restart) {
+            const again = stall.screens.filter((id) => id !== batch.id && done[id] !== undefined);
+            done = withoutScreens(done, again);
+            // Each drawn afresh: the stalled start's retries (a blank capture drawn once more) don't carry over.
+            queue.unshift(...[batch, ...again.map((id) => views.get(id))].map(freshDraw));
+            restartPending = true;
+            console.warn(`::warning title=Vitro device parity::${batch.id}: Vitro drew no frame after its layout on ${stall.screens.length > 1 ? `${stall.screens.length} screens` : 'two draws'} in a row (${stall.screens.join(', ')}): its window stopped handing frames for this app start (#2946). Starting the app again, then drawing ${[batch.id, ...again].join(', ')} again`);
+            current = null;
+            return send(res, 200, {});
+          }
+          if (stall.spent) console.warn(`  ${batch.id}: no frame after its layout again, and this shard's ${FRAME_RESTARTS} app restarts for that are spent`);
           const unframedSpent = unframedSplits >= UNFRAMED_SPLITS;
           const step = vitroStep(batch, r, { unframedSpent });
           // How many times each island's mount changed width on this draw (the parity extension's count, #1840). A screen
@@ -861,7 +898,11 @@ async function main() {
   // included, can't scroll out of a ring buffer filled by later screens. HWUI's warnings (OpenGLRenderer) and Vitro's
   // own say when a window lost its surface and when Vitro asked for a new one (#1318).
   const LAUNCH_LOG = 'logcat -d -b main,system,crash -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W ' +
-    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
+    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V ' +
+    // Vitro's camera players (#2880): its feed's fallbacks, and what Media3 and Android's codecs say when a stream
+    // loads, fails or never draws. Warnings only from the codecs, which are chatty at info.
+    'VitroCamera:V ExoPlayerImpl:V ExoPlayerImplInternal:V MediaCodecRenderer:V MediaCodecVideoRenderer:V ' +
+    'MediaCodecUtil:W HlsPlaylistTracker:V DefaultHttpDataSource:V MediaCodec:W CCodec:W *:S';
   /** The lines of a launch's log that say why a screen died: the crash, a native fault, a kill, the app's own errors. */
   const CRASH_LINE = /FATAL|AndroidRuntime|\b(libc|DEBUG|lowmemorykiller|lmkd)\b|ActivityManager.*(died|[Kk]ill|crash|ANR|not responding)|Exception|VitroDeviceParity/;
   const launchLogs = [];
@@ -871,6 +912,8 @@ async function main() {
   const launch = async () => {
     if (launches > mine.length * 3 + 10) throw new Error('too many restarts: the app keeps dying outside any screen');
     launches++;
+    // A fresh app start: a fresh window, so a run of screens with no frame starts over.
+    frameStall.newStart(frameState);
     const launchStart = Date.now();
     await shell(`am force-stop ${PKG}`).catch(() => {});
     const child = spawn(ADB, adbArgs(['shell', 'am', 'instrument', '-w', '-r', '-e', 'control', `http://127.0.0.1:${controlPort}`, '-e', 'class', TEST, RUNNER]), { stdio: ['ignore', 'pipe', 'pipe'] });

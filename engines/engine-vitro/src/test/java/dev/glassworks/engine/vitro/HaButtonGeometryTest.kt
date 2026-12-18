@@ -211,4 +211,61 @@ class HaButtonGeometryTest {
         assertEquals(36 to 42, parts(null))
         assertEquals(27 to 33, parts(18f))
     }
+
+    /**
+     * #2880: Talk's Stop pill turns from its microphone to the connecting spinner (and back) after it is laid out. It
+     * must then place its label and take its width as a pill built that way does: the device run's connecting pill
+     * kept the microphone's 28 px slot for the 16 px spinner, 12 px too wide.
+     */
+    @Test
+    fun aLaidOutPillThatChangesItsStartSlotLaysOutAsANewOne() {
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        fun pill(spinner: Boolean) = HaButton(testContext(activity, theme = testTheme(false)), accent = true).apply {
+            setLabel("Stop talking")
+            if (spinner) setStartSpinner() else setStartIcon("mdi:microphone")
+        }
+        fun attached(b: HaButton) = b.also {
+            root.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, 60))
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        fun geometry(b: HaButton): Pair<Int, Int> {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val label = (0 until b.childCount).map(b::getChildAt).filterIsInstance<TextView>().single { it.text.toString() == "Stop talking" }
+            return b.width to label.left
+        }
+        val connecting = geometry(attached(pill(spinner = true)))
+        val on = geometry(attached(pill(spinner = false)))
+        val turning = attached(pill(spinner = false))
+        turning.setStartSpinner()
+        assertEquals("microphone, then spinner", connecting, geometry(turning))
+        turning.setStartIcon("mdi:microphone")
+        assertEquals("spinner, then microphone", on, geometry(turning))
+    }
+
+    /**
+     * #2880: setStartIcon also centers the loading spinner on the whole pill (its margin evens out the start slot's
+     * padding). A pill laid out plain that gains its icon later must, loading, put that spinner where a pill built
+     * with its icon does.
+     */
+    @Test
+    fun aLaidOutPlainPillThatGainsAStartIconCentersItsLoadingSpinnerAsANewOne() {
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        fun pill() = HaButton(testContext(activity, theme = testTheme(false)), accent = true).apply { setLabel("Stop talking") }
+        fun attached(b: HaButton) = b.also {
+            root.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, 60))
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        fun loadingSpinnerLeft(b: HaButton): Int {
+            b.setState(enabled = true, loading = true)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            return (0 until b.childCount).map(b::getChildAt)
+                .filterIsInstance<dev.glassworks.engine.vitro.cards.HaSpinner>().single { it.visibility == View.VISIBLE }.left
+        }
+        val built = loadingSpinnerLeft(attached(pill().apply { setStartIcon("mdi:microphone") }))
+        val gained = attached(pill())
+        gained.setStartIcon("mdi:microphone")
+        assertEquals(built, loadingSpinnerLeft(gained))
+    }
 }

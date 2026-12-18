@@ -143,3 +143,53 @@ export function widthLoopFailures({ batch, step, r, counts, sections }) {
   }
   return failed;
 }
+
+/** How many times a shard starts the app again for screens with no frame after their layout ([frameStall]). */
+export const FRAME_RESTARTS = 3;
+
+/**
+ * Whether Vitro's window has stopped handing frames to the screen for good in this app start (#2946), from each result
+ * [r] of screen [id] in turn: two Vitro results in a row with no frame after their layout (DeviceParityRun's `framed`
+ * false), a screen's own redraw included. Then `restart` is true with the `screens` to draw again after a fresh app
+ * start: a window whose surface is stuck stays stuck for the whole app start (CI's job 154703925531, shard 18: 7 cards
+ * blank, each drawn once more in the same start). At most [FRAME_RESTARTS] times a shard; past that, `spent`. A framed
+ * Vitro result breaks the run, and so does a new app start ([frameStall.newStart]); a web result says nothing of Vitro's
+ * window. [state] comes from [frameStall.start].
+ */
+export function frameStall(state, id, r) {
+  if (!r || r.engine !== 'vitro') return { restart: false };
+  if (r.framed !== false) {
+    state.run = [];
+    return { restart: false };
+  }
+  state.run.push(id);
+  if (state.run.length < 2) return { restart: false };
+  if (state.restarts >= FRAME_RESTARTS) return { restart: false, spent: true };
+  const screens = [...new Set(state.run)];
+  state.run = [];
+  state.restarts++;
+  return { restart: true, screens };
+}
+
+/** A shard's [frameStall] state: none of its screens unframed yet, no restart spent. */
+frameStall.start = () => ({ run: [], restarts: 0 });
+
+/** A new app start: a fresh window, so the run of unframed screens starts over. */
+frameStall.newStart = (state) => { state.run = []; };
+
+/**
+ * [batch] as a screen queued again for a fresh app start ([frameStall]): its per-draw retry state cleared, so the new
+ * start's draw gets the retries any screen gets (a blank capture drawn once more, [redrawReason]) rather than inheriting
+ * the stalled start's. The screen's id, cases and plan stay.
+ */
+export function freshDraw(batch) {
+  batch.redrawn = undefined;
+  batch.blank = false;
+  return batch;
+}
+
+/** [done] (screen id -> ms) without the screens [ids]: a new object, the others' times as they were. */
+export function withoutScreens(done, ids) {
+  const drop = new Set(ids);
+  return Object.fromEntries(Object.entries(done).filter(([id]) => !drop.has(id)));
+}

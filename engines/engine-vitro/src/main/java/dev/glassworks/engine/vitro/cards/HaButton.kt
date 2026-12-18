@@ -177,26 +177,33 @@ internal class HaButton(
         // Content-sized pills start the label at the slot gap. A constrained button
         // centers its wrapped lines as Web Awesome does.
         if (!wraps) label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        (label.layoutParams as LayoutParams).apply {
-            marginStart = ctx.px(sizeCss + START_GAP)
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        }
+        labelAfterSlot(sizeCss)
         setPaddingRelative(ctx.px(START_INSET), paddingTop, paddingEnd, paddingBottom)
         // webawesome's `.loading wa-spinner { position: absolute; left: calc(50% - 0.5em) }`: the spinner on the whole
         // pill's middle, not inside its now uneven padding (FrameLayout centers a child, then shifts it by its margin).
-        (spinner.layoutParams as LayoutParams).marginStart = (paddingEnd - paddingStart) / 2
+        spinner.layoutParams = (spinner.layoutParams as LayoutParams).apply { marginStart = (paddingEnd - paddingStart) / 2 }
         startIcon?.visibility = label.visibility
     }
     private var startIcon: MdiIconView? = null
     private var startSpinner: HaSpinner? = null
 
+    /**
+     * The label [slotCss] and the slot's gap from the start. Set back as the label's params, not changed in place: a
+     * margin start only becomes the left (or right) margin FrameLayout lays out by when the params are resolved, which
+     * a laid-out view does again only on setLayoutParams. Changed in place, the Talk pill kept the icon's 28 px after
+     * turning to the 16 px spinner (#2880).
+     */
+    private fun labelAfterSlot(slotCss: Float) {
+        label.layoutParams = (label.layoutParams as LayoutParams).apply {
+            marginStart = ctx.px(slotCss + START_GAP)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+    }
+
     /** A tiny spinner in the start slot. The camera's connecting button must still accept Stop. */
     fun setStartSpinner() {
         startIcon?.visibility = GONE
-        (label.layoutParams as LayoutParams).apply {
-            marginStart = ctx.px(16f + START_GAP)
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        }
+        labelAfterSlot(16f)
         setPaddingRelative(ctx.px(START_INSET), paddingTop, paddingEnd, paddingBottom)
         // HA's standalone ha-spinner keeps its 4 px stroke even at size=tiny. The button's own
         // loading indicator is thinner and hides the label, so leave it alone.

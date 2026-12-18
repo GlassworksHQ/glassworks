@@ -213,7 +213,26 @@ internal class CameraStreamBadge(
         updateVisibility()
     }
 
+    /**
+     * A device parity capture's hold (#2930, DeviceParityRun via CameraControlsHold): the controls hidden, as the
+     * capture hides HA's (`_hideControls`) and holds its `_showControls` aside until it's over (#2940), so both sides
+     * are captured settled whenever their last stream status change came. While it's on, nothing shows them: not a
+     * status change, focus, accessibility or a d-pad. Off (the default, and everywhere outside a capture) changes
+     * nothing; the next reveal shows them as before. Set only by the device parity harness: nothing under main/ sets it
+     * (CameraTwoWayHandOffTest checks).
+     */
+    internal var captureHold = false
+        set(value) {
+            field = value
+            if (!value) return
+            removeCallbacks(hide)
+            controls = false
+            updateVisibility()
+        }
+
     fun reveal() {
+        // Held: the controls stay hidden, but the badge still follows its stream (shown while connecting, as HA's is).
+        if (captureHold) return updateVisibility()
         controls = true
         updateVisibility()
         removeCallbacks(hide)
