@@ -1025,7 +1025,8 @@ async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = 
     await page.waitForTimeout(250);
   }
   if (expectType && info.slots[0]?.type !== expectType) throw new Error(`expected <${expectType}>, the page shows <${info.slots[0]?.type}>`);
-  // A native panel's strings and rows (#3017): raw states hold still as well as HA's own.
+  // A native panel's strings and rows (#3017): raw states hold still as well as HA's own. Every settle of a case
+  // passes its panel, after a transition or a grow too (Codacy r4981175750).
   await awaitPanelReady(page, panel);
   await page.evaluate(async () => { await document.fonts.ready; });
   await page.waitForTimeout(800);
@@ -1341,7 +1342,7 @@ async function capture() {
               if (c.card && info.slots.length) clipBefore = clipFor(info.slots[0], info);
               await fakePost('/vitro-parity/transition', { states: c.transition.states });
               await page.waitForTimeout(300);
-              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c), true));
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c), true, c.panel));
             }
             // A More Info case (#885): the dialog opens over the card's view, as a tap on the card opens it, and settles.
             if (c.more_info) {
@@ -1354,7 +1355,7 @@ async function capture() {
               if (c.more_info_camera_talk) {
                 await page.waitForFunction(moreInfoDialog, { moreInfo: c.more_info, moreInfoCameraTalk: c.more_info_camera_talk }, { timeout: 15000, polling: 100 });
               }
-              ({ stable } = await settle(page, cardElement(c.card), 15000, true));
+              ({ stable } = await settle(page, cardElement(c.card), 15000, true, false, false, c.panel));
             }
             // A graph waits on one-shot answers (the statistics card asks for statistics after its metadata): a call
             // still unanswered means the card isn't drawn yet. Wait for them (10 s at most), then settle again.
@@ -1376,7 +1377,7 @@ async function capture() {
               // grown for, or the screenshot would cut it short. Grown again if not, a few times at most.
               for (let grows = 1; ; grows++) {
                 await growTo(page, Math.ceil(info.docH));
-                ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c)));
+                ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c), false, c.panel));
                 if (afterGrow({ docHeight: info.docH, viewportHeight: page.viewportSize().height, grows }) === 'fits') break;
               }
             }
@@ -1398,7 +1399,7 @@ async function capture() {
               log(`${frame.id}/${c.id}: a pinned card on a page taller than the window: captured with a fine pointer`);
               touchOff.add(page);
               await setTouch(page, false);
-              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c)));
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c), false, c.panel));
             }
             const hidden = !info.slots.length && c.card && statesBefore && clipBefore;
             if (!info.slots.length && c.card && !hidden) throw new Error('no card on the page');
