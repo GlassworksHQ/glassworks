@@ -1284,10 +1284,11 @@ def camera_mjpeg(cam):
     return still and (still[1], [still[0]], 1 / STILL_MJPEG_INTERVAL_S, STILL_MJPEG_OPENING)
 
 
-def still_video(data):
-    """(folder, source.json) of the committed HLS loop of one still (its bytes), made by still_video.py under the
-    fixtures' videos/ folder: the one whose source.json names the picture's SHA-256. The fake never encodes, so the
-    device job needs no ffmpeg. Raises camera.Unavailable for a still with no committed video."""
+def still_video(data, codec="h264"):
+    """(folder, source.json) of the committed HLS loop of one still (its bytes) in [codec], made by still_video.py
+    under the fixtures' videos/ folder: the one whose source.json names the picture's SHA-256 and that codec (an
+    H.264 video's says none). The fake never encodes, so the device job needs no ffmpeg. Raises camera.Unavailable
+    for a still with no committed video in that codec."""
     import camera
     key = hashlib.sha256(data).hexdigest()
     base = HOME.get("fixtures_dir") and os.path.join(HOME["fixtures_dir"], "videos")
@@ -1297,10 +1298,34 @@ def still_video(data):
                 source = json.load(f)
         except (OSError, ValueError):
             continue
-        if source.get("sha256") == key:
+        if source.get("sha256") == key and source.get("codec", "h264") == codec:
             return os.path.join(base, name), source
-    raise camera.Unavailable(f"no committed video of this camera still (sha256 {key[:12]}): add it to still_video.py's "
-                             "STILLS and run it")
+    raise camera.Unavailable(f"no committed {codec} video of this camera still (sha256 {key[:12]}): add it to "
+                             "still_video.py's STILLS and run it")
+
+
+def stream_codec():
+    """The codec the home asks the camera stills' HLS in (`stream_codec` in its post): vp9 for the host capture, whose
+    browser plays no H.264 (#2943); h264 for everyone else, the device included. One variant either way: HA's
+    ha-hls-player sends a one-variant master straight to its media playlist, so the device's path is as before."""
+    return "vp9" if HOME.get("stream_codec") == "vp9" else "h264"
+
+
+# The HLS CODECS of an H.264 still video and of camera.py's streams: main at level 3.1 (an H.264 source.json names none).
+H264_CODECS = "avc1.4d401f"
+
+
+def camera_codecs(cam):
+    """fakeha's master-playlist hook: the HLS CODECS of the video [cam] plays (camera_video), as its source.json says;
+    H.264 for camera.py's own streams and a still with no committed video."""
+    import camera
+    still = camera_still(cam)
+    if not still:
+        return H264_CODECS
+    try:
+        return still_video(still[0], stream_codec())[1].get("codecs", H264_CODECS)
+    except camera.Unavailable:
+        return H264_CODECS
 
 
 def camera_video(cam, profile):
@@ -1311,7 +1336,7 @@ def camera_video(cam, profile):
     if not still:
         return camera.segments(profile), lambda: os.path.join(camera.root(), profile), None
     try:
-        folder, source = still_video(still[0])
+        folder, source = still_video(still[0], stream_codec())
     except camera.Unavailable as e:
         def missing(e=e):
             raise e

@@ -1,0 +1,12 @@
+{
+ "picture": "images/camera.png",
+ "sha256": "e7016589195edea19c3c234e729018bf76bd78510d770529775da76326a4b975",
+ "size": "512x288",
+ "loop_s": 4,
+ "fps": 15,
+ "frame_sha256": "b7da6d268c658dd96dc6f19d4a979ba767f9cc2945f5b51f19241e0958f477cf",
+ "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+ "codec": "vp9",
+ "codecs": "vp09.00.21.08",
+ "libvpx": "v1.14.0"
+}

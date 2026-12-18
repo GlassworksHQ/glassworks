@@ -46,6 +46,7 @@ import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate,
 import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates, withMjpegToken, withoutMjpegToken } from './lib/batches.mjs';
+import { cameraCodecGaps, camerasConnecting, holdCameraControls, releaseCameraControls, streamWaitDone } from './lib/camerahold.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
@@ -973,8 +974,33 @@ async function settleMasonry(page) {
   }
 }
 
+/**
+ * Waits until no camera stream on the page is still connecting, 10 s at most (lib/camerahold.mjs): HA's HLS player
+ * plays only once its master playlist answers, after two 1 s segments, so a screenshot right away showed "Connecting"
+ * over a stream that was about to play (#2943). One that never connects is captured as HA draws it.
+ */
+async function awaitCameraStreams(page, since) {
+  const t0 = Date.now();
+  for (;;) {
+    const connecting = await page.evaluate(camerasConnecting);
+    // A stream in a codec this browser can't play (a still with no VP9 rendition) never connects: the case fails,
+    // naming it, before the wait runs out (#2943 review). Only the fake HA reports codecs; a real HA has the 10 s rule.
+    if (connecting.length) {
+      const gaps = await cameraCodecGaps(fetch, creds.origin, connecting, { fake: fakeMode, since, waitStart: t0 });
+      if (gaps.length) {
+        throw new Error(`the host browser plays no H.264, and the fake HA streamed ${gaps.join(', ')}: give each ` +
+          "camera still a VP9 rendition in the corpus's fixtures/videos (tools/vitro-parity/still_video.py)");
+      }
+    }
+    if (streamWaitDone(connecting.length, Date.now() - t0)) return;
+    await page.waitForTimeout(250);
+  }
+}
+
 async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false) {
   const t0 = Date.now();
+  // A camera player the last case held (below) gets HA's own overlay behaviour back first.
+  await page.evaluate(releaseCameraControls);
   let info;
   let errorSince = 0;
   let goneSince = 0;
@@ -1003,9 +1029,12 @@ async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = 
   await page.waitForTimeout(800);
   await awaitMediaMeasure(page);
   await settleMasonry(page);
+  await awaitCameraStreams(page, t0);
   let prev = null;
   for (let i = 0; i < 8; i++) {
     await page.evaluate(FREEZE_JS);
+    // HA's camera overlay hidden and held, as the device run captures it (lib/camerahold.mjs, #2943).
+    await page.evaluate(holdCameraControls);
     // CSS animations, transitions and Web Animations stopped at their end state, so a card that animates despite
     // reduced motion doesn't leave an arbitrary frame (timers and requestAnimationFrame still run).
     // [plain]: the window as it is (an open dialog's size follows the window, which a grown one would change).
@@ -1075,7 +1104,9 @@ srv.serve_forever()`;
     if (start) dashboard.views.push(start.view);
   }
   dashboard.views = dashboard.views.map((view) => fixtureFrames(view, port));
-  const res = await fakePost('/vitro-parity/home', { ...home, fixtures_dir: join(corpusRoot, 'fixtures'), dashboard });
+  // Its browser (Playwright's HeadlessChrome) plays no H.264: the camera stills' HLS in VP9 (#2943). The device run
+  // asks for no codec, and keeps H.264.
+  const res = await fakePost('/vitro-parity/home', { ...home, fixtures_dir: join(corpusRoot, 'fixtures'), dashboard, stream_codec: 'vp9' });
   log(`fake HA on 127.0.0.1, frontend pinned (tools/vitro-parity/frontend_pin.py), now ${new Date(res.now * 1000).toISOString()}`);
   return Math.round(res.now * 1000);
 }
