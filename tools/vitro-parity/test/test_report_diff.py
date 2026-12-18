@@ -91,6 +91,11 @@ class Moves(unittest.TestCase):
         d = D.diff(report(result()), report(result(texts=[text("Hall")])))
         self.assertEqual([("s1/tile", "texts", ["Kitchen"], ["Hall"])], d.details)
 
+    def test_a_pipe_in_a_text_stays_in_its_table_cell(self):
+        d = D.diff(report(result(texts=[text("A | B")])), report(result(texts=[text("A | B", elided=True)])))
+        row = [line for line in D.markdown(d).splitlines() if line.startswith("| `s1/tile`")]
+        self.assertEqual(["| `s1/tile` | “A \\| B” elided | None | True |"], row)
+
 
 class Runs(unittest.TestCase):
     def test_a_folder_of_chunked_runs_reads_as_one(self):
@@ -103,6 +108,40 @@ class Runs(unittest.TestCase):
             d = D.diff(D.load(base), D.load(head))
         self.assertEqual(2, d.compared)
         self.assertEqual([("s1/clock", "match", "drift", [])], d.verdicts)
+
+    def test_a_missing_or_empty_run_is_refused_not_read_as_clean(self):
+        # A wrong -D or a run whose report never uploaded would otherwise diff 0 refs and print "none moved".
+        with tempfile.TemporaryDirectory() as t:
+            good = os.path.join(t, "good.json")
+            json.dump(report(result()), open(good, "w"))
+            empty_dir = os.path.join(t, "nothing-here")
+            os.makedirs(os.path.join(empty_dir, "logs"))
+            no_results = os.path.join(t, "no-results.json")
+            json.dump(report(), open(no_results, "w"))
+            for name, bad, said in (("a missing path", os.path.join(t, "nope"), "no such file or folder"),
+                                    ("a folder with no report.json", empty_dir, "no report.json under"),
+                                    ("a report with no results", no_results, "no results in")):
+                for side, argv in (("base", [bad, good]), ("head", [good, bad])):
+                    with self.subTest(name, side=side):
+                        with self.assertRaises(SystemExit) as e:
+                            D.main(argv)
+                        self.assertIsInstance(e.exception.code, str, f"{name} as the {side}: exits non-zero with a message")
+                        self.assertIn(said, e.exception.code)
+                        self.assertIn(bad, e.exception.code)
+
+    def test_a_ref_in_two_chunks_is_refused_with_both_files(self):
+        # Overlapping chunks: which copy wins would depend on file order, so name the ref and where it came from.
+        with tempfile.TemporaryDirectory() as t:
+            for i, status in enumerate(("match", "drift")):
+                os.makedirs(os.path.join(t, f"chunk-{i}"))
+                json.dump(report(result(), result(f"only-{i}", status=status)),
+                          open(os.path.join(t, f"chunk-{i}", "report.json"), "w"))
+            with self.assertRaises(SystemExit) as e:
+                D.main([t, t])
+        self.assertIsInstance(e.exception.code, str)
+        self.assertIn("s1/tile", e.exception.code)
+        self.assertIn(os.path.join(t, "chunk-0", "report.json"), e.exception.code)
+        self.assertIn(os.path.join(t, "chunk-1", "report.json"), e.exception.code)
 
     def test_the_command_prints_the_markdown(self):
         with tempfile.TemporaryDirectory() as t:
