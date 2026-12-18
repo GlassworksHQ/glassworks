@@ -88,6 +88,45 @@ class MoreInfoCoverTest {
     private fun MoreInfoSheet.texts() = all(this).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
     private fun MoreInfoSheet.button(label: String) = all(this).filterIsInstance<CoverActionButton>().single { it.label == label }
 
+    /**
+     * A closed curtain's or gate's knob sits on the frame's edge, its outer part past the 200-unit drawing. HA's
+     * `svg { overflow: visible }` (ha-state-control-cover) draws it whole, so nothing clips it at the control's edge,
+     * left to right or right to left (CodeRabbit r4981119131).
+     */
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aClosedHorizontalCoversKnobIsDrawnWhole() {
+        for (rtl in listOf(false, true)) for (deviceClass in listOf("curtain", "gate")) {
+            if (rtl) activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            val s = sheet(cover("closed", 15, "device_class" to deviceClass, "current_position" to 0))
+            val v = s.view()!!
+            if (rtl) v.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            s.measure(exact(960), exact(480))
+            s.layout(0, 0, 960, 480)
+            val control = all(v).filterIsInstance<CoverControlView>().single()
+            val what = "$deviceClass ${if (rtl) "rtl" else "ltr"}"
+            assertEquals(what, if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR, control.layoutDirection)
+            var left = 0
+            var top = 0
+            var at: View = control
+            while (at !== v) { left += at.left - at.scrollX; top += at.top - at.scrollY; at = at.parent as View }
+            val shape = dev.glassworks.engine.vitro.cards.CoverShapes.of(deviceClass, dev.glassworks.engine.vitro.cards.CoverMode.POSITION)
+            val y = top + Math.round(shape.handleAt(0.0)[1] / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * control.height).toInt()
+            // The first column outside the control, where the knob's outer cap is.
+            val x = if (rtl) left - 1 else left + control.width
+            val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(bmp))
+            // The knob's fill inside the control, 9 units in from its centre (past the chevrons): the drawing itself shows.
+            val inward = Math.round(9 / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * control.width).toInt()
+            val cx = Math.round(shape.handleAt(0.0)[0] / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * control.width).toInt()
+            val inside = bmp.getPixel(if (rtl) left + control.width - cx + inward else left + cx - inward, y)
+            assertTrue("$what: the knob's fill draws: #${Integer.toHexString(inside)}", android.graphics.Color.red(inside) > 200)
+            val px = bmp.getPixel(x, y)
+            assertTrue("$what: the knob at ($x, $y), not the sheet: #${Integer.toHexString(px)}",
+                android.graphics.Color.red(px) > 200 && android.graphics.Color.green(px) > 200 && android.graphics.Color.blue(px) > 200)
+        }
+    }
+
     @Test
     fun aShadeShowsItsValueItsButtonsAndTheDefaultFavorites() {
         val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))

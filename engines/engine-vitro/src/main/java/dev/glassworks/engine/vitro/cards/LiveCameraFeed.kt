@@ -258,6 +258,8 @@ internal class LiveCameraFeed(
 
     /** Whether it runs, plays (shown) and is on screen now. Tests. */
     internal val stateForTests: Triple<Boolean, Boolean, Boolean> get() = Triple(running, shown, onScreen)
+    /** Each picture a snapshot asks for. Tests. */
+    internal var snapshotsForTests: ((String) -> Unit)? = null
 
     fun start() {
         if (running) return
@@ -993,6 +995,7 @@ internal class LiveCameraFeed(
 
     private fun snapshot() {
         val pic = picture() ?: return
+        snapshotsForTests?.invoke(pic)
         if (inFlight) return
         inFlight = true
         val run = generation
