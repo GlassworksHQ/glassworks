@@ -45,8 +45,63 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         set(v) {
             if (field == v) return
             field = v
-            requestLayout()
+            if (placing) recut() else requestLayout()
         }
+
+    /** [placeExactBox] is setting [exactBox]: the line is cut again in place, no layout asked for. */
+    private var placing = false
+
+    /**
+     * Sets [exactBox] from its parent's layout pass, when the box is known only once the card is laid out (#2933): the
+     * line is cut again in place ([recut]), and its parents are asked for a pass only if its size changes, so placing
+     * it costs its card no second measure (HeavyViewGuardrailsTest).
+     */
+    fun placeExactBox(box: Float) {
+        placing = true
+        try {
+            exactBox = box
+        } finally {
+            placing = false
+        }
+    }
+
+    /**
+     * How far right of this view's laid-out content left the box's exact left is, in device px (-0.5 to 0.5, 0 for a
+     * box at a whole px): GeckoView draws the line from the box's exact left, glyphs at fractional positions (#2933).
+     * Set by the layout that knows the box ([dev.glassworks.engine.vitro.cards.GlanceGrid]); draw only.
+     */
+    var textOriginPx: Float = 0f
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
+    /**
+     * The line is clipped at the box's exact right ([textOriginPx] + [exactBox] past the content left), as GeckoView
+     * clips an overflowing line at its box, not at this view's whole-px bounds (#2933). Set with [textOriginPx].
+     */
+    var clipAtExactBox: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
+    /** Where this view draws its line from, in its own px: its content left, moved by [textOriginPx] (#2933). */
+    fun drawLeftPx(): Float = compoundPaddingLeft.toFloat()
+
+    /**
+     * Where this view's line is clipped on the left, in its own px: the box's exact left when [clipAtExactBox], as
+     * GeckoView's overflow clip hides ink before a fractional box left (#2950 review); else the view's left edge.
+     */
+    fun drawClipLeftPx(): Float = if (clipAtExactBox && exactBox != null) compoundPaddingLeft + textOriginPx else 0f
+
+    /** Where this view's line is clipped on the right, in its own px: the box's exact right, or the content box's (#2933). */
+    fun drawClipRightPx(): Float {
+        val box = exactBox
+        return if (clipAtExactBox && box != null) compoundPaddingLeft + textOriginPx + box else (width - compoundPaddingRight).toFloat()
+    }
 
     /**
      * The text follows inline content in the same ellipsis line box (an icon in the entities card's `.card-header
@@ -285,6 +340,16 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * TextView's own clip is its content box in whole px ([GeckoTextCut.clipEdge]).
      */
     override fun onDraw(canvas: Canvas) {
+        if (clipAtExactBox || textOriginPx != 0f) {
+            // The line from its box's exact left, clipped at its exact edges (#2933): GeckoView's box, to a fraction of a px.
+            val save = canvas.save()
+            canvas.clipRect(scrollX + drawClipLeftPx(), scrollY.toFloat(), scrollX + drawClipRightPx(), (scrollY + height).toFloat())
+            canvas.translate(textOriginPx, 0f)
+            val shift = lineBoxShiftPx
+            if (shift != 0) drawOnLineBox(canvas, shift, null) else super.onDraw(canvas)
+            canvas.restoreToCount(save)
+            return
+        }
         val box = exactBox
         val edge = if (clip && box != null) GeckoTextCut.clipEdge(box, resources.displayMetrics.density)
             .takeIf { it < width - compoundPaddingLeft - compoundPaddingRight } else null

@@ -96,6 +96,9 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
                     // Its icon wider than its box draws over its 4 px padding too (#2206).
                     clipToPadding = false
+                    // A name or state clips itself at its box's exact edges, up to half a px past its whole-px view
+                    // (GeckoCutText.clipAtExactBox): the cell's own clip at the view's bounds would cut that first.
+                    clipChildren = false
                     isClickable = true
                     applyHaRipple(this, 8f * ctx.dp, ctx.theme.dark)
                 }
@@ -206,8 +209,15 @@ internal class GlanceGrid(
 
     val cells = ArrayList<Cell>()
 
+    /** How many measures have shared the row into [columns] (a test proves a relayout ran them, #2933 review). */
+    internal var columnPasses = 0
+        private set
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) columns(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            columnPasses++
+            columns(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+        }
         place()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -215,6 +225,95 @@ internal class GlanceGrid(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         snapIcons()
+        alignText()
+    }
+
+    /**
+     * Each name and state where GeckoView puts its box (#2933): `.entity div`, the item's content box in its
+     * `calc(100% / columns)` column of the card's exact width ([ExactOrigin.exactWidthOf]), from the card's exact origin
+     * ([ExactOrigin.of]). GeckoView draws the line from the box's exact left, glyphs at fractional positions, and clips it
+     * at the box's right; a LinearLayout's whole-px columns put the box up to half a px off (census w150: 887.25 where
+     * Vitro's view starts at 887). Each text gets the box's width ([GeckoCutText.exactBox], which cuts it), how far its
+     * exact left is from where it's laid out ([GeckoCutText.textOriginPx]) and the exact right to clip at. Layout only:
+     * the draw moves and clips the line; no allocation, no measuring.
+     */
+    private fun alignText() {
+        val card = rowGeometry() ?: return
+        for (c in cells) {
+            if (c.warned) continue
+            val line = c.name ?: c.icon ?: c.state ?: continue
+            val cell = line.parent as? ViewGroup ?: continue
+            val row = cell.parent as? LinearLayout ?: continue
+            if (row.weightSum <= 0f || c.weight <= 0f) continue
+            val colW = rowExact / row.weightSum
+            val boxLeft = columnLeft(row, cell, c.weight) + c.lp.leftMargin + cell.paddingLeft
+            val box = c.weight * colW - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
+            place(c.name, card, cardOrigin + boxLeft, box)
+            place(c.state, card, cardOrigin + boxLeft, box)
+        }
+    }
+
+    // The card's row geometry for this layout pass ([rowGeometry]): where a row starts in the card (its left border and
+    // hui-glance-card's 16 px), the row's exact width, and the card's exact origin. Fields: a pass allocates nothing.
+    private var rowStart = 0f
+    private var rowExact = 0f
+    private var cardOrigin = 0f
+
+    /**
+     * The card this grid is in, with [rowStart], [rowExact] and [cardOrigin] set from it: the row's exact width is the
+     * card's (its sections cell's, or its horizontal stack's share, #2919) less its borders and 16 px a side.
+     */
+    private fun rowGeometry(): CardSurface? {
+        var p = parent
+        while (p != null && p !is CardSurface) p = p.parent
+        val card = p as? CardSurface ?: return null
+        val insets = card.contentInsets
+        rowStart = insets[0] + 16f * ctx.dp
+        rowExact = (ExactOrigin.exactWidthOf(card) ?: card.width.toFloat()) - insets[0] - insets[2] - 2f * 16f * ctx.dp
+        cardOrigin = ExactOrigin.of(card)
+        return card
+    }
+
+    /**
+     * The exact left of [cell]'s column in [row], px from the card's laid-out left ([rowGeometry]): `calc(100% /
+     * columns)` of the row's exact width per unit of [weight]. A right-to-left row has its first item on the right, as
+     * `.entities`' flex row does under `dir="rtl"`, so the columns after the cell come first (#2950 review).
+     */
+    private fun columnLeft(row: LinearLayout, cell: View, weight: Float): Float {
+        var before = 0f
+        for (i in 0 until row.indexOfChild(cell)) before += cellWeight(row.getChildAt(i))
+        val start = if (row.layoutDirection == LAYOUT_DIRECTION_RTL) row.weightSum - before - weight else before
+        return rowStart + start * rowExact / row.weightSum
+    }
+
+    /** [v] drawn and clipped where it's laid out again, no longer at an exact box ([place]). */
+    private fun release(v: View?) {
+        val t = v as? GeckoCutText ?: return
+        t.clipAtExactBox = false
+        t.textOriginPx = 0f
+    }
+
+    /** [v]'s box at [exactLeft] (px from [card]'s laid-out left), [box] px wide ([alignText]). */
+    private fun place(v: View?, card: View, exactLeft: Float, box: Float) {
+        val t = v as? GeckoCutText ?: return
+        var laid = t.compoundPaddingLeft
+        var cur: View = t
+        while (cur !== card) {
+            laid += cur.left
+            cur = cur.parent as? View ?: return
+        }
+        t.placeExactBox(box)
+        t.textOriginPx = exactLeft - laid
+        t.clipAtExactBox = true
+    }
+
+    /** A cell's share of its row: its item's weight, as [Cell.weight] keeps it while a warning sets exact widths. */
+    private fun cellWeight(cell: View): Float {
+        for (c in cells) {
+            val line = c.name ?: c.icon ?: c.state ?: continue
+            if (line.parent === cell) return c.weight
+        }
+        return (cell.layoutParams as? LinearLayout.LayoutParams)?.weight ?: 1f
     }
 
     /**
@@ -225,35 +324,22 @@ internal class GlanceGrid(
      * icons a px left of HA's). Placed where it's laid out, at whole px: again on the next pass, from where it is.
      */
     private fun snapIcons() {
-        var p = parent
-        while (p != null && p !is CardSurface) p = p.parent
-        val card = p as? CardSurface ?: return
-        val dp = ctx.dp
-        // Each side's border: a card_mod `border-left` is wider than the right's.
-        val insets = card.contentInsets
-        val border = insets[0].toFloat()
-        // The card's exact width: its sections cell's, or its horizontal stack's share (#2919).
-        val cardW = ExactOrigin.exactWidthOf(card) ?: card.width.toFloat()
-        val rowExact = cardW - insets[0] - insets[2] - 2f * 16f * dp
-        val icon24 = 24f * dp
-        val f = ExactOrigin.of(card)
+        val card = rowGeometry() ?: return
+        val icon24 = 24f * ctx.dp
         for (c in cells) {
             val icon = c.icon ?: continue
             if (c.warned) continue
             val cell = icon.parent as? ViewGroup ?: continue
             val row = cell.parent as? LinearLayout ?: continue
             if (row.weightSum <= 0f || c.lp.weight <= 0f) continue
-            var before = 0f
-            for (i in 0 until row.indexOfChild(cell)) before += (row.getChildAt(i).layoutParams as? LinearLayout.LayoutParams)?.weight ?: 1f
-            val colW = rowExact / row.weightSum
-            val exact = border + 16f * dp + (before + c.lp.weight / 2f) * colW - icon24 / 2f
+            val exact = columnLeft(row, cell, c.lp.weight) + c.lp.weight / 2f * rowExact / row.weightSum - icon24 / 2f
             var laidOut = 0
             var v: View = icon
             while (v !== card) {
                 laidOut += v.left
                 v = v.parent as? View ?: break
             }
-            val delta = ExactOrigin.snap(f, exact.toDouble()) - laidOut
+            val delta = ExactOrigin.snap(cardOrigin, exact.toDouble()) - laidOut
             if (delta != 0) icon.layout(icon.left + delta, icon.top, icon.right + delta, icon.bottom)
         }
     }
@@ -286,8 +372,16 @@ internal class GlanceGrid(
                 edge += c.weight
                 val to = rowWidth * edge / row.weightSum
                 val box = to - from - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
-                (c.name as? GeckoCutText)?.exactBox = box
-                (c.state as? GeckoCutText)?.exactBox = box
+                // A warning isn't placed at an exact box ([alignText] skips it): its lines go back to their own layout
+                // and get the warning's box here, the ellipsis with it (t-glance-added-to-removed, #2933).
+                if (c.warned) {
+                    release(c.name)
+                    release(c.state)
+                }
+                // Once laid out, a text's box comes from the card's exact width ([alignText]): set here again at each
+                // measure, it would go back and forth with the layout's and ask for a layout every pass (#2933 review).
+                (c.name as? GeckoCutText)?.let { if (!it.clipAtExactBox) it.exactBox = box }
+                (c.state as? GeckoCutText)?.let { if (!it.clipAtExactBox) it.exactBox = box }
                 if (exact) {
                     c.lp.width = (Math.round(to) - Math.round(from) - c.lp.leftMargin - c.lp.rightMargin).coerceAtLeast(0)
                     c.lp.weight = 0f
