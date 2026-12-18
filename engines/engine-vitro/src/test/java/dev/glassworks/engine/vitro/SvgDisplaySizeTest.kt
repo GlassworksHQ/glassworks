@@ -232,6 +232,8 @@ class SvgDisplaySizeTest {
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         assertEquals(before, shown(c))
         assertEquals("the 984 px picture's entry kept", 984 * 492 * 4 / 1024, VitroImageCache.bitmapSizeKb())
+        assertEquals("not drawn again at 720: a picture of it shows", 2, renders.get())
+        assertEquals("nothing to HA's frontend", emptyList<Pair<String, String>>(), frontend.toList())
     }
 
     @Test fun aCacheClearForgetsWhichUrlsWereSvgs() {
@@ -259,25 +261,28 @@ class SvgDisplaySizeTest {
     }
 
     @Test fun aSizedDrawThatFailsRefusesNothing() {
-        SvgPicture.beforeRenderForTests = { throw IllegalStateException("draw failed") }
-        resize(card("/local/plan.svg"), 984)
+        // The draw at the card's width fails; the picture, shown nowhere yet, is drawn once more at 720, which works.
+        SvgPicture.beforeRenderForTests = { if (renders.incrementAndGet() == 1) throw IllegalStateException("draw failed") }
+        val c = card("/local/plan.svg")
+        resize(c, 984)
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertEquals("the 720 px picture shows", VitroCardContext.MAX_IMAGE_DIM, shown(c).width)
         checkNoVerdict("an exception")
     }
 
     @Test fun aSizedDrawThatFailsTwiceRefusesNothing() {
         // An Error (out of memory, mostly) is tried once more, then given up on.
-        SvgPicture.beforeRenderForTests = { renders.incrementAndGet(); throw OutOfMemoryError("draw failed") }
+        SvgPicture.beforeRenderForTests = { if (renders.incrementAndGet() <= 2) throw OutOfMemoryError("draw failed") }
         resize(card("/local/plan.svg"), 984)
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
-        assertEquals("tried twice", 2, renders.get())
+        assertEquals("tried twice at the width, then once at 720", 3, renders.get())
         checkNoVerdict("twice an error")
     }
 
     @Test fun aSizedDrawPastItsDeadlineRefusesNothing() {
         val gate = CountDownLatch(1)
         SvgPicture.drawTimeoutMs = 300
-        SvgPicture.beforeRenderForTests = { gate.await(10, TimeUnit.SECONDS) }
+        SvgPicture.beforeRenderForTests = { if (renders.incrementAndGet() == 1) gate.await(10, TimeUnit.SECONDS) }
         try {
             resize(card("/local/plan.svg"), 984)
             awaitImageLoads(pendingBefore, timeoutMs = 30_000)
@@ -286,6 +291,18 @@ class SvgDisplaySizeTest {
         }
         SvgPicture.drawTimeoutMs = SvgPicture.DRAW_TIMEOUT_MS
         checkNoVerdict("the deadline")
+    }
+
+    @Test fun anSvgNoSizeCanDrawGoesToHasFrontendAsOnMain() {
+        // Named .svg, so drawn at the card's width at once, and a draw that fails at every size (markup that passes
+        // SvgCheck and that AndroidSVG can't draw; malformed XML is refused before any draw, whatever the size): the
+        // 720 px try refuses the URL and the card's view goes to HA's frontend, as before #2207 (#2969 review).
+        SvgPicture.beforeRenderForTests = { renders.incrementAndGet(); throw IllegalStateException("can't draw") }
+        resize(card("/local/plan.svg"), 984)
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertEquals("at the width, then once at 720", 2, renders.get())
+        assertEquals(listOf("$base/local/plan.svg" to "markup AndroidSVG can't read"), frontend.toList())
+        assertEquals("markup AndroidSVG can't read", SvgFallback.reason("$base/local/plan.svg"))
     }
 
     @Test fun aCriticalTrimForgetsWhichUrlsWereSvgs() {
