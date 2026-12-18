@@ -364,7 +364,7 @@ internal class MoreInfoCoverView(
 
 /**
  * `ha-state-control-cover`: the cover drawn as its device class looks ([CoverShapes]), at its position (and its
- * slats' tilt), with the handle the user drags, a ghost of a value asked for, and chevrons while it moves. A drag or
+ * slats' tilt), with the knob the user drags, a line at a value asked for, and chevrons while it moves. A drag or
  * tap sets the value; a cover that can only open and close is swiped instead (it acts past halfway). Keys move the
  * value as HA's do and send it after half a second; TalkBack reads it as a slider. With animations off (HA's reduced
  * motion), the drawing jumps where HA's springs would ease.
@@ -381,6 +381,9 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     private val coverSprings = arrayOf(PercentSpring(), PercentSpring())
     private val handleSprings = arrayOf(PercentSpring(), PercentSpring())
     private val handleMotions = arrayOf("follow", "follow")
+    /** `_drawnPosition`: where the cover is drawn, the drag's value while one moves it (HA #56433). */
+    private val drawnPosition = PercentSpring()
+    private var drawnMotion = "follow"
     private val wave = CoverWave()
     var drag: CoverDrag? = null
         private set
@@ -483,6 +486,8 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             handleSprings[m.ordinal].jumpTo(v)
             handleMotions[m.ordinal] = "follow"
         }
+        drawnPosition.jumpTo(coverSprings[CoverMode.POSITION.ordinal].value)
+        drawnMotion = "follow"
         wave.reset(coverSprings[CoverMode.POSITION.ordinal].value)
     }
 
@@ -519,8 +524,9 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         for (m in CoverMode.values()) {
             val goal = drawingGoal(m)
             changed = moveSpring(coverSprings[m.ordinal], goal, dt, reduced) || changed
-            changed = moveHandle(m, goal, dt, reduced) || changed
+            changed = moveHandle(m, dt, reduced) || changed
         }
+        changed = moveDrawnPosition(dt, reduced) || changed
         if (shape.usesWave) {
             val position = coverSprings[CoverMode.POSITION.ordinal].value
             if (reduced) wave.jumpTo(position) else changed = wave.moveTo(position, dt) || changed
@@ -546,7 +552,25 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         return if (afterRequest && distance > 0.5) "return" else "follow"
     }
 
-    private fun moveHandle(m: CoverMode, goal: Double, dt: Double, reduced: Boolean): Boolean {
+    /** `_nextDrawnMotion`: a position drag holds the drawing; after one, it springs back to the cover. */
+    private fun nextDrawnMotion(): String {
+        if (drag != null && mode == CoverMode.POSITION) return "drag"
+        val afterDrag = drawnMotion != "follow"
+        val distance = abs(drawnPosition.value - coverSprings[CoverMode.POSITION.ordinal].value)
+        return if (afterDrag && distance > 0.5) "return" else "follow"
+    }
+
+    private fun moveDrawnPosition(dt: Double, reduced: Boolean): Boolean {
+        val cover = coverSprings[CoverMode.POSITION.ordinal].value
+        drawnMotion = nextDrawnMotion()
+        return when (drawnMotion) {
+            "drag" -> drawnPosition.jumpTo(handleSprings[CoverMode.POSITION.ordinal].value)
+            "return" -> moveSpring(drawnPosition, cover, dt, reduced, RETURN_STIFFNESS)
+            else -> drawnPosition.jumpTo(cover)
+        }
+    }
+
+    private fun moveHandle(m: CoverMode, dt: Double, reduced: Boolean): Boolean {
         val handle = handleSprings[m.ordinal]
         val motion = handleMotion(m)
         handleMotions[m.ordinal] = motion
@@ -555,7 +579,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             // SWIPE_SPRING.
             "swipe" -> moveSpring(handle, drag!!.value, dt, reduced, 22.0, 0.8)
             "request" -> moveSpring(handle, request!!.value, dt, reduced)
-            "return" -> moveSpring(handle, goal, dt, reduced)
+            "return" -> moveSpring(handle, coverSprings[m.ordinal].value, dt, reduced, RETURN_STIFFNESS)
             else -> handle.jumpTo(coverSprings[m.ordinal].value)
         }
     }
@@ -773,7 +797,12 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         addRoundRect(RectF(frameRect.left - 0.5f, frameRect.top - 0.5f, frameRect.right + 0.5f, frameRect.bottom + 0.5f), 12.5f, 12.5f, Path.Direction.CW)
     }
     private var painter: CoverPainter? = null
-    private val handleRect = RectF()
+    private val knobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
 
     override fun onDraw(canvas: Canvas) {
         val st = s ?: return
@@ -785,7 +814,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         val handle = handleSprings[mode.ordinal].value
         val withHandle = interactive() && (!unknown || changing)
         val withTarget = changing && (unknown || abs(handle - cover) > 1)
-        val input = CoverShapeInput(coverSprings[CoverMode.POSITION.ordinal].value, drawnTiltOpenness(st), wave)
+        val input = CoverShapeInput(drawnPosition.value, drawnTiltOpenness(st), wave)
         val p = painter?.also { it.canvas = canvas } ?: CoverPainter(canvas, palette).also { painter = it }
 
         canvas.save()
@@ -800,10 +829,10 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         canvas.save()
         canvas.clipPath(openingClip)
         CoverShapes.sky(p)
-        if (!unknown) shape.drawCover(p, input)
+        // An unknown position is drawn only while a drag previews one, or springs back from it.
+        if (!unknown || drawnMotion != "follow") shape.drawCover(p, input)
         shape.drawFront(p, input)
         if (withTarget) {
-            shape.targetShape(handle)?.let { p.path(it, palette.ghost, 0.22) }
             shape.targetLine(handle)?.let { line ->
                 p.withShadow(1.0, 1.5, palette.handleShadow, { paint -> canvas.drawPath(line, paint) }) {
                     style = Paint.Style.STROKE
@@ -817,7 +846,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         // .opening-edge: the frame's color over the opening's edge.
         p.stroke(edgePath, palette.frame, 3.0)
         val hint = movingHintAngle(shape, unknown)
-        if (hint != null) drawMovingHint(canvas, p, hint) else hintLooping = false
+        if (hint != null) drawMovingHint(canvas, p, shape, hint) else hintLooping = false
         if (withHandle) drawHandle(canvas, p, shape, handle)
         if (flip) canvas.restore()
         canvas.restore()
@@ -843,8 +872,11 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         return if (CoverLogic.isOpening(s)) opening else opening + 180f
     }
 
-    /** The two chevrons at the centre, pointing where the cover goes; drifting and fading as HA's `drift` does. */
-    private fun drawMovingHint(canvas: Canvas, p: CoverPainter, angle: Float) {
+    /**
+     * The two chevrons halfway across the open part ([CoverShapes.movingHintValue], from the value asked for, else the
+     * cover's), pointing where the cover goes; drifting and fading as HA's `drift` does.
+     */
+    private fun drawMovingHint(canvas: Canvas, p: CoverPainter, shape: CoverShape, angle: Float) {
         val reduced = !hintLooping && reducedMotion()
         var dy = 0f
         var groupOpacity = 1.0
@@ -853,8 +885,10 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             dy = 4f - 8f * t
             groupOpacity = if (t < 0.5f) t / 0.5 else (1 - t) / 0.5
         }
+        val anchor = request?.takeIf { it.mode == mode }?.value ?: coverSprings[mode.ordinal].value
+        val (x, y) = shape.handleAt(CoverShapes.movingHintValue(anchor))
         canvas.save()
-        canvas.translate(CoverShapes.CENTER_X.toFloat(), CoverShapes.CENTER_Y.toFloat())
+        canvas.translate(x.toFloat(), y.toFloat())
         canvas.rotate(angle)
         canvas.translate(0f, dy)
         fun chevron(path: Path, opacity: Double) {
@@ -873,17 +907,21 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         if (hintLooping) postInvalidateOnAnimation()
     }
 
-    /** The pill across the cover's edge, or for the slats the gauge: a rail and its ball. */
+    /** The knob on the cover's edge with its two chevrons (`knobHandle`), or for the slats the gauge: a rail and its ball. */
     private fun drawHandle(canvas: Canvas, p: CoverPainter, shape: CoverShape, value: Double) {
         val (cx, cy) = shape.handleAt(value)
         if (!shape.gauge) {
-            val r = handleRect
-            if (shape.horizontal) r.set((cx - 4).toFloat(), (cy - 22).toFloat(), (cx + 4).toFloat(), (cy + 22).toFloat())
-            else r.set((cx - 24).toFloat(), (cy - 4).toFloat(), (cx + 24).toFloat(), (cy + 4).toFloat())
-            p.withShadow(1.0, 2.0, palette.handleShadow, { paint -> canvas.drawRoundRect(r, 4f, 4f, paint) }) {
+            canvas.save()
+            canvas.translate(cx.toFloat(), cy.toFloat())
+            canvas.rotate(CoverShapes.knobRotation(shape))
+            val r = CoverShapes.KNOB_RADIUS.toFloat()
+            p.withShadow(1.0, 2.0, palette.handleShadow, { paint -> canvas.drawCircle(0f, 0f, r, paint) }) {
                 style = Paint.Style.FILL
                 color = palette.handle
             }
+            knobPaint.color = palette.handleIcon
+            canvas.drawPath(KNOB_CHEVRON_PATH, knobPaint)
+            canvas.restore()
             return
         }
         val railTop = shape.handleAt(100.0)[1]
@@ -900,6 +938,17 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
 
     private companion object {
         const val DRAG_THRESHOLD_CSS = 6f
+
+        /** `RETURN_SPRING`: a handle or a drawing going back to the cover after a request or a drag. */
+        const val RETURN_STIFFNESS = 30.0
+
+        val KNOB_CHEVRON_PATH = Path().apply {
+            for (a in CoverShapes.KNOB_CHEVRONS) {
+                moveTo(a[0].toFloat(), a[1].toFloat())
+                lineTo(a[2].toFloat(), a[3].toFloat())
+                lineTo(a[4].toFloat(), a[5].toFloat())
+            }
+        }
         const val KEY_COMMIT_DELAY_MS = 500L
 
         /** A chevron of the moving hint, its arms' ends at [y0] and its point 6 units over them. */
