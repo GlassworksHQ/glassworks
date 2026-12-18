@@ -56,6 +56,19 @@ class ParityStillStreamTest {
         val f = ParityStillStream.factory(ctx, fixtures) { id -> if (id == "camera.porch") "${ParityCase.FIXTURE_PREFIX}images/camera.png" else "/api/camera_proxy/$id" }
         assertNull("WebRTC", f.create("camera.porch", CameraStreamKind.WEB_RTC))
         assertNull("MJPEG", f.create("camera.porch", CameraStreamKind.MJPEG))
-        assertNull("not a corpus still", f.create("camera.yard", CameraStreamKind.HLS))
+    }
+
+    @Test fun aPictureOutsideTheFixturesIsNeverReadAndTheDefaultStillPlays() {
+        // As fakehome.camera_still: a picture that resolves outside fixtures/ (a `../`) or isn't a corpus still is the
+        // corpus's default still, images/camera.png, which the fake streams, never the file it names (#2968 review).
+        val ctx = RuntimeEnvironment.getApplication()
+        for (pic in listOf("${ParityCase.FIXTURE_PREFIX}../corpus/more-info-camera-talk-hls.json", "/api/camera_proxy/camera.yard", null)) {
+            val stream = ParityStillStream.factory(ctx, fixtures) { pic }.create("camera.yard", CameraStreamKind.HLS)
+            assertNotNull("$pic: the default still", stream)
+            assertEquals(512 to 288, (stream as CameraStreamVideoSize).videoWidth to stream.videoHeight)
+        }
+        assertEquals(File(fixtures, "images/camera.png").canonicalFile, ParityStillStream.still(fixtures, "${ParityCase.FIXTURE_PREFIX}../corpus/more-info-camera-talk-hls.json"))
+        // No default still either: nothing plays.
+        assertNull(ParityStillStream.still(tmp.newFolder("empty"), null))
     }
 }
