@@ -98,6 +98,7 @@ internal class LiveCameraFeed(
     var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
     var onTalkUnavailable: (() -> Unit)? = null
     var onStreamStatus: ((CameraStatus) -> Unit)? = null
+    private var unwatchConnection: (() -> Unit)? = null
 
     /** More Info can give playback to HA before opening a decoder, including on a failed capabilities request. */
     var deferToFrontend: (() -> Boolean)? = null
@@ -257,11 +258,15 @@ internal class LiveCameraFeed(
 
     /** Whether it runs, plays (shown) and is on screen now. Tests. */
     internal val stateForTests: Triple<Boolean, Boolean, Boolean> get() = Triple(running, shown, onScreen)
+    /** Each picture a snapshot asks for. Tests. */
+    internal var snapshotsForTests: ((String) -> Unit)? = null
 
     fun start() {
         if (running) return
         running = true
         live += this
+        // The badge says when Home Assistant's connection is lost (`_connection.connected`) or the camera is unavailable.
+        unwatchConnection = CameraStatus.watch(ctx, entityId) { if (running && onStreamStatus != null) scheduleRecompute() }
         watchPlayers()
         active = true
         shown = true
@@ -429,6 +434,8 @@ internal class LiveCameraFeed(
     fun stop() {
         running = false
         live -= this
+        unwatchConnection?.invoke()
+        unwatchConnection = null
         stopPolling()
         cancelVideoRetry()
         cancelTimers()
@@ -684,7 +691,9 @@ internal class LiveCameraFeed(
             if (p.visible && slot.hasFrame) sizeFrom(slot, force = true)
         }
         updateStill()
-        onStreamStatus?.invoke(CameraStatus.of(plan, slots, shownKind))
+        // `_webRtcFailed`: WebRTC, the camera's only stream type, failed to connect.
+        onStreamStatus?.invoke(CameraStatus.reported(ctx, entityId, plan, slots, shownKind,
+            webRtcFailed = webRtcVideo == false && offered == listOf(CameraStreamKind.WEB_RTC)))
         onMicrophone?.invoke(slots[CameraStreamKind.WEB_RTC]?.takeIf { it.frame.alpha > 0f }?.stream?.microphone)
         // The still polls only while nothing streams: once MJPEG (or video) draws, its frames are the picture.
         if (slots.values.any { it.hasFrame && it.frame.alpha > 0f }) stopPolling()
@@ -809,7 +818,7 @@ internal class LiveCameraFeed(
             if (!current()) return
             // WebRTC that never showed video, and not for want of HA's connection: it can't connect. HLS first for a
             // while, on every picture of the camera.
-            if (kind == CameraStreamKind.WEB_RTC && webRtcVideo != true && !notConnected(reason)) knowledge.webRtcFailed(entityId)
+            if (kind == CameraStreamKind.WEB_RTC && webRtcVideo != true && !CameraStreamError.notConnected(reason)) knowledge.webRtcFailed(entityId)
             log(kind, reason)
             closeSlot(kind)
             failed(kind)
@@ -960,7 +969,7 @@ internal class LiveCameraFeed(
      */
     private fun log(kind: CameraStreamKind, reason: String) {
         if (!logged.add(kind)) return
-        runCatching { Log.i(TAG, "camera.…: ${kind.name.lowercase()} fell back (${codeOf(reason)})") }
+        runCatching { Log.i(TAG, "camera.…: ${kind.name.lowercase()} fell back (${CameraStreamError.codeOf(reason)})") }
     }
 
     /** Runs a player's [block]; a throw is that player failing, logged once, never the card's crash. */
@@ -986,6 +995,7 @@ internal class LiveCameraFeed(
 
     private fun snapshot() {
         val pic = picture() ?: return
+        snapshotsForTests?.invoke(pic)
         if (inFlight) return
         inFlight = true
         val run = generation
@@ -1056,16 +1066,5 @@ internal class LiveCameraFeed(
             CameraKnowledge.of(store).forget()
             for (feed in live.toList()) if (feed.ctx.store === store) feed.reconnected()
         }
-
-        /** The error codes leading a stream's reason (`start_failed: not_connected: …`): a word each, nothing else. */
-        private fun codesOf(reason: String): List<String> =
-            reason.split(": ").take(2).takeWhile { it.matches(CODE) }
-
-        internal fun codeOf(reason: String): String = codesOf(reason).joinToString(": ").ifEmpty { "error" }
-
-        /** The stream failed because there was no connection to Home Assistant, which isn't the camera failing. */
-        internal fun notConnected(reason: String): Boolean = "not_connected" in codesOf(reason)
-
-        private val CODE = Regex("[a-z][a-z0-9_]{0,39}")
     }
 }

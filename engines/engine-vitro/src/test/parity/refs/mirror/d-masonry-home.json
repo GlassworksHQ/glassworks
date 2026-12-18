@@ -2,9 +2,9 @@
  "case": "d-masonry-home",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "485fc05165db85d2e95c2fe79814b3419dea6e9643d84b0cfab9de283c82a1cd",
+ "pngSha256": "1ddf71948ce6d91ff09e3fc33feb97994f6c66747925426b1985b92ef9ca0482",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -16,11 +16,11 @@
   "x": 0,
   "y": 0,
   "width": 720,
-  "height": 1406
+  "height": 1416
  },
  "docSize": {
   "width": 720,
-  "height": 1406
+  "height": 1416
  },
  "slots": [
   {
@@ -48,12 +48,12 @@
    "x": 8,
    "y": 734.77,
    "w": 348,
-   "h": 152.84,
+   "h": 162.84,
    "type": "hui-media-control-card"
   },
   {
    "x": 8,
-   "y": 895.61,
+   "y": 905.61,
    "w": 348,
    "h": 502,
    "type": "hui-alarm-panel-card"

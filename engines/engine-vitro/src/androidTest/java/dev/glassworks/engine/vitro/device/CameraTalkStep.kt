@@ -34,8 +34,9 @@ internal object CameraTalkStep {
         while (SystemClock.elapsedRealtime() - t0 < WAIT_MS) {
             val shows = main {
                 val views = sheetViews(page)
-                val connecting = HaText.ui("ui.components.camera-player.stream_info_connecting")
-                val playing = views.filterIsInstance<CameraStreamBadge>().any { it.isShown && it.contentDescription != connecting }
+                // The badge's own state, not its words: 20261125.5's "Live" badge has no `stream_info_connecting`, and a
+                // missing key read as "" took a connecting stream for a playing one.
+                val playing = views.filterIsInstance<CameraStreamBadge>().any { it.isShown && it.live }
                 val row = views.filterIsInstance<CameraTalkRow>().singleOrNull { it.isShown }
                 when {
                     !playing || row == null -> false

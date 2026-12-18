@@ -383,12 +383,16 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `THEME_PRIMARY_PALETTE` | 2026.12 | A custom theme that sets `primary-color` and no palette gets its own primary palette, so switches, filled buttons and links follow it | `theme/ThemeResolver.kt` (through `HaPalette`) |
 | `GROUP_ATTRIBUTE_VALUES` | 2026.12 | A group's attribute value, such as a light group's effect, takes a member's translation and icon | `cards/TileCard.kt`, `cards/HaStateDisplay.kt` (through `HaDisplay`) |
 | `MEDIA_CARD_PAUSED_STOP` | 2026.12 | The media control card shows Stop for a paused player that can't play | `cards/MediaControlCard.kt` |
+| `MEDIA_CARD_NARROW_PAUSE_STOP` | 2026.12 | A narrow media control card gives Pause and Stop the play button's 50 px | `cards/MediaControlCard.kt` |
 | `MEDIA_MORE_INFO_STOP` | 2026.12 | A media player's More Info has a row of secondary controls with Stop | `cards/MoreInfoMedia.kt` |
 | `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
 | `GAUGE_LEVEL_FROM_MIN` | 2026.12 | A gauge's single level starts at `min`; before, at 0 | `cards/GaugeCard.kt` |
 | `RELEASE_NOTES_LANGUAGE` | 2026.12 | `update/release_notes` takes the user's `language`. An older Home Assistant refuses the key, so it goes only to one known to be 2026.12 or later | `cards/MoreInfoUpdate.kt` |
+| `CAMERA_STREAM_STATE` | 2026.12 | A camera's badge says whether the stream is live (Live, Connecting, Unavailable, Disconnected) and stays over the picture only while it isn't; before, it names the protocol and, while a faster one loads, that one after a spinner. The stream info dialog explains an unavailable or disconnected camera | `cards/CameraStreamBadge.kt`, `cards/CameraStreamInfo.kt`, `cards/LiveCameraFeed.kt` |
+| `CAMERA_PLACEHOLDER` | 2026.12 | An unavailable camera's picture card shows HA's camera placeholder and asks for no picture until the camera is back | `cards/PictureCard.kt` |
+| `CAMERA_MORE_INFO_FILL` | 2026.12 | A camera's More Info in the bottom sheet fills the sheet with its player; before, the picture's ratio sizes the player there too | `cards/MoreInfoCamera.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

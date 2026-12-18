@@ -88,6 +88,49 @@ class MoreInfoCoverTest {
     private fun MoreInfoSheet.texts() = all(this).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
     private fun MoreInfoSheet.button(label: String) = all(this).filterIsInstance<CoverActionButton>().single { it.label == label }
 
+    /**
+     * A closed curtain's or gate's knob sits on the frame's edge, its outer part past the 200-unit drawing. HA's
+     * `svg { overflow: visible }` (ha-state-control-cover) draws it whole, so nothing clips it at the control's edge,
+     * left to right or right to left (CodeRabbit r4981119131).
+     */
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aClosedHorizontalCoversKnobIsDrawnWhole() {
+        for (rtl in listOf(false, true)) for (deviceClass in listOf("curtain", "gate")) {
+            if (rtl) activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            val s = sheet(cover("closed", 15, "device_class" to deviceClass, "current_position" to 0))
+            val v = s.view()!!
+            if (rtl) v.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            s.measure(exact(960), exact(480))
+            s.layout(0, 0, 960, 480)
+            val control = all(v).filterIsInstance<CoverControlView>().single()
+            val what = "$deviceClass ${if (rtl) "rtl" else "ltr"}"
+            assertEquals(what, if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR, control.layoutDirection)
+            var left = 0
+            var top = 0
+            var at: View = control
+            while (at !== v) { left += at.left - at.scrollX; top += at.top - at.scrollY; at = at.parent as View }
+            // The drawing's own box: the view keeps room around it (CoverControlView.inset).
+            left += control.inset
+            top += control.inset
+            val size = control.drawingSize
+            val shape = dev.glassworks.engine.vitro.cards.CoverShapes.of(deviceClass, dev.glassworks.engine.vitro.cards.CoverMode.POSITION)
+            val y = top + Math.round(shape.handleAt(0.0)[1] / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * size).toInt()
+            // The first column outside the drawing, where the knob's outer cap is.
+            val x = if (rtl) left - 1 else left + size
+            val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(bmp))
+            // The knob's fill inside the control, 9 units in from its centre (past the chevrons): the drawing itself shows.
+            val inward = Math.round(9 / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * size).toInt()
+            val cx = Math.round(shape.handleAt(0.0)[0] / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * size).toInt()
+            val inside = bmp.getPixel(if (rtl) left + size - cx + inward else left + cx - inward, y)
+            assertTrue("$what: the knob's fill draws: #${Integer.toHexString(inside)}", android.graphics.Color.red(inside) > 200)
+            val px = bmp.getPixel(x, y)
+            assertTrue("$what: the knob at ($x, $y), not the sheet: #${Integer.toHexString(px)}",
+                android.graphics.Color.red(px) > 200 && android.graphics.Color.green(px) > 200 && android.graphics.Color.blue(px) > 200)
+        }
+    }
+
     @Test
     fun aShadeShowsItsValueItsButtonsAndTheDefaultFavorites() {
         val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
@@ -415,9 +458,10 @@ class MoreInfoCoverTest {
 
     // ---- touch: the drawing as HA's pointer handlers read it ----
 
-    /** A touch on the control at [units] of its 200-unit height. */
+    /** A touch on the control at [units] of its 200-unit height (the drawing's box, inside the room it keeps). */
     private fun touch(v: View, action: Int, units: Double, at: Long = 0L): Boolean {
-        val y = (units / 200.0 * v.height).toFloat()
+        val c = v as CoverControlView
+        val y = (c.inset + units / 200.0 * c.drawingSize).toFloat()
         val e = android.view.MotionEvent.obtain(0L, at, action, v.width / 2f, y, 0)
         return v.dispatchTouchEvent(e).also { e.recycle() }
     }
@@ -439,6 +483,76 @@ class MoreInfoCoverTest {
         touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(30.0), 30)
         assertEquals("cover.set_cover_position", calls.single().first)
         assertEquals(30, calls.single().second!!.getInt("position"))
+    }
+
+    // ---- 20261125.5's drawing: the knob, the arrows by the handle, the drag preview (#2223) ----
+
+    private fun drawn(c: View): Double {
+        val f = CoverControlView::class.java.getDeclaredField("drawnPosition").apply { isAccessible = true }
+        return (f.get(c) as PercentSpring).value
+    }
+
+    /**
+     * HA #56433: the cover is drawn where a position drag holds it. Once the drag ends with nothing sent, it springs
+     * back to the cover's position on RETURN_SPRING (stiffness 30). The frames are stepped here 15 ms apart, as the
+     * device draws them: Robolectric would run the whole loop inside one idle. After one frame the drawing is about a
+     * fifth of the way back (the default spring, 7, would barely have moved), and after ten frames past 80 %.
+     */
+    @Test
+    fun aPositionDragPreviewsTheCoverAndASpringBringsItBack() {
+        // The springs run only with animations on (with them off, HA's reduced motion, everything jumps).
+        val scale = dev.glassworks.engine.vitro.cards.AnimatorScale
+        val original = scale.reader
+        scale.reader = { 1f }
+        try {
+            val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+            val c = s.view()!!.controlView
+            val looper = shadowOf(android.os.Looper.getMainLooper())
+            looper.idleFor(java.time.Duration.ofSeconds(1))
+            assertEquals("at rest on the cover", 60.0, drawn(c), 0.0)
+            touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(60.0))
+            touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(45.0), 10)
+            touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(30.0), 20)
+            looper.idleFor(java.time.Duration.ofMillis(50))
+            assertEquals("the drawing follows the drag", 30.0, drawn(c), 0.5)
+            touch(c, android.view.MotionEvent.ACTION_CANCEL, rollerUnits(30.0), 30)
+            val step = CoverControlView::class.java.getDeclaredMethod("step", Long::class.javaPrimitiveType).apply { isAccessible = true }
+            val last = CoverControlView::class.java.getDeclaredField("lastFrameMs").apply { isAccessible = true }
+            fun frame() = step.invoke(c, last.getLong(c) + 15)
+            frame()
+            assertTrue("a spring, not a jump: ${drawn(c)} after one 15 ms frame", drawn(c) in 34.0..40.0)
+            repeat(9) { frame() }
+            val back = (drawn(c) - 30.0) / 30.0
+            assertTrue("springs back on stiffness 30: $back of the way after ten frames", back > 0.8 && back < 1.0)
+            looper.idleFor(java.time.Duration.ofSeconds(2))
+            assertEquals(60.0, drawn(c), 0.0)
+            assertTrue("a cancelled drag sends nothing", calls.isEmpty())
+        } finally {
+            scale.reader = original
+        }
+    }
+
+    /** HA #56435: the moving arrows sit halfway across the open part, measured from the cover's edge or the value asked for. */
+    @Test
+    fun theMovingArrowsSitHalfwayAcrossTheOpenPart() {
+        assertEquals(30.0, CoverShapes.movingHintValue(60.0), 0.0)
+        assertEquals(25.0, CoverShapes.movingHintValue(50.0), 0.0)
+        assertEquals(74.5, CoverShapes.movingHintValue(49.0), 0.0)
+        assertEquals(50.0, CoverShapes.movingHintValue(0.0), 0.0)
+        assertEquals(50.0, CoverShapes.movingHintValue(100.0), 0.0)
+    }
+
+    /** HA #56420: a knob of radius 12 with two chevrons, turned a quarter for a cover that opens up or down. */
+    @Test
+    fun theHandleIsAKnobTurnedToTheWayTheCoverMoves() {
+        assertEquals(12.0, CoverShapes.KNOB_RADIUS, 0.0)
+        assertEquals(0f, CoverShapes.knobRotation(CoverShapes.curtain))
+        assertEquals(0f, CoverShapes.knobRotation(CoverShapes.slide))
+        assertEquals(90f, CoverShapes.knobRotation(CoverShapes.of("shade", CoverMode.POSITION)))
+        assertEquals(90f, CoverShapes.knobRotation(CoverShapes.awning))
+        // "M-2.5 -3.5 L-6 0 L-2.5 3.5 M2.5 -3.5 L6 0 L2.5 3.5"
+        assertEquals(listOf(-2.5, -3.5, -6.0, 0.0, -2.5, 3.5), CoverShapes.KNOB_CHEVRONS[0].toList())
+        assertEquals(listOf(2.5, -3.5, 6.0, 0.0, 2.5, 3.5), CoverShapes.KNOB_CHEVRONS[1].toList())
     }
 
     @Test

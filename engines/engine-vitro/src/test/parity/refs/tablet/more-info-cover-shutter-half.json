@@ -2,9 +2,9 @@
  "case": "more-info-cover-shutter-half",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "8a3f131387cecb9aa005ed74a7191c98d5825a0221e0ce4940fa8dadc4f4a5b2",
+ "pngSha256": "d64f2e07896a58a3160a63d7f8314b7663d7cb2954dc74c9526087a478cf05b3",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

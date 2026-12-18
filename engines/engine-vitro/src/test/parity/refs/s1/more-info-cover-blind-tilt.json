@@ -2,9 +2,9 @@
  "case": "more-info-cover-blind-tilt",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "dcb53fab431581f71f2fe0f7190870074b801f7920967b9a904bf8b8f8285caf",
+ "pngSha256": "d67054996719218f5ae44556cc21ea42883008d66babee701d140e6d172031c9",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
