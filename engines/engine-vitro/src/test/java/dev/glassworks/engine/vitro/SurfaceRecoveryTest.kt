@@ -8,6 +8,9 @@ import dev.glassworks.engine.vitro.ui.SurfaceRecovery.Watch
 import dev.glassworks.engine.vitro.ui.SurfaceRecovery.Watch.Action
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -211,5 +214,81 @@ class SurfaceRecoveryTest {
         assertTrue("a draw alone doesn't confirm it", w.wantsCommit)
         w.onCommit()
         assertFalse(w.wantsCommit)
+    }
+
+    /**
+     * Codacy on #2954: a window that draws once on its stuck surface and then goes idle (a still dashboard, nothing
+     * invalidating) asks for no traversal, so only the commit timeout looks again. It moves on to the next relayout,
+     * then a new surface, with no traversal between, and stops where the traversals' path stops.
+     */
+    @Test
+    fun aRelayoutWhoseDrawNeverCommitsLeadsOnToTheNextRelayoutThenANewSurfaceWithNoTraversals() {
+        val w = Watch(commits = true)
+        w.traversal(drew = true); w.onCommit()
+        repeat(Watch.MISSES - 1) { w.traversal(drew = false) }
+        assertEquals(Action.Relayout, w.traversal(drew = false, now = 0))
+        // The relayout's one draw lands on the stuck surface, never commits, and the window goes idle.
+        assertEquals(Action.None, w.traversal(drew = true, now = 10))
+        var now = 0L
+        val seen = mutableListOf<Action>()
+        repeat(12) {
+            now += Watch.COMMIT_TIMEOUT_MS
+            seen += w.commitTimedOut(now)
+        }
+        val expected = List(Watch.MAX_NEW_SURFACES) { round ->
+            List(if (round == 0) Watch.MAX_RELAYOUTS - 1 else Watch.MAX_RELAYOUTS) { Action.Relayout } + Action.NewSurface
+        }.flatten()
+        assertEquals(expected, seen.take(expected.size))
+        assertTrue("then it gives up quietly: ${seen.drop(expected.size)}", seen.drop(expected.size).all { it == Action.None })
+    }
+
+    @Test
+    fun aCommitBeforeTheTimeoutEndsIt() {
+        val w = Watch(commits = true)
+        w.traversal(drew = true); w.onCommit()
+        repeat(Watch.MISSES - 1) { w.traversal(drew = false) }
+        assertEquals(Action.Relayout, w.traversal(drew = false, now = 0))
+        w.traversal(drew = true, now = 10)
+        w.onCommit()
+        assertEquals(Action.None, w.commitTimedOut(Watch.COMMIT_TIMEOUT_MS))
+    }
+
+    @Test
+    fun aHealthyWindowOrOneWithoutCommitsHasNoTimeoutToAnswer() {
+        assertEquals(Action.None, Watch(commits = true).commitTimedOut(5_000))
+        val old = Watch(commits = false)
+        old.traversal(drew = true)
+        repeat(Watch.MISSES - 1) { old.traversal(drew = false) }
+        assertEquals(Action.Relayout, old.traversal(drew = false, now = 0))
+        assertEquals("below API 29 nothing waits for a commit", Action.None, old.commitTimedOut(Watch.COMMIT_TIMEOUT_MS))
+    }
+
+    /** Codacy on #2954: one commit callback a round, and a callback of a round since superseded confirms nothing. */
+    @Test
+    fun oneCommitCallbackARoundAndAnOlderRoundsCommitConfirmsNothing() {
+        val w = Watch(commits = true)
+        w.traversal(drew = true); w.onCommit()
+        assertNull("a healthy window registers nothing", w.commitToRegister())
+        repeat(Watch.MISSES - 1) { w.traversal(drew = false) }
+        assertEquals(Action.Relayout, w.traversal(drew = false, now = 0))
+        val first = w.commitToRegister()
+        assertNotNull(first)
+        assertNull("once a round, however many pre-draws", w.commitToRegister())
+        assertEquals(Action.Relayout, w.commitTimedOut(Watch.COMMIT_TIMEOUT_MS))
+        val second = w.commitToRegister()
+        assertNotEquals(first, second)
+        w.onCommit(first!!)
+        assertTrue("a commit of the superseded round confirms nothing", w.wantsCommit)
+        w.onCommit(second!!)
+        assertFalse(w.wantsCommit)
+        // After a reset (a detach and attach), a callback from before is stale too.
+        repeat(Watch.MISSES - 1) { w.traversal(drew = false, now = 5_000) }
+        assertEquals(Action.Relayout, w.traversal(drew = false, now = 5_000))
+        val beforeReset = w.commitToRegister()!!
+        w.reset()
+        repeat(Watch.MISSES - 1) { w.traversal(drew = false, now = 9_000) }
+        assertEquals(Action.Relayout, w.traversal(drew = false, now = 9_000))
+        w.onCommit(beforeReset)
+        assertTrue("a callback from before the reset confirms nothing", w.wantsCommit)
     }
 }

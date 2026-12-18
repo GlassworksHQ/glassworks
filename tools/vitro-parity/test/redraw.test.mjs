@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FRAME_RESTARTS, frameStall, mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures } from '../lib/redraw.mjs';
+import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures, withoutScreens } from '../lib/redraw.mjs';
 import { planBatches } from '../lib/batches.mjs';
 
 test('an overflow retry keeps the other half out of an auto-entities glob (#2708)', () => {
@@ -294,4 +294,27 @@ test("a shard starts the app again for no frame at most FRAME_RESTARTS times", (
   }
   frameStall(s, 'bx', vitroResult(false));
   assert.deepEqual(frameStall(s, 'bx', vitroResult(false)), { restart: false, spent: true });
+});
+
+test("a screen queued again for a fresh app start gets its blank-capture retry again (Codacy on #2954)", () => {
+  // Drawn blank on the stalled start, then drawn once more there and blank again: redrawn holds 'blank'.
+  const batch = { id: 'b011', cases: ['chrome-header-tabs-dark'], redrawn: 'blank', blank: true };
+  const blank = { engine: 'vitro', ready: true, framed: true, blank: true };
+  assert.equal(redrawReason({ ...batch, blank: true }, blank), null, 'the stalled start spent its one redraw');
+  const fresh = freshDraw(batch);
+  assert.equal(fresh, batch);
+  assert.equal(fresh.redrawn, undefined);
+  assert.equal(fresh.blank, false);
+  // On the fresh start, a transient blank capture is drawn once more as on any screen.
+  fresh.blank = true;
+  assert.equal(redrawReason(fresh, blank), 'blank');
+  assert.deepEqual(fresh.cases, ['chrome-header-tabs-dark'], 'its plan stays');
+});
+
+test("the screens queued again leave the run's drawn screens, the others' times kept", () => {
+  const done = { b001: 1200, b002: 3400, b003: 560 };
+  const after = withoutScreens(done, ['b002']);
+  assert.deepEqual(after, { b001: 1200, b003: 560 });
+  assert.deepEqual(done, { b001: 1200, b002: 3400, b003: 560 }, 'a new object');
+  assert.deepEqual(withoutScreens(done, []), done);
 });
