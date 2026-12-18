@@ -374,6 +374,68 @@ class ParityWrapTest {
         assertEquals(emptyList<String>(), wraps(measure(2, ha(SENSOR, h, whole, lh = tv.lineHeight))))
     }
 
+    /**
+     * Vitro's [text] laid out whole at 190 px in a box that clips it: [above] px of it cut from above (the text moved up
+     * in the box), and the box [height] tall. The box sits 100 px down the slot, so what it cuts from above is still in
+     * the slot, as in a card: only the box hides it.
+     */
+    private fun cutText(text: String, above: Int, height: Int): TextView {
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply { this.text = text; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = -above })
+        slot.addView(box, FrameLayout.LayoutParams(190, height).apply { topMargin = 100 })
+        layout()
+        assertEquals("the setup: the box is $height px tall", height, box.height)
+        assertEquals("the setup: the text is $above px up in it", -above, tv.top)
+        return tv
+    }
+
+    @Test
+    fun aTextCutFromAboveComparesItsLinesUpToTheLastThatShows() {
+        // #2987: a text whose first two lines its box hides from above, and whose last line shows. HA's record has no
+        // count (its last line shows), so at revision 3 every line start is compared, the hidden ones' too: both sides
+        // laid them out.
+        val whole = wholeBreaks(SENSOR, 190)
+        assertEquals("the setup: three lines", 2, whole.size)
+        val probe = label(SENSOR, 190)
+        layout()
+        val twoUp = probe.layout.getLineBottom(1)
+        val h = height(probe, 3)
+        val lh = probe.lineHeight
+        slot.removeAllViews()
+        cutText(SENSOR, twoUp, 300)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = lh))))
+        // A line start a word earlier in a hidden line still fails: it's compared.
+        val earlier = wraps(measure(3, ha(SENSOR, h, listOf(wordBefore(SENSOR, whole[0]), whole[1]), lh = lh))).single()
+        assertTrue(earlier, "line 2" in earlier)
+    }
+
+    @Test
+    fun aTextCutFromAboveAndBelowComparesTheLinesHaCountsFromItsFirst() {
+        // #2987: four lines or more, the first two cut from above and all after the third from below. HA counts three
+        // (its hidden first lines too); Vitro's lines up to its last that shows are compared, and one HA hides that
+        // Vitro shows fails.
+        val text = "$SENSOR $LIGHT"
+        val probe = label(text, 190)
+        layout()
+        val layout = probe.layout
+        assertTrue("the setup: four lines or more", layout.lineCount >= 4)
+        val whole = vitroBreaks(probe)
+        val h = height(probe, layout.lineCount)
+        val lh = probe.lineHeight
+        slot.removeAllViews()
+        for (above in listOf(1, 2)) {
+            val up = layout.getLineBottom(above - 1)
+            cutText(text, up, layout.getLineBottom(2) - up)
+            val shown = 3
+            assertEquals("$above line(s) from above", emptyList<String>(), wraps(measure(3, ha(text, h, whole, lh = lh, shown = shown))))
+            // HA showing a fourth line Vitro's box hides: Vitro has a line fewer.
+            val reason = wraps(measure(3, ha(text, h, whole, lh = lh, shown = 4))).single()
+            assertTrue("$above line(s) from above: $reason", "(4 line(s) vs 3)" in reason)
+            slot.removeAllViews()
+        }
+    }
+
     private companion object {
         const val SENSOR = "Upstairs Guest Bedroom Reading Nook Temperature Next To The Window"
         const val LIGHT = "Upstairs Guest Bedroom Reading Nook"

@@ -290,9 +290,31 @@ test('texts: a line shows when more than half a pixel of its glyphs does, below 
   assert.ok(!Object.hasOwn(await cut(third + 1), 'shown'), 'a pixel of the third line');
   // A max-height through the second line's glyphs shows it, and hides the third.
   assert.equal((await cut(30)).shown, 2, 'the second line cut through');
-  // Above: the count is of the lines from the first; a text whose first line is hidden records none. A 0.3 px sliver
-  // of the first line is hidden; a pixel of it shows, with the third hidden below.
+  // Above: the count is of the lines from the first, hidden ones too, so a 0.3 px sliver of the first line (hidden) and
+  // a pixel of it (shown) both count two, with the third hidden below.
   const shift = (sliver) => firstBottom - sliver;
-  assert.ok(!Object.hasOwn(await cut(third - shift(0.3) - 2, shift(0.3)), 'shown'), 'a 0.3 px sliver of the first line');
+  assert.equal((await cut(third - shift(0.3) - 2, shift(0.3))).shown, 2, 'a 0.3 px sliver of the first line');
   assert.equal((await cut(third - shift(1) - 2, shift(1))).shown, 2, 'a pixel of the first line');
+});
+
+test('texts: a text cut from above counts its hidden first lines, and records no count when its last line shows (#2987)', { skip }, async () => {
+  // Four lines 24 px apart: "alpha beta", "gamma", "delta", "omega". Line i's glyphs from the text laid out whole.
+  const text = 'alpha beta gamma delta omega';
+  const [[whole]] = await texts(wrapped(text, 10, '24px'), PAGE);
+  const [[one]] = await texts(wrapped('alpha', 10, '24px'), PAGE);
+  assert.deepEqual(whole.breaks, [11, 17, 23], 'the setup: four lines');
+  const top = (i) => whole.y + 24 * i;
+  const bottom = (i) => top(i) + one.h;
+  // A box of [height] that hides its overflow, the text [shift] px up in it.
+  const cut = async (height, shift) => (await texts(`<div style="position:absolute;left:0;top:0;width:500px;height:${height}px;overflow:hidden">
+    <div style="position:absolute;left:0;top:${-shift}px;width:10ch;font:16px monospace;line-height:24px">${text}</div></div>`, PAGE))[0][0];
+  // Cut from above only, by one line or two: the last line shows, so no count.
+  for (const hidden of [1, 2]) {
+    const t = await cut(200, bottom(hidden - 1) - 0.3);
+    assert.deepEqual([t.breaks, Object.hasOwn(t, 'shown')], [[11, 17, 23], false], `${hidden} line(s) cut from above`);
+  }
+  // Two lines cut from above and the last from below: the third of four shows, so three lines count.
+  const shift = bottom(1) - 0.3;
+  const both = await cut(top(3) - shift - 2, shift);
+  assert.deepEqual([both.breaks, both.shown], [[11, 17, 23], 3], 'two from above, one from below');
 });
