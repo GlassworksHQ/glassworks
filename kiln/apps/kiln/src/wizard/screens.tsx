@@ -19,6 +19,7 @@ import type { AppPhase, AskCopy, AskKind, KilnFrame, UndoDepth } from '@glasswor
 import type { StandardFrame } from '../standard/frame';
 import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
+import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
@@ -353,6 +354,7 @@ export function SetUp(p: SP) {
     case 'settings': return <Settings {...p} setup={setup} />;
     case 'wifi': return <Wifi busy={!!p.s.busy} steps={p.session} setup={setup} />;
     case 'ha': return <HomeAssistant key="ha" busy={!!p.s.busy} steps={p.session} setup={setup} />;
+    case 'shards': return <Shards busy={!!p.s.busy} steps={p.session} setup={setup} />;
     case 'panes': return <Panes busy={!!p.s.busy} steps={p.session} setup={setup} icons={paneIcon} />;
     case 'radio': return <Radio key={setup.radio.mode} busy={!!p.s.busy} steps={p.session} setup={setup} />;
     case 'radio-next': return <RadioNext busy={!!p.s.busy} steps={p.session} setup={setup} />;

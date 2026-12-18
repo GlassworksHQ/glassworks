@@ -51,6 +51,7 @@ export type Setup =
     }
   /** signingIn: a sign-in window is open (Kiln's), or the page is leaving for the sign-in (the panel's setup page), and the panel isn't signed in yet */
   | { phase: 'ha'; ha: SetupState['ha']; note?: string; error?: string; busy?: boolean; signingIn?: boolean }
+  | { phase: 'shards'; shards: NonNullable<SetupState['shards']>; error?: string; busy?: boolean }
   /** The Panes step: a switch per card the app offers (`SetupState.panes`), as the person set them. */
   | { phase: 'panes'; panes: NonNullable<SetupState['panes']>; error?: string; busy?: boolean }
   | { phase: 'radio'; radio: SetupState['radio']; note: string; error?: string; busy?: boolean }
@@ -146,7 +147,9 @@ export type SavedBackup = Omit<BackupMeta, 'serial'>;
 
 export interface Part { state: PartState; size?: number; sha256?: string; pct?: number }
 
-export interface WizardState {
+export interface SetupOffers { panes: boolean; shards: boolean; dashboard: boolean }
+
+export interface WizardState extends Partial<SetupOffers> {
   flow: Flow;
   screen: Screen;
   ask?: { kind: AskKind; busy: boolean; error?: string };
@@ -181,8 +184,6 @@ export interface WizardState {
   done?: DoneState;
   /** A clicked action is running; its buttons are off until it ends (Session.click). */
   busy?: string;
-  /** The app on the device offers setup's Panes step (its setup state lists `panes`). Older apps don't: no Panes step. */
-  panes?: boolean;
   /** A different dedicated frame detected over ADB before anything was written (shown in WrongFrameDialog). */
   wrongFrame?: DetectedFrame;
 }
@@ -204,7 +205,7 @@ export type Action =
   | { type: 'busy'; busy?: string }
   | { type: 'changed'; by: Changed }
   | { type: 'backup'; backup: SavedBackup }
-  | { type: 'panes'; offered: boolean }
+  | { type: 'offered'; steps: SetupOffers }
   | { type: 'wrong-frame'; detected?: DetectedFrame };
 
 export const LOG_LIMIT = 400;
@@ -276,8 +277,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return { ...s, busy: a.busy };
     case 'backup':
       return { ...s, backup: a.backup, backupSavedThisRun: true };
-    case 'panes': // unset and false are the same: an app without the step leaves the state as it was
-      return !!s.panes === a.offered ? s : { ...s, panes: a.offered };
+    case 'offered':
+      return !!s.panes === a.steps.panes && !!s.shards === a.steps.shards && !!s.dashboard === a.steps.dashboard ? s : { ...s, ...a.steps };
     case 'wrong-frame':
       return { ...s, wrongFrame: a.detected, ask: undefined };
     case 'changed': // a write outranks the apps, and both outrank not knowing
@@ -307,7 +308,7 @@ export function railIndex(s: WizardState): number {
 
 /** Set up's own steps on the rail: routes.ts SET_UP, named. */
 const setUpName = (step: (typeof SET_UP)[number]) => t(`wizard.rail.sub.${step}`);
-const SET_UP_AT: Record<Setup['phase'], number> = { waiting: 0, settings: 0, wifi: 1, ha: 2, panes: 3, radio: 4, 'radio-next': 4 };
+const SET_UP_AT: Record<Setup['phase'], number> = { waiting: 0, settings: 0, wifi: 1, ha: 2, shards: 3, panes: 4, radio: 5, 'radio-next': 5 };
 
 export interface RailStep {
   name: string;
@@ -324,15 +325,15 @@ export interface RailStep {
  * Set up's own steps on the rail, marked by where set-up is: `steps`, the ones this frame's set-up has (the standard
  * flow's, less what the frame's data leaves out; standard.ts).
  */
-export function setUpSub(setup: Setup, steps: readonly SetUpStep[] = SET_UP): NonNullable<RailStep['sub']> {
+export function setUpSub(setup: Setup, steps: readonly SetUpStep[] = SET_UP, dashboard = false): NonNullable<RailStep['sub']> {
   const at = SET_UP_AT[setup.phase];
-  return SET_UP.map((route, j) => ({ name: setUpName(route), route, mark: j < at ? 'done' as const : j > at ? 'todo' as const : 'now' as const }))
+  return SET_UP.map((route, j) => ({ name: dashboard && route === 'home-assistant' ? t('wizard.rail.sub.dashboard') : setUpName(route), route, mark: j < at ? 'done' as const : j > at ? 'todo' as const : 'now' as const }))
     .filter((x) => steps.includes(x.route));
 }
 
-/** The set-up steps this session shows: the frame's (`steps`, its data), Panes once the app offers it. */
-export const setUpSteps = (s: Pick<WizardState, 'panes'>, steps: readonly SetUpStep[] = SET_UP): SetUpStep[] =>
-  steps.filter((x) => x !== 'panes' || !!s.panes);
+/** The set-up steps this session shows: the frame's (`steps`, its data), Shards and Panes once the app offers them. */
+export const setUpSteps = (s: Pick<WizardState, 'panes' | 'shards'>, steps: readonly SetUpStep[] = SET_UP): SetUpStep[] =>
+  steps.filter((x) => (x !== 'panes' && x !== 'shards') || s[x]);
 
 /** `steps`: the frame's set-up steps (standard/frame.ts). */
 export function rail(s: WizardState, steps: readonly SetUpStep[] = SET_UP): RailStep[] {
@@ -341,7 +342,7 @@ export function rail(s: WizardState, steps: readonly SetUpStep[] = SET_UP): Rail
   return STEPS[s.flow].map((name, i) => ({
     name,
     mark: all || i < now ? 'done' : i > now ? 'todo' : s.screen === 'error' ? 'bad' : s.ask ? 'turn' : 'now',
-    ...(s.flow === 'install' && s.screen === 'setup' && i === now ? { sub: setUpSub(s.setup, setUpSteps(s, steps)) } : {}),
+    ...(s.flow === 'install' && s.screen === 'setup' && i === now ? { sub: setUpSub(s.setup, setUpSteps(s, steps), s.dashboard) } : {}),
   }));
 }
 
@@ -356,7 +357,7 @@ export function standardRail(s: WizardState, before: readonly string[], steps: r
   return names.map((name, i) => ({
     name,
     mark: all || i < now ? 'done' : i > now ? 'todo' : s.screen === 'error' ? 'bad' : s.ask ? 'turn' : 'now',
-    ...(s.screen === 'setup' && i === now ? { sub: setUpSub(s.setup, setUpSteps(s, steps)) } : {}),
+    ...(s.screen === 'setup' && i === now ? { sub: setUpSub(s.setup, setUpSteps(s, steps), s.dashboard) } : {}),
   }));
 }
 

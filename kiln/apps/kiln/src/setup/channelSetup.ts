@@ -1,8 +1,8 @@
 // The setup steps that run over the app's setup channel: Home Assistant (the address, sign-in on the
 // panel's own page) and the radio role. The same code whether the channel comes over USB (Kiln's wizard,
 // through adb) or the LAN (the panel's own page, #34): only `open` differs.
-import { kilnSignInUrl, NOT_PAIRED, NotSent, openSignInWindow, Refused, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
-import type { Setup } from '../wizard/state';
+import { type DashboardEngine, kilnSignInUrl, NOT_PAIRED, NotSent, openSignInWindow, Refused, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
+import type { Setup, SetupOffers } from '../wizard/state';
 import { setupText as t } from '../i18n/setup';
 import { radioPlan, type PanelApp } from './radioPlan';
 
@@ -12,10 +12,10 @@ export interface ChannelSetupDeps {
   /** The step on screen now. */
   phase(): Setup;
   show(setup: Setup): void;
-  /** Whether the app offers setup's Panes step: said each time its setup state comes, so the rail can list it. */
-  panesOffered?(offered: boolean): void;
-  /** Whether the frame has this step (its data, standard/frame.ts): one it leaves out is passed over. Unset: every one. */
-  has?(step: 'home-assistant' | 'panes' | 'radio'): boolean;
+  /** Which choices the app offers: said each time its setup state comes, so the rail can list it. */
+  offered?(steps: SetupOffers): void;
+  /** Whether the frame has this step (its data, standard/frame.ts): one it leaves out is passed over. Only the USB wizard opts into Shards. */
+  has?(step: 'home-assistant' | 'shards' | 'panes' | 'radio'): boolean;
   /** Still on the setup screen: an answer that comes after the person moved on changes nothing. */
   here(): boolean;
   /** Setup is over (Finish, Skip, or an older app that has no channel). A promise keeps the button busy until it settles. */
@@ -46,7 +46,7 @@ export interface SetupSteps {
   /** The Panes switches as the person set them, kept if the step's screen goes and comes back (pairing again). */
   panesDraft?: Record<string, boolean>;
   signIn(url: string): void;
-  saveHa(url: string, dashboard?: string): Promise<void>;
+  saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void>;
   /** Skip the sign-in (the panel asks for it on its own screen): keeps a valid address, then moves on. */
   skipHa(url: string): Promise<void>;
   /** The Panes step, when the app offers it; else on to the radio. */
@@ -89,7 +89,7 @@ export const JOIN_CHECK_MS = 45_000;
 export const stillOnHotspot = (ssid: string) => t('wifi.lan.stillOnHotspot', { ssid });
 
 const notAnAddress = () => t('ha.error.notAnAddress');
-const hasDashboardChoice = (ha: SetupState['ha']) => (ha.dashboards?.length ?? 0) > 1;
+const hasDashboardChoice = (ha: SetupState['ha']) => !!ha.engine || (ha.dashboards?.length ?? 0) > 1;
 
 export class ChannelSetup {
   haAddress?: string;
@@ -147,8 +147,9 @@ export class ChannelSetup {
     return st;
   }
 
-  /** Tells the session whether the app offers the Panes step, from a state it sent. */
-  private offers(st: SetupState): void { this.d.panesOffered?.(!!st.panes?.length); }
+  private offers(st: SetupState): void {
+    this.d.offered?.({ panes: !!st.panes?.length, shards: !!st.shards?.length, dashboard: st.ha.signedIn && !!st.ha.engine });
+  }
 
   /**
    * Opens pairing over the LAN for 30 minutes (`pairing.arm`, #34) on the channel already open, and answers with the
@@ -178,7 +179,7 @@ export class ChannelSetup {
 
   /** Home Assistant: the address (what the panel found), sign-in on the panel's own page. */
   async homeAssistant(): Promise<void> {
-    if (this.d.has?.('home-assistant') === false) return this.panes();
+    if (this.d.has?.('home-assistant') === false) return this.shards();
     const g = this.gen;
     const c = await this.connect();
     if (g !== this.gen) return;
@@ -187,13 +188,13 @@ export class ChannelSetup {
       const cur = this.d.phase();
       // a state that comes once set-up is over (Done, another screen) changes nothing
       if (cur.phase !== 'ha' || !this.d.here()) return;
-      // A sign-in this page started has finished in its own window: stay to pick a dashboard when custom ones exist, else move on with no click.
+      // A sign-in this page started has finished in its own window: stay for a dashboard or engine choice, else move on with no click.
       if (cur.signingIn && s.ha.signedIn) {
         this.haState(s);
-        if (!hasDashboardChoice(s.ha)) void this.panes();
+        if (!hasDashboardChoice(s.ha)) void this.shards();
         return;
       }
-      this.haState(s, { note: cur.note, signingIn: cur.signingIn });
+      this.haState(s, { note: cur.note, signingIn: cur.signingIn, busy: cur.busy, error: cur.error });
     };
     this.haState(c.state!);
     clearInterval(this.haTimer);
@@ -311,27 +312,33 @@ export class ChannelSetup {
     })();
   }
 
-  async saveHa(url: string, dashboard?: string): Promise<void> {
+  async saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void> {
     const s = this.d.phase();
     if (s.phase !== 'ha') return;
+    const g = this.gen;
+    const stale = () => g !== this.gen || !this.d.here() || this.d.phase().phase !== 'ha';
     const urlChanged = !!url && url !== this.channel?.state?.ha.url;
     const currentDashboard = this.channel?.state?.ha.dashboard ?? 'Default';
-    const dashboardChanged = !!dashboard && dashboard !== currentDashboard && dashboard !== 'Custom';
+    const saveDashboard = !!dashboard && (!!engine || (dashboard !== currentDashboard && dashboard !== 'Custom'));
     if (urlChanged) {
       if (!validHaUrl(url)) { this.d.show({ ...s, error: notAnAddress() }); return; }
       this.d.show({ ...s, busy: true, error: undefined });
-      try { await this.request((x) => x.setHa(url)); } catch (e) { this.d.show({ ...s, busy: false, error: (e as Error).message }); return; }
+      try { await this.request((x) => x.setHa(url)); } catch (e) {
+        if (!stale()) this.d.show({ ...s, busy: false, error: (e as Error).message });
+        return;
+      }
+      if (stale()) return;
     }
-    if (dashboardChanged && (!urlChanged || this.channel?.state?.ha.dashboards?.includes(dashboard))) {
+    if (saveDashboard && (!urlChanged || this.channel?.state?.ha.dashboards?.includes(dashboard))) {
       const cur = this.d.phase();
       if (cur.phase === 'ha') this.d.show({ ...cur, busy: true, error: undefined });
-      try { await this.request((x) => x.setDashboard(dashboard)); } catch (e) {
+      try { await this.request((x) => x.setDashboard(dashboard, engine)); } catch (e) {
         const now = this.d.phase();
-        if (now.phase === 'ha') this.d.show({ ...now, busy: false, error: (e as Error).message });
+        if (!stale() && now.phase === 'ha') this.d.show({ ...now, busy: false, error: (e as Error).message });
         return;
       }
     }
-    await this.panes();
+    if (!stale()) await this.shards();
   }
 
   /**
@@ -365,14 +372,52 @@ export class ChannelSetup {
     const g = this.gen;
     const st = await this.state().catch(() => undefined);
     if (g !== this.gen) return; // closed meanwhile: this run is over
-    if (st?.ha.signedIn && !hasDashboardChoice(st.ha)) await this.panes();
+    if (st?.ha.signedIn && !hasDashboardChoice(st.ha)) await this.shards();
     else await this.homeAssistant();
   }
 
   /** Moves on without signing in: a valid address is saved as Continue would; anything else is left for the panel. */
   async skipHa(url: string): Promise<void> {
-    if (!validHaUrl(url)) return this.panes();
+    if (!validHaUrl(url)) return this.shards();
     return this.saveHa(url);
+  }
+
+  async shards(): Promise<void> {
+    if (!this.d.has?.('shards')) return this.panes();
+    const g = this.gen;
+    const c = await this.connect();
+    if (g !== this.gen || !this.d.here()) return;
+    if (!c?.state) { this.d.unreachable(); return; }
+    this.offers(c.state);
+    if (!c.state.shards?.length) return this.panes();
+    this.d.show({ phase: 'shards', shards: c.state.shards });
+  }
+
+  async installShards(ids: readonly string[]): Promise<void> {
+    const s = this.d.phase();
+    if (s.phase !== 'shards' || s.busy) return;
+    if (!ids.length) return this.panes();
+    const g = this.gen;
+    const stale = () => g !== this.gen || !this.d.here() || this.d.phase().phase !== 'shards';
+    this.d.show({ ...s, busy: true, error: undefined });
+    try {
+      // A lost reply may mean the install succeeded. Refresh on retry instead of replaying it automatically.
+      if (s.error) {
+        const st = await this.request((x) => x.getState());
+        if (stale()) return;
+        this.offers(st);
+        ids = ids.filter((id) => st.shards?.some((card) => card.id === id));
+      }
+      if (ids.length) {
+        const st = await this.channel!.installShards(ids);
+        if (stale()) return;
+        this.offers(st);
+      }
+    } catch (e) {
+      if (!stale()) this.d.show({ ...s, busy: false, error: (e as Error).message });
+      return;
+    }
+    await this.panes();
   }
 
   /**
