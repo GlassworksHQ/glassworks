@@ -96,6 +96,11 @@ class Moves(unittest.TestCase):
         row = [line for line in D.markdown(d).splitlines() if line.startswith("| `s1/tile`")]
         self.assertEqual(["| `s1/tile` | “A \\| B” elided | None | True |"], row)
 
+    def test_a_pipe_in_a_base_or_head_value_stays_in_its_table_cell(self):
+        d = D.diff(report(result(texts=[text("A | B")])), report(result(texts=[text("C | D")])))
+        row = [line for line in D.markdown(d).splitlines() if line.startswith("| `s1/tile`")]
+        self.assertEqual(["| `s1/tile` | texts | ['A \\| B'] | ['C \\| D'] |"], row)
+
 
 class Runs(unittest.TestCase):
     def test_a_folder_of_chunked_runs_reads_as_one(self):
