@@ -54,7 +54,7 @@ import { typePickerSearch } from './lib/pickersearch.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureFrames, fixtureResources } from './lib/fixtures.mjs';
-import { masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
+import { awaitPanelReady, masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { installCaptureFonts, ROBOTO_FACES } from './lib/panel-fonts.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -997,7 +997,7 @@ async function awaitCameraStreams(page, since) {
   }
 }
 
-async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false) {
+async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false, panel = null) {
   const t0 = Date.now();
   // A camera player the last case held (below) gets HA's own overlay behaviour back first.
   await page.evaluate(releaseCameraControls);
@@ -1025,6 +1025,8 @@ async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = 
     await page.waitForTimeout(250);
   }
   if (expectType && info.slots[0]?.type !== expectType) throw new Error(`expected <${expectType}>, the page shows <${info.slots[0]?.type}>`);
+  // A native panel's strings and rows (#3017): raw states hold still as well as HA's own.
+  await awaitPanelReady(page, panel);
   await page.evaluate(async () => { await document.fonts.ready; });
   await page.waitForTimeout(800);
   await awaitMediaMeasure(page);
@@ -1327,7 +1329,7 @@ async function capture() {
             // A window an earlier attempt (or a failed case) grew goes back to the panel's size first.
             await restoreWindow(page);
             // A retry after the change meets the page as the change left it: a card HA hid stays hidden.
-            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : panelElement(c), c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c), Boolean(statesBefore)));
+            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : panelElement(c), c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c), Boolean(statesBefore), c.panel));
             // A transition case (`transition`: a change pushed after the first render): the card drew its first states; the fake HA now
             // changes them (an entity going unavailable, coming back, removed, added, a control's state) and the
             // page draws again. The states before are kept, so Vitro draws the same change.
@@ -1384,11 +1386,11 @@ async function capture() {
             for (let grows = 1; c.panel && info.slots[0]?.scrollExcess > 0; grows++) {
               if (grows > 3) throw new Error(`the ${panelElement(c)} page still scrolls inside after 3 grows`);
               await growTo(page, page.viewportSize().height + Math.ceil(info.slots[0].scrollExcess));
-              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c)));
+              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c), false, c.panel));
             }
             if (c.panel && c.panel_action) {
               await panelAction(page, c.panel_action, c.panel_search);
-              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c)));
+              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c), false, c.panel));
             }
             if (mode === 'pinned') {
               // The whole capture with a fine pointer, as its reference will say: touch off before anything is
