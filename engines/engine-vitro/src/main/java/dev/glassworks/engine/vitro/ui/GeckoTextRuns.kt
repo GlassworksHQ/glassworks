@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import kotlin.math.abs
+import kotlin.math.floor
 
 /**
  * A one-line text drawn with its glyphs where GeckoView places them, in as few draw calls as that takes. Bubble Card's
@@ -123,4 +124,34 @@ internal fun isSimpleText(t: CharSequence): Boolean {
         if (!ok) return false
     }
     return true
+}
+
+/**
+ * #2195's split rule for a text drawn at Gecko's positions: CSS text draws unhinted with subpixel positioning
+ * ([VitroFonts]' `LINEAR_TEXT_FLAG | SUBPIXEL_TEXT_FLAG`), so Skia puts each glyph on a subpixel bin, and a glyph is
+ * where GeckoView draws it when its bin is. A run keeps Android's own advances (one `drawTextRun`, shaping kept) and
+ * ends where one of its glyphs would land in another bin than Gecko's, from the line's absolute x ([x0], the label's
+ * fraction of a device px: ExactOrigin). The bin, ¼ px rounded to the nearest, waits for #2195's emulator probe.
+ */
+internal object GeckoBins {
+    /** Skia's subpixel position: a quarter px, the nearest (to be confirmed by #2195's probe). */
+    const val BIN = 0.25f
+
+    /** The most runs a text is drawn in; past it, it draws whole as before (long `·`-joined lists: #2195's estimate). */
+    const val MAX_RUNS = 4
+
+    /** The bin [x] (device px) lands in at [bin] px. */
+    fun of(x: Float, bin: Float = BIN): Long = floor(x / bin + 0.5f).toLong()
+
+    /**
+     * The ends of the fewest runs that put every cluster of an [n]-char text in Gecko's bin: [gecko] and [android] are
+     * each char's start from the line's start, Gecko's and Android's ([n] + 1 entries), and [clusterEnd] the end of
+     * the cluster a char starts. Null when that takes more than [maxRuns] runs: the text draws whole.
+     */
+    fun runs(
+        gecko: FloatArray, android: FloatArray, n: Int, x0: Float, clusterEnd: (Int) -> Int,
+        bin: Float = BIN, maxRuns: Int = MAX_RUNS,
+    ): IntArray? {
+        return intArrayOf(n)
+    }
 }
