@@ -144,7 +144,8 @@ test("the codec check asks only the fake HA, and a report it can't read is no ga
   assert.deepEqual(await cameraCodecGaps(answering(200, h264), 'http://127.0.0.1:8124', ['camera.porch'], true), ['camera.porch (avc1.4d401f)']);
   assert.deepEqual(calls, ['http://127.0.0.1:8124/clarity/cameras']);
   // A report it can't have (a non-200, a failed fetch, a body that isn't JSON): no gap, no other error.
-  assert.deepEqual(await cameraCodecGaps(answering(404, null), 'http://127.0.0.1:8124', ['camera.porch'], true), []);
+  // (The 404's body would name a gap: only a 200's is read.)
+  assert.deepEqual(await cameraCodecGaps(answering(404, h264), 'http://127.0.0.1:8124', ['camera.porch'], true), []);
   assert.deepEqual(await cameraCodecGaps(async () => { throw new TypeError('fetch failed'); }, 'http://127.0.0.1:8124', ['camera.porch'], true), []);
   const notJson = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token'); } });
   assert.deepEqual(await cameraCodecGaps(notJson, 'http://127.0.0.1:8124', ['camera.porch'], true), []);
