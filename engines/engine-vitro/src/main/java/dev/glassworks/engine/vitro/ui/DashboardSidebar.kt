@@ -48,6 +48,9 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         private set
     var inset = 0
         private set
+    /** The window's safe area this sidebar was last given (#2208): HA's `--safe-area-inset-*`. */
+    var safe = SafeArea.NONE
+        private set
     val docked get() = inset > owner.px(56f)
     internal val panelView: View? get() = if (childCount > 0) getChildAt(0) else null
     internal val isReady: Boolean get() = feed?.waitingForSettings != true
@@ -259,6 +262,16 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         removeAllViews()
         val w = if (drawer) shellWidth.coerceAtMost(width) else shellWidth - owner.px(1f).coerceAtLeast(1)
         addView(child, LayoutParams(w, LayoutParams.MATCH_PARENT, Gravity.START))
+    }
+
+    /** The insets [owner] passes on, after what the frame took: HA's safe area (#2208). */
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        val area = SafeArea.of(insets)
+        if (area != safe) {
+            safe = area
+            refresh()
+        }
+        return super.onApplyWindowInsets(insets)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
