@@ -15,7 +15,8 @@ export const slotTexts = (slot) => {
   const within = (r) => r.width > 0 && r.height > 0 && r.right > slot.x - scrollX + 1 && r.left < slot.x - scrollX + slot.w - 1 && r.bottom > slot.y - scrollY + 1 && r.top < slot.y - scrollY + slot.h - 1;
   // The part of [r] its card lets show: the range of a text HA cuts measures the whole text, past the ancestors that
   // clip it (a tile's ellipsized name runs into the next tile's slot), so a slot is judged by what shows of it. Only
-  // the box that decides the slot: the run keeps its whole range.
+  // the box that decides the slot: the run keeps its whole range. Down, an ancestor clips at its padding edge, inside its
+  // border (#2987: a line in a box's bottom border doesn't show), as devicepage.mjs cuts it.
   // An element in the top layer (an open popover, a modal dialog: HA's pickers, its bottom sheet) is drawn over the
   // page, past every ancestor's overflow: no ancestor above it clips what it holds.
   const topLayer = (e) => { try { return e.matches(':popover-open') || e.matches(':modal'); } catch { return false; } };
@@ -24,7 +25,11 @@ export const slotTexts = (slot) => {
     for (let e = el; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       if (es.overflowX !== 'visible') { const er = e.getBoundingClientRect(); l = Math.max(l, er.left); rt = Math.min(rt, er.right); }
-      if (es.overflowY !== 'visible') { const er = e.getBoundingClientRect(); t = Math.max(t, er.top); b = Math.min(b, er.bottom); }
+      if (es.overflowY !== 'visible') {
+        const er = e.getBoundingClientRect();
+        t = Math.max(t, er.top + (parseFloat(es.borderTopWidth) || 0));
+        b = Math.min(b, er.bottom - (parseFloat(es.borderBottomWidth) || 0));
+      }
       if (e.localName === 'ha-card' || topLayer(e)) break;
     }
     return { left: l, top: t, right: rt, bottom: b, width: Math.max(0, rt - l), height: Math.max(0, b - t) };

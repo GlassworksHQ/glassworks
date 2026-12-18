@@ -343,7 +343,14 @@ object ParityCompare {
             // #2589: on every text HA doesn't cut across (an elided match gets here only where HA clamps it as well).
             val clipTo = render.slotViews.getOrNull(t.slot)
             val wrap = if (haCut) null else wrapCheck(ref, references, t, vt, idx, needle, render.density) { line -> lineShows(render, vt, line, slotAt, clipTo) }
-            texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - (t.box.y + t.box.h / 2),
+            // HA's box is its whole text's. Where Vitro elides a clamp HA makes too, its range ends at the clamp: HA's
+            // centre is then its first [RefText.shown] lines', a glyph height and a line height each after, as [haLines]
+            // counts them (#2987).
+            val haLh = t.lh
+            val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, vt.offsets[idx + needle.length - 1] + 1)) {
+                t.box.y + (contentHeight(references, t) + (t.shown - 1) * haLh) / 2
+            } else t.box.y + t.box.h / 2
+            texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - haMid,
                 nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap)
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
@@ -479,10 +486,13 @@ object ParityCompare {
         return extra
     }
 
-    /** Whether line [line] of [vt]'s layout shows (#2987): a parent that clips it can hide it. */
+    /**
+     * Whether line [line] of [vt]'s layout shows (#2987): a parent that clips it can hide it. It shows in the slot, and
+     * more than half a CSS px of its glyphs does ([VitroRender.lineGlyphsShow]), the capture's rule for HA's lines.
+     */
     private fun lineShows(render: VitroRender, vt: VitroText, line: Int, slot: CssRect, clipTo: android.view.View?): Boolean {
         val layout = vt.layout ?: return true
-        return shows(render, vt, layout.getLineStart(line), layout.getLineEnd(line), slot, clipTo)
+        return shows(render, vt, layout.getLineStart(line), layout.getLineEnd(line), slot, clipTo) && render.lineGlyphsShow(vt, line, clipTo)
     }
 
     /**
