@@ -43,8 +43,10 @@ class DashboardSidebarSafeAreaTest {
     private fun bars(left: Int, top: Int, right: Int, bottom: Int) =
         WindowInsets.Builder().setInsets(WindowInsets.Type.systemBars(), Insets.of(left, top, right, bottom)).build()
 
-    private fun withSidebar(width: Int, insets: WindowInsets?, check: (VitroView, () -> Unit) -> Unit) {
+    private fun withSidebar(width: Int, insets: WindowInsets?, systemUi: Int = 0, check: (VitroView, () -> Unit) -> Unit) {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            // The frame's legacy immersive flags, on the window's decor (MainActivity.hideSystemUi before Android 11).
+            activity.get().window.decorView.systemUiVisibility = systemUi
             val owner = VitroView(activity.get(), EntityStore(), 0)
             owner.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", false))
             owner.sidebar.panels = { panels }
@@ -139,6 +141,23 @@ class DashboardSidebarSafeAreaTest {
         }
         withSidebar(960, legacy(window = 0, stable = 48)) { owner, _ ->
             assertEquals("bars the frame took aren't", 0, column(owner).paddingBottom)
+        }
+    }
+
+    /**
+     * Before Android 11 a frame hides its bars with the legacy immersive flags (MainActivity.hideSystemUi), its window
+     * resizing for the keyboard (`adjustResize`): the system window insets are then the keyboard alone, and the stable
+     * ones still the hidden bars. A hidden bar is no part of the safe area, keyboard or not (#2960 review).
+     */
+    @Test @Config(sdk = [29]) fun beforeAndroid11BarsTheFrameHidImmersivelyAreNotPartOfItWithTheKeyboardUp() {
+        val immersive = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN
+        val keyboard = WindowInsets.Builder()
+            .setSystemWindowInsets(Insets.of(0, 0, 0, 300)).setStableInsets(Insets.of(0, 24, 0, 48)).build()
+        withSidebar(960, keyboard, immersive) { owner, _ ->
+            assertEquals("the hidden navigation bar's 48 px aren't safe area", 0, column(owner).paddingBottom)
+            assertEquals("nor the hidden status bar's 24", 0, menu(owner).paddingTop)
         }
     }
 
