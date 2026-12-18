@@ -102,6 +102,18 @@ class DashboardSidebarSafeAreaTest {
         assertEquals(":host([narrow][expanded]) ha-list-item-button: 240 px less the left inset", 240 - 24, rows(owner).getChildAt(0).width)
     }
 
+    @Test fun aLeftInsetWiderThanTheDrawersRowsLeavesThemNoWidthNotAWholeRow() {
+        // CSS clamps `calc(240px - inset)` at 0. A layout width under 0 is no width at all to Android: -1 is
+        // MATCH_PARENT and -2 WRAP_CONTENT, so a 241 or 242 px inset would make every row as wide as the list (#2960).
+        for (left in listOf(241, 242, 300)) withSidebar(324, bars(left, 0, 0, 0)) { owner, layout ->
+            owner.sidebar.toggle()
+            layout()
+            requireNotNull(owner.sidebar.motion.animator).end()
+            layout()
+            assertEquals("a $left px inset", 0, rows(owner).getChildAt(0).layoutParams.width)
+        }
+    }
+
     @Test fun aDisplayCutoutIsPartOfTheSafeArea() {
         val cutout = DisplayCutout(Insets.of(30, 0, 0, 0), Rect(0, 200, 30, 260), null, null, null)
         withSidebar(960, WindowInsets.Builder().setDisplayCutout(cutout).build()) { owner, _ ->
