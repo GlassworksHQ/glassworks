@@ -64,7 +64,10 @@ test("capture.mjs's settle waits on the panel for a panel case before its screen
   const at = settle.indexOf('await awaitPanelReady(page, panel)');
   assert.ok(at > 0, 'settle awaits the panel');
   assert.ok(at < settle.indexOf('fullShot('), 'before its screenshots');
-  const calls = [...src.matchAll(/await settle\(page,[^\n]*panelElement\(c\)[^\n]*/g)].map((m) => m[0]);
-  assert.ok(calls.length >= 3, `the setup: settle calls for panel cases (${calls.length})`);
+  // Every settle of a case passes its panel (null for a card or a view): after a transition, a grow, a pinned
+  // pointer or a More Info dialog too, so a panel's strings that land after any of them are waited for (Codacy
+  // r4981175750: the post-transition settle passed none).
+  const calls = [...src.matchAll(/await settle\(page,[^\n]*/g)].map((m) => m[0]);
+  assert.ok(calls.length >= 7, `the setup: the case's settle calls (${calls.length})`);
   for (const call of calls) assert.match(call, /c\.panel\)\);$/, `each passes its panel: ${call}`);
 });
