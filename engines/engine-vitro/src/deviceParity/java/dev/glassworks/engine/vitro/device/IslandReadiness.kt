@@ -22,8 +22,12 @@ object IslandReadiness {
      * measuring its card (`mediaPending`: it keeps a wide layout at 150 px until it does, #1701) or still without its
      * art (`mediaArtPending`: fetched, decoded, its colors in and drawn, #2939). Those wait as long as the island wait
      * does. Lit updates queued and elements not defined yet count as the web probe's do: a count that has held for
-     * [KEPT_MS] is what the page keeps (a card's code the fake doesn't serve stays undefined). [held] keeps when each
-     * page's counts last changed, as of [now].
+     * [KEPT_MS] is what the page keeps (a card's code the fake doesn't serve stays undefined). So is a card that ticks
+     * (#2560: a playing mini-media-player's progress, a Lit update about each second, which on a loaded emulator flips
+     * the update count between reports): its undefined count held [KEPT_MS], and a report of no update pending within
+     * the last [KEPT_MS]. A page whose updates never drop to none waits on. [held] keeps when each page's counts last
+     * changed, its undefined count alone (`<id>#undefined`), and its last report with no update pending
+     * (`<id>#idle`), as of [now].
      */
     fun done(id: String, st: JSONObject?, held: MutableMap<String, Pair<String, Long>>, now: Long): Boolean {
         if (st == null) return false
@@ -33,9 +37,20 @@ object IslandReadiness {
         if (st.optBoolean("hidden")) return false
         if (!st.optBoolean("card") || !st.optBoolean("settled") || st.optInt("iconsPending") > 0) return false
         if (st.optInt("mediaPending") > 0 || st.optInt("mediaArtPending") > 0) return false
-        val key = "${st.optInt("updating")}/${st.optInt("undefinedElements")}"
+        val updating = st.optInt("updating")
+        val undefined = st.optInt("undefinedElements")
+        val key = "$updating/$undefined"
         if (key == "0/0") return true
         val since = held[id]?.takeIf { it.first == key }?.second ?: now.also { held[id] = key to it }
-        return now - since >= KEPT_MS
+        if (now - since >= KEPT_MS) return true
+        if (updating == 0) held["$id$IDLE"] = "" to now
+        val undefinedSince = held["$id$UNDEFINED"]?.takeIf { it.first == "$undefined" }?.second
+            ?: now.also { held["$id$UNDEFINED"] = "$undefined" to it }
+        val idleAt = held["$id$IDLE"]?.second ?: return false
+        return now - undefinedSince >= KEPT_MS && now - idleAt < KEPT_MS
     }
+
+    // [held]'s other entries for a page: page ids are letters and digits only (device.mjs), so these never clash.
+    private const val UNDEFINED = "#undefined"
+    private const val IDLE = "#idle"
 }

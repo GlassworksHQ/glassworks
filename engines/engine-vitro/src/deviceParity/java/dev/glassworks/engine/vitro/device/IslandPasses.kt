@@ -21,6 +21,9 @@ internal class IslandPasses(
      */
     data class Island(val page: String?, val undrawn: Boolean, val partial: Boolean, val done: Boolean)
 
+    /** The most passes [awaitNext] backs off to between two full passes while nothing moves. */
+    private val MAX_GAP_PASSES = 4L
+
     /** What one poll of the island pages' reports found ([awaitNext]). */
     enum class Poll {
         /** Read, and no pending page is done yet. */
@@ -31,22 +34,43 @@ internal class IslandPasses(
         FAILED,
     }
 
+    /** The gap to the next full pass while page reports hold the wait ([awaitNext]), ms; 0 before the first. */
+    private var gapMs = 0L
+
     /**
-     * 1620 x 8100 screenshots compete with Gecko for software compositing time (#2560).
-     * While page reports block settling, poll them between shots. Resume on progress,
-     * leave room for two final passes and keep checking the pixels even on a stalled page.
+     * Waits for the next full pass. 1620 x 8100 screenshots compete with the island pages for the emulator's CPU
+     * (#2560: CI's b496 spent 37.6 s of a 56 s wait on 12 of them, 3 to 5 s each, while its pages hadn't run their
+     * island script). While page reports block settling ([pending]), [poll] them between shots, and come back to a
+     * pass on any progress; with none, the gap between passes doubles from [passMs] up to four times it, and comes
+     * back to [passMs] on progress or once nothing is pending. Every pass taken still reads the pixels: an island
+     * that drew and then went flat is seen (#1945). The last two passes before [deadline] are never backed off. A poll
+     * the control server doesn't answer ([Poll.FAILED]) is retried: only failures lasting [passMs] fall back to a
+     * pass, so a dead server still lands on the pixels.
      */
     fun awaitNext(
         pending: Boolean, deadline: Long, passMs: Long, clock: () -> Long, sleep: (Long) -> Unit,
         poll: () -> Poll,
     ) {
-        val until = minOf(clock() + passMs, deadline - 2 * passMs)
+        val gap = if (pending && gapMs > 0) gapMs else passMs
+        val until = minOf(clock() + gap, deadline - 2 * passMs)
         sleep(500)
-        while (pending && clock() < until && poll() == Poll.PENDING) {
+        var progressed = false
+        var failingSince = -1L
+        while (pending && clock() < until) {
+            when (poll()) {
+                Poll.PROGRESS -> { progressed = true; break }
+                Poll.PENDING -> failingSince = -1L
+                Poll.FAILED -> {
+                    val at = clock()
+                    if (failingSince < 0) failingSince = at
+                    if (at - failingSince >= passMs) break
+                }
+            }
             val remaining = until - clock()
-            if (remaining <= 0) return
+            if (remaining <= 0) break
             sleep(minOf(500, remaining))
         }
+        gapMs = if (!pending || progressed) passMs else minOf(gap * 2, MAX_GAP_PASSES * passMs)
     }
 
     /** When each page was first done, in the current run of passes it stayed done. */
