@@ -383,6 +383,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `THEME_PRIMARY_PALETTE` | 2026.12 | A custom theme that sets `primary-color` and no palette gets its own primary palette, so switches, filled buttons and links follow it | `theme/ThemeResolver.kt` (through `HaPalette`) |
 | `GROUP_ATTRIBUTE_VALUES` | 2026.12 | A group's attribute value, such as a light group's effect, takes a member's translation and icon | `cards/TileCard.kt`, `cards/HaStateDisplay.kt` (through `HaDisplay`) |
 | `MEDIA_CARD_PAUSED_STOP` | 2026.12 | The media control card shows Stop for a paused player that can't play | `cards/MediaControlCard.kt` |
+| `MEDIA_CARD_NARROW_PAUSE_STOP` | 2026.12 | A narrow media control card gives Pause and Stop the play button's 50 px | `cards/MediaControlCard.kt` |
 | `MEDIA_MORE_INFO_STOP` | 2026.12 | A media player's More Info has a row of secondary controls with Stop | `cards/MoreInfoMedia.kt` |
 | `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |

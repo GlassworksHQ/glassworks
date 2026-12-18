@@ -79,6 +79,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** The media control card shows Stop for a paused player that can't play. */
     MEDIA_CARD_PAUSED_STOP(2026, 12),
 
+    /** A narrow media control card gives Pause and Stop the play button's 50 px (2026.11's selector missed both). */
+    MEDIA_CARD_NARROW_PAUSE_STOP(2026, 12),
+
     /** A media player's More Info has a row of secondary controls with Stop. */
     MEDIA_MORE_INFO_STOP(2026, 12),
 
