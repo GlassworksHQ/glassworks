@@ -972,10 +972,7 @@ internal class ThermostatDialView(
      * whole part and decimals land on a half px at the large dial: ".0" at 300.5 device px, which Blink's split put at
      * 300.3 and a float sum at 300.49985, both a px above HA's (#2235).
      */
-    private fun geckoSnappedBaseline(top: Float, lineH: Float, p: Paint): Float {
-        val perPx = 60f / dp
-        return kotlin.math.floor(Math.round(geckoLineBaseline(top, lineH, p) * perPx) / perPx + 0.5f)
-    }
+    private fun geckoSnappedBaseline(top: Float, lineH: Float, p: Paint): Float = geckoSnapBaseline(geckoLineBaseline(top, lineH, p), dp)
 
     /**
      * HA's `.info`: the label, the target (or the two ends of a range) and the current temperature, each a block, the
@@ -1755,4 +1752,13 @@ internal class ThermostatDialView(
             return if (at < 0) text to "" else text.substring(0, at) to text.substring(at)
         }
     }
+}
+
+/**
+ * A baseline at [px] device px on the device px GeckoView draws it on, at [density]: in app units (60 a CSS px), then
+ * the nearest device px, a half going down the page ([ThermostatDialView]'s big number, #2235).
+ */
+internal fun geckoSnapBaseline(px: Float, density: Float): Float {
+    val perPx = 60f / density
+    return kotlin.math.floor(Math.round(px * perPx) / perPx + 0.5f)
 }
