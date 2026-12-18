@@ -135,20 +135,25 @@ class MoreInfoClimateCurrentLabelTest {
         val label = all(view).filterIsInstance<TextView>().first { it.text.toString() == text }
         if (rtl) assertEquals("laid out right to left", View.LAYOUT_DIRECTION_RTL, label.layoutDirection)
         val (_, penX, baseline) = rec.texts.first { it.first == text }
-        // Gecko's advance, centred on the column; Android's pen is half a letter spacing before its first glyph.
+        // Gecko's advance, centred on the column; Android's pen is half a letter spacing before its first glyph. Gecko
+        // spaces a letter after it: a right-to-left line's leftmost letter has its spacing on its left.
         val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
         val advance = GeckoTextCut.advances(label.text, label.paint, au).sum().toFloat() / au
-        val glyph = penX + label.paint.letterSpacing * label.textSize / 2f
-        return Placed(text, baseline.roundToInt() - topIn(label, view), glyph - (width / 2f - advance / 2f))
+        val spacing = label.paint.letterSpacing * label.textSize
+        val rtlLine = label.layout.getParagraphDirection(0) == android.text.Layout.DIR_RIGHT_TO_LEFT
+        val glyph = penX + spacing / 2f
+        val gecko = width / 2f - advance / 2f + if (rtlLine) spacing else 0f
+        return Placed(text, baseline.roundToInt() - topIn(label, view), glyph - gecko)
     }
 
     @Test fun theCurrentTemperatureLabelStartsAndSitsWhereGeckoViewDrawsIt() {
         // Down: 20 px under the line's top, as HA's 19.6 is drawn. Across: at Gecko's start, to a quarter px, in HA's
-        // English, in a longer translation (so it isn't the English width that's tuned), and laid out right to left.
-        val all = listOf(placed(), placed("Aktuelle Temperatur"), placed(rtl = true))
+        // English, in a longer translation (so it isn't the English width that's tuned), laid out right to left, and
+        // in a right-to-left translation, a line Android draws from its right edge.
+        val all = listOf(placed(), placed("Aktuelle Temperatur"), placed(rtl = true), placed("\u05D8\u05DE\u05E4\u05E8\u05D8\u05D5\u05E8\u05D4 \u05E0\u05D5\u05DB\u05D7\u05D9\u05EA", rtl = true))
         assertEquals(
             all.joinToString { "${it.text}: ${it.down} down, ${it.across} across" },
-            List(3) { 20 to true }, all.map { it.down to (abs(it.across) <= 0.25f) },
+            List(all.size) { 20 to true }, all.map { it.down to (abs(it.across) <= 0.25f) },
         )
     }
 }
