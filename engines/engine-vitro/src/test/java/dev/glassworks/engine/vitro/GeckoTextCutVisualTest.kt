@@ -51,6 +51,22 @@ class GeckoTextCutVisualTest {
         assertEquals("", cut("  מנורה", 2, rtl = false))
     }
 
+    /**
+     * #3035 review: whether a "…" shows is the visual start's call. In "מנורת" the last letter, on the visual left, is
+     * 3000 app units wide and the others 600. With room for 1000 the logical first letter would fit, but no cluster fits
+     * from the left: Gecko clips the line bare, with no "…".
+     */
+    @Test
+    fun noClusterFittingFromTheVisualLeftClipsBare() {
+        val text = "מנורת"
+        val widths = intArrayOf(600, 600, 600, 600, 3000)
+        assertEquals(GeckoTextCut.CLIP to null, GeckoTextCut.ltrCut(text, widths, 1000, 1, GeckoTextCut.CLIP))
+        // After inline content (an icon) the "…" stays: the keep the caller made for that case.
+        assertEquals(0 to null, GeckoTextCut.ltrCut(text, widths, 1000, 1, 0))
+        // Room for the wide last letter and one more: those two, from the left.
+        assertEquals(0 to "\u200Fרת", GeckoTextCut.ltrCut(text, widths, 4000, 3, GeckoTextCut.CLIP))
+    }
+
     @Test
     fun hebrewAndArabicAreRightToLeftLatinAndDigitsAreNot() {
         assertTrue(GeckoTextCut.hasRtl("Kitchen מנורה"))

@@ -169,6 +169,22 @@ internal object GeckoTextCut {
      */
     fun ltrPrefix(text: CharSequence, paint: Paint, box: Float, density: Float): String = visualPrefix(text, paint, box, density, rtl = false)
 
+    /**
+     * How a left-to-right line with right-to-left text that doesn't fit [box] px is cut (#3045): the [Cut] keep and the
+     * clusters [ltrPrefix] keeps before the "…". [logicalKeep] is the cut made from the logical start ([NativeCut.keep]),
+     * and [bareKeep] the keep for a line none of which fits.
+     */
+    fun ltrCut(text: CharSequence, paint: Paint, box: Float, density: Float, logicalKeep: Int, bareKeep: Int): Pair<Int, String?> {
+        val au = appUnitsPerDevPx(density)
+        return ltrCut(text, cachedAdvances(text, paint, au), toAppUnits(box, au) - markerWidth(paint, au), logicalKeep, bareKeep)
+    }
+
+    /** [ltrCut] on advances already in app units ([widths], one per char of [text]) and the [room] the marker leaves. */
+    internal fun ltrCut(text: CharSequence, widths: IntArray, room: Long, logicalKeep: Int, bareKeep: Int): Pair<Int, String?> {
+        val prefix = visualPrefix(text, widths, room, rtl = false)
+        return if (prefix.isNotEmpty()) 0 to prefix else logicalKeep to null
+    }
+
     private fun visualPrefix(text: CharSequence, paint: Paint, box: Float, density: Float, rtl: Boolean): String {
         val au = appUnitsPerDevPx(density)
         return visualPrefix(text, cachedAdvances(text, paint, au), toAppUnits(box, au) - markerWidth(paint, au), rtl)

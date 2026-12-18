@@ -586,6 +586,8 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             exactEllipsis -> GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density)
             else -> NativeCut.keep(shown, paint, box)
         }
+        // Whether no character fits before the "…", before the inline case below keeps its leading spaces and "…".
+        val bare = keep == GeckoTextCut.CLIP
         if (afterInline && box != null && keep == GeckoTextCut.CLIP && paint.measureText(GeckoTextCut.ELLIPSIS) <= box + NativeCut.FIT_EDGE_PX) {
             keep = 0
             while (keep < shown.length && Character.isWhitespace(shown[keep]) &&
@@ -601,10 +603,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         if (rtlEllipsis) gravity = Gravity.CENTER_VERTICAL or (if (rtl == null) Gravity.LEFT else Gravity.RIGHT)
         // A left-to-right line with right-to-left text (#3045): Gecko's ellipsis hides what is at the line's right
         // edge, so it keeps the clusters that fit from the left, for a Hebrew name its last letters.
-        // When none with ink fits, the cut stays as made above (a bare clip, or after inline content its "…").
         val ltr = if (rtl == null && !rtlEllipsis && box != null && keep != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(shown)) {
-            GeckoTextCut.ltrPrefix(own(inner)?.getTransformation(text, this) ?: text, paint, box, resources.displayMetrics.density)
-                .takeIf { it.isNotEmpty() }?.also { keep = 0 }
+            val bareKeep = if (afterInline && bare) keep else GeckoTextCut.CLIP
+            val cut = GeckoTextCut.ltrCut(own(inner)?.getTransformation(text, this) ?: text, paint, box, resources.displayMetrics.density, keep, bareKeep)
+            keep = cut.first
+            cut.second
         } else null
         if (current !is Cut || current.keep != keep || current.inner !== inner || current.rtl != rtl || current.ltr != ltr) {
             transformationMethod = Cut(inner, keep, rtl, ltr)

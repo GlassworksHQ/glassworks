@@ -425,7 +425,7 @@ internal class EntityRowView(
             name.text.isEmpty() -> false
             nameWidth <= 0 -> true
             rtl -> false
-            else -> name.cutKeep(nameWidth) == GeckoTextCut.CLIP
+            else -> name.cutsBare(nameWidth, dir)
         }
         // A squeezed name is laid out on one unbounded line (no ellipsis), as `setHorizontallyScrolling` lays it out.
         name.layOut(if (squeezed) VERY_WIDE else nameWidth, dir, ellipsize = !squeezed)
@@ -736,9 +736,18 @@ internal class EntityRowView(
          * left ([GeckoTextCut.ltrPrefix]), for a Hebrew name its last letters, then the "…". Null when none with ink
          * fits (the row then draws the name [squeezes]).
          */
+        /**
+         * Whether the row clips its name bare ([squeezes]): no character fits before the "…" in [width] px. A
+         * left-to-right line with right-to-left text asks [GeckoTextCut.ltrCut], whose cut [visualCutLine] draws.
+         */
+        fun cutsBare(width: Int, dir: TextDirectionHeuristic): Boolean {
+            val keep = cutKeep(width)
+            if (keep == GeckoTextCut.WHOLE || dir.isRtl(text, 0, text.length) || !GeckoTextCut.hasRtl(text)) return keep == GeckoTextCut.CLIP
+            return GeckoTextCut.ltrCut(text, paint, width.toFloat(), density, keep, GeckoTextCut.CLIP).first == GeckoTextCut.CLIP
+        }
+
         private fun visualCutLine(width: Int, dir: TextDirectionHeuristic): Layout? {
-            val prefix = GeckoTextCut.ltrPrefix(text, paint, width.toFloat(), density)
-            if (prefix.isEmpty()) return null
+            val prefix = GeckoTextCut.ltrCut(text, paint, width.toFloat(), density, cutKeep(width), GeckoTextCut.CLIP).second ?: return null
             val shown = SpannableStringBuilder(prefix).append(GeckoTextCut.ELLIPSIS).apply {
                 setSpan(GeckoMarkerRun(), length - 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
