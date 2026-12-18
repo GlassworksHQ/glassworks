@@ -77,3 +77,17 @@ test("the capture writes the case's own states into the reference (#2948 review)
   assert.match(capture, /const caseStates = withoutMjpegToken\(scrubStates\(shownStates, creds, \{[^}]*\}\), c\.more_info, c\.fixture\);/);
   assert.match(capture, /import \{[^}]*\bwithoutMjpegToken\b[^}]*\} from '\.\/lib\/batches\.mjs'/);
 });
+
+test('a token a transition gives the camera stays in the ref, the harness\'s own is still dropped (#2948 review)', () => {
+  // fakehome.transition replaces the camera's attributes: a token it brings is the case's, not the harness's.
+  const fx = fixture({ supported_features: 0 });
+  const fromTransition = recorded({ supported_features: 0, access_token: 'from-transition' });
+  assert.equal(withoutMjpegToken(fromTransition, camera, fx), fromTransition);
+  const served = recorded({ supported_features: 0, access_token: 'parity-fixture-token' });
+  assert.equal(withoutMjpegToken(served, camera, fx)[camera].a.access_token, undefined);
+});
+
+test("a transition case's states before the change go into the reference without the harness's token too (#2948 review)", () => {
+  const capture = readFileSync(fileURLToPath(new URL('../capture.mjs', import.meta.url)), 'utf8');
+  assert.match(capture, /statesBefore: withoutMjpegToken\(scrubStates\(statesBefore, creds, \{[^}]*\}\), c\.more_info, c\.fixture\)/);
+});
