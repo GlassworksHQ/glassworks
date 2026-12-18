@@ -115,7 +115,8 @@ export const slotTexts = (slot) => {
   // down, its offset recorded n times (as Vitro's layout starts a line at each), and the gap to it n lines'.
   // #2987: and how many of its lines show (`shown`) where its ancestors cut it vertically (a line clamp, a max-height
   // that hides its overflow): [vis] is what `showing` leaves of its range, and a line shows when more than half a pixel
-  // of one of its glyphs does. The count runs from the first line, hidden ones above too, to the last that shows, and is
+  // of one of its glyphs does, measured across what of the glyph [vis] leaves (the host's rule for Vitro's lines).
+  // A wrapped run none of whose glyphs shows is `hidden`: its range can pass the slot from between two rows of glyphs. The count runs from the first line, hidden ones above too, to the last that shows, and is
   // only taken when a line after that is hidden: a text whose last line shows records none, cut from above or not.
   const lineBreaks = (n, raw, range, s, vis) => {
     if ([...range.getClientRects()].filter((b) => b.width > 0 && b.height > 0).length < 2) return { breaks: [] };
@@ -127,7 +128,7 @@ export const slotTexts = (slot) => {
     let k = -1, space = true, top = null, newlines = 0;
     // The last line one of whose glyphs shows.
     let last = -1;
-    const shows = (b) => b.bottom > vis.top + 0.5 && b.top < vis.bottom - 0.5;
+    const shows = (b) => Math.min(b.bottom, vis.bottom) - Math.max(b.top, vis.top) > 0.5;
     for (let i = raw.length - raw.trimStart().length, end = raw.trimEnd().length; i < end; i++) {
       // A run of whitespace is one space in the collapsed text.
       if (/\s/.test(raw[i])) {
@@ -152,7 +153,7 @@ export const slotTexts = (slot) => {
       // The line this glyph is on: as many as the line starts before it.
       if (shows(b)) last = out.length;
     }
-    return { breaks: out, pitch, shown: last >= 0 && last < out.length ? last + 1 : null };
+    return { breaks: out, pitch, shown: last >= 0 && last < out.length ? last + 1 : null, hidden: out.length > 0 && last < 0 };
   };
   // HA's own line height for a wrapped run (#2589), so the host counts its lines without Vitro's: the computed
   // `line-height` in CSS px, which a taller line next to it doesn't change, or for `normal` (a font's own spacing, which
@@ -195,7 +196,8 @@ export const slotTexts = (slot) => {
           if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) clipped = true;
           if (e.localName === 'ha-card' || topLayer(e)) break;
         }
-        const { breaks, pitch, shown } = lineBreaks(n, raw, range, s, vis);
+        const { breaks, pitch, shown, hidden } = lineBreaks(n, raw, range, s, vis);
+        if (hidden) continue;
         // Both values: an explicit false outweighs the bounds the comparison would otherwise guess from.
         out.push({ clipped,
           text, x: r.x + scrollX - slot.x, y: r.y + scrollY - slot.y, w: r.width, h: r.height,
