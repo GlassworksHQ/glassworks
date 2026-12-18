@@ -138,6 +138,8 @@ class ExactHeightRowsTest {
             c.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             c.layout(0, 0, 100, c.measuredHeight)
             assertEquals(listOf(6, 44, 82), tops(c))
+            // And the column is main's height, 6 + 38 + 38 + 38, not 121 with an empty px at its bottom.
+            assertEquals(120, c.measuredHeight)
         }
     }
 
