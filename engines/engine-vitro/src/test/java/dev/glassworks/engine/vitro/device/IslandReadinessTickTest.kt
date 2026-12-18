@@ -56,6 +56,21 @@ class IslandReadinessTickTest {
     }
 
     @Test
+    fun aHoldDoesntOutliveAReportWithNothingPending() {
+        // Codacy r4980073553: a count held 3 s (kept), then a report with nothing pending, then the same count 100 ms
+        // later. Its hold starts again, whether the page ticks or holds still.
+        val k = IslandReadiness.KEPT_MS
+        assertTrue("the setup: ticking, held 3 s", reports(k, ticking).getValue(k))
+        assertTrue(done(k + 100, updating = 0, undefined = 0))
+        assertFalse("ticking: the count back 100 ms later", done(k + 200, updating = 0))
+        held.clear()
+        assertFalse(done(0, updating = 1))
+        assertTrue("the setup: held still 3 s", done(k, updating = 1))
+        assertTrue(done(k + 100, updating = 0, undefined = 0))
+        assertFalse("held still: the count back 100 ms later", done(k + 200, updating = 1))
+    }
+
+    @Test
     fun aNewUndefinedCountStartsTheHoldAgain() {
         // Ticking all along; a second undefined element from 2 s.
         val done = reports(6_000, ticking, { t -> if (t < 2_000) 1 else 2 })

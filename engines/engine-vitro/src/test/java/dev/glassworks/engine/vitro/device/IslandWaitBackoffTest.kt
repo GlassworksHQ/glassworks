@@ -73,6 +73,32 @@ class IslandWaitBackoffTest {
     }
 
     @Test
+    fun anIslandSeenOnlyInsideABackedOffGapIsNeverTakenForOneThatDrawsNothing() {
+        // Codacy r4980073542: page "a" pending until 30 s, its island drawn only from 10 to 15 s, inside the backed-off
+        // gap from 9 to 21 s, and flat after, its page done from 30 s for the 5 s empty wait and more. No pass saw it
+        // drawn, but its page was pending through a backed-off gap: it's never put among the pages that draw nothing, so
+        // at the capture it counts as missed and the screen is drawn once more (#1442), whose wait starts at one pass's
+        // pace again. Page "b", pending only through the first, one-pass gap and flat from then on, still draws nothing.
+        val p = IslandPasses(emptyMs = 5_000)
+        val deadline = 120_000L
+        val at = ArrayList<Long>()
+        while (now < deadline - 2 * passMs) {
+            val t = now
+            at += t
+            p.pass(listOf(
+                IslandPasses.Island("a", undrawn = t !in 10_000L until 15_000L, partial = false, done = t >= 30_000),
+                IslandPasses.Island("b", undrawn = true, partial = false, done = t >= 3_000),
+            ), t)
+            wait(p, deadline) { if (t < 30_000 && it >= 30_000) PROGRESS else PENDING }
+        }
+        assertTrue("the setup: passes at 9 and 21 s, none from 10 to 15 s ($at)", 9_000L in at && 21_000L in at && at.none { it in 10_000L until 15_000L })
+        val facts = p.facts(reported = true)
+        assertTrue("the setup: never seen drawn", "a" !in facts.drawn)
+        assertEquals(setOf("b"), facts.drawsNothing)
+        assertEquals("missed at the capture, so drawn once more", listOf(0), IslandMiss.missed(listOf(0, 1), emptySet(), { k -> if (k == 0) "a" else "b" }, facts.drawsNothing))
+    }
+
+    @Test
     fun anIslandSeenDrawnOnABackedOffPassThenFlatIsStillWaitedFor() {
         // Fewer passes, but each one taken reads the pixels: page "a", stalled until 30 s, drew its island from 9 to 20 s
         // and was flat after. The pass at 9 s (after a 6 s gap) saw it drawn, so once its page is done it lost its
