@@ -170,8 +170,9 @@ internal class SidebarRows(
             }
         }
         controls += item
-        // `:host([narrow][expanded]) ha-list-item-button { width: calc(240px - var(--safe-area-inset-left)) }` (#2208).
-        val width = if (drawer) px(240) - safe.left else px(if (expanded) 248 else 48)
+        // `:host([narrow][expanded]) ha-list-item-button { width: calc(240px - var(--safe-area-inset-left)) }` (#2208),
+        // at 0 where CSS clamps it: a layout width under 0 would be MATCH_PARENT (-1) or WRAP_CONTENT (-2).
+        val width = if (drawer) (px(240) - safe.left).coerceAtLeast(0) else px(if (expanded) 248 else 48)
         addView(item, LinearLayout.LayoutParams(width, px(40)).apply { marginStart = px(ROW_INSET); bottomMargin = px(4) })
     }
 
