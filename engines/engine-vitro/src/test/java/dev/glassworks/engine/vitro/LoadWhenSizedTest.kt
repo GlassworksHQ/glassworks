@@ -71,6 +71,69 @@ class LoadWhenSizedTest {
         assertEquals("the superseded page never loads", listOf("second"), loads)
     }
 
+    /** A page with GeckoView's [SurfaceView], waiting for its surface; [sizeSurface] fires the surface's callbacks. */
+    private fun surfacePage(): Pair<FrameLayout, SurfaceView> {
+        val view = page()
+        val surface = SurfaceView(activity).also { view.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        LoadWhenSized.replace(view) { loads += "ha" }
+        frame()
+        return view to surface
+    }
+
+    private fun sizeSurface(surface: SurfaceView) {
+        val holder = shadowOf(surface).fakeSurfaceHolder
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, 1, 1080, 1920) }
+    }
+
+    @Test fun aPageTornDownWhileItWaitsNeverLoads() {
+        val (view, surface) = surfacePage()
+        // The fallback dropped while HA's page waits (VitroEngine's dispose), then a late surface.
+        root.removeView(view)
+        sizeSurface(surface)
+        frame()
+        root.addView(view)
+        frame()
+        assertEquals("its load went with it, even if its view comes back", emptyList<String>(), loads)
+    }
+
+    @Test fun aPageTornDownBetweenItsSurfaceAndItsLoadDoesntLoad() {
+        val (view, surface) = surfacePage()
+        sizeSurface(surface)
+        root.removeView(view)
+        frame()
+        assertEquals(emptyList<String>(), loads)
+    }
+
+    @Test fun aPageHiddenWhileItWaitsDoesntLoad() {
+        val (view, surface) = surfacePage()
+        // Handed back: the fallback's view stays attached but hidden behind the native view.
+        view.visibility = android.view.View.GONE
+        sizeSurface(surface)
+        frame()
+        assertEquals(emptyList<String>(), loads)
+    }
+
+    @Test fun nothingStaticHoldsAWaitingPagesView() {
+        surfacePage()
+        // A map from the view to a load that reaches the view again keeps both, and the activity, forever.
+        val held = LoadWhenSized::class.java.declaredFields
+            .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) }
+            .onEach { it.isAccessible = true }
+            .filter { it.get(null) is Map<*, *> || it.get(null) is Collection<*> }
+            .map { it.name }
+        assertEquals("the waiting load lives on its view", emptyList<String>(), held)
+    }
+
+    @Test fun aPageMovedBetweenParentsInOnePassKeepsWaiting() {
+        val (view, surface) = surfacePage()
+        root.removeView(view)
+        root.addView(view)
+        frame()
+        sizeSurface(surface)
+        frame()
+        assertEquals(listOf("ha"), loads)
+    }
+
     @Test fun aSurfaceViewsPageWaitsForTheSurfacesSizeNotTheLayout() {
         val view = page()
         val surface = SurfaceView(activity).also { view.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }

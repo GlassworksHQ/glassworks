@@ -1279,6 +1279,24 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("$living?more-info-entity-id=person.alex"), fp.loads.toList())
     }
 
+    @Test fun aPageHomeAssistantHadntShownIsNotLoadedOnceTheDashboardIsBack() {
+        // #2884 review: back to the native view before HA's page had its surface, a late surface would load it behind
+        // the dashboard, and the next page HA's frontend shows would start with it in its history.
+        val fb = RecordingEngine(surfaces = true, sized = false)
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        idle()
+        val fp = fb.fallbackPage()
+        page.goBack()
+        idle()
+        // The surface comes during the fade back, while HA's page is still under the native view and shown.
+        val holder = shadowOf((fp.view as ViewGroup).getChildAt(0) as SurfaceView).fakeSurfaceHolder
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, 1, 1080, 1920) }
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals(emptyList<String>(), fp.loads.toList())
+    }
+
     @Test fun aDialogTheSheetDoesntDrawOpensInHomeAssistantsFrontendAndClosingItComesBack() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
