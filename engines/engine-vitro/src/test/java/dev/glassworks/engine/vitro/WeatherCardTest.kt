@@ -170,6 +170,8 @@ class WeatherCardTest {
         assertEquals(2.0 to 0.0, extrema(day(0, 2.0, 0.0)))
         // An hour without a temperature is skipped, not taken as the high.
         assertEquals(5.0 to -1.0, extrema(day(0, null, null), day(0, 5.0, -1.0)))
+        // Below freezing, a missing hour taken as 0 °C would be the high.
+        assertEquals(-3.0 to -6.0, extrema(day(0, null, null), day(0, -3.0, -6.0)))
         assertEquals(null to null, extrema(day(1, 12.0, 3.0)))
     }
 
