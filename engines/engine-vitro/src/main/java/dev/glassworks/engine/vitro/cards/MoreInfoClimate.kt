@@ -122,6 +122,10 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> centreLabel() }
         }
         private var labelText: String? = null
+        private var centredLayout: Layout? = null
+        private var centredText: CharSequence? = null
+        private var centredBox = 0
+        private var centredSize = 0f
         val value: TextView = cssLine(ctx, 20f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
         val root = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
@@ -152,12 +156,18 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
          * Android draws a centred line from `(left + right - (extent & ~1)) >> 1`, its advance floored to an even px
          * (Layout.drawText, not [Layout.getLineLeft]), and spaces each letter half before and half after it
          * ([GeckoCutText.textOriginPx] moves the draw by the difference). Layout only; a line cut short keeps Android's
-         * place.
+         * place. Measured once per text, layout, width and size: a dialog laid out again keeps its place.
          */
         private fun centreLabel() {
             val line = label.layout
             val box = label.width - label.compoundPaddingLeft - label.compoundPaddingRight
             val text = label.text
+            val size = label.textSize
+            if (line === centredLayout && text === centredText && box == centredBox && size == centredSize) return
+            centredLayout = line
+            centredText = text
+            centredBox = box
+            centredSize = size
             var origin = 0f
             if (line != null && line.lineCount == 1 && text.isNotEmpty() && box > 0) {
                 val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
