@@ -23,11 +23,9 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
-import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
@@ -267,7 +265,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             return
         }
         val fc = forecastNow().orEmpty()
-        val (high, low) = WeatherCardView.extrema(fc, ctx.now(), HaRelease.has(HaChange.WEATHER_EXTREMA, config))
+        val (high, low) = WeatherCardView.extrema(fc, ctx.now())
         if (high != null || low != null) {
             attrText.text = listOfNotNull(high, low).joinToString(" / ") { HaStateDisplay.attributeValue(s, "temperature", it, config) }
             return

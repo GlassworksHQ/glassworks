@@ -368,7 +368,7 @@ export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_E
 
 /**
  * The Home Assistant core versions pinned in `tools/vitro-parity/frontend_pin.py`'s `RELEASES` map
- * (the 3rd tuple element of each release, e.g. `"2026.12.0b2"`, `"2026.11.0"`).
+ * (the 3rd tuple element of each release, e.g. `"2026.12.0b2"`, `"2026.11.3"`).
  */
 export function pinnedHaVersions(pinFile = join(TOOLS_DIR, 'frontend_pin.py')) {
   const text = readFileSync(pinFile, 'utf8');
