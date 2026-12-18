@@ -301,7 +301,8 @@ object ParityCompare {
                 for (vt in search) {
                     val idx = shownOccurrence(render, vt, needle, used[vt] ?: 0, slotV, exact)
                     if (idx < 0) continue
-                    val cut = ParityViews.elided(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1) && !haCut
+                    // A clamp HA makes too (its lines that show recorded, #2987) is a match, judged by those lines.
+                    val cut = ParityViews.elided(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1) && !haCut && t.shown == null
                     if (!cut) { hit = vt to idx; break }
                     if (elidedHit == null) elidedHit = vt to idx
                 }
@@ -339,9 +340,17 @@ object ParityCompare {
                 val end = ParityViews.offsetIn(render.root, editor).first + editor.width
                 end / render.density.toDouble() - slotAt.x - haEnd
             } else null
-            // #2589: on every text neither side cuts (an elided match never gets here).
-            val wrap = if (haCut) null else wrapCheck(ref, references, t, vt, idx, needle, render.density)
-            texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - (t.box.y + t.box.h / 2),
+            // #2589: on every text HA doesn't cut across (an elided match gets here only where HA clamps it as well).
+            val clipTo = render.slotViews.getOrNull(t.slot)
+            val wrap = if (haCut) null else wrapCheck(ref, references, t, vt, idx, needle, render.density) { line -> lineShows(render, vt, line, slotAt, clipTo) }
+            // HA's box is its whole text's. Where Vitro elides a clamp HA makes too, its range ends at the clamp: HA's
+            // centre is then its first [RefText.shown] lines', a glyph height and a line height each after, as [haLines]
+            // counts them (#2987).
+            val haLh = t.lh
+            val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, vt.offsets[idx + needle.length - 1] + 1)) {
+                t.box.y + (contentHeight(references, t) + (t.shown - 1) * haLh) / 2
+            } else t.box.y + t.box.h / 2
+            texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - haMid,
                 nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap)
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
@@ -355,8 +364,14 @@ object ParityCompare {
      * reference records where each later line starts ([wrapDiff]) and HA's line height, and a text that wraps without
      * them fails. Before it, the line count HA's text height gives ([haLines]), with Vitro's line spacing for the range
      * for the step (the record has no other), against the lines Vitro's layout takes for the range.
+     *
+     * #2987: where HA's record says how many of its lines show ([RefText.shown]), and at
+     * [ParityReference.TEXT_REV_SHOWN], where a text without the count shows its last line, only the lines up to the
+     * last that shows are compared: HA's first [RefText.shown], and Vitro's from its first to the last that shows
+     * ([showsLine], a line of Vitro's layout: a parent that clips it can hide one). A line cut from above is compared:
+     * both sides laid it out.
      */
-    fun wrapCheck(ref: ParityReference, all: List<RefText>, t: RefText, vt: VitroText, idx: Int, needle: String, density: Float): String? {
+    fun wrapCheck(ref: ParityReference, all: List<RefText>, t: RefText, vt: VitroText, idx: Int, needle: String, density: Float, showsLine: (Int) -> Boolean = { true }): String? {
         val layout = vt.layout ?: return null
         val first = layout.getLineForOffset(vt.offsets[idx])
         val last = layout.getLineForOffset(vt.offsets[idx + needle.length - 1])
@@ -367,7 +382,9 @@ object ParityCompare {
             if (missing.isNotEmpty() && (lines > 1 || t.breaks != null)) {
                 return "“${needle.take(40)}”: $lines line(s) by its height, and no ${missing.joinToString(" or ")} at text revision ${ref.textRev}"
             }
-            return wrapDiff(vt, idx, needle, t.breaks.orEmpty())
+            val breaks = t.breaks.orEmpty()
+            val visible = t.shown != null || ref.textRev >= ParityReference.TEXT_REV_SHOWN
+            return wrapDiff(vt, idx, needle, t.shown?.let { breaks.take(it - 1) } ?: breaks, showsLine.takeIf { visible })
         }
         return if (lines == vitroLines) null
         else "“${needle.take(40)}”: $lines line(s) in HA (text height ${num(t.box.h)} px), $vitroLines in Vitro"
@@ -412,12 +429,14 @@ object ParityCompare {
      * #2589: where HA breaks the matched text into lines ([ha], offsets into it, as the capture records them) against where
      * Vitro's layout does: Minikin's own line starts, read from the layout (no per-glyph work), mapped into the same
      * whitespace-collapsed text. Null when they agree; else the first line that starts differently, with the word each
-     * side starts it with, and both line counts.
+     * side starts it with, and both line counts. With [showsLine], Vitro's lines end at the last that shows.
      */
-    fun wrapDiff(vt: VitroText, idx: Int, needle: String, ha: List<Int>): String? {
+    fun wrapDiff(vt: VitroText, idx: Int, needle: String, ha: List<Int>, showsLine: ((Int) -> Boolean)? = null): String? {
         val layout = vt.layout ?: return null
         val end = idx + needle.length
-        val vitro = (layout.getLineForOffset(vt.offsets[idx]) + 1..layout.getLineForOffset(vt.offsets[end - 1])).map { line ->
+        val later = layout.getLineForOffset(vt.offsets[idx]) + 1..layout.getLineForOffset(vt.offsets[end - 1])
+        val upTo = if (showsLine == null) later.last else later.lastOrNull(showsLine) ?: later.first - 1
+        val vitro = (later.first..upTo).map { line ->
             val at = layout.getLineStart(line)
             var k = idx
             while (k < end && vt.offsets[k] < at) k++
@@ -465,6 +484,15 @@ object ParityCompare {
             }
         }
         return extra
+    }
+
+    /**
+     * Whether line [line] of [vt]'s layout shows (#2987): a parent that clips it can hide it. It shows in the slot, and
+     * more than half a CSS px of its glyphs does ([VitroRender.lineGlyphsShow]), the capture's rule for HA's lines.
+     */
+    private fun lineShows(render: VitroRender, vt: VitroText, line: Int, slot: CssRect, clipTo: android.view.View?): Boolean {
+        val layout = vt.layout ?: return true
+        return shows(render, vt, layout.getLineStart(line), layout.getLineEnd(line), slot, clipTo) && render.lineGlyphsShow(vt, line, clipTo)
     }
 
     /**

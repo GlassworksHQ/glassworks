@@ -15,7 +15,8 @@ export const slotTexts = (slot) => {
   const within = (r) => r.width > 0 && r.height > 0 && r.right > slot.x - scrollX + 1 && r.left < slot.x - scrollX + slot.w - 1 && r.bottom > slot.y - scrollY + 1 && r.top < slot.y - scrollY + slot.h - 1;
   // The part of [r] its card lets show: the range of a text HA cuts measures the whole text, past the ancestors that
   // clip it (a tile's ellipsized name runs into the next tile's slot), so a slot is judged by what shows of it. Only
-  // the box that decides the slot: the run keeps its whole range.
+  // the box that decides the slot: the run keeps its whole range. Down, an ancestor clips at its padding edge, inside its
+  // border (#2987: a line in a box's bottom border doesn't show), as devicepage.mjs cuts it.
   // An element in the top layer (an open popover, a modal dialog: HA's pickers, its bottom sheet) is drawn over the
   // page, past every ancestor's overflow: no ancestor above it clips what it holds.
   const topLayer = (e) => { try { return e.matches(':popover-open') || e.matches(':modal'); } catch { return false; } };
@@ -24,7 +25,11 @@ export const slotTexts = (slot) => {
     for (let e = el; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       if (es.overflowX !== 'visible') { const er = e.getBoundingClientRect(); l = Math.max(l, er.left); rt = Math.min(rt, er.right); }
-      if (es.overflowY !== 'visible') { const er = e.getBoundingClientRect(); t = Math.max(t, er.top); b = Math.min(b, er.bottom); }
+      if (es.overflowY !== 'visible') {
+        const er = e.getBoundingClientRect();
+        t = Math.max(t, er.top + (parseFloat(es.borderTopWidth) || 0));
+        b = Math.min(b, er.bottom - (parseFloat(es.borderBottomWidth) || 0));
+      }
       if (e.localName === 'ha-card' || topLayer(e)) break;
     }
     return { left: l, top: t, right: rt, bottom: b, width: Math.max(0, rt - l), height: Math.max(0, b - t) };
@@ -108,7 +113,12 @@ export const slotTexts = (slot) => {
   // read character by character; a one-line run returns no breaks. Where white-space keeps newlines (pre, pre-wrap,
   // pre-line, break-spaces), each one in a run starts a line, a blank one too: the glyph after n of them is n lines
   // down, its offset recorded n times (as Vitro's layout starts a line at each), and the gap to it n lines'.
-  const lineBreaks = (n, raw, range, s) => {
+  // #2987: and how many of its lines show (`shown`) where its ancestors cut it vertically (a line clamp, a max-height
+  // that hides its overflow): [vis] is what `showing` leaves of its range, and a line shows when more than half a pixel
+  // of one of its glyphs does, measured across what of the glyph [vis] leaves (the host's rule for Vitro's lines).
+  // A wrapped run none of whose glyphs shows is `hidden`: its range can pass the slot from between two rows of glyphs. The count runs from the first line, hidden ones above too, to the last that shows, and is
+  // only taken when a line after that is hidden: a text whose last line shows records none, cut from above or not.
+  const lineBreaks = (n, raw, range, s, vis) => {
     if ([...range.getClientRects()].filter((b) => b.width > 0 && b.height > 0).length < 2) return { breaks: [] };
     const out = [];
     let pitch = null;
@@ -116,6 +126,9 @@ export const slotTexts = (slot) => {
     const keepsNewlines = /^(pre|pre-wrap|pre-line|break-spaces)$/.test(s.whiteSpace) ||
       /^(preserve|preserve-breaks|break-spaces)$/.test(s.whiteSpaceCollapse || '');
     let k = -1, space = true, top = null, newlines = 0;
+    // The last line one of whose glyphs shows.
+    let last = -1;
+    const shows = (b) => Math.min(b.bottom, vis.bottom) - Math.max(b.top, vis.top) > 0.5;
     for (let i = raw.length - raw.trimStart().length, end = raw.trimEnd().length; i < end; i++) {
       // A run of whitespace is one space in the collapsed text.
       if (/\s/.test(raw[i])) {
@@ -137,8 +150,10 @@ export const slotTexts = (slot) => {
         for (let j = 0; j < lines; j++) out.push(k);
       }
       top = b.top;
+      // The line this glyph is on: as many as the line starts before it.
+      if (shows(b)) last = out.length;
     }
-    return { breaks: out, pitch };
+    return { breaks: out, pitch, shown: last >= 0 && last < out.length ? last + 1 : null, hidden: out.length > 0 && last < 0 };
   };
   // HA's own line height for a wrapped run (#2589), so the host counts its lines without Vitro's: the computed
   // `line-height` in CSS px, which a taller line next to it doesn't change, or for `normal` (a font's own spacing, which
@@ -158,10 +173,12 @@ export const slotTexts = (slot) => {
         range.setStart(n, raw.length - raw.trimStart().length);
         range.setEnd(n, raw.trimEnd().length);
         const r = range.getBoundingClientRect();
-        if (!within(showing(box, r)) || !visible(box)) continue;
+        const vis = showing(box, r);
+        if (!within(vis) || !visible(box)) continue;
         const s = getComputedStyle(box);
         // HA cuts this text itself when an ancestor that hides its overflow is narrower than the text. Ancestors in
         // the flat tree: a slotted span's own parent never clips it, the slot's container in the shadow root does.
+        // Across only: a text cut vertically keeps its position and says how many lines show (`shown`, #2987).
         let clipped = false;
         for (let e = box; e && e.nodeType === 1 && !clipped; e = up(e)) {
           const es = getComputedStyle(e);
@@ -179,12 +196,13 @@ export const slotTexts = (slot) => {
           if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) clipped = true;
           if (e.localName === 'ha-card' || topLayer(e)) break;
         }
-        const { breaks, pitch } = lineBreaks(n, raw, range, s);
+        const { breaks, pitch, shown, hidden } = lineBreaks(n, raw, range, s, vis);
+        if (hidden) continue;
         // Both values: an explicit false outweighs the bounds the comparison would otherwise guess from.
         out.push({ clipped,
           text, x: r.x + scrollX - slot.x, y: r.y + scrollY - slot.y, w: r.width, h: r.height,
           size: parseFloat(s.fontSize), weight: +s.fontWeight || 400, color: s.color, transform: s.textTransform,
-          ...(breaks.length ? { breaks, lh: lineHeight(s, pitch) } : {}),
+          ...(breaks.length ? { breaks, lh: lineHeight(s, pitch), ...(shown ? { shown } : {}) } : {}),
         });
       } else if (n.nodeType === 1) {
         if (n.localName === 'style' || n.localName === 'script') continue;

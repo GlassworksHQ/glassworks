@@ -57,6 +57,8 @@ The capture tool's helpers (options, asset paths, scrubbing, which cards are slo
 
 The report is `engines/engine-vitro/build/reports/vitro-parity/index.html`, with `report.md` and `report.json` next to it for scripts and issues. When the harness fails in CI, `summary.py` writes the failing cases into the job's summary, each with where its HA | Vitro | diff strip sits in the uploaded report (GitHub's summary doesn't show images it doesn't host). `report_issues.py` files the differences as issues, one per family of cases with one cause ([Filing issues](#filing-issues)). For an issue by hand, attach the strip itself: `gh issue create … --attach "$(python3 tools/vitro-parity/summary.py <report dir> --strip s1/<case>)#HA, Vitro and the diff"`.
 
+CI's `app-tests (engine-vitro-parity)` also uploads `report.json` alone as `vitro-parity-host-report` on every run that finishes, passing ones included (#3008). To see what a change to the host comparison moves, download a pull request's and its base's and run `python3 tools/vitro-parity/report_diff.py <base> <head>`: it lists verdict changes, then same-verdict detail changes (reasons, extra or missing texts, a text found, elided, described, wrapped or moved by more than 0.001 CSS px), and the refs only one run has. Either side can also be a folder of chunked local runs.
+
 ## Where Home Assistant comes from
 
 The committed corpus never depends on anyone's real Home Assistant. `capture.mjs` starts Clarity's fake HA (`tools/perf/fakeha.py`) on 127.0.0.1 with this folder's home module, `fakehome.py`, and drives it case by case:
