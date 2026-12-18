@@ -93,7 +93,7 @@ internal object SvgPicture {
     }
 
     /** The full URLs whose body was an SVG this draws ([prepare]): a picture shown at its width is drawn at it (#2207). */
-    private val svgUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val svgUrls: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     /** Forgets which URLs were SVGs, with the pictures ([VitroImageCache.clear]: another sign-in). */
     fun forgetUrls() = svgUrls.clear()
