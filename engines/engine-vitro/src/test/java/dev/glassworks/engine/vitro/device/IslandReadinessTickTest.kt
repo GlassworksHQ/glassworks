@@ -51,6 +51,8 @@ class IslandReadinessTickTest {
 
     @Test
     fun aPageWhoseUpdatesNeverDropToNoneStillWaits() {
+        // Counts that keep changing (1 and 2). One that holds still is kept by the first rule, as the web probe's
+        // (MediaArtReadinessTest: an update held 3 s is done).
         val done = reports(60_000, { t -> if (t / 500 % 2 == 0L) 1 else 2 })
         assertEquals(emptyList<Long>(), done.filterValues { it }.keys.toList())
     }

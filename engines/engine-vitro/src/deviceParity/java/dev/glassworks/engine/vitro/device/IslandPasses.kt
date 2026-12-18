@@ -124,8 +124,11 @@ internal class IslandPasses(
      * What the wait knew of the pages at its last pass. A page draws nothing only when its island was one flat fill
      * (not partly composited) on that pass, had been done for [emptyMs] by then, and never drew in any pass: an island
      * that drew and then went flat lost its surface (a page left inactive, #1486), and is no card that draws nothing.
-     * Nor is a page that was pending through a backed-off gap ([unseen]): a draw in it may have gone unseen. [reported]
-     * is whether any island page reported at all.
+     * Nor is a page that was pending through a backed-off gap ([unseen]): a draw in it may have gone unseen. A page
+     * already done when such a gap starts isn't recorded: a draw and a surface loss both inside that one gap still
+     * read as drawing nothing, and the card is reported unsettled (not judged), never a pass; the window was one pass
+     * long before the back-off (CodeRabbit's review 6414368418). [reported] is whether any island page reported at
+     * all.
      */
     fun facts(reported: Boolean): IslandMiss.WaitFacts = IslandMiss.WaitFacts(
         drawsNothing = last.filter { it.undrawn && !it.partial && it.page != null && it.page !in drawnAt && it.page !in unseen && emptyDone(it.page, lastAt) }

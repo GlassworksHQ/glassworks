@@ -25,10 +25,11 @@ object IslandReadiness {
      * [KEPT_MS] is what the page keeps (a card's code the fake doesn't serve stays undefined). So is a card that ticks
      * (#2560: a playing mini-media-player's progress, a Lit update about each second, which on a loaded emulator flips
      * the update count between reports): its undefined count held [KEPT_MS], and a report of no update pending within
-     * the last [KEPT_MS]. A page whose updates never drop to none waits on. [held] keeps when each page's counts last
-     * changed, its undefined count alone (`<id>#undefined`), and its last report with no update pending
-     * (`<id>#idle`), as of [now]. A report with nothing pending clears them all: a count that comes back starts its
-     * hold again (Codacy r4980073553).
+     * the last [KEPT_MS]. A page whose update count keeps changing and never drops to none waits on (one that holds
+     * still, an update that never lands, is kept by the first rule, as the web probe's). [held] keeps when each page's
+     * counts last changed, its undefined count alone (`<id>#undefined`), and its last report with no update pending
+     * (`<id>#idle`), as of [now], each refreshed on every report, a kept one's too (CodeRabbit r4980433226). A report
+     * with nothing pending clears them all: a count that comes back starts its hold again (Codacy r4980073553).
      */
     fun done(id: String, st: JSONObject?, held: MutableMap<String, Pair<String, Long>>, now: Long): Boolean {
         if (st == null) return false
@@ -47,11 +48,11 @@ object IslandReadiness {
             held.remove("$id$IDLE")
             return true
         }
-        val since = held[id]?.takeIf { it.first == key }?.second ?: now.also { held[id] = key to it }
-        if (now - since >= KEPT_MS) return true
         if (updating == 0) held["$id$IDLE"] = "" to now
         val undefinedSince = held["$id$UNDEFINED"]?.takeIf { it.first == "$undefined" }?.second
             ?: now.also { held["$id$UNDEFINED"] = "$undefined" to it }
+        val since = held[id]?.takeIf { it.first == key }?.second ?: now.also { held[id] = key to it }
+        if (now - since >= KEPT_MS) return true
         val idleAt = held["$id$IDLE"]?.second ?: return false
         return now - undefinedSince >= KEPT_MS && now - idleAt < KEPT_MS
     }
