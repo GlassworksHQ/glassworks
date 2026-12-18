@@ -56,7 +56,7 @@ tools/perf/run.sh --frame aqara-s1-plus --name "Aqara S1 Plus" --runs 3 --out pe
 | `--max-start-temp` | `50` | Wait up to 10 minutes for CPU temperature to cool below this threshold (°C) |
 | `--sf-poll` | `auto` | SurfaceFlinger sampling strategy: `auto` runs the preflight check, `0` reads once per window (S1 default), or pass seconds to poll during windows |
 | `--sf-check-only` | Off | Run preflight SurfaceFlinger (`sfcheck.json`) and network (`netcheck.json`) checks (~40 s) and exit |
-| `--engine` | The engine the app runs | `vitro` or `web`: grade that engine. The run turns **Settings → Labs → Vitro** on or off for itself and puts it back afterward (see [Vitro](#vitro)) |
+| `--engine` | The engine the app runs | `vitro` or `web`: grade that engine. The run turns **Settings → Home Assistant & dashboard → Vitro (Beta)** on or off for itself and puts it back afterward (see [Vitro](#vitro)) |
 | `--ha-transport` | `adb` | How the panel reaches the fake Home Assistant: `adb` through `adb reverse`, `lan` over your network (for a device where `adb reverse` fails), or `auto`, which tries `adb reverse` and falls back to `lan` only on that failure. `--ha-over-lan` is short for `lan`. See [Home Assistant over the LAN](#home-assistant-over-the-lan) |
 | `--webrtc-transport` | `auto` | The camera video's path: `auto` asks the panel, or force `lan-udp`, `lan-turn` or `adb` (see [WebRTC cameras](#webrtc-cameras-202-protocol-6)) |
 
@@ -190,7 +190,7 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
   If the run stops early, or the last restart doesn't reach the dashboard, the exit trap restarts
   the app, the same way. While the app restarts, Home Assistant sees the panel go offline for a few seconds.
 - **Vitro, with `--engine`.** When the engine asked for isn't the one the app runs, the runner switches
-  **Settings → Labs → Vitro** with the app's own `--ez vitro true|false` (the app restarts for it), checks the
+  **Settings → Home Assistant & dashboard → Vitro (Beta)** with the app's own `--ez vitro true|false` (the app restarts for it), checks the
   app's answer, and on exit switches it back the same way, after the test dashboard has ended and before the
   hold does. If that fails, it logs the command to send yourself. See [Vitro](#vitro).
 - **The app is compiled before the graded runs**, as an update compiles it (see
@@ -384,7 +384,7 @@ Pixel Tablet's `1600x2560` while it shows 2560 × 1600, against which a tap righ
 
 ### Vitro
 
-Vitro, the experimental native renderer (**Settings → Labs → Vitro**), draws Home Assistant's dashboards with
+Vitro, the native renderer (**Settings → Home Assistant & dashboard → Vitro (Beta)**), draws Home Assistant's dashboards with
 Android views and runs no web page, so the harness can't run inside it. Vitro carries its own copy of the
 harness instead: `VitroClarity` (`engines/engine-vitro`, `clarity/`). It speaks the same protocol with the
 fake Home Assistant (`/clarity/next`, `/clarity/live`, `/clarity/time`, `/clarity/still`), reads the same
@@ -2399,7 +2399,7 @@ Each engine's folder holds:
 | `clarity.json` | The summary (`glassworks.perf-summary/3`), which the site grades with `grade.ts`; its `report` is report.md's GitHub URL (web's points at the top-level copy, the link the site has always used) |
 
 The engines a frame's app carries are in its `frame.json` (`engines`, [frames/README.md](../frames/README.md#engines)): which
-one is the default, which is in Labs, and whether glassworks.dev may show its grade yet. Since Vitro shipped in 1.1
+one is the default, which is in beta, and whether glassworks.dev may show its grade yet. Since Vitro shipped in 1.1
 (2026-12-08), Vitro's says `published: true` on the frames with a committed Vitro result (the S1, the Shelly Wall
 Display XL and the Pixel Tablet) and `published: false` on the rest, the Mirror included, so a Vitro result can be
 committed before the site shows it.

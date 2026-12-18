@@ -44,7 +44,7 @@ export function VitroStory({ facts }: { facts: StoryFacts }) {
         <div className={s.copy}>
           <div className={s.brand}>
             <Image src="/brand/vitro.svg" alt="" width={42} height={42} />
-            Vitro <a href="#try">Experimental in Labs ↓</a>
+            Vitro <a href="#try">Try the beta ↓</a>
           </div>
           <h1 id="vitro-title">Your dashboard,<br />at native speed.</h1>
           <p>Vitro draws supported cards directly on your Android tablet or wall panel. Keep building your dashboard in Home Assistant, just as you do today.</p>
