@@ -111,9 +111,11 @@ internal class ExactTextBlock(
     }
 
     override val exactHeightPx: Float
-        get() {
-            val lines = text.lineCount
-            if (text.visibility == View.GONE || lines <= 0) return Float.NaN
-            return padCss * resources.displayMetrics.density + lines * linePx
-        }
+        get() = padCss * resources.displayMetrics.density + exactLinesPx(text, linePx)
+}
+
+/** A text's exact height, device px: [linePx] for each of its lines. NaN when it's GONE or has no lines. */
+internal fun exactLinesPx(text: TextView, linePx: Float): Float {
+    val lines = text.lineCount
+    return if (text.visibility == View.GONE || lines <= 0) Float.NaN else lines * linePx
 }

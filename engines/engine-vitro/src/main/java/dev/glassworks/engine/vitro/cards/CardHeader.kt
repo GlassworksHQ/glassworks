@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.exactLinesPx
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.ceil
 import kotlin.math.max
@@ -34,7 +35,7 @@ internal fun cardHeader(
     linkLabel: String = HaText.ui("ui.dialogs.more_info_control.history"),
     centerLink: Boolean = false,
     onLink: () -> Unit,
-): View {
+): CardHeaderRow {
     val tv = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply {
         text = title
         setCssLetterSpacing(-0.012f)
@@ -61,11 +62,22 @@ internal fun cardHeader(
  */
 internal class CardHeaderRow(
     context: android.content.Context,
-    private val title: TextView,
+    val title: TextView,
     private val link: View,
     private val linkSize: Int,
     private val centerLink: Boolean,
 ) : ViewGroup(context) {
+    /**
+     * What the title's exact lines add to its whole px, device px (#2475): HA's line is 1.2 of its size, 28.8 CSS px, so
+     * 43.2 at 1.5x where the view's is 43. 0 when the row or the title isn't shown.
+     */
+    val exactExtraPx: Float
+        get() {
+            if (visibility == GONE) return 0f
+            val exact = exactLinesPx(title, 1.2f * title.textSize)
+            return if (exact.isNaN()) 0f else exact - (title.measuredHeight - title.paddingTop - title.paddingBottom)
+        }
+
     init {
         addView(title)
         addView(link)
