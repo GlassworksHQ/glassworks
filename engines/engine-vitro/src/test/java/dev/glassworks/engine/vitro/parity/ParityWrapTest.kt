@@ -48,14 +48,16 @@ class ParityWrapTest {
 
     /**
      * HA's run, as the capture records it: [h] its range's height; at revision 2 [breaks], where each later line starts,
-     * and [lh], its line height; at revision 3 [shown], the lines of it that show where an ancestor cuts it vertically.
+     * and [lh], its line height; at revision 3 [shown], the lines of it that show where an ancestor cuts it vertically;
+     * at revision 4 [cut], where a line clamp's ellipsis cuts the last of them.
      */
-    private fun ha(text: String, h: Double, breaks: List<Int>? = null, clipped: Boolean = false, lh: Number? = null, weight: Int = 400, size: Int = 14, shown: Int? = null) = JSONObject()
+    private fun ha(text: String, h: Double, breaks: List<Int>? = null, clipped: Boolean = false, lh: Number? = null, weight: Int = 400, size: Int = 14, shown: Int? = null, cut: Int? = null) = JSONObject()
         .put("slot", 0).put("text", text).put("size", size).put("weight", weight).put("clipped", clipped)
         .put("x", 0).put("y", 0).put("w", 120).put("h", h)
         .apply { if (breaks != null) put("breaks", JSONArray(breaks)) }
         .apply { if (lh != null) put("lh", lh) }
         .apply { if (shown != null) put("shown", shown) }
+        .apply { if (cut != null) put("cut", cut) }
 
     private fun reference(textRev: Int, texts: List<JSONObject>) = ParityReference(File("none.png"), JSONObject()
         .put("slots", JSONArray().put(JSONObject("""{"x":0,"y":0,"w":480,"h":600}""")))
@@ -603,6 +605,76 @@ class ParityWrapTest {
         assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
         val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))).single()
         assertTrue(reason, "(3 line(s) vs 2)" in reason)
+    }
+
+    /** Where Vitro's layout of [tv] cuts line [line] with an ellipsis, an offset into its own text; null where it doesn't. */
+    private fun vitroCut(tv: TextView, line: Int): Int? =
+        tv.layout.takeIf { it.getEllipsisCount(line) > 0 }?.let { it.getLineStart(line) + it.getEllipsisStart(line) }
+
+    @Test
+    fun atTextRevisionFourAClampsEllipsisIsComparedToACharacter() {
+        // #2997: HA's line clamp and Vitro's both show two of three lines and start the second at the same word; where
+        // each one's ellipsis cuts the second line is compared, to a character either way.
+        val whole = wholeBreaks(SENSOR, 190)
+        val clamp = label(SENSOR, 190) { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        layout()
+        val at = checkNotNull(vitroCut(clamp, 1)) { "the setup: Vitro elides the second line" }
+        val h = height(clamp, 3)
+        val lh = clamp.lineHeight
+        fun cut(rev: Int, cut: Int?) = wraps(measure(rev, ha(SENSOR, h, whole, lh = lh, shown = 2, cut = cut)))
+        for (off in -1..1) assertEquals("HA's ellipsis $off from Vitro's", emptyList<String>(), cut(4, at + off))
+        for (off in listOf(-2, 2)) {
+            val reason = cut(4, at + off).single()
+            assertTrue(reason, "line 2's ellipsis" in reason && SENSOR.substring(0, at + off).takeLast(8) + "” in HA" in reason)
+        }
+        // A cut past the text is a reference written wrong: it fails with that.
+        assertTrue("past its", "past its" in cut(4, SENSOR.length + 1).single())
+        // HA's second line has no ellipsis at revision 4: Vitro's is one HA doesn't draw.
+        val none = cut(4, null).single()
+        assertTrue(none, "no ellipsis in HA" in none)
+        // Before revision 4 a record has no cut, so it isn't compared.
+        assertEquals(emptyList<String>(), cut(3, at - 5))
+        assertEquals(emptyList<String>(), cut(3, null))
+    }
+
+    @Test
+    fun atTextRevisionFourAnEllipsisVitroDoesntDrawFails() {
+        // #2997: a box two lines tall cuts Vitro's text with no ellipsis. HA's clamp with one fails; HA's max-height,
+        // with the count and no cut, passes.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300).apply { topMargin = 40 })
+        layout()
+        box.layoutParams = FrameLayout.LayoutParams(190, tv.layout.getLineBottom(1)).apply { topMargin = 40 }
+        layout()
+        assertEquals("the setup: no ellipsis", null, vitroCut(tv, 1))
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(4, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+        val reason = wraps(measure(4, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2, cut = whole[1] - 4))).single()
+        assertTrue(reason, "no ellipsis in Vitro" in reason)
+    }
+
+    @Test
+    fun theCutCountsUtf16UnitsOfTheCollapsedText() {
+        // #2997: the capture counts UTF-16 units of HA's collapsed text, as the host maps Vitro's layout into its own
+        // collapsed text. Before Vitro's ellipsis: two emoji (two units, one code point each), a combining acute (a unit
+        // of its own) and two double spaces HA collapses. HA's cut is Vitro's less those two spaces; one counted in code
+        // points, graphemes or Vitro's raw text would be two or more away and fail.
+        val raw = "\uD83D\uDE00\uD83D\uDE00 Upstairs  Gue\u0301st  Bedroom Reading Nook Temperature Next To The Window"
+        val text = raw.replace("  ", " ")
+        val doubles = listOf(raw.indexOf("  "), raw.lastIndexOf("  "))
+        val whole = wholeBreaks(raw, 190).map { b -> b - doubles.count { it < b } }
+        val clamp = label(raw, 190) { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        layout()
+        val at = checkNotNull(vitroCut(clamp, 1)) { "the setup: Vitro elides the second line" }
+        assertTrue("the setup: the emoji, accent and double spaces before the cut at $at", at > doubles[1])
+        val haAt = at - 2
+        val h = height(clamp, 3)
+        fun cut(c: Int) = wraps(measure(4, ha(text, h, whole, lh = clamp.lineHeight, shown = 2, cut = c)))
+        assertEquals(emptyList<String>(), cut(haAt))
+        for (off in listOf(-2, 2)) assertEquals("HA's cut $off from Vitro's", 1, cut(haAt + off).size)
     }
 
     private companion object {

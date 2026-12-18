@@ -118,7 +118,25 @@ export const slotTexts = (slot) => {
   // of one of its glyphs does, measured across what of the glyph [vis] leaves (the host's rule for Vitro's lines).
   // A wrapped run none of whose glyphs shows is `hidden`: its range can pass the slot from between two rows of glyphs. The count runs from the first line, hidden ones above too, to the last that shows, and is
   // only taken when a line after that is hidden: a text whose last line shows records none, cut from above or not.
-  const lineBreaks = (n, raw, range, s, vis) => {
+  // #2997: and where a line clamp's ellipsis cuts the last line that shows (`cut`, an offset into the collapsed text,
+  // in UTF-16 units as the host's): after the last glyph the ellipsis leaves showing. Chromium lays a clamped line out
+  // whole and again cut where the ellipsis takes over, so a glyph left showing has a box in both, two, and one under the
+  // ellipsis only the whole line's (texts.e2e.test.mjs pins it). A line that fits whole before its ellipsis has no glyph
+  // with two: its cut is after its last glyph, where the text's block clamps its lines (-webkit-line-clamp) and that
+  // line is the clamp's last, the next one starting at or past the block's content bottom. A line an ancestor hides the
+  // clamp's ellipsis line under isn't one (Codacy r4979386606). A max-height that hides its overflow draws no ellipsis:
+  // no cut.
+  // The bottom of the clamping block's content box, in the page's px, or null where the text's block doesn't clamp.
+  const clampBottom = (e) => {
+    for (; e && e.nodeType === 1; e = up(e)) {
+      const es = getComputedStyle(e);
+      if (/^(inline|contents)/.test(es.display)) continue;
+      if (!es.webkitLineClamp || es.webkitLineClamp === 'none') return null;
+      return e.getBoundingClientRect().bottom - (parseFloat(es.paddingBottom) || 0) - (parseFloat(es.borderBottomWidth) || 0);
+    }
+    return null;
+  };
+  const lineBreaks = (n, raw, range, s, vis, box) => {
     if ([...range.getClientRects()].filter((b) => b.width > 0 && b.height > 0).length < 2) return { breaks: [] };
     const out = [];
     let pitch = null;
@@ -126,8 +144,10 @@ export const slotTexts = (slot) => {
     const keepsNewlines = /^(pre|pre-wrap|pre-line|break-spaces)$/.test(s.whiteSpace) ||
       /^(preserve|preserve-breaks|break-spaces)$/.test(s.whiteSpaceCollapse || '');
     let k = -1, space = true, top = null, newlines = 0;
-    // The last line one of whose glyphs shows.
+    // The last line one of whose glyphs shows; on each line, its first glyph's top, its last glyph and the last one with
+    // two boxes.
     let last = -1;
+    const tops = [], ends = [], kept = [];
     const shows = (b) => Math.min(b.bottom, vis.bottom) - Math.max(b.top, vis.top) > 0.5;
     for (let i = raw.length - raw.trimStart().length, end = raw.trimEnd().length; i < end; i++) {
       // A run of whitespace is one space in the collapsed text.
@@ -140,7 +160,8 @@ export const slotTexts = (slot) => {
       const lines = Math.max(1, newlines);
       newlines = 0;
       one.setStart(n, i); one.setEnd(n, i + 1);
-      const b = [...one.getClientRects()].find((x) => x.height > 0);
+      const boxes = [...one.getClientRects()].filter((x) => x.height > 0);
+      const b = boxes[0];
       if (!b) continue;
       // A new line is any move down: a text node's characters on one line share its line box's top, and lines closer
       // than their glyphs are tall (a 4 px line-height under 16 px glyphs) still move it, by less than half a glyph.
@@ -152,8 +173,14 @@ export const slotTexts = (slot) => {
       top = b.top;
       // The line this glyph is on: as many as the line starts before it.
       if (shows(b)) last = out.length;
+      tops[out.length] ??= b.top;
+      ends[out.length] = k;
+      if (boxes.length > 1) kept[out.length] = k;
     }
-    return { breaks: out, pitch, shown: last >= 0 && last < out.length ? last + 1 : null, hidden: out.length > 0 && last < 0 };
+    const shown = last >= 0 && last < out.length ? last + 1 : null;
+    const clampLine = () => { const bottom = clampBottom(box); return bottom !== null && tops[last + 1] >= bottom - 0.5; };
+    const end = shown === null ? undefined : (kept[last] ?? (clampLine() ? ends[last] : undefined));
+    return { breaks: out, pitch, shown, cut: end === undefined ? null : end + 1, hidden: out.length > 0 && last < 0 };
   };
   // HA's own line height for a wrapped run (#2589), so the host counts its lines without Vitro's: the computed
   // `line-height` in CSS px, which a taller line next to it doesn't change, or for `normal` (a font's own spacing, which
@@ -196,13 +223,13 @@ export const slotTexts = (slot) => {
           if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) clipped = true;
           if (e.localName === 'ha-card' || topLayer(e)) break;
         }
-        const { breaks, pitch, shown, hidden } = lineBreaks(n, raw, range, s, vis);
+        const { breaks, pitch, shown, cut, hidden } = lineBreaks(n, raw, range, s, vis, box);
         if (hidden) continue;
         // Both values: an explicit false outweighs the bounds the comparison would otherwise guess from.
         out.push({ clipped,
           text, x: r.x + scrollX - slot.x, y: r.y + scrollY - slot.y, w: r.width, h: r.height,
           size: parseFloat(s.fontSize), weight: +s.fontWeight || 400, color: s.color, transform: s.textTransform,
-          ...(breaks.length ? { breaks, lh: lineHeight(s, pitch), ...(shown ? { shown } : {}) } : {}),
+          ...(breaks.length ? { breaks, lh: lineHeight(s, pitch), ...(shown ? { shown, ...(cut !== null ? { cut } : {}) } : {}) } : {}),
         });
       } else if (n.nodeType === 1) {
         if (n.localName === 'style' || n.localName === 'script') continue;

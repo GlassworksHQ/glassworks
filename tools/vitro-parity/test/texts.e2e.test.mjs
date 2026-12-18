@@ -364,3 +364,78 @@ test('texts: a line shows by how much of its glyphs shows, and a wrapped run non
   assert.ok(24 - one.h > 4, `the setup: ${24 - one.h} px between two lines' glyphs`);
   assert.deepEqual((await cut(one.h + 1, 3)).map((t) => t.text), [], 'a box between two rows of glyphs');
 });
+
+// #2997: where a line clamp's ellipsis cuts the last line that shows (`cut`, an offset into the collapsed text, after the
+// last glyph it leaves showing), so the host can tell an ellipsis a few letters or a word earlier from a match. A
+// max-height that hides its overflow draws no ellipsis: its last line that shows ends where the next starts.
+const CLAMPED = 'alpha beta gamma delta epsilon zeta eta';
+
+/** How many boxes Chromium gives each UTF-16 unit of the text in [html]'s #t, by index. */
+async function boxCounts(html) {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 500, height: 200 } });
+    await page.setContent(`<style>body{margin:0}</style>${html}`);
+    return await page.evaluate(() => {
+      const n = document.getElementById('t').firstChild;
+      const one = document.createRange();
+      return [...n.textContent].map((_, i) => { one.setStart(n, i); one.setEnd(n, i + 1); return [...one.getClientRects()].filter((b) => b.height > 0).length; });
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+test("texts: Chromium gives a glyph a line clamp's ellipsis leaves showing two boxes, and one it hides one (#2997)", { skip }, async () => {
+  // The capture reads where the ellipsis cuts from this: Chromium lays the clamped line out whole and again cut where
+  // the ellipsis takes over, so each glyph left showing has a box in both. Should a Chromium roll change it, `cut` needs
+  // another reading: this test says so first.
+  const counts = await boxCounts(clamp(2, CLAMPED, 11).replace('<div ', '<div id="t" '));
+  // "alpha beta" / "gamma del…": 0–9 on the first line, 11–19 left showing on the second, 20–21 ("ta") under the ellipsis.
+  const glyphs = (from, to) => counts.slice(from, to + 1).filter((_, i) => CLAMPED[from + i] !== ' ');
+  assert.deepEqual(glyphs(0, 9), Array(9).fill(1), 'the first line');
+  assert.deepEqual(glyphs(11, 19), Array(8).fill(2), 'the second line, left showing');
+  assert.deepEqual(glyphs(20, 21), [1, 1], 'the second line, under the ellipsis');
+});
+
+test('texts: a line clamp records where its ellipsis cuts the last line that shows (#2997)', { skip }, async () => {
+  const at = async (chars) => (await texts(clamp(2, CLAMPED, chars), PAGE))[0][0];
+  // 11ch: "gamma del…"; 12ch: "gamma delt…": the ellipsis takes a glyph's place. 13ch: "gamma delta…", the line
+  // whole and the ellipsis after it.
+  const cuts = [];
+  for (const chars of [11, 12, 13]) { const t = await at(chars); cuts.push([t.shown, t.cut]); }
+  const del = CLAMPED.indexOf('delta');
+  assert.deepEqual(cuts, [[2, del + 3], [2, del + 4], [2, del + 5]]);
+  // A clamp at as many lines as the text takes cuts none: no count and no cut.
+  const [[all]] = await texts(clamp(5, CLAMPED, 11), PAGE);
+  assert.deepEqual([Object.hasOwn(all, 'shown'), Object.hasOwn(all, 'cut')], [false, false]);
+});
+
+test('texts: a max-height that hides its overflow records the lines that show and no cut (#2997)', { skip }, async () => {
+  const [[t]] = await texts(`<div style="position:absolute;left:0;top:0;width:500px;height:30px;overflow:hidden">
+    <div style="width:11ch;font:16px monospace;line-height:24px;text-overflow:ellipsis">${CLAMPED}</div></div>`, PAGE);
+  assert.deepEqual([t.shown, Object.hasOwn(t, 'cut')], [2, false]);
+});
+
+test("texts: a clamp's lines an ancestor hides before its ellipsis record no cut (#2997)", { skip }, async () => {
+  // Codacy r4979386606: a three-line clamp inside an ancestor two lines tall that hides its overflow. The second line is
+  // the last that shows, but the clamp's ellipsis is on the third: no ellipsis cuts the second, so no cut. The same
+  // clamp in an ancestor three lines tall shows its ellipsis line, and records it.
+  const html = (lines) => `<div style="position:absolute;left:0;top:0;width:500px;height:${lines * 19}px;overflow:hidden">${clamp(3, CLAMPED, 11)}</div>`;
+  const [[two]] = await texts(html(2), PAGE);
+  assert.deepEqual([two.shown, Object.hasOwn(two, 'cut')], [2, false], 'two lines of a three-line clamp');
+  const [[three]] = await texts(html(3), PAGE);
+  assert.equal(three.shown, 3, 'the setup: three lines show');
+  assert.ok(Object.hasOwn(three, 'cut'), 'the clamp line shows, with its ellipsis');
+});
+
+test('texts: the cut is in UTF-16 units of the collapsed text, as the host reads it, past emoji and a combining mark (#2997)', { skip }, async () => {
+  // Two emoji (two units each, one code point) and a combining acute (its own unit) before the ellipsis: a count of code
+  // points or of graphemes would come out two or three short.
+  const text = '\u{1F600}\u{1F600} be\u0301ta gam\u0301ma delta epsilon zeta eta';
+  assert.equal(text.length - [...text].length, 2, 'the setup: two units over the code points');
+  const [[t]] = await texts(clamp(2, text, 11), PAGE);
+  assert.equal(t.text, text);
+  assert.deepEqual([t.breaks[0], t.shown, t.cut], [text.indexOf('gam'), 2, text.indexOf('delta') + 3]);
+});
