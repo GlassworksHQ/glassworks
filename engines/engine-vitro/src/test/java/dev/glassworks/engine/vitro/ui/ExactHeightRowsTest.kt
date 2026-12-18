@@ -32,10 +32,17 @@ class ExactHeightRowsTest {
             setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), whole)
     }
 
+    /** A view [whole] px tall that reports no exact height: a card that isn't [ExactHeight] yet. */
+    private class Plain(context: Context, private val whole: Int) : View(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), whole)
+    }
+
     private fun grid(gap: Int, vararg blocks: Pair<Int, Float>, test: (HaGridLayout) -> Unit) {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val g = HaGridLayout(activity.get(), 1, 0, gap, stretch = false)
-            for ((whole, exact) in blocks) g.addView(Block(activity.get(), whole, exact))
+            // An exact height of -1 stands for a view that reports none ([Plain]).
+            for ((whole, exact) in blocks) g.addView(if (exact < 0f) Plain(activity.get(), whole) else Block(activity.get(), whole, exact))
             g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             g.layout(0, 0, 100, g.measuredHeight)
             test(g)
@@ -83,6 +90,39 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun gridRowsAreExactOnlyDownToTheFirstRowThatIsnt() {
+        // Two 38.4 px rows, then a card that reports no exact height: from its row down the rows are main's whole px (76,
+        // 114), not 76.8 (77) and 115.2 (115), so making one card exact never unmasks another's rounding (#3007).
+        grid(0, 38 to 38.4f, 38 to 38.4f, 38 to -1f, 38 to 38.4f) { g ->
+            assertEquals(listOf(0, 38, 76, 114), tops(g))
+            assertTrue(g.exactHeightPx.isNaN())
+        }
+    }
+
+    @Test fun aRowWithACardThatReportsNoneIsntExact() {
+        // Two columns: the first row holds an exact block and one that reports none, so no row is exact.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val g = HaGridLayout(activity.get(), 2, 0, 0, stretch = false)
+            g.addView(Block(activity.get(), 38, 38.4f), HaGridLayout.LayoutParams(1))
+            g.addView(Plain(activity.get(), 38), HaGridLayout.LayoutParams(1))
+            g.addView(Block(activity.get(), 38, 38.4f), HaGridLayout.LayoutParams(2))
+            g.addView(Block(activity.get(), 38, 38.4f), HaGridLayout.LayoutParams(2))
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(listOf(0, 0, 38, 76), tops(g))
+        }
+    }
+
+    @Test fun aColumnIsExactOnlyDownToTheFirstCardThatIsnt() {
+        // 6 px, then two 38.4 px cards (6, 44.4: 44), then one that reports none: it and the card under it are where main
+        // puts them (82, 120), not at 82.8 (83) and 120.8 (121). The column keeps main's height (6 + 152).
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val c = column(activity.get(), listOf(38 to 38.4f, 38 to 38.4f, 38 to -1f, 38 to 38.4f))
+            assertEquals(listOf(6, 44, 82, 120), tops(c))
+            assertEquals(158, c.measuredHeight)
+        }
+    }
+
     @Test fun noExactHeightKeepsTheWholeRows() {
         // NaN: the measured height is exact, and the grid says so too.
         grid(0, 10 to Float.NaN, 10 to Float.NaN, 10 to Float.NaN) { g ->
@@ -100,7 +140,9 @@ class ExactHeightRowsTest {
     }
 
     private fun column(context: Context, blocks: List<Pair<Int, Float>>): CardColumn = CardColumn(context, 6, 0).apply {
-        for ((whole, exact) in blocks) addView(Block(context, whole, exact), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+        for ((whole, exact) in blocks) {
+            addView(if (exact < 0f) Plain(context, whole) else Block(context, whole, exact), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
         measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         layout(0, 0, 100, measuredHeight)
     }

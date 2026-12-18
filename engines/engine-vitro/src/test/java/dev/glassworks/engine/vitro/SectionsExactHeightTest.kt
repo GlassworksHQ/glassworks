@@ -91,6 +91,17 @@ class SectionsExactHeightTest {
         assertEquals(122, under("media_player.tv"))
     }
 
+    @Test fun aSectionThatReportsNoExactHeightEndsTheExactSections() {
+        // Three heading sections (0, 74.4, 148.8: 0, 74, 149), then a tile's section, which reports no exact height: from
+        // it down the sections are main's whole px (222, then 342 for the heading under it), not 223.2 and 343.2 (#3007).
+        val store = EntityStore().apply {
+            putLocal(dev.glassworks.engine.vitro.data.EntityState("light.hall", "on", mapOf("friendly_name" to "Hall")))
+        }
+        val tile = """{"type":"grid","cards":[{"type":"tile","entity":"light.hall"}]}"""
+        val view = """{"type":"sections","max_columns":1,"sections":[${heading("A")},${heading("B")},${heading("C")},$tile,${heading("D")}]}"""
+        assertEquals(listOf(0, 74, 149, 342), headingTops(view, store))
+    }
+
     @Test fun oneHeadingAboveASectionRoundsToWhereItWas() {
         // 74.4 rounds to 74: the one heading above a card moves nothing, so this is the whole-px control.
         assertEquals(listOf(0, 74), tops(listOf("A", "B").joinToString(",") { heading(it) }))
