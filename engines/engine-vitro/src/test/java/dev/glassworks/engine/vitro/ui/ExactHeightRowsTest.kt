@@ -186,6 +186,24 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aStackGivesItsCardsTheirExactTops_inOnePass() {
+        // A vertical stack card (#2475): a 38.4 px card, then a grid of three 38.4 px rows 12 px apart, at 38.4 px. The
+        // grid's rows round from that 0.4, so its bottom, 139.2 past its top, is drawn at 140 (139 from 0). One measure
+        // and layout: the stack measures the grid again at its new fraction, so its height is right in the same pass.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val s = ExactStackColumn(activity.get())
+            s.addView(Block(activity.get(), 38, 38.4f), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val g = HaGridLayout(activity.get(), 1, 0, 12, stretch = false)
+            repeat(3) { g.addView(Block(activity.get(), 38, 38.4f)) }
+            s.addView(g, LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            s.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            s.layout(0, 0, 100, s.measuredHeight)
+            assertEquals(0.4f, (g.layoutParams as ExactStackColumn.CardParams).originFractionY, 1e-4f)
+            assertEquals(listOf(0, 51, 101), tops(g))
+            assertEquals(140, g.measuredHeight)
+        }
+    }
+
     @Test fun underASectionThatReportsNoExactHeightASidebarSectionIsWhole() {
         // A section that reports none ends the exact run, as in a grid (#3007): the one under it takes no fraction.
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
