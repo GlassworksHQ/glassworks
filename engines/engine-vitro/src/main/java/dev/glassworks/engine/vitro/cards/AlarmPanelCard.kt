@@ -23,6 +23,9 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -54,6 +57,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
+        // [AlarmHeader] may draw the chip a px narrower than its label's whole px ask for, as GeckoView rounds its edges:
+        // the label then runs that px into the end padding, which mustn't cut it.
+        clipToPadding = false
         addView(chipIcon, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(8f) })
         addView(chipLabel)
     }
@@ -122,7 +128,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         col.clipChildren = false
         col.clipToPadding = false
         // h1.card-header: 20 / 16 / 24 px around the title and the chip.
-        val header = AlarmHeader(titleView, chip).apply {
+        val header = AlarmHeader(titleView, chip, chipLabel, this).apply {
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
             clipChildren = false
             // The chip runs past the header's 16 px of padding (`h1.card-header` has no overflow): drawn up to the card's
@@ -186,14 +192,26 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
      * shrinks to its longest word and wraps (a flex item's min-content), and the chip, which doesn't wrap, keeps its
      * width right after it and runs past the card's end: "Reading / Lamp" and a cut-off "Disarmed" chip in a 150 px
      * card. Both are centered on the header's line. Mirrored in a right-to-left layout.
+     *
+     * The chip's edges are where GeckoView draws them (#3042). It lays the chip out in app units, from the header's
+     * exact width (a 3-column section's card is 497.8 CSS px) and the label's run as it measures text, and rounds each
+     * edge where it falls on the page ([ExactOrigin]). Laid out from its label's whole px, the chip came out a px
+     * wider than HA's in some cards, and at 150 px it ran a px further past the card's end, into the next section.
      */
-    private class AlarmHeader(private val title: TextView, private val chip: View) : android.view.ViewGroup(title.context) {
+    private class AlarmHeader(
+        private val title: TextView,
+        private val chip: View,
+        private val label: TextView,
+        private val card: View,
+    ) : android.view.ViewGroup(title.context) {
         init {
             addView(title)
             addView(chip)
         }
 
-        private var titleWidth = 0
+        /** The chip's width and its label's, as they measure with no limit (px): the rest is its padding and icon. */
+        private var chipNatural = 0
+        private var labelNatural = 0
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -202,6 +220,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val chipHeightSpec =
                 if (chipH != null) MeasureSpec.makeMeasureSpec(chipH, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             chip.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), chipHeightSpec)
+            chipNatural = chip.measuredWidth
+            labelNatural = label.measuredWidth
             // ha-chip-base's `:host { display: inline-flex; max-width: 100% }`: never wider than the header's content box,
             // its label cut with an ellipsis (`.label { min-width: 0; text-overflow: ellipsis }`). It still doesn't
             // shrink below that for the name (a flex item's min-content, clamped by its max-width), so in a 150 px card
@@ -210,7 +230,6 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 chip.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.EXACTLY), chipHeightSpec)
             }
             var contentH = if (chip.visibility != GONE) chip.measuredHeight else 0
-            titleWidth = 0
             if (title.visibility != GONE) {
                 val text = title.text
                 val paint = title.paint
@@ -218,7 +237,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 val minContent = text.toString().split(WHITESPACE).filter { it.isNotEmpty() }
                     .maxOfOrNull { kotlin.math.ceil(paint.measureText(it)).toInt() } ?: 0
                 val room = avail - (if (chip.visibility != GONE) chip.measuredWidth else 0)
-                titleWidth = if (maxContent <= room) maxContent else maxOf(minContent, room)
+                val titleWidth = if (maxContent <= room) maxContent else maxOf(minContent, room)
                 title.measure(MeasureSpec.makeMeasureSpec(titleWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 contentH = maxOf(contentH, title.measuredHeight)
             }
@@ -229,18 +248,52 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val w = r - l
             val inner = b - t - paddingTop - paddingBottom
             val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-            fun place(v: View, start: Int) {
-                val top = paddingTop + (inner - v.measuredHeight) / 2
-                val left = if (rtl) w - start - v.measuredWidth else start
-                v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
-            }
-            var x = paddingLeft
+            fun top(v: View) = paddingTop + (inner - v.measuredHeight) / 2
             if (title.visibility != GONE) {
-                place(title, x)
-                // space-between: the chip at the end while there's room, else right after the name.
-                x = maxOf(x + titleWidth, w - paddingRight - chip.measuredWidth)
+                val left = if (rtl) w - paddingLeft - title.measuredWidth else paddingLeft
+                title.layout(left, top(title), left + title.measuredWidth, top(title) + title.measuredHeight)
             }
-            if (chip.visibility != GONE) place(chip, x)
+            if (chip.visibility == GONE) return
+            // The chip as GeckoView lays it out, px from the header's left, unrounded: its padding and icon, and its
+            // label's run, at most the header's content box. space-between puts it at the end while the name has room,
+            // else right after the name's longest word.
+            val exactW = exactWidth(w)
+            val avail = exactW - paddingLeft - paddingRight
+            val per = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
+            val run = GeckoTextCut.cachedAdvances(label.text, label.paint, per).sum().toDouble() / per
+            val chipW = minOf(chipNatural - labelNatural + run, avail)
+            val start = paddingLeft + if (title.visibility != GONE) maxOf(avail - chipW, longestWord(per)) else 0.0
+            val from = if (rtl) exactW - start - chipW else start
+            // Each edge where GeckoView draws it: rounded where it falls on the page, from the card's own fraction.
+            val origin = ExactOrigin.of(this)
+            val left = ExactOrigin.snap(origin, from)
+            val chipTop = top(chip)
+            chip.layout(left, chipTop, ExactOrigin.snap(origin, from + chipW), chipTop + chip.measuredHeight)
+            // GeckoView draws the label's glyphs from the chip's exact left, not from the px it rounds the chip's box to.
+            (label as? GeckoCutText)?.textOriginPx = if (rtl) 0f else (origin + from - left).toFloat()
+        }
+
+        /**
+         * The header's width as GeckoView lays it out, px: the card's exact width ([ExactOrigin.exactWidthOf]: a sections
+         * cell's, a horizontal stack's share) less what the card and this header's parents take round it, which are
+         * whole px. Else as laid out.
+         */
+        private fun exactWidth(w: Int): Double {
+            val cardExact = ExactOrigin.exactWidthOf(card) ?: return w.toDouble()
+            return (cardExact - (card.width - w)).toDouble()
+        }
+
+        /** The name's longest word as GeckoView measures it ([GeckoTextCut.advances]), px: the name's min-content. */
+        private fun longestWord(per: Int): Double {
+            val text = title.text
+            val advances = GeckoTextCut.cachedAdvances(text, title.paint, per)
+            var longest = 0
+            var word = 0
+            for (i in text.indices) {
+                word = if (Character.isWhitespace(text[i])) 0 else word + advances[i]
+                longest = maxOf(longest, word)
+            }
+            return longest.toDouble() / per
         }
 
         private companion object {
