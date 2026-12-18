@@ -1297,6 +1297,29 @@ class VitroFallbackReturnTest {
         assertEquals(emptyList<String>(), fp.loads.toList())
     }
 
+    @Test fun aPageStillWaitingWhenTheCurtainGivesUpIsNotLoadedDuringTheFadeBack() {
+        // #2884 review: a surface slower than the curtain's cap shows HA's page unpainted (HandoffCurtain.CAP_MS). Going
+        // back then fades the native view in over it, still shown, and a late surface would load the page left behind.
+        val fb = RecordingEngine(surfaces = true, sized = false)
+        val page = readyPage(fb)
+        // Animations on, so the curtain fades (AnimatorScale).
+        android.provider.Settings.Global.putFloat(page.view.context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        vitroView(page).openMoreInfo("person.alex")
+        idle()
+        val fp = fb.fallbackPage()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HandoffCurtain.CAP_MS + 2 * HandoffCurtain.FADE_MS))
+        page.goBack()
+        idle()
+        assertTrue("HA's page is under the native view's fade back", fp.view.isShown)
+
+        val holder = shadowOf((fp.view as ViewGroup).getChildAt(0) as SurfaceView).fakeSurfaceHolder
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, 1, 1080, 1920) }
+        idle()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals(emptyList<String>(), fp.loads.toList())
+    }
+
     @Test fun aDialogTheSheetDoesntDrawOpensInHomeAssistantsFrontendAndClosingItComesBack() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
