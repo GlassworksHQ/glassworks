@@ -65,6 +65,8 @@ class GeckoTextCutVisualTest {
         assertEquals(0 to null, GeckoTextCut.ltrCut(text, widths, 1000, 1, 0))
         // Room for the wide last letter and one more: those two, from the left.
         assertEquals(0 to "\u200Fרת", GeckoTextCut.ltrCut(text, widths, 4000, 3, GeckoTextCut.CLIP))
+        // A line that fits whole stays whole.
+        assertEquals(GeckoTextCut.WHOLE to null, GeckoTextCut.ltrCut(text, widths, 10_000, GeckoTextCut.WHOLE, GeckoTextCut.CLIP))
     }
 
     @Test

@@ -179,10 +179,16 @@ internal object GeckoTextCut {
         return ltrCut(text, cachedAdvances(text, paint, au), toAppUnits(box, au) - markerWidth(paint, au), logicalKeep, bareKeep)
     }
 
-    /** [ltrCut] on advances already in app units ([widths], one per char of [text]) and the [room] the marker leaves. */
+    /**
+     * [ltrCut] on advances already in app units ([widths], one per char of [text]) and the [room] the marker leaves.
+     * Whether a "…" shows is the visual start's call: when no cluster with ink fits from the left, Gecko clips the line
+     * bare ([bareKeep]), however narrow the logical first letter (#3035 review).
+     */
     internal fun ltrCut(text: CharSequence, widths: IntArray, room: Long, logicalKeep: Int, bareKeep: Int): Pair<Int, String?> {
+        // A line that fits whole isn't cut.
+        if (logicalKeep == WHOLE) return WHOLE to null
         val prefix = visualPrefix(text, widths, room, rtl = false)
-        return if (prefix.isNotEmpty()) 0 to prefix else logicalKeep to null
+        return if (prefix.isNotEmpty()) 0 to prefix else bareKeep to null
     }
 
     private fun visualPrefix(text: CharSequence, paint: Paint, box: Float, density: Float, rtl: Boolean): String {

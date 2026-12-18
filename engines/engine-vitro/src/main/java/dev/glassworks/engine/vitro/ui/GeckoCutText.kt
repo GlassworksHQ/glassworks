@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -586,13 +587,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             exactEllipsis -> GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density)
             else -> NativeCut.keep(shown, paint, box)
         }
-        // Whether no character fits before the "…", before the inline case below keeps its leading spaces and "…".
-        val bare = keep == GeckoTextCut.CLIP
-        if (afterInline && box != null && keep == GeckoTextCut.CLIP && paint.measureText(GeckoTextCut.ELLIPSIS) <= box + NativeCut.FIT_EDGE_PX) {
-            keep = 0
-            while (keep < shown.length && Character.isWhitespace(shown[keep]) &&
-                paint.measureText(shown, 0, keep + 1) + paint.measureText(GeckoTextCut.ELLIPSIS) <= box + NativeCut.FIT_EDGE_PX) keep++
-        }
+        if (afterInline && box != null && keep == GeckoTextCut.CLIP) keep = inlineKeep(shown, box)
         // In RTL the first logical letter can be wider or narrower than the
         // rightmost glyph. Only the full-line fit is independent of that order.
         val rtl = if (rtlEllipsis && box != null && keep != GeckoTextCut.WHOLE) {
@@ -604,7 +599,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         // A left-to-right line with right-to-left text (#3045): Gecko's ellipsis hides what is at the line's right
         // edge, so it keeps the clusters that fit from the left, for a Hebrew name its last letters.
         val ltr = if (rtl == null && !rtlEllipsis && box != null && keep != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(shown)) {
-            val bareKeep = if (afterInline && bare) keep else GeckoTextCut.CLIP
+            val bareKeep = if (afterInline) inlineKeep(shown, box) else GeckoTextCut.CLIP
             val cut = GeckoTextCut.ltrCut(own(inner)?.getTransformation(text, this) ?: text, paint, box, resources.displayMetrics.density, keep, bareKeep)
             keep = cut.first
             cut.second
@@ -614,6 +609,20 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         }
         if (ellipsize != null) ellipsize = null
         setHorizontallyScrolling(true)
+    }
+
+    /**
+     * After inline content, where no character of [shown] fits before the "…" in [box] px: Gecko keeps that content, so
+     * the line shows its leading spaces that fit, then the "…"; [GeckoTextCut.CLIP] when not even the "…" fits. A
+     * leading direction mark ([Directed]) stays, as the paragraph's direction.
+     */
+    private fun inlineKeep(shown: CharSequence, box: Float): Int {
+        val ellipsis = paint.measureText(GeckoTextCut.ELLIPSIS)
+        if (ellipsis > box + NativeCut.FIT_EDGE_PX) return GeckoTextCut.CLIP
+        var keep = if (shown.isNotEmpty() && shown[0].isBidiControl()) 1 else 0
+        while (keep < shown.length && Character.isWhitespace(shown[keep]) &&
+            paint.measureText(shown, 0, keep + 1) + ellipsis <= box + NativeCut.FIT_EDGE_PX) keep++
+        return keep
     }
 
     private companion object {
