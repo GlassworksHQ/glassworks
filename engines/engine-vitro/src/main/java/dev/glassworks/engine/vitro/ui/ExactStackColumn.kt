@@ -21,8 +21,9 @@ import android.widget.TextView
  * Each card gets the fraction of its own exact top ([ExactOrigin.CarrierY]), which a heading or a grid in it rounds
  * from, as a sidebar's sections do (#3009).
  *
- * Measured again at its own height (`EXACTLY`: a titled stack's weighted `#root`), it keeps what it reported. Stretched
- * to any other height (a horizontal stack's row), it reports none.
+ * Its exact height is its cards' whole px, the gaps between them and its paddings, plus its cards' fractions, read
+ * from them at every measure. Stretched to a height (a sections cell as tall as its row), it holds the same cards, so it
+ * reports the same exact height: a parent compares it with the stack's own height ([ExactHeight.of]).
  */
 internal open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeight {
     /** A card's params: they carry its exact-top fraction ([ExactOrigin.ofY]). */
@@ -50,30 +51,40 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
     final override var mainHeightPx: Int = -1
         private set
 
-    /** The width spec and height of the last measure at its own height; -1 before one. */
-    private var naturalWidthSpec = 0
-    private var naturalHeight = -1
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // A new fraction measures its card again, so its height follows it in this pass.
         if (ExactHeight.giveFractionsY(this, ExactOrigin.ofY(this))) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
-            if (widthMeasureSpec != naturalWidthSpec || MeasureSpec.getSize(heightMeasureSpec) != naturalHeight) {
-                exactHeightPx = Float.NaN
-                mainHeightPx = -1
-            }
-            return
-        }
-        val whole = measuredHeight
+        val content = contentPx()
         val extra = ExactHeight.fractions(this)
-        exactHeightPx = if (extra.isNaN()) Float.NaN else (whole + extra).toFloat()
+        exactHeightPx = if (extra.isNaN()) Float.NaN else (content + extra).toFloat()
+        mainHeightPx = -1
+        // Stretched, it's the height it's given, as on main.
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+        val whole = measuredHeight
         val grow = ExactHeight.grownBy(this, ExactOrigin.ofY(this))
         if (grow != 0) setMeasuredDimension(measuredWidth, whole + grow)
         val main = whole - ExactHeight.pastMain(this)
-        mainHeightPx = if (main != measuredHeight) main else -1
-        naturalWidthSpec = widthMeasureSpec
-        naturalHeight = measuredHeight
+        if (main != measuredHeight) mainHeightPx = main
+    }
+
+    /**
+     * Its shown cards' whole px with their margins, the gaps between them (`SHOW_DIVIDER_MIDDLE`, [LinearLayout]'s divider
+     * between two shown cards) and its paddings: its own height, whatever height it's stretched to.
+     */
+    private fun contentPx(): Int {
+        val gap = if (showDividers and SHOW_DIVIDER_MIDDLE != 0) dividerDrawable?.intrinsicHeight ?: 0 else 0
+        var px = paddingTop + paddingBottom
+        var shown = false
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == View.GONE) continue
+            if (shown) px += gap
+            shown = true
+            val lp = c.layoutParams as LayoutParams
+            px += c.measuredHeight + lp.topMargin + lp.bottomMargin
+        }
+        return px
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
