@@ -40,14 +40,40 @@ internal val CameraStreamKind.protocol: String get() = when (this) {
     CameraStreamKind.MJPEG -> "MJPEG"
 }
 
-/** HA 20261125.1 data/camera-streams.ts: only advertise an upgrade once the visible stream plays. */
+/**
+ * HA 20261125.5 data/camera-streams.ts: only advertise an upgrade once the visible stream plays; an unavailable camera
+ * starts no stream; Home Assistant gone or WebRTC, the only stream, failed is "disconnected" (#56270).
+ */
 internal data class CameraStatus(
     val type: CameraStreamKind? = null,
     val connecting: Boolean = true,
     val upgrading: CameraStreamKind? = null,
+    val unavailable: Boolean = false,
+    /** `home_assistant` or `stream_failed`. */
+    val disconnected: String? = null,
 ) {
+    /** `ha-camera-stream-badge`'s state. */
+    val connection: String get() = when {
+        disconnected != null -> "disconnected"
+        unavailable -> "unavailable"
+        connecting || type == null -> "connecting"
+        else -> "live"
+    }
+
+    /** `badgeVisible` without the controls: the badge stays while the stream isn't live. */
+    val pinned: Boolean get() = connecting || unavailable || disconnected != null
+
     companion object {
-        fun of(plan: List<PlannedStream>, slots: Map<CameraStreamKind, CameraSlot>, selected: CameraStreamKind?): CameraStatus {
+        /** `ha-camera-stream._computeStatus`: Home Assistant gone (unless WebRTC plays on), then unavailable, then WebRTC alone failed. */
+        fun of(
+            plan: List<PlannedStream>, slots: Map<CameraStreamKind, CameraSlot>, selected: CameraStreamKind?,
+            unavailable: Boolean = false, connected: Boolean = true, webRtcFailed: Boolean = false,
+        ): CameraStatus {
+            val playsWithoutHa = plan.firstOrNull { it.visible }?.kind == CameraStreamKind.WEB_RTC &&
+                slots[CameraStreamKind.WEB_RTC]?.drawing == true
+            if (!connected && !playsWithoutHa) return CameraStatus(connecting = false, unavailable = unavailable, disconnected = "home_assistant")
+            if (unavailable) return CameraStatus(connecting = false, unavailable = true)
+            if (webRtcFailed) return CameraStatus(connecting = false, disconnected = "stream_failed")
             // A retained HLS player clears its output on resume. Wait for a picture from this run.
             val shown = selected?.takeIf { slots[it]?.drawing == true }
             val visible = plan.firstOrNull { it.visible }?.kind
@@ -81,8 +107,6 @@ internal class CameraStreamBadge(
     }
     private val dot = View(context)
     private val label = caption()
-    private val next = caption()
-    private val upgrade = LinearLayout(context)
     private var pulse: ObjectAnimator? = null
     private var dialog: Dialog? = null
     private var status = CameraStatus()
@@ -107,13 +131,6 @@ internal class CameraStreamBadge(
         setPadding(inset, 0, inset, 0)
         addView(dot, LayoutParams(ctx.px(8f), ctx.px(8f)))
         addView(label, spaced())
-        upgrade.gravity = Gravity.CENTER_VERTICAL
-        upgrade.alpha = .7f
-        upgrade.addView(View(context).apply { setBackgroundColor(0x4dffffff) }, border, ctx.px(14f))
-        upgrade.addView(HaSpinner(ctx, 10f, small = true).apply { color = Color.WHITE },
-            LayoutParams(ctx.px(10f), ctx.px(10f)).apply { marginStart = ctx.px(4f) })
-        upgrade.addView(next, spaced())
-        addView(upgrade, spaced())
         isFocusable = true
         setOnGuardedClick {
             if (dialog?.isShowing != true) {
@@ -163,6 +180,12 @@ internal class CameraStreamBadge(
 
     override fun getAccessibilityClassName(): CharSequence = android.widget.Button::class.java.name
 
+    // `aria-describedby`: what selecting it does.
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.hintText = HaText.ui("ui.components.camera-player.show_details")
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ctx.px(28f), MeasureSpec.EXACTLY))
     }
@@ -180,28 +203,30 @@ internal class CameraStreamBadge(
 
     fun update(value: CameraStatus) {
         if (value == status) return
-        val changed = value.type != status.type || value.connecting != status.connecting
+        // The new state shows for a moment, as HA's `_showControls` on a change of whether it's live.
+        val changed = value.connecting != status.connecting || value.unavailable != status.unavailable || value.disconnected != status.disconnected
         status = value
         render()
         if (changed) reveal() else updateVisibility()
     }
 
     private fun render() {
-        val name = status.type?.protocol
-        val faster = status.upgrading?.protocol
-        val connecting = status.connecting || name == null
-        label.text = if (connecting) HaText.ui("ui.components.camera-player.connecting") else name
-        next.text = faster
-        upgrade.visibility = if (faster == null) GONE else VISIBLE
-        contentDescription = when {
-            connecting -> HaText.ui("ui.components.camera-player.stream_info_connecting")
-            faster != null -> HaText.ui("ui.components.camera-player.stream_info_upgrading", "type" to name, "upgrading" to faster)
-            else -> HaText.ui("ui.components.camera-player.stream_info", "type" to name)
+        val connection = status.connection
+        label.text = when (connection) {
+            "disconnected" -> HaText.ui("ui.components.camera-player.disconnected")
+            "unavailable" -> HaText.ui("ui.components.camera-player.unavailable")
+            "connecting" -> HaText.ui("ui.components.camera-player.connecting")
+            else -> HaText.ui("ui.components.camera-player.live")
         }
+        contentDescription = label.text
         dot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(if (connecting) 0xccffffff.toInt()
-                else ThemeResolver.parseColor(ctx.theme.vars["ha-color-green-60"]) ?: 0xff00ac49.toInt())
+            setColor(when (connection) {
+                "disconnected" -> ThemeResolver.parseColor(ctx.theme.vars["ha-color-red-60"]) ?: 0xfff3676c.toInt()
+                "unavailable" -> 0x80ffffff.toInt()
+                "connecting" -> 0xccffffff.toInt()
+                else -> ThemeResolver.parseColor(ctx.theme.vars["ha-color-green-60"]) ?: 0xff00ac49.toInt()
+            })
         }
         updatePulse()
     }
@@ -241,7 +266,7 @@ internal class CameraStreamBadge(
 
     private fun updateVisibility() {
         onControls(controls)
-        alpha = if (controls || status.connecting || status.upgrading != null) 1f else 0f
+        alpha = if (controls || status.pinned) 1f else 0f
     }
 
     private fun updatePulse() {

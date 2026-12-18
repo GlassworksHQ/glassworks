@@ -98,6 +98,7 @@ internal class LiveCameraFeed(
     var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
     var onTalkUnavailable: (() -> Unit)? = null
     var onStreamStatus: ((CameraStatus) -> Unit)? = null
+    private var unwatchConnection: (() -> Unit)? = null
 
     /** More Info can give playback to HA before opening a decoder, including on a failed capabilities request. */
     var deferToFrontend: (() -> Boolean)? = null
@@ -262,6 +263,8 @@ internal class LiveCameraFeed(
         if (running) return
         running = true
         live += this
+        // The badge says when Home Assistant's connection is lost (`ha-camera-stream`'s `_connection.connected`).
+        unwatchConnection = ctx.watchConnection { ctx.main.post { if (running && onStreamStatus != null) scheduleRecompute() } }
         watchPlayers()
         active = true
         shown = true
@@ -429,6 +432,8 @@ internal class LiveCameraFeed(
     fun stop() {
         running = false
         live -= this
+        unwatchConnection?.invoke()
+        unwatchConnection = null
         stopPolling()
         cancelVideoRetry()
         cancelTimers()
@@ -684,7 +689,10 @@ internal class LiveCameraFeed(
             if (p.visible && slot.hasFrame) sizeFrom(slot, force = true)
         }
         updateStill()
-        onStreamStatus?.invoke(CameraStatus.of(plan, slots, shownKind))
+        onStreamStatus?.invoke(CameraStatus.of(plan, slots, shownKind,
+            unavailable = ctx.store[entityId]?.state == "unavailable", connected = ctx.haConnected(),
+            // `_webRtcFailed`: WebRTC, the camera's only stream type, failed to connect.
+            webRtcFailed = webRtcVideo == false && offered == listOf(CameraStreamKind.WEB_RTC)))
         onMicrophone?.invoke(slots[CameraStreamKind.WEB_RTC]?.takeIf { it.frame.alpha > 0f }?.stream?.microphone)
         // The still polls only while nothing streams: once MJPEG (or video) draws, its frames are the picture.
         if (slots.values.any { it.hasFrame && it.frame.alpha > 0f }) stopPolling()

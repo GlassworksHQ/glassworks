@@ -174,6 +174,15 @@ internal class CameraStreamInfo(
         val still = supported?.isEmpty() == true
         addView(text(if (still) HaText.ui("ui.dialogs.camera_stream_info.still_images_only")
             else HaText.ui("ui.dialogs.camera_stream_info.intro")))
+        // 20261125.5 (#56270): why nothing streams.
+        when (status.disconnected) {
+            "home_assistant" -> HaText.ui("ui.dialogs.camera_stream_info.disconnected.home_assistant")
+            "stream_failed" -> HaText.ui("ui.dialogs.camera_stream_info.disconnected.stream_failed")
+            else -> null
+        }?.let { addView(HaAlert(ctx, "error").apply { bind(it) }, full(16f)) }
+        if (status.unavailable) {
+            addView(HaAlert(ctx, "warning").apply { bind(HaText.ui("ui.dialogs.camera_stream_info.unavailable")) }, full(16f))
+        }
         if (status.type == MJPEG && !still) {
             addView(HaAlert(ctx, "info").apply { bind(HaText.ui("ui.dialogs.camera_stream_info.fallback_in_use")) }, full(16f))
         }
