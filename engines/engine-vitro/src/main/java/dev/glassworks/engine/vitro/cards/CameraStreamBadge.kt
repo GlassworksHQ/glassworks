@@ -147,7 +147,7 @@ internal class CameraStreamBadge(
     private var status = CameraStatus()
 
     /** Whether the stream it shows plays: not connecting, unavailable or disconnected, on every release's badge. */
-    internal val live: Boolean get() = false
+    internal val live: Boolean get() = status.connection == "live"
     var onControls: (Boolean) -> Unit = {}
     var holdControls: () -> Boolean = { false }
     private var controls = true
