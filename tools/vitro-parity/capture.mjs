@@ -46,7 +46,7 @@ import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate,
 import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates, withMjpegToken, withoutMjpegToken } from './lib/batches.mjs';
-import { camerasConnecting, holdCameraControls, releaseCameraControls, streamCodecGaps, streamWaitDone } from './lib/camerahold.mjs';
+import { cameraCodecGaps, camerasConnecting, holdCameraControls, releaseCameraControls, streamWaitDone } from './lib/camerahold.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
@@ -984,9 +984,9 @@ async function awaitCameraStreams(page) {
   for (;;) {
     const connecting = await page.evaluate(camerasConnecting);
     // A stream in a codec this browser can't play (a still with no VP9 rendition) never connects: the case fails,
-    // naming it, before the wait runs out (#2943 review).
+    // naming it, before the wait runs out (#2943 review). Only the fake HA reports codecs; a real HA has the 10 s rule.
     if (connecting.length) {
-      const gaps = streamCodecGaps(await (await fetch(creds.origin + '/clarity/cameras')).json(), connecting);
+      const gaps = await cameraCodecGaps(fetch, creds.origin, connecting, fakeMode);
       if (gaps.length) {
         throw new Error(`the host browser plays no H.264, and the fake HA streamed ${gaps.join(', ')}: give each ` +
           "camera still a VP9 rendition in the corpus's fixtures/videos (tools/vitro-parity/still_video.py)");
