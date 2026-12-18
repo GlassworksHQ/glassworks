@@ -264,7 +264,6 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         if (showControls && s != null) {
             val narrowPauseStop = HaRelease.has(HaChange.MEDIA_CARD_NARROW_PAUSE_STOP, ctx.haConfig())
             for (b in buttons.orEmpty()) {
-                // 2026.11's `.narrow` rule for the main buttons missed Pause and Stop (a missing comma).
                 val main = b.action in MAIN_ACTIONS && !(narrow && !veryNarrow && !narrowPauseStop && b.action in OLD_NARROW_SMALL)
                 val size = when {
                     narrow && !veryNarrow -> if (main) 50f else 40f
@@ -692,7 +691,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         /** `--ha-slider-track-color: rgba(200, 200, 200, 0.5)`. */
         private val TRACK = Color.argb(128, 200, 200, 200)
         private val MAIN_ACTIONS = setOf("media_play", "media_play_pause", "media_pause", "media_stop")
-        private val OLD_NARROW_SMALL = setOf("media_pause", "media_stop")
+        private val OLD_NARROW_SMALL = setOf("media_pause", "media_stop") // 2026.11's `.narrow` rule missed both (a comma)
         private val ACTION_LABELS = mapOf(
             "turn_on" to "Turn on", "turn_off" to "Turn off", "media_previous_track" to "Previous track",
             "media_play" to "Play", "media_pause" to "Pause", "media_stop" to "Stop", "media_next_track" to "Next track",

@@ -4,8 +4,10 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.annotation.TargetApi
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
@@ -186,6 +188,12 @@ internal object VitroAccess {
     /** Android 11's call in a class of its own, so Android 10 verifies this one at install (StartPathVerifyTest). */
     internal object Api30 {
         fun setStateDescription(info: AccessibilityNodeInfo, text: CharSequence) { info.stateDescription = text }
+    }
+
+    /** Android 8's call, behind `Platform.hasAccessibilityHintText`: below it a node gets no hint. */
+    internal object Api26 {
+        @TargetApi(Build.VERSION_CODES.O)
+        fun setHintText(info: AccessibilityNodeInfo, text: CharSequence) { info.hintText = text }
     }
 
     private val BUTTON = RoleDelegate(A11yRole.BUTTON, null, null)

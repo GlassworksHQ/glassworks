@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -174,13 +176,13 @@ internal class CameraStreamInfo(
         val still = supported?.isEmpty() == true
         addView(text(if (still) HaText.ui("ui.dialogs.camera_stream_info.still_images_only")
             else HaText.ui("ui.dialogs.camera_stream_info.intro")))
-        // 20261125.5 (#56270): why nothing streams.
-        when (status.disconnected) {
+        // 20261125.5 (#56270): why nothing streams. An older Home Assistant has no such alerts.
+        if (HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())) when (status.disconnected) {
             "home_assistant" -> HaText.ui("ui.dialogs.camera_stream_info.disconnected.home_assistant")
             "stream_failed" -> HaText.ui("ui.dialogs.camera_stream_info.disconnected.stream_failed")
             else -> null
         }?.let { addView(HaAlert(ctx, "error").apply { bind(it) }, full(16f)) }
-        if (status.unavailable) {
+        if (status.unavailable && HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())) {
             addView(HaAlert(ctx, "warning").apply { bind(HaText.ui("ui.dialogs.camera_stream_info.unavailable")) }, full(16f))
         }
         if (status.type == MJPEG && !still) {

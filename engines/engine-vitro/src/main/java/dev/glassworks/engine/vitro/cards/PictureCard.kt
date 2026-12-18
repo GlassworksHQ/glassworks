@@ -20,6 +20,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -104,7 +106,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * video-off icon in the secondary text color on `--ha-color-fill-neutral-normal-resting` takes the picture's box (its
      * ratio, else the last picture's height, else 16:9), and no picture is asked for until the camera is back.
      */
-    private val placeholder: FrameLayout? = cameraImage?.let {
+    private val placeholder: FrameLayout? = cameraImage?.takeIf { HaRelease.has(HaChange.CAMERA_PLACEHOLDER, ctx.haConfig()) }?.let {
         FrameLayout(ctx.context).apply {
             visibility = GONE
             setBackgroundColor(dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-neutral-normal-resting"])
@@ -198,7 +200,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (isLive) addView(streamHost, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         placeholder?.let { addView(it, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
         // Before the picture's own observers, so they see whether the camera is there.
-        cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable") } }
+        // From 2026.12 (HaChange.CAMERA_PLACEHOLDER): an older Home Assistant keeps asking for the picture.
+        if (placeholder != null) cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable") } }
         val showName = config.raw.optBoolean("show_name", true)
         val showState = config.raw.optBoolean("show_state", true)
         val glanceEntities = if (config.type == "picture-glance") config.entities().filter { it.isEntity } else emptyList()

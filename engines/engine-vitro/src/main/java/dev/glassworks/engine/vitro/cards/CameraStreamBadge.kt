@@ -26,12 +26,15 @@ import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.camera.CameraSlot
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.PlannedStream
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 
 internal val CameraStreamKind.protocol: String get() = when (this) {
@@ -64,6 +67,21 @@ internal data class CameraStatus(
     val pinned: Boolean get() = connecting || unavailable || disconnected != null
 
     companion object {
+        /**
+         * What a feed reports for its badge: from 2026.12 (HaChange.CAMERA_STREAM_STATE) [of] with the camera's state
+         * and Home Assistant's connection; before, the stream alone, with no unavailable or disconnected.
+         */
+        fun reported(
+            ctx: VitroCardContext, entityId: String, plan: List<PlannedStream>, slots: Map<CameraStreamKind, CameraSlot>,
+            selected: CameraStreamKind?, webRtcFailed: Boolean,
+        ): CameraStatus = if (!HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())) of(plan, slots, selected)
+        else of(plan, slots, selected, unavailable = ctx.store[entityId]?.state == "unavailable", connected = ctx.haConnected(),
+            webRtcFailed = webRtcFailed)
+
+        /** From 2026.12, [onChange] on the main thread when Home Assistant's connection drops or returns; the handle ends it. */
+        fun watchConnection(ctx: VitroCardContext, onChange: () -> Unit): (() -> Unit)? =
+            if (!HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())) null else ctx.watchConnection { ctx.main.post { onChange() } }
+
         /** `ha-camera-stream._computeStatus`: Home Assistant gone (unless WebRTC plays on), then unavailable, then WebRTC alone failed. */
         fun of(
             plan: List<PlannedStream>, slots: Map<CameraStreamKind, CameraSlot>, selected: CameraStreamKind?,
@@ -107,6 +125,9 @@ internal class CameraStreamBadge(
     }
     private val dot = View(context)
     private val label = caption()
+    /** Before 2026.12: the faster protocol loading behind this one, after a spinner ([upgradeText] makes it). */
+    private var upgrade: LinearLayout? = null
+    private var next: TextView? = null
     private var pulse: ObjectAnimator? = null
     private var dialog: Dialog? = null
     private var status = CameraStatus()
@@ -180,11 +201,19 @@ internal class CameraStreamBadge(
 
     override fun getAccessibilityClassName(): CharSequence = android.widget.Button::class.java.name
 
-    // `aria-describedby`: what selecting it does.
+    // `aria-describedby`: what selecting it does (2026.12's badge).
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        info.hintText = HaText.ui("ui.components.camera-player.show_details")
+        if (streamState && Platform.hasAccessibilityHintText) {
+            VitroAccess.Api26.setHintText(info, HaText.ui("ui.components.camera-player.show_details"))
+        }
     }
+
+    /**
+     * 2026.12's badge (HaChange.CAMERA_STREAM_STATE): whether the stream is live. An older Home Assistant draws
+     * 20261125.1's, which names the protocol in use and the faster one loading behind it.
+     */
+    private val streamState: Boolean get() = HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ctx.px(28f), MeasureSpec.EXACTLY))
@@ -203,14 +232,21 @@ internal class CameraStreamBadge(
 
     fun update(value: CameraStatus) {
         if (value == status) return
-        // The new state shows for a moment, as HA's `_showControls` on a change of whether it's live.
-        val changed = value.connecting != status.connecting || value.unavailable != status.unavailable || value.disconnected != status.disconnected
+        // The new state shows for a moment, as HA's `_showControls` on a change of whether it's live (before 2026.12, of
+        // the protocol or whether it connects).
+        val changed = if (streamState) {
+            value.connecting != status.connecting || value.unavailable != status.unavailable || value.disconnected != status.disconnected
+        } else {
+            value.type != status.type || value.connecting != status.connecting
+        }
         status = value
         render()
         if (changed) reveal() else updateVisibility()
     }
 
     private fun render() {
+        if (!streamState) return renderProtocol()
+        upgrade?.visibility = GONE
         val connection = status.connection
         label.text = when (connection) {
             "disconnected" -> HaText.ui("ui.components.camera-player.disconnected")
@@ -229,6 +265,45 @@ internal class CameraStreamBadge(
             })
         }
         updatePulse()
+    }
+
+    /**
+     * 20261125.1's badge, which 2026.11 and older draw: the protocol in use (or "Connecting") and, while a faster one
+     * loads, that one after a spinner. Its accessible name is the label: 2026.11's sentences for it (`stream_info*`) are
+     * gone from the pinned frontend's strings.
+     */
+    private fun renderProtocol() {
+        val name = status.type?.protocol
+        val faster = status.upgrading?.protocol
+        val connecting = status.connecting || name == null
+        label.text = if (connecting) HaText.ui("ui.components.camera-player.connecting") else name
+        if (faster != null) upgradeText().text = faster
+        upgrade?.visibility = if (faster == null) GONE else VISIBLE
+        contentDescription = label.text
+        dot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (connecting) 0xccffffff.toInt()
+                else ThemeResolver.parseColor(ctx.theme.vars["ha-color-green-60"]) ?: 0xff00ac49.toInt())
+        }
+        updatePulse()
+    }
+
+    /** The upgrade's row (a hairline, a spinner and the protocol), made the first time an upgrade shows. */
+    private fun upgradeText(): TextView {
+        next?.let { return it }
+        val row = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            alpha = .7f
+            addView(View(context).apply { setBackgroundColor(0x4dffffff) }, border, ctx.px(14f))
+            addView(HaSpinner(ctx, 10f, small = true).apply { color = Color.WHITE },
+                LayoutParams(ctx.px(10f), ctx.px(10f)).apply { marginStart = ctx.px(4f) })
+        }
+        val text = caption()
+        row.addView(text, spaced())
+        addView(row, spaced())
+        upgrade = row
+        next = text
+        return text
     }
 
     fun toggle() {
@@ -266,7 +341,9 @@ internal class CameraStreamBadge(
 
     private fun updateVisibility() {
         onControls(controls)
-        alpha = if (controls || status.pinned) 1f else 0f
+        // Before 2026.12 an upgrade loading behind the stream also keeps it.
+        val kept = if (streamState) status.pinned else status.connecting || status.upgrading != null
+        alpha = if (controls || kept) 1f else 0f
     }
 
     private fun updatePulse() {

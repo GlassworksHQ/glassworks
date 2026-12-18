@@ -19,6 +19,8 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import org.json.JSONObject
 
@@ -65,8 +67,9 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val ctx = host.ctx
         // 20261125.5 (HA #56199): in the bottom sheet the player fills the sheet's height, the picture fitted in its
-        // middle (`ha-camera-player[fill]`), with the Talk row under it.
-        val fill = host.bottomSheet
+        // middle (`ha-camera-player[fill]`), with the Talk row under it. Before 2026.12 (HaChange.CAMERA_MORE_INFO_FILL)
+        // the picture's ratio sizes the player there too.
+        val fill = host.bottomSheet && HaRelease.has(HaChange.CAMERA_MORE_INFO_FILL, ctx.haConfig())
         val image = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         // The stream sits over its poster. The feed starts once the sheet is in a window
         // that shows, pauses while the window is hidden (the screen off, the app in the background) and goes on when it

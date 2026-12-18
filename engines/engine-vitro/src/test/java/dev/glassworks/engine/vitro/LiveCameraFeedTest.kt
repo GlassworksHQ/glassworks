@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.camera.CameraStreamVideoSize
 import dev.glassworks.engine.vitro.camera.CameraVideoBudget
 import dev.glassworks.engine.vitro.cards.CameraStatus
+import dev.glassworks.engine.vitro.cards.CameraStreamError
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -1917,6 +1918,6 @@ class LiveCameraFeedTest {
         idle()
         val lines = org.robolectric.shadows.ShadowLog.getLogsForTag("VitroCamera").map { it.msg }
         assertEquals(listOf("camera.…: web_rtc fell back (start_failed: webrtc_offer_failed)"), lines)
-        assertEquals("error", LiveCameraFeed.codeOf("Something: else"))
+        assertEquals("error", CameraStreamError.codeOf("Something: else"))
     }
 }
