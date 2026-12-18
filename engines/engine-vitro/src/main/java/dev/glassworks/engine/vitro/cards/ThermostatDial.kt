@@ -1755,10 +1755,11 @@ internal class ThermostatDialView(
 }
 
 /**
- * A baseline at [px] device px on the device px GeckoView draws it on, at [density]: in app units (60 a CSS px), then
- * the nearest device px, a half going down the page ([ThermostatDialView]'s big number, #2235).
+ * A baseline at [px] device px on the device px GeckoView draws it on, at [density]: in whole app units, as many a
+ * device px as Gecko's grid has ([GeckoTextCut.appUnitsPerDevPx]: 60 a CSS px over the density, rounded), then the
+ * nearest device px, a half going down the page ([ThermostatDialView]'s big number, #2235).
  */
 internal fun geckoSnapBaseline(px: Float, density: Float): Float {
-    val perPx = 60f / density
-    return kotlin.math.floor(Math.round(px * perPx) / perPx + 0.5f)
+    val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
+    return kotlin.math.floor(dev.glassworks.engine.vitro.ui.GeckoTextCut.toAppUnits(px, au).toDouble() / au + 0.5).toFloat()
 }
