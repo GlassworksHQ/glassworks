@@ -21,22 +21,21 @@ interface ExactHeight {
         /**
          * [view]'s exact height, device px, for a [natural] measured height: an [ExactHeight]'s own, inside whole-px
          * wrappers that add only their paddings and margins (a card's visibility wrapper, its containment), when it's
-         * within a px of [natural]; else [natural]. A cell stretched to its row keeps its natural height's fraction.
-         * Layout only, no allocation.
+         * within a px of [natural]. NaN when the view reports none (or one a px or more off): the layout keeps main's
+         * whole px from it down (#3007: exactness only through a fully exact prefix). Layout only, no allocation.
          */
         fun of(view: View, natural: Int): Double {
             var v: View = view
             var insets = 0
             while (true) {
                 if (v is ExactHeight) {
-                    // NaN (the measured height is exact) is never within a px of anything: natural.
                     val exact = v.exactHeightPx.toDouble() + insets
-                    return if (abs(exact - natural) < 1.0) exact else natural.toDouble()
+                    return if (abs(exact - natural) < 1.0) exact else Double.NaN
                 }
-                val g = v as? ViewGroup ?: return natural.toDouble()
-                if (g.childCount != 1) return natural.toDouble()
+                val g = v as? ViewGroup ?: return Double.NaN
+                if (g.childCount != 1) return Double.NaN
                 val c = g.getChildAt(0)
-                if (c.visibility == View.GONE) return natural.toDouble()
+                if (c.visibility == View.GONE) return Double.NaN
                 val m = c.layoutParams as? ViewGroup.MarginLayoutParams
                 insets += g.paddingTop + g.paddingBottom + (m?.topMargin ?: 0) + (m?.bottomMargin ?: 0)
                 v = c
@@ -46,26 +45,28 @@ interface ExactHeight {
         /**
          * A vertical stack's children (a masonry column's cards, a sections sidebar's sections), laid out top to bottom
          * at whole-px heights, moved to where GeckoView draws them: each at its laid-out top plus the fractions of the
-         * [ExactHeight]s above it, rounded half up. Right after the stack's own layout: moves only, no layout, no
-         * allocation.
+         * [ExactHeight]s above it, rounded half up, while every child above it reports one. From the first that doesn't,
+         * the children stay where the stack's own layout put them, as on main. Right after that layout: moves only, no
+         * layout, no allocation.
          */
         fun stack(group: ViewGroup) {
-            // The grown height ([grownBy]) moves the same way: one rounding of the fractions above each child.
             var extra = 0.0
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
+                val exact = of(c, c.measuredHeight)
+                if (exact.isNaN()) return
                 val top = c.top
                 val by = ExactOrigin.roundHalfUp(top + extra) - top
                 if (by != 0) c.offsetTopAndBottom(by)
-                extra += of(c, c.measuredHeight) - c.measuredHeight
+                extra += exact - c.measuredHeight
             }
         }
 
         /**
          * How many px a vertical stack of [ExactHeight] children ([stack]) grows by, after its own measure: its exact
          * bottom rounded half up, never above where [stack] moves its last child, so no child is past its bottom
-         * (#3007 review). Measure only, no allocation.
+         * (#3007 review). 0 unless every child reports an exact height. Measure only, no allocation.
          */
         fun grownBy(group: ViewGroup): Int {
             var extra = 0.0
@@ -73,8 +74,10 @@ interface ExactHeight {
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
+                val exact = of(c, c.measuredHeight)
+                if (exact.isNaN()) return 0
                 lastShift = ExactOrigin.roundHalfUp(extra)
-                extra += of(c, c.measuredHeight) - c.measuredHeight
+                extra += exact - c.measuredHeight
             }
             return maxOf(ExactOrigin.roundHalfUp(extra), lastShift)
         }

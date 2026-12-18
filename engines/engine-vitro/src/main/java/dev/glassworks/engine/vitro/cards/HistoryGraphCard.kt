@@ -117,7 +117,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             if (fixedHeight || lines.isNullOrEmpty()) return Float.NaN
             val exact = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
             var charts = 0
-            for (line in lines) charts += line.host.chart.measuredHeight
+            for (i in lines.indices) charts += lines[i].host.chart.measuredHeight
             return exactHistoryHeightPx(measuredHeight, charts, lines.size, exact, drawnBorderAcrossPx, ctx.dp)
         }
 

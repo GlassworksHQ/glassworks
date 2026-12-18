@@ -134,6 +134,12 @@ internal class HaGridLayout(
     /** Each row's exact top past the padding, device px, when its rows are exact ([exactHeightPx]); rounded at layout from the grid's own fraction. */
     private var rowExact = DoubleArray(0)
     private var exactRows = false
+
+    /** The rows before the first one a card reporting no exact height sets: only these are exact (#3007). */
+    private var exactPrefix = 0
+
+    /** The items (by index) that report no exact height, gathered as the grid measures them; kept to allocate once. */
+    private val unreported = ArrayList<Int>()
     private var contentLeft = 0
     private var colWidth = 0f
 
@@ -274,43 +280,52 @@ internal class HaGridLayout(
                 child.measuredHeight
             }
             val whole = fixed ?: height
-            items += HaCssGrid.Item(row, spans[k].second, whole, if (fixed != null) whole.toDouble() else ExactHeight.of(child, whole))
+            // A fixed slot is its CSS height; a card its own exact one when it reports it ([ExactHeight]), else NaN.
+            val exact = if (fixed != null) whole.toDouble() else ExactHeight.of(child, whole)
+            items += HaCssGrid.Item(row, spans[k].second, whole, if (exact.isNaN()) whole.toDouble() else exact)
+            if (exact.isNaN()) unreported += k
         }
         val rowCount = cells.withIndex().maxOfOrNull { (k, c) -> c.first + spans[k].second } ?: 0
+        // Exact only through a fully exact prefix (#3007): the rows down to the first one a card that reports no exact
+        // height sets. From there down the rows are main's whole px, so a card made exact never unmasks another's.
+        exactPrefix = rowCount
+        for (k in unreported) exactPrefix = minOf(exactPrefix, items[k].row)
+        unreported.clear()
         var y = paddingTop
         val fy = ExactOrigin.ofY(this)
-        exactRows = items.any { it.exact != it.height.toDouble() }
-        if (!exactRows) {
-            exactHeightPx = Float.NaN
-            rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
-            rowTop = IntArray(rowHeight.size)
-            for (r in rowHeight.indices) {
-                rowTop[r] = y
-                y += rowHeight[r] + if (r < rowHeight.lastIndex) rowGap else 0
-            }
-        } else {
-            // A card a fraction of a px tall: the rows from the exact heights, each edge its exact position rounded, from
-            // this grid's own exact top (a section placed at 74.4 px).
+        rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
+        rowTop = IntArray(rowHeight.size)
+        for (r in rowHeight.indices) {
+            rowTop[r] = y
+            y += rowHeight[r] + if (r < rowHeight.lastIndex) rowGap else 0
+        }
+        exactRows = items.any { it.row < exactPrefix && it.exact != it.height.toDouble() }
+        exactHeightPx = Float.NaN
+        if (exactRows) {
+            // A card a fraction of a px tall in the exact rows: their heights from the exact ones, each edge its exact
+            // position rounded, from this grid's own exact top (a section placed at 74.4 px).
             val exact = HaCssGrid.rowsExact(rowCount, items, rowGap)
-            rowHeight = IntArray(exact.size)
-            rowTop = IntArray(exact.size)
             rowExact = DoubleArray(exact.size)
             var at = 0.0
-            for (r in exact.indices) {
+            for (r in 0 until exactPrefix) {
                 rowExact[r] = at
                 val top = ExactOrigin.snap(fy, at)
                 rowTop[r] = paddingTop + top
                 rowHeight[r] = ExactOrigin.snap(fy, at + exact[r]) - top
                 at += exact[r] + if (r < exact.lastIndex) rowGap else 0
             }
-            y = paddingTop + ExactOrigin.snap(fy, at)
-            exactHeightPx = (paddingTop + at + paddingBottom).toFloat()
+            if (exactPrefix == rowCount) {
+                y = paddingTop + ExactOrigin.snap(fy, at)
+                exactHeightPx = (paddingTop + at + paddingBottom).toFloat()
+            }
         }
-        // Each cell's exact-top fraction, which a grid in it rounds its own rows from. A new one lays it out again.
+        // Each cell's exact-top fraction, which a grid in it rounds its own rows from (none past the exact rows). A new
+        // one lays it out again.
         for (i in shown) {
             val lp = getChildAt(i).layoutParams as? LayoutParams ?: continue
             val r = rowOf[i]
-            val f = ExactOrigin.fraction(fy + paddingTop + if (exactRows) rowExact[r] else (rowTop[r] - paddingTop).toDouble())
+            val f = if (r >= exactPrefix) 0f
+            else ExactOrigin.fraction(fy + paddingTop + if (exactRows) rowExact[r] else (rowTop[r] - paddingTop).toDouble())
             if (lp.originFractionY != f) {
                 lp.originFractionY = f
                 ExactOrigin.relayout(getChildAt(i))
@@ -349,7 +364,7 @@ internal class HaGridLayout(
             val child = getChildAt(i)
             if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) continue
             val x = contentLeft + ExactOrigin.place(this, child, colOf[i] * (trackPx + gap))
-            val y = if (exactRows) paddingTop + ExactOrigin.snap(fy, rowExact[rowOf[i]]) else rowTop[rowOf[i]]
+            val y = if (exactRows && rowOf[i] < exactPrefix) paddingTop + ExactOrigin.snap(fy, rowExact[rowOf[i]]) else rowTop[rowOf[i]]
             guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight) }
         }
     }
@@ -407,15 +422,15 @@ object HaCssGrid {
      * the growth limits, equally among the rows that have none yet. A row nothing sized is its base size; every row ends
      * at its growth limit, since the grid's height is its content.
      */
-    fun rows(count: Int, items: List<Item>, gap: Int): IntArray = rowsExact(count, items, gap).let { r -> IntArray(count) { r[it].roundToInt() } }
+    fun rows(count: Int, items: List<Item>, gap: Int): IntArray = rowsExact(count, items, gap, exact = false).let { r -> IntArray(count) { r[it].roundToInt() } }
 
-    /** [rows] before rounding, from the items' [Item.exact] heights. */
-    fun rowsExact(count: Int, items: List<Item>, gap: Int): DoubleArray {
+    /** [rows] before rounding, from the items' [Item.exact] heights ([exact]) or their whole ones. */
+    fun rowsExact(count: Int, items: List<Item>, gap: Int, exact: Boolean = true): DoubleArray {
         val inf = Double.POSITIVE_INFINITY
         val base = DoubleArray(count)
         val limit = DoubleArray(count) { inf }
         for (item in items) if (item.span == 1 && item.row < count) {
-            val h = item.exact
+            val h = if (exact) item.exact else item.height.toDouble()
             base[item.row] = max(base[item.row], h)
             limit[item.row] = if (limit[item.row] == inf) h else max(limit[item.row], h)
         }
@@ -426,7 +441,7 @@ object HaCssGrid {
             val planned = DoubleArray(count)
             for (item in group) {
                 val tracks = item.row until item.row + item.span
-                var space = item.exact - tracks.sumOf { t -> base[t] } - gap.toDouble() * (item.span - 1)
+                var space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> base[t] } - gap.toDouble() * (item.span - 1)
                 if (space <= 0) continue
                 val inc = DoubleArray(count)
                 while (space > 1e-9) {
@@ -451,7 +466,7 @@ object HaCssGrid {
             for (item in group) {
                 val tracks = item.row until item.row + item.span
                 fun affected(t: Int) = if (limit[t] == inf) base[t] else limit[t]
-                val space = item.exact - tracks.sumOf { t -> affected(t) } - gap.toDouble() * (item.span - 1)
+                val space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> affected(t) } - gap.toDouble() * (item.span - 1)
                 if (space <= 0) continue
                 val open = tracks.filter { t -> limit[t] == inf }.ifEmpty { tracks.toList() }
                 for (t in open) plannedLimit[t] = max(plannedLimit[t], space / open.size)
