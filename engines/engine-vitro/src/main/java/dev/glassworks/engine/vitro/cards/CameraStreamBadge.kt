@@ -145,6 +145,9 @@ internal class CameraStreamBadge(
     private var pulse: ObjectAnimator? = null
     private var dialog: Dialog? = null
     private var status = CameraStatus()
+
+    /** Whether the stream it shows plays: not connecting, unavailable or disconnected, on every release's badge. */
+    internal val live: Boolean get() = false
     var onControls: (Boolean) -> Unit = {}
     var holdControls: () -> Boolean = { false }
     private var controls = true

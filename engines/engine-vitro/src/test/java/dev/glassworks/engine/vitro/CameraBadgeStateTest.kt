@@ -74,6 +74,30 @@ class CameraBadgeStateTest {
         }
     }
 
+    /**
+     * `live`, which the device parity harness waits on (CameraTalkStep): false while the stream connects, is unavailable
+     * or disconnected, true once it plays, on 2026.12's badge and on the protocol badge an older release draws.
+     */
+    @Test
+    fun liveSaysTheStreamPlaysOnEveryReleasesBadge() {
+        for (version in listOf("2026.11.3", "2026.12.2")) {
+            val b = badge(version)
+            b.update(CameraStatus(WEB_RTC, connecting = true))
+            assertEquals("$version: connecting", false, b.live)
+            b.update(CameraStatus(WEB_RTC, connecting = false))
+            assertEquals("$version: playing", true, b.live)
+            b.update(CameraStatus(MJPEG, connecting = false, upgrading = HLS))
+            assertEquals("$version: playing while an upgrade loads", true, b.live)
+            b.update(CameraStatus(null, connecting = false))
+            assertEquals("$version: no stream yet", false, b.live)
+        }
+        val b = badge("2026.12.2")
+        b.update(CameraStatus(connecting = false, unavailable = true))
+        assertEquals("unavailable", false, b.live)
+        b.update(CameraStatus(connecting = false, disconnected = "home_assistant"))
+        assertEquals("disconnected", false, b.live)
+    }
+
     /** `connection`: disconnected over unavailable over connecting (or no stream type yet) over live. */
     @Test
     fun theBadgeSaysWhetherTheStreamIsLive() {
