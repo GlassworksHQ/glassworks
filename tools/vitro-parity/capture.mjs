@@ -979,14 +979,14 @@ async function settleMasonry(page) {
  * plays only once its master playlist answers, after two 1 s segments, so a screenshot right away showed "Connecting"
  * over a stream that was about to play (#2943). One that never connects is captured as HA draws it.
  */
-async function awaitCameraStreams(page) {
+async function awaitCameraStreams(page, since) {
   const t0 = Date.now();
   for (;;) {
     const connecting = await page.evaluate(camerasConnecting);
     // A stream in a codec this browser can't play (a still with no VP9 rendition) never connects: the case fails,
     // naming it, before the wait runs out (#2943 review). Only the fake HA reports codecs; a real HA has the 10 s rule.
     if (connecting.length) {
-      const gaps = await cameraCodecGaps(fetch, creds.origin, connecting, fakeMode);
+      const gaps = await cameraCodecGaps(fetch, creds.origin, connecting, { fake: fakeMode, since, waitStart: t0 });
       if (gaps.length) {
         throw new Error(`the host browser plays no H.264, and the fake HA streamed ${gaps.join(', ')}: give each ` +
           "camera still a VP9 rendition in the corpus's fixtures/videos (tools/vitro-parity/still_video.py)");
@@ -1029,7 +1029,7 @@ async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = 
   await page.waitForTimeout(800);
   await awaitMediaMeasure(page);
   await settleMasonry(page);
-  await awaitCameraStreams(page);
+  await awaitCameraStreams(page, t0);
   let prev = null;
   for (let i = 0; i < 8; i++) {
     await page.evaluate(FREEZE_JS);

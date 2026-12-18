@@ -83,22 +83,26 @@ export function streamWaitDone(connecting, elapsedMs) {
  * never plays there (#2943 review). A corpus still with no VP9 rendition falls back to H.264
  * (fakehome.camera_codecs). Other cameras' streams in the fake's record are an earlier case's.
  */
-export function streamCodecGaps(cameras, ids) {
-  const gaps = (cameras?.hls || []).filter((s) => ids.includes(s.camera) && !String(s.codec || '').startsWith('vp09.'))
+export function streamCodecGaps(cameras, ids, maxIdleS = Infinity) {
+  const gaps = (cameras?.hls || [])
+    .filter((s) => ids.includes(s.camera) && !(s.idle_s > maxIdleS) && !String(s.codec || '').startsWith('vp09.'))
     .map((s) => `${s.camera} (${s.codec || 'none'})`);
   return [...new Set(gaps)];
 }
 
 /**
- * [streamCodecGaps] from the fake HA's /clarity/cameras at [origin], through [fetchFn]. Only the fake serves that report
- * ([fake]: a real HA, `--real-ha`, is never asked); one it can't read (a failed fetch, a non-200, a body that isn't
- * JSON) is no gap, so the capture fails only as [streamWaitDone]'s 10 s rule says (#2943 review).
+ * [streamCodecGaps] from the fake HA's /clarity/cameras at [origin], through [fetchFn], of the streams fetched since
+ * [since] (this case's settle began: a record an earlier case left is no gap of this one's). Only the fake serves that
+ * report ([fake]: a real HA, `--real-ha`, is never asked); one it can't read (a failed fetch, a non-200, a body that
+ * isn't JSON, one past what the wait that began at [waitStart] has left) is no gap, so the capture then fails only as
+ * [streamWaitDone]'s 10 s rule says (#2943 review).
  */
-export async function cameraCodecGaps(fetchFn, origin, ids, fake) {
-  if (!fake) return [];
+export async function cameraCodecGaps(fetchFn, origin, ids, { fake, since, waitStart, now = Date.now() }) {
+  const left = waitStart + CAMERA_CONNECT_MS - now;
+  if (!fake || left <= 0) return [];
   try {
-    const r = await fetchFn(origin + '/clarity/cameras');
-    return r.ok ? streamCodecGaps(await r.json(), ids) : [];
+    const r = await fetchFn(origin + '/clarity/cameras', { signal: AbortSignal.timeout(left) });
+    return r.ok ? streamCodecGaps(await r.json(), ids, (now - since) / 1000) : [];
   } catch {
     return [];
   }
