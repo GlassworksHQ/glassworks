@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "214ea35f6768d8da6c8bf1aa3f0cb3982895fcd98985674032cea6a0cc932e50",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -73,11 +74,7 @@
    "lu": 1794492480
   }
  },
- "templates": {
-  "{{ states('sensor.sensor_battery_low') }} % left in the tank": {
-   "result": "12 % left in the tank"
-  }
- },
+ "templates": {},
  "display": {
   "entities": [
    {
