@@ -58,6 +58,16 @@ internal abstract class RecorderPanelView(
     private val toolbar = LinearLayout(ctx.context)
     private val toolbarBarView: View
 
+    /** HA's safe area (#2957): ha-top-app-bar-fixed's bar ([topBar] and its row) and the content ([main]). */
+    private var safe = dev.glassworks.engine.vitro.ui.SafeArea.NONE
+    private lateinit var appBar: View
+    private lateinit var appBarRow: View
+    private var historyScroll: android.view.ViewGroup? = null
+    private var scrollInset = 0
+
+    /** What scrolls the panel's content, which takes the bottom inset: History's charts here, Logbook's list. */
+    internal open val insetScroller: android.view.ViewGroup? get() = historyScroll
+
     /** Chrome views and loading state exposed internally for device parity (#2122). */
     internal val isLoading: Boolean get() = loading
     internal val toolbarChromeView: View get() = toolbarBarView
@@ -100,6 +110,36 @@ internal abstract class RecorderPanelView(
         if (lp.marginStart == owner.sidebar.inset) return
         lp.marginStart = owner.sidebar.inset
         lp.resolveLayoutDirection(owner.layoutDirection)
+        if (safe != dev.glassworks.engine.vitro.ui.SafeArea.NONE) applySafeArea()
+    }
+
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        val area = dev.glassworks.engine.vitro.ui.SafeArea.of(insets, this)
+        if (area != safe) {
+            safe = area
+            applySafeArea()
+        }
+        return super.onApplyWindowInsets(insets)
+    }
+
+    /**
+     * ha-top-app-bar-fixed.ts (#2957): the bar below the top inset and taller by it, its row past the right inset and
+     * past the left one where the sidebar reserves nothing (the panel's start margin is 0), the content padded the same,
+     * and its bottom inset inside the scroll (padded, not clipped to it), so the last row ends above the bar.
+     */
+    private fun applySafeArea() {
+        val reserved = (layoutParams as? FrameLayout.LayoutParams)?.marginStart ?: 0
+        val left = if (reserved == 0) safe.left else 0
+        appBar.layoutParams.height = ctx.px(HEADER) + safe.top
+        appBar.setPadding(0, safe.top, 0, 0)
+        appBarRow.setPadding(ctx.px(12f) + left, 0, ctx.px(12f) + safe.right, appBarRow.paddingBottom)
+        main.setPadding(left, 0, safe.right, 0)
+        insetScroller?.let { s ->
+            s.setPadding(s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom - scrollInset + safe.bottom)
+            scrollInset = safe.bottom
+            s.clipToPadding = safe.bottom == 0
+        }
+        requestLayout()
     }
 
     /** A control went to HA's frontend: once its page covers the panel ([onVisibilityChanged]), the panel goes. */
@@ -108,7 +148,8 @@ internal abstract class RecorderPanelView(
     init {
         orientation = VERTICAL
         setBackgroundColor(theme.backgroundColor)
-        addView(topBar(), LayoutParams(MATCH_PARENT, ctx.px(HEADER)))
+        appBar = topBar()
+        addView(appBar, LayoutParams(MATCH_PARENT, ctx.px(HEADER)))
         // `.main`: the pane (wide, while shown), then `.content-column`: the toolbar over the results.
         main.orientation = HORIZONTAL
         addView(main, LayoutParams(MATCH_PARENT, 0, 1f))
@@ -145,6 +186,7 @@ internal abstract class RecorderPanelView(
             val side = ctx.px(if (wide) 16f else 8f)
             results.setPadding(side, ctx.px(16f), side, ctx.px(16f))
             addView(results, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            historyScroll = this
         }
         column.addView(content, LayoutParams(MATCH_PARENT, 0, 1f))
         main.addView(column, LayoutParams(0, MATCH_PARENT, 1f))
@@ -363,6 +405,7 @@ internal abstract class RecorderPanelView(
             // The divider is inside the row. Gecko snaps a half-pixel top up.
             setPadding(ctx.px(12f), 0, ctx.px(12f), toolbarBottomPadding(border))
         }
+        appBarRow = row
         // `ha-menu-button` (the sidebar, HA's frontend's) or, for `back=1`, `ha-icon-button-arrow-prev`.
         val lead = iconButton(if (showBack) "mdi:arrow-left" else "mdi:menu", fg,
             HaText.ui(if (showBack) "ui.common.back" else "ui.sidebar.sidebar_toggle")) {
