@@ -76,4 +76,14 @@ For each delta, reproduce it with a failing test, implement the pinned behavior,
 
 The maintainer decides whether to wait when a release has unresolved native differences, unreliable references or unclear ownership. List the blockers and their consequences. Keep the shipped default in place until that decision.
 
-Once accepted, set `DEFAULT` to the candidate key in the pin PR, unset `GW_VITRO_PARITY_HA`, reproduce the generated files and full refresh, and repeat the approved env 3 captures. Run `node tools/vitro-parity/locale-data.mjs --check`, `node tools/vitro-parity/branches.mjs --check` and `python3 tools/vitro-parity/sweep.py --check`. Run the scripts tests, full host parity, the device shards and the filtered engine-vitro test shard from `.github/workflows/pr.yml`. Check that explicitly older cases still use their original pins. Attach the report and remaining issue links for review.
+Once accepted, set `DEFAULT` to the candidate key in the pin PR, unset `GW_VITRO_PARITY_HA`, reproduce the generated files and full refresh, and repeat the approved env 3 captures.
+
+Commit every reference the full refresh rewrote, including those whose only change is the `haVersion` stamp. `checkRefProvenance` (corpus-guard.test.mjs) accepts only the versions `RELEASES` pins, so a reference left at the old stamp fails once the old build is gone. A recapture that comes out identical at the new build is a capture of it. Commit the references in three groups, and give each count in the PR body:
+
+- **Pixel-changed:** the PNG differs. Pixel-diff each one, and file an issue for any visible non-text difference outside the intended changes.
+- **JSON-only:** the PNG is byte-identical, but a field other than `haVersion` changed (slots, texts, states, display).
+- **Stamp-only:** only `haVersion` changed. Show that each one's JSON without `haVersion` equals the committed one and its PNG is byte-identical, and give that check's summary in the body.
+
+A full refresh holds every capture until the last one succeeds. To refresh in chunks that let other jobs use the host between them, use a scratch worktree and delete its `refs/shared.json` first. The first chunk writes the new one, and later chunks compare against it. Then check `staleAssets` yourself, since only a single full run removes assets no reference uses. Capture cases whose harness behavior is changing on main (a hold or a wait) after merging main, and recapture any case whose reference main changed during the run.
+
+Run `node tools/vitro-parity/locale-data.mjs --check`, `node tools/vitro-parity/branches.mjs --check` and `python3 tools/vitro-parity/sweep.py --check`. Run the scripts tests, full host parity, the device shards and the filtered engine-vitro test shard from `.github/workflows/pr.yml`. Check that explicitly older cases still use their original pins. Attach the report and remaining issue links for review.
