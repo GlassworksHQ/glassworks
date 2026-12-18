@@ -47,7 +47,8 @@ internal fun TileCardView.tileExactHeightPx(
 /**
  * A vertical tile's exact height, device px ([tileExactHeightPx]): the [card]'s whole px less its info [row]'s, plus the
  * row's exact height, 10 + 36 + 10 + 10 CSS px and its lines' [linesCss]. [padPx], [iconPx] (the icon and its gap) and
- * [linesPx] are the whole px the view lays the row out from.
+ * [linesPx] are the whole px the view lays the row out from. A row of any other height (a title that wraps, a taller
+ * line, another icon slot) has a height this doesn't know: NaN, as for a horizontal row past its minimum.
  */
 internal fun verticalTileExactPx(card: Int, row: Int, padPx: Int, iconPx: Int, linesPx: Int, linesCss: Float, dp: Float): Float =
-    card - row + (10f + 36f + 10f + 10f + linesCss) * dp
+    if (row != padPx + iconPx + linesPx) Float.NaN else card - row + (10f + 36f + 10f + 10f + linesCss) * dp
