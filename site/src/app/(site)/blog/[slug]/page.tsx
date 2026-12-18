@@ -31,7 +31,7 @@ export async function generateMetadata(props: PageProps<"/blog/[slug]">): Promis
     type: "article",
     published: p.date,
     authors: [p.author],
-    image: { path: `${p.url}/card.png` as SitePath, alt: `${p.title}, on the Glassworks blog` },
+    image: { path: `${p.url}/card.png` as SitePath, alt: p.coverAlt ?? `${p.title}, on the Glassworks blog` },
     noindex: p.draft,
   });
 }
