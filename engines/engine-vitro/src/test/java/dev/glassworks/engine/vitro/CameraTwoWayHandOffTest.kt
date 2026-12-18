@@ -43,6 +43,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,6 +66,18 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class CameraTwoWayHandOffTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    /**
+     * A test that fails with its sheet open leaves that sheet's Talk player in one of CameraVideoBudget's 4 decoder
+     * slots, so four such failures filled the budget and every later sheet in the run opened no player (#2984). Close
+     * every feed, empty the budget and forget a microphone grant after each test, whatever happened in it.
+     */
+    @After
+    fun releaseFeeds() {
+        LiveCameraFeed.stopAllForTests()
+        dev.glassworks.engine.vitro.camera.CameraVideoBudget.reset()
+        CameraTalkPage.resetForTests()
+    }
     private val store = EntityStore()
     private val id = "camera.front_door"
 
@@ -98,6 +111,46 @@ class CameraTwoWayHandOffTest {
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    /** #2984: four sheets a failed test left open no longer keep the next test's sheet from opening its Talk player. */
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun theTeardownFreesTheSlotsOfSheetsAFailedTestLeftOpen() {
+        var created = 0
+        val streams = ArrayList<LiveCameraFeedTest.FakeStream>()
+        fun openTalkSheet() {
+            val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity).also { streams += it }
+            val factory = object : CameraStreamFactory {
+                override val supportsTalk = true
+                override fun createForTalk(entityId: String): CameraStream {
+                    created++
+                    return stream
+                }
+                override fun create(entityId: String, kind: CameraStreamKind) = error("expected the Talk player")
+            }
+            val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+            context.session.cameraTalk = CameraTalkPage(RecordingHost())
+            // Its own activity, as each test has: a failed test's window stays up with its sheet in it.
+            val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val sheet = MoreInfoSheet(context) {}
+            host.setContentView(sheet)
+            showWindow(host.window.decorView)
+            sheet.show(id)
+            idle()
+            sheet.measure(MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1280, MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, 720, 1280)
+            idle()
+        }
+        store.putLocal(camera())
+        answer(capabilities(true))
+        repeat(4) { openTalkSheet() }
+        assertEquals("four sheets, each with its Talk player", 4, created)
+        val leftOpen = streams.toList()
+        releaseFeeds()
+        // Closed by the teardown, not only let past it: emptying the budget alone would admit the next player.
+        assertTrue("the teardown closes every player a failed test left open", leftOpen.all { it.closed })
+        openTalkSheet()
+        assertEquals("the next test's sheet still opens its player", 5, created)
+    }
 
     private fun badge(sheet: MoreInfoSheet, aria: String): View? {
         val views = ArrayList<View>()
