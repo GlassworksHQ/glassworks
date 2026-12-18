@@ -58,26 +58,48 @@ internal class SurfaceRecovery(
     private val check = Runnable {
         checkPosted = false
         val canDraw = view.isAttachedToWindow && view.windowVisibility == View.VISIBLE && view.display?.state != Display.STATE_OFF
-        when (val action = watch.afterTraversal(canDraw, clock())) {
+        act(watch.afterTraversal(canDraw, clock()), fromTimeout = false)
+    }
+
+    /**
+     * A relayout or new surface whose frame hasn't reached the screen [Watch.COMMIT_TIMEOUT_MS] later ([Watch.commitTimedOut]):
+     * a window that drew once on its stuck surface and then went idle (a still dashboard) asks for no traversal, so
+     * nothing else would look again. Posted only while a relayout is unconfirmed.
+     */
+    private val timeout = Runnable { act(watch.commitTimedOut(clock()), fromTimeout = true) }
+
+    /** The commit callback of the round in flight ([Watch.commitToRegister]), to unregister on detach. */
+    private var pendingCommit: Runnable? = null
+
+    private fun act(action: Watch.Action, fromTimeout: Boolean) {
+        when (action) {
             Watch.Action.None -> Unit
             Watch.Action.Redraw -> view.requestLayout()
             is Watch.Action.RedrawIn -> {
-                view.removeCallbacks(traverse)
-                view.postDelayed(traverse, action.ms)
+                // The timeout waits out the cooldown itself; a traversal's check asks for another traversal then.
+                val next = if (fromTimeout) timeout else traverse
+                view.removeCallbacks(next)
+                view.postDelayed(next, action.ms)
             }
             Watch.Action.Relayout -> {
-                Log.w(TAG, "The window drew nothing for ${Watch.MISSES} traversals in a row (its surface is gone): asking for a new one")
+                Log.w(TAG, if (fromTimeout) "The window's last relayout brought no frame to the screen: asking for a new surface again"
+                    else "The window drew nothing for ${Watch.MISSES} traversals in a row (its surface is gone): asking for a new one")
                 if (!relayout(view)) Log.w(TAG, "The window's surface can't be asked for: no window layout params")
+                awaitCommit()
             }
             Watch.Action.NewSurface -> {
                 Log.w(TAG, "${Watch.MAX_RELAYOUTS} relayouts brought no frame to the screen (its buffer queue is stuck): building the window a new surface")
                 if (!newSurface(view)) Log.w(TAG, "The window's surface can't be rebuilt: no window layout params")
+                awaitCommit()
             }
         }
     }
 
-    /** A frame reached the screen (asked for only while a relayout is unconfirmed: [Watch.wantsCommit]). */
-    private val commit = Runnable { watch.onCommit() }
+    /** While a relayout or new surface is unconfirmed, one look [Watch.COMMIT_TIMEOUT_MS] later. */
+    private fun awaitCommit() {
+        view.removeCallbacks(timeout)
+        if (watch.wantsCommit) view.postDelayed(timeout, Watch.COMMIT_TIMEOUT_MS)
+    }
 
     /**
      * Another traversal. Not [View.invalidate]: a view that was invalidated and hasn't drawn since ignores the next
@@ -87,8 +109,8 @@ internal class SurfaceRecovery(
 
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
         watch.onPreDraw()
-        // Only during a recovery, so a healthy window registers nothing per frame.
-        if (watch.wantsCommit) registerCommit()
+        // Only during a recovery, once a round, so a healthy window registers nothing per frame.
+        watch.commitToRegister()?.let(::registerCommit)
         if (!checkPosted) {
             checkPosted = true
             view.post(check)
@@ -97,9 +119,15 @@ internal class SurfaceRecovery(
     }
     private val draw = ViewTreeObserver.OnDrawListener { watch.onDraw() }
 
+    /** A frame of [round] reached the screen; one of a round since superseded counts for nothing ([Watch.onCommit]). */
     @android.annotation.TargetApi(Build.VERSION_CODES.Q)
-    private fun registerCommit() {
-        view.viewTreeObserver.registerFrameCommitCallback(commit)
+    private fun registerCommit(round: Int) {
+        val callback = Runnable {
+            watch.onCommit(round)
+            if (!watch.wantsCommit) view.removeCallbacks(timeout)
+        }
+        pendingCommit = callback
+        view.viewTreeObserver.registerFrameCommitCallback(callback)
     }
 
     /** From [view]'s `onAttachedToWindow`. */
@@ -116,13 +144,17 @@ internal class SurfaceRecovery(
     fun detach() {
         view.removeCallbacks(check)
         view.removeCallbacks(traverse)
+        view.removeCallbacks(timeout)
         checkPosted = false
-        observer?.takeIf { it.isAlive }?.let {
-            it.removeOnPreDrawListener(preDraw)
-            it.removeOnDrawListener(draw)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) it.unregisterFrameCommitCallback(commit)
+        observer?.takeIf { it.isAlive }?.let { o ->
+            o.removeOnPreDrawListener(preDraw)
+            o.removeOnDrawListener(draw)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) pendingCommit?.let { o.unregisterFrameCommitCallback(it) }
         }
+        pendingCommit = null
         observer = null
+        // Rounds only count up: a callback of a round from before counts for nothing once a new one opens.
+        watch.reset()
     }
 
     /**
@@ -136,6 +168,9 @@ internal class SurfaceRecovery(
      * alone doesn't end the recovery, since a surface whose buffer queue is stuck takes the draw and shows nothing.
      * Then [MAX_RELAYOUTS] relayouts that commit nothing lead to a new surface, at most [MAX_NEW_SURFACES] times, each
      * after its own round of relayouts and as far apart, and then the watch stops quietly until a frame commits.
+     * Each relayout or new surface opens a round: one commit callback a round ([commitToRegister]), a commit of an
+     * older round ignored ([onCommit]), and one that hasn't come [COMMIT_TIMEOUT_MS] later moves the recovery on
+     * ([commitTimedOut]), whether or not the window asks for another traversal.
      */
     internal class Watch(private val commits: Boolean = false) {
         sealed interface Action {
@@ -161,6 +196,8 @@ internal class SurfaceRecovery(
         private var newSurfaces = 0
         private var lastRelayout = 0L
         private var unconfirmed = false
+        private var round = 0
+        private var registered = -1
 
         /**
          * Whether the view should hear of the next frame commit: only after a relayout, until a frame commits. Never
@@ -181,8 +218,16 @@ internal class SurfaceRecovery(
             }
         }
 
-        /** A frame reached the screen. */
-        fun onCommit() {
+        /** The round to ask a frame commit callback for now, or null: once a round, while it's unconfirmed. */
+        fun commitToRegister(): Int? {
+            if (!wantsCommit || registered == round) return null
+            registered = round
+            return round
+        }
+
+        /** A frame of [forRound] reached the screen; a frame of an older round counts for nothing. */
+        fun onCommit(forRound: Int = round) {
+            if (forRound != round) return
             unconfirmed = false
             missed = 0
             relayouts = 0
@@ -198,6 +243,19 @@ internal class SurfaceRecovery(
                 return Action.None
             }
             if (++missed < MISSES) return Action.Redraw
+            return escalate(now)
+        }
+
+        /**
+         * [COMMIT_TIMEOUT_MS] after a relayout or new surface: if no frame of it has reached the screen, a round of
+         * misses, so the recovery moves on (another relayout, or a new surface), traversals or not.
+         */
+        fun commitTimedOut(now: Long): Action {
+            if (!unconfirmed) return Action.None
+            return escalate(now)
+        }
+
+        private fun escalate(now: Long): Action {
             // Its last new surface brought no frame either: nothing more to try until one commits.
             if (newSurfaces >= MAX_NEW_SURFACES) return Action.None
             val stronger = relayouts >= MAX_RELAYOUTS
@@ -207,6 +265,7 @@ internal class SurfaceRecovery(
             missed = 0
             lastRelayout = now
             unconfirmed = commits
+            round++
             if (stronger) {
                 newSurfaces++
                 relayouts = 0
@@ -236,6 +295,9 @@ internal class SurfaceRecovery(
 
             /** The least time between two relayouts (or new surfaces) in a row. */
             const val COOLDOWN_MS = 1_000L
+
+            /** How long a relayout or new surface has for a frame to reach the screen before the recovery moves on. */
+            const val COMMIT_TIMEOUT_MS = COOLDOWN_MS
         }
     }
 

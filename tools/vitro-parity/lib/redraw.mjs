@@ -176,3 +176,20 @@ frameStall.start = () => ({ run: [], restarts: 0 });
 
 /** A new app start: a fresh window, so the run of unframed screens starts over. */
 frameStall.newStart = (state) => { state.run = []; };
+
+/**
+ * [batch] as a screen queued again for a fresh app start ([frameStall]): its per-draw retry state cleared, so the new
+ * start's draw gets the retries any screen gets (a blank capture drawn once more, [redrawReason]) rather than inheriting
+ * the stalled start's. The screen's id, cases and plan stay.
+ */
+export function freshDraw(batch) {
+  batch.redrawn = undefined;
+  batch.blank = false;
+  return batch;
+}
+
+/** [done] (screen id -> ms) without the screens [ids]: a new object, the others' times as they were. */
+export function withoutScreens(done, ids) {
+  const drop = new Set(ids);
+  return Object.fromEntries(Object.entries(done).filter(([id]) => !drop.has(id)));
+}

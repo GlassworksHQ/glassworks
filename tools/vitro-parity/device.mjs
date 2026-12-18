@@ -43,7 +43,7 @@ import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
-import { FRAME_RESTARTS, frameStall, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
+import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
@@ -411,7 +411,7 @@ async function main() {
   let drawStart = 0;
   /** The screens drawn again after an adb drop, and what dropped (the manifest's `adb`). */
   const adbScreens = {};
-  const done = {};
+  let done = {};
   const failures = {};
   // Screens whose canvas size never took, and planned screens a side drew empty (#2747): they fail the run.
   const guard = new ScreenGuard();
@@ -759,9 +759,9 @@ async function main() {
           const stall = frameStall(frameState, batch.id, r);
           if (stall.restart) {
             const again = stall.screens.filter((id) => id !== batch.id && done[id] !== undefined);
-            for (const id of again) delete done[id];
-            batch.blank = false;
-            queue.unshift(batch, ...again.map((id) => views.get(id)));
+            done = withoutScreens(done, again);
+            // Each drawn afresh: the stalled start's retries (a blank capture drawn once more) don't carry over.
+            queue.unshift(...[batch, ...again.map((id) => views.get(id))].map(freshDraw));
             restartPending = true;
             console.warn(`::warning title=Vitro device parity::${batch.id}: Vitro drew no frame after its layout on ${stall.screens.length > 1 ? `${stall.screens.length} screens` : 'two draws'} in a row (${stall.screens.join(', ')}): its window stopped handing frames for this app start (#2946). Starting the app again, then drawing ${[batch.id, ...again].join(', ')} again`);
             current = null;
