@@ -1492,7 +1492,7 @@ async function capture() {
               } } : {}),
               // A transition case: the states the card drew first, and the controls HA's card has after the change and
               // how many of them it leaves enabled (a tap on one HA disables must not act in Vitro either).
-              ...(statesBefore ? { statesBefore: scrubStates(statesBefore, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), controls: await page.evaluate(CONTROLS_JS) } : {}),
+              ...(statesBefore ? { statesBefore: withoutMjpegToken(scrubStates(statesBefore, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), c.more_info, c.fixture), controls: await page.evaluate(CONTROLS_JS) } : {}),
               // The user's language and formats HA's page drew with (its `language` user data), for Vitro's same
               // settings. Only written when the case sets some, so an English reference doesn't change.
               ...(userLocale ? { locale: userLocale } : {}),
