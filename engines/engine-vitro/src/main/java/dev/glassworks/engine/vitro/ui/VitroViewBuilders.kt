@@ -165,14 +165,17 @@ internal class SubviewToolbar(
 
 /**
  * A subview's tree: its toolbar ([subviewBackRow]) over the view's scroller. HA's header is `position: fixed`, so the
- * toolbar stays while the cards scroll under it; [VitroView.currentScroll] finds [scroll] inside.
+ * toolbar stays while the cards scroll under it; [VitroView.currentScroll] finds [scroll] inside, and the bottom inset
+ * goes to it (#2957).
  */
-internal class SubviewFrame(context: android.content.Context, toolbar: View, val scroll: android.widget.ScrollView) : LinearLayout(context) {
+internal class SubviewFrame(context: android.content.Context, toolbar: View, val scroll: InsetScrollView) : LinearLayout(context), BottomInsetTarget {
     init {
         orientation = VERTICAL
         addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
+
+    override fun applyBottomInset(px: Int) = scroll.applyBottomInset(px)
 }
 
 /**

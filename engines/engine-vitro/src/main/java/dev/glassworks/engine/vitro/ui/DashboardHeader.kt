@@ -140,6 +140,18 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         strip?.select(selected) { i -> dashboard.views[i].tabHiddenFor(user) }
     }
 
+    /** HA's safe area (#2957): this header's top, and the toolbar's ends. */
+    private var safe = SafeArea.NONE
+
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        val area = SafeArea.of(insets, this)
+        if (area != safe) {
+            safe = area
+            requestLayout()
+        }
+        return super.onApplyWindowInsets(insets)
+    }
+
     // HA's --app-header-border-bottom sits inside --header-height. The tab group stretches the full width.
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val narrow = (MeasureSpec.getSize(widthMeasureSpec) + owner.sidebar.inset) / dp <= 870f
@@ -156,8 +168,14 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             resolveLayoutDirection(this@DashboardHeader.layoutDirection)
         }
         strip?.placeControls(if (toggle) px(48) else 0, trailing, layoutDirection == LAYOUT_DIRECTION_RTL)
-        setPaddingRelative(side, 0, side, if (title == null) 0 else toolbarBottomPadding(border))
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // hui-root.ts (#2957): the toolbar below the top inset, its end past the right one, and its start past the left one
+        // where the sidebar reserves nothing.
+        val left = if (owner.sidebar.inset == 0) safe.left else 0
+        setPadding(side + left, safe.top, side + safe.right, if (title == null) 0 else toolbarBottomPadding(border))
+        // Its height is --header-height exactly ([show]): the top inset is added to it, as the padding is.
+        val exact = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+        val height = if (safe.top > 0 && exact) MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec) + safe.top, MeasureSpec.EXACTLY) else heightMeasureSpec
+        super.onMeasure(widthMeasureSpec, height)
     }
 
     override fun dispatchDraw(canvas: Canvas) {

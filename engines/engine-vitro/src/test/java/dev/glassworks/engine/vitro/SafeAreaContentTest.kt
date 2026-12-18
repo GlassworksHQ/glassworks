@@ -14,6 +14,8 @@ import android.view.WindowInsets
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.IslandPanelFrame
+import dev.glassworks.engine.vitro.ui.SafeAreaHost
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -149,6 +151,38 @@ class SafeAreaContentTest {
 
     @Test fun insetsThatComeAfterTheViewIsBuiltReachItsScrollerToo() =
         withView(masonry, 960, bars(0, 0, 0, 48), insetsAfter = true) { vv, layout -> checkScrolledToTheEnd(vv, layout, 48, "masonry, insets after") }
+
+    @Test fun everyViewTheBuildersMakeHasExactlyOneBottomInsetTarget() {
+        for (i in 0 until 40) store.putLocal(state("sensor.p$i", "$i"))
+        for ((what, view) in listOf("masonry" to masonry, "sections" to sections, "sidebar" to sidebarView, "subview" to subview,
+            "panel" to panel, "panel subview" to panelSubview)) {
+            withView(view, 960, null) { vv, _ ->
+                val built = (0 until vv.contentHost.childCount).map { vv.contentHost.getChildAt(it) }.filter { it.visibility == View.VISIBLE }
+                assertEquals("$what: one view shown", 1, built.size)
+                assertEquals("$what: one bottom inset target", 1, SafeAreaHost.targets(built.single()).size)
+            }
+        }
+    }
+
+    @Test fun aPanelsIslandFrameTakesTheBottomInsetAsItsPadding() {
+        val frame = IslandPanelFrame(Robolectric.buildActivity(Activity::class.java).setup().get())
+        frame.setPadding(0, 0, 0, 3)
+        frame.applyBottomInset(48)
+        assertEquals("added to its own", 3 + 48, frame.paddingBottom)
+        frame.applyBottomInset(0)
+        assertEquals(3, frame.paddingBottom)
+    }
+
+    @Test fun aScrollersBottomInsetIsAddedToItsOwnPadding() {
+        val scroll = dev.glassworks.engine.vitro.ui.PanelScrollView(Robolectric.buildActivity(Activity::class.java).setup().get())
+        scroll.setPadding(0, 0, 0, 5)
+        scroll.applyBottomInset(48)
+        assertEquals(5 + 48, scroll.paddingBottom)
+        assertFalse(scroll.clipToPadding)
+        scroll.applyBottomInset(0)
+        assertEquals(5, scroll.paddingBottom)
+        assertTrue("clipped again with no inset", scroll.clipToPadding)
+    }
 
     @Test fun withNoSafeAreaNothingMovesAndNoInsetAsksForALayout() = withView(masonry, 960, null) { vv, layout ->
         val scroll = requireNotNull(vv.currentScroll())
