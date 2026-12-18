@@ -68,6 +68,20 @@ internal object ExactOrigin {
     }
 
     /**
+     * [view]'s vertical origin fraction: the exact-top fraction the nearest grid cell up the tree was given
+     * ([HaGridLayout.LayoutParams.originFractionY]), 0 at the dashboard. A section placed at 74.4 px rounds its own rows
+     * from 0.4, as GeckoView rounds their edges on the page (#3007 review). Layout only, no allocation.
+     */
+    fun ofY(view: View): Float {
+        var v: View? = view
+        while (v != null && v !is VitroView) {
+            (v.layoutParams as? HaGridLayout.LayoutParams)?.let { return it.originFractionY }
+            v = v.parent as? View
+        }
+        return 0f
+    }
+
+    /**
      * Places [child] [exactOffsetPx] (device px, a fraction of one at times) past [parent]'s left: the whole px it's
      * drawn at from [parent]'s left, and the child's own fraction on its params.
      */
