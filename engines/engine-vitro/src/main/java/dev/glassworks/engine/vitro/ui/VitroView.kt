@@ -101,7 +101,7 @@ class VitroView(
     internal val header = DashboardHeader(this)
     internal val sidebar = DashboardSidebar(this)
     /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
-    internal val contentHost = FrameLayout(context)
+    internal val contentHost = SafeAreaHost(context) { sidebar.inset }
 
     /**
      * Viewport-pinned cards (`card_mod` `position: fixed`), above the scrolling content and below the More-Info sheet
@@ -1072,7 +1072,7 @@ class VitroView(
             // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
             // card's conditions the card inside it, so returning to the view can't undo a hidden card.
             val frame: FrameLayout = if (built.unwrapMarginFrame() is dev.glassworks.engine.vitro.cards.IslandCard) {
-                FrameLayout(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+                IslandPanelFrame(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
             } else {
                 PanelScrollView(context).apply {
                     // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
@@ -1276,6 +1276,3 @@ class VitroView(
         internal const val MAX_BACK_STACK = 16
     }
 }
-
-/** Vertical scroller for a native panel view's single card so tall content scrolls instead of clipping at the viewport. */
-internal class PanelScrollView(context: Context) : android.widget.ScrollView(context)
