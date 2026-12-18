@@ -46,6 +46,7 @@ import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate,
 import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates } from './lib/batches.mjs';
+import { camerasConnecting, holdCameraControls, releaseCameraControls, streamWaitDone } from './lib/camerahold.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
@@ -968,8 +969,20 @@ async function settleMasonry(page) {
   }
 }
 
+/**
+ * Waits until no camera stream on the page is still connecting, 10 s at most (lib/camerahold.mjs): HA's HLS player
+ * plays only once its master playlist answers, after two 1 s segments, so a screenshot right away showed "Connecting"
+ * over a stream that was about to play (#2943). One that never connects is captured as HA draws it.
+ */
+async function awaitCameraStreams(page) {
+  const t0 = Date.now();
+  while (!streamWaitDone(await page.evaluate(camerasConnecting), Date.now() - t0)) await page.waitForTimeout(250);
+}
+
 async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false) {
   const t0 = Date.now();
+  // A camera player the last case held (below) gets HA's own overlay behaviour back first.
+  await page.evaluate(releaseCameraControls);
   let info;
   let errorSince = 0;
   let goneSince = 0;
@@ -998,9 +1011,12 @@ async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = 
   await page.waitForTimeout(800);
   await awaitMediaMeasure(page);
   await settleMasonry(page);
+  await awaitCameraStreams(page);
   let prev = null;
   for (let i = 0; i < 8; i++) {
     await page.evaluate(FREEZE_JS);
+    // HA's camera overlay hidden and held, as the device run captures it (lib/camerahold.mjs, #2943).
+    await page.evaluate(holdCameraControls);
     // CSS animations, transitions and Web Animations stopped at their end state, so a card that animates despite
     // reduced motion doesn't leave an arbitrary frame (timers and requestAnimationFrame still run).
     // [plain]: the window as it is (an open dialog's size follows the window, which a grown one would change).

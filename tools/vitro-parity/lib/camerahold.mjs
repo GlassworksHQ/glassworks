@@ -1,19 +1,64 @@
 // HA's camera player in the host capture (#2943): the capture waits for each camera stream to connect, then hides and
 // holds the player's controls overlay, as the device run's web probe does (lib/devicepage.mjs pageProbe, #2934/#2940).
+// One rule on both sides: the overlay is HA's 3 s timer from the last stream status change, so a shot inside it or not
+// was a race (a badge on one capture, none on the next).
 //
-// Touches: nothing (page functions capture.mjs evaluates in HA's page, and a pure rule).
+// Touches: nothing (page functions capture.mjs evaluates in HA's page, self-contained, and a pure rule).
 
-/** Skeleton (#2943). */
-export async function holdCameraControls() {}
+/**
+ * Runs in HA's page: each `ha-camera-player` (frontend 20261125.1) with its controls overlay hidden (`_hideControls`)
+ * and drawn so (`updateComplete`), and its own `_showControls` (an instance arrow function its constructor sets, which
+ * `_statusChanged` calls) held aside until [releaseCameraControls], so a status change before the screenshot can't
+ * show it again. The same calls as pageProbe's capture probe; a player without HA's methods is left as it is.
+ */
+export async function holdCameraControls() {
+  const roots = [document];
+  for (let i = 0; i < roots.length; i++) {
+    for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+  }
+  const players = [];
+  for (const root of roots) for (const p of root.querySelectorAll('ha-camera-player')) players.push(p);
+  const held = window.__gwHeldPlayers || (window.__gwHeldPlayers = []);
+  for (const p of players) {
+    try {
+      if (!held.includes(p) && typeof p._showControls === 'function') {
+        p.__gwShowControls = p._showControls;
+        p._showControls = () => {};
+        held.push(p);
+      }
+      if (p._controlsVisible) {
+        p._hideControls();
+        await p.updateComplete;
+      }
+    } catch (e) { /* not HA's player */ }
+  }
+}
 
-/** Skeleton (#2943). */
-export function releaseCameraControls() {}
+/** Runs in HA's page: each held player gets its own `_showControls` back, as on any page (pageProbe's other probes). */
+export function releaseCameraControls() {
+  for (const p of (window.__gwHeldPlayers || []).splice(0)) {
+    try { p._showControls = p.__gwShowControls; delete p.__gwShowControls; } catch (e) { /* not HA's player */ }
+  }
+}
 
-/** Skeleton (#2943). */
-export function camerasConnecting() { return 0; }
+/** Runs in HA's page: how many `ha-camera-stream`s (shadow roots included) are still connecting (`_status.connecting`). */
+export function camerasConnecting() {
+  const roots = [document];
+  for (let i = 0; i < roots.length; i++) {
+    for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+  }
+  let n = 0;
+  for (const root of roots) for (const s of root.querySelectorAll('ha-camera-stream')) if (s._status && s._status.connecting === true) n++;
+  return n;
+}
 
-/** Skeleton (#2943). */
-export const CAMERA_CONNECT_MS = 0;
+/** How long the capture waits for camera streams to connect: an HLS stream takes 2-3 s (two 1 s segments first). */
+export const CAMERA_CONNECT_MS = 10000;
 
-/** Skeleton (#2943). */
-export function streamWaitDone(connecting, elapsedMs) { return true; }
+/**
+ * Whether the capture's wait for camera streams is over: none is connecting, or [CAMERA_CONNECT_MS] went by. One that
+ * never connects (an unavailable camera) is then captured as HA draws it, "Connecting" and all.
+ */
+export function streamWaitDone(connecting, elapsedMs) {
+  return connecting === 0 || elapsedMs >= CAMERA_CONNECT_MS;
+}
