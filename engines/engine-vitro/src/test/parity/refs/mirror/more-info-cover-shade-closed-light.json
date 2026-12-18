@@ -2,9 +2,9 @@
  "case": "more-info-cover-shade-closed-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "cbc097d60364c3deaa8c0a3d27791f3ad333d92ccd71a524edb7b8285a1fc300",
+ "pngSha256": "c0d7169787df61ffd70c6172bb554d6a1174f985d0336c9533f5b14d6ac14411",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
