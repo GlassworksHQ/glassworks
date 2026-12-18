@@ -17,7 +17,7 @@
  * Set SEO_BASE_URL to check a running site instead (e.g. http://localhost:3000).
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
@@ -140,11 +140,24 @@ try {
     }
   }
 
+  // A title tile is a valid PNG too, so checking the MIME type alone misses lost hero images.
+  const covers = new Map();
+  for (const dir of readdirSync(join(site, "blog"))) {
+    if (!existsSync(join(site, "blog", dir, "cover.webp"))) continue;
+    const slug = dir.replace(/^\d{4}-\d{2}-\d{2}-/, "");
+    const url = `${SITE}/blog/${slug}/card.png`;
+    if (paths.includes(`/blog/${slug}`) && !images.has(url)) fail(url, "missing blog preview");
+    covers.set(url, join(site, "blog", dir, "card.png"));
+  }
+
   /* the images the pages point at */
   for (const img of images) {
     const res = await get(img.replace(SITE, ""));
     const type = res.headers.get("content-type") ?? "";
     if (res.status !== 200 || !type.startsWith("image/png")) fail(img, `answers ${res.status} ${type}`);
+    else if (covers.has(img) && !readFileSync(covers.get(img)).equals(Buffer.from(await res.arrayBuffer()))) {
+      fail(img, "blog preview differs from the generated cover");
+    }
   }
 
   /* unknown addresses get the 404 page, with a 404 status: a plain one, and one under every dynamic route */
