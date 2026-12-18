@@ -433,6 +433,17 @@ jobs:
             engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
           retention-days: 7
           if-no-files-found: ignore
+      # The host harness's per-case results alone, on every run that finishes, a passing pull request's too (#3008), so
+      # tools/vitro-parity/report_diff.py can list what a change to the host comparison moves against its base's run.
+      # report.json only, no images: about 1.8 kB a ref, some 4 MB for the ~2,200 refs this shard runs, a tenth of
+      # that zipped.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        with:
+          name: vitro-parity-host-report
+          path: engines/engine-vitro/build/reports/vitro-parity/report.json
+          retention-days: 30
+          if-no-files-found: ignore
       - name: Vitro parity summary
         if: failure() && matrix.shard == 'engine-vitro-parity' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
         env:
