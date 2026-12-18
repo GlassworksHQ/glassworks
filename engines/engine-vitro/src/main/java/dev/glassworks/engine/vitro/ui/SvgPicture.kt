@@ -89,7 +89,14 @@ internal object SvgPicture {
         abandoned.set(0)
         off = false
         queueRetries = QUEUE_RETRIES
+        svgUrls.clear()
     }
+
+    /** The full URLs whose body was an SVG this draws ([prepare]): a picture shown at its width is drawn at it (#2207). */
+    private val svgUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Whether the picture at [url] (its full URL) was an SVG this draws. */
+    fun isSvg(url: String): Boolean = url in svgUrls
 
     /** Whether [bytes] (its first [length]) starts as an SVG document, after an XML prolog, comments or a doctype. */
     fun looksLikeSvg(bytes: ByteArray, length: Int = bytes.size): Boolean =
@@ -117,7 +124,7 @@ internal object SvgPicture {
      */
     fun prepare(
         url: String, bytes: ByteArray, length: Int, total: Long, maxDim: Int, declared: Boolean,
-        needsFrontend: (String, String) -> Unit,
+        widthPx: Int = 0, capPx: Int = 0, needsFrontend: (String, String) -> Unit,
     ): (() -> Bitmap?)? {
         val seen = looksLikeSvg(bytes, length)
         if (!seen && !declared) return null
@@ -133,8 +140,9 @@ internal object SvgPicture {
             return null
         }
         val markup = bytes.copyOf(length)
+        svgUrls += url
         return {
-            render(markup, markup.size, maxDim, checked.width, checked.height)
+            render(markup, markup.size, maxDim, checked.width, checked.height, widthPx, capPx)
                 ?: null.also { fallBack(url, "markup AndroidSVG can't read", needsFrontend) }
         }
     }
@@ -284,11 +292,15 @@ internal object SvgPicture {
      * [bytes] (its first [length], the same bytes [SvgCheck] read) drawn as HA's `img` shows it at full width: at its own
      * shape (its width and height, where the root gives them: [rootWidth], [rootHeight]; else its viewBox's; else CSS's
      * default object size, 300 x 150), [maxDim] px on its long edge, scaled to that size whatever size the root names.
-     * Null when AndroidSVG can't parse it (an Exception); an Error is the caller's ([Job]).
+     * With a [widthPx] (the width a picture card shows it at, #2207), that wide instead, as GeckoView draws the img's
+     * vectors at its device size, its long edge at most [capPx] (the display's). Null when AndroidSVG can't parse it (an
+     * Exception); an Error is the caller's ([Job]).
      */
     // AndroidSVG throws assorted runtime exceptions on markup it can't parse or draw; each means "can't read it".
     @Suppress("TooGenericExceptionCaught")
-    fun render(bytes: ByteArray, length: Int, maxDim: Int, rootWidth: Boolean, rootHeight: Boolean): Bitmap? = try {
+    fun render(
+        bytes: ByteArray, length: Int, maxDim: Int, rootWidth: Boolean, rootHeight: Boolean, widthPx: Int = 0, capPx: Int = 0,
+    ): Bitmap? = try {
         beforeRenderForTests?.invoke()
         // Never expanded (an entity declaration goes to HA's frontend before this; this is the second lock).
         SVG.setInternalEntitiesEnabled(false)
@@ -310,12 +322,24 @@ internal object SvgPicture {
         }
         svg.setDocumentWidth("100%")
         svg.setDocumentHeight("100%")
-        val bw = if (ratio >= 1f) maxDim else (maxDim * ratio).toInt().coerceAtLeast(1)
-        val bh = if (ratio >= 1f) (maxDim / ratio).toInt().coerceAtLeast(1) else maxDim
+        val (bw, bh) = if (widthPx > 0) atWidth(widthPx, ratio, capPx) else if (ratio >= 1f) {
+            maxDim to (maxDim / ratio).toInt().coerceAtLeast(1)
+        } else {
+            (maxDim * ratio).toInt().coerceAtLeast(1) to maxDim
+        }
         Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also {
             svg.renderToCanvas(Canvas(it), RenderOptions.create().viewPort(0f, 0f, bw.toFloat(), bh.toFloat()))
         }
     } catch (e: Exception) {
         null
+    }
+
+    /** (width, height) of a picture [widthPx] wide at [ratio] (width / height), scaled down to [capPx] on its long edge. */
+    internal fun atWidth(widthPx: Int, ratio: Float, capPx: Int): Pair<Int, Int> {
+        val h = Math.round(widthPx / ratio).coerceAtLeast(1)
+        val long = maxOf(widthPx, h)
+        if (capPx <= 0 || long <= capPx) return widthPx to h
+        val k = capPx.toFloat() / long
+        return Math.round(widthPx * k).coerceAtLeast(1) to Math.round(h * k).coerceAtLeast(1)
     }
 }

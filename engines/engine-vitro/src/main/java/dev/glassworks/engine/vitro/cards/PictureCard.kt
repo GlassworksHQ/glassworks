@@ -53,6 +53,8 @@ import org.json.JSONArray
  */
 class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val img = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    /** [img]'s picture: an SVG drawn at [img]'s width (#2207). */
+    private val picture = dev.glassworks.engine.vitro.ui.SizedPicture(ctx, img) { showBitmap(it) }
     /**
      * The bar's name or title, `white-space: nowrap; text-overflow: ellipsis`, cut where GeckoView cuts it: a narrow
      * picture-glance's title shows its first letters clipped where no letter fits before the "…"
@@ -213,28 +215,23 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val staticImage = config.raw.text("image")
         // hui-picture-card's `image_entity` (frontend 20261125.1): the picture comes from the entity instead.
         val imageEntity = if (config.type == "picture") config.raw.text("image_entity") else null
-        if (staticImage != null && imageEntity == null) {
-            ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }
-        }
+        if (staticImage != null && imageEntity == null) picture.load(staticImage)
         // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
         // the actions); the other picture cards use `name`.
         val glance = config.type == "picture-glance"
         fun label(s: EntityState?): String? = if (glance) config.title else config.name(s)
         label(null)?.let { caption.text = it }
         val eid = config.entity ?: cameraImage
-        // Bumped by every picture change: only the newest request lands, even when the URL came back to an older one.
-        var pictureGeneration = 0
-        /** Shows [pic] (the source's `entity_picture`): only the newest request may land, and none clears the image. */
+        /**
+         * Shows [pic] (the source's `entity_picture`): only the newest request lands, even when the URL came back to an
+         * older one ([SizedPicture]), and none clears the image.
+         */
         fun showPicture(pic: String?) {
-            val generation = ++pictureGeneration
             latestPicture = pic
             // Live cards are refreshed by the feed; others load once per state change.
             if (isLive) return
-            if (pic == null) {
-                img.setImageDrawable(null)
-                return
-            }
-            ctx.loadImage(pic, this) { bmp -> if (bmp != null && generation == pictureGeneration) showBitmap(bmp) }
+            picture.load(pic)
+            if (pic == null) img.setImageDrawable(null)
         }
         if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
         if (staticImage == null && pictureSource != null && pictureSource != eid) {

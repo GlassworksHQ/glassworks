@@ -42,6 +42,9 @@ internal object VitroImageCache {
 
     fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { bitmaps.get(key)?.takeIf { !it.isRecycled } }
 
+    /** Takes [key]'s bitmap out (never recycled: a view may still show it). */
+    fun removeBitmap(key: String) = synchronized(bitmaps) { bitmaps.remove(key) }
+
     fun putBitmap(key: String, bitmap: Bitmap, gen: Int, trim: Int = trimEpoch) = synchronized(bitmaps) {
         if (gen == generation && trim == trimEpoch) bitmaps.put(key, bitmap)
     }
