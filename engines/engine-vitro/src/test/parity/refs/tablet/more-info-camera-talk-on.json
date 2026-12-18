@@ -2,7 +2,7 @@
  "case": "more-info-camera-talk-on",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "d4106a1d58d72a22df9be27fe2ef7975b2ec3830e6ba365e1487681340752d2a",
+ "pngSha256": "f492ed5736fdc5de010522d1859d6f641af80faae61ef534f3dd4f8d58c04b00",
  "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -59,19 +59,6 @@
    "size": 20,
    "weight": 500,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Connecting",
-   "x": 29,
-   "y": 83,
-   "w": 61.27,
-   "h": 14,
-   "size": 12,
-   "weight": 500,
-   "color": "rgb(255, 255, 255)",
    "transform": "none"
   },
   {

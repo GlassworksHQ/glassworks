@@ -2,7 +2,7 @@
  "case": "more-info-camera-talk-hls-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "cb3bca98b2d82f5c0e33c849c61e55ddfc562b8a0e029cc7fe45d7683d3cab03",
+ "pngSha256": "0c4a09ca74772d4bd588c403d759b6014b3fb9e163c77cb73427a2c77dd918db",
  "captureEnv": 4,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -58,19 +58,6 @@
    "size": 20,
    "weight": 500,
    "color": "rgb(20, 20, 20)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Connecting",
-   "x": 29,
-   "y": 83,
-   "w": 61.27,
-   "h": 14,
-   "size": 12,
-   "weight": 500,
-   "color": "rgb(255, 255, 255)",
    "transform": "none"
   },
   {
