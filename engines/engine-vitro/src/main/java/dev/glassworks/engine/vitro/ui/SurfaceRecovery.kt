@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
+import dev.glassworks.platform.Platform
 
 /**
  * Gives [view]'s window a drawing surface again when Android has dropped it and won't ask for another (#1318).
@@ -47,7 +48,7 @@ internal class SurfaceRecovery(
     private val view: View,
     private val relayout: (View) -> Boolean = ::relayoutWindow,
     private val clock: () -> Long = SystemClock::uptimeMillis,
-    commits: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
+    commits: Boolean = Platform.hasFrameCommitCallbacks,
     private val newSurface: (View) -> Boolean = ::newWindowSurface,
 ) {
     private val watch = Watch(commits)
@@ -149,7 +150,7 @@ internal class SurfaceRecovery(
         observer?.takeIf { it.isAlive }?.let { o ->
             o.removeOnPreDrawListener(preDraw)
             o.removeOnDrawListener(draw)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) pendingCommit?.let { o.unregisterFrameCommitCallback(it) }
+            if (Platform.hasFrameCommitCallbacks) pendingCommit?.let { o.unregisterFrameCommitCallback(it) }
         }
         pendingCommit = null
         observer = null
