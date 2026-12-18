@@ -370,6 +370,9 @@ object ParityCompare {
      * last that shows are compared: HA's first [RefText.shown], and Vitro's from its first to the last that shows
      * ([showsLine], a line of Vitro's layout: a parent that clips it can hide one). A line cut from above is compared:
      * both sides laid it out.
+     *
+     * #2997: at [ParityReference.TEXT_REV_CUT], where those lines agree, where an ellipsis cuts the last of them too
+     * ([ellipsisDiff]).
      */
     fun wrapCheck(ref: ParityReference, all: List<RefText>, t: RefText, vt: VitroText, idx: Int, needle: String, density: Float, showsLine: (Int) -> Boolean = { true }): String? {
         val layout = vt.layout ?: return null
@@ -385,6 +388,7 @@ object ParityCompare {
             val breaks = t.breaks.orEmpty()
             val visible = t.shown != null || ref.textRev >= ParityReference.TEXT_REV_SHOWN
             return wrapDiff(vt, idx, needle, t.shown?.let { breaks.take(it - 1) } ?: breaks, showsLine.takeIf { visible })
+                ?: if (t.shown != null && ref.textRev >= ParityReference.TEXT_REV_CUT) ellipsisDiff(vt, idx, needle, t.shown, t.cut) else null
         }
         return if (lines == vitroLines) null
         else "“${needle.take(40)}”: $lines line(s) in HA (text height ${num(t.box.h)} px), $vitroLines in Vitro"
@@ -450,6 +454,41 @@ object ParityCompare {
         return "“${needle.take(40)}”: line ${n + 2} starts at ${starts(ha.getOrNull(n))} in HA, ${starts(vitro.getOrNull(n))} in Vitro " +
             "(${ha.size + 1} line(s) vs ${vitro.size + 1})"
     }
+
+    /**
+     * #2997: where an ellipsis cuts line [shown] of the matched text (its last that shows, where HA's lines and Vitro's
+     * agree) on each side: HA's record ([ha], [RefText.cut]) against Vitro's layout (`getEllipsisStart` on that line),
+     * mapped into the same whitespace-collapsed text in UTF-16 units, as the capture counts. Null when they agree to
+     * [CUT_TOLERANCE] characters, or neither has one; else what each side's ellipsis follows.
+     */
+    fun ellipsisDiff(vt: VitroText, idx: Int, needle: String, shown: Int, ha: Int?): String? {
+        val layout = vt.layout ?: return null
+        val end = idx + needle.length
+        val line = layout.getLineForOffset(vt.offsets[idx]) + shown - 1
+        val vitro = if (line < layout.lineCount && layout.getEllipsisCount(line) > 0) {
+            val at = layout.getLineStart(line) + layout.getEllipsisStart(line)
+            var k = idx
+            while (k < end && vt.offsets[k] < at) k++
+            k - idx
+        } else null
+        if (vitro == ha || (vitro != null && ha != null && abs(vitro - ha) <= CUT_TOLERANCE)) return null
+        // A reference written wrong: a cut past its text fails the case with that, never the run.
+        if (ha != null && (ha < 0 || ha > needle.length)) return "“${needle.take(40)}”: an ellipsis at $ha is past its ${needle.length} characters"
+        fun follows(at: Int) = "“" + needle.substring(0, at).takeLast(12) + "”"
+        val side = when {
+            vitro == null -> "${follows(ha!!)} in HA, no ellipsis in Vitro"
+            ha == null -> "${follows(vitro)} in Vitro, no ellipsis in HA"
+            else -> "${follows(ha)} in HA, ${follows(vitro)} in Vitro"
+        }
+        return "“${needle.take(40)}”: line $shown's ellipsis follows $side"
+    }
+
+    /**
+     * How many characters apart HA's ellipsis and Vitro's may cut and still agree (#2997): one. Chromium and Android
+     * each fit the ellipsis's own advance in what's left of the line, and a glyph that fits by a fraction of a pixel on
+     * one side can be the ellipsis's on the other; a space before it is kept by one and dropped by the other.
+     */
+    const val CUT_TOLERANCE = 1
 
     /**
      * The texts of slot [i]'s [runs] no HA text claimed ([claimed]: which chars of each run one did) that Vitro shows.
