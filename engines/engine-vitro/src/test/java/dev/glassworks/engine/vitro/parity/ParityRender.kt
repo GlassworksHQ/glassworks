@@ -10,6 +10,7 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.os.Looper
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
@@ -230,19 +231,46 @@ class VitroRender(
         // What its ancestors let show, as the capture's `showing` cuts HA's run by each ancestor that hides its overflow
         // (a forecast's scroller inside a wider dialog), up to the slot's own view.
         if (clipTo != null) {
-            var child: View = vt.view
-            while (child !== clipTo) {
-                val p = child.parent as? android.view.ViewGroup ?: break
-                if (p.clipChildren) {
-                    val (px, py) = ParityViews.offsetIn(root, p)
-                    l = maxOf(l, px / d); r = minOf(r, (px + p.width) / d)
-                    t = maxOf(t, py / d); b = minOf(b, (py + p.height) / d)
-                }
-                child = p
-            }
+            ancestorClip(vt, clipTo)?.let { c -> l = maxOf(l, c.left / d); r = minOf(r, c.right / d); t = maxOf(t, c.top / d); b = minOf(b, c.bottom / d) }
             if (r <= l || b <= t) return false
         }
         return r - slot.x > 1.0 && l - slot.x < slot.w - 1.0 && b - slot.y > 1.0 && t - slot.y < slot.h - 1.0
+    }
+
+    /**
+     * Whether more than half a CSS px of line [line]'s glyphs shows through the ancestors of [vt] that clip it, up to
+     * [clipTo]: the capture's rule for HA's lines (#2987, `lineBreaks` in lib/texts.mjs). Its glyphs, from its baseline
+     * less the paint's ascent to its descent, not its line box, which a line spacing makes taller.
+     */
+    fun lineGlyphsShow(vt: VitroText, line: Int, clipTo: View?): Boolean {
+        val layout = vt.layout ?: return true
+        val (_, vy) = ParityViews.contentOrigin(root, vt.view)
+        val baseline = vy + vt.originY + layout.getLineBaseline(line)
+        var t = baseline + vt.paint.ascent()
+        var b = baseline + vt.paint.descent()
+        if (clipTo != null) ancestorClip(vt, clipTo)?.let { c -> t = maxOf(t, c.top); b = minOf(b, c.bottom) }
+        return b - t > 0.5f * density
+    }
+
+    /**
+     * What [vt]'s ancestors up to [clipTo] let show of it, in [root]'s px: a parent that clips its children cuts at its
+     * bounds, and one with clip bounds at those, whether it clips its children or not (Markdown's MdBox clips
+     * `overflow: hidden` that way, #2987). Null where none cuts.
+     */
+    private fun ancestorClip(vt: VitroText, clipTo: View): RectF? {
+        var clip: RectF? = null
+        fun cut(l: Float, t: Float, r: Float, b: Float) {
+            clip = clip?.apply { set(maxOf(left, l), maxOf(top, t), minOf(right, r), minOf(bottom, b)) } ?: RectF(l, t, r, b)
+        }
+        var child: View = vt.view
+        while (child !== clipTo) {
+            val p = child.parent as? android.view.ViewGroup ?: break
+            val (px, py) = ParityViews.offsetIn(root, p)
+            if (p.clipChildren) cut(px, py, px + p.width, py + p.height)
+            p.clipBounds?.let { c -> cut(px + c.left, py + c.top, px + c.right, py + c.bottom) }
+            child = p
+        }
+        return clip
     }
 
     /**

@@ -25,6 +25,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.floor
 
 /**
  * A wrapped text breaks into the same lines on both sides, or the host fails it (#2589): the bounds and the first line's
@@ -46,27 +48,28 @@ class ParityWrapTest {
 
     /**
      * HA's run, as the capture records it: [h] its range's height; at revision 2 [breaks], where each later line starts,
-     * and [lh], its line height.
+     * and [lh], its line height; at revision 3 [shown], the lines of it that show where an ancestor cuts it vertically.
      */
-    private fun ha(text: String, h: Double, breaks: List<Int>? = null, clipped: Boolean = false, lh: Number? = null, weight: Int = 400, size: Int = 14) = JSONObject()
+    private fun ha(text: String, h: Double, breaks: List<Int>? = null, clipped: Boolean = false, lh: Number? = null, weight: Int = 400, size: Int = 14, shown: Int? = null) = JSONObject()
         .put("slot", 0).put("text", text).put("size", size).put("weight", weight).put("clipped", clipped)
         .put("x", 0).put("y", 0).put("w", 120).put("h", h)
         .apply { if (breaks != null) put("breaks", JSONArray(breaks)) }
         .apply { if (lh != null) put("lh", lh) }
+        .apply { if (shown != null) put("shown", shown) }
 
     private fun reference(textRev: Int, texts: List<JSONObject>) = ParityReference(File("none.png"), JSONObject()
         .put("slots", JSONArray().put(JSONObject("""{"x":0,"y":0,"w":480,"h":600}""")))
         .put("texts", JSONArray(texts))
         .apply { if (textRev > 1) put("textRev", textRev) })
 
-    /** [textRev]: the reference's text revision; 1 is one taken before #2589 (no `textRev`). */
-    private fun measure(textRev: Int, vararg texts: JSONObject): ParityMeasure {
+    /** [textRev]: the reference's text revision; 1 is one taken before #2589 (no `textRev`). [density]: device px per CSS px. */
+    private fun measure(textRev: Int, vararg texts: JSONObject, density: Float = 1f): ParityMeasure {
         layout()
         val ref = reference(textRev, texts.toList())
         val case = ParityCase.parse("wrap", JSONObject("""{"card":{"type":"tile"}}"""))
         val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         try {
-            val render = VitroRender(bitmap, 1f, listOf(CssRect(0.0, 0.0, 480.0, 600.0)), listOf(slot), slot, emptyList(), emptyList(), emptyList())
+            val render = VitroRender(bitmap, density, listOf(CssRect(0.0, 0.0, 480.0, 600.0)), listOf(slot), slot, emptyList(), emptyList(), emptyList())
             return ParityCompare.measureStructure(case, ref, render)
         } finally {
             bitmap.recycle()
@@ -295,6 +298,257 @@ class ParityWrapTest {
         assertEquals(15.9, c(ha("Kitchen", 15.9), ha("Hall", 16.2)), 0.001)
         // Not one in another weight, one HA cuts, one that wraps, or one too tall for a line.
         assertEquals(C14, c(ha("Kitchen", 15.9, weight = 500), ha("Hall", 15.0, clipped = true), ha("Den", 14.0, listOf(4), lh = 17), ha("Attic", 21.0)), 0.01)
+    }
+
+    /** Where Vitro's layout of [text] at [width] starts each later line, laid out whole. */
+    private fun wholeBreaks(text: String, width: Int): List<Int> {
+        val tv = label(text, width)
+        layout()
+        return vitroBreaks(tv).also { slot.removeAllViews() }
+    }
+
+    @Test
+    fun aClampVitroElidesIsJudgedByTheLinesHaShowsAndAHiddenLineStartIsNeverCompared() {
+        // markdown-cardmod-line-clamp's first paragraph (#2987): HA lays out three lines and shows two
+        // (-webkit-line-clamp: 2), Vitro clamps it at two with "…". Vitro's elided match is judged by the lines that show.
+        val whole = wholeBreaks(SENSOR, 190)
+        assertEquals("the setup: three lines", 2, whole.size)
+        val clamp = label(SENSOR, 190) { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        layout()
+        assertTrue("the setup: Vitro elides it", ParityViews.elided(clamp, 0, SENSOR.length))
+        val h = height(clamp, 3)
+        val m = measure(3, ha(SENSOR, h, whole, lh = clamp.lineHeight, shown = 2))
+        assertEquals(emptyList<String>(), wraps(m))
+        assertEquals("a match, not an elided note", false, m.texts.single().elided)
+        // The hidden line's start is never compared, wrong or not; a shown line's start a word earlier fails.
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, listOf(whole[0], whole[1] - 4), lh = clamp.lineHeight, shown = 2))))
+        val earlier = wraps(measure(3, ha(SENSOR, h, listOf(wordBefore(SENSOR, whole[0]), whole[1]), lh = clamp.lineHeight, shown = 2))).single()
+        assertTrue(earlier, "line 2" in earlier && "(2 line(s) vs 2)" in earlier)
+    }
+
+    @Test
+    fun aClampVitroLosesFailsOnTheLineHaHides() {
+        // Vitro drawing all three lines of a text HA clamps at two: the line nobody sees in HA shows in Vitro.
+        val tv = label(SENSOR, 190)
+        layout()
+        val breaks = vitroBreaks(tv)
+        assertEquals("the setup: three lines", 2, breaks.size)
+        val reason = wraps(measure(3, ha(SENSOR, height(tv, 3), breaks, lh = tv.lineHeight, shown = 2))).single()
+        assertTrue(reason, "(2 line(s) vs 3)" in reason)
+        // HA showing all three passes.
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, height(tv, 3), breaks, lh = tv.lineHeight))))
+    }
+
+    @Test
+    fun beforeTextRevisionThreeAClampVitroElidesIsStillOnlyNoted() {
+        // A reference without the count, at revision 2 or 3: Vitro's elided match is noted, not judged, as before #2987.
+        val whole = wholeBreaks(SENSOR, 190)
+        val clamp = label(SENSOR, 190) { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        layout()
+        for (rev in listOf(2, 3)) {
+            val m = measure(rev, ha(SENSOR, height(clamp, 3), whole, lh = clamp.lineHeight))
+            assertEquals("revision $rev", emptyList<String>(), wraps(m))
+            assertEquals("revision $rev", true, m.texts.single().elided)
+        }
+    }
+
+    @Test
+    fun aVitroLineItsParentClipsAwayDoesntShow() {
+        // A max-height that hides its overflow (#2987): Vitro's text laid out whole, three lines, in a box that clips it
+        // to two. Against HA's two of three it passes; against HA's three, at revision 3, it fails. At revision 2 a text
+        // without the count is judged by Vitro's laid-out lines, as before.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, 300))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300))
+        layout()
+        assertEquals("the setup: three lines", 3, tv.layout.lineCount)
+        val twoLines = tv.layout.getLineBottom(1)
+        box.layoutParams = FrameLayout.LayoutParams(190, twoLines)
+        layout()
+        assertEquals("the setup: the box is two lines tall", twoLines, box.height)
+        assertTrue("the setup: the box clips its children", box.clipChildren)
+        val h = height(tv, 3)
+        val m = measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))
+        assertEquals(emptyList<String>(), wraps(m))
+        // Vitro's range is the whole text here, as HA's box is: placed by the whole of both.
+        val dy = m.texts.single().dy!!
+        assertTrue("dy $dy", abs(dy) < tv.lineHeight / 4.0)
+        val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))).single()
+        assertTrue(reason, "(3 line(s) vs 2)" in reason)
+        assertEquals(emptyList<String>(), wraps(measure(2, ha(SENSOR, h, whole, lh = tv.lineHeight))))
+    }
+
+    /**
+     * Vitro's [text] laid out whole at 190 px in a box that clips it: [above] px of it cut from above (the text moved up
+     * in the box), and the box [height] tall. The box sits 100 px down the slot, so what it cuts from above is still in
+     * the slot, as in a card: only the box hides it.
+     */
+    private fun cutText(text: String, above: Int, height: Int): TextView {
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply { this.text = text; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = -above })
+        slot.addView(box, FrameLayout.LayoutParams(190, height).apply { topMargin = 100 })
+        layout()
+        assertEquals("the setup: the box is $height px tall", height, box.height)
+        assertEquals("the setup: the text is $above px up in it", -above, tv.top)
+        return tv
+    }
+
+    @Test
+    fun aTextCutFromAboveComparesItsLinesUpToTheLastThatShows() {
+        // #2987: a text whose first two lines its box hides from above, and whose last line shows. HA's record has no
+        // count (its last line shows), so at revision 3 every line start is compared, the hidden ones' too: both sides
+        // laid them out.
+        val whole = wholeBreaks(SENSOR, 190)
+        assertEquals("the setup: three lines", 2, whole.size)
+        val probe = label(SENSOR, 190)
+        layout()
+        val twoUp = probe.layout.getLineBottom(1)
+        val h = height(probe, 3)
+        val lh = probe.lineHeight
+        slot.removeAllViews()
+        cutText(SENSOR, twoUp, 300)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = lh))))
+        // A line start a word earlier in a hidden line still fails: it's compared.
+        val earlier = wraps(measure(3, ha(SENSOR, h, listOf(wordBefore(SENSOR, whole[0]), whole[1]), lh = lh))).single()
+        assertTrue(earlier, "line 2" in earlier)
+    }
+
+    @Test
+    fun aTextCutFromAboveAndBelowComparesTheLinesHaCountsFromItsFirst() {
+        // #2987: four lines or more, the first two cut from above and all after the third from below. HA counts three
+        // (its hidden first lines too); Vitro's lines up to its last that shows are compared, and one HA hides that
+        // Vitro shows fails.
+        val text = "$SENSOR $LIGHT"
+        val probe = label(text, 190)
+        layout()
+        val layout = probe.layout
+        assertTrue("the setup: four lines or more", layout.lineCount >= 4)
+        val whole = vitroBreaks(probe)
+        val h = height(probe, layout.lineCount)
+        val lh = probe.lineHeight
+        slot.removeAllViews()
+        for (above in listOf(1, 2)) {
+            val up = layout.getLineBottom(above - 1)
+            cutText(text, up, layout.getLineBottom(2) - up)
+            val shown = 3
+            assertEquals("$above line(s) from above", emptyList<String>(), wraps(measure(3, ha(text, h, whole, lh = lh, shown = shown))))
+            // HA showing a fourth line Vitro's box hides: Vitro has a line fewer.
+            val reason = wraps(measure(3, ha(text, h, whole, lh = lh, shown = 4))).single()
+            assertTrue("$above line(s) from above: $reason", "(4 line(s) vs 3)" in reason)
+            slot.removeAllViews()
+        }
+    }
+
+    @Test
+    fun aClampVitroElidesIsPlacedByTheLinesHaShows() {
+        // CodeRabbit r4976959703: HA's box is its whole text's, three lines, and Vitro's elided range its two. HA's centre
+        // for dy is its first [RefText.shown] lines', as [ParityCompare.haLines] counts them: a glyph height and a line.
+        val whole = wholeBreaks(SENSOR, 190)
+        val clamp = label(SENSOR, 190) { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        layout()
+        val lh = clamp.lineHeight
+        val dy = measure(3, ha(SENSOR, height(clamp, 3), whole, lh = lh, shown = 2)).texts.single().dy!!
+        assertTrue("dy $dy, a line ${lh}", abs(dy) < lh / 4.0)
+    }
+
+    @Test
+    fun aVitroLineShowsWhenMoreThanHalfACssPixelOfItsGlyphsDoes() {
+        // CodeRabbit r4976959714: the capture's rule for HA's lines (more than half a CSS px of a glyph shows) on Vitro's.
+        // Three lines in a box that clips the third a pixel or two into its glyphs.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300))
+        layout()
+        assertEquals("the setup: the same breaks", whole, vitroBreaks(tv))
+        val glyphTop = tv.layout.getLineBaseline(2) + tv.paint.ascent()
+        val h = height(tv, 3)
+        val lh = tv.lineHeight
+        fun clipAt(px: Int): Float {
+            box.layoutParams = FrameLayout.LayoutParams(190, px)
+            layout()
+            assertEquals("the setup: the box is $px px tall", px, box.height)
+            return px - glyphTop
+        }
+        fun twoOfThree(density: Float) = wraps(measure(3, ha(SENSOR, h, whole, lh = lh, shown = 2), density = density))
+        // A device pixel or less of the third line's glyphs at density 3 is a third of a CSS px: hidden, as HA hides it.
+        val pixel = clipAt(floor(glyphTop).toInt() + 1)
+        assertTrue("the setup: $pixel px", pixel > 0f && pixel <= 1f)
+        assertEquals(emptyList<String>(), twoOfThree(3f))
+        // One to two device pixels: at density 4 half a CSS px or less, hidden; at density 1 more, so it shows.
+        val two = clipAt(floor(glyphTop).toInt() + 2)
+        assertTrue("the setup: $two px", two > 1f && two <= 2f)
+        assertEquals(emptyList<String>(), twoOfThree(4f))
+        val reason = twoOfThree(1f).single()
+        assertTrue(reason, "(2 line(s) vs 3)" in reason)
+    }
+
+    @Test
+    fun aVitroLineTallerThanItsGlyphsShowsByItsGlyphs() {
+        // #2987: a line height (LineHeightSpan.Standard, as a markdown card's) puts a line's box above its glyphs. A box
+        // that ends between the third line's top and its glyphs hides it: HA's two of three pass, its three fail.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply {
+            text = SpannableString(SENSOR).apply { setSpan(LineHeightSpan.Standard(32), 0, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE) }
+            textSize = 14f
+            includeFontPadding = false
+        }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300))
+        layout()
+        assertEquals("the setup: the same breaks", whole, vitroBreaks(tv))
+        val glyphTop = tv.layout.getLineBaseline(2) + tv.paint.ascent()
+        val cut = floor(glyphTop).toInt() - 2
+        assertTrue("the setup: the third line's box starts at ${tv.layout.getLineTop(2)}, above $cut", tv.layout.getLineTop(2) < cut - 2)
+        box.layoutParams = FrameLayout.LayoutParams(190, cut)
+        layout()
+        val h = height(tv, 3, 32.0)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = 32, shown = 2))))
+        val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = 32))).single()
+        assertTrue(reason, "(3 line(s) vs 2)" in reason)
+    }
+
+    @Test
+    fun aVitroTextItsParentClipsToItsFirstLineComparesNoLaterLine() {
+        // #2987: a box one line tall. No later line shows, so none is compared: HA's one of three passes, its three fail.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300))
+        layout()
+        val one = tv.layout.getLineBottom(0)
+        box.layoutParams = FrameLayout.LayoutParams(190, one)
+        layout()
+        assertEquals("the setup: the box is one line tall", one, box.height)
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 1))))
+        val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))).single()
+        assertTrue(reason, "(3 line(s) vs 1)" in reason)
+    }
+
+    @Test
+    fun aVitroLineItsParentsClipBoundsHideDoesntShow() {
+        // CodeRabbit r4977605209: Markdown's MdBox clips `overflow: hidden` by its clip bounds, with clipChildren off. A
+        // box 40 px down the slot whose clip bounds show two of the text's three lines: HA's two of three pass, its
+        // three fail.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context).apply { clipChildren = false }
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300).apply { topMargin = 40 })
+        layout()
+        assertEquals("the setup: the same breaks", whole, vitroBreaks(tv))
+        box.clipBounds = android.graphics.Rect(0, 0, 190, tv.layout.getLineBottom(1))
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+        val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))).single()
+        assertTrue(reason, "(3 line(s) vs 2)" in reason)
     }
 
     private companion object {
