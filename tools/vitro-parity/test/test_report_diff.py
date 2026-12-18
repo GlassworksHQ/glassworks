@@ -67,6 +67,11 @@ class Moves(unittest.TestCase):
         side = text(dx=0.25 + D.TOLERANCE * 2)
         self.assertEqual([("s1/tile", "“Kitchen” dx", 0.25, side["dx"])], D.diff(report(result()), report(result(texts=[side]))).details)
 
+    def test_a_position_only_one_run_has(self):
+        # HA cuts a text across in one run only: found in both, its dx (unknown where HA cuts it) on one side.
+        cut = text(dx=None)
+        self.assertEqual([("s1/tile", "“Kitchen” dx", 0.25, None)], D.diff(report(result()), report(result(texts=[cut]))).details)
+
     def test_an_extra_or_missing_text(self):
         d = D.diff(report(result()), report(result(extraTexts=["Hall"], missingTexts=["Den"])))
         self.assertEqual([("s1/tile", "missingTexts", [], ["Den"]), ("s1/tile", "extraTexts", [], ["Hall"])], d.details)
