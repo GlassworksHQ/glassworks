@@ -209,8 +209,16 @@ internal class LogbookPanelView(
      */
     private var fractions = FloatArray(0)
 
+    /**
+     * Whether the items stack from their fractions: the wide timeline, whose rows are whole px (72 CSS px at least,
+     * 108 device px). A narrow list row is a stack of 22.4 and 19.2 CSS px lines, unrounded in HA, which its row
+     * doesn't report yet; stacked from whole-px rows, its second day's rows moved up and their chevrons a px past HA's
+     * (logbook-panel-light-narrow), so the list keeps whole px until its rows report their exact heights.
+     */
+    private val stacked = wide
+
     private fun fractionAt(position: Int): Float {
-        if (position == 0) return 0f
+        if (position == 0 || !stacked) return 0f
         val above = list.getChildAt(position - 1 - list.firstVisiblePosition) as? LogbookItem
         val cached = if (position < fractions.size) fractions[position] else Float.NaN
         val f = if (above != null && above.position == position - 1 && !above.isLayoutRequested) above.nextFraction

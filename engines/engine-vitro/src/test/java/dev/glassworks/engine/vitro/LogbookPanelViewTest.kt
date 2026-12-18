@@ -374,6 +374,23 @@ class LogbookPanelViewTest {
     }
 
     /**
+     * #2285: the narrow list keeps whole px: its rows' exact heights aren't reported yet, and stacked from whole-px rows
+     * its second day's chevrons went a px past HA's (logbook-panel-light-narrow). Every item at its px, each day's
+     * header 58 px as before.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun theNarrowListKeepsWholePx() {
+        val v = panel(wide = false)
+        subs.single().event(eventsAgo(100, 200, 86_400 + 100), true)
+        settle(v)
+        val items = items(v)
+        assertEquals(3, items.size)
+        assertEquals("no fractions", listOf(0f, 0f, 0f), items.map { it.fraction })
+        assertEquals("each day's header", listOf(58, 58), items.filter { it.childCount > 1 }.map { it.getChildAt(0).height })
+    }
+
+    /**
      * #2285: an item stacks from the fraction the list gives it in the very measure that follows, so a list that binds
      * an item as it scrolls lays it out once: 57.6 px from 0.4 px over its px is 57.
      */
