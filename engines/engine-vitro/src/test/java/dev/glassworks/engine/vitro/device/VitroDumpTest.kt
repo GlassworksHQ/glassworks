@@ -54,6 +54,16 @@ class VitroDumpTest {
     }
 
     private fun captureReadsTheStatisticsScene() {
+        // Its fontsReady reads count only this test's font work: a count another test left up is set aside meanwhile.
+        val leftover = WebFonts.pending.getAndSet(0)
+        try {
+            readStatisticsScene()
+        } finally {
+            WebFonts.pending.addAndGet(leftover)
+        }
+    }
+
+    private fun readStatisticsScene() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val view = VitroView(activity.get(), EntityStore(), 0xFF000000.toInt())
             view.useTestSession(accessToken = { FakeHaServer.TOKEN })
