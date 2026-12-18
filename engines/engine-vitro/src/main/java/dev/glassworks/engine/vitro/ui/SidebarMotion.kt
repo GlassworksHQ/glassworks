@@ -122,7 +122,8 @@ internal class SidebarMotion(private val owner: VitroView, private val sidebar: 
             // page together until the final inset can be committed in a single layout.
             val rail = owner.px(56f)
             val offset = ((owner.px(256f) - rail) * progress).roundToInt()
-            val edge = rail + offset
+            // The rail's edge is past the left inset it also reserves (#2208).
+            val edge = rail + sidebar.safe.left + offset
             visibleWidth = edge
             shiftPage(if (rtl) -offset.toFloat() else offset.toFloat())
             clip.set(if (rtl) sidebar.width - edge else 0, 0, if (rtl) sidebar.width else edge, sidebar.height)
