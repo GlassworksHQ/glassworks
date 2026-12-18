@@ -25,7 +25,8 @@ import kotlin.math.log10
  * When the screen is on and how bright it is, from the frame's [presence] and [light] sources.
  *
  *  - Approaching the panel wakes the screen ([ScreenSettings.approachWakes]), and it stays on while someone is near.
- *  - After `idleOffSec` with nobody near and no touch, the screen turns off.
+ *  - After `idleOffSec` with nobody near and no touch, the screen turns off. A screensaver ([onIdle]) counts from the same
+ *    last activity and never changes this deadline, so it only shows when its delay is shorter.
  *  - Brightness follows ambient light (log curve), up to `maxBrightness`.
  *  - Nothing here knows the time of day (#473): Home Assistant changes the idle timeout and the
  *    brightness limit at night, with the Panel night mode blueprint.
@@ -148,6 +149,18 @@ class ScreenPolicy(
     /** Only installed for a selected screensaver. Zero ends the current idle period. */
     internal var onIdle: ((Long) -> Unit)? = null
     private var lastActivity = SystemClock.elapsedRealtime()
+    /**
+     * When the screen last began to follow presence. The idle timeout counts from here at the earliest, so a screensaver
+     * that has been up a while in "always" doesn't go dark the moment the mode changes (#2929). Main thread.
+     */
+    private var followingSince = 0L
+    private var wasAlways = false
+
+    /**
+     * Presence counts as activity only while the screen follows it (#2929): in "always", someone walking past doesn't
+     * end or put off the screensaver. Presence is still reported (the binary_sensor).
+     */
+    private val followsPresence: Boolean get() = prefs.screenMode != "always"
     /** Why the screen is held ([hold]). Main thread. */
     private val holds = HashSet<String>()
 
@@ -647,8 +660,10 @@ class ScreenPolicy(
                 stayOn(VOICE_RUN, false)
                 stayOn(VOICE_SHOWN, false)
             }
-            if (!screenOn && !blackout) return
             val always = prefs.screenMode == "always"
+            if (wasAlways && !always) followingSince = SystemClock.elapsedRealtime()
+            wasAlways = always
+            if (!screenOn && !blackout) return
             // Android can light the display without going through wake(). In Always mode the window flag
             // alone may still let Android time out. Never race a power-off whose broadcast is pending.
             val needsLock = if (awake?.isHeld == true) {
@@ -663,9 +678,9 @@ class ScreenPolicy(
                 if (onIdle == null) return
             }
             val now = SystemClock.elapsedRealtime()
-            if (near || holds.isNotEmpty() || stays.isNotEmpty() || testHeld) lastActivity = now
+            if ((near && !always) || holds.isNotEmpty() || stays.isNotEmpty() || testHeld) lastActivity = now
             val timeoutSec = if (always) 0 else prefs.idleOffSec
-            if (timeoutSec > 0 && keepOn && now - lastActivity >= timeoutSec * 1000L) {
+            if (timeoutSec > 0 && keepOn && now - maxOf(lastActivity, followingSince) >= timeoutSec * 1000L) {
                 sleep("idle ${timeoutSec}s", asked = false)
             } else {
                 onIdle?.invoke(if (keepOn && pm.isInteractive) now - lastActivity else 0L)
@@ -712,8 +727,10 @@ class ScreenPolicy(
     fun arrived() {
         if (!started) return
         Log.i(logTag, "presence arrived (near already)")
-        onIdle?.invoke(0)
-        lastActivity = SystemClock.elapsedRealtime()
+        if (followsPresence) {
+            onIdle?.invoke(0)
+            lastActivity = SystemClock.elapsedRealtime()
+        }
         if (!screenOn && prefs.approachWakes) wake("approach")
     }
 
@@ -723,8 +740,10 @@ class ScreenPolicy(
         near = nowNear
         Log.i(logTag, "presence ${if (near) "NEAR" else "far"} (raw=$raw)")
         if (near) {
-            onIdle?.invoke(0)
-            lastActivity = SystemClock.elapsedRealtime()
+            if (followsPresence) {
+                onIdle?.invoke(0)
+                lastActivity = SystemClock.elapsedRealtime()
+            }
             // Presence is still reported in "always" (the binary_sensor); only the wake waits for the mode (#601).
             if (!screenOn && prefs.approachWakes) wake("approach")
         }

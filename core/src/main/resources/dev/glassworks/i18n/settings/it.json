@@ -130,6 +130,8 @@
   "settings.screen.saver": "Salvaschermo",
   "settings.screen.none": "Nessuno",
   "settings.screen.saverAfter": "Avvia il salvaschermo",
+  "settings.screen.saverHidden": "Il salvaschermo non apparirà",
+  "settings.screen.saverHiddenHint": "Lo schermo si spegne prima che parta. Avvia il salvaschermo prima, o spegni lo schermo più tardi.",
   "settings.screen.idle": "Spegni in caso di inattività",
   "settings.screen.invalidRotation": "Rotazione non valida: {v}",
   "settings.screen.lock": "Blocco schermo",

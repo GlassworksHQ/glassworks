@@ -130,6 +130,8 @@
   "settings.screen.saver": "Salvapantallas",
   "settings.screen.none": "Ninguno",
   "settings.screen.saverAfter": "Iniciar el salvapantallas",
+  "settings.screen.saverHidden": "El salvapantallas no se mostrará",
+  "settings.screen.saverHiddenHint": "La pantalla se apaga antes de que empiece. Inicia el salvapantallas antes o apaga la pantalla más tarde.",
   "settings.screen.idle": "Apagar la pantalla cuando el panel esté inactivo",
   "settings.screen.invalidRotation": "Rotación no válida: {v}",
   "settings.screen.lock": "Bloqueo de pantalla",

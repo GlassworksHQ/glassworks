@@ -104,7 +104,8 @@ class SettingsLanguageTest {
         assertEquals("Bildschirmschoner", requests.items("screen").getValue("screensaver").getString("path"))
         assertEquals(200, requests.post("screen", "screensaver", "photos").status)
         assertEquals("photos", selected())
-        assertEquals(120, prefs.screensaverSec)
+        assertEquals("shorter than the idle timeout's default (#2929)", 60, prefs.screensaverSec)
+        assertTrue(prefs.screensaverSec < prefs.idleOffSec)
         assertTrue("screensaver_after" in requests.items("screen"))
         assertEquals(422, requests.post("screen", "screensaver", "missing").status)
         assertEquals("photos", selected())
@@ -114,6 +115,33 @@ class SettingsLanguageTest {
         assertEquals(200, requests.post("screen", "screensaver", "").status)
         assertEquals("", selected())
         assertFalse("screensaver_after" in requests.items("screen"))
+    }
+
+    /** #2929: the Screen page (the panel's and Manage's) says when the screen turns off before the screensaver starts, and only then. */
+    @Test fun aScreensaverTheScreenOffBeatsIsFlagged() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        val core = settings(prefs) { listOf("photos" to "Photos") }
+        Language.setProfile("en")
+        fun notes() = core.sections().getValue(SettingsPlace.SCREEN).items.filterIsInstance<SettingsItem.Info>()
+        fun flagged() = notes().any { it.title() == "Screensaver won't show" }
+        prefs.screensaver = "photos"
+        prefs.screenMode = "presence"
+        prefs.idleOffSec = 120
+        prefs.screensaverSec = 60
+        assertFalse("off after the screensaver starts", flagged())
+        prefs.screensaverSec = 120
+        assertTrue("both at once: off first", flagged())
+        assertTrue("amber", notes().single().fixable())
+        prefs.idleOffSec = 30 // the Panel night mode blueprint's night
+        assertTrue(flagged())
+        prefs.idleOffSec = 0
+        assertFalse("never off", flagged())
+        prefs.idleOffSec = 30
+        prefs.screenMode = "always"
+        assertFalse("never off in always", flagged())
+        prefs.screenMode = "presence"
+        prefs.screensaver = ""
+        assertFalse("no screensaver", flagged())
     }
 
     private fun settings(prefs: KioskPrefs, providers: () -> List<Pair<String, String>> = { emptyList() }) = CoreSettings(

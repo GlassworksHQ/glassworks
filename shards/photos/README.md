@@ -8,7 +8,7 @@ or an **Immich** album, with an optional clock. It has no native libraries and o
 1. Build and sign the shard as in [Writing a shard](../../docs/shards-authoring.md). Sign in to Manage as a Home Assistant administrator. Under **Shards → All shards**, upload the `.gwp`, check the publisher and key, and enter the code shown on the panel. Shards install turned off. Turn on Photos in Manage or on the panel.
 2. Under **Shards → Photos**, choose the source: **Home Assistant (My media)**, the default, or **Immich**. Set it up as below.
 3. Choose the time between pictures (10 seconds to 10 minutes) and whether to show the clock.
-4. Under **Screen**, select **Photos** as the screensaver. The default is **None**. The screensaver starts after two minutes unless you change the delay. If you also set a time to turn off the screen, make it longer than this delay. The screensaver never keeps the screen awake.
+4. Under **Screen**, select **Photos** as the screensaver. The default is **None**. The screensaver starts after one minute unless you change the delay. If the screen turns off when idle, it turns off on time even with the screensaver up, so make that time longer than the delay (Settings says when it isn't). Someone walking up ends the screensaver only while **Screen follows presence** is on. The screensaver never keeps the screen awake.
 
 ### Home Assistant (My media)
 
