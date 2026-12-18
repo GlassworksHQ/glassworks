@@ -104,9 +104,10 @@ class SurfaceRecoveryDeviceTest {
     }
 
     /**
-     * #2946: a window whose buffer queue never drains, as when the window manager holds a resized window's layer hidden
-     * until it draws (CI's job 154703925531). Here the layer is hidden behind the window manager's back, so a relayout
-     * hands back the same hidden layer and queue: relayouts alone never bring a frame to the screen, the loop CI logged.
+     * #2946: a window whose buffer queue never drains, as when the window manager holds a resized window's layer back
+     * until it draws (CI's job 154703925531). Here the layer leaves SurfaceFlinger's tree behind the window manager's
+     * back, so a relayout hands back the same detached layer and queue: relayouts alone never bring a frame to the
+     * screen, the loop CI logged.
      */
     @Test
     fun relayoutsAloneDontBringAStuckQueueBack() {
@@ -154,11 +155,15 @@ class SurfaceRecoveryDeviceTest {
         assertTrue("a frame on a new surface", awaitFrame(vitro, 20_000, keepAsking = true))
     }
 
-    /** Hides [view]'s window layer in SurfaceFlinger, which then takes none of its buffers. */
+    /**
+     * Takes [view]'s window layer out of SurfaceFlinger's tree, which then latches none of its buffers: the queue fills
+     * and its dequeues time out, as when the window manager holds a resized window's layer back. Hiding it isn't enough
+     * (API 29 still latches a hidden layer's buffers: the first run's commits kept coming).
+     */
     private fun hideLayer(view: View) {
         val root = view.rootView.parent
         val sc = field(root.javaClass, "mSurfaceControl").get(root) as android.view.SurfaceControl
-        android.view.SurfaceControl.Transaction().setVisibility(sc, false).apply()
+        android.view.SurfaceControl.Transaction().reparent(sc, null).apply()
     }
 
     /** Asks for frames until none has committed for 2 s in a row (the queue full and its dequeues timing out), within [ms]. */
