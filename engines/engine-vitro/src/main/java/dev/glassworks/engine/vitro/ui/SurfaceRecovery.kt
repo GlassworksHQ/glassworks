@@ -162,8 +162,11 @@ internal class SurfaceRecovery(
         private var lastRelayout = 0L
         private var unconfirmed = false
 
-        /** Whether the view should hear of the next frame commit: only after a relayout, until a frame commits. */
-        val wantsCommit: Boolean get() = commits && unconfirmed
+        /**
+         * Whether the view should hear of the next frame commit: only after a relayout, until a frame commits. Never
+         * without [commits] (below API 29), since [unconfirmed] is set only with them.
+         */
+        val wantsCommit: Boolean get() = unconfirmed
 
         fun onPreDraw() {
             awaitingDraw = true
