@@ -38,6 +38,14 @@ internal class IslandPasses(
     private var gapMs = 0L
 
     /**
+     * The pages still pending (not done on the last pass) while a backed-off gap, longer than one pass, ran: an island
+     * of theirs may have drawn and gone flat unseen in it, so [facts] never says they draw nothing (Codacy
+     * r4980073542). Missed at the capture instead, their screen is drawn once more (#1442), whose wait starts again
+     * at one pass's pace.
+     */
+    private val unseen = HashSet<String>()
+
+    /**
      * Waits for the next full pass. 1620 x 8100 screenshots compete with the island pages for the emulator's CPU
      * (#2560: CI's b496 spent 37.6 s of a 56 s wait on 12 of them, 3 to 5 s each, while its pages hadn't run their
      * island script). While page reports block settling ([pending]), [poll] them between shots, and come back to a
@@ -53,6 +61,7 @@ internal class IslandPasses(
     ) {
         val gap = if (pending && gapMs > 0) gapMs else passMs
         val until = minOf(clock() + gap, deadline - 2 * passMs)
+        if (pending && gap > passMs) last.filter { !it.done }.mapNotNullTo(unseen) { it.page }
         sleep(500)
         var progressed = false
         var failingSince = -1L
@@ -115,10 +124,11 @@ internal class IslandPasses(
      * What the wait knew of the pages at its last pass. A page draws nothing only when its island was one flat fill
      * (not partly composited) on that pass, had been done for [emptyMs] by then, and never drew in any pass: an island
      * that drew and then went flat lost its surface (a page left inactive, #1486), and is no card that draws nothing.
-     * [reported] is whether any island page reported at all.
+     * Nor is a page that was pending through a backed-off gap ([unseen]): a draw in it may have gone unseen. [reported]
+     * is whether any island page reported at all.
      */
     fun facts(reported: Boolean): IslandMiss.WaitFacts = IslandMiss.WaitFacts(
-        drawsNothing = last.filter { it.undrawn && !it.partial && it.page != null && it.page !in drawnAt && emptyDone(it.page, lastAt) }
+        drawsNothing = last.filter { it.undrawn && !it.partial && it.page != null && it.page !in drawnAt && it.page !in unseen && emptyDone(it.page, lastAt) }
             .mapNotNull { it.page }.toSet(),
         done = last.filter { it.done }.mapNotNull { it.page }.toSet(),
         drawn = drawnAt.keys.toSet(),

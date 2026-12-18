@@ -27,7 +27,8 @@ object IslandReadiness {
      * the update count between reports): its undefined count held [KEPT_MS], and a report of no update pending within
      * the last [KEPT_MS]. A page whose updates never drop to none waits on. [held] keeps when each page's counts last
      * changed, its undefined count alone (`<id>#undefined`), and its last report with no update pending
-     * (`<id>#idle`), as of [now].
+     * (`<id>#idle`), as of [now]. A report with nothing pending clears them all: a count that comes back starts its
+     * hold again (Codacy r4980073553).
      */
     fun done(id: String, st: JSONObject?, held: MutableMap<String, Pair<String, Long>>, now: Long): Boolean {
         if (st == null) return false
@@ -40,7 +41,12 @@ object IslandReadiness {
         val updating = st.optInt("updating")
         val undefined = st.optInt("undefinedElements")
         val key = "$updating/$undefined"
-        if (key == "0/0") return true
+        if (key == "0/0") {
+            held.remove(id)
+            held.remove("$id$UNDEFINED")
+            held.remove("$id$IDLE")
+            return true
+        }
         val since = held[id]?.takeIf { it.first == key }?.second ?: now.also { held[id] = key to it }
         if (now - since >= KEPT_MS) return true
         if (updating == 0) held["$id$IDLE"] = "" to now
