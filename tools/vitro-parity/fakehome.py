@@ -307,12 +307,18 @@ def services():
     return result
 
 
+def in_sidebar():
+    """Whether the harness's dashboard is a sidebar row: a case's `"show_in_sidebar": true` (#2999), so the sidebar has
+    the current panel selected as a real one always does. Else it's hidden, and no row is selected."""
+    return fixture().get("show_in_sidebar") is True
+
+
 def panels():
     out = _clarity.panels()
     del out[_clarity.DASHBOARD]
     out[DASHBOARD] = {"component_name": "lovelace", "icon": "mdi:view-dashboard", "title": "Vitro harness",
                       "config": {"mode": "storage"}, "url_path": DASHBOARD, "require_admin": False,
-                      "show_in_sidebar": False, "config_panel_domain": None}
+                      "show_in_sidebar": in_sidebar(), "config_panel_domain": None}
     # HA core's built-in History panel (`frontend.async_register_built_in_panel(hass, "history", "history",
     # "mdi:chart-box")`): the harness's panel cases open it (`"panel": "/history?…"`, #1736).
     out["history"] = {"component_name": "history", "icon": "mdi:chart-box", "title": "history", "config": None,
@@ -324,7 +330,7 @@ def panels():
 
 def dashboards_list():
     return [{"id": DASHBOARD, "url_path": DASHBOARD, "title": "Vitro harness", "icon": "mdi:view-dashboard",
-             "show_in_sidebar": False, "require_admin": False, "mode": "storage"}]
+             "show_in_sidebar": in_sidebar(), "require_admin": False, "mode": "storage"}]
 
 
 def lovelace(url_path):
@@ -1143,6 +1149,10 @@ HANDLERS = {
     # in its new shape with the entity's messages (none in the corpus).
     "update/release_notes": lambda c, m: c.result(m["id"], _release_notes(m)),
     "todo/item/subscribe": _todo,
+    # The sidebar's notification count: a case's `notifications` (notification_id -> HA's notification), sent as HA's
+    # first event (`type: current`), else none (#2999).
+    "persistent_notification/subscribe": lambda c, m: (c.result(m["id"]), c.event(m["id"], {
+        "type": "current", "notifications": fixture().get("notifications") or {}})),
     "weather/subscribe_forecast": _forecast,
     "calendar/event/subscribe": _calendar,
 }

@@ -402,6 +402,24 @@ class Home(unittest.TestCase):
         listed = call({"type": "config/auth/list"})[0]["result"][0]
         self.assertEqual((listed["id"], listed["is_admin"], listed["group_ids"]), (me["id"], False, ["system-users"]))
 
+    def test_the_sidebar_counts_the_cases_notifications_and_none_by_default(self):
+        # The sidebar's badge (#2999): HA's first event lists every notification by id. None unless the case has some.
+        self.case({})
+        self.assertEqual(call({"type": "persistent_notification/subscribe"})[1]["event"], {"type": "current", "notifications": {}})
+        two = {"a": {"notification_id": "a", "title": "Backup", "message": "Done.", "created_at": "2026-11-12T09:00:00-06:00"},
+               "b": {"notification_id": "b", "title": "Update", "message": "Ready.", "created_at": "2026-11-12T09:30:00-06:00"}}
+        self.case({"notifications": two})
+        out = call({"type": "persistent_notification/subscribe"})
+        self.assertTrue(out[0]["success"])
+        self.assertEqual(out[1]["event"], {"type": "current", "notifications": two})
+
+    def test_the_harness_dashboard_is_a_sidebar_row_only_when_the_case_says(self):
+        # A sidebar with the current panel selected (#2999): the dashboard the case draws on is listed, so it's selected.
+        for fx, shown in (({}, False), ({"show_in_sidebar": False}, False), ({"show_in_sidebar": "yes"}, False), ({"show_in_sidebar": True}, True)):
+            self.case(fx)
+            self.assertIs(call({"type": "get_panels"})[0]["result"][H.DASHBOARD]["show_in_sidebar"], shown, fx)
+            self.assertIs(call({"type": "lovelace/dashboards/list"})[0]["result"][0]["show_in_sidebar"], shown, fx)
+
     def test_the_cards_subscriptions(self):
         self.case({"todo": {"todo.c": [{"summary": "x", "uid": "item-1", "status": "needs_action", "due": "@D+1"}]},
                    "forecast": {"weather.h": {"daily": [{"datetime": "@D+1 12:00", "condition": "sunny"}]}},
