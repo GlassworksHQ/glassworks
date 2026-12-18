@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 import dev.glassworks.engine.vitro.camera.CameraTalk
 import dev.glassworks.engine.vitro.camera.CameraTalkPage
 import org.junit.Assert.*
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -200,9 +201,8 @@ class CameraTalkTest {
      * `held` is one flag for every page, freed only by its grant's release: a test that ends with a page's microphone
      * taken and never dismissed would leave the next test's pages unable to talk (#2984). resetForTests() forgets it.
      */
-    @org.junit.After
+    @After
     fun forgetGrants() {
-        // A test here that ends with a page's microphone taken must not leave the next one without (#2984).
         CameraTalkPage.resetForTests()
     }
 

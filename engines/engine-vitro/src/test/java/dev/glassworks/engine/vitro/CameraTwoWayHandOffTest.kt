@@ -116,8 +116,9 @@ class CameraTwoWayHandOffTest {
     @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
     fun theTeardownFreesTheSlotsOfSheetsAFailedTestLeftOpen() {
         var created = 0
+        val streams = ArrayList<LiveCameraFeedTest.FakeStream>()
         fun openTalkSheet() {
-            val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+            val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity).also { streams += it }
             val factory = object : CameraStreamFactory {
                 override val supportsTalk = true
                 override fun createForTalk(entityId: String): CameraStream {
@@ -143,7 +144,10 @@ class CameraTwoWayHandOffTest {
         answer(capabilities(true))
         repeat(4) { openTalkSheet() }
         assertEquals("four sheets, each with its Talk player", 4, created)
+        val leftOpen = streams.toList()
         releaseFeeds()
+        // Closed by the teardown, not only let past it: emptying the budget alone would admit the next player.
+        assertTrue("the teardown closes every player a failed test left open", leftOpen.all { it.closed })
         openTalkSheet()
         assertEquals("the next test's sheet still opens its player", 5, created)
     }
