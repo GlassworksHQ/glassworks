@@ -28,7 +28,6 @@ import dev.glassworks.ui.Inter
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
-import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.ExactTextClip
@@ -715,15 +714,8 @@ internal class EntityRowView(
             if (dir.isRtl(text, 0, text.length)) return null
             val keep = cutKeep(width)
             if (keep == GeckoTextCut.CLIP) return null
-            if (keep != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(text)) return visualCutLine(width, dir)
-            if (keep != GeckoTextCut.WHOLE && EntityRowSupport.ellipsisKerns(text, keep, paint)) {
-                val shown = SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS).apply {
-                    setSpan(GeckoMarkerRun(), keep, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                val w = ceil(Layout.getDesiredWidth(shown, paint).toDouble()).toInt().coerceAtLeast(width.coerceAtLeast(1))
-                return StaticLayout.Builder.obtain(shown, 0, shown.length, paint, w).setAlignment(alignment).setTextDirection(dir)
-                    .setLineSpacing(0f, 1f).setIncludePad(false).apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }.build()
-            }
+            if (RowTextCut.applies(text, keep, dir)) return RowTextCut.prefix(text, paint, width, density, keep)?.let { RowTextCut.layout(it, paint, width, alignment, dir) }
+            if (keep != GeckoTextCut.WHOLE && EntityRowSupport.ellipsisKerns(text, keep, paint)) return RowTextCut.layout(text.subSequence(0, keep), paint, width, alignment, dir)
             val shown: CharSequence = if (keep == GeckoTextCut.WHOLE) text else SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS)
             val m = (if (keep == GeckoTextCut.WHOLE && layoutText === text) boring(dir)
                 else if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
@@ -731,29 +723,10 @@ internal class EntityRowView(
                 else BoringLayout.make(shown, paint, width, alignment, 1f, 0f, m, false)
         }
 
-        /**
-         * A left-to-right line with right-to-left text, cut as Gecko cuts it (#3045): the clusters that fit from the
-         * left ([GeckoTextCut.ltrPrefix]), for a Hebrew name its last letters, then the "…". Null when none with ink
-         * fits (the row then draws the name [squeezes]).
-         */
-        /**
-         * Whether the row clips its name bare ([squeezes]): no character fits before the "…" in [width] px. A
-         * left-to-right line with right-to-left text asks [GeckoTextCut.ltrCut], whose cut [visualCutLine] draws.
-         */
+        /** Whether the row clips its name bare ([squeezes]): no character fits before the "…" in [width] px ([RowTextCut]). */
         fun cutsBare(width: Int, dir: TextDirectionHeuristic): Boolean {
             val keep = cutKeep(width)
-            if (keep == GeckoTextCut.WHOLE || dir.isRtl(text, 0, text.length) || !GeckoTextCut.hasRtl(text)) return keep == GeckoTextCut.CLIP
-            return GeckoTextCut.ltrCut(text, paint, width.toFloat(), density, keep, GeckoTextCut.CLIP).first == GeckoTextCut.CLIP
-        }
-
-        private fun visualCutLine(width: Int, dir: TextDirectionHeuristic): Layout? {
-            val prefix = GeckoTextCut.ltrCut(text, paint, width.toFloat(), density, cutKeep(width), GeckoTextCut.CLIP).second ?: return null
-            val shown = SpannableStringBuilder(prefix).append(GeckoTextCut.ELLIPSIS).apply {
-                setSpan(GeckoMarkerRun(), length - 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            val w = ceil(Layout.getDesiredWidth(shown, paint).toDouble()).toInt().coerceAtLeast(width.coerceAtLeast(1))
-            return StaticLayout.Builder.obtain(shown, 0, shown.length, paint, w).setAlignment(alignment).setTextDirection(dir)
-                .setLineSpacing(0f, 1f).setIncludePad(false).apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }.build()
+            return if (RowTextCut.applies(text, keep, dir)) RowTextCut.prefix(text, paint, width, density, keep) == null else keep == GeckoTextCut.CLIP
         }
 
         /**
