@@ -122,14 +122,19 @@ export const slotTexts = (slot) => {
   // in UTF-16 units as the host's): after the last glyph the ellipsis leaves showing. Chromium lays a clamped line out
   // whole and again cut where the ellipsis takes over, so a glyph left showing has a box in both, two, and one under the
   // ellipsis only the whole line's (texts.e2e.test.mjs pins it). A line that fits whole before its ellipsis has no glyph
-  // with two: its cut is after its last glyph, where the text's block clamps its lines (-webkit-line-clamp). A
-  // max-height that hides its overflow draws no ellipsis: no cut.
-  const clamps = (e) => {
+  // with two: its cut is after its last glyph, where the text's block clamps its lines (-webkit-line-clamp) and that
+  // line is the clamp's last, the next one starting at or past the block's content bottom. A line an ancestor hides the
+  // clamp's ellipsis line under isn't one (Codacy r4979386606). A max-height that hides its overflow draws no ellipsis:
+  // no cut.
+  // The bottom of the clamping block's content box, in the page's px, or null where the text's block doesn't clamp.
+  const clampBottom = (e) => {
     for (; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
-      if (!/^(inline|contents)/.test(es.display)) return !!es.webkitLineClamp && es.webkitLineClamp !== 'none';
+      if (/^(inline|contents)/.test(es.display)) continue;
+      if (!es.webkitLineClamp || es.webkitLineClamp === 'none') return null;
+      return e.getBoundingClientRect().bottom - (parseFloat(es.paddingBottom) || 0) - (parseFloat(es.borderBottomWidth) || 0);
     }
-    return false;
+    return null;
   };
   const lineBreaks = (n, raw, range, s, vis, box) => {
     if ([...range.getClientRects()].filter((b) => b.width > 0 && b.height > 0).length < 2) return { breaks: [] };
@@ -139,9 +144,10 @@ export const slotTexts = (slot) => {
     const keepsNewlines = /^(pre|pre-wrap|pre-line|break-spaces)$/.test(s.whiteSpace) ||
       /^(preserve|preserve-breaks|break-spaces)$/.test(s.whiteSpaceCollapse || '');
     let k = -1, space = true, top = null, newlines = 0;
-    // The last line one of whose glyphs shows; on each line, its last glyph and the last one with two boxes.
+    // The last line one of whose glyphs shows; on each line, its first glyph's top, its last glyph and the last one with
+    // two boxes.
     let last = -1;
-    const ends = [], kept = [];
+    const tops = [], ends = [], kept = [];
     const shows = (b) => Math.min(b.bottom, vis.bottom) - Math.max(b.top, vis.top) > 0.5;
     for (let i = raw.length - raw.trimStart().length, end = raw.trimEnd().length; i < end; i++) {
       // A run of whitespace is one space in the collapsed text.
@@ -167,11 +173,13 @@ export const slotTexts = (slot) => {
       top = b.top;
       // The line this glyph is on: as many as the line starts before it.
       if (shows(b)) last = out.length;
+      tops[out.length] ??= b.top;
       ends[out.length] = k;
       if (boxes.length > 1) kept[out.length] = k;
     }
     const shown = last >= 0 && last < out.length ? last + 1 : null;
-    const end = shown === null ? undefined : (kept[last] ?? (clamps(box) ? ends[last] : undefined));
+    const clampLine = () => { const bottom = clampBottom(box); return bottom !== null && tops[last + 1] >= bottom - 0.5; };
+    const end = shown === null ? undefined : (kept[last] ?? (clampLine() ? ends[last] : undefined));
     return { breaks: out, pitch, shown, cut: end === undefined ? null : end + 1, hidden: out.length > 0 && last < 0 };
   };
   // HA's own line height for a wrapped run (#2589), so the host counts its lines without Vitro's: the computed
