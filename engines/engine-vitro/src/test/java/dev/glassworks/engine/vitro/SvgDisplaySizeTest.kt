@@ -195,6 +195,51 @@ class SvgDisplaySizeTest {
         assertEquals(1, requests.count { it == "/local/photo.png" })
     }
 
+    @Test fun aNewPictureDoesntWaitForAStalledOne() {
+        // An image entity's picture that changes while the last one is still drawing: the new one shows at once, and the
+        // old one, when it ends, doesn't land (#2969 review).
+        val gate = CountDownLatch(1)
+        SvgPicture.beforeRenderForTests = { renders.incrementAndGet(); gate.await(10, TimeUnit.SECONDS) }
+        val img = ImageView(activity)
+        activity.setContentView(FrameLayout(activity).apply { addView(img, FrameLayout.LayoutParams(984, 492)) })
+        var shown: Bitmap? = null
+        val picture = dev.glassworks.engine.vitro.ui.SizedPicture(ctx, img) { shown = it }
+        img.measure(View.MeasureSpec.makeMeasureSpec(984, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(492, View.MeasureSpec.EXACTLY))
+        img.layout(0, 0, 984, 492)
+        picture.load("/local/plan.svg")
+        shadowOf(Looper.getMainLooper()).idle()
+        picture.load("/local/photo.png")
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (shown == null && System.nanoTime() < deadline) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        try {
+            assertEquals("the new picture, while the old one still draws", 40, shown?.width)
+        } finally {
+            gate.countDown()
+        }
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertEquals("the old one never lands", 40, shown!!.width)
+    }
+
+    @Test fun aFailedRedrawKeepsTheShownBitmapAndItsCacheEntry() {
+        // A redraw at a new width that fails: the picture on screen stays, and so does its cache entry (#2969 review).
+        val c = card("/local/plan.svg")
+        layOut(c, 984)
+        val before = shown(c)
+        SvgPicture.beforeRenderForTests = { renders.incrementAndGet(); throw IllegalStateException("draw failed") }
+        resize(c, 600)
+        awaitImageLoads(pendingBefore, timeoutMs = 30_000)
+        assertEquals(before, shown(c))
+        assertEquals("the 984 px picture's entry kept", 984 * 492 * 4 / 1024, VitroImageCache.bitmapSizeKb())
+    }
+
+    @Test fun aCacheClearForgetsWhichUrlsWereSvgs() {
+        // Which URLs were SVGs is the cache's to forget, as a sign-in change clears it (#2969 review).
+        layOut(card("/local/plan.svg"), 984)
+        assertEquals(true, SvgPicture.isSvg("$base/local/plan.svg"))
+        VitroImageCache.clear()
+        assertEquals(false, SvgPicture.isSvg("$base/local/plan.svg"))
+    }
+
     private fun png(w: Int, h: Int): ByteArray {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF88C0D0.toInt()) }
         return java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
