@@ -15,6 +15,7 @@ import { NATIVE_CORE_CARDS, NATIVE_HACS_CARDS } from "@/lib/vitroPage";
 import { downloadLink, frameById, frames, installLink } from "@/lib/frames";
 import { obtainiumLink } from "@/lib/obtainium";
 import { recipesForFrame } from "@/lib/recipes";
+import { POSTS } from "@/lib/blog/posts";
 import { getDocs } from "@/lib/docs";
 import { researchUrl } from "@/lib/docs/research";
 import { testedText } from "@glassworks/frame-card";
@@ -65,6 +66,7 @@ async function Device({ params }: { params: Params }) {
   const d = frameById(slug);
   if (!d) notFound();
   const install = installLink(d);
+  const firmwareGuide = d.install.compatibility && POSTS.find(p => p.slug === d.id + "-home-assistant");
   const obtainium = obtainiumLink(d);
   const download = downloadLink(d);
   const base = d.base ? frameById(d.base) : undefined;
@@ -136,6 +138,12 @@ async function Device({ params }: { params: Params }) {
             )}
             <a className={s.jump} href="#installation">{download ? "Setup options" : "Before you install"} ↓</a>
           </div>
+          {d.install.compatibility && (
+            <p className={s.tested}>
+              {d.install.compatibility}
+              {firmwareGuide && <> <Link href={firmwareGuide.url}>Read the installation guide →</Link></>}
+            </p>
+          )}
           <StarOnGitHub />
         </div>
         <div className={s.showcase}>
