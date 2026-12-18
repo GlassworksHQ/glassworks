@@ -110,6 +110,26 @@ class DashboardSidebarSafeAreaTest {
         }
     }
 
+    /**
+     * Android 10 and older report the system bars only as the system window insets, which take in the keyboard when
+     * the window resizes for it, and which are 0 where the frame has taken the bars (its decor fits them) or hidden
+     * them. The stable insets keep the bars as if shown, consumed or not. The bars' share is the smaller of the two on
+     * each side: a keyboard can't push the sidebar's bottom up, and a frame that took the bars keeps its layout.
+     */
+    @Test @Config(sdk = [29]) fun beforeAndroid11TheKeyboardAndTheBarsAFrameTookAreNotPartOfIt() {
+        fun legacy(window: Int, stable: Int) = WindowInsets.Builder()
+            .setSystemWindowInsets(Insets.of(0, 0, 0, window)).setStableInsets(Insets.of(0, 0, 0, stable)).build()
+        withSidebar(960, legacy(window = 48 + 300, stable = 48)) { owner, _ ->
+            assertEquals("the keyboard's 300 px aren't safe area", 48, column(owner).paddingBottom)
+        }
+        withSidebar(960, legacy(window = 48, stable = 48)) { owner, _ ->
+            assertEquals("a visible navigation bar is", 48, column(owner).paddingBottom)
+        }
+        withSidebar(960, legacy(window = 0, stable = 48)) { owner, _ ->
+            assertEquals("bars the frame took aren't", 0, column(owner).paddingBottom)
+        }
+    }
+
     @Test fun withNoSafeAreaNothingMoves() = withSidebar(960, bars(0, 0, 0, 0)) { owner, _ ->
         assertEquals(256, owner.sidebar.inset)
         assertEquals(56, menu(owner).height)
