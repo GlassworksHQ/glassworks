@@ -178,6 +178,17 @@ def video_size(folder):
     return int(w), int(h)
 
 
+def stream_info(folder):
+    """ffprobe's description of a video's stream (codec, profile, pixel format, colour), from its first segment."""
+    data = b""
+    for f in FILES[1:3]:
+        with open(os.path.join(folder, f), "rb") as fh:
+            data += fh.read()
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_streams", "-of", "json", "-"],
+                         input=data, capture_output=True, check=True).stdout
+    return json.loads(out)["streams"][0]
+
+
 def png_size(path):
     with open(path, "rb") as f:
         head = f.read(24)
@@ -199,7 +210,8 @@ def make(picture, out, codec="h264"):
     w, h = png_size(picture)
     with open(os.path.join(out, "still.png"), "wb") as f:
         f.write(data)
-    subprocess.run(args("still.png", codec), cwd=out, check=True)
+    # A literal "ffmpeg" first, then args()' options: one argv, the same as args() gives the tests.
+    subprocess.run(["ffmpeg", *args("still.png", codec)[1:]], cwd=out, check=True)
     os.unlink(os.path.join(out, "still.png"))
     made = sorted(os.listdir(out))
     if made != sorted(FILES):

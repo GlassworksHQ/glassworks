@@ -960,7 +960,6 @@ class StillVideoVp9(unittest.TestCase):
     def test_the_committed_vp9_video_decodes_to_one_picture_close_to_the_h264_ones(self):
         # The same picture as the H.264 rendition, within a stated tolerance: YUV PSNR at least 50 dB and SSIM at least
         # 0.995 (made on METIS: 53.1 dB, 0.997), every frame one picture, VP9 profile 0 at the still's size.
-        import subprocess
         import camera
         import still_video as V
         need_ffmpeg(self)
@@ -969,9 +968,7 @@ class StillVideoVp9(unittest.TestCase):
         hashes = V.frame_hashes(V.folder(self.VIDEO))
         self.assertEqual(len(hashes), source["loop_s"] * camera.FPS)
         self.assertEqual(set(hashes), {source["frame_sha256"]})
-        data = b"".join(open(os.path.join(V.folder(self.VIDEO), f), "rb").read() for f in ("init.mp4", "seg000.m4s"))
-        s = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_streams", "-of", "json", "-"],
-                                      input=data, capture_output=True, check=True).stdout)["streams"][0]
+        s = V.stream_info(V.folder(self.VIDEO))
         self.assertEqual((s["codec_name"], s["profile"], s["pix_fmt"], s.get("color_range"), s.get("color_space")),
                          ("vp9", "Profile 0", "yuv420p", "tv", "smpte170m"))
         psnr, ssim = V.likeness(V.folder(self.VIDEO), V.folder("camera-still"))
