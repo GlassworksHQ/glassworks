@@ -11,6 +11,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.ExactTextBlock
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -34,33 +37,44 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
  *
  * The cards are built without HA's `hui-card` (`helpers.createCardElement`, l. 199-218), so a card's `visibility` isn't
  * read; native-options.json sends such a config, and the cards Vitro builds a different way, to the fallback.
+ *
+ * Vertical, it reports its exact height ([ExactHeight], #2475): its title's line box and its cards' exact heights. The
+ * nested parity case is 397.2 px at 1.5x in GeckoView, where whole px give 397.
  */
 class VerticalStackInCardView(
     ctx: VitroCardContext,
     private val config: CardConfig,
     build: CardBuilder,
-) : CardSurface(ctx) {
+) : CardSurface(ctx), ExactHeight {
     private val horizontal = config.raw.optBoolean("horizontal", false)
 
     /** The built child cards, in order. */
     val children: List<View>
 
+    // `card.style.overflow = 'visible'` (l. 155): a child that paints past its slot isn't clipped by the stack.
+    private val column = ExactStackColumn(ctx.context).apply { clipChildren = false; clipToPadding = false }
+
+    /** The card's exact height: its column's ([ExactStackColumn]) and the card's own insets around it. */
+    override val exactHeightPx: Float
+        get() = (ExactHeight.of(column, column.measuredHeight) + measuredHeight - column.measuredHeight).toFloat()
+
+    override val mainHeightPx: Int
+        get() = ExactHeight.mainOf(column, column.measuredHeight).let { if (it == column.measuredHeight) -1 else it + measuredHeight - column.measuredHeight }
+
     init {
-        // `card.style.overflow = 'visible'` (l. 155): a child that paints past its slot isn't clipped by the stack.
-        val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         config.title?.takeIf { it.isNotEmpty() }?.let { title ->
             // `card.header = config.title` (l. 154): ha-card's `h1.card-header` (frontend 20261125.1's ha-card.ts),
             // 24 px on `--ha-line-height-condensed` (1.2), -0.012em, `padding: var(--ha-space-5) var(--ha-space-4)
             // var(--ha-space-6)`, as the Markdown card's title.
-            column.addView(cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+            val header = cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
                 text = title
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
                 lineBox(ctx, this, 24f, 1.2f, gecko = true)
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            column.addView(ExactTextBlock(ctx.context, header, 20f + 24f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        val content = LinearLayout(ctx.context).apply {
-            orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val content = (if (horizontal) LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL } else ExactStackColumn(ctx.context)).apply {
             clipChildren = false
             clipToPadding = false
         }

@@ -317,8 +317,69 @@ internal class LogbookList(context: Context) : FractionalColumn(context) {
 /** One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed. */
 internal class LogbookRow(context: Context) : android.widget.LinearLayout(context), FractionalHeight {
     var line: FractionalHeight? = null
+
+    /**
+     * A one-line text the row centers as a flex column does (`.time`: `justify-content: center`), on the baseline
+     * GeckoView gives it ([GeckoSnap.centeredBaseline]: halved in app units, drawn on the nearest device px), not on
+     * Android's floored center, a device px higher at 1.5 (#2285).
+     */
+    var centered: android.widget.TextView? = null
+
+    /**
+     * How far below its whole px the row's exact top lies, px: where its column stacked it ([placeAt], a list item at a
+     * fraction under a 57.6 px day header), 0 until then. GeckoView snaps [centered]'s baseline from there.
+     */
+    private var topFraction = 0f
+
     override fun fractionalHeight(): Float = line?.fractionalHeight() ?: measuredHeight.toFloat()
-    override fun placeAt(exactTop: Float, top: Int) { line?.placeAt(exactTop, top) }
+
+    override fun placeAt(exactTop: Float, top: Int) {
+        line?.placeAt(exactTop, top)
+        val f = exactTop - top
+        if (f == topFraction) return
+        topFraction = f
+        center()
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        center()
+    }
+
+    /** [centered] on Gecko's baseline from the row's exact top. */
+    private fun center() {
+        val text = centered ?: return
+        val dp = resources.displayMetrics.density
+        val paint = text.paint
+        val top = GeckoSnap.au(topFraction, dp)
+        text.baselineAt(GeckoSnap.centeredBaseline(top, GeckoSnap.au(height.toFloat(), dp), GeckoSnap.lineAu(paint, dp), paint, dp))
+    }
+}
+
+/**
+ * One item of the Activity panel's list: a day's header, when the item starts the day, over its row. HA's
+ * lit-virtualizer puts each item at the sum of the measured heights above it, unrounded, and GeckoView snaps what's in
+ * it from there. A ListView puts it at whole px, so each 57.6 px header put the items under it 0.4 px lower, and the
+ * second day's a whole px low (logbook-panel-light, wide). [fraction] is how far below that whole px the item's exact
+ * top lies; the list carries it down from the item above ([nextFraction]), and the column stacks from it (#2285).
+ */
+internal class LogbookItem(context: Context) : FractionalColumn(context) {
+    /** The adapter position this item shows, so the list can tell it's the one above another. */
+    var position = -1
+
+    /** How far below its whole px the item's exact top lies, px (-0.5 to 0.5). Set before the list measures it. */
+    var fraction = 0f
+        set(v) {
+            if (field == v) return
+            field = v
+            settleOrigin()
+            forceLayout()
+        }
+
+    init { originOffset = { fraction } }
+
+    /** Where the next item's exact top lies past its whole px, once this one is measured. */
+    val nextFraction: Float get() = fraction + exactHeight - measuredHeight
 }
 
 /**

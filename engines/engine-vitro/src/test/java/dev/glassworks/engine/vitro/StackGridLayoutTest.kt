@@ -236,7 +236,8 @@ class StackGridLayoutTest {
             assertEquals(Math.round(24 * density), title.paddingTop)
             assertEquals(Math.round(16 * density), title.paddingBottom)
             assertEquals(Math.round(16 * density), title.paddingStart)
-            val host = title.parent as View
+            // A vertical stack's title is in a block that reports its exact height (#2475): the host is its parent then.
+            val host = (title.parent as View).let { if (it is dev.glassworks.engine.vitro.ui.ExactTextBlock) it.parent as View else it }
             val firstTile = tiles(vv).first()
             assertEquals(type, title.height, offsetIn(firstTile, host).second)
         }
