@@ -107,9 +107,13 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private val slotCharts = ArrayList<SlotChart>()
     private val fixedHeight = hasFixedHeight(config)
 
+    /** The title's header row, when the card has a title. */
+    private var titleRow: CardHeaderRow? = null
+
     /**
      * The card's exact height ([ExactHeight], #3007): each line chart's default height from the cell's exact width
-     * ([ExactOrigin.exactWidthOf]), not its whole-px one. NaN in a fixed slot, with no line chart or no exact width.
+     * ([ExactOrigin.exactWidthOf]), not its whole-px one, and the title's exact line ([CardHeaderRow.exactExtraPx]).
+     * NaN in a fixed slot, with no line chart or no exact width.
      */
     override val exactHeightPx: Float
         get() {
@@ -118,7 +122,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             val exact = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
             var charts = 0
             for (i in lines.indices) charts += lines[i].host.chart.measuredHeight
-            return exactHistoryHeightPx(measuredHeight, charts, lines.size, exact, drawnBorderAcrossPx, ctx.dp)
+            // The title's exact line too: 0.2 px past the view's at 1.5x (#2475).
+            return exactHistoryHeightPx(measuredHeight, charts, lines.size, exact, drawnBorderAcrossPx, ctx.dp) + (titleRow?.exactExtraPx ?: 0f)
         }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -137,7 +142,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 val cal = Calendar.getInstance().apply { timeInMillis = ctx.now() }
                 cal.set(Calendar.HOUR_OF_DAY, (cal.get(Calendar.HOUR_OF_DAY) - hours).toInt())
                 ctx.navigate(historyPath(entityIds, cal.timeInMillis))
-            })
+            }.also { row -> titleRow = row })
         }
         val content = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
