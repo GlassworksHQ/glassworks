@@ -449,7 +449,10 @@ object ParityRoute {
 /** A text run HA drew: where (CSS px, relative to its card slot), and in what font. */
 data class RefText(
     val slot: Int, val text: String, val box: CssRect, val size: Double, val weight: Int, val transform: String,
-    /** HA cuts this text itself (overflow, an ellipsis): null in references taken before the capture recorded it. */
+    /**
+     * HA cuts this text itself across (overflow, an ellipsis): null in references taken before the capture recorded it.
+     * A text cut from below isn't: its lines that show are [shown].
+     */
     val clipped: Boolean? = null,
     /**
      * Where each later line of HA's wrapped text starts, as offsets into its whitespace-collapsed text (#2589): null for
@@ -458,6 +461,12 @@ data class RefText(
     val breaks: List<Int>? = null,
     /** HA's line height for a wrapped text (CSS px), recorded with [breaks] (#2589): null where they are. */
     val lh: Double? = null,
+    /**
+     * How many of a wrapped text's lines show, from its first, where an ancestor cuts it from below (a line clamp, a
+     * max-height that hides its overflow; #2987). [box], [breaks] and [lh] stay the whole text's. Null where no line is
+     * hidden, and in a reference at a text revision before [ParityReference.TEXT_REV_SHOWN], where it isn't known.
+     */
+    val shown: Int? = null,
 )
 
 /** What capture.mjs recorded for one case on one frame. */
@@ -518,7 +527,8 @@ class ParityReference(val png: File, val json: JSONObject) {
                 RefText(it.optInt("slot"), it.getString("text"), CssRect.finite(it, "text $i"), size, it.optInt("weight", 400), it.optString("transform", "none"),
                     if (it.has("clipped")) it.optBoolean("clipped") else null,
                     it.optJSONArray("breaks")?.let { b -> (0 until b.length()).map(b::getInt) },
-                    it.optDouble("lh").takeIf { lh -> lh.isFinite() && lh > 0 })
+                    it.optDouble("lh").takeIf { lh -> lh.isFinite() && lh > 0 },
+                    it.optInt("shown").takeIf { n -> n > 0 })
             }.filter { t -> slotRects.getOrNull(t.slot)?.let { s -> touchesOnly(t.box, s) } != true }
         }.orEmpty()
     }
@@ -535,6 +545,12 @@ class ParityReference(val png: File, val json: JSONObject) {
 
         /** The text revision from which a wrapped text records its line starts (lib/args.mjs `TEXT_REV`). */
         const val TEXT_REV_BREAKS = 2
+
+        /**
+         * The text revision from which a wrapped text an ancestor cuts from below records how many of its lines show
+         * ([RefText.shown]), so one without the count shows them all (#2987).
+         */
+        const val TEXT_REV_SHOWN = 3
 
         /** Whether [box] (relative to [slot]) overlaps the slot by no more than 1 CSS px on either axis. */
         internal fun touchesOnly(box: CssRect, slot: CssRect): Boolean =

@@ -353,9 +353,10 @@ export function oracleStamp(oraclePatch, oraclePatchSha256) {
 
 /**
  * The revision of the text records a capture writes (#2589): 2 adds each wrapped text's line starts (`breaks`) and HA's
- * line height for it (`lh`, CSS px).
+ * line height for it (`lh`, CSS px); 3 (#2987) adds, on a wrapped text an ancestor cuts vertically, how many of its
+ * lines show (`shown`), so a text without it shows them all.
  */
-export const TEXT_REV = 2;
+export const TEXT_REV = 3;
 
 /** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
 export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV, oraclePatch, oraclePatchSha256 }) {
@@ -374,7 +375,8 @@ export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_E
     ...oracleStamp(oraclePatch, oraclePatchSha256),
     captureEnv,
     // #2589: the text records' revision. At 2 every text that wraps records where each later line starts (`breaks`)
-    // and its line height (`lh`); a reference without it (revision 1) has neither, only its texts' heights.
+    // and its line height (`lh`); a reference without it (revision 1) has neither, only its texts' heights. At 3
+    // (#2987) one an ancestor cuts vertically records how many of its lines show (`shown`).
     textRev: TEXT_REV,
     ...rest,
   };
