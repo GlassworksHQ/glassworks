@@ -13,6 +13,9 @@ own -PvitroParityOut). CI's `app-tests (engine-vitro-parity)` uploads its report
     gh run download <head run> -n vitro-parity-host-report -D head
     python3 tools/vitro-parity/report_diff.py base head
 
+It exits non-zero, saying why, on a side it can't read as a whole run: a missing path, a folder with no report.json, a
+run with no results, or a ref that two of a folder's report.json files both have.
+
 A ref (`frame/case`) moves when:
 - its verdict changes (`status`), listed as a verdict change only;
 - on the same verdict, its `reasons`, `missingTexts` or `extraTexts` change;
@@ -48,16 +51,31 @@ def key(r):
     return f"{r.get('frame') or r.get('width')}/{r['case']}"
 
 
+class RunError(Exception):
+    """A side that can't be diffed: read as empty, it would print "none moved" for nothing compared."""
+
+
 def load(path):
-    """A run's results: one report.json, or every report.json under a folder."""
+    """A run's results: one report.json, or every report.json under a folder (a run in chunks). Refuses a missing
+    path, a folder with no report.json, a run with no results and a ref two chunks both have."""
     if os.path.isfile(path):
         files = [path]
-    else:
+    elif os.path.isdir(path):
         files = sorted(os.path.join(d, "report.json") for d, _, names in os.walk(path) if "report.json" in names)
-    results = []
+        if not files:
+            raise RunError(f"no report.json under {path}")
+    else:
+        raise RunError(f"no such file or folder: {path}")
+    results, source = [], {}
     for f in files:
         with open(f, encoding="utf-8") as fh:
-            results += json.load(fh)["results"]
+            for r in json.load(fh)["results"]:
+                if key(r) in source:
+                    raise RunError(f"{key(r)} is in both {source[key(r)]} and {f}: overlapping chunks?")
+                source[key(r)] = f
+                results.append(r)
+    if not results:
+        raise RunError(f"no results in {path}")
     return {"results": results}
 
 
@@ -95,6 +113,11 @@ def diff(base, head):
     return d
 
 
+def cell(value):
+    """A table cell's text: a `|` in a text or a case name would end the cell, even in a code span."""
+    return str(value).replace("|", "\\|")
+
+
 def markdown(d):
     lines = [f"{d.compared} ref(s) in both runs: {len(d.verdicts)} verdict change(s), "
              f"{len({c[0] for c in d.details})} ref(s) with detail changes."]
@@ -106,7 +129,7 @@ def markdown(d):
         lines += [f"- `{ref}`: {a} → {b}" + (f" ({'; '.join(r)})" if r else "") for ref, a, b, r in d.verdicts]
     if d.details:
         lines += ["", "### Detail changes, same verdict", "", "| Ref | What | Base | Head |", "| --- | --- | --- | --- |"]
-        lines += [f"| `{ref}` | {what} | {a} | {b} |" for ref, what, a, b in d.details]
+        lines += ["| " + " | ".join(cell(c) for c in (f"`{ref}`", what, a, b)) + " |" for ref, what, a, b in d.details]
     for title, refs in (("Only in the base run", d.only_base), ("Only in the head run", d.only_head)):
         if refs:
             lines += ["", f"### {title}", "", ", ".join(f"`{r}`" for r in refs)]
@@ -118,7 +141,10 @@ def main(argv=None):
     ap.add_argument("base", help="the base run's report.json, or a folder of them")
     ap.add_argument("head", help="the head run's report.json, or a folder of them")
     args = ap.parse_args(argv)
-    return markdown(diff(load(args.base), load(args.head)))
+    try:
+        return markdown(diff(load(args.base), load(args.head)))
+    except RunError as e:
+        raise SystemExit(f"report_diff.py: {e}") from None
 
 
 if __name__ == "__main__":
