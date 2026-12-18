@@ -1187,7 +1187,8 @@ class DeviceParityRun {
             }
             prevCrops = crops
             // A progress poll can prompt a new screenshot, never certify a frame or replace the
-            // reports read after it. Resume full passes on any progress or a failed poll.
+            // reports read after it. A full pass comes on any progress, after a backed-off gap with none, or once polls
+            // have failed for a pass's length; a failed poll alone is retried (IslandPasses.awaitNext, #2560).
             passes.awaitNext(!pagesIn && reported, deadline, ISLAND_PASS_MS, SystemClock::elapsedRealtime, SystemClock::sleep) {
                 val reports = runCatching { JSONObject(http("GET", "$control/island/states", timeoutMs = 500)) }
                     .getOrNull() ?: return@awaitNext IslandPasses.Poll.FAILED

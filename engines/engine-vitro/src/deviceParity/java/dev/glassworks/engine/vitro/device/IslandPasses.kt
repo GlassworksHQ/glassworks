@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro.device
 
+/** The most passes [IslandPasses.awaitNext] backs off to between two full passes while nothing moves (#2560). */
+private const val MAX_GAP_PASSES = 4L
+
 /**
  * The island wait's bookkeeping, pass by pass (DeviceParityRun's `waitForIslands` feeds it each pass's screenshot and
  * page reports). It says how many islands are in and, when the wait ends, what it knew of each page ([facts]): which
@@ -20,9 +23,6 @@ internal class IslandPasses(
      * reported it is done with its card.
      */
     data class Island(val page: String?, val undrawn: Boolean, val partial: Boolean, val done: Boolean)
-
-    /** The most passes [awaitNext] backs off to between two full passes while nothing moves. */
-    private val MAX_GAP_PASSES = 4L
 
     /** What one poll of the island pages' reports found ([awaitNext]). */
     enum class Poll {
