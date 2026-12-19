@@ -374,20 +374,136 @@ class LogbookPanelViewTest {
     }
 
     /**
-     * #2285: the narrow list keeps whole px: its rows' exact heights aren't reported yet, and stacked from whole-px rows
-     * its second day's chevrons went a px past HA's (logbook-panel-light-narrow). Every item at its px, each day's
-     * header 58 px as before.
+     * #3038: the narrow list stacks its items from their exact tops too. A row of one line and the time is 54.4 CSS px
+     * with its border, so the 60 px minimum: 90 device px. Under the first day's 57.6 px header, the second item starts
+     * 0.4 px over its px, the second day's too, and that day's header is 57 px (logbook-panel-entity-narrow: its second
+     * day's header and row a px low).
      */
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")
-    fun theNarrowListKeepsWholePx() {
+    fun theNarrowListStacksFromItsRowsExactHeights() {
         val v = panel(wide = false)
         subs.single().event(eventsAgo(100, 200, 86_400 + 100), true)
         settle(v)
         val items = items(v)
         assertEquals(3, items.size)
-        assertEquals("no fractions", listOf(0f, 0f, 0f), items.map { it.fraction })
-        assertEquals("each day's header", listOf(58, 58), items.filter { it.childCount > 1 }.map { it.getChildAt(0).height })
+        val rows = items.map { all(it).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single() }
+        assertEquals("each row's track, 60 CSS px", listOf(90f, 90f, 90f), rows.map { it.fractionalHeight() })
+        assertEquals("each item's fraction", listOf(0f, -0.4f, -0.4f), items.map { Math.round(it.fraction * 1000) / 1000f })
+        assertEquals("each day's header", listOf(58, 57), items.filter { it.childCount > 1 }.map { it.getChildAt(0).height })
+    }
+
+    /**
+     * #3038: a list row with the cause on its own line is as tall as GeckoView's track: 8 + 22.4 + 4 + 12 (the time
+     * chip, `line-height: 1`) + 4 + 19.2 + 8 CSS px, 116.4 device px at 1.5, and the border Gecko draws a whole device
+     * px under all but a day's last row (the device dump's Kitchen row: 78.27 CSS px).
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aListRowWithItsCauseLineIsAsTallAsGeckosTrack() {
+        val v = panel(wide = false)
+        val chunk = eventsAgo(100, 200)
+        for (i in 0 until 2) chunk.getJSONArray("events").getJSONObject(i)
+            .put("context_event_type", "automation_triggered").put("context_name", "Bedtime")
+        subs.single().event(chunk, true)
+        settle(v)
+        val rows = items(v).map { all(it).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single() }
+        assertEquals("with its border, then a day's last row", listOf(117.4f, 116.4f), rows.map { Math.round(it.fractionalHeight() * 100) / 100f })
+        assertEquals("the second item on a whole px: 57.6 + 117.4", 0f, items(v)[1].fraction, 0.001f)
+        assertEquals("the first item's height", 175, items(v)[0].height)
+    }
+
+    /**
+     * #3114 review: the track's lines are the ones drawn, 1.6 times the CSS size in dp at the theme's font scale, not
+     * the paint's sp size. At 1.25: 8 + 28 + 4 + 15 (the time chip) + 8 = 63 CSS px, 94.5 device px, and the border's
+     * 1 device px over all but a day's last row; the row holds what it draws.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aListRowAtTheThemesFontScaleIsAsTallAsItsDrawnLines() {
+        val v = panel(wide = false, theme = testTheme().copy(fontScale = 1.25f))
+        subs.single().event(eventsAgo(100, 200), true)
+        settle(v)
+        val rows = items(v).map { all(it).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single() }
+        assertEquals("with its border, then a day's last row", listOf(95.5f, 94.5f), rows.map { Math.round(it.fractionalHeight() * 100) / 100f })
+        for (row in rows) {
+            val content = all(row).filterIsInstance<android.widget.LinearLayout>().first { it.orientation == android.widget.LinearLayout.VERTICAL }
+            assertTrue("its drawn lines (${content.measuredHeight} px) fit its ${row.height} px", content.measuredHeight <= row.height)
+        }
+    }
+
+    /** #3114 review: at 2.0, `.body`'s 1 px border is 2 device px; the cause line's row is 78.6 CSS px, 157.2 device px. */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
+    fun aListRowAtXhdpiCountsItsTwoPxBorder() {
+        val v = panel(wide = false)
+        val chunk = eventsAgo(100, 200)
+        for (i in 0 until 2) chunk.getJSONArray("events").getJSONObject(i)
+            .put("context_event_type", "automation_triggered").put("context_name", "Bedtime")
+        subs.single().event(chunk, true)
+        settle(v)
+        val rows = items(v).map { all(it).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single() }
+        assertEquals(2f, rows[0].resources.displayMetrics.density)
+        assertEquals("with its border, then a day's last row", listOf(157.2f, 155.2f), rows.map { Math.round(it.fractionalHeight() * 100) / 100f })
+    }
+
+    /**
+     * #3038: a list row puts its lines and its chevron where GeckoView does from its exact top: each text's baseline on
+     * the device px nearest it, the chevron centered in `.body` above the border on the px nearest its top. From 0.4 px
+     * over its px, the first line and the time a px higher than from the px.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aListRowPutsItsLinesAndChevronWhereGeckoDoesFromItsExactTop() {
+        val v = panel(wide = false)
+        subs.single().event(eventsAgo(100, 200), true)
+        settle(v)
+        val row = all(items(v).first()).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single()
+        val dp = row.resources.displayMetrics.density
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        val texts = all(row).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }.toList()
+        val subject = texts.first()
+        val time = texts.last()
+        val chevron = all(row).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().last()
+        fun baseline(t: TextView) = snap.topIn(t, row) + t.baseline
+        for (fraction in listOf(0f, -0.4f, 0.2f)) {
+            row.placeAt(row.top + fraction, row.top)
+            val top = snap.au(fraction, dp)
+            val line = snap.lineAu(subject.paint, dp)
+            assertEquals("the first line from $fraction", snap.snap(top + 480 + snap.baselineInLine(subject.paint, line, dp), dp), baseline(subject))
+            val chip = Math.round(time.paint.textSize * snap.perPx(dp))
+            val timeTop = top + 480 + line + 240
+            assertEquals("the time from $fraction", snap.snap(timeTop + snap.baselineInLine(time.paint, chip, dp), dp), baseline(time))
+            assertEquals("the chevron from $fraction", snap.centeredTop(top, 3600 - snap.perPx(dp), chevron.height, dp), snap.topIn(chevron, row))
+        }
+        row.placeAt(row.top.toFloat(), row.top)
+        val whole = listOf(baseline(subject), baseline(time))
+        row.placeAt(row.top - 0.4f, row.top)
+        assertEquals("a px higher from 0.4 px over the px", whole.map { it - 1 }, listOf(baseline(subject), baseline(time)))
+    }
+
+    /**
+     * #3039: a day's header puts its text on the baseline GeckoView snaps from its exact top: in the wide timeline, the
+     * second day's item starts 0.4 px over its px, and its header's text a px higher than its whole-px line put it (the
+     * device run's GeckoView dump: HA's line at 465.6 device px, its baseline at 489; Vitro's at 490).
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aSecondDaysHeaderSitsOnGeckosBaselineFromItsExactTop() {
+        val v = panel(wide = true)
+        subs.single().event(eventsAgo(100, 200, 86_400 + 100), true)
+        settle(v)
+        val items = items(v)
+        val first = items[0].getChildAt(0) as dev.glassworks.engine.vitro.cards.LogbookDate
+        val second = items[2].getChildAt(0) as dev.glassworks.engine.vitro.cards.LogbookDate
+        assertEquals(-0.4f, items[2].fraction, 0.001f)
+        val dp = second.resources.displayMetrics.density
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        fun expected(h: TextView, fraction: Float) =
+            snap.snap(snap.au(fraction, dp) + 960 + snap.baselineInLine(h.paint, snap.au(22.4f * dp, dp), dp), dp)
+        assertEquals("the first day's header, from its px", expected(first, 0f), first.top + first.baseline)
+        assertEquals("the second day's, from 0.4 px over its px", expected(second, -0.4f), second.top + second.baseline)
+        assertEquals("a px over the first's", first.top + first.baseline - 1, second.top + second.baseline)
     }
 
     /**
