@@ -58,6 +58,7 @@ class DeviceParityReportTest {
                 visible = t.optString("visible"), text = t.optString("text"), lines = t.optInt("lines", 1),
                 box = t.optJSONObject("box")?.let(toPx), size = t.optDouble("size", 0.0), weight = t.optInt("weight", 400),
                 color = textColor(t.optString("color")), weighBox = t.optJSONObject("weighBox")?.let(toPx),
+                inner = t.optString("inner").takeIf { t.has("inner") }, outer = t.optString("outer").takeIf { t.has("outer") },
             )
         }
         return out

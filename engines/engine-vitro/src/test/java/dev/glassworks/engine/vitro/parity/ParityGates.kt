@@ -316,9 +316,13 @@ object ParityGates {
      * text [color] (ARGB) when the dump gives one ([inkProfile]). [weighBox] is where its weight and width are read when
      * that isn't [box]: Vitro's one-line run on a line well under its glyphs (a clock's digits) is weighed in its line
      * box, as the web probe cuts its own box, while [box] keeps the glyphs whole for the ink and shape gates to leave out
-     * (VitroDump, RunBox).
+     * (VitroDump, RunBox). [inner] and [outer]: what shows read half a device px inside and outside the clip's edges,
+     * when a character sits that near one (null: [visible] both ways), for [sameButEdge].
      */
-    data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int, val color: Int? = null, val weighBox: IntArray? = null)
+    data class Run(
+        val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int,
+        val color: Int? = null, val weighBox: IntArray? = null, val inner: String? = null, val outer: String? = null,
+    )
 
     /**
      * A web run against Vitro's: [vitro] null when no Vitro run shows those words; [problems] in words. On a Vitro run
