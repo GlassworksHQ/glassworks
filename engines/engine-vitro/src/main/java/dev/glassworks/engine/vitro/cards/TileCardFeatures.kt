@@ -277,7 +277,8 @@ private fun TileCardView.buildFeatureView(
         "cover-open-close" -> {
             // hui-cover-open-close-card-feature: an ha-control-button-group of the open, stop and close buttons the
             // cover supports, 12 px apart, each disabled while it can't act (canOpen, canStop, canClose).
-            val coverRow = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+            // `ha-control-button-group` is a flex row: open on the right in a right-to-left page (#3104).
+            val coverRow = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
             class CoverButton(val bit: Int, val view: LinearLayout, val icon: MdiIconView)
             val buttons = listOf(
                 Triple(COVER_OPEN, "open_cover", "ui.card.cover.open_cover"),
@@ -404,7 +405,8 @@ private fun TileCardView.buildFeatureView(
                 )
             }.apply { keepBar = true }
             val mute = ButtonGroup(ctx)
-            val bar = LinearLayout(ctx.context).apply {
+            // A flex row: the mute button on the left in a right-to-left page (#3104).
+            val bar = MirrorLinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(slider, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                 addView(mute, LinearLayout.LayoutParams(ctx.px(42f), MATCH_PARENT).apply { marginStart = ctx.px(12f) })
@@ -458,7 +460,9 @@ private fun TileCardView.buildFeatureView(
             val knob = FrameLayout(ctx.context).apply {
                 background = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
             }
-            val bar = object : FrameLayout(ctx.context) {
+            // ha-control-switch's `.switch` is a flex row: off on the right in a right-to-left page, and the checked
+            // knob's `translateX(-100%)` (`:dir(rtl)`) puts on on the left (#3104).
+            val bar = object : MirrorFrameLayout(ctx.context) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                     knob.layoutParams.width = MeasureSpec.getSize(widthMeasureSpec) / 2
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -469,7 +473,7 @@ private fun TileCardView.buildFeatureView(
             val knobIcon = MdiIconView(ctx.context)
             knob.addView(knobIcon, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
             bar.addView(knob, LayoutParams(0, MATCH_PARENT))
-            val hits = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+            val hits = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
             bar.addView(hits, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             val halves = listOf(false to offLabel, true to onLabel).map { (on, label) ->
                 val half = LinearLayout(ctx.context).apply {
@@ -555,7 +559,7 @@ private fun TileCardView.buildFeatureView(
             val configured = (cfg.optJSONArray("favorites") ?: cfg.optJSONArray("favorite_colors") ?: cfg.optJSONArray("color_favorites"))
                 ?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }
                 ?.takeIf { it.isNotEmpty() }
-            val favRow = LinearLayout(ctx.context).apply {
+            val favRow = MirrorLinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }

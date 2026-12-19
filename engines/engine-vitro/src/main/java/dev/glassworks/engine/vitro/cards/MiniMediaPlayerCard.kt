@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -730,7 +731,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
      * Vitro's port draws it left to right only: on a right-to-left page the view goes to HA's frontend instead.
      */
     private fun leaveIfRtl() {
-        if (rtlReported || layoutDirection != LAYOUT_DIRECTION_RTL) return
+        if (rtlReported || !pageRtl(this)) return
         rtlReported = true
         ctx.matchedNeedFrontend(config, "mini-media-player in a right-to-left language")
     }

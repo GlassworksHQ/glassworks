@@ -44,6 +44,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** One calendar event: times in epoch ms, an all-day event from its first day's local midnight. */
 data class CalendarEvent(
@@ -437,7 +438,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = line.measuredWidth
-            val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) r - l - paddingRight - w else paddingLeft
+            val left = if (pageRtl(this)) r - l - paddingRight - w else paddingLeft
             line.layout(left, paddingTop, left + w, paddingTop + line.measuredHeight)
         }
     }

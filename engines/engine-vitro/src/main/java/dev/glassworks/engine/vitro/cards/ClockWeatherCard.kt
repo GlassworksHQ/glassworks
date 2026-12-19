@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.errorCardContent
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.max
@@ -572,7 +573,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val h = b - t
             val w = r - l
             // The grid's columns run from inline-start: mirrored under RTL.
-            fun x(start: Int, width: Int) = if (layoutDirection == LAYOUT_DIRECTION_RTL) w - start - width else start
+            fun x(start: Int, width: Int) = if (pageRtl(this)) w - start - width else start
             val ix = x(iconX, headerIcon.measuredWidth)
             headerIcon.layout(ix, (h - headerIcon.measuredHeight) / 2, ix + headerIcon.measuredWidth, (h + headerIcon.measuredHeight) / 2)
             val dy = (h - details.measuredHeight) / 2
@@ -623,7 +624,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = r - l
             val h = b - t
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             fun place(v: View, x: Int) {
                 val left = if (rtl) w - x - v.measuredWidth else x
                 val top = (h - v.measuredHeight) / 2
@@ -658,7 +659,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val spare = max(0, (r - l) - total)
             val step = if (childCount > 1) spare.toFloat() / (childCount - 1) else 0f
             var x = 0f
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 val left = if (rtl) (r - l) - x.roundToInt() - c.measuredWidth else x.roundToInt()

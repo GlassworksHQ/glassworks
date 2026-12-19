@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** Mushroom's color names (`utils/colors.ts` COLORS) and their `--default-<name>` (`--rgb-<name>` unless a theme sets `--mush-rgb-<name>`). */
 private val MUSHROOM_RGB_DEFAULTS = mapOf(
@@ -115,7 +116,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
-        if (dropdown.layoutDirection == LAYOUT_DIRECTION_RTL) return
+        if (pageRtl(dropdown)) return
         // The host extends 0.5 px past the card at hdpi. At 497.8 CSS px its end is
         // 746.7 + 0.5, which snaps to 747, one short of rounding the track first.
         val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(ctx.dp)

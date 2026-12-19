@@ -36,6 +36,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /**
  * Native HA `alarm-panel` card (`hui-alarm-panel-card`), at HA's measured sizes: a 24 px title with the state chip
@@ -261,7 +262,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = r - l
             val inner = b - t - paddingTop - paddingBottom
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             fun top(v: View) = paddingTop + (inner - v.measuredHeight) / 2
             if (title.visibility != GONE) {
                 val left = if (rtl) w - paddingLeft - title.measuredWidth else paddingLeft
@@ -388,7 +389,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val w = r - l
             val exactW = exactChildWidth(card, w)
             val inner = exactW - paddingLeft - paddingRight
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             val per = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
             val origin = ExactOrigin.of(this)
             var line = -1

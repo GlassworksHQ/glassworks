@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -255,7 +256,7 @@ internal class LogbookInlineLine(
         // `.content` is centered in `.body`'s content box: above its border.
         val h = b - t - borderPx
         val w = r - l
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         fun place(v: View, x: Int) {
             val left = if (rtl) w - x - v.measuredWidth else x
             val top = (h - v.measuredHeight) / 2
@@ -522,7 +523,7 @@ internal class LogbookGlyphNode(
         if (!unavailable) return
         // `.node-badge`: 9 px, 1 px out of the glyph's top end corner, in a 1.5 px ring of the card's color.
         val r = 18f * dp
-        val bx = if (layoutDirection == LAYOUT_DIRECTION_RTL) width / 2f - r - dp + 4.5f * dp else width / 2f + r + dp - 4.5f * dp
+        val bx = if (pageRtl(this)) width / 2f - r - dp + 4.5f * dp else width / 2f + r + dp - 4.5f * dp
         val by = height / 2f - r - dp + 4.5f * dp
         paint.style = android.graphics.Paint.Style.FILL
         paint.color = base

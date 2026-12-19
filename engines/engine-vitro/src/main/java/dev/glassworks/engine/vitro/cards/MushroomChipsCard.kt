@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.runGuarded
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 
@@ -268,7 +269,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val inner = (r - l - paddingLeft - paddingRight).coerceAtLeast(0).toFloat()
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         var y = paddingTop.toFloat()
         for (line in lines(inner)) {
             val lineH = line.maxOf { if (it in spacers) 0 else it.measuredHeight }

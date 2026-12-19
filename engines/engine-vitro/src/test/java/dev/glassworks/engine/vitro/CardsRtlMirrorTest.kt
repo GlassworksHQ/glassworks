@@ -1,0 +1,181 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.text.Layout
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.cardHeader
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.ViewHeaderLayout
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * The cards and rows [DashboardRtlMirrorTest] doesn't cover, in a right-to-left HA language as a panel lays them out
+ * (#3104): no `supportsRtl`, so every view resolves left to right and only the Hebrew profile says the page reads from
+ * the right. HA mirrors an entities row with a control or two lines, a tile's feature rows and the card header's link;
+ * the same views in an English profile stay left to right.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class CardsRtlMirrorTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    @After fun english() = HaLocale.set(FrontendLocale(), notify = false)
+
+    private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
+
+    private fun ctx(store: EntityStore) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    ).apply { cardLayout = "grid" }
+
+    private fun show(view: View, widthPx: Int): View {
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(view, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        assertEquals("a panel lays every view out left to right", View.LAYOUT_DIRECTION_LTR, view.layoutDirection)
+        return view
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun x(v: View): Int = IntArray(2).also { v.getLocationInWindow(it) }[0]
+
+    private fun store(vararg states: EntityState) = EntityStore().also { s -> states.forEach { s.putLocal(it) } }
+
+    private fun blind() = EntityState(
+        "cover.office_blind", "open",
+        mapOf("friendly_name" to "תריס", "current_position" to 40, "supported_features" to 15), lastChanged = 0.0,
+    )
+
+    private fun entities(json: String, vararg states: EntityState): View =
+        show(EntitiesCardView(ctx(store(*states)), LovelaceParser.parseCard(JSONObject(json))), 600)
+
+    private fun described(card: View, label: String): View = all(card).first { it.contentDescription?.toString() == label }
+
+    private fun text(card: View, s: String): TextView = all(card).filterIsInstance<TextView>().first { it.text.toString().trim('\u200e', '\u200f') == s }
+
+    /** A cover row (`EntityRowLayout`): HA's flex row puts the icon on the right and open, stop, close from the right. */
+    @Test
+    fun aCoverRowRunsFromTheRight() {
+        val json = """{"type": "entities", "entities": ["cover.office_blind"]}"""
+        val ltr = entities(json, blind())
+        assertTrue("English: open left of close", x(described(ltr, "Open")) < x(described(ltr, "Close")))
+        hebrew()
+        val card = entities(json, blind())
+        val icon = all(card).filterIsInstance<MdiIconView>().first()
+        val name = text(card, "תריס")
+        val open = described(card, "Open")
+        val close = described(card, "Close")
+        assertTrue("Hebrew: the icon right of the name (${x(icon)} >= ${x(name) + name.width})", x(icon) >= x(name) + name.width)
+        assertTrue("Hebrew: the buttons left of the name", x(open) + open.width <= x(name))
+        assertTrue("Hebrew: open right of close (${x(open)} > ${x(close)})", x(open) > x(close))
+    }
+
+    /** A row with a secondary line: both lines start on the right, a Latin one ("cover.office_blind") too. */
+    @Test
+    fun aSecondaryLineStartsOnTheRight() {
+        hebrew()
+        val json = """{"type": "entities", "entities": [{"entity": "cover.office_blind", "secondary_info": "entity-id"}]}"""
+        val card = entities(json, blind())
+        val name = text(card, "תריס")
+        val secondary = text(card, "cover.office_blind")
+        val icon = all(card).filterIsInstance<MdiIconView>().first()
+        assertTrue("the icon right of the lines", x(icon) >= x(secondary) + secondary.width)
+        val l = secondary.layout
+        assertEquals("the Latin line ends at its box's right edge", secondary.width - secondary.compoundPaddingRight, (secondary.compoundPaddingLeft + l.getLineRight(0)).toInt())
+        assertEquals("the name reads from the right", Layout.DIR_RIGHT_TO_LEFT, name.layout.getParagraphDirection(0))
+    }
+
+    private fun tile(json: String, state: EntityState): View = show(TileCardView(ctx(store(state)), CardConfig("tile", JSONObject(json))), 480)
+
+    /** The cover's open, stop and close feature: `ha-control-button-group` runs from the right. */
+    @Test
+    fun aTileCoverFeatureRunsFromTheRight() {
+        val json = """{"type": "tile", "entity": "cover.office_blind", "features": [{"type": "cover-open-close"}]}"""
+        val ltr = tile(json, blind())
+        assertTrue("English: open left of close", x(described(ltr, HaText.ui("ui.card.cover.open_cover"))) < x(described(ltr, HaText.ui("ui.card.cover.close_cover"))))
+        hebrew()
+        val card = tile(json, blind())
+        val open = described(card, HaText.ui("ui.card.cover.open_cover"))
+        val close = described(card, HaText.ui("ui.card.cover.close_cover"))
+        assertTrue("Hebrew: open right of close (${x(open)} > ${x(close)})", x(open) > x(close))
+    }
+
+    /** The toggle feature: ha-control-switch's off half on the right, on on the left (`:dir(rtl)`). */
+    @Test
+    fun aTileToggleRunsFromTheRight() {
+        hebrew()
+        val json = """{"type": "tile", "entity": "input_boolean.vacation", "features": [{"type": "toggle"}]}"""
+        val card = tile(json, EntityState("input_boolean.vacation", "on", mapOf("friendly_name" to "חופשה"), lastChanged = 0.0))
+        val on = described(card, "On")
+        val off = described(card, "Off")
+        assertTrue("Hebrew: on left of off (${x(on)} < ${x(off)})", x(on) < x(off))
+        val knob = (on.parent.parent as ViewGroup).getChildAt(0)
+        assertEquals("the checked knob over the on half", x(on), x(knob))
+    }
+
+    private fun header(widthPx: Int): Pair<TextView, MdiIconView> {
+        val row = cardHeader(ctx(store()), "Kitchen temperature history") {}
+        show(row, widthPx)
+        return row.title to all(row).filterIsInstance<MdiIconView>().single()
+    }
+
+    /** The history and logbook header: a wrapped Latin title takes the page's direction, and the link points to its end. */
+    @Test
+    fun theCardHeaderTakesThePageDirection() {
+        val (title, chevron) = header(240)
+        assertTrue("English: the title wraps", title.lineCount > 1)
+        assertEquals("English: its lines start on the left", 0f, title.layout.getLineLeft(1))
+        assertTrue("English: a right chevron", chevron.icon.endsWith("chevron-right"))
+        hebrew()
+        val (rTitle, rChevron) = header(240)
+        assertEquals("Hebrew: a right-to-left paragraph", Layout.DIR_RIGHT_TO_LEFT, rTitle.layout.getParagraphDirection(0))
+        assertEquals("Hebrew: its lines end on the right", rTitle.layout.width.toFloat(), rTitle.layout.getLineRight(1))
+        assertTrue("Hebrew: a left chevron", rChevron.icon.endsWith("chevron-left"))
+        assertTrue("Hebrew: the chevron left of the title", x(rChevron) + rChevron.width <= x(rTitle) + 1)
+    }
+
+    /** `layout: center`: CSS centers the heading either way, so mirroring mustn't move it by the rounding (401 - 100) / 2. */
+    @Test
+    fun aCenteredViewHeaderStaysCentered() {
+        hebrew()
+        val heading = FrameLayout(activity)
+        val header = ViewHeaderLayout(activity, heading, null, center = true, row = false, badgesTop = false, gapV = 0, gapH = 0, headingMax = 100)
+        show(header, 401)
+        assertEquals((401 - 100) / 2, heading.left)
+    }
+}

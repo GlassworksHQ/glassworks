@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import java.util.Locale
@@ -514,7 +515,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             for (i in 0 until childCount) used += getChildAt(i).measuredWidth
             val free = (r - l - paddingLeft - paddingRight - used).coerceAtLeast(0).toFloat()
             val around = if (childCount > 0) free / childCount else 0f
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             var x = if (rtl) (r - l - paddingRight) - around / 2f else paddingLeft + around / 2f
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
@@ -568,7 +569,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             val box = r - l - paddingLeft - paddingRight
             var line = box
             for (i in 0 until childCount) getChildAt(i).takeIf { it.visibility != GONE }?.let { line = maxOf(line, it.measuredWidth) }
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             val lineLeft = if (rtl) r - l - paddingRight - line else paddingLeft
             var y = paddingTop
             for (i in 0 until childCount) {
