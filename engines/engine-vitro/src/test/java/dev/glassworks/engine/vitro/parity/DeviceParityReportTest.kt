@@ -524,6 +524,8 @@ class DeviceParityReportTest {
                     }
                     val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
                     val leftOut = pairs.filter { it !in weighed }
+                    // A case that gates its texts' rows (`text_rows`): a run drawn off the web's rows is a text problem.
+                    val rows = if (caseTextRows(id)) ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density) else emptyList()
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
@@ -538,7 +540,7 @@ class DeviceParityReportTest {
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty(),
+                        pairs.flatMap { it.problems } + rows, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty(),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
                         chromeMissing = chrome?.missing.orEmpty())
@@ -683,6 +685,12 @@ class DeviceParityReportTest {
     private fun caseMaskWhy(id: String): List<String> = caseJson(id)?.optJSONArray("masks")?.let { a ->
         (0 until a.length()).map { a.getJSONObject(it).optString("why") }.filter { it.isNotBlank() }
     }.orEmpty()
+
+    /**
+     * Whether case [id] gates its texts' rows (its `text_rows`: [ParityGates.rowProblems]), where a text's place in its
+     * own box is what the case is for: More Info's Hebrew title, which the text boxes the ink gates leave out hid (#3072).
+     */
+    private fun caseTextRows(id: String): Boolean = caseJson(id)?.optBoolean("text_rows") == true
 
     private fun caseJson(id: String): JSONObject? = File(corpus, "corpus/$id.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
 
