@@ -1,0 +1,49 @@
+{
+ "title": "Alarm panel arming in a third of a section: the name wraps and the state chip runs past the card's end into the empty columns, where the view's capture holds it (#3042)",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "alarm_control_panel.house_alarm": "arming"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "alarm-panel",
+      "entity": "alarm_control_panel.house_alarm",
+      "grid_options": {
+       "columns": 4
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "alarm_control_panel.house_alarm": {
+    "state": "arming",
+    "last_changed": "-10s",
+    "attributes": {
+     "code_format": "number",
+     "changed_by": null,
+     "code_arm_required": false,
+     "friendly_name": "House Alarm",
+     "supported_features": 63
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "alarm_control_panel.house_alarm",
+    "pl": "template",
+    "en": "House Alarm"
+   }
+  ]
+ }
+}

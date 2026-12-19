@@ -871,6 +871,8 @@ export async function pageProbe(opts, topLevelViewCards) {
             out = out.replace(/\s+$/, /\s/.test(c.ch) && c.r.width > 0.5 ? ' ' : '') + '…';
             // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
             // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
+            // In a left-to-right line it follows the rightmost glyph kept, which isn't the last character kept when
+            // the line holds right-to-left text: a Hebrew name in an English dashboard keeps its visual left (#3035).
             const r = c.r;
             const w = ell ? ell.width : ellipsisWidth(st);
             if (ell && ell.rtl) {
@@ -880,7 +882,9 @@ export async function pageProbe(opts, topLevelViewCards) {
               const left = (kept.length ? Math.min(...kept) : r.left) - w;
               bx = bx ? { l: Math.min(bx.l, left), t: Math.min(bx.t, r.top), r: bx.r, b: Math.max(bx.b, r.bottom) } : { l: left, t: r.top, r: r.right, b: r.bottom };
             } else {
-              const right = r.right + w;
+              const ltrEnd = st.direction === 'rtl' ? r.right
+                : Math.max(r.right, ...chars.filter((x, k) => keep[k] === true && x.line === c.line && x.r).map((x) => x.r.right));
+              const right = ltrEnd + w;
               bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
             }
           }

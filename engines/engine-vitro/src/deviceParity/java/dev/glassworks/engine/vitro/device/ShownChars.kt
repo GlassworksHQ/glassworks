@@ -28,7 +28,8 @@ internal object ShownChars {
 
     /**
      * Where the char at [offset] of [layout]'s [line] starts and ends on screen, left to right: where [exact] says the
-     * view draws it ([viewLeft] + its x), else where the layout places it from [originX].
+     * view draws it ([viewLeft] + its x; its visual span first, ExactTextClip.drawnSpan), else where the layout places
+     * it from [originX].
      *
      * On a [bidi] line (a right-to-left paragraph, or right-to-left letters in it) a char's edges aren't the carets of
      * its offset and the next: a right-to-left char's next caret is its left edge, the line's last char is its leftmost
@@ -41,6 +42,7 @@ internal object ShownChars {
         layout: Layout, line: Int, offset: Int, originX: Float, viewLeft: Float, exact: ExactTextClip?,
         bidi: Boolean = bidi(layout, line),
     ): Pair<Float, Float> {
+        exact?.drawnSpan(offset)?.let { (l, r) -> return viewLeft + l to viewLeft + r }
         val end = layout.getLineEnd(line)
         val gx0 = exact?.drawnX(offset)
         val gx1 = exact?.drawnX(offset + 1)

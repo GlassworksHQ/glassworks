@@ -32,7 +32,6 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import java.util.TimeZone
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -342,7 +341,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             val full = StaticLayout.Builder.obtain(fullText, 0, fullText.length, TextPaint(tv.paint), Int.MAX_VALUE / 2)
                 .setIncludePad(false)
                 .setMaxLines(1)
-                .apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }
+                .withFallbackSpacing()
                 .build()
             val fa = -full.getLineAscent(0)
             val fd = full.getLineDescent(0)
@@ -387,8 +386,8 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         (valueText as GeckoCutText).rtlEllipsis = rtl
         this.rtl = rtl
         if (rtl) {
-            applyNormalLine(labelText as GeckoCutText, label, 12f)
-            applyNormalLine(valueText as GeckoCutText, "", 14f)
+            applyNormalLine(labelText, label, 12f)
+            applyNormalLine(valueText, "", 14f)
         }
         isClickable = true
         isFocusable = true

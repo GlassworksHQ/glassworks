@@ -4,30 +4,11 @@
 
 package dev.glassworks.engine.conformance
 
-import android.app.Activity
-import android.os.Bundle
 import android.os.Looper
-import android.view.View
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.widget.FrameLayout
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
-
-/** The activity a page opens in: the page's view fills it, as MainActivity's does. */
-class HostActivity : Activity() {
-    lateinit var root: FrameLayout
-        private set
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        root = FrameLayout(this)
-        setContentView(root)
-    }
-
-    fun show(view: View) = root.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-}
 
 /**
  * A [PageHost] that writes down every call, in order, as MainActivity would hear them. It lets every load through

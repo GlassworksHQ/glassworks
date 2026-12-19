@@ -28,7 +28,6 @@ import dev.glassworks.ui.Inter
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
-import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.ExactTextClip
@@ -63,7 +62,9 @@ internal class EntityRowView(
     private val stateAlignStart: Boolean = false,
     private val badgeInsetAu: Int = SpecialRows.badgeIconInsetAu(paint, ctx.dp),
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
-    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true)
+    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, density = ctx.context.resources.displayMetrics.density) {
+        dev.glassworks.engine.vitro.ui.pageRtl(this)
+    }
     private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
     private var badgePicture: EntityRowSupport.RowBadgePicture? = null
     private val showingSwitch: Boolean get() = switch != null && switch.visibility != GONE
@@ -258,10 +259,23 @@ internal class EntityRowView(
 
     private val rtl: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
 
-    private fun textDir(): TextDirectionHeuristic =
-        if (rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
+    /**
+     * The name's paragraph direction. HA's `hui-generic-entity-row` sets no `dir` on it, so in a left-to-right page it is
+     * left to right whatever its first letter: a Hebrew name starts by the icon, as GeckoView draws it (#2828). The rule
+     * is [GeckoCutText][dev.glassworks.engine.vitro.ui.GeckoCutText]'s, which the row of views drew: left to right where
+     * the first strong letter is right to left (where that view shows a mark), else the first strong letter's. In a
+     * right-to-left page (HA's language, or a row laid out right to left) it stays the first strong letter's.
+     */
+    private fun textDir(): TextDirectionHeuristic = when {
+        rtl -> TextDirectionHeuristics.FIRSTSTRONG_RTL
+        !dev.glassworks.engine.vitro.ui.pageRtl(this) &&
+            dev.glassworks.engine.vitro.ui.directionMark(this, rtl = false, text = name.text) != null -> TextDirectionHeuristics.LTR
+        else -> TextDirectionHeuristics.FIRSTSTRONG_LTR
+    }
+    /** The state's paragraph direction: its first strong letter's, as its TextView took it (#2828 changes names only). */
     private fun stateDir(): TextDirectionHeuristic =
-        if (!stateAlignStart && (rtl || ctx.context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL != 0)) TextDirectionHeuristics.LTR else textDir()
+        if (!stateAlignStart && (rtl || ctx.context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL != 0)) TextDirectionHeuristics.LTR
+        else if (rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
 
     /**
      * The end's height: the toggle's, the state's line, or for a state that wraps its lines, each [STATE_LINE_CSS] tall
@@ -412,7 +426,7 @@ internal class EntityRowView(
             name.text.isEmpty() -> false
             nameWidth <= 0 -> true
             rtl -> false
-            else -> name.cutKeep(nameWidth) == GeckoTextCut.CLIP
+            else -> name.cutsBare(nameWidth, dir)
         }
         // A squeezed name is laid out on one unbounded line (no ellipsis), as `setHorizontallyScrolling` lays it out.
         name.layOut(if (squeezed) VERY_WIDE else nameWidth, dir, ellipsize = !squeezed)
@@ -494,7 +508,11 @@ internal class EntityRowView(
      * (Android 9 and up, and from Android 13 for the boring layout too). An ellipsized left-to-right name is cut by
      * Android's own ellipsis ([NativeCut]) and laid out as one boring line of the kept characters and the "…".
      */
-    private class RowText(val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean) {
+    private class RowText(
+        val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean, private val density: Float = 1f,
+        /** Whether the page reads right to left: its names keep their logical cut ([RowTextCut.applies]). */
+        private val pageRtl: () -> Boolean = { false },
+    ) {
         /**
          * Android 13's BoringLayout calls, with fallback fonts' line heights, in a class of their own: Android 10's
          * verifier can't find them, and one inline here would have it verify RowText again at every start
@@ -688,8 +706,7 @@ internal class EntityRowView(
                 .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
             // Ellipsized to one line; else as many as it takes, the first shown (TextView's layout without ellipsis).
             if (ellipsize) b.setEllipsize(TextUtils.TruncateAt.END).setEllipsizedWidth(w).setMaxLines(1)
-            if (Platform.hasFallbackLineSpacing) b.setUseLineSpacingFromFallbacks(true)
-            return b.build()
+            return b.withFallbackSpacing().build()
         }
 
         /**
@@ -701,20 +718,20 @@ internal class EntityRowView(
         private fun cutLine(width: Int, dir: TextDirectionHeuristic): Layout? {
             if (dir.isRtl(text, 0, text.length)) return null
             val keep = cutKeep(width)
+            if (RowTextCut.applies(text, keep, dir, pageRtl())) return RowTextCut.prefix(text, paint, width, density, keep)?.let { RowTextCut.layout(it, paint, width, alignment, dir) }
             if (keep == GeckoTextCut.CLIP) return null
-            if (keep != GeckoTextCut.WHOLE && EntityRowSupport.ellipsisKerns(text, keep, paint)) {
-                val shown = SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS).apply {
-                    setSpan(GeckoMarkerRun(), keep, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                val w = ceil(Layout.getDesiredWidth(shown, paint).toDouble()).toInt().coerceAtLeast(width.coerceAtLeast(1))
-                return StaticLayout.Builder.obtain(shown, 0, shown.length, paint, w).setAlignment(alignment).setTextDirection(dir)
-                    .setLineSpacing(0f, 1f).setIncludePad(false).apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }.build()
-            }
+            if (keep != GeckoTextCut.WHOLE && EntityRowSupport.ellipsisKerns(text, keep, paint)) return RowTextCut.layout(text.subSequence(0, keep), paint, width, alignment, dir)
             val shown: CharSequence = if (keep == GeckoTextCut.WHOLE) text else SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS)
             val m = (if (keep == GeckoTextCut.WHOLE && layoutText === text) boring(dir)
                 else if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
             return if (Platform.hasBoringFallbackLineSpacing) Api33.make(shown, paint, width, alignment, m)
                 else BoringLayout.make(shown, paint, width, alignment, 1f, 0f, m, false)
+        }
+
+        /** Whether the row clips its name bare ([squeezes]): no character fits before the "…" in [width] px ([RowTextCut]). */
+        fun cutsBare(width: Int, dir: TextDirectionHeuristic): Boolean {
+            val keep = cutKeep(width)
+            return if (RowTextCut.applies(text, keep, dir, pageRtl())) RowTextCut.prefix(text, paint, width, density, keep) == null else keep == GeckoTextCut.CLIP
         }
 
         /**
@@ -823,43 +840,6 @@ internal class EntityRowView(
     }
 }
 
-/**
- * A name an entities row cuts bare at its box, read as GeckoView lays it out ([ExactTextClip]): each char at GeckoView's
- * advances ([GeckoTextCut.advances], app units, kerning included) from where the name starts, and the clip at the box's
- * edge with no slack. The device run's web probe reads HA's cut name by Gecko's range rects, a char shown when its
- * advance's middle is inside `.info`'s padding box (lib/devicepage.mjs); the dump reads Vitro's the same way with this.
- *
- * At 150 px both engines clip a toggle row's name at 143.0 device px from the card's left, and the fourth letter of
- * "Hall Lamp" has its middle 0.05 px past it: 143.05 at Gecko's advances, 143.06 at Android's. The dump gave the row's
- * whole-px clip half a px of slack and read "Hall" against HA's "Hal" (#1305). Here the clip is the edge itself, with
- * no slack, and the advances are Gecko's, not Android's float sums, which can drift from Gecko's rounded ones by a
- * third of a px over a line (#1379) where a letter's middle may sit a hundredth of a px from the edge ("Pati"'s "i" is
- * 0.025 inside). Both screens draw the same pixels there, the letter's stem half cut, so only the reading moves; the
- * glyphs stay where Android draws them (vitro-device-parity.md, "A name cut bare at its box").
- *
- * [left] and [clipRight] are the name's start and its clip's right edge in the row's px; left to right only, as
- * [EntityRowView.squeezes] cuts a name bare only then.
- */
-internal class GeckoBareCut(
-    text: CharSequence, paint: android.graphics.Paint, private val left: Int, clipRight: Int, density: Float,
-) : ExactTextClip {
-    /** Where each char starts, device px from the name's start, and (last) where the text ends. */
-    private val starts: FloatArray = run {
-        val au = GeckoTextCut.appUnitsPerDevPx(density)
-        val adv = GeckoTextCut.advances(text, paint, au)
-        val out = FloatArray(adv.size + 1)
-        var x = 0L
-        for (i in adv.indices) {
-            out[i] = x.toFloat() / au
-            x += adv[i]
-        }
-        out[adv.size] = x.toFloat() / au
-        out
-    }
-
-    override val textShiftPx: Float get() = 0f
-
-    override val clipRightPx: Float = clipRight.toFloat()
-
-    override fun drawnX(offset: Int): Float? = starts.getOrNull(offset)?.let { left + it }
-}
+/** This builder with fallback line spacing where Android has it, as a TextView lays text out (API 28). */
+internal fun StaticLayout.Builder.withFallbackSpacing(): StaticLayout.Builder =
+    apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }
