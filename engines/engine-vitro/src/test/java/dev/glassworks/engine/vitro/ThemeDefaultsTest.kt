@@ -112,7 +112,6 @@ class ThemeDefaultsTest {
             Regex("""\bThemeDefaults\.color\("([a-z0-9_-]+)","""),
             Regex("""\bcolorOf\("([a-z0-9_-]+)"\)"""),
             Regex("""\bpick\("[a-z0-9_-]+",\s*"([a-z0-9_-]+)"\)"""),
-            Regex("""\bv\("([a-z0-9_-]+)"\)"""),
             Regex("""\bModeConfig\("[^"]*",\s*"[^"]*",\s*"([a-z0-9_-]+)""""),
             Regex("""^\s*[A-Z_]+\("[^"]*",\s*"mdi:[^"]*",\s*"([a-z0-9_-]+-color)"""", RegexOption.MULTILINE),
             Regex("""^\s*[A-Z_]+\("mdi:[^"]*",\s*"([a-z0-9_-]+-color)"\)""", RegexOption.MULTILINE),
@@ -120,10 +119,12 @@ class ThemeDefaultsTest {
         // A bare `color("…")` is the theme's only where these files define it so (BubbleCard's reads the card's own).
         val bare = Regex("""(?<![.\w])color\("([a-z0-9_-]+)"\)""")
         val themeColorFiles = setOf("CameraStreamInfo.kt", "DashboardHeader.kt")
+        // HaButton's `v(name)` is the theme's color (VitroCardBuilder's `v` reads a card variable).
+        val themeV = Regex("""\bv\("([a-z0-9_-]+)"\)""")
         val names = java.io.File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
             .flatMap { f ->
                 val text = f.readText()
-                val all = if (f.name in themeColorFiles) reads + bare else reads
+                val all = reads + (if (f.name in themeColorFiles) listOf(bare) else emptyList()) + (if (f.name == "HaButton.kt") listOf(themeV) else emptyList())
                 all.asSequence().flatMap { r -> r.findAll(text).map { it.groupValues[1] } }
             }
             .toSortedSet()
