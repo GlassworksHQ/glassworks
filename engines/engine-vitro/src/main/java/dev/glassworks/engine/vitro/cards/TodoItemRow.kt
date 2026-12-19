@@ -144,7 +144,8 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
         offsetDescendantRectToMyCoords(summary, bounds)
         canvas.save()
         canvas.clipRect(bounds)
-        canvas.translate(bounds.left.toFloat(), (bounds.top + summary.baseline - layout.getLineBaseline(0) - rise).toFloat())
+        // Where the summary draws its layout: less its scroll, which a right-to-left line cut at its box has (#3104).
+        canvas.translate((bounds.left - summary.scrollX).toFloat(), (bounds.top + summary.baseline - layout.getLineBaseline(0) - rise).toFloat())
         for (line in 0 until layout.lineCount) {
             val y = layout.getLineBaseline(line).toFloat()
             canvas.drawRect(layout.getLineLeft(line), y, layout.getLineRight(line), y + thickness, ink)

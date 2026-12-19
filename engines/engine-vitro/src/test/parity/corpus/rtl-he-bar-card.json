@@ -9,19 +9,19 @@
   "entities": [
    {
     "entity": "sensor.printer_black_ink",
-    "name": "שחור"
+    "name": "ש"
    },
    {
     "entity": "sensor.printer_cyan_ink",
-    "name": "ציאן"
+    "name": "צ"
    },
    {
     "entity": "sensor.printer_magenta_ink",
-    "name": "מג'נטה"
+    "name": "מ"
    },
    {
     "entity": "sensor.printer_yellow_ink",
-    "name": "צהוב"
+    "name": "י"
    }
   ],
   "severity": [

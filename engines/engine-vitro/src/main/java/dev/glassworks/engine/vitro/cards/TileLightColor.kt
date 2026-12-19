@@ -274,7 +274,10 @@ internal class TileLightColor(
                 val position = if (preview) reportedHue ?: 0f else value
                 translation.setTranslate(w / 2f - position * span / 360f, 0f)
             } else {
-                translation.setScale(if (mirrored) -1f else 1f, 1f, w / 2f, 0f)
+                // `linear-gradient(to right, ...)` with no `:dir(rtl)` rule (unlike the colour temperature feature): the
+                // gradient stays white on the left in a right-to-left page; only ha-control-slider's value runs from the
+                // right ([mirrored], #3104).
+                translation.reset()
             }
             gradient.shader?.setLocalMatrix(translation)
             gradient.alpha = when {

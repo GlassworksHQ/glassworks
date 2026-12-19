@@ -1,5 +1,5 @@
 {
- "title": "HA 2026.12, Hebrew profile (right to left): a glance card of four entities. HA's entities run from the right (#3104)",
+ "title": "HA 2026.12, Hebrew profile (right to left): a glance card of two sensors. HA's entities run from the right, and \"21.4 °C\" reads \"C° 21.4\" (#3104)",
  "frames": [
   "s1"
  ],
@@ -9,19 +9,11 @@
   "entities": [
    {
     "entity": "sensor.living_room_temperature",
-    "name": "טמפרטורה"
+    "name": "חום"
    },
    {
     "entity": "sensor.living_room_humidity",
     "name": "לחות"
-   },
-   {
-    "entity": "light.desk_lamp",
-    "name": "מנורה"
-   },
-   {
-    "entity": "cover.office_blind",
-    "name": "תריס"
    }
   ]
  },

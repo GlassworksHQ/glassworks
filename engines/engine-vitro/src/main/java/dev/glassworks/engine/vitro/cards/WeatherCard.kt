@@ -41,6 +41,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import java.util.Locale
@@ -58,7 +59,18 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         clipChildren = false
         clipToPadding = false
     }
-    private val forecastScroll = HorizontalScrollView(ctx.context).apply {
+    private val forecastScroll = object : HorizontalScrollView(ctx.context) {
+        private var placed = false
+
+        // A right-to-left page's `overflow-x: auto` box starts scrolled to its right end, where the first day is: what
+        // doesn't fit runs off on the left (#3104). Android scrolls from the left only, so it starts there by hand.
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            val row = getChildAt(0)
+            if (row != null && (changed || !placed) && rtlByHand(this)) scrollTo(maxOf(0, row.width - width), 0)
+            placed = true
+        }
+    }.apply {
         isHorizontalScrollBarEnabled = false
         isFillViewport = true
         overScrollMode = View.OVER_SCROLL_NEVER

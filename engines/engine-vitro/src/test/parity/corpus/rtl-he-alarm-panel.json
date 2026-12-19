@@ -6,7 +6,7 @@
  "card": {
   "type": "alarm-panel",
   "entity": "alarm_control_panel.house_alarm",
-  "name": "אזעקה"
+  "name": "בית"
  },
  "expect": {
   "alarm_control_panel.house_alarm": "disarmed"

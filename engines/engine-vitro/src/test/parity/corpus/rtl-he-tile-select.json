@@ -31,7 +31,7 @@
       "Eco",
       "Away"
      ],
-     "friendly_name": "מצב משאבת חום"
+     "friendly_name": "מצב"
     }
    }
   },
@@ -39,7 +39,7 @@
    {
     "ei": "select.select_option",
     "pl": "demo",
-    "en": "מצב משאבת חום"
+    "en": "מצב"
    }
   ]
  }

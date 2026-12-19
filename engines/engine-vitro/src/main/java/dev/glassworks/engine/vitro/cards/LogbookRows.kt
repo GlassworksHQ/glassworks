@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.nextChevron
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 
@@ -228,7 +229,8 @@ internal class LogbookRows(
 
     private fun timeChip(e: LogbookEntry) = extLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
         text = LogbookCardView.timeText((e.whenSec * 1000).toLong())
-        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        // `text-align: end`: the left of its box in a right-to-left page, which Android's END doesn't know (#3104).
+        gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.END) or Gravity.CENTER_VERTICAL
         // .time-chip: at least 4.5em (6em with AM/PM), tabular figures, on one line.
         minWidth = ctx.px(12f * if (HaFormat.useAmPm()) 6f else 4.5f)
         maxLines = 1
