@@ -345,7 +345,7 @@ object ParityGates {
      * box, as the web probe cuts its own box, while [box] keeps the glyphs whole for the ink and shape gates to leave out
      * (VitroDump, RunBox). [inner] and [outer]: what shows read half a device px inside and outside the clip's edges,
      * when a character sits that near one (null: [visible] both ways), each line apart (a "\n" between them), for
-     * [sameButEdge] and [edgeLines].
+     * [sameButEdge] and [sameLinesButEdge].
      */
     data class Run(
         val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int,
@@ -396,15 +396,20 @@ object ParityGates {
     }
 
     /**
-     * How many lines [run] shows a char on for sure, up to how many it may (#3089): [Run.inner] and [Run.outer] keep
-     * each line apart, so a wrapped line whose only char is on the edge is a line that may show. Each side's line count
-     * must be in the other's range, as each side's chars must be ([sameButEdge]). A run with no char on the edge, or
-     * whose [Run.outer] is one line, shows [Run.lines] lines.
+     * Whether [web] and [vitro] show as many lines but for a line whose only char is on the edge (#3089): each side's
+     * line count is in the other's [edgeLines], as each side's chars must be ([sameButEdge]).
+     */
+    internal fun sameLinesButEdge(web: Run, vitro: Run): Boolean = web.lines in edgeLines(vitro) && vitro.lines in edgeLines(web)
+
+    /**
+     * How many lines [run] shows a char on for sure, up to how many it may: [Run.inner] and [Run.outer] keep each line
+     * apart, so a wrapped line whose only char is on the edge is a line that may show. A run with no char on the edge
+     * shows [Run.lines] lines.
      */
     internal fun edgeLines(run: Run): IntRange {
         val i = run.inner
         val o = run.outer
-        if (i == null || o == null || '\n' !in o) return run.lines..run.lines
+        if (i == null || o == null) return run.lines..run.lines
         fun count(s: String) = s.split('\n').count { norm(it).isNotEmpty() }
         return count(i)..count(o)
     }
@@ -470,14 +475,14 @@ object ParityGates {
                 // The edge rule reads the Vitro run whole, so it holds only while no other web run has claimed any of it
                 // but a lone symbol: a web "Desk" inside Vitro's "Desk Lam" mustn't let a web "Desk Lamp" pass on the
                 // same "Desk" (#3081 review). And on as many lines, but for a line whose only char is on the edge
-                // ([edgeLines]): an edge char never moves a word to another line.
+                // ([sameLinesButEdge]): an edge char never moves a word to another line.
                 val whole = left[sameText] == bySymbols[sameText]
                 takeAll(sameText)
                 val why = when {
                     wv.contains('…') || v.visible.contains('…') ->
                         if (cutWithinSlack(wr, v)) null else "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
                     !whole || !sameButEdge(wr, v) -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
-                    wr.lines !in edgeLines(v) || v.lines !in edgeLines(wr) -> "“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro"
+                    !sameLinesButEdge(wr, v) -> "“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro"
                     else -> null
                 }
                 return TextPair(wr, v, listOfNotNull(why))

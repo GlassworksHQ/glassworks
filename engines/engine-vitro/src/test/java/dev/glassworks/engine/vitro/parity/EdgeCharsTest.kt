@@ -112,6 +112,8 @@ class EdgeCharsTest {
         assertTrue(problems(read(middles(111.024f)), read(middles(110.4f))).isNotEmpty())
         // 0.6 px out on the web: not on the edge there, so Vitro must leave it out too.
         assertTrue(problems(read(middles(111.6f)), read(middles(110.963f))).isNotEmpty())
+        // 0.6 px in on the web, just out in Vitro: the web shows it for sure, so Vitro must show it (#3089).
+        assertTrue(problems(read(middles(110.4f)), read(middles(111.024f))).isNotEmpty())
     }
 
     @Test
@@ -216,6 +218,23 @@ class EdgeCharsTest {
         val temp = ParityGates.Run("21°", "21°", 1, null, 13.0, 600)
         val pairs = ParityGates.matchTexts(listOf(degree, web), listOf(vitro, temp))
         assertTrue(pairs.toString(), pairs.single { it.web === web }.problems.isEmpty())
+    }
+
+    @Test
+    fun eachSidesLineCountIsInTheOthersRange() {
+        // ParityGates.sameLinesButEdge (#3089): two lines on the web, the second's only char on the edge (one to two
+        // lines); one line in Vitro, no char on the edge. Vitro's one is in the web's range, the web's two isn't in
+        // Vitro's: not the same lines, either way round.
+        fun run(lines: Int, inner: String? = null, outer: String? = null) =
+            ParityGates.Run("x", "x", lines, null, 13.0, 600, inner = inner, outer = outer)
+        val mayWrap = run(2, "Kitchen", "Kitchen\nd")
+        val one = run(1)
+        assertEquals(1..2, ParityGates.edgeLines(mayWrap))
+        assertFalse(ParityGates.sameLinesButEdge(mayWrap, one))
+        assertFalse(ParityGates.sameLinesButEdge(one, mayWrap))
+        // Both one to two lines, whichever each shows.
+        assertTrue(ParityGates.sameLinesButEdge(mayWrap, run(1, "Kitchen", "Kitchen\nd")))
+        assertTrue(ParityGates.sameLinesButEdge(run(1, "Kitchen", "Kitchen\nd"), mayWrap))
     }
 
     @Test
