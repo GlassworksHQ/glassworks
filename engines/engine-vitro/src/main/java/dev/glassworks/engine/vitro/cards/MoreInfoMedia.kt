@@ -349,8 +349,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             else -> theme.primaryTextColor
         }
         if (center) background = pill(filledFill(ctx))
-        if (quiet) background = pill(ThemeResolver.parseColor(theme.vars["ha-color-fill-neutral-quiet-resting"])
-            ?: if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt())
+        if (quiet) background = pill(theme.color("ha-color-fill-neutral-quiet-resting"))
         val size = ctx.px(if (small) 16f else 24f)
         addView(MdiIconView(context).apply { setIcon(icon, tint) }, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
         isFocusable = true

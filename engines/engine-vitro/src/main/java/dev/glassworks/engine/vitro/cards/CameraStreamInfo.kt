@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeDefaults
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -47,16 +48,17 @@ internal class CameraStreamInfo(
 ) {
     private val theme = ctx.theme
     private val context = ctx.context
-    private fun color(name: String, light: Long, dark: Long): Int =
+    /** The theme's own value of [name], else HA's default ([ThemeDefaults]). */
+    private fun color(name: String): Int =
         ThemeResolver.parseColor(theme.vars[name]?.takeIf { theme.themeVarNames?.contains(name) != false })
-            ?: (if (theme.dark) dark else light).toInt()
+            ?: ThemeDefaults.color(name, theme.dark)!!
 
-    private val primary = color("primary-text-color", 0xff141414, 0xffe1e1e1)
-    private val secondary = color("secondary-text-color", 0xff5e5e5e, 0xff9b9b9b)
-    private val neutral = color("ha-color-fill-neutral-quiet-resting", 0xfff3f3f3, 0xff141414)
+    private val primary = color("primary-text-color")
+    private val secondary = color("secondary-text-color")
+    private val neutral = color("ha-color-fill-neutral-quiet-resting")
     private val cloud = tag(HaText.ui("ui.dialogs.camera_stream_info.enhanced_by_cloud"),
-        color("ha-color-on-primary-quiet", 0xff18bcf2, 0xff7bd4fb),
-        color("ha-color-fill-primary-quiet-resting", 0xffeff9fe, 0xff001721))
+        color("ha-color-on-primary-quiet"),
+        color("ha-color-fill-primary-quiet-resting"))
         .apply { visibility = View.GONE }
 
     internal var exitMotion: ValueAnimator? = null
@@ -254,8 +256,8 @@ internal class CameraStreamInfo(
         val active = !status.connecting && status.type == kind
         if (active || status.upgrading == kind) {
             val end = if (active) tag(HaText.ui("ui.dialogs.camera_stream_info.in_use"),
-                color("ha-color-on-success-quiet", 0xff00883c, 0xff5dc36f),
-                color("ha-color-fill-success-quiet-resting", 0xffe3f9e3, 0xff031608))
+                color("ha-color-on-success-quiet"),
+                color("ha-color-fill-success-quiet-resting"))
                 else tag(HaText.ui("ui.dialogs.camera_stream_info.connecting"), secondary, neutral)
             // The row fixes the end edge. Gecko snaps the other edge to the nearest pixel,
             // while TextView rounds the run up. Let that last fraction use the end padding

@@ -220,7 +220,7 @@ internal class SourcesPaneView(
                 background = GradientDrawable().apply {
                     cornerRadius = 12f * ctx.dp
                     // `--ha-color-fill-neutral-quiet-resting`: neutral-05 dark, neutral-95 light (as More Info's Stop).
-                    setColor(color("ha-color-fill-neutral-quiet-resting", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
+                    setColor(theme.color("ha-color-fill-neutral-quiet-resting"))
                 }
                 setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
                 minimumHeight = ctx.px(92f)
@@ -298,7 +298,7 @@ internal class SourcesPaneView(
             val bottom = if (entitiesOpen) 0f else r
             background = GradientDrawable().apply {
                 cornerRadii = floatArrayOf(r, r, r, r, bottom, bottom, bottom, bottom)
-                setColor(color("ha-color-surface-low", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
+                setColor(theme.color("ha-color-surface-low"))
             }
             isClickable = true
         }
@@ -334,9 +334,9 @@ internal class SourcesPaneView(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             minimumHeight = ctx.px(ROW)
-            if (notFound) setBackgroundColor(color("ha-color-fill-warning-quiet-resting", if (theme.dark) 0xFF2A0800.toInt() else 0xFFFFF0E5.toInt()))
+            if (notFound) setBackgroundColor(theme.color("ha-color-fill-warning-quiet-resting"))
         }
-        val iconColor = color("ha-color-on-neutral-normal", if (theme.dark) 0xFF989898.toInt() else 0xFF5E5E5E.toInt())
+        val iconColor = theme.color("ha-color-on-neutral-normal")
         row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)))
         val (primary, context) = pickerDisplay(id)
@@ -350,7 +350,7 @@ internal class SourcesPaneView(
         lineBox(ctx, name, 14f, if (secondary == null) 1.6f else 1.5f, gecko = true)
         texts.addView(name, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (secondary != null) {
-            val tint = if (notFound) color("ha-color-on-warning-normal", if (theme.dark) 0xFFF36D00.toInt() else 0xFFB45309.toInt()) else theme.secondaryTextColor
+            val tint = if (notFound) theme.color("ha-color-on-warning-normal") else theme.secondaryTextColor
             val line = cssText(ctx, 12f, tint).apply {
                 text = secondary
                 maxLines = 1

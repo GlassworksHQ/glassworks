@@ -9,7 +9,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
@@ -285,14 +284,14 @@ class HistorySeries(val id: String, val entityId: String, val name: String, val 
  * while it humidifies, dries or is on; anything else its numeric state, with gaps for the states that aren't numbers.
  */
 object HaHistoryLines {
-    /** `CLIMATE_MODE_CONFIGS`: the HVAC mode, its action, and the theme variable of its fill, with HA's default. */
-    private class ModeConfig(val mode: String, val action: String, val cssVar: String, val fallback: Int, val showName: String, val plainName: String)
+    /** `CLIMATE_MODE_CONFIGS`: the HVAC mode, its action, and the theme variable of its fill. */
+    private class ModeConfig(val mode: String, val action: String, val cssVar: String, val showName: String, val plainName: String)
 
     private val CLIMATE_MODES = listOf(
-        ModeConfig("heat", "heating", "state-climate-heat-color", 0xFFFF6F22.toInt(), "heating", "Heating"),
-        ModeConfig("cool", "cooling", "state-climate-cool-color", 0xFF2196F3.toInt(), "cooling", "Cooling"),
-        ModeConfig("dry", "drying", "state-climate-dry-color", 0xFFFF9800.toInt(), "drying", "Drying"),
-        ModeConfig("fan_only", "fan", "state-climate-fan_only-color", 0xFF00BCD4.toInt(), "fan only", "Fan"),
+        ModeConfig("heat", "heating", "state-climate-heat-color", "heating", "Heating"),
+        ModeConfig("cool", "cooling", "state-climate-cool-color", "cooling", "Cooling"),
+        ModeConfig("dry", "drying", "state-climate-dry-color", "drying", "Drying"),
+        ModeConfig("fan_only", "fan", "state-climate-fan_only-color", "fan only", "Fan"),
     )
 
     /** `CLIMATE_HVAC_ACTION_TO_MODE`. */
@@ -324,9 +323,6 @@ object HaHistoryLines {
         is Number -> v.toDouble().takeIf { it.isFinite() }
         else -> HaHistory.parseFloatOrNull(v.toString())
     }
-
-    private fun color(theme: ResolvedTheme, cssVar: String, fallback: Int): Int =
-        ThemeResolver.parseColor(theme.vars[cssVar]) ?: fallback
 
     /**
      * The series of [entity] up to [endMs]; [colorIndex] is the chart's next graph color, shared by its entities.
@@ -367,7 +363,7 @@ object HaHistoryLines {
             }
             addDataSet("$id-current_temperature", if (showNames) "$name current temperature" else "Current temperature")
             for (m in active) {
-                addDataSet("$id-${m.action}", if (showNames) "$name ${m.showName}" else m.plainName, color(theme, m.cssVar, m.fallback), fill = true)
+                addDataSet("$id-${m.action}", if (showNames) "$name ${m.showName}" else m.plainName, theme.color(m.cssVar), fill = true)
             }
             if (hasTargetRange) {
                 addDataSet("$id-target_temperature_mode", if (showNames) "$name target temperature high" else "Upper target temperature")
@@ -395,7 +391,7 @@ object HaHistoryLines {
             val hasCurrent = states.any { truthy(it.attributes?.opt("current_humidity")) }
             val hasHumidifying = hasAction && states.any { it.attributes?.opt("action") == "humidifying" }
             val hasDrying = hasAction && states.any { it.attributes?.opt("action") == "drying" }
-            val onColor = color(theme, "state-humidifier-on-color", 0xFF2196F3.toInt())
+            val onColor = theme.color("state-humidifier-on-color")
             addDataSet("$id-target_humidity", if (showNames) "$name target humidity" else "Target humidity")
             if (hasCurrent) addDataSet("$id-current_humidity", if (showNames) "$name current humidity" else "Current humidity")
             when {

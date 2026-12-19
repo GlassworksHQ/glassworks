@@ -37,7 +37,6 @@ import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -1153,8 +1152,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** `--disabled-color`: the control buttons' and the select's background, at 20 %. */
     private fun disabledColor(): Int =
-        ThemeResolver.parseColor(theme.vars["disabled-color"]?.let { ThemeResolver.resolveValue(it, theme.vars, 0) })
-            ?: if (theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        theme.color("disabled-color")
 
     /**
      * HA's `setProtectedAlarmControlPanelMode`: [mode]'s service, after the code when it needs one and the entity

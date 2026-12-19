@@ -36,7 +36,6 @@ import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -586,7 +585,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             // `.due`: a 14 px clock, then the time, in the secondary color (`--warning-color` once overdue, unless
             // the item is done: `.completed .due.overdue` is the secondary color again). A flex row centered on its
             // items: the clock stays in the middle of a time that wraps.
-            val color = if (overdue && !item.completed) ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: WARNING else ctx.theme.secondaryTextColor
+            val color = if (overdue && !item.completed) ctx.theme.color("warning-color") else ctx.theme.secondaryTextColor
             val time = todoLabel(12f, color).apply {
                 this.text = label
                 if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true) else {
@@ -768,7 +767,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private const val RESUBSCRIBE_MS = 30_000L
         /** HA's checked checkbox: its brand fill (#009ac7, measured). */
         private const val CHECKED = 0xFF009AC7.toInt()
-        private const val WARNING = 0xFFFFA600.toInt()
         private const val CREATE = 1
         private const val DELETE = 2
         private const val MOVE = 8

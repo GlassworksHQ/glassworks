@@ -776,15 +776,13 @@ internal class ThermostatDialView(
 
     /** `--disabled-color` at the slider background's 0.3 opacity: HA's track. */
     private fun trackColor(): Int = CardSurface.withAlpha(
-        dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["disabled-color"])
-            ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt(),
+        ctx.theme.color("disabled-color"),
         0.3f,
     )
 
     /** `--clear-background-color`, under each half-strength arc. */
     private fun clearColor(): Int =
-        dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["clear-background-color"])
-            ?: if (ctx.theme.dark) 0xFF111111.toInt() else Color.WHITE
+        ctx.theme.color("clear-background-color")
 
     /** The slider's mode (`SLIDER_MODES`): heat fills from the start, cool to the end, the rest the whole ring. */
     private fun sliderMode(): SliderMode {

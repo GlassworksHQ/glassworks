@@ -29,7 +29,6 @@ import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -275,10 +274,10 @@ internal class CameraStreamBadge(
         dot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(when (connection) {
-                "disconnected" -> ThemeResolver.parseColor(ctx.theme.vars["ha-color-red-60"]) ?: 0xfff3676c.toInt()
+                "disconnected" -> ctx.theme.color("ha-color-red-60")
                 "unavailable" -> 0x80ffffff.toInt()
                 "connecting" -> 0xccffffff.toInt()
-                else -> ThemeResolver.parseColor(ctx.theme.vars["ha-color-green-60"]) ?: 0xff00ac49.toInt()
+                else -> ctx.theme.color("ha-color-green-60")
             })
         }
         updatePulse()
@@ -300,7 +299,7 @@ internal class CameraStreamBadge(
         dot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(if (connecting) 0xccffffff.toInt()
-                else ThemeResolver.parseColor(ctx.theme.vars["ha-color-green-60"]) ?: 0xff00ac49.toInt())
+                else ctx.theme.color("ha-color-green-60"))
         }
         updatePulse()
     }

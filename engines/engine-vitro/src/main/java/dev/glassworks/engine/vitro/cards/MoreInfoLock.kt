@@ -18,7 +18,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -338,8 +337,8 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     /** `ha-state-icon` with a `stateValue`: the icon the lock would have in [state]. */
     private fun stateIcon(s: EntityState, state: String): String = MdiIcons.resolveIconName(null, s.copy(state = state))
 
-    private fun warningColor(): Int = ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: 0xFFFFA600.toInt()
-    private fun successColor(): Int = ThemeResolver.parseColor(ctx.theme.vars["success-color"]) ?: 0xFF43A047.toInt()
+    private fun warningColor(): Int = ctx.theme.color("warning-color")
+    private fun successColor(): Int = ctx.theme.color("success-color")
 
     private enum class ButtonState { NORMAL, CONFIRM, DONE }
 

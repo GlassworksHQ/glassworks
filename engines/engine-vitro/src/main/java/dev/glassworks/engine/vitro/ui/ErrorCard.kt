@@ -12,7 +12,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /**
  * HA's error card (hui-error-card) for a card it can't make: one whose build threw, or whose config HA's own card
@@ -44,19 +43,13 @@ open class ErrorCardView(ctx: VitroCardContext, val config: CardConfig?, val mes
 /** HA's `--ha-font-weight-bold` (Vitro's HA tokens, MarkdownCss). */
 private const val BOLD = 700
 
-/** HA's `--error-color` default. */
-private const val ERROR_RED = 0xFFDB4437.toInt()
-
-/** HA's `--warning-color` default. */
-private const val WARNING_ORANGE = 0xFFFFA600.toInt()
-
 /**
  * hui-error-card's `severity`: `error` (a card HA can't make) or `warning` (hui-warning, a card whose entity is
  * missing). Each has its icon (`ERROR_ICONS`) and its color, the icon's and the 12% wash's.
  */
-enum class HaErrorSeverity(internal val icon: String, internal val colorVar: String, internal val fallback: Int) {
-    ERROR("mdi:alert-circle-outline", "error-color", ERROR_RED),
-    WARNING("mdi:alert-outline", "warning-color", WARNING_ORANGE),
+enum class HaErrorSeverity(internal val icon: String, internal val colorVar: String) {
+    ERROR("mdi:alert-circle-outline", "error-color"),
+    WARNING("mdi:alert-outline", "warning-color"),
 }
 
 /**
@@ -95,9 +88,7 @@ internal fun errorCardContent(
     // LinearLayout clips its children at its padding by default, which cut the icon in half (t-grid-added-to-removed).
     clipToPadding = false
     minimumHeight = ctx.px(CardSurface.ERROR_CARD_MIN_DP)
-    val vars = ctx.theme.vars
-    val color = vars[severity.colorVar]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
-        ?: severity.fallback
+    val color = ctx.theme.color(severity.colorVar)
     val radius = ctx.theme.cardBorderRadiusDp * ctx.dp
     if (over != null) background = GradientDrawable().apply { cornerRadius = radius; setColor(over) }
     foreground = GradientDrawable().apply { cornerRadius = radius; setColor(CardSurface.withAlpha(color, 0.12f)) }

@@ -53,7 +53,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private val minVal = raw.optDouble("min", 0.0).takeIf { !it.isNaN() } ?: 0.0
     private val maxVal = raw.optDouble("max", 100.0).takeIf { !it.isNaN() } ?: 100.0
     private val needle = raw.optBoolean("needle", false)
-    private val info = themeColor("info-color", INFO)
+    private val info = ctx.theme.color("info-color")
     private val segments = parseSegments(raw.optJSONArray("segments"))
     private val severity = parseSeverity(raw.optJSONObject("severity"), ::severityColorOf)
     private val dial = GaugeCanvasView(
@@ -218,9 +218,9 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         levels().lastOrNull { v >= it.level }?.label?.takeIf { it.isNotEmpty() }
 
     private fun severityColorOf(key: String): Int? = when (key) {
-        "green" -> themeColor("success-color", SEVERITY_GREEN)
-        "yellow" -> themeColor("warning-color", SEVERITY_YELLOW)
-        "red" -> themeColor("error-color", SEVERITY_RED)
+        "green" -> ctx.theme.color("success-color")
+        "yellow" -> ctx.theme.color("warning-color")
+        "red" -> ctx.theme.color("error-color")
         else -> null
     }
 
@@ -228,7 +228,6 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private fun cssColor(c: String): Int? =
         ThemeResolver.parseColor(ctx.theme.vars["$c-color"]) ?: MushroomColors.parse(c, ctx.theme)
 
-    private fun themeColor(name: String, fallback: Int): Int = ThemeResolver.parseColor(ctx.theme.vars[name]) ?: fallback
 
     private fun parseSegments(arr: JSONArray?): List<Segment>? {
         if (arr == null) return null
