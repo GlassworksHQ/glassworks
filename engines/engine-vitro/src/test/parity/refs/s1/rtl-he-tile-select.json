@@ -2,7 +2,7 @@
  "case": "rtl-he-tile-select",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1d9911fb8b01e0ba6320dd62e2ee8f904b45e6966124946ab9b1a85bced9a8f3",
+ "pngSha256": "df64a9c6d127a45bba3ccddbb9c2f13e1a2c6e03ebf7fc7af6712218de008bf8",
  "captureEnv": 4,
  "textRev": 4,
  "haVersion": "2026.12.2",
@@ -37,10 +37,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "מצב משאבת חום",
-   "x": 87.48,
+   "text": "מצב",
+   "x": 163.78,
    "y": 17.61,
-   "w": 102.52,
+   "w": 26.22,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -83,7 +83,7 @@
      "Eco",
      "Away"
     ],
-    "friendly_name": "מצב משאבת חום"
+    "friendly_name": "מצב"
    },
    "lc": 1794496080,
    "lu": 1794496080
@@ -95,7 +95,7 @@
    {
     "ei": "select.select_option",
     "pl": "demo",
-    "en": "מצב משאבת חום"
+    "en": "מצב"
    }
   ],
   "devices": [],

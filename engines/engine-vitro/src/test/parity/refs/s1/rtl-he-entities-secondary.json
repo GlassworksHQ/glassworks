@@ -2,7 +2,7 @@
  "case": "rtl-he-entities-secondary",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a81480cf0c02b9412f5b5aa994023757c864adf83d1cd4a54e83bfce5850218a",
+ "pngSha256": "14b9d9827067d1084955897e2b65a188be808588c570fca33816ccf8e7474996",
  "captureEnv": 4,
  "textRev": 4,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 201
+  "height": 148
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 184.34,
+   "h": 131.56,
    "type": "hui-entities-card"
   }
  ],
@@ -85,32 +85,6 @@
    "weight": 400,
    "color": "rgb(155, 155, 155)",
    "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "מכונת קפה",
-   "x": 360.17,
-   "y": 125.56,
-   "w": 66.83,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "switch.coffee_maker",
-   "x": 297.55,
-   "y": 147.95,
-   "w": 129.45,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(155, 155, 155)",
-   "transform": "none"
   }
  ],
  "states": {
@@ -139,14 +113,6 @@
    },
    "lc": 1794497580,
    "lu": 1794497580
-  },
-  "switch.coffee_maker": {
-   "s": "off",
-   "a": {
-    "friendly_name": "מכונת קפה"
-   },
-   "lc": 1794496980,
-   "lu": 1794496980
   }
  },
  "templates": {},
@@ -161,19 +127,13 @@
     "ei": "light.desk_lamp",
     "pl": "demo",
     "en": "מנורת שולחן"
-   },
-   {
-    "ei": "switch.coffee_maker",
-    "pl": "demo",
-    "en": "מכונת קפה"
    }
   ],
   "devices": [],
   "requested": {
    "domains": [
     "automation",
-    "light",
-    "switch"
+    "light"
    ],
    "platforms": []
   },
@@ -201,14 +161,6 @@
          "off": "mdi:star-off"
         }
        }
-      }
-     }
-    },
-    "switch": {
-     "_": {
-      "default": "mdi:toggle-switch-variant",
-      "state": {
-       "off": "mdi:toggle-switch-variant-off"
       }
      }
     }
@@ -258,9 +210,7 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "לא ידוע",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "לבן",
-    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
-    "component.switch.entity_component._.state.off": "כבוי",
-    "component.switch.entity_component._.state.on": "מופעל"
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
    },
    "entity": {}
   }

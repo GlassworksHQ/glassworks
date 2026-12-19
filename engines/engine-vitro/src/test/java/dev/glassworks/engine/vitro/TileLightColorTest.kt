@@ -272,7 +272,9 @@ class TileLightColorTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun saturationTrackEndsMatchTheTouchDirectionAfterAnRtlChange() {
+    // hui-light-color-card-feature's gradient is `to right` with no `:dir(rtl)` rule and ha-control-slider doesn't flip its
+    // background: right to left, the track stays white on the left while the value runs from the right (#3104).
+    fun saturationTrackStaysToRightWhileTheTouchRunsFromTheRightAfterAnRtlChange() {
         val flags = activity.applicationInfo.flags
         try {
             activity.applicationInfo.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
@@ -283,8 +285,8 @@ class TileLightColorTest {
             assertTrue(Color.green(white) > 240 && Color.green(red) < 15)
             row.layoutDirection = View.LAYOUT_DIRECTION_RTL
             row.size()
-            assertEquals(red, sat.trackColor(8))
-            assertEquals(white, sat.trackColor(sat.width - 9))
+            assertEquals(white, sat.trackColor(8))
+            assertEquals(red, sat.trackColor(sat.width - 9))
             sat.tap(0)
             sat.tap(sat.width)
             assertEquals(listOf("light.turn_on light.desk [0,100]", "light.turn_on light.desk [0,0]"), calls)

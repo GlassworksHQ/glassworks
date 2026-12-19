@@ -2,7 +2,7 @@
  "case": "rtl-he-logbook",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3c48b90ed13032fcf987ee09cffe761386f17cf174cad0a0b6f3d9f647bb57b6",
+ "pngSha256": "f86bc6de31ac6cecb7e39a3eef07ac7bbc0150348b46c0871d6ff6b2fe920099",
  "captureEnv": 4,
  "textRev": 4,
  "haVersion": "2026.12.2",
@@ -76,10 +76,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "דלת כניסה",
-   "x": 384.33,
+   "text": "דלת",
+   "x": 422.19,
    "y": 99.19,
-   "w": 62.67,
+   "w": 24.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -128,10 +128,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "חלון חדר שינה",
-   "x": 362.8,
+   "text": "חלון",
+   "x": 422.27,
    "y": 161.77,
-   "w": 84.2,
+   "w": 24.73,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -180,10 +180,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "דלת כניסה",
-   "x": 384.33,
+   "text": "דלת",
+   "x": 422.19,
    "y": 224.34,
-   "w": 62.67,
+   "w": 24.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -235,7 +235,7 @@
    "s": "on",
    "a": {
     "device_class": "window",
-    "friendly_name": "חלון חדר שינה"
+    "friendly_name": "חלון"
    },
    "lc": 1794497280,
    "lu": 1794497280
@@ -243,7 +243,7 @@
   "lock.front_door": {
    "s": "unlocked",
    "a": {
-    "friendly_name": "דלת כניסה"
+    "friendly_name": "דלת"
    },
    "lc": 1794499080,
    "lu": 1794499080
@@ -254,12 +254,12 @@
   "entities": [
    {
     "ei": "binary_sensor.bedroom_window",
-    "en": "חלון חדר שינה",
+    "en": "חלון",
     "ai": "bedroom"
    },
    {
     "ei": "lock.front_door",
-    "en": "דלת כניסה",
+    "en": "דלת",
     "ai": "hall"
    }
   ],
