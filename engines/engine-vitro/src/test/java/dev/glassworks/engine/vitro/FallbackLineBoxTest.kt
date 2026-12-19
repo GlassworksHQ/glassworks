@@ -122,7 +122,7 @@ class FallbackLineBoxTest {
         ctx("he")
         val view = line(null)
         fun grew(text: CharSequence): Boolean {
-            val l = android.text.StaticLayout.Builder.obtain(text, 0, text.length, view.paint, 600).setIncludePad(false).build()
+            val l = android.text.StaticLayout.Builder.obtain(text, 0, text.length, view.paint, 600).setIncludePad(false).setUseLineSpacingFromFallbacks(true).build()
             return dev.glassworks.engine.vitro.ui.fallbackGrew(l, view)
         }
         val two = "מזגן\nמזגן"
