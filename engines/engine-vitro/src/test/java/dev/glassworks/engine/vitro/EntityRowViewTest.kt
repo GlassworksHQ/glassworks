@@ -880,7 +880,7 @@ class EntityRowViewTest {
     /**
      * #3035 review: a right-to-left name whose logical first letter doesn't fit before the "…" but whose visual first one
      * does is cut as Gecko cuts it, from the left, and isn't clipped bare. The letters are the host's widest and
-     * narrowest Hebrew ones (its fonts have their own Hebrew widths); the narrow one ends the name, so it's at the left.
+     * narrowest Hebrew ones (its fonts have their own Hebrew widths).
      */
     @Test
     fun aNameWhoseVisualFirstLetterFitsIsCutFromTheLeft() {
@@ -892,7 +892,8 @@ class EntityRowViewTest {
         val ellipsis = paint.measureText("\u2026")
         val box = kotlin.math.ceil(paint.measureText(narrow.toString()) + ellipsis + 1f).toInt()
         assertTrue("$wide is wider than $narrow by 3 px", paint.measureText(wide.toString()) + ellipsis > box + 1f)
-        put("light.kitchen", "on", "friendly_name" to "$wide$narrow")
+        // Three wide letters, so the name overflows; the narrow one ends it, at its left.
+        put("light.kitchen", "on", "friendly_name" to "$wide$wide$wide$narrow")
         val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = less + box)
         val row = all(card).filterIsInstance<EntityRowView>().single()
         assertFalse("not clipped bare", row.nameSqueezed)
