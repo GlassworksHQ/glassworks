@@ -116,16 +116,18 @@ test('visible text: the ellipsis of a left-to-right line of right-to-left text',
     const [he] = r.texts;
     assert.ok(he.visible.endsWith('…') && he.ellipsized, he.visible);
     const { right, ellipsis } = await page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '16px sans-serif';
+      const ellipsis = c.measureText('…').width;
       const n = document.querySelector('.c').firstChild;
       const rg = document.createRange();
       const t = n.textContent;
+      // The glyphs Gecko keeps: those that end before the "…" (the probe's cut).
       let right = 0;
-      for (let i = 0; i < t.length; i++) { rg.setStart(n, i); rg.setEnd(n, i + 1); const b = rg.getBoundingClientRect(); if (b.right <= 120 && t[i] !== ' ') right = Math.max(right, b.right); }
-      const c = document.createElement('canvas').getContext('2d');
-      c.font = '16px sans-serif';
-      return { right, ellipsis: c.measureText('…').width };
+      for (let i = 0; i < t.length; i++) { rg.setStart(n, i); rg.setEnd(n, i + 1); const b = rg.getBoundingClientRect(); if (b.right <= 120 - ellipsis && t[i] !== ' ') right = Math.max(right, b.right); }
+      return { right, ellipsis };
     });
-    // Kept letters end left of the "…" (the cut makes room for it), and the box ends at the "…"'s right.
+    // The box ends at the "…"'s right, after the rightmost glyph kept.
     const end = he.box.x + he.box.w;
     assert.ok(end >= right + ellipsis - 1, `box ends at ${end}, rightmost kept glyph at ${right}, "…" ${ellipsis} wide`);
     assert.ok(end <= 120.5, `box ends at ${end}`);
