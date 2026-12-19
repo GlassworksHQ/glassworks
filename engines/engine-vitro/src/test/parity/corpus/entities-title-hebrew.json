@@ -1,0 +1,66 @@
+{
+ "title": "Entities: a Hebrew title in a left-to-right dashboard (#3033)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "הבית",
+  "entities": [
+   "light.kitchen_lamp",
+   "sensor.balcony_temperature",
+   "switch.coffee_maker"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.kitchen_lamp": {
+    "state": "on",
+    "last_changed": "-42m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Kitchen lamp",
+     "supported_features": 0
+    }
+   },
+   "sensor.balcony_temperature": {
+    "state": "21.5",
+    "last_changed": "-17m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Balcony sensor"
+    }
+   },
+   "switch.coffee_maker": {
+    "state": "off",
+    "last_changed": "-95m",
+    "attributes": {
+     "friendly_name": "Coffee maker"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_lamp",
+    "pl": "template",
+    "en": "Kitchen lamp"
+   },
+   {
+    "ei": "sensor.balcony_temperature",
+    "pl": "template",
+    "dp": 1,
+    "en": "Balcony sensor"
+   },
+   {
+    "ei": "switch.coffee_maker",
+    "pl": "template",
+    "en": "Coffee maker"
+   }
+  ]
+ }
+}
