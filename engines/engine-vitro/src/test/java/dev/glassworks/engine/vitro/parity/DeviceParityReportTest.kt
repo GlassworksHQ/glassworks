@@ -335,10 +335,22 @@ class DeviceParityReportTest {
             // Every card's cell on each side, screen px: where another card's content lands ([NeighbourSpill]).
             val webCells = ws.map(::webPx); val vitroCells = vs.map(::vitroPx)
             // Each slot's reach on each screen ([CardOverflow]), measured once: a card's own, and its neighbours', which
-            // tell what in its crop another card provably owns ([NeighbourSpill.entering]).
-            val webReaches = HashMap<Int, CardOverflow.Reach>(); val vitroReaches = HashMap<Int, CardOverflow.Reach>()
-            fun webReach(j: Int) = webReaches.getOrPut(j) { CardOverflow.measure(wpx, wb.width, wb.height, webCells[j], webCells.filterIndexed { k, _ -> k != j }) }
-            fun vitroReach(j: Int) = vitroReaches.getOrPut(j) { CardOverflow.measure(vpx, vb.width, vb.height, vitroCells[j], vitroCells.filterIndexed { k, _ -> k != j }) }
+            // tell what in its crop another card provably owns ([NeighbourSpill.entering]). A slot is measured with its
+            // other screen's slot (the same section's, in order), so both screens agree on whose ink is whose
+            // ([CardOverflow.measurePair]); a slot with no partner alone.
+            val webToVitro = HashMap<Int, Int>()
+            for (sec in ws.map { it.optInt("section", -1) }.distinct()) {
+                ws.indices.filter { ws[it].optInt("section", -1) == sec }.zip(vs.indices.filter { vs[it].optInt("section", -1) == sec }).forEach { (a, b) -> webToVitro[a] = b }
+            }
+            val vitroToWeb = webToVitro.entries.associate { it.value to it.key }
+            val reachPairs = HashMap<Int, Pair<CardOverflow.Reach, CardOverflow.Reach>>()
+            val alone = HashMap<Pair<Boolean, Int>, CardOverflow.Reach>()
+            fun webScreen(j: Int) = CardOverflow.Screen(wpx, wb.width, wb.height, webCells[j], webCells.filterIndexed { k, _ -> k != j })
+            fun vitroScreen(j: Int) = CardOverflow.Screen(vpx, vb.width, vb.height, vitroCells[j], vitroCells.filterIndexed { k, _ -> k != j })
+            fun pairOf(wj: Int, vj: Int) = reachPairs.getOrPut(wj) { CardOverflow.measurePair(webScreen(wj), vitroScreen(vj)) }
+            fun CardOverflow.Screen.alone(web: Boolean, j: Int) = alone.getOrPut(web to j) { CardOverflow.measure(px, w, h, cell, others) }
+            fun webReach(j: Int) = webToVitro[j]?.let { pairOf(j, it).first } ?: webScreen(j).alone(true, j)
+            fun vitroReach(j: Int) = vitroToWeb[j]?.let { pairOf(it, j).second } ?: vitroScreen(j).alone(false, j)
             for ((id, width, si) in units) {
                 // This unit's row: at its width, a More Info case's dialog, or a viewport profile (`narrow`/`compact`/`wide`).
                 var islandFrames: String? = null
@@ -505,10 +517,8 @@ class DeviceParityReportTest {
                     val own = listOf<(Int, Int) -> Boolean>(
                         { x, y -> webReach?.owns(wr[0] - m + x, wr[1] - m + y) == true }, { x, y -> vitroReach?.owns(vr[0] - m + x, vr[1] - m + y) == true },
                     )
-                    val foreign = listOf<(Int, Int) -> Boolean>(
-                        { x, y -> webOthers.any { it.owns(wr[0] - m + x, wr[1] - m + y) } }, { x, y -> vitroOthers.any { it.owns(vr[0] - m + x, vr[1] - m + y) } },
-                    )
-                    val entering = NeighbourSpill.entering(a, c, cw, ch, m, spillPad, (2 * density).roundToInt(), packed = si != null, own = own, foreign = foreign)
+                    val foreign = listOf(NeighbourSpill.foreign(webOthers, wr[0] - m, wr[1] - m), NeighbourSpill.foreign(vitroOthers, vr[0] - m, vr[1] - m))
+                    val entering = NeighbourSpill.entering(cw, ch, packed = si != null, own = own, foreign = foreign)
                     val outside = NeighbourSpill.leftOut(spill, entering, cw, ch)
                     covered = maxOf(covered, outside.covered)
                     val masked = maskBoxes + outside.masks

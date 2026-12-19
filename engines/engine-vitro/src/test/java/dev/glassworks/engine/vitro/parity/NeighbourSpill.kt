@@ -26,11 +26,11 @@ import kotlin.math.roundToInt
  *    in its own cell never reaches a neighbour's crop (the crop is the cell and 8 CSS px; cells are 24 px apart), so
  *    every other card keeps every pixel. The report gives each card's covered share ([coveredShare]); past
  *    [MAX_COVERED], the card isn't judged ([unjudged]).
- *  - [entering]: ink that crosses the crop's outer edge comes from outside the card, and its rows are left out on both
- *    sides, to where it ends: a neighbour's overflow that brings no text into the crop decided a card's shape on
- *    #3035's run (#3043). The card that draws it answers for it ([CardOverflow]). The share it covers counts as
- *    [masks]' does ([leftOut]), and a text run under it isn't weighed. The card's own ink running out across that edge
- *    isn't another card's: it stays in the crop, judged, and the `overflow` gate judges how far it runs.
+ *  - [entering]: ink a packed neighbour provably owns, running into the crop, is left out on both sides, px by px: a
+ *    neighbour's overflow that brings no text into the crop decided a card's shape on #3035's run (#3043). The card
+ *    that draws it answers for it ([CardOverflow]). The share it covers counts as [masks]' does ([leftOut]), and a text
+ *    run under it isn't weighed. The card's own ink, and ink no card provably owns, stay in the crop, judged, and the
+ *    `overflow` gate judges how far the card's own runs.
  *  - [onAnotherCard]: the card's own text that runs onto another slot's cell isn't weighed (its weight and width are read
  *    from the screen's pixels in its box, and there they hold the other card's too). Its text is still checked as text.
  *
@@ -128,100 +128,57 @@ internal object NeighbourSpill {
     fun onAnotherCard(box: IntArray?, slot: Int, cells: List<IntArray>, neighbour: (Int) -> Boolean): Boolean =
         box != null && cells.indices.any { it != slot && neighbour(it) && overlaps(box, cells[it]) }
 
-    /**
-     * Where ink comes into a [w] x [h] crop from outside it, on a [packed] screen (crop px, x, y, w, h). The crop is the
-     * card's cell and [m] px round it, and its outer edge lies inside the gap between cells, where a card draws nothing
-     * of its own: ink on that edge is another card's overflow running in, or the card's own running out, which the
-     * `overflow` gate judges ([CardOverflow]). A w150 alarm panel's orange "Arming" pill ran past its cell into the
-     * chips card packed to its right, with no text of its own in the crop, so no band of [masks] covered it; Vitro's
-     * reached 2 px further, into the chips card's cell, and the chips card failed on shape with its own pixels matching
-     * (#3043).
-     *
-     * For each side, the rows (or columns) where either image ([a], [b]) has ink on the crop's outer edge, [grow] px more
-     * each way for the ink's antialiased rim, are left out on both sides from that edge to where the ink running in from
-     * it ends, at least the margin, and [pad] px past it. Ink is off the background by more than [EDGE_INK] in a channel,
-     * and the background along an edge runs between the edge's two ends, so a gradient behind the cards isn't ink. A
-     * whole view or a More Info screen masks nothing: a spill there is the dashboard's own layout, to judge.
-     *
-     * Edge ink is left out only when another card provably owns it: [foreign], one per image, tells which crop px a
-     * packed neighbour's reach holds ([CardOverflow.Reach.owns]), and [own] which px the card's own holds. Ink that both
-     * hold, or neither (a detached icon with the background between it and its cell), stays in and is judged: a false
-     * fail is far better than a false pass, and left out as another card's, a detached icon's 10 px move passed
-     * everywhere (in-house review of #3078). How deep the mask runs is read on the rows it leaves out only, and stops
-     * at the card's own px: the card's own bar in the grow window took the mask across the whole crop.
-     */
-    fun entering(
-        a: IntArray, b: IntArray, w: Int, h: Int, m: Int, pad: Int, grow: Int, packed: Boolean,
-        own: List<(Int, Int) -> Boolean>, foreign: List<(Int, Int) -> Boolean>,
-    ): List<IntArray> {
-        if (!packed || m <= 0 || w <= 2 * m || h <= 2 * m) return emptyList()
-        val images = listOf(Edges(a, w, h), Edges(b, w, h))
-        val out = ArrayList<IntArray>()
-        for (side in 0 until 4) {
-            val along = if (side % 2 == 0) h else w
-            val across = if (side % 2 == 0) w else h
-            // Whether image [i]'s ink on the edge at [p] is another card's: held by another card's reach, not this one's.
-            fun theirs(i: Int, p: Int): Boolean {
-                if (!images[i].ink(side, p, 0)) return false
-                val at = images[i].at(side, p, 0)
-                return foreign[i](at % w, at / w) && !own[i](at % w, at / w)
-            }
-            val hit = BooleanArray(along) { p -> images.indices.any { i -> theirs(i, p) } }
-            for ((from, until) in runs(hit, grow)) {
-                val reach = (from until until).maxOf { p -> images.indices.maxOf { i -> if (theirs(i, p)) images[i].reach(side, p, across, own[i]) else 0 } }
-                val depth = minOf(across, maxOf(m, reach) + pad)
-                out += when (side) {
-                    0 -> intArrayOf(0, from, depth, until - from)
-                    1 -> intArrayOf(from, 0, until - from, depth)
-                    2 -> intArrayOf(w - depth, from, depth, until - from)
-                    else -> intArrayOf(from, h - depth, until - from, depth)
-                }
-            }
-        }
-        return out
-    }
-
-    /** Which px of a crop another card's reach holds, one image's. */
+    /** Which px of a crop another card's reach holds, one image's: each of them in crop px [x0] until [x1], [y0] until [y1]. */
     fun interface Owned {
         fun each(x0: Int, y0: Int, x1: Int, y1: Int, f: (Int, Int) -> Unit)
     }
 
-    /** What the [reaches] of a screen's other cards hold, in a crop whose top-left is screen px ([x], [y]). */
+    /**
+     * What the [reaches] of a screen's other cards hold, in a crop whose top-left is screen px ([x], [y]): the cards the
+     * report passes are the packed neighbours ([packedNeighbours]), so the same case's other cards, and every card on a
+     * whole view, never count as another card here.
+     */
     fun foreign(reaches: List<CardOverflow.Reach>, x: Int, y: Int): Owned = Owned { x0, y0, x1, y1, f ->
         for (r in reaches) r.eachOwned(x + x0, y + y0, x + x1, y + y1) { sx, sy -> f(sx - x, sy - y) }
     }
 
     /**
-     * Stub for #3118's tests: the band rule before it, read from ownership at density 1.5 (margin 12, pad 18, grow 3):
-     * the rows where another card's px lies on the crop's outer edge, out to where its px run from the edge ends (at
-     * least the margin) and the pad past it, 3 rows more each way.
+     * Where another card's ink lies in a [w] x [h] crop, on a [packed] screen (crop px, x, y, w, h). A w150 alarm panel's
+     * orange "Arming" pill ran past its cell into the chips card packed to its right, with no text of its own in the
+     * crop, so no band of [masks] covered it; Vitro's reached 2 px further, into the chips card's cell, and the chips
+     * card failed on shape with its own pixels matching (#3043). The card that draws such ink answers for it
+     * ([CardOverflow]).
+     *
+     * A px is left out only when another card provably owns it: [foreign], one per image, gives the crop px a packed
+     * neighbour's reach holds ([CardOverflow.Reach.eachOwned]: its ink across the gap and on into this card, with its
+     * antialiased rim), and [own] which px this card's holds. The mask is those px less every px this card's own reach
+     * holds, on both images: a px either image's neighbour holds is left out of both. Ink that
+     * both cards hold, or neither (a detached icon with the background between it and its cell), stays in and is
+     * judged: a false fail is far better than a false pass. Left out as a band of rows from the crop's edge, past the
+     * ink's end by a pad, a detached icon on the pill's rows moved 10 px and passed, as did the card's own overflow
+     * growing inside the band (#3118). A whole view or a More Info screen masks nothing: a spill there is the
+     * dashboard's own layout, to judge.
      */
     fun entering(w: Int, h: Int, packed: Boolean, own: List<(Int, Int) -> Boolean>, foreign: List<Owned>): List<IntArray> {
-        if (!packed || w <= 24 || h <= 24) return emptyList()
-        val held = BooleanArray(w * h)
-        for (f in foreign) f.each(0, 0, w, h) { x, y -> if (own.none { it(x, y) }) held[y * w + x] = true }
+        if (!packed || w <= 0 || h <= 0) return emptyList()
+        val hit = BooleanArray(w * h)
+        for (f in foreign) f.each(0, 0, w, h) { x, y -> if (own.none { it(x, y) }) hit[y * w + x] = true }
+        // Each row's runs, a rect per run, the same run on the rows below it made one taller rect.
         val out = ArrayList<IntArray>()
-        for (side in 0 until 4) {
-            val along = if (side % 2 == 0) h else w
-            val across = if (side % 2 == 0) w else h
-            fun at(p: Int, k: Int) = when (side) { 0 -> p * w + k; 1 -> k * w + p; 2 -> p * w + (w - 1 - k); else -> (h - 1 - k) * w + p }
-            val hit = BooleanArray(along) { held[at(it, 0)] }
-            var i = 0
-            while (i < along) {
-                if (!hit[i]) { i++; continue }
-                var j = i
-                while (j < along && hit[j]) j++
-                val from = maxOf(0, i - 3); val until = minOf(along, j + 3)
-                val reach = (i until j).maxOf { p -> var k = 0; while (k < across && held[at(p, k)]) k++; k }
-                val depth = minOf(across, maxOf(12, reach) + 18)
-                out += when (side) {
-                    0 -> intArrayOf(0, from, depth, until - from)
-                    1 -> intArrayOf(from, 0, until - from, depth)
-                    2 -> intArrayOf(w - depth, from, depth, until - from)
-                    else -> intArrayOf(from, h - depth, until - from, depth)
-                }
-                i = j
+        val open = HashMap<Long, IntArray>()
+        for (y in 0 until h) {
+            val seen = HashSet<Long>()
+            var x = 0
+            while (x < w) {
+                if (!hit[y * w + x]) { x++; continue }
+                val start = x
+                while (x < w && hit[y * w + x]) x++
+                val key = start.toLong() shl 32 or x.toLong()
+                seen += key
+                val r = open[key]
+                if (r != null && r[1] + r[3] == y) r[3]++ else IntArray(4).also { n -> n[0] = start; n[1] = y; n[2] = x - start; n[3] = 1; open[key] = n; out += n }
             }
+            open.keys.retainAll(seen)
         }
         return out
     }
@@ -239,80 +196,14 @@ internal object NeighbourSpill {
     fun leftOut(spill: List<IntArray>, entering: List<IntArray>, w: Int, h: Int): LeftOut =
         (spill + entering).let { LeftOut(it, coveredShare(it, w, h)) }
 
-    /**
-     * A crop's edges, side by side ([entering]'s: left, top, right, bottom): pixel [k] px in from [side] at [p] along it,
-     * the background there, and whether it's ink.
-     */
-    private class Edges(val img: IntArray, val w: Int, val h: Int) {
-        fun at(side: Int, p: Int, k: Int): Int = when (side) {
-            0 -> p * w + k
-            1 -> k * w + p
-            2 -> p * w + (w - 1 - k)
-            else -> (h - 1 - k) * w + p
-        }
-
-        /** Each edge's two ends, the median of the 3 x 3 px at each corner: the background the edge runs between. */
-        private val ends = Array(4) { side ->
-            val n = if (side % 2 == 0) h else w
-            intArrayOf(corner(side, 0, 1), corner(side, n - 1, -1))
-        }
-
-        private fun corner(side: Int, p: Int, step: Int): Int {
-            val px = (0 until 3).flatMap { dp -> (0 until 3).map { k -> img[at(side, p + step * dp, k)] } }
-            fun median(shift: Int) = px.map { (it shr shift) and 0xFF }.sorted()[px.size / 2]
-            return (0xFF shl 24) or (median(16) shl 16) or (median(8) shl 8) or median(0)
-        }
-
-        fun background(side: Int, p: Int): Int {
-            val n = if (side % 2 == 0) h else w
-            val t = if (n <= 1) 0.0 else p.toDouble() / (n - 1)
-            val (c0, c1) = ends[side].let { it[0] to it[1] }
-            fun mix(shift: Int) = (((c0 shr shift) and 0xFF) * (1 - t) + ((c1 shr shift) and 0xFF) * t).roundToInt()
-            return (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
-        }
-
-        fun ink(side: Int, p: Int, k: Int): Boolean = isInk(img[at(side, p, k)], background(side, p))
-
-        /**
-         * How far ink runs in from [side] at [p], px, up to [across]: the ink on the edge, carrying on within [EDGE_INK]
-         * of its color, up to the card's own px ([mine]). The card's own border and fill aren't the ink coming in: read
-         * as ink, an alert card's brown fill took the mask across its whole crop, under a w150 alarm panel's pill that
-         * ran in at its edge (#3078).
-         */
-        fun reach(side: Int, p: Int, across: Int, mine: (Int, Int) -> Boolean): Int {
-            val ref = img[at(side, p, 0)]
-            var k = 0
-            while (k < across && ink(side, p, k) && channelDiff(img[at(side, p, k)], ref) <= EDGE_INK && at(side, p, k).let { !mine(it % w, it / w) }) k++
-            return k
-        }
-    }
-
-    /** The runs of true in [hit], each [grow] more each way, merged where they meet: from, until. */
-    private fun runs(hit: BooleanArray, grow: Int): List<Pair<Int, Int>> {
-        val out = ArrayList<Pair<Int, Int>>()
-        var i = 0
-        while (i < hit.size) {
-            if (!hit[i]) { i++; continue }
-            var j = i
-            while (j < hit.size && hit[j]) j++
-            val from = maxOf(0, i - grow); val until = minOf(hit.size, j + grow)
-            if (out.isNotEmpty() && from <= out.last().second) out[out.size - 1] = out.last().first to until else out += from to until
-            i = j
-        }
-        return out
-    }
-
-    /** Whether [p] is ink on a background [bg]: off it by more than [EDGE_INK] in any channel. */
-    private fun isInk(p: Int, bg: Int): Boolean = channelDiff(p, bg) > EDGE_INK
-
     /** How far apart two colors are: the most they differ by in a channel. */
     internal fun channelDiff(p: Int, q: Int): Int =
         maxOf(abs(((p shr 16) and 0xFF) - ((q shr 16) and 0xFF)), abs(((p shr 8) and 0xFF) - ((q shr 8) and 0xFF)), abs((p and 0xFF) - (q and 0xFF)))
 
     /**
-     * How far off the background a channel must be for a pixel on the crop's edge to be ink: a faint shadow isn't. And
-     * how close to the ink beside it a pixel must be to be that ink carrying on into a card ([Edges.reach],
-     * [CardOverflow]): a card's own border and fill aren't the ink. Twice this, a w150 alarm panel's grey pill, hidden
+     * How far off the background a channel must be for a pixel past a card's cell to be ink: a faint shadow isn't. And
+     * how close to the ink beside it a pixel must be to be that ink carrying on into a card ([CardOverflow]): a card's
+     * own border and fill aren't the ink. Twice this, a w150 alarm panel's grey pill, hidden
      * under the alert card packed beside it, read as running 28 px into the alert from one antialiased row (a #565656
      * px against the alert's #614e16 fill), on #3078's run.
      */

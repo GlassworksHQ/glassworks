@@ -186,8 +186,8 @@ class CardOverflowTest {
         assertEquals(webVictim.extents[0], vitroVictim.extents[0], 1e-9)
         val (webOwner, vitroOwner) = pair(outline(false), outline(true), owner, victim)
         assertEquals(webOwner.extents[2], vitroOwner.extents[2], 1e-9)
-        // Broken at the gap's far end instead: the top stroke's first row stops a px short of the owner, so on that row
-        // the outline only touches the victim. The row next to it crosses, so it is still the owner's.
+        // Broken at the gap's far end instead: the top stroke's first row stops a px short of the owner, within the 2 px
+        // that still touch it, and the next row breaks a px further in. Against the unbroken outline, neither card fails.
         val farEnd = IntArray(w * h) { i ->
             val x = i % w; val y = i / w
             val stroke = x in 240..295 && y in 60..80 && (y <= 61 || y >= 79 || x <= 241 || x >= 294)
@@ -197,8 +197,10 @@ class CardOverflowTest {
                 else -> bg
             }
         }
-        assertEquals(0.0, extents(farEnd, victim)[0], 1e-9)
-        assertEquals(41.0, extents(farEnd, owner)[2], 1e-9)
+        val (webFar, vitroFar) = pair(outline(false), farEnd, victim, owner)
+        assertFalse(CardOverflow.worst(webFar.extents, vitroFar.extents, m).first > ParityGates.MAX_OVERFLOW_PX)
+        val (webFarOwner, vitroFarOwner) = pair(outline(false), farEnd, owner, victim)
+        assertFalse(CardOverflow.worst(webFarOwner.extents, vitroFarOwner.extents, m).first > ParityGates.MAX_OVERFLOW_PX)
     }
 
     /**
@@ -421,11 +423,11 @@ class CardOverflowTest {
     }
 
     /**
-     * The victim's pill has a 1 px tail hanging under it in the gap, touching neither card's cell. It goes with the
-     * pill: the victim's, not the owner's.
+     * The victim's pill has a 1 px tail hanging under it in the gap, touching neither card's cell. No card provably owns
+     * it, so both keep it: each measures it, and neither crop leaves it out (#3118).
      */
     @Test
-    fun aFloatingRowOfTheNeighboursPillIsTheNeighbours() {
+    fun aFloatingRowOfTheNeighboursPillIsBothCards() {
         val px = IntArray(w * h) { i ->
             val x = i % w; val y = i / w
             when {
@@ -434,9 +436,10 @@ class CardOverflowTest {
                 else -> bg
             }
         }
-        assertEquals(0.0, extents(px, owner)[2], 1e-9)
-        assertFalse(CardOverflow.measure(px, w, h, owner, listOf(victim)).owns(270, 71))
+        assertEquals(21.0, extents(px, owner)[2], 1e-9)
+        assertTrue(CardOverflow.measure(px, w, h, owner, listOf(victim)).owns(270, 71))
         assertTrue(CardOverflow.measure(px, w, h, victim, listOf(owner)).owns(270, 71))
+        assertFalse(covers(masksIn(px, px, owner, victim), owner, 266, 71))
     }
 
     /**
@@ -500,9 +503,12 @@ class CardOverflowTest {
         }
         assertEquals(36.0, extents(bar(21), owner)[2], 1e-9)
         assertEquals(0.0, extents(bar(22), owner)[2], 1e-9)
-        val (web, vitro) = pair(bar(21), bar(22), owner, victim)
-        assertEquals(36.0, web.extents[2], 1e-9)
-        assertEquals(36.0, vitro.extents[2], 1e-9)
+        // Either way round: the clear lead on HA's screen or on Vitro's.
+        for ((a, b) in listOf(21 to 22, 22 to 21)) {
+            val (web, vitro) = pair(bar(a), bar(b), owner, victim)
+            assertEquals("$a, $b", 36.0, web.extents[2], 1e-9)
+            assertEquals("$a, $b", 36.0, vitro.extents[2], 1e-9)
+        }
         val (webVictim, vitroVictim) = pair(bar(21), bar(22), victim, owner)
         assertFalse(CardOverflow.worst(webVictim.extents, vitroVictim.extents, m).first > ParityGates.MAX_OVERFLOW_PX)
     }
@@ -526,6 +532,26 @@ class CardOverflowTest {
         val (web, vitro) = pair(shape(1), shape(2), owner, victim)
         assertEquals(21.0, web.extents[2], 1e-9)
         assertEquals(22.0, vitro.extents[2], 1e-9)
+    }
+
+    /**
+     * HA's shape touches the owner's cell on rows 60 to 70 (1 to 5 px out); on Vitro's those rows have only an icon 15
+     * to 20 px out. Only a px or two further is followed on the other screen: the icon isn't the shape moved, and isn't
+     * followed. Followed to the first ink at any depth, it read 21 px on Vitro only (#3118's replay).
+     */
+    @Test
+    fun aRowFollowedOnTheOtherScreenIsFollowedOnlyAPxOrTwoFurther() {
+        fun screen(from: Int, until: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..70 && x - (owner[0] + owner[2]) in from until until -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val (web, vitro) = pair(screen(1, 6), screen(15, 21), owner, victim)
+        assertEquals(6.0, web.extents[2], 1e-9)
+        assertEquals(0.0, vitro.extents[2], 1e-9)
     }
 
     /**
@@ -568,6 +594,27 @@ class CardOverflowTest {
         }
         assertTrue(CardOverflow.measure(px, w, h, owner, listOf(victim)).owns(258, 65))
         assertFalse(covers(masksIn(px, px, owner, victim), owner, 258, 65))
+    }
+
+    /**
+     * The victim's pill has an antialiased rim, rows 59 and 71 at #2a2a2a, off the page's #111111 but under ink. The rim
+     * is the pill's too: the owner's crop leaves it out with the pill, as it would otherwise read a row of the
+     * neighbour's edge as the card's (#3118).
+     */
+    @Test
+    fun aPillsAntialiasedRimIsLeftOutWithIt() {
+        val px = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..70 && x in 250..330 -> 0xFF9E9E9E.toInt()
+                (y == 59 || y == 71) && x in 250..330 -> 0xFF2A2A2A.toInt()
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val masks = masksIn(px, px, owner, victim)
+        assertTrue(covers(masks, owner, 260, 59))
+        assertTrue(covers(masks, owner, 260, 71))
     }
 
     /** The victim's pill comes into the owner's crop in Vitro only: the px left out are left out of both images. */
@@ -766,9 +813,9 @@ class CardOverflowTest {
         val entering = masksIn(web, vitro, owner, victim)
         assertEquals(emptyList<List<Int>>(), entering)
         assertEquals(null, NeighbourSpill.unjudged(NeighbourSpill.leftOut(emptyList(), entering.map { it.toIntArray() }, cw, ch).covered))
-        // Held by another card's reach instead, that ink would be left out, over most of the crop.
+        // Held by another card's reach instead, that ink would be left out.
         val blind = NeighbourSpill.entering(cw, ch, packed = true, own = NOBODY, foreign = reach.map { NeighbourSpill.foreign(listOf(it), owner[0] - m, owner[1] - m) })
-        assertTrue(NeighbourSpill.leftOut(emptyList(), blind, cw, ch).covered > NeighbourSpill.MAX_COVERED)
+        assertTrue(covers(blind.map { it.toList() }, owner, 260, 80))
     }
 
     internal companion object {
