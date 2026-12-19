@@ -601,4 +601,7 @@ internal object SpecialRows {
  * GeckoView cuts it ([GeckoCutText]): drawn without the ellipsis, cut, when the box is too narrow for its first letter
  * and the ellipsis, as GeckoView drops a marker that would leave no character before it.
  */
-internal class CutNameText(context: android.content.Context) : GeckoCutText(context)
+internal class CutNameText(context: android.content.Context) : GeckoCutText(context) {
+    /** A card's line: in a right-to-left page its paragraph reads from the right, whatever its first letter. */
+    override val pageParagraph: Boolean get() = true
+}

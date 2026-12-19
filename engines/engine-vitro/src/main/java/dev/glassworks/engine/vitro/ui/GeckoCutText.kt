@@ -184,12 +184,22 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     }
 
     /**
+     * Whether the text takes the page's paragraph direction in a right-to-left page too ([wantedMark]): a dashboard
+     * card's line (a tile's name and state, a row's name), which inherits HA's `direction: rtl` (#3065).
+     */
+    internal open val pageParagraph: Boolean get() = false
+
+    /**
      * The mark the text shows behind: a left-to-right one for a text whose first strong letter is right to left, in a
-     * left-to-right page. None in a right-to-left page, which is also where a menu sets its own direction ([rtlEllipsis]).
+     * left-to-right page. In a right-to-left page, a right-to-left one for a [pageParagraph] text whose first strong
+     * letter isn't ("21.5 °C" reads as Gecko orders it, from the right); none for any other text there, which is also
+     * where a menu sets its own direction ([rtlEllipsis]).
      */
     private fun wantedMark(): Char? {
         val t = text
-        if (t.isNullOrEmpty() || pageRtl(this)) return null
+        if (t.isNullOrEmpty()) return null
+        // A view Android lays out right to left itself (a test that declares `supportsRtl`) keeps its own direction.
+        if (pageRtl(this)) return if (pageParagraph && rtlByHand(this)) directionMark(this, rtl = true, text = t) else null
         return directionMark(this, rtl = false, text = t)
     }
 

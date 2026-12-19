@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -160,7 +161,8 @@ internal class CardHeaderRow(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        // The title at the inline start and the toggle at the end: mirrored in a right-to-left page ([pageRtl]).
+        val rtl = pageRtl(this)
         fun x(start: Int, width: Int) = if (rtl) w - start - width else start
         title.layout(x(paddingLeft, titleWidth), paddingTop, x(paddingLeft, titleWidth) + titleWidth, paddingTop + title.measuredHeight)
         val linkStart = if (linkInRow) w - paddingRight - linkSize else paddingLeft + titleWidth

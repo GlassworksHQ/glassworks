@@ -342,7 +342,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 // Keep the whole text run at the CSS start edge. The feature track snaps to the
                 // view, but the handle inside it snaps independently from the original edges.
                 if (!verticalInfo) {
-                    val start = if (layoutDirection == LAYOUT_DIRECTION_RTL) far - over else over - near
+                    val start = if (dev.glassworks.engine.vitro.ui.pageRtl(this)) far - over else over - near
                     (titleView.parent as TileLabelColumn).startOffsetPx = start
                 }
                 for (i in 1 until column.childCount) {
@@ -476,7 +476,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         // block (`--ha-space-12`) and a 32 px primary line box (`--ha-space-8`), so sibling tiles line up.
         val fixedInfo = tileVertical && ctx.cardLayout == "grid" && haHas(HaChange.TILE_FIXED_INFO_HEIGHT) &&
             config.raw.optJSONObject("grid_options")?.opt("rows") != "auto"
-        val row = LinearLayout(ctx.context).apply {
+        val row = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
             // hui-tile-card's `.content`: `min-height: 56px; padding: 0 10px`, children centred, so the 36.8 px info
@@ -499,7 +499,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         }
         // ha-tile-badge: a 16 px orange disc with a 12 px exclamation over the shape's top-right while unavailable.
         // The picture and the badge join it when first shown ([picture], [badge]).
-        val iconFrame = FrameLayout(ctx.context).apply {
+        val iconFrame = dev.glassworks.engine.vitro.ui.MirrorFrameLayout(ctx.context).apply {
             clipChildren = false
             clipToPadding = false
             addView(iconWrap, LayoutParams(MATCH_PARENT, MATCH_PARENT))

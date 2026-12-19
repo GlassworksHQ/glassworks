@@ -260,17 +260,20 @@ internal class EntityRowView(
         return if (st.isNullOrEmpty()) accessibleName else "$accessibleName, $st"
     }
 
-    private val rtl: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
+    /** The page reads right to left ([pageRtl][dev.glassworks.engine.vitro.ui.pageRtl]): the row runs from the right (#3065). */
+    private val rtl: Boolean get() = dev.glassworks.engine.vitro.ui.pageRtl(this)
 
     /**
      * The name's paragraph direction. HA's `hui-generic-entity-row` sets no `dir` on it, so in a left-to-right page it is
      * left to right whatever its first letter: a Hebrew name starts by the icon, as GeckoView draws it (#2828). The rule
      * is [GeckoCutText][dev.glassworks.engine.vitro.ui.GeckoCutText]'s, which the row of views drew: left to right where
      * the first strong letter is right to left (where that view shows a mark), else the first strong letter's. In a
-     * right-to-left page (HA's language, or a row laid out right to left) it stays the first strong letter's.
+     * right-to-left page it's right to left whatever its letters (CSS's inherited `direction: rtl`, #3065), so a Latin
+     * name starts by the icon on the right too. A row Android lays out right to left itself keeps the first strong
+     * letter's, as the row of views took it there.
      */
     private fun textDir(): TextDirectionHeuristic = when {
-        rtl -> TextDirectionHeuristics.FIRSTSTRONG_RTL
+        rtl -> if (dev.glassworks.engine.vitro.ui.rtlByHand(this)) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_RTL
         !dev.glassworks.engine.vitro.ui.pageRtl(this) &&
             dev.glassworks.engine.vitro.ui.directionMark(this, rtl = false, text = name.text) != null -> TextDirectionHeuristics.LTR
         else -> TextDirectionHeuristics.FIRSTSTRONG_LTR
