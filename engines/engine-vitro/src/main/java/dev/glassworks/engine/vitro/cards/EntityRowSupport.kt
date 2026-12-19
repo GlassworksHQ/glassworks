@@ -748,11 +748,14 @@ internal object EntityRowSupport {
         })
     }
 
-    private class EventEndBox(
+    internal class EventEndBox(
         private val ctx: VitroCardContext,
         private val whenView: TextView,
         private val whatView: TextView,
     ) : LinearLayout(ctx.context) {
+        /** The lines shown, top to bottom: `.when`, then `.what` when the event has a type. */
+        val shownLines: List<TextView> get() = listOf(whenView, whatView).filter { it.visibility != GONE }
+
         init {
             orientation = VERTICAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL

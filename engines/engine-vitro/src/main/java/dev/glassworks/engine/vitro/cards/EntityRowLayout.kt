@@ -158,6 +158,16 @@ internal class EntityRowLayout(
             }
             for (tv in EntityRowSupport.affixTextViews(c)) if (tv.visibility == VISIBLE && tv.layout != null) tv.baselineAt(centered(tv) - c.top)
         }
+        // hui-event-entity-row's `.when` over `.what`: their 1.6 lines stacked and centered in the row together, each
+        // baseline snapped as GeckoView snaps it. Laid out from their own boxes' tops, both drew 4-5 device px low (#3101).
+        (wrapEnd as? EntityRowSupport.EventEndBox)?.shownLines?.takeIf { lines -> lines.all { it.layout?.lineCount == 1 } }?.let { lines ->
+            val lineAu = GeckoSnap.lineAu(lines.first().paint, dp)
+            var lineTop = e + (box - lineAu * lines.size) / 2
+            for (tv in lines) {
+                tv.baselineAt(GeckoSnap.snap(lineTop + GeckoSnap.baselineInLine(tv.paint, lineAu, dp), dp) - GeckoSnap.topIn(tv.parent as View, this))
+                lineTop += lineAu
+            }
+        }
         labels?.let { if (it.visibility == VISIBLE) it.snap(e - it.top * GeckoSnap.perPx(dp), box) }
         fun walk(v: View) {
             if (v is RowButtonLabel) {
