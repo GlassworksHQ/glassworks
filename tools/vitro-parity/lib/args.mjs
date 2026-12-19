@@ -8,7 +8,7 @@ import { assetDestination } from './assets.mjs';
 // Touches: reads the file system for the corpus checks (isCommittedCorpus); writes only through writeCorpusFile(s).
 
 /** The options capture.mjs takes. Every one needs a value. */
-export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file', ha: 'release', 'capture-env': '2|3|4' };
+export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file', ha: 'release', 'capture-env': '2|3|4|5' };
 /** Its switches, which take none: where the capture's Home Assistant comes from (see capture.mjs). */
 export const FLAGS = { fakeha: 'the fake HA, from each case\'s fixture', 'real-ha': 'the HA in ha.json (a local corpus only)' };
 
@@ -38,7 +38,7 @@ export function parseArgs(argv) {
   }
   if (o.fakeha && o['real-ha']) throw new Error('--fakeha and --real-ha: one or the other');
   if ('capture-env' in o && cmd !== 'capture') throw new Error('--capture-env requires the capture command');
-  if ('capture-env' in o && !['2', '3', '4'].includes(o['capture-env'])) throw new Error('--capture-env needs 2, 3 or 4');
+  if ('capture-env' in o && !['2', '3', '4', '5'].includes(o['capture-env'])) throw new Error('--capture-env needs 2, 3, 4 or 5');
   if (o['capture-env'] && o['capture-env'] !== '2' && !o.cases) throw new Error(`--capture-env ${o['capture-env']} needs --cases to opt in`);
   return o;
 }
@@ -251,8 +251,10 @@ export function refSource(fake) {
  * scrollbar gutters and without a CJK font. 2: lib/browser.mjs's launchForCapture and checkCaptureEnv, overlay
  * scrollbars and a CJK font, as a panel draws. 3: the same checks plus Android Roboto leading on normal lines.
  * 4: keep revision 3's leading and aliases, and use fractional text advances (#2640).
+ * 5: revision 4, with Hebrew drawn in Android's Noto Sans Hebrew, as a panel draws it (#3086). A page with no Hebrew
+ * draws as in 4.
  */
-export const CAPTURE_ENV = 4;
+export const CAPTURE_ENV = 5;
 export const DEFAULT_CAPTURE_ENV = CAPTURE_ENV;
 
 /** The capture environment's revision a reference or refs/shared.json records: 1 if it records none. */
@@ -287,7 +289,7 @@ export function captureGroups({ cases, allFrames, revisionOf, args }) {
         .filter((rev) => rev !== null).map((rev) => rev === 1 ? 2 : rev));
       if (recorded.size > 1) throw new Error(`${c.id} has mixed revisions: select --cases ${c.id} and --capture-env`);
       if (recorded.size) [revision] = recorded;
-      if (![2, 3, 4].includes(revision)) throw new Error(`${c.id}: unsupported capture environment ${revision}`);
+      if (![2, 3, 4, 5].includes(revision)) throw new Error(`${c.id}: unsupported capture environment ${revision}`);
     }
     if (!groups.has(revision)) groups.set(revision, []);
     groups.get(revision).push(c);

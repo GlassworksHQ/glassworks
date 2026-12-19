@@ -87,7 +87,7 @@ function fail(msg) {
 process.on('uncaughtException', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 process.on('unhandledRejection', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 
-const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>] [--capture-env 2|3|4]';
+const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>] [--capture-env 2|3|4|5]';
 let args;
 try {
   args = parseArgs(process.argv.slice(2));
