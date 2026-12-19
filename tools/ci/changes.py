@@ -181,8 +181,9 @@ RULES = {
         'tools/perf/hafrontend.py', 'tools/perf/dashboards.py',
         '!**/*.md', '!engines/*/src/test/{java,kotlin}/**', '!engines/conformance', '!tools/vitro-parity/test',
         # ... but the device run's comparison and gate are JVM tests the job runs on its shards: the report, the known
-        # list's rules, the gates it scores with and the neighbours' spill it masks (NeighbourSpill).
-        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff,IslandFrames}.kt')),
+        # list's rules, the gates it scores with, the neighbours' spill it masks (NeighbourSpill) and the overflow it
+        # measures (CardOverflow).
+        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,CardOverflow,ParityGates,ParityDiff,IslandFrames}.kt')),
     'nspanel_radio': Rule('nspanel-radio', when=(
         'frames/sonoff-nspanel-pro-120/tools/radio', 'frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh',
         'kiln/assets.lock.json')),
