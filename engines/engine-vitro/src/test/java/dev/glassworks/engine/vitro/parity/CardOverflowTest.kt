@@ -38,6 +38,9 @@ class CardOverflowTest {
         }
     }
 
+    /** [CardOverflowTest]'s screen with the in-house review's case on #3078 ([theOwnersBarTouchingTheNeighboursDeeperPillIsStillTheOwners]). */
+    private fun touching(barEnd: Int) = touching(w, h, owner, victim, barEnd)
+
     private fun extents(px: IntArray, cell: IntArray) = CardOverflow.extents(px, w, h, cell, listOf(owner, victim).filter { it !== cell })
 
     @Test
@@ -160,6 +163,125 @@ class CardOverflowTest {
             assertEquals("broken $broken", 0.0, extents(outline(broken), victim)[0], 1e-9)
             assertEquals("broken $broken", 41.0, extents(outline(broken), owner)[2], 1e-9)
         }
+        // Broken at the gap's far end instead: the top stroke's first row stops a px short of the owner, so on that row
+        // the outline only touches the victim. The row next to it crosses, so it is still the owner's.
+        val farEnd = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            val stroke = x in 240..295 && y in 60..80 && (y <= 61 || y >= 79 || x <= 241 || x >= 294)
+            when {
+                stroke && !(y == 60 && x == 255 || y == 61 && x == 256) -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        assertEquals(0.0, extents(farEnd, victim)[0], 1e-9)
+        assertEquals(41.0, extents(farEnd, owner)[2], 1e-9)
+    }
+
+    /**
+     * The in-house review's case on #3078: the victim's grey pill comes across the gap 5 px into the owner (rows 60 to 70),
+     * and right under it the owner's own bar runs out of its right side (rows 71 to 100), 10 px in HA and 20 in Vitro.
+     * The two touch, so they are one 8-connected shape, which runs deeper into the victim. The pill is the victim's, but
+     * the bar's rows touch only the owner, and the owner answers for them: it fails. Handing the whole shape to the
+     * victim read both of the owner's extents as 0.
+     */
+    @Test
+    fun theOwnersBarTouchingTheNeighboursDeeperPillIsStillTheOwners() {
+        val web = touching(barEnd = 265)
+        val vitro = touching(barEnd = 275)
+        assertEquals(10.0, extents(web, owner)[2], 1e-9)
+        assertEquals(20.0, extents(vitro, owner)[2], 1e-9)
+        assertTrue(CardOverflow.worst(extents(web, owner), extents(vitro, owner), m).first > ParityGates.MAX_OVERFLOW_PX)
+        // The pill is the victim's, the same in both, and the owner's bar isn't the victim's.
+        assertEquals(36.0 + 5, extents(web, victim)[0], 1e-9)
+        assertEquals(36.0 + 5, extents(vitro, victim)[0], 1e-9)
+        val reach = CardOverflow.measure(vitro, w, h, victim, listOf(owner))
+        assertFalse(reach.owns(260, 80))
+        assertTrue(reach.owns(260, 65))
+    }
+
+    /**
+     * The victim is a blue button card (#03a9f4). The owner's pill runs from inside the owner across the gap, 3 px into
+     * the victim in HA and 13 in Vitro. The victim's fill isn't ink: read as ink, the pill ran 225 px into the victim,
+     * further than into the owner, and went to the victim, where the blue hid how far it ran.
+     */
+    @Test
+    fun aNeighboursOwnFillDoesNotDecideWhoseInkItIs() {
+        val blue = 0xFF03A9F4.toInt()
+        fun screen(into: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60 until 96 && x in 200 until victim[0] + into -> pill
+                cells(victim)(x, y) -> blue
+                cells(owner)(x, y) -> card
+                else -> bg
+            }
+        }
+        val web = screen(3)
+        val vitro = screen(13)
+        assertEquals(36.0 + 3, extents(web, owner)[2], 1e-9)
+        assertEquals(36.0 + 13, extents(vitro, owner)[2], 1e-9)
+        assertTrue(CardOverflow.worst(extents(web, owner), extents(vitro, owner), m).first > ParityGates.MAX_OVERFLOW_PX)
+        assertEquals(0.0, extents(web, victim)[0], 1e-9)
+        assertEquals(0.0, extents(vitro, victim)[0], 1e-9)
+    }
+
+    /**
+     * The owner's ink runs from its bottom edge to the bottom of a 7,200 px screen, 7,070 px, with no cell below it: the
+     * whole length is measured, and what the search keeps is a bit per pixel it reaches, not an int (an int per pixel
+     * came to more than 20 MB on one side).
+     */
+    @Test
+    fun aLongOverflowKeepsItsLengthInBoundedMemory() {
+        val tall = 7200
+        val px = IntArray(w * tall) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y >= owner[1] + owner[3] && x in owner[0] until owner[0] + owner[2] -> pill
+                cells(owner)(x, y) -> card
+                else -> bg
+            }
+        }
+        val threads = java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val id = Thread.currentThread().id
+        val before = threads.getThreadAllocatedBytes(id)
+        val reach = CardOverflow.extents(px, w, tall, owner, emptyList())
+        val bytes = threads.getThreadAllocatedBytes(id) - before
+        assertEquals(tall - 130.0, reach[3], 1e-9)
+        assertTrue("allocated $bytes bytes", bytes < 6L * 1024 * 1024)
+    }
+
+    /**
+     * A badge leaves the owner through its top-right corner, a 3 px stroke rising a px for every 2 px to the right: 26 px
+     * past the owner's right side in HA, 36 in Vitro. Only its first row is beside that side; the rest is past the
+     * corner, which no side followed, and the crop left it out as another card's. It is the owner's, measured and judged.
+     * The same through the bottom-right corner, falling.
+     */
+    @Test
+    fun aBadgeLeavingThroughACornerIsMeasured() {
+        fun badge(len: Int, down: Boolean) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            val step = if (down) y - (owner[1] + owner[3] - 1) else owner[1] - y
+            when {
+                step in 0..len && x - (owner[0] + owner[2] - 1) - 2 * step in 0..2 -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        for (down in listOf(false, true)) {
+            val web = badge(12, down)
+            val vitro = badge(17, down)
+            assertEquals("down $down", 26.0, extents(web, owner)[2], 1e-9)
+            assertEquals("down $down", 36.0, extents(vitro, owner)[2], 1e-9)
+            assertTrue(CardOverflow.worst(extents(web, owner), extents(vitro, owner), m).first > ParityGates.MAX_OVERFLOW_PX)
+            val reach = listOf(web, vitro).map { CardOverflow.measure(it, w, h, owner, listOf(victim)) }
+            val cw = owner[2] + 2 * m; val ch = owner[3] + 2 * m
+            fun crop(px: IntArray) = IntArray(cw * ch) { i -> px[(owner[1] - m + i / cw) * w + owner[0] - m + i % cw] }
+            val own = reach.map { r -> { x: Int, y: Int -> r.owns(owner[0] - m + x, owner[1] - m + y) } }
+            val pad = (NeighbourSpill.PAD_CSS * 1.5).toInt()
+            val masks = NeighbourSpill.entering(crop(web), crop(vitro), cw, ch, m, pad, 3, packed = true, own = own)
+            assertEquals("down $down", emptyList<List<Int>>(), masks.map { it.toList() })
+        }
     }
 
     /**
@@ -256,5 +378,22 @@ class CardOverflowTest {
         // Without knowing whose it is, that edge ink was a neighbour's, over most of the crop.
         val blind = NeighbourSpill.entering(crop(web), crop(vitro), cw, ch, m, pad, grow, packed = true)
         assertTrue(NeighbourSpill.leftOut(emptyList(), blind, cw, ch).covered > NeighbourSpill.MAX_COVERED)
+    }
+
+    internal companion object {
+        /**
+         * A [w] x [h] screen with [owner] and [victim] side by side, 36 px apart: the victim's grey pill on rows 60 to 70
+         * from x 250 to 330, 5 px into the owner and 40 into the victim, and right under it the owner's yellow bar on rows
+         * 71 to 100, from x 250 to [barEnd].
+         */
+        fun touching(w: Int, h: Int, owner: IntArray, victim: IntArray, barEnd: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..70 && x in 250..330 -> 0xFF9E9E9E.toInt()
+                y in 71..100 && x in 250 until barEnd -> 0xFFFFC107.toInt()
+                listOf(owner, victim).any { c -> x in c[0] until c[0] + c[2] && y in c[1] until c[1] + c[3] } -> 0xFF1C1C1C.toInt()
+                else -> 0xFF111111.toInt()
+            }
+        }
     }
 }

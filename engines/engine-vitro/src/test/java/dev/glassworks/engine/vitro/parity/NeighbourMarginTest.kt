@@ -138,6 +138,49 @@ class NeighbourMarginTest {
         assertFalse(outside.under(intArrayOf(20, 80, 40, 14)))
     }
 
+    /**
+     * The in-house review's case on #3078 ([CardOverflowTest.touching]), the owner's crop: the victim's pill comes in on
+     * its right edge (rows 60 to 70), and right under it the card's own bar runs out across that edge in Vitro (rows 71
+     * to 100). Only the pill's rows and the row that touches them are left out, out to where the ink ends and the pad
+     * past it. The bar's other rows are the card's own, and stay in.
+     */
+    @Test
+    fun theCardsOwnBarUnderANeighboursPillStaysInTheCrop() {
+        val owner = intArrayOf(30, 40, 225, 90)
+        val victim = intArrayOf(291, 40, 225, 90)
+        val sw = 600
+        val sh = 200
+        val screens = listOf(265, 275).map { CardOverflowTest.touching(sw, sh, owner, victim, it) }
+        val own = screens.map { px ->
+            CardOverflow.measure(px, sw, sh, owner, listOf(victim)).let { reach -> { x: Int, y: Int -> reach.owns(owner[0] - m + x, owner[1] - m + y) } }
+        }
+        val (web, vitro) = screens.map { px -> IntArray(w * h) { i -> px[(owner[1] - m + i / w) * sw + owner[0] - m + i % w] } }
+        val masks = NeighbourSpill.entering(web, vitro, w, h, m, pad, grow, packed = true, own = own)
+        // Screen rows 60 to 71 are the crop's 32 to 43; the pill and the bar both reach 17 px in from the edge.
+        assertEquals(listOf(listOf(w - 17 - pad, 32 - grow, 17 + pad, 12 + 2 * grow)), masks.map { it.toList() })
+        // A label on the bar's rows is weighed.
+        assertFalse(NeighbourSpill.leftOut(emptyList(), masks, w, h).under(intArrayOf(w - 40, 50, 30, 14)))
+    }
+
+    /**
+     * The card is a brown alert card, and a neighbour's grey pill runs in at its left edge and on under it (a w150 alarm
+     * panel beside an alert card, on #3078's run). The card's own fill isn't the pill: the mask stops where the pill
+     * does, the margin and the pad. Read as ink, the fill took the mask across the whole crop.
+     */
+    @Test
+    fun theCardsOwnFillIsNotIncomingInk() {
+        val brown = 0xFF614E16.toInt()
+        val px = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                x in m until w - m && y in m until h - m -> brown
+                y in 30 until 66 && x < m -> 0xFF9E9E9E.toInt()
+                else -> bg
+            }
+        }
+        assertEquals(listOf(listOf(0, 30 - grow, m + pad, 36 + 2 * grow)), entering(px, px).map { it.toList() })
+    }
+
     @Test
     fun incomingInkCountsTowardWhatTheCardIsJudgedWithout() {
         // A neighbour's tile comes in over most of the card's rows and far into it: what's left can't stand for the
