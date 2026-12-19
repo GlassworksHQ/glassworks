@@ -354,7 +354,7 @@ class CardOverflowTest {
     }
 
     /**
-     * A clear lead is more than twice the other card's run and 2 px more. The victim's pill runs 5 px into the owner:
+     * A clear lead is at least twice the other card's run, and 2 px more. The victim's pill runs 5 px into the owner:
      * 12 px into the victim is the victim's, 11 is both cards'.
      */
     @Test

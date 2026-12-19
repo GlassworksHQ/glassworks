@@ -39,10 +39,10 @@ internal object CardOverflow {
      * How far the card's ink runs past each side of [cell] (screen px, x, y, w, h) on a [w] x [h] screen [px]: device
      * px, left, top, right, bottom ([Reach.extents]): the farthest pixel of the ink connected to the cell's edge
      * (8-connected, inside the gap, and on past the cell's corners), the antialiased end counted by how much of it the
-     * ink covers ([side]). Ink that crosses the whole gap into another cell ([others]) belongs to the card it runs deeper
-     * into: a neighbour's pill that reaches 2 px into this card is the neighbour's overflow, not this card's. With the
-     * pixels of the ink it counts as the card's own ([Reach.owns]), which a crop then knows from a neighbour's coming in
-     * ([NeighbourSpill.entering]).
+     * ink covers ([side]). A row of ink that crosses the whole gap into another cell ([others]) belongs to the card it
+     * runs into by a clear lead, and to both otherwise: a neighbour's pill that reaches 2 px into this card is the
+     * neighbour's overflow, not this card's. With the pixels of the ink it counts as the card's own ([Reach.owns]): a
+     * crop leaves out only what another card's reach holds and its own doesn't ([NeighbourSpill.entering]).
      */
     fun measure(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>): Reach {
         val own = BitSet()
@@ -86,9 +86,10 @@ internal object CardOverflow {
      * The ink is followed past the side's ends too, beside the cell's corners, as far as the sides round them reach: a
      * badge that leaves through a corner was left out of the crop as another card's, and measured by no side (#3078).
      *
-     * Each connected shape is one piece, and which card owns it is decided row by row ([owner]): a shape can hold a
-     * neighbour's pill and, touching it, the card's own bar. Its pixels go into [own] where they are this card's. The
-     * background along the side runs between its [ends].
+     * The search starts from ink in the first [BAND] px out. Which card owns each row of a connected shape is decided
+     * row by row ([rowOwner]): a shape can hold a neighbour's pill and, touching it, the card's own bar. Its pixels go
+     * into [own] where they are this card's. Ink with the background between it and the cell isn't followed: no card
+     * owns it, so no crop leaves it out. The background along the side runs between its [ends].
      *
      * What the search keeps is a bit per pixel it reaches, not an int: with no cell on a side it runs to the screen's
      * edge, so an overflow keeps its whole length, and under a steep gradient that read as ink, ints for every pixel
@@ -139,22 +140,22 @@ internal object CardOverflow {
         val seen = BitSet()
         val shape = BitSet()
         val kept = BitSet()
-        // Per row of the shape: whether it touches this card's cell (near) and the next cell (far), and how far into it.
-        val near = BitSet()
-        val far = BitSet()
-        val into = IntArray(rows)
+        // Per row of the shape: where it touches this card's cell (the least k in the first BAND px, or -1) and the next
+        // cell (the most k in the last BAND px before it, or -1), and whose the row is ([rowOwner]).
+        val nearK = IntArray(rows) { -1 }
+        val farK = IntArray(rows) { -1 }
+        val whose = ByteArray(rows)
         var queue = IntArray(256)
         var peak = (first until last).maxOf { diff(it, -1) }
-        for (r0 in first until last) {
-            if (caps[r0] <= 0 || seen[r0 * depth] || !ink(r0, 0)) continue
-            seen.set(r0 * depth)
-            queue[0] = r0 * depth
+        var most = 0.0
+        for (r0 in first until last) for (k0 in 0 until BAND) {
+            if (k0 >= caps[r0] || seen[r0 * depth + k0] || !ink(r0, k0)) continue
+            seen.set(r0 * depth + k0)
+            queue[0] = r0 * depth + k0
             var head = 0
             var size = 1
             var low = r0
             var high = r0
-            var ours = 0
-            var theirs = -1
             while (size > 0) {
                 val cur = queue[head]
                 head = (head + 1) % queue.size
@@ -162,14 +163,8 @@ internal object CardOverflow {
                 shape.set(cur)
                 val r = cur / depth; val k = cur % depth
                 low = min(low, r); high = max(high, r)
-                if (k == 0 && r in first until last) {
-                    val n = run(r, 0, -1, -1)
-                    if (n > 0) { near.set(r); ours = max(ours, n) }
-                }
-                if (k == caps[r] - 1 && caps[r] == gaps[r]) {
-                    val n = run(r, k, gaps[r], 1)
-                    if (n > 0) { far.set(r); into[r] = n; theirs = max(theirs, n) }
-                }
+                if (k < BAND && r in first until last && (nearK[r] < 0 || k < nearK[r])) nearK[r] = k
+                if (caps[r] == gaps[r] && k >= caps[r] - BAND) farK[r] = max(farK[r], k)
                 for (dr in -1..1) for (dk in -1..1) {
                     val nr = r + dr; val nk = k + dk
                     if (nr !in 0 until rows || nk < 0 || nk >= caps[nr]) continue
@@ -185,11 +180,20 @@ internal object CardOverflow {
                     size++
                 }
             }
-            val theirsWins = theirs > ours
+            // Whose each row is, and whether this card owns any of the shape, which a row touching neither cell goes with.
+            var any = false
+            for (r in low..high) {
+                val ours = if (nearK[r] >= 0) run(r, nearK[r], -1, -1) else 0
+                val theirs = if (farK[r] >= 0) run(r, farK[r], gaps[r], 1) else 0
+                whose[r] = rowOwner(nearK[r] >= 0, farK[r] >= 0, ours, theirs)
+                if (whose[r] == OURS || whose[r] == BOTH) any = true
+                // Across the whole gap, this card's: as far as it runs into the next cell.
+                if (whose[r] == OURS && farK[r] >= 0) most = max(most, (gaps[r] + theirs).toDouble())
+            }
             var i = shape.nextSetBit(low * depth)
             while (i >= 0) {
                 val r = i / depth; val k = i % depth
-                if (owner(near, far, r, low, high, theirsWins)) {
+                if (whose[r] == OURS || whose[r] == BOTH || whose[r] == NEITHER && any) {
                     kept.set(i)
                     own.set(at(w, h, cell, side, lo + r, k))
                     peak = max(peak, diff(r, k))
@@ -197,15 +201,12 @@ internal object CardOverflow {
                 i = shape.nextSetBit(i + 1)
             }
             shape.clear(low * depth, (high + 1) * depth)
-            near.clear(low, high + 1)
-            far.clear(low, high + 1)
+            nearK.fill(-1, low, high + 1)
+            farK.fill(-1, low, high + 1)
         }
-        var most = 0.0
         var i = kept.nextSetBit(0)
         while (i >= 0) {
             val r = i / depth; val k = i % depth
-            // Across the whole gap: as far as it runs into the next cell.
-            if (k == caps[r] - 1 && into[r] > 0) most = max(most, (gaps[r] + into[r]).toDouble())
             val beyond = diff(r, k + 1)
             val end = k + min(1.0, diff(r, k).toDouble() / peak) + if (beyond <= NeighbourSpill.EDGE_INK) min(1.0, beyond.toDouble() / peak) else 0.0
             most = max(most, end)
@@ -215,21 +216,41 @@ internal object CardOverflow {
     }
 
     /**
-     * Whether a shape's pixels on row [r] are this card's. A row on which the shape crosses the whole gap, touching this
-     * card's cell ([near]) and the next ([far]), goes to the card the shape runs deeper into ([theirsWins]), and so does
-     * a row next to one, since a broken outline can stop a px short on one row and cross on the next. Of the rest, a row
-     * that touches only this card's cell is this card's, one that touches only the next cell is that card's, and one that
-     * touches neither goes with the shape. A neighbour's pill coming in over this card's own bar, touching it, once took
-     * the bar with it: no gate measured the bar, and the crop left it out (#3078).
+     * Whose a shape's row is, from whether it touches this card's cell ([near]) and the next ([far]), within [BAND] px,
+     * and how far it runs on into each ([ours], [theirs]). A row that touches one cell only is that card's. A row that
+     * crosses the whole gap is the card it runs into by a clear lead ([lead]), and both cards' otherwise: each measures
+     * it to the gap, and neither crop leaves it out. One that touches neither goes with the rest of the shape.
+     *
+     * The rule is that ink is left out of a card's crop only when another card provably owns it ([NeighbourSpill.entering]).
+     * Decided over the whole shape, a neighbour's pill that touched the card's own bar took the bar along, or the bar took
+     * the pill; a row next to a crossing one went to the deeper card; and a near tie flipped the owner, so the extent
+     * jumped by the whole gap over a 1 px end (in-house reviews of #3078).
      */
-    private fun owner(near: BitSet, far: BitSet, r: Int, low: Int, high: Int, theirsWins: Boolean): Boolean {
-        for (q in max(low, r - 1)..min(high, r + 1)) if (near[q] && far[q]) return !theirsWins
-        return when {
-            near[r] -> true
-            far[r] -> false
-            else -> !theirsWins
+    private fun rowOwner(near: Boolean, far: Boolean, ours: Int, theirs: Int): Byte = when {
+        near && far -> when {
+            lead(theirs, ours) -> THEIRS
+            lead(ours, theirs) -> OURS
+            else -> BOTH
         }
+        near -> OURS
+        far -> THEIRS
+        else -> NEITHER
     }
+
+    /** Whether a run of [a] px leads one of [b] clearly: at least twice as deep, and [LEAD_PX] px more. */
+    private fun lead(a: Int, b: Int): Boolean = a >= 2 * b + LEAD_PX
+
+    private const val LEAD_PX = 2
+    private const val NEITHER: Byte = 0
+    private const val OURS: Byte = 1
+    private const val THEIRS: Byte = 2
+    private const val BOTH: Byte = 3
+
+    /**
+     * How far out from a cell's edge ink still touches it, px: an antialiased first px, just under ink in one engine,
+     * would otherwise decide whether a ring past the card is followed at all (in-house review of 8fc40d5).
+     */
+    private const val BAND = 2
 
     /** How far out from [cell]'s [side] the screen's edge lies, px. */
     private fun room(w: Int, h: Int, cell: IntArray, side: Int): Int = when (side) {

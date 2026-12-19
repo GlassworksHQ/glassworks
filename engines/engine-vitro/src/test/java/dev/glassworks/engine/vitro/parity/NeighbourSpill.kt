@@ -143,13 +143,16 @@ internal object NeighbourSpill {
      * and the background along an edge runs between the edge's two ends, so a gradient behind the cards isn't ink. A
      * whole view or a More Info screen masks nothing: a spill there is the dashboard's own layout, to judge.
      *
-     * [own], one per image, tells which crop px hold the card's own ink running out of its cell
-     * ([CardOverflow.Reach.owns]). That edge ink isn't another card's: it stays in, judged in the crop as the card's own
-     * pixels, and covers none of the crop.
+     * Edge ink is left out only when another card provably owns it: [foreign], one per image, tells which crop px a
+     * packed neighbour's reach holds ([CardOverflow.Reach.owns]), and [own] which px the card's own holds. Ink that both
+     * hold, or neither (a detached icon with the background between it and its cell), stays in and is judged: a false
+     * fail is far better than a false pass, and left out as another card's, a detached icon's 10 px move passed
+     * everywhere (in-house review of #3078). How deep the mask runs is read on the rows it leaves out only, and stops
+     * at the card's own px: the card's own bar in the grow window took the mask across the whole crop.
      */
     fun entering(
-        a: IntArray, b: IntArray, w: Int, h: Int, m: Int, pad: Int, grow: Int, packed: Boolean, own: List<(Int, Int) -> Boolean>? = null,
-        foreign: List<(Int, Int) -> Boolean>? = null,
+        a: IntArray, b: IntArray, w: Int, h: Int, m: Int, pad: Int, grow: Int, packed: Boolean,
+        own: List<(Int, Int) -> Boolean>, foreign: List<(Int, Int) -> Boolean>,
     ): List<IntArray> {
         if (!packed || m <= 0 || w <= 2 * m || h <= 2 * m) return emptyList()
         val images = listOf(Edges(a, w, h), Edges(b, w, h))
@@ -157,13 +160,15 @@ internal object NeighbourSpill {
         for (side in 0 until 4) {
             val along = if (side % 2 == 0) h else w
             val across = if (side % 2 == 0) w else h
-            fun mine(i: Int, p: Int): Boolean {
-                val o = own?.getOrNull(i) ?: return false
-                return images[i].at(side, p, 0).let { o(it % w, it / w) }
+            // Whether image [i]'s ink on the edge at [p] is another card's: held by another card's reach, not this one's.
+            fun theirs(i: Int, p: Int): Boolean {
+                if (!images[i].ink(side, p, 0)) return false
+                val at = images[i].at(side, p, 0)
+                return foreign[i](at % w, at / w) && !own[i](at % w, at / w)
             }
-            val hit = BooleanArray(along) { p -> images.indices.any { i -> images[i].ink(side, p, 0) && !mine(i, p) } }
+            val hit = BooleanArray(along) { p -> images.indices.any { i -> theirs(i, p) } }
             for ((from, until) in runs(hit, grow)) {
-                val reach = (from until until).maxOf { p -> images.maxOf { it.reach(side, p, across) } }
+                val reach = (from until until).maxOf { p -> images.indices.maxOf { i -> if (theirs(i, p)) images[i].reach(side, p, across, own[i]) else 0 } }
                 val depth = minOf(across, maxOf(m, reach) + pad)
                 out += when (side) {
                     0 -> intArrayOf(0, from, depth, until - from)
@@ -225,13 +230,14 @@ internal object NeighbourSpill {
 
         /**
          * How far ink runs in from [side] at [p], px, up to [across]: the ink on the edge, carrying on within [EDGE_INK]
-         * of its color. The card's own border and fill aren't the ink coming in: read as ink, an alert card's brown
-         * fill took the mask across its whole crop, under a w150 alarm panel's pill that ran in at its edge (#3078).
+         * of its color, up to the card's own px ([mine]). The card's own border and fill aren't the ink coming in: read
+         * as ink, an alert card's brown fill took the mask across its whole crop, under a w150 alarm panel's pill that
+         * ran in at its edge (#3078).
          */
-        fun reach(side: Int, p: Int, across: Int): Int {
+        fun reach(side: Int, p: Int, across: Int, mine: (Int, Int) -> Boolean): Int {
             val ref = img[at(side, p, 0)]
             var k = 0
-            while (k < across && ink(side, p, k) && channelDiff(img[at(side, p, k)], ref) <= EDGE_INK) k++
+            while (k < across && ink(side, p, k) && channelDiff(img[at(side, p, k)], ref) <= EDGE_INK && at(side, p, k).let { !mine(it % w, it / w) }) k++
             return k
         }
     }

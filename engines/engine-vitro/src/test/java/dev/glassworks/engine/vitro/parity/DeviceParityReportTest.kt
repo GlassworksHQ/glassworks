@@ -334,6 +334,11 @@ class DeviceParityReportTest {
             val vs = vd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             // Every card's cell on each side, screen px: where another card's content lands ([NeighbourSpill]).
             val webCells = ws.map(::webPx); val vitroCells = vs.map(::vitroPx)
+            // Each slot's reach on each screen ([CardOverflow]), measured once: a card's own, and its neighbours', which
+            // tell what in its crop another card provably owns ([NeighbourSpill.entering]).
+            val webReaches = HashMap<Int, CardOverflow.Reach>(); val vitroReaches = HashMap<Int, CardOverflow.Reach>()
+            fun webReach(j: Int) = webReaches.getOrPut(j) { CardOverflow.measure(wpx, wb.width, wb.height, webCells[j], webCells.filterIndexed { k, _ -> k != j }) }
+            fun vitroReach(j: Int) = vitroReaches.getOrPut(j) { CardOverflow.measure(vpx, vb.width, vb.height, vitroCells[j], vitroCells.filterIndexed { k, _ -> k != j }) }
             for ((id, width, si) in units) {
                 // This unit's row: at its width, a More Info case's dialog, or a viewport profile (`narrow`/`compact`/`wide`).
                 var islandFrames: String? = null
@@ -489,16 +494,21 @@ class DeviceParityReportTest {
                         NeighbourSpill.masks(vd, vi, intArrayOf(vr[0] - m, vr[1] - m, cw, ch), vitroCells, ::vitroPx, spillPad, vitroNeighbour)
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                     // The card answers for its own overflow past the margin, which no crop judges ([CardOverflow]).
-                    val webReach = if (si == null) null else CardOverflow.measure(wpx, wb.width, wb.height, webCells[wi], webCells.filterIndexed { j, _ -> j != wi })
-                    val vitroReach = if (si == null) null else CardOverflow.measure(vpx, vb.width, vb.height, vitroCells[vi], vitroCells.filterIndexed { j, _ -> j != vi })
+                    val webReach = if (si == null) null else webReach(wi)
+                    val vitroReach = if (si == null) null else vitroReach(vi)
                     val overflow = if (webReach == null || vitroReach == null) null else CardOverflow.worst(webReach.extents, vitroReach.extents, m)
-                    // On a packed screen, ink that crosses the crop's outer edge too, on either side: it comes from
-                    // outside the card, and a neighbour's overflow with no text in the crop decided a card's shape (#3043).
-                    // The card's own ink running out stays in: it's the card's, not another card's.
-                    val own = if (webReach == null || vitroReach == null) null else listOf<(Int, Int) -> Boolean>(
-                        { x, y -> webReach.owns(wr[0] - m + x, wr[1] - m + y) }, { x, y -> vitroReach.owns(vr[0] - m + x, vr[1] - m + y) },
+                    // On a packed screen, ink that crosses the crop's outer edge too, on either side, where a packed
+                    // neighbour's reach holds it and this card's doesn't: a neighbour's overflow with no text in the crop
+                    // decided a card's shape (#3043). The card's own ink running out, and ink no card holds, stay in.
+                    val webOthers = if (si == null) emptyList() else ws.indices.filter { it != wi && webNeighbour(it) }.map(::webReach)
+                    val vitroOthers = if (si == null) emptyList() else vs.indices.filter { it != vi && vitroNeighbour(it) }.map(::vitroReach)
+                    val own = listOf<(Int, Int) -> Boolean>(
+                        { x, y -> webReach?.owns(wr[0] - m + x, wr[1] - m + y) == true }, { x, y -> vitroReach?.owns(vr[0] - m + x, vr[1] - m + y) == true },
                     )
-                    val entering = NeighbourSpill.entering(a, c, cw, ch, m, spillPad, (2 * density).roundToInt(), packed = si != null, own = own)
+                    val foreign = listOf<(Int, Int) -> Boolean>(
+                        { x, y -> webOthers.any { it.owns(wr[0] - m + x, wr[1] - m + y) } }, { x, y -> vitroOthers.any { it.owns(vr[0] - m + x, vr[1] - m + y) } },
+                    )
+                    val entering = NeighbourSpill.entering(a, c, cw, ch, m, spillPad, (2 * density).roundToInt(), packed = si != null, own = own, foreign = foreign)
                     val outside = NeighbourSpill.leftOut(spill, entering, cw, ch)
                     covered = maxOf(covered, outside.covered)
                     val masked = maskBoxes + outside.masks
