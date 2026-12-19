@@ -76,17 +76,43 @@ internal object ShownChars {
         return false
     }
 
-    /**
-     * Whether a character from [l] to [r] is shown between [clipLeft] and [rightEdge] ([rightEdge]'s answer). [reach]
-     * moves both edges out (or in, when negative): [EDGE] out and in read the characters on the edge ([VitroDump]'s
-     * `outer` and `inner`). Moved in, the edges themselves are left out: a middle exactly [EDGE] inside is on the edge,
-     * as one exactly [EDGE] outside is, so the band is the same width both ways (#3081 review).
-     */
-    fun shows(l: Float, r: Float, clipLeft: Int, rightEdge: Float, reach: Float = 0f): Boolean {
+    /** Whether a character from [l] to [r] is shown between [clipLeft] and [rightEdge] ([rightEdge]'s answer). */
+    fun shows(l: Float, r: Float, clipLeft: Int, rightEdge: Float): Boolean {
         val mid = (l + r) / 2f
-        val lo = clipLeft - SLACK - reach
-        val hi = rightEdge + reach
-        return if (reach < 0f) mid > lo && mid < hi else mid >= lo && mid <= hi
+        return mid >= clipLeft - SLACK && mid <= rightEdge
+    }
+
+    /**
+     * One clip's edges, read three ways: what [shows], and with the edges moved [EDGE] in ([sure]) and out ([may]): the
+     * characters on the edge (VitroDump's `inner` and `outer`, #3079).
+     *
+     * The band is built on the clip's own edges, the exact one when the view knows it, with no slack: the web probe's
+     * is, and [EDGE] is already the sub-px either way. Built on the slack, a whole-px clip at 111 had its band from 111
+     * to 112 where the web's is 110.5 to 111.5, so a "d" at 111.9 in Vitro passed against one at 110.7 on the web (#3089).
+     * What [shows] keeps its slack, so a char Vitro shows under it, up to half a px past the clip, is on the edge.
+     */
+    class Edges(private val clipLeft: Int, clipRight: Int, exactRight: Float?) {
+        val right = rightEdge(clipRight, exactRight)
+
+        /**
+         * The band's right edge: the nearer of the exact edge and the whole-px clip's own. An ancestor that clips the
+         * view short of its exact edge cuts it there, not at the slack [right] gives it.
+         */
+        private val bandRight = min(exactRight ?: Float.MAX_VALUE, clipRight.toFloat())
+
+        fun shows(l: Float, r: Float): Boolean = shows(l, r, clipLeft, right)
+
+        /** Whether a character from [l] to [r] shows for sure: its middle more than [EDGE] inside the edges. */
+        fun sure(l: Float, r: Float): Boolean {
+            val mid = (l + r) / 2f
+            return mid > clipLeft + EDGE && mid < bandRight - EDGE
+        }
+
+        /** Whether a character from [l] to [r] may show: its middle no more than [EDGE] outside the edges. */
+        fun may(l: Float, r: Float): Boolean {
+            val mid = (l + r) / 2f
+            return mid >= clipLeft - EDGE && mid <= bandRight + EDGE
+        }
     }
 
     /**

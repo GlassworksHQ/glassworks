@@ -344,7 +344,8 @@ object ParityGates {
      * that isn't [box]: Vitro's one-line run on a line well under its glyphs (a clock's digits) is weighed in its line
      * box, as the web probe cuts its own box, while [box] keeps the glyphs whole for the ink and shape gates to leave out
      * (VitroDump, RunBox). [inner] and [outer]: what shows read half a device px inside and outside the clip's edges,
-     * when a character sits that near one (null: [visible] both ways), for [sameButEdge].
+     * when a character sits that near one (null: [visible] both ways), each line apart (a "\n" between them), for
+     * [sameButEdge] and [sameLinesButEdge].
      */
     data class Run(
         val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int,
@@ -368,6 +369,10 @@ object ParityGates {
      * Vitro, against a scroll port's edge at 111.0, and its pixels are the same. That's sub-px rounding, which the
      * parity bar doesn't chase. The rule is the same for every case: what one side shows for sure, the other shows, and
      * what one side shows, the other could.
+     *
+     * Char by char, in order ([inOrder]), not as one string inside another: an edge char needn't be at either end of
+     * the string. A run on two lines has the right edge on each ("ab" over "cd", the "b" on it: "ab cd" against "a cd"),
+     * and an English name's Hebrew word draws its first letter rightmost (#3089).
      */
     fun sameButEdge(web: Run, vitro: Run): Boolean {
         val ws = norm(web.visible)
@@ -376,7 +381,37 @@ object ParityGates {
         val wo = norm(web.outer ?: web.visible)
         val vi = norm(vitro.inner ?: vitro.visible)
         val vo = norm(vitro.outer ?: vitro.visible)
-        return ws.contains(vi) && vs.contains(wi) && wo.contains(vs) && vo.contains(ws)
+        return inOrder(vi, ws) && inOrder(wi, vs) && inOrder(vs, wo) && inOrder(ws, vo)
+    }
+
+    /** Whether every char of [a] is in [b], in the same order (a subsequence of it). */
+    internal fun inOrder(a: String, b: String): Boolean {
+        var j = 0
+        for (c in a) {
+            while (j < b.length && b[j] != c) j++
+            if (j == b.length) return false
+            j++
+        }
+        return true
+    }
+
+    /**
+     * Whether [web] and [vitro] show as many lines but for a line whose only char is on the edge (#3089): each side's
+     * line count is in the other's [edgeLines], as each side's chars must be ([sameButEdge]).
+     */
+    internal fun sameLinesButEdge(web: Run, vitro: Run): Boolean = web.lines in edgeLines(vitro) && vitro.lines in edgeLines(web)
+
+    /**
+     * How many lines [run] shows a char on for sure, up to how many it may: [Run.inner] and [Run.outer] keep each line
+     * apart, so a wrapped line whose only char is on the edge is a line that may show. A run with no char on the edge
+     * shows [Run.lines] lines.
+     */
+    internal fun edgeLines(run: Run): IntRange {
+        val i = run.inner
+        val o = run.outer
+        if (i == null || o == null) return run.lines..run.lines
+        fun count(s: String) = s.split('\n').count { norm(it).isNotEmpty() }
+        return count(i)..count(o)
     }
 
     /**
@@ -397,17 +432,47 @@ object ParityGates {
         // character becomes a space, so what's left keeps the run's own offsets (for [TextPair.extra]).
         val shown = vitro.map { norm(it.visible) }
         val left = shown.toMutableList()
+        // The same, but for what lone symbols claimed: the edge rule reads a Vitro run whole only while no other web run
+        // has claimed a word of it. A web "°" takes the first Vitro run with a "°", which needn't be its own (#3089).
+        val bySymbols = shown.toMutableList()
+        // Those claims: the web run, the Vitro run and where in it.
+        val symbolClaims = ArrayList<Triple<Int, Int, IntRange>>()
+        val out = arrayOfNulls<TextPair>(web.size)
         fun take(k: Int, range: IntRange) { left[k] = left[k].replaceRange(range, " ".repeat(range.last - range.first + 1)) }
         fun takeAll(k: Int) { left[k] = " ".repeat(left[k].length) }
+        // Moves each lone symbol's claim on Vitro run [k] to another Vitro run that still shows that symbol, as the edge
+        // rule takes [k] whole: one Vitro "°" never stands for two web runs. False when one has nowhere to go, which
+        // means Vitro shows fewer of that symbol than the web does. Called once [k] is taken whole, so it finds no
+        // symbol in [k] itself.
+        fun rehome(k: Int): Boolean {
+            for ((n, claim) in symbolClaims.withIndex()) {
+                val (w, at, _) = claim
+                if (at != k) continue
+                val pattern = Regex(Regex.escape(norm(web[w].visible)))
+                val to = vitro.indices.firstOrNull { j -> !vitro[j].visible.contains('…') && pattern.containsMatchIn(left[j]) } ?: return false
+                val range = pattern.find(left[to])!!.range
+                take(to, range)
+                bySymbols[to] = bySymbols[to].replaceRange(range, " ".repeat(range.last - range.first + 1))
+                symbolClaims[n] = Triple(w, to, range)
+                out[w] = TextPair(web[w], vitro[to], emptyList())
+            }
+            return true
+        }
         // A web run no Vitro run shows exactly: inside a longer run, described, the same text shown otherwise, or none.
-        fun partOrNone(wr: Run): TextPair {
+        fun partOrNone(i: Int): TextPair {
+            val wr = web[i]
             val wv = norm(wr.visible)
             // A word inside a longer run at word boundaries; a symbol alone ("°" after HA's "21") anywhere in it.
             val symbol = wv.none { it.isLetterOrDigit() }
             val pattern = if (symbol) Regex(Regex.escape(wv)) else Regex("(?<=^|\\W)" + Regex.escape(wv) + "(?=\\W|$)")
             val inside = if (wv.contains('…')) null else vitro.indices.firstOrNull { k -> !vitro[k].visible.contains('…') && pattern.containsMatchIn(left[k]) }
             if (inside != null) {
-                take(inside, pattern.find(left[inside])!!.range)
+                val range = pattern.find(left[inside])!!.range
+                take(inside, range)
+                if (symbol) {
+                    bySymbols[inside] = bySymbols[inside].replaceRange(range, " ".repeat(range.last - range.first + 1))
+                    symbolClaims += Triple(i, inside, range)
+                }
                 return TextPair(wr, vitro[inside], emptyList())
             }
             val d = described.firstOrNull { norm(it).contains(wv) }
@@ -432,22 +497,24 @@ object ParityGates {
                 }.maxByOrNull { k -> minOf(a.length, stem(vitro[k].visible).length) }
             if (sameText != null) {
                 val v = vitro[sameText]
-                // The edge rule reads the Vitro run whole, so it holds only while no other web run has claimed any of it:
-                // a web "Desk" inside Vitro's "Desk Lam" mustn't let a web "Desk Lamp" pass on the same "Desk" (#3081
-                // review). And on as many lines: an edge char never moves a word to another line.
-                val whole = left[sameText] == shown[sameText]
+                // The edge rule reads the Vitro run whole, so it holds only while no other web run has claimed any of it
+                // but a lone symbol, whose claim then moves to another Vitro run ([rehome]): a web "Desk" inside Vitro's
+                // "Desk Lam" mustn't let a web "Desk Lamp" pass on the same "Desk" (#3081 review). And on as many lines,
+                // but for a line whose only char is on the edge ([sameLinesButEdge]): an edge char never moves a word to
+                // another line.
+                val whole = left[sameText] == bySymbols[sameText]
                 takeAll(sameText)
                 val why = when {
                     wv.contains('…') || v.visible.contains('…') ->
                         if (cutWithinSlack(wr, v)) null else "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
-                    whole && wr.lines == v.lines && sameButEdge(wr, v) -> null
-                    else -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
+                    !whole || !sameButEdge(wr, v) || !rehome(sameText) -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
+                    !sameLinesButEdge(wr, v) -> "“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro"
+                    else -> null
                 }
                 return TextPair(wr, v, listOfNotNull(why))
             }
             return TextPair(wr, null, listOf("not in Vitro: “${wv.take(60)}”"))
         }
-        val out = arrayOfNulls<TextPair>(web.size)
         val webX0 = web.mapNotNull { it.box?.get(0) }.minOrNull() ?: 0
         val webY0 = web.mapNotNull { it.box?.get(1) }.minOrNull() ?: 0
         val vitroX0 = vitro.mapNotNull { it.box?.get(0) }.minOrNull() ?: 0
@@ -492,9 +559,9 @@ object ParityGates {
         }
         cutLines(web, vitro, shown, left, out)
         linesOfOneView(web, vitro, shown, left, out)
-        for ((i, wr) in web.withIndex()) {
+        for (i in web.indices) {
             if (out[i] != null) continue
-            out[i] = partOrNone(wr)
+            out[i] = partOrNone(i)
         }
         val pairs = out.filterNotNull().toMutableList()
         // Text Vitro shows that no web run accounts for (a word or a number; separators and lone symbols aside).
