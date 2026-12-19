@@ -196,8 +196,15 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      */
     private val runs: GeckoTextRuns? = GeckoTextRuns()
 
-    /** Draws the line in runs, from [originPx] past the view's whole px; false when TextView should draw it. */
-    private fun drawLine(canvas: Canvas, originPx: Float): Boolean = runs?.drawLine(canvas, this, originPx) ?: false
+    /**
+     * Draws the line in runs, from [originPx] past the view's whole px; false when TextView should draw it. A line
+     * drawn from an exact box ([textOriginPx], [clipAtExactBox]) starts where that layout put it; any other only where
+     * its parents put it on a whole px of GeckoView's too ([startsOnWholePx], #3034's moved table).
+     */
+    private fun drawLine(canvas: Canvas, originPx: Float): Boolean = runs?.drawLine(canvas, this, originPx, originKnown()) ?: false
+
+    /** Whether the layout that placed this line set where its box starts ([textOriginPx] or [clipAtExactBox]). */
+    private fun originKnown(): Boolean = clipAtExactBox || textOriginPx != 0f
 
     /**
      * A new translation moves the line's fraction of a px, and so its glyphs' bins (HaButton's footer label,
@@ -211,7 +218,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     }
 
     /** Whether the line draws in runs as it is now (tests). */
-    internal fun drawsInRuns(): Boolean = runs?.drawsInRuns(this) ?: false
+    internal fun drawsInRuns(): Boolean = runs?.drawsInRuns(this) == true && (originKnown() || startsOnWholePx(this))
 
     /** How many times its glyph runs were prepared past the same-text check (tests). */
     internal fun runPreparations(): Int = runs?.preparations ?: 0

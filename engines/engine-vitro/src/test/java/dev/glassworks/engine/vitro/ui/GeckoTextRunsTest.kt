@@ -336,6 +336,90 @@ class GeckoTextRunsTest {
         assertEquals("glyphs out of Gecko's bin", emptyList<String>(), missed)
     }
 
+    /** Whether [v] drew its line in runs: "Add target" from a whole px takes more than one ([addTargetsGlyphsLandInGeckosBins]). */
+    private fun drewRuns(v: GeckoCutText): Boolean = Recorder().also { v.draw(it) }.runs.size > 1
+
+    private fun laidOut(root: android.view.ViewGroup) {
+        root.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+    }
+
+    /**
+     * #3034's moved table: a line its parents put where GeckoView's box starts at a fraction of a px draws whole, as
+     * Android lays it out, since Android's own bins were nearer GeckoView's there (a chart legend's value after its
+     * name, a weather card's unit after its temperature, a centred label, a card at a fraction). A line a set width
+     * past its parent's start, centred with an even number of px either side, or drawn from an exact box its layout
+     * set, starts on a whole px in GeckoView too, and draws in runs.
+     */
+    @Test
+    fun onlyALineGeckoViewStartsOnAWholePxDrawsInRuns() {
+        fun row(first: android.view.View, lp: android.widget.LinearLayout.LayoutParams): GeckoCutText {
+            val v = line("Add target")
+            android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                setPadding(3, 0, 0, 0)
+                addView(first, lp)
+                addView(v, android.widget.LinearLayout.LayoutParams(-2, -2).apply { leftMargin = 4 })
+                laidOut(this)
+            }
+            return v
+        }
+        val afterIcon = row(android.view.View(activity), android.widget.LinearLayout.LayoutParams(18, 18))
+        assertTrue("after an 18 px icon", afterIcon.drawsInRuns() && drewRuns(afterIcon))
+        val afterText = row(android.widget.TextView(activity).apply { text = "Living room" }, android.widget.LinearLayout.LayoutParams(-2, -2))
+        assertEquals("after a text", false, afterText.drawsInRuns() || drewRuns(afterText))
+        // A text set to its own whole px (a chart legend's value, ChartLegend): its glyphs' width in GeckoView all the same.
+        val afterSetText = row(android.widget.TextView(activity).apply { text = "21.5" }, android.widget.LinearLayout.LayoutParams(30, -2))
+        assertEquals("after a text set to its whole px", false, afterSetText.drawsInRuns() || drewRuns(afterSetText))
+        val afterWide = row(android.view.View(activity).apply { minimumWidth = 18 }, android.widget.LinearLayout.LayoutParams(-2, 18))
+        assertEquals("after a sibling as wide as its content", false, afterWide.drawsInRuns() || drewRuns(afterWide))
+        val afterWeighted = row(android.view.View(activity), android.widget.LinearLayout.LayoutParams(18, 18, 1f))
+        assertEquals("after a weighted sibling", false, afterWeighted.drawsInRuns() || drewRuns(afterWeighted))
+
+        fun centred(width: Int): GeckoCutText {
+            val v = line("Add target")
+            android.widget.FrameLayout(activity).apply {
+                layoutParams = android.view.ViewGroup.LayoutParams(200, -2)
+                addView(v, android.widget.FrameLayout.LayoutParams(width, -2, android.view.Gravity.CENTER_HORIZONTAL))
+                measure(MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                layout(0, 0, 200, measuredHeight)
+            }
+            return v
+        }
+        assertTrue("centred, 50 px a side", centred(100).let { it.drawsInRuns() && drewRuns(it) })
+        assertEquals("centred, 49.5 px a side", false, centred(101).let { it.drawsInRuns() || drewRuns(it) })
+        assertEquals("centred at its text's width", false, centred(-2).let { it.drawsInRuns() || drewRuns(it) })
+        // Centred in a parent as wide as its widest text: that width is a fraction of a px in GeckoView, even with an
+        // even number of Vitro's px either side.
+        val inWrap = line("Add target")
+        android.widget.FrameLayout(activity).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(-2, -2)
+            addView(android.widget.TextView(activity).apply { text = "Living room and the hall" })
+            addView(inWrap, android.widget.FrameLayout.LayoutParams(100, -2, android.view.Gravity.CENTER_HORIZONTAL))
+            laidOut(this)
+            (inWrap.layoutParams as android.widget.FrameLayout.LayoutParams).width = width - 2 * ((width - 100) / 2)
+            laidOut(this)
+            assertTrue("an even number of px either side: ${inWrap.left} of $width", width > inWrap.width && (width - inWrap.width) % 2 == 0)
+        }
+        assertEquals("centred in a parent as wide as a text", false, inWrap.drawsInRuns() || drewRuns(inWrap))
+
+        fun inCard(fraction: Float): GeckoCutText {
+            val v = line("Add target")
+            val card = android.widget.FrameLayout(activity).apply { addView(v) }
+            android.widget.LinearLayout(activity).apply {
+                addView(card, CarrierParams(-2, -2).apply { originFraction = fraction })
+                laidOut(this)
+            }
+            return v
+        }
+        assertTrue("in a card on a whole px", inCard(0f).let { it.drawsInRuns() && drewRuns(it) })
+        assertEquals("in a card at half a px", false, inCard(0.5f).let { it.drawsInRuns() || drewRuns(it) })
+
+        val exact = row(android.widget.TextView(activity).apply { text = "Living room" }, android.widget.LinearLayout.LayoutParams(-2, -2))
+        exact.textOriginPx = 0.25f
+        assertTrue("from the exact box its layout set", exact.drawsInRuns())
+    }
+
     /**
      * A line a view lays out and draws itself (the entity row's name, [GeckoTextRuns.drawLayout]): its glyphs in
      * Gecko's bins from its fraction, and whole in a right-to-left view.

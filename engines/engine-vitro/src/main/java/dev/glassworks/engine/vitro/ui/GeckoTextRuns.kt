@@ -20,6 +20,8 @@ import android.text.style.ParagraphStyle
 import android.text.style.TabStopSpan
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.floor
 
@@ -234,10 +236,12 @@ internal class GeckoTextRuns {
      * compound drawable), or one needing more than [GeckoBins.MAX_RUNS] runs. [originPx] is how far right of its whole
      * px the view's canvas starts (a text drawn from its exact origin, [GeckoCutText.textOriginPx]). Its parents lay it
      * out at whole px, but a view's own `translationX`, or a parent's, moves it by a fraction (HaButton centres its
-     * label so, "Add target" among them): that counts in where its glyphs land.
+     * label so, "Add target" among them): that counts in where its glyphs land. [originKnown]: [originPx] is the box's
+     * exact left, set by the layout that placed it; else the line draws in runs only where its parents put it on a
+     * whole px of GeckoView's too ([startsOnWholePx]).
      */
-    fun drawLine(canvas: Canvas, tv: TextView, originPx: Float): Boolean {
-        if (!drawsInRuns(tv)) return false
+    fun drawLine(canvas: Canvas, tv: TextView, originPx: Float, originKnown: Boolean): Boolean {
+        if (!drawsInRuns(tv) || !(originKnown || startsOnWholePx(tv))) return false
         val l = tv.layout
         val left = tv.compoundPaddingLeft
         val past = originPx + viewTranslationX(tv)
@@ -323,6 +327,55 @@ internal fun viewTranslationX(v: View): Float {
         at = at.parent as? View
     }
     return x
+}
+
+/**
+ * Whether GeckoView's box for [v] starts on a whole px where Vitro lays [v] out, up to the card it's in: the runs put
+ * glyphs in the bins of a line drawn from there, so a line GeckoView starts at a fraction of a px instead (one placed
+ * after a text, centred, or in a card at a fraction, #3034's moved table) draws whole, as Android lays it out. Read
+ * from where each parent put each view on the way up, whatever lays it out:
+ * - at its parent's content start (its padding and its own margin), where the box starts too;
+ * - in a row ([LinearLayout], horizontal) after siblings of a set width that aren't text: a text's width is its
+ *   glyphs' in GeckoView, a fraction of a px, and the next box starts there;
+ * - centred, at a set width (or its parent's) with an even number of px either side: (box − width) / 2 is whole in
+ *   GeckoView's app units too.
+ * The walk ends at a card ([CardSurface]) or the dashboard ([VitroView]), whose fraction is known ([ExactOrigin.of]):
+ * 0 only. A walk up the parents and along a row's siblings, no allocation: read at draw.
+ */
+internal fun startsOnWholePx(v: View): Boolean {
+    var child = v
+    while (true) {
+        if (child is CardSurface || child is VitroView) return ExactOrigin.of(child) == 0f
+        (child.layoutParams as? ExactOrigin.Carrier)?.let { return it.originFraction == 0f }
+        val parent = child.parent as? ViewGroup ?: return true
+        if (!placedOnWholePx(parent, child)) return false
+        child = parent
+    }
+}
+
+/** [startsOnWholePx]'s step: whether [parent] put [child] where GeckoView's box for it starts on a whole px too. */
+private fun placedOnWholePx(parent: ViewGroup, child: View): Boolean {
+    val lp = child.layoutParams
+    val margin = (lp as? ViewGroup.MarginLayoutParams)?.leftMargin ?: 0
+    val start = parent.paddingLeft + margin
+    if (child.left == start) return true
+    if (parent is LinearLayout && parent.orientation == LinearLayout.HORIZONTAL) {
+        var x = parent.paddingLeft
+        for (i in 0 until parent.childCount) {
+            val s = parent.getChildAt(i)
+            if (s === child) return child.left == x + margin
+            if (s.visibility == View.GONE) continue
+            val sl = s.layoutParams as? LinearLayout.LayoutParams ?: return false
+            if (s is TextView || sl.width < 0 || sl.weight != 0f) return false
+            x += sl.leftMargin + s.width + sl.rightMargin
+        }
+        return false
+    }
+    if (lp == null || lp.width == ViewGroup.LayoutParams.WRAP_CONTENT) return false
+    if (parent.layoutParams?.width == ViewGroup.LayoutParams.WRAP_CONTENT) return false
+    val rightMargin = (lp as? ViewGroup.MarginLayoutParams)?.rightMargin ?: 0
+    val free = parent.width - parent.paddingLeft - parent.paddingRight - margin - rightMargin - child.width
+    return free > 0 && free % 2 == 0 && child.left == start + free / 2
 }
 
 /**

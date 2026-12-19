@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.GeckoTextRuns
+import dev.glassworks.engine.vitro.ui.startsOnWholePx
 import dev.glassworks.engine.vitro.ui.viewTranslationX
 
 /**
@@ -473,10 +474,13 @@ internal class EntityRowView(
     override fun onDraw(canvas: Canvas) {
         if (placedFor != width) place(width)
         drawIcon(canvas)
-        // Where the row is drawn past its whole px (a parent's translation): its glyphs' bins count from there.
+        // Where the row is drawn past its whole px (a parent's translation): its glyphs' bins count from there. The
+        // name sits a set width past the row's start, so its box starts on a whole px where the row's does
+        // ([startsOnWholePx]); the state starts where the name's width ends, a fraction of a px in GeckoView, and draws
+        // whole (#3034's moved table: s-row-attribute-time_format-date).
         val past = viewTranslationX(this)
-        name.draw(canvas, nameLeft, nameTop, nameShown, nameHeight, past, this)
-        if (!showingSwitch) state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight, past, this) }
+        name.draw(canvas, nameLeft, nameTop, nameShown, nameHeight, past, this, startsOnWholePx(this))
+        if (!showingSwitch) state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight, past, this, false) }
     }
 
     /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box, or the 40 px entity picture. */
@@ -758,14 +762,14 @@ internal class EntityRowView(
         /**
          * Draws the line at ([left], [top]), clipped to [width] x [height], as a TextView clips to itself; its glyphs in
          * GeckoView's bins where its view's would be ([past]: how far right of its whole px the row is drawn; [view],
-         * the row, whose page's direction counts).
+         * the row, whose page's direction counts), when GeckoView's box for it starts on a whole px too ([onWholePx]).
          */
-        fun draw(canvas: Canvas, left: Int, top: Int, width: Int, height: Int, past: Float, view: View) {
+        fun draw(canvas: Canvas, left: Int, top: Int, width: Int, height: Int, past: Float, view: View, onWholePx: Boolean) {
             val l = layout ?: return
             canvas.save()
             canvas.clipRect(left, top, left + width, top + height)
             canvas.translate(left.toFloat(), top.toFloat())
-            if (!runs.drawLayout(canvas, l, past + left, dp, view)) l.draw(canvas)
+            if (!onWholePx || !runs.drawLayout(canvas, l, past + left, dp, view)) l.draw(canvas)
             canvas.restore()
         }
     }
