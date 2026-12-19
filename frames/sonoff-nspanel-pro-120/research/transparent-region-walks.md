@@ -5,9 +5,9 @@ evidence: verified
 
 # Transparent-region walks: which SurfaceView made every layout walk the whole view tree on the NSPanel Pro 120
 
-**Status (2026-12-18): partly working.** The SurfaceView behind the walks is the video overlay's own, hidden and never
-used. The fix (#2800, fix 1) makes it only when something plays. The "before" profile below was taken on the panel;
-the "after" profile still needs a release-signed test build of the fix.
+**Status (2026-12-18): working.** The SurfaceView behind the walks is the video overlay's own, hidden and never
+used. The fix (#2800, fix 1) makes it only when something plays. On the panel, the fix's window has no SurfaceView,
+the walk is gone from the main thread's profile, and the heavy open blocks the main thread about 15% less.
 
 Device: SONOFF NSPanel Pro 120 (PX30, Android 8.1.0 userdebug, Magisk su), Glassworks 0.5.1 (versionCode 501, the
 published release APK), compiled speed-profile, SONOFF's `cube` and `mosquitto` paused by the radio supervisor.
@@ -97,15 +97,36 @@ window's format is RGBA_8888 by the app's own `setFormat`, with or without the f
    - After the dwarf run, the kernel lowered `perf_event_max_sample_rate` below 2000. profile.sh's `-f 2000` record
      then fails ("Sample frequency 2000 is out of range [1, 1800]") until the panel restarts.
 
+5. **Base against fix, both release-signed test builds** (2026-12-18, verified). Main at `0cae4807a0` (base) and the
+   fix on top (`1e7394a43e`), from `generic-test-build.yml`, both 0.5.1 (versionCode 501) with the installed
+   release's certificate, installed in place one after the other. Each got six heavy opens: three back to back (the
+   first right after the update's speed-profile compile), then three more after a 90 s rest each. One extra open
+   per build ran simpleperf at 1000 Hz, since the kernel now refused 2000.
+   ```
+   $ dumpsys activity top | grep -c android.view.SurfaceView      (after an open)
+   base: 1    fix: 0
+   simpleperf, main thread, self time in the walk (gatherTransparentRegion, getLocationInWindow, transformFromViewToWindowSpace)
+   base: 4.5%    fix: none
+   ```
+   The opens fall into two groups on both builds, whatever their order or the rest before them: about 6 s to usable
+   in 58–70 chunks, or about 11–12 s in 74–90 chunks. The panel stayed at 51–56 °C (first trip point 70 °C), mostly
+   idle between opens. So the medians mostly count how many opens landed in each group, and the comparison is within
+   a group.
+
 ## Result
 
-| On the NSPanel Pro 120, heavy on Vitro | Before (0.5.1) | After (fix 1) |
+| NSPanel Pro 120, heavy on Vitro | Base: main without the fix | Fix |
 |---|---|---|
-| Main thread blocked after the first draw | 1625 / 3287 / 3102 ms (median 3102) | to measure |
-| Usable | 5743 / 7385 / 7408 ms (median 7385) | to measure |
-| `gatherTransparentRegion`, share of `performTraversals` | 52% | to measure |
+| SurfaceViews in the window | 1 (the video overlay's, hidden) | 0 |
+| Main-thread self time in the walk | 4.5% | none |
+| Fast opens: usable, ms | 5813, 6022 (median 5918) | 5278, 5685, 5193 (median **5278**, −11%) |
+| Fast opens: main thread blocked, ms | 1931, 1905 (median 1918) | 1618, 1554, 1664 (median **1618**, −16%) |
+| Slow opens: usable, ms | 12084, 12353, 11674, 11495 (median 11879) | 10732, 10792, 11120 (median **10792**, −9%) |
+| Slow opens: main thread blocked, ms | 6452, 7238, 6820, 6601 (median 6711) | 5709, 5644, 5945 (median **5709**, −15%) |
+| All six opens, medians: usable / blocked, ms | 11585 / 6527 | 8209 / 3654 |
 
-The SurfaceView is the video overlay's (step 1); the framework source above says why a hidden one is enough.
+The SurfaceView is the video overlay's (step 1); the framework source above says why a hidden one is enough. The
+earlier "before" (0.5.1, step 2) is the release from two days before the base, so it isn't in this comparison.
 
 ## How to reproduce
 
@@ -122,8 +143,9 @@ From Git Bash on the computer the panel is plugged into, with a server on a port
 
 ## Open questions
 
-- The after numbers: they need a release-signed NSPanel test build of the fix, installed in place over 0.5.1 and
-  profiled the same way. For a fair A/B, main without the fix needs the same treatment.
+- Why the heavy open on this panel is either about 6 s or about 11–12 s, with more chunks in the slow group. It isn't
+  heat, the compile, or the order of the opens. It's a separate question from this note, and makes medians of a
+  few opens mostly a count of how many were slow.
 - After something plays, the flag stays on the window until the activity is recreated. A GeckoView island or the
   hand-off's warm page brings the walk back too, because GeckoView draws into a SurfaceView. Overriding
   `gatherTransparentRegion` in Vitro's root view would keep its subtree out of the walk then.
