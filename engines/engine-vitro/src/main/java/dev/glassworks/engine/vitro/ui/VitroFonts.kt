@@ -285,17 +285,25 @@ class VitroFontContext(base: Context, val fontFamily: String) : ContextWrapper(b
  */
 const val CSS_TEXT_FLAGS = Paint.LINEAR_TEXT_FLAG or Paint.SUBPIXEL_TEXT_FLAG
 
-/** Text on [this] drawn as a browser draws it ([CSS_TEXT_FLAGS], no hinting). Idempotent. */
+/**
+ * Text on [this] drawn as a browser draws it ([CSS_TEXT_FLAGS], no hinting), in the faces GeckoView picks: Android's
+ * elegant ones for the scripts that have a compact twin (Arabic's Noto Naskh Arabic over its "UI" face, Thai, Lao,
+ * Khmer, Myanmar, several Indic scripts). The compact faces sit higher on the baseline: an Arabic title drew 6 device
+ * px high (#3096, #3133). The flag leaves the primary font's ascent and descent (Roboto's, Inter's) as they are, so a
+ * line box read from them doesn't move. Idempotent.
+ */
 fun TextView.setCssText() {
     // The hinting first: setPaintFlags lays the text out again only when the flags change.
     if (paint.hinting != Paint.HINTING_OFF) paint.hinting = Paint.HINTING_OFF
     if (paintFlags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS) paintFlags = paintFlags or CSS_TEXT_FLAGS
+    if (!isElegantTextHeight) isElegantTextHeight = true
 }
 
 /** [TextView.setCssText] for text drawn or measured straight on a canvas. */
 fun Paint.setCssText() {
     hinting = Paint.HINTING_OFF
     flags = flags or CSS_TEXT_FLAGS
+    isElegantTextHeight = true
 }
 
 /**
