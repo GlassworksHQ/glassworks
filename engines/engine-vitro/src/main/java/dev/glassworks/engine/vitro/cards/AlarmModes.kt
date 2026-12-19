@@ -1,0 +1,186 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import org.json.JSONObject
+import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.cssTypeface
+
+/** HA's `ALARM_MODES` (data/alarm_control_panel.ts, frontend 20261125.1): the alarm's modes, as its More Info offers them. */
+internal object AlarmModes {
+    private class Mode(val feature: Int?, val service: String, val icon: String, val label: () -> String)
+
+    /** In HA's order, with their `AlarmControlPanelEntityFeature` bit (Disarmed has none: always offered). */
+    private val MODES = linkedMapOf(
+        "armed_home" to Mode(1, "alarm_arm_home", "mdi:home") { HaText.ui("ui.card.alarm_control_panel.modes.armed_home") },
+        "armed_away" to Mode(2, "alarm_arm_away", "mdi:lock") { HaText.ui("ui.card.alarm_control_panel.modes.armed_away") },
+        "armed_night" to Mode(4, "alarm_arm_night", "mdi:moon-waning-crescent") { HaText.ui("ui.card.alarm_control_panel.modes.armed_night") },
+        "armed_vacation" to Mode(32, "alarm_arm_vacation", "mdi:airplane") { HaText.ui("ui.card.alarm_control_panel.modes.armed_vacation") },
+        "armed_custom_bypass" to Mode(16, "alarm_arm_custom_bypass", "mdi:shield") { HaText.ui("ui.card.alarm_control_panel.modes.armed_custom_bypass") },
+        "disarmed" to Mode(null, "alarm_disarm", "mdi:shield-off") { HaText.ui("ui.card.alarm_control_panel.modes.disarmed") },
+    )
+
+    /** The states in which HA's More Info shows the pulsing status and Disarm instead of the modes. */
+    val CHANGING = setOf("triggered", "arming", "pending")
+
+    /**
+     * `supportedAlarmModes`: the modes whose feature bit [s]'s `supported_features` has, and Disarmed. An alarm
+     * without the attribute supports no arming mode (HA's `supportsFeature`).
+     */
+    fun supported(s: EntityState?): List<String> {
+        val features = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
+        return MODES.filter { (_, m) -> m.feature == null || features and m.feature != 0 }.keys.toList()
+    }
+
+    fun service(mode: String): String? = MODES[mode]?.service
+    fun icon(mode: String): String = MODES[mode]?.icon ?: "mdi:shield"
+
+    /** `ui.card.alarm_control_panel.modes.<mode>`. */
+    fun label(mode: String): String = MODES[mode]?.label?.invoke().orEmpty().ifEmpty { mode }
+
+    /**
+     * Whether [mode] needs a code: arming with `code_arm_required` and a `code_format`, disarming with a `code_format`
+     * (HA's `setProtectedAlarmControlPanelMode`).
+     */
+    fun needsCode(s: EntityState, mode: String): Boolean {
+        val format = s.attributes["code_format"]
+        if (format == null || format == JSONObject.NULL) return false
+        return mode == "disarmed" || s.attributes["code_arm_required"] == true
+    }
+}
+
+/**
+ * `ha-state-control-alarm_control_panel-modes`: a vertical `ha-control-select` (`role="radiogroup"`) on
+ * `--disabled-color` at 20 % with `--ha-border-radius-6xl` corners and 4 px padding, one option per supported mode
+ * ([AlarmModes.supported]) 4 px apart, each a 20 px icon over its label (14 px / 500); the current mode is filled in
+ * the state's color, its content white. A tap selects at once and calls [onPick] with a way to go back.
+ */
+@SuppressLint("ViewConstructor")
+internal class AlarmModesSelect(
+    private val ctx: VitroCardContext,
+    private val onPick: (mode: String, revert: () -> Unit) -> Unit,
+) : LinearLayout(ctx.context) {
+    private var modes: List<String> = emptyList()
+    private var selected: String? = null
+    private var selectColor = ctx.theme.primaryColor
+    private var disabled = false
+    private val fill = GradientDrawable().apply { cornerRadius = 36f * ctx.dp }
+
+    /** The options by mode, for tests. */
+    val options = LinkedHashMap<String, FrameLayout>()
+
+    init {
+        orientation = VERTICAL
+        background = fill
+        val pad = ctx.px(4f)
+        setPadding(pad, pad, pad, pad)
+        contentDescription = HaText.ui("ui.card.alarm_control_panel.modes_label")
+    }
+
+    /** Shows [s]'s modes with its current one selected in [stateColor]; unavailable, it's disabled. */
+    fun bind(s: EntityState?, stateColor: Int, disabledColor: Int) {
+        val list = AlarmModes.supported(s)
+        if (list != modes) build(list)
+        selected = s?.state?.takeIf { it in list }
+        selectColor = stateColor
+        disabled = s == null || s.state == "unavailable"
+        fill.setColor(CardSurface.withAlpha(disabledColor, 0.2f))
+        paint(disabledColor)
+    }
+
+    private fun build(list: List<String>) {
+        modes = list
+        removeAllViews()
+        options.clear()
+        list.forEachIndexed { i, mode ->
+            val icon = MdiIconView(ctx.context)
+            val label = TextView(ctx.context).apply {
+                text = AlarmModes.label(mode)
+                textSize = ctx.scaledSp(14f)
+                cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+            }
+            // The label's line: the vertical select sets no `line-height` and the dialog's is `normal`, GeckoView's
+            // (Roboto's, 28 device px for 14 px at 1.5: [CssLineBoxSpan.normalLine]), not 22.4 px (#3098).
+            val fm = label.paint.fontMetrics
+            val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, label.textSize)
+            label.text = android.text.SpannableString(label.text).apply {
+                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
+            val content = LinearLayout(ctx.context).apply {
+                orientation = VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(ctx.px(2f), ctx.px(2f), ctx.px(2f), ctx.px(2f))
+                // `.content > *:not(:last-child) { margin-bottom: 4px }`: 4 px between the icon and its label.
+                addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { bottomMargin = ctx.px(4f) })
+                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, line.roundToInt()))
+            }
+            // `.option` centers `.content` (flex), and GeckoView draws it on the nearest device px, a half going down;
+            // FrameLayout's CENTER drops the half (the label and icon a px high in a 113 px option, #3098).
+            val option = object : FrameLayout(ctx.context) {
+                override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                    super.onLayout(changed, left, top, right, bottom)
+                    val y = (height - content.measuredHeight + 1) / 2
+                    content.offsetTopAndBottom(y - content.top)
+                }
+            }.apply {
+                addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+                tag = icon to label
+                applyHaRipple(this, 32f * ctx.dp, ctx.theme.dark)
+                dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.RADIO, AlarmModes.label(mode)) { selected == mode }
+                setOnGuardedClick { pick(mode) }
+            }
+            addView(option, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { if (i < list.size - 1) bottomMargin = ctx.px(4f) })
+            options[mode] = option
+        }
+    }
+
+    /** HA's `_valueChanged`: the same mode does nothing; another selects at once, and goes back if it's cancelled. */
+    private fun pick(mode: String) {
+        if (disabled || mode == selected) return
+        val old = selected
+        selected = mode
+        paint(null)
+        onPick(mode) {
+            selected = old
+            paint(null)
+        }
+    }
+
+    private var lastDisabledColor = 0
+
+    private fun paint(disabledColor: Int?) {
+        disabledColor?.let { lastDisabledColor = it }
+        val text = if (disabled) lastDisabledColor else ctx.theme.primaryTextColor
+        for ((mode, option) in options) {
+            @Suppress("UNCHECKED_CAST")
+            val (icon, label) = option.tag as Pair<MdiIconView, TextView>
+            val on = mode == selected
+            option.background = if (on) GradientDrawable().apply {
+                cornerRadius = 32f * ctx.dp
+                setColor(if (disabled) lastDisabledColor else selectColor)
+            } else null
+            val fg = if (on) Color.WHITE else text
+            icon.setIcon(AlarmModes.icon(mode), fg)
+            label.setTextColor(fg)
+            option.isEnabled = !disabled
+        }
+    }
+}
