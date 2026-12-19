@@ -65,9 +65,13 @@ def group(cls):
 
 def rules(hot, counts):
     """The rules' lines, by library, each class's methods first and then its class line."""
+    missing = sorted(c for c in hot if not counts.get(c))
+    if missing:
+        sys.exit(f"libprofile: {len(missing)} hot classes aren't in the method list, e.g. {missing[0]}: is it the same "
+                 "build's odex?")
     by = collections.defaultdict(list)
     for cls in sorted(hot):
-        n = counts.get(cls, 0)
+        n = counts[cls]
         if n <= WHOLE_CLASS_MAX or len(hot[cls]) >= WHOLE_CLASS_HOT_SHARE * n:
             lines = [f"HSPL{cls};->**(**)**"]
         else:
@@ -103,6 +107,8 @@ def main(argv=None):
         hot = hot_methods(f)
     with open(a.methods, encoding="utf-8", errors="replace") as f:
         counts = method_counts(f)
+    if not hot:
+        sys.exit(f"libprofile: no hot library methods in {a.hot}: is it profman's --dump-classes-and-methods output?")
     body = rules(hot, counts)
     if a.write:
         write_block(a.write, body)

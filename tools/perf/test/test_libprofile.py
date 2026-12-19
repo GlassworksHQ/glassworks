@@ -65,6 +65,28 @@ class Rules(unittest.TestCase):
                                "Landroidx/media3/exoplayer/Big;"])
 
 
+    def test_refuses_a_hot_class_the_method_list_lacks(self):
+        with self.assertRaises(SystemExit):
+            L.rules({"kotlin/Pair": {"getFirst()Ljava/lang/Object;"}}, {})
+
+
+class Main(unittest.TestCase):
+    def test_refuses_to_empty_the_block_from_a_profile_without_hot_methods(self):
+        with tempfile.TemporaryDirectory() as d:
+            hot, methods, out = (os.path.join(d, n) for n in ("hot.txt", "methods.txt", "baseline-prof.txt"))
+            with open(hot, "w", encoding="utf-8") as f:
+                f.write("Lkotlin/Pair;\n")
+            with open(methods, "w", encoding="utf-8") as f:
+                f.writelines(OATDUMP)
+            before = f"{L.BEGIN}\nHSPLkotlin/Pair;->**(**)**\n{L.END}\n"
+            with open(out, "w", encoding="utf-8") as f:
+                f.write(before)
+            with self.assertRaises(SystemExit):
+                L.main([hot, methods, "--write", out])
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(f.read(), before)
+
+
 class Write(unittest.TestCase):
     def test_replaces_only_the_block(self):
         with tempfile.TemporaryDirectory() as d:
