@@ -171,7 +171,7 @@ internal class EntityRowView(
         return listOfNotNull(
             name.laidOut()?.let {
                 DrawnText(name.text, it, nameOrigin, nameTop, it.paint, nameShown, nameHeight,
-                    exact = if (squeezed && !rtl) GeckoBareCut(it.text, it.paint, nameLeft, nameLeft + nameShown, ctx.dp) else null,
+                    exact = if (squeezed && nameClipLeft == nameLeft) GeckoBareCut(it.text, it.paint, nameLeft, nameLeft + nameShown, ctx.dp) else null,
                     clipLeft = nameClipLeft)
             },
             if (!showingSwitch) state?.laidOut()?.let { l ->
@@ -435,15 +435,16 @@ internal class EntityRowView(
         val used = padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + nameMarginEnd + endWidth
         nameWidth = (w - used).coerceAtLeast(0)
         // [squeezes], with the name's cut made once for its width and kept for its layout ([RowText.cutKeep]).
+        val byHand = rtl && dev.glassworks.engine.vitro.ui.rtlByHand(this)
         squeezed = when {
             name.text.isEmpty() -> false
             nameWidth <= 0 -> true
-            rtl && !dev.glassworks.engine.vitro.ui.rtlByHand(this) -> false
+            rtl && !byHand -> false
             else -> name.cutsBare(nameWidth, dir)
         }
         // A squeezed name is laid out on one unbounded line (no ellipsis), as `setHorizontallyScrolling` lays it out;
         // right to left, on a line as wide as its text, which [place] ends at the box's right edge.
-        name.layOut(if (!squeezed) nameWidth else if (rtl) name.desiredWidth(dir) else VERY_WIDE, dir, ellipsize = !squeezed)
+        name.layOut(if (!squeezed) nameWidth else if (byHand) name.desiredWidth(dir) else VERY_WIDE, dir, ellipsize = !squeezed)
         if (!rtl) {
             iconLeft = paddingLeft + iconMarginStart
             nameLeft = iconLeft + iconSize + iconMarginEnd
@@ -457,7 +458,7 @@ internal class EntityRowView(
         }
         // GeckoView's squeezed `.info` right to left (#3065): its first letters from the box's right edge, clipped 8 px
         // past its left one (`padding-inline-end`), by the toggle.
-        val rtlSqueeze = squeezed && rtl
+        val rtlSqueeze = squeezed && byHand
         nameOrigin = if (rtlSqueeze) nameLeft + nameWidth - (name.laidOut()?.width ?: 0) else nameLeft
         nameClipLeft = if (rtlSqueeze) nameLeft - nameMarginEnd else nameLeft
         placeVertically()
