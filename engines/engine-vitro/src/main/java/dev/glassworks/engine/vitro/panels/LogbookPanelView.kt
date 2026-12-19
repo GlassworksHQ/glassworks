@@ -48,7 +48,7 @@ internal class LogbookPanelView(
     private var filterInput: FilterInput? = null
     private val users = LogbookUsersFeed(ctx) { refreshRows() }
     private val rows = LogbookRows(ctx, { users.users },
-        if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true)
+        if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true, exactListRows = true)
     private val adapter = Entries()
     override val insetScroller: android.view.ViewGroup get() = list
 
@@ -210,15 +210,12 @@ internal class LogbookPanelView(
     private var fractions = FloatArray(0)
 
     /**
-     * Whether the items stack from their fractions: the wide timeline, whose rows are whole px (72 CSS px at least,
-     * 108 device px). A narrow list row is a stack of 22.4 and 19.2 CSS px lines, unrounded in HA, which its row
-     * doesn't report yet; stacked from whole-px rows, its second day's rows moved up and their chevrons a px past HA's
-     * (logbook-panel-light-narrow), so the list keeps whole px until its rows report their exact heights.
+     * The fraction of the item at [position]. Both layouts stack so: the wide timeline's rows are whole px (72 CSS px at
+     * least), and a narrow list row reports its exact height, its 22.4 and 19.2 CSS px lines unrounded, and puts its
+     * lines and chevron where Gecko does from its exact top ([dev.glassworks.engine.vitro.cards.LogbookListLines], #3038).
      */
-    private val stacked = wide
-
     private fun fractionAt(position: Int): Float {
-        if (position == 0 || !stacked) return 0f
+        if (position == 0) return 0f
         val above = list.getChildAt(position - 1 - list.firstVisiblePosition) as? LogbookItem
         val cached = if (position < fractions.size) fractions[position] else Float.NaN
         val f = if (above != null && above.position == position - 1 && !above.isLayoutRequested) above.nextFraction
