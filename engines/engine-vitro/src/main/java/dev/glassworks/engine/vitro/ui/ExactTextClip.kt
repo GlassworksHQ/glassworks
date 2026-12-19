@@ -29,6 +29,13 @@ internal interface ExactTextClip {
      */
     fun drawnX(offset: Int): Float? = null
 
+    /**
+     * Where the char at [offset] is drawn, its left and right edge, device px from the view's left, or null where
+     * [drawnX] holds (the char runs from its start to the next char's). A line with right-to-left text in it says so:
+     * there a char's logical neighbour isn't the one beside it (`GeckoBareCut`, #2828).
+     */
+    fun drawnSpan(offset: Int): Pair<Float, Float>? = null
+
     companion object {
         /**
          * How far a box inside a `border-inline: 1px; margin-inline: -1px` frame moves left, device px, from the frame's
