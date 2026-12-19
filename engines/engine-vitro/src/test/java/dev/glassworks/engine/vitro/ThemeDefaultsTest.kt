@@ -88,11 +88,35 @@ class ThemeDefaultsTest {
     }
 
     @Test
+    fun vitrosOwnNamesAreOnesHasPageDoesntDeclare() {
+        // A name HA declares takes HA's value ([HaRootVars]): one listed as Vitro's own would hide a wrong value (#3093).
+        for (dark in listOf(false, true)) {
+            val declared = dev.glassworks.engine.vitro.theme.HaRootVars.of(dark).keys
+            for (name in ThemeDefaults.ownNames) assertTrue("--$name is Vitro's own (dark=$dark)", name !in declared)
+        }
+    }
+
+    @Test
     fun everyColorVitroReadsHasADefault() {
-        val read = Regex("""\b(?:theme|t)\.color\("([a-z0-9_-]+)"\)""")
+        // A literal `color("…")` (the theme's, CameraStreamInfo's and DashboardHeader's), and the names that reach
+        // `color()` through a variable (#3093): HaSwitchView's `pick(var, token)`, HaButton's `v(name)`, the history
+        // card's `ModeConfig` colors, the admin cards' `Kind` and the error card's `HaErrorSeverity` colors.
+        val reads = listOf(
+            Regex("""\bcolor\("([a-z0-9_-]+)"\)"""),
+            Regex("""\bThemeDefaults\.color\("([a-z0-9_-]+)","""),
+            Regex("""\bcolorOf\("([a-z0-9_-]+)"\)"""),
+            Regex("""\bpick\("[a-z0-9_-]+",\s*"([a-z0-9_-]+)"\)"""),
+            Regex("""\bv\("([a-z0-9_-]+)"\)"""),
+            Regex("""\bModeConfig\("[^"]*",\s*"[^"]*",\s*"([a-z0-9_-]+)""""),
+            Regex("""^\s*[A-Z_]+\("[^"]*",\s*"mdi:[^"]*",\s*"([a-z0-9_-]+-color)"""", RegexOption.MULTILINE),
+            Regex("""^\s*[A-Z_]+\("mdi:[^"]*",\s*"([a-z0-9_-]+-color)"\)""", RegexOption.MULTILINE),
+        )
         val names = java.io.File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
-            .flatMap { f -> read.findAll(f.readText()).map { it.groupValues[1] } }
+            .flatMap { f -> val text = f.readText(); reads.asSequence().flatMap { r -> r.findAll(text).map { it.groupValues[1] } } }
             .toSortedSet()
+        for (indirect in listOf("ha-color-fill-disabled-quiet-resting", "state-climate-heat-color", "info-color", "error-color", "card-background-color")) {
+            assertTrue("the scan finds $indirect", indirect in names)
+        }
         assertTrue("the scan finds the reads", names.size > 40)
         for (name in names) for (dark in listOf(false, true)) {
             assertNotNull("--$name has a default (dark=$dark)", ThemeDefaults.color(name, dark))
