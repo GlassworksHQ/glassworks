@@ -69,6 +69,23 @@ class GeckoTextCutVisualTest {
         assertEquals(GeckoTextCut.WHOLE to null, GeckoTextCut.ltrCut(text, widths, 10_000, GeckoTextCut.WHOLE, GeckoTextCut.CLIP))
     }
 
+    /**
+     * #3035 review: a zero-width format character (a direction mark, a zero-width space) that leads the text fits in any
+     * room but shows nothing. It's no cluster with ink: when no letter fits, the line is clipped bare.
+     */
+    @Test
+    fun aLeadingFormatCharacterIsNoInk() {
+        for (lead in listOf('\u200E', '\u200B')) {
+            assertEquals("U+${lead.code.toString(16)}", GeckoTextCut.CLIP to null, GeckoTextCut.ltrCut("${lead}אב", intArrayOf(0, 600, 600), 100, 0, GeckoTextCut.CLIP))
+        }
+    }
+
+    /** #3035 review: a right-to-left letter outside the BMP (Adlam U+1E900, a surrogate pair) counts too. */
+    @Test
+    fun aRightToLeftLetterOutsideTheBmpIsRightToLeft() {
+        assertTrue(GeckoTextCut.hasRtl("Kitchen \uD83A\uDD00"))
+    }
+
     @Test
     fun hebrewAndArabicAreRightToLeftLatinAndDigitsAreNot() {
         assertTrue(GeckoTextCut.hasRtl("Kitchen מנורה"))

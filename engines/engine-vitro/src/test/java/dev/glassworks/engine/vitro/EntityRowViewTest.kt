@@ -862,6 +862,63 @@ class EntityRowViewTest {
         assertEquals(listOf(View.VISIBLE, View.VISIBLE), rows.map { it.visibility })
     }
 
+    /**
+     * The width a toggle row's name box takes from a card [widthPx] wide: a long name's cut line is laid out that wide.
+     * The box is the card's width less a fixed part (padding, icon, toggle).
+     */
+    private fun nameBoxLess(widthPx: Int = 464): Int {
+        put("light.probe", "on", "friendly_name" to "Kitchen pendant over the sink by the window, the long one")
+        val (card, _) = render("""{"type": "entities", "entities": ["light.probe"]}""", widthPx = widthPx)
+        val t = all(card).filterIsInstance<EntityRowView>().single().drawnTexts().first()
+        assertTrue("the probe is cut: ${t.layout.text}", t.layout.text.contains('\u2026'))
+        return widthPx - t.layout.width
+    }
+
+    /** What a row's name layout shows, without direction marks or Android's U+FEFF padding. */
+    private fun letters(t: EntityRowView.DrawnText) = t.layout.text.toString().filter { it != '\u200E' && it != '\u200F' && it != '\uFEFF' }
+
+    /**
+     * #3035 review: a right-to-left name whose logical first letter doesn't fit before the "…" but whose visual first one
+     * does is cut as Gecko cuts it, from the left, and isn't clipped bare. The letters are the host's widest and
+     * narrowest Hebrew ones (its fonts have their own Hebrew widths); the narrow one ends the name, so it's at the left.
+     */
+    @Test
+    fun aNameWhoseVisualFirstLetterFitsIsCutFromTheLeft() {
+        val less = nameBoxLess()
+        val paint = EntityRowView.paint(ctx())
+        val hebrew = ('\u05D0'..'\u05EA').filter { Character.getType(it) == Character.OTHER_LETTER.toInt() }
+        val wide = hebrew.maxBy { paint.measureText(it.toString()) }
+        val narrow = hebrew.minBy { paint.measureText(it.toString()) }
+        val ellipsis = paint.measureText("\u2026")
+        val box = kotlin.math.ceil(paint.measureText(narrow.toString()) + ellipsis + 1f).toInt()
+        assertTrue("$wide is wider than $narrow by 3 px", paint.measureText(wide.toString()) + ellipsis > box + 1f)
+        put("light.kitchen", "on", "friendly_name" to "$wide$narrow")
+        val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = less + box)
+        val row = all(card).filterIsInstance<EntityRowView>().single()
+        assertFalse("not clipped bare", row.nameSqueezed)
+        assertEquals("$narrow\u2026", letters(row.drawnTexts().first()))
+    }
+
+    /**
+     * #3035 review: in a right-to-left page a name keeps the cut it had (#3027 tracks those pages): "Kitchen מנורת
+     * המטבח" starts with a Latin word, so it's a left-to-right paragraph, and it keeps its logical start.
+     */
+    @Test
+    fun inARightToLeftPageACutNameKeepsItsLogicalStart() {
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val less = nameBoxLess()
+            val box = kotlin.math.ceil(EntityRowView.paint(ctx()).measureText("Kitchen מנורת")).toInt()
+            put("light.kitchen", "on", "friendly_name" to "Kitchen מנורת המטבח")
+            val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = less + box)
+            val shown = letters(all(card).filterIsInstance<EntityRowView>().single().drawnTexts().first())
+            assertTrue("the logical start: $shown", shown.startsWith("Kitchen מנ"))
+            assertFalse("not the second word's end: $shown", shown.contains('ח'))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
+    }
+
     private companion object {
         const val NOW = 1_794_500_000_000L
     }

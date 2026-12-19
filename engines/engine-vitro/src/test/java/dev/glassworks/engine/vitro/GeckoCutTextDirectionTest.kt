@@ -201,6 +201,36 @@ class GeckoCutTextDirectionTest {
         assertEquals(Layout.DIR_RIGHT_TO_LEFT, v.layout.getParagraphDirection(0))
     }
 
+    /**
+     * #3035 review: in a right-to-left page a cut name keeps the cut it had (#3027 tracks those pages). "Kitchen מנורת
+     * המטבח" starts with a Latin word, so it's a left-to-right paragraph; it keeps its logical start, not the letters
+     * that fit from the left (the second word's end).
+     */
+    @Test
+    fun inARightToLeftPageACutNameKeepsItsLogicalStart() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        val v = name("Kitchen מנורת המטבח")
+        lay(v, kotlin.math.ceil(v.paint.measureText("Kitchen מנורת")).toInt())
+        val s = shown(v).replace("\uFEFF", "")
+        assertTrue("the logical start: $s", s.startsWith("Kitchen מנ"))
+        assertFalse("not the second word's end: $s", s.contains('ח'))
+    }
+
+    /**
+     * #3035 review: the cut from the left keeps the spans over the whole text, as the logical cut does: a chart legend's
+     * line box ([dev.glassworks.engine.vitro.cards.CssLineBoxSpan]) still sets the line's height.
+     */
+    @Test
+    fun aCutFromTheLeftKeepsTheWholeTextsSpans() {
+        val line = android.text.style.LineHeightSpan { _, _, _, _, _, _ -> }
+        val text = android.text.SpannableString("מנורת המטבח").apply { setSpan(line, 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
+        val v = name(text)
+        lay(v, kotlin.math.ceil(v.paint.measureText("מנורת")).toInt())
+        val s = v.layout.text
+        assertTrue("cut from the left: $s", s.startsWith("\u200E") && s.contains('\u2026'))
+        assertTrue("the line box is kept: $s", s is android.text.Spanned && s.getSpans(0, s.length, android.text.style.LineHeightSpan::class.java).contains(line))
+    }
+
     /** A More Info select menu sets its own direction ([GeckoCutText.rtlEllipsis]): it takes no mark. */
     @Test
     fun aMenuThatSetsItsOwnDirectionTakesNoMark() {
