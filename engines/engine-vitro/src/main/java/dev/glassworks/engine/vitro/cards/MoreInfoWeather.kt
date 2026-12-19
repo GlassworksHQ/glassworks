@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.hebrewLine
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import kotlin.math.max
@@ -108,12 +109,14 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         addView(forecastBox, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // .attribution: centred, 16 px under the forecast.
         addView(attribution, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
-        listOf(timeAgo, section, attribution).forEach(::normalLine)
+        normalLine(attribution)
+        normalLineBox(section)
+        normalLineBox(timeAgo)
     }
 
     /**
-     * A text of the dialog. Its line keeps its own font's height (#3033): GeckoView doesn't grow a line box for a
-     * fallback font's glyphs, where Android does, so a Hebrew state or "Forecast:" would push what follows down.
+     * A text of the dialog. Android grows a line for a fallback font's glyphs by its own rounding: here a line keeps its
+     * own font's height (#3033), and a `line-height: normal` one with Hebrew in it takes GeckoView's box ([normalLineBox]).
      */
     private fun text(size: Float, color: Int, ellipsize: Boolean = false, weight: Int = Inter.REGULAR): TextView =
         cssText(ctx, size, color, weight).apply {
@@ -131,15 +134,22 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
     }
 
-    /** GeckoView's `line-height: normal` ([CssLineBoxSpan.normalLine]) on every line of [tv]'s text (set before). */
+    /**
+     * GeckoView's `line-height: normal` ([CssLineBoxSpan.normalLine]) on every line of [tv]'s text (set before). A line
+     * with Hebrew in it is as tall as GeckoView makes it, the taller of its faces' ascents and descents ([hebrewLine]):
+     * a Hebrew tab, "תחזית:" or day 1 to 1.5 px taller than Roboto's (#3086).
+     */
     private fun normalLineBox(tv: TextView) {
         val fm = tv.paint.fontMetrics
-        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+        val (roboto, robotoAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
         if (tv.text.isEmpty()) {
-            tv.minHeight = line.toInt()
+            tv.minHeight = roboto.toInt()
             tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
             return
         }
+        val hebrew = hebrewLine(tv.text, tv.textSize)
+        val above = if (hebrew == null) robotoAbove else maxOf(robotoAbove, hebrew[0].toFloat())
+        val line = if (hebrew == null) roboto else above + maxOf(roboto - robotoAbove, hebrew[1].toFloat())
         val text = android.text.SpannableString(tv.text)
         text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         tv.text = text
@@ -261,7 +271,12 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         // On the card's guarded handler, not the view's (#1826): a tick that throws is contained, not the app's.
         ctx.main.removeCallbacks(tick)
         val s = state
-        timeAgo.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
+        val ago = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
+        if (timeAgo.text.toString() != ago) {
+            timeAgo.text = ago
+            // `.time-ago`'s `line-height: normal`: a Hebrew one is taller, and centres `.info` higher (#3086).
+            normalLineBox(timeAgo)
+        }
         if (isAttachedToWindow) ctx.main.postDelayed(tick, 60_000L)
     }
 
@@ -565,7 +580,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 val header = if (!showHeader) null else text(14f, theme.primaryTextColor, weight = headerWeight).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     text = EntityStore.parseIsoEpochSeconds(days[0].datetime)?.let { HaFormat.formatDateWeekdayShort((it * 1000).toLong()) }.orEmpty()
-                    normalLine(this)
+                    normalLineBox(this)
                     addView(this)
                 }
                 Group(header, days.filter { it.temperature != null || it.templow != null }.map { Item(it, showHeader, hourly, dayNight) })
