@@ -108,14 +108,15 @@ internal object ShownChars {
         val right = rightEdge(clipRight, exactRight)
 
         /**
-         * The band's right edge: the exact edge, while the right clip is the view's own (its exact edge rounded: a
-         * name's box at 143.3 is clipped at 143, and its band stays on 143.3, #3113). An ancestor that clips the view
-         * further in ([ownRight] false) cuts it at the ancestor's edge, however near the view's exact one it is (an
-         * ancestor at 143 under a view edge at 143.3 has its band on 143, #3124 review).
+         * The band's right edge: the exact edge, while the right clip is the view's own and that edge rounded (within
+         * [SLACK] of it: a name's box at 143.3 is clipped at 143, and its band stays on 143.3, #3113). Otherwise the
+         * nearer of the exact edge and the clip's: an ancestor that clips the view further in ([ownRight] false) cuts it
+         * at its own edge, however near the view's exact one it is (an ancestor at 143 under a view edge at 143.3 has
+         * its band on 143, #3124 review).
          */
         private val bandRight = when {
             exactRight == null -> clipRight.toFloat()
-            ownRight -> exactRight
+            ownRight && exactRight <= clipRight + SLACK -> exactRight
             else -> min(exactRight, clipRight.toFloat())
         }
 
