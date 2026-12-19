@@ -48,7 +48,7 @@ internal class SidebarRows(
         ThemeResolver.parseColor("rgba(${theme.vars["rgb-primary-text-color"]}, 0.6)") ?: theme.secondaryTextColor)
     private val textColor = color("sidebar-text-color", theme.primaryTextColor)
     private val selectedColor = color("sidebar-selected-icon-color", theme.primaryColor)
-    private val sidebarColor = color("sidebar-background-color", color("card-background-color", if (theme.dark) 0xff1c1c1c.toInt() else -1))
+    private val sidebarColor = color("sidebar-background-color", theme.color("card-background-color"))
 
     /**
      * ha-sidebar.ts: the selected row's `::before` is the selected color at `opacity: var(--dark-divider-opacity)`.
@@ -190,7 +190,7 @@ internal class SidebarRows(
 
     private fun badge(item: FrameLayout, count: Int) {
         val size = theme.headerSize(false) * (if (expanded) 1f else 0.65f)
-        val badge = label(count.toString(), size, 400, color("text-accent-color", color("text-primary-color", -1))).apply {
+        val badge = label(count.toString(), size, 400, color("text-accent-color", theme.color("text-primary-color"))).apply {
             background = GradientDrawable().apply { cornerRadius = px(if (expanded) 16 else 8).toFloat(); setColor(theme.accentColor) }
             gravity = Gravity.CENTER
             val pad = px(if (expanded) 6 else 4)
@@ -213,7 +213,7 @@ internal class SidebarRows(
         val pic = if (id == null) null else owner.store.all().values.firstOrNull { it.entityId.startsWith("person.") && it.attributes["user_id"] == id }?.entityPicture
         val shape = GradientDrawable().apply {
             cornerRadius = ThemeResolver.parseDimensionDp(theme.vars["ha-picture-border-radius"], 12f) * owner.dp
-            setColor(color("light-primary-color", 0xffb3e5fc.toInt()))
+            setColor(theme.color("light-primary-color"))
         }
         if (pic != null) return ImageView(context).apply {
             background = shape
@@ -223,7 +223,7 @@ internal class SidebarRows(
         }
         val letters = HaLogbook.initials((user.opt("name") as? String).orEmpty())
         return label(letters, if (letters.length > 2) 12f else 14f, 400,
-            color("text-light-primary-color", 0xff212121.toInt())).apply { gravity = Gravity.CENTER; background = shape }
+            theme.color("text-light-primary-color")).apply { gravity = Gravity.CENTER; background = shape }
     }
 }
 

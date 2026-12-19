@@ -9,7 +9,6 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
@@ -34,14 +33,14 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     HaTileLikeCardView(ctx, config.raw.optBoolean("vertical", false)) {
     /** The three cards: their type, icon, color variable, page and HA's keys. */
     enum class Kind(
-        val type: String, val icon: String, val colorVar: String, val defaultColor: String, val page: String,
+        val type: String, val icon: String, val colorVar: String, val page: String,
         val titleKey: String, val countKey: String, val noneKey: String,
     ) {
-        UPDATES("updates", "mdi:package-up", "info-color", "#039be5", "/config/updates",
+        UPDATES("updates", "mdi:package-up", "info-color", "/config/updates",
             "ui.card.updates.title", "ui.card.updates.count_updates", "ui.card.updates.no_updates"),
-        REPAIRS("repairs", "mdi:wrench", "warning-color", "#ffa600", "/config/repairs",
+        REPAIRS("repairs", "mdi:wrench", "warning-color", "/config/repairs",
             "ui.card.repairs.title", "ui.card.repairs.count_issues", "ui.card.repairs.no_issues"),
-        DISCOVERED("discovered-devices", "mdi:devices", "info-color", "#039be5", "/config/integrations/dashboard",
+        DISCOVERED("discovered-devices", "mdi:devices", "info-color", "/config/integrations/dashboard",
             "ui.card.discovered-devices.title", "ui.card.discovered-devices.count_devices", "ui.card.discovered-devices.no_devices"),
     }
 
@@ -56,7 +55,7 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     private val admin: Boolean get() = ctx.haUser().optBoolean("is_admin", false)
 
     init {
-        val color = ThemeResolver.parseColor(ctx.theme.vars[kind.colorVar] ?: kind.defaultColor) ?: ThemeResolver.parseColor(kind.defaultColor)!!
+        val color = ctx.theme.color(kind.colorVar)
         paintIcon(kind.icon, color, withDisc = false)
         // No `tap_action`: the card opens its page (`_handleAction`); a set one runs as usual.
         val tapRaw = raw.optJSONObject("tap_action")

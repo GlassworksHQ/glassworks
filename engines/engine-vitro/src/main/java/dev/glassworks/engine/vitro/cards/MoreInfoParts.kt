@@ -44,7 +44,7 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 /** HA's `--disabled-color`, the surface of a control button or select menu (at 20 %). */
 internal fun disabledColor(ctx: VitroCardContext): Int =
-    ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]) ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+    ctx.theme.color("disabled-color")
 
 /** A text sized as HA's CSS, its line box [lineHeight] times its size tall, the text centred in it. */
 internal fun cssLine(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR): TextView =

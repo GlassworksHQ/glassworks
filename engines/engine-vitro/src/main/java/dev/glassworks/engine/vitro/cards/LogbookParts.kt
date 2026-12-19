@@ -16,7 +16,6 @@ import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -140,10 +139,10 @@ internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: Stri
         val size = if (initials.length > 2) 12f else fontSize
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * theme.fontScale)
         cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
-        setTextColor(ThemeResolver.parseColor(theme.vars["text-light-primary-color"]) ?: TEXT_LIGHT_PRIMARY)
+        setTextColor(theme.color("text-light-primary-color"))
         background = GradientDrawable().apply {
             cornerRadius = radius
-            setColor(ThemeResolver.parseColor(theme.vars["light-primary-color"]) ?: LIGHT_PRIMARY)
+            setColor(theme.color("light-primary-color"))
         }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -151,8 +150,6 @@ internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: Stri
 
 /** `--ha-picture-border-radius` (`--ha-border-radius-lg`). */
 private const val USER_BADGE_RADIUS = 12f
-private const val LIGHT_PRIMARY = 0xFFB3E5FC.toInt()
-private const val TEXT_LIGHT_PRIMARY = 0xFF212121.toInt()
 
 /**
  * An inline `ha-logbook-entry`'s body (`layout-inline`, ha-logbook-entry.ts 382-760): `.content` (`flex: 1;

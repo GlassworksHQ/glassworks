@@ -39,7 +39,6 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.atan2
@@ -302,8 +301,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
          * opacity, as HA's unavailable light button draws (measured: #3d3d3d on the dark card).
          */
         fun disabledButtonColor(theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int {
-            val c = ThemeResolver.parseColor(theme.vars["ha-color-on-disabled-quiet"])
-                ?: if (theme.dark) 0xFF5E5E5E.toInt() else 0xFFCCCCCC.toInt()
+            val c = theme.color("ha-color-on-disabled-quiet")
             return CardSurface.withAlpha(c, 0.5f)
         }
     }

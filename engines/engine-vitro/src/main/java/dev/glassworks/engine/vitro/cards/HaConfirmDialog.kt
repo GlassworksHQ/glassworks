@@ -25,7 +25,6 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -470,7 +469,7 @@ internal class ConfirmView(
             private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 2f * ctx.dp
-                color = ThemeResolver.parseColor(theme.vars["ha-color-focus"]) ?: 0xff989898.toInt()
+                color = theme.color("ha-color-focus")
             }
 
             override fun dispatchDraw(canvas: Canvas) {

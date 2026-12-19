@@ -33,7 +33,6 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -778,8 +777,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (!isAttachedToWindow) return
         blinksStarted++
         timerBlink?.cancel()
-        val error = ThemeResolver.parseColor(ctx.theme.vars["error-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-            ?: 0xFFDB4437.toInt()
+        val error = ctx.theme.color("error-color")
         var showingError = false
         timerBlink = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1000L
@@ -926,7 +924,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             s == null || s.state == "unknown" -> unavailableBadge?.visibility = GONE
             // A Mushroom card drawn with the tile's parts takes Mushroom's own badge (`renderBadge`): `?` on --rgb-warning.
             s.state == "unavailable" && !isTile -> show(MUSHROOM_UNAVAILABLE_BADGE, mushroomWarning)
-            s.state == "unavailable" -> show("mdi:exclamation-thick", HaStateColor.property(ctx, "orange-color") ?: 0xFFFF9800.toInt())
+            s.state == "unavailable" -> show("mdi:exclamation-thick", HaStateColor.property(ctx, "orange-color") ?: ctx.theme.color("orange-color"))
             !isTile -> unavailableBadge?.visibility = GONE
             s.domain == "person" || s.domain == "device_tracker" -> {
                 followZones(s)
@@ -1268,8 +1266,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         /** HA's feature controls' fill: `--disabled-color` (#464646 dark, #bdbdbd light) at 20%, 12 px corners. */
         fun featureFill(ctx: VitroCardContext) = GradientDrawable().apply {
             cornerRadius = 12f * ctx.dp
-            val base = ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-                ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+            val base = ctx.theme.color("disabled-color")
             setColor(withAlpha(base, 0.2f))
         }
     }

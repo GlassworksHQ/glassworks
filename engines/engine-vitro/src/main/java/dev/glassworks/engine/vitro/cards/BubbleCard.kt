@@ -617,7 +617,7 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
         if (buttonType != "switch" || s == null || !isStateOn(s)) return 0 to 0.5f
         val state = s.state.lowercase()
         if (state == "unlocked" || state == "error") {
-            return (color("red-color") ?: color("error-color") ?: 0xFFF44336.toInt()) to 1f
+            return (color("red-color") ?: ctx.theme.color("red-color")) to 1f
         }
         val useAccent = raw.optBoolean("use_accent_color", false)
         if (s.domain == "light" && !useAccent) {

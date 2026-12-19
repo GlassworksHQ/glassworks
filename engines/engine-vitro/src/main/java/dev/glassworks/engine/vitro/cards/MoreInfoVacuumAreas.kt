@@ -19,7 +19,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.VacuumAreas
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -424,7 +423,7 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
         gravity = Gravity.CENTER
         text = name
     }
-    private val badge = cssText(ctx, 10f, ThemeResolver.parseColor(theme.vars["text-primary-color"]) ?: Color.WHITE, Inter.MEDIUM).apply {
+    private val badge = cssText(ctx, 10f, theme.color("text-primary-color"), Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(theme.primaryColor) }
         visibility = GONE
