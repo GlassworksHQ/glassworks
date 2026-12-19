@@ -96,10 +96,10 @@ class MoreInfoWeatherLightRtlTest {
         return left
     }
 
-    private fun weather(lang: String): Pair<MoreInfoWeatherView, VitroCardContext> {
+    private fun weather(lang: String, pressureUnit: String = "hPa"): Pair<MoreInfoWeatherView, VitroCardContext> {
         store.putLocal(EntityState(WEATHER, "sunny", mapOf(
             "friendly_name" to "Cabin", "supported_features" to 3, "temperature" to 21.5, "temperature_unit" to "°C",
-            "pressure" to 1013.2, "pressure_unit" to "hPa",
+            "pressure" to 1013.2, "pressure_unit" to pressureUnit,
         )))
         val days = (0 until 12).map { ForecastDay("2026-12-${(4 + it).toString().padStart(2, '0')}T12:00:00+00:00", "sunny", 20.0 - it, 10.0, 0.0, null) }
         val ctx = ctx(lang, days)
@@ -144,6 +144,15 @@ class MoreInfoWeatherLightRtlTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val row2 = scroll.getChildAt(0)
         assertEquals(row2.width - scroll.width - 40, scroll.scrollX)
+    }
+
+    @Test fun aValueWhoseFirstLetterIsHebrewStaysLeftToRightAsHaSetsIt() {
+        // `.flex > div:last-child { direction: ltr }`: "1,013.2 הקטופסקל" reads from its number on the left, where
+        // Android would make it a right-to-left paragraph by its first strong letter.
+        val (v, _) = weather("he", pressureUnit = "הקטופסקל")
+        val value = all(v).filterIsInstance<TextView>().single { it.text.toString().contains("הקטופסקל") }
+        assertEquals('\u200E', value.text[0])
+        assertEquals(android.text.Layout.DIR_LEFT_TO_RIGHT, value.layout.getParagraphDirection(0))
     }
 
     @Test fun weatherInEnglishStaysLeftToRight() {

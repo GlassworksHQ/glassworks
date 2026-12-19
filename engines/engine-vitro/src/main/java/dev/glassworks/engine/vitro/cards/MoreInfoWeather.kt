@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.directionMark
 import dev.glassworks.engine.vitro.ui.hebrewLine
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
@@ -155,6 +156,13 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         tv.text = text
     }
 
+    /**
+     * [text] as a left-to-right paragraph in [tv], for HA's `direction: ltr` (the values, `.attribute` and
+     * `.attribution`): behind a left-to-right mark (U+200E) when its first strong letter is right to left, as in
+     * "1,013 הקטופסקל", which Android would otherwise order from the right.
+     */
+    private fun ltr(tv: TextView, text: String): String = directionMark(tv, rtl = false, text = text)?.let { "$it$text" } ?: text
+
     private fun lineHeight(tv: TextView, css: Float) {
         tv.minHeight = (css * ctx.dp).roundToInt()
         tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
@@ -262,7 +270,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         val type = forecastType
         forecastRow.bind(forecastNow(), hourly = type == "hourly", dayNight = type == "twice_daily")
         val credit = s?.attributes?.get("attribution")?.toString()?.takeIf { it.isNotEmpty() }
-        attribution.text = credit.orEmpty()
+        attribution.text = ltr(attribution, credit.orEmpty())
         attribution.visibility = if (credit == null) GONE else VISIBLE
         header.requestLayout()
     }
@@ -293,7 +301,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         val fc = forecastNow().orEmpty()
         val (high, low) = WeatherCardView.extrema(fc, ctx.now())
         if (high != null || low != null) {
-            attrText.text = listOfNotNull(high, low).joinToString(" / ") { HaStateDisplay.attributeValue(s, "temperature", it, config) }
+            attrText.text = ltr(attrText, listOfNotNull(high, low).joinToString(" / ") { HaStateDisplay.attributeValue(s, "temperature", it, config) })
             return
         }
         val precipitation = fc.firstOrNull()?.precipitation
@@ -308,7 +316,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         }
         attrIcon.setIcon(if (attribute == "precipitation") "mdi:weather-rainy" else "mdi:water-percent", theme.stateIconColor)
         attrIcon.visibility = VISIBLE
-        attrText.text = HaStateDisplay.attributeValue(s, attribute, Math.round(value * 10) / 10.0, config)
+        attrText.text = ltr(attrText, HaStateDisplay.attributeValue(s, attribute, Math.round(value * 10) / 10.0, config))
     }
 
     /** The air pressure, humidity, wind and visibility rows the entity has values for. */
@@ -328,7 +336,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             r.addView(i, inset(ctx.px(8f)).apply { width = ctx.px(24f); height = ctx.px(24f) })
             val name = text(14f, theme.primaryTextColor, ellipsize = true).apply { text = HaText.ui(labelKey) }
             r.addView(name, inset(ctx.px(56f)))
-            val v = text(14f, theme.primaryTextColor).apply { text = value; maxLines = 1 }
+            val v = text(14f, theme.primaryTextColor).apply { text = ltr(this, value); maxLines = 1 }
             r.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL or end))
             rows.addView(r, LayoutParams(MATCH_PARENT, ctx.px(32f)))
         }

@@ -132,6 +132,8 @@ test('a single light (no entity_id list) takes the dialog once its color toggle 
   assert.equal(probe(), null, 'the toggle is tapped first');
   assert.equal(color.clicks, 1);
   color.selected = true;
+  assert.equal(probe(), null, 'the mode changed, the wheel not drawn yet');
+  light.shadowRoot.children.push(new El('light-color-rgb-picker'));
   assert.equal(probe()?.mode, 'dialog');
   assert.equal(color.clicks, 1);
 });
