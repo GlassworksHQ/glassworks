@@ -37,16 +37,18 @@ internal class ForecastFadeBox(context: Context) : HorizontalScrollView(context)
     private fun maxScroll() = ((getChildAt(0)?.width ?: 0) - width).coerceAtLeast(0)
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // Only the reader's own scroll moves [fromEnd]: the layout's clamping and this placing keep it, so a narrower
+        // forecast (or the loading one) gives the wider one back its place.
         laying = true
         try {
             super.onLayout(changed, l, t, r, b)
+            if (pageRtl(this)) {
+                val max = maxScroll()
+                val x = max - fromEnd.coerceAtMost(max)
+                if (scrollX != x) scrollTo(x, 0)
+            }
         } finally {
             laying = false
-        }
-        if (pageRtl(this)) {
-            val max = maxScroll()
-            val x = max - fromEnd.coerceAtMost(max)
-            if (scrollX != x) scrollTo(x, 0)
         }
     }
 
