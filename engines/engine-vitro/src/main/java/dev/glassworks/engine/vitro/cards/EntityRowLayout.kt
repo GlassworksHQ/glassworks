@@ -160,7 +160,7 @@ internal class EntityRowLayout(
         }
         // hui-event-entity-row's `.when` over `.what`: their 1.6 lines stacked and centered in the row together, each
         // baseline snapped as GeckoView snaps it. Laid out from their own boxes' tops, both drew 4-5 device px low (#3101).
-        (wrapEnd as? EntityRowSupport.EventEndBox)?.shownLines?.takeIf { lines -> lines.all { it.layout?.lineCount == 1 } }?.let { lines ->
+        (wrapEnd as? EventEndBox)?.shownLines?.takeIf { lines -> lines.all { it.layout?.lineCount == 1 } }?.let { lines ->
             val lineAu = GeckoSnap.lineAu(lines.first().paint, dp)
             var lineTop = e + (box - lineAu * lines.size) / 2
             for (tv in lines) {
