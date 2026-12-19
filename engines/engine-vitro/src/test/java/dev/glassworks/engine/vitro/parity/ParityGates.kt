@@ -62,15 +62,23 @@ object ParityGates {
     const val SSIM_SHIFT = 2
 
     /**
+     * How much further one side's ink may run past a card than the other's, beyond the crop's margin, device px
+     * ([CardOverflow]): the gate fails past it. One device px is where two engines round the same half-pixel edge (a
+     * 200 px layout-card column centred at -37.5 device px puts a tile's icon a px apart, #3082), and less is where
+     * they antialias the same end: neither is a visible difference.
+     */
+    const val MAX_OVERFLOW_PX = 1.0
+
+    /** How far a run's ink top or bottom may lie from the web's, CSS px, in a case that gates its rows ([rowProblems]). */
+    const val MAX_TEXT_ROWS_CSS = 1.0
+
+    /**
      * Named panel/dialog chrome region gates (#2122):
      * - [MAX_CHROME_POS]: maximum position or size offset (CSS px) of a named chrome region relative to its slot.
      * - [MAX_CHROME_COLOR]: maximum YIQ colour distance (0..1) of the mean interior colour of a colour-checked chrome
      *   region (such as a bottom-sheet drag handle, which is too thin for the 16x16 whole-image region tile).
      */
     const val MAX_CHROME_POS = 2.0
-
-    /** How far a run's ink top or bottom may lie from the web's, CSS px, in a case that gates its rows ([rowProblems]). */
-    const val MAX_TEXT_ROWS_CSS = 1.0
     const val MAX_CHROME_COLOR = 0.05
 
     /** One named chrome region reported by either engine, in screen px. */
