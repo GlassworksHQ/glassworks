@@ -208,20 +208,25 @@ describe('the screens', () => {
     expect(document.body.textContent).not.toMatch(/(32|64)-bit/);
     expect(screen.getByText('let us know').tagName).toBe('BUTTON'); // the device report sheet (test/report-form.test.tsx)
     cleanup();
-    // the same tablet in Chrome, which hides it: the 64-bit build, and the 32-bit one under "App not installed"
+    // the same tablet in Chrome, which hides it: the 64-bit build, and the 32-bit one right under it (issue 3070)
     render(<TabletScreens on={on('GALAXY_TAB_A_2016')} start="get" load={async () => rel('generic-android')} />);
     expect((await screen.findByText('Download')).getAttribute('href')).toContain('arm64-v8a');
-    expect(screen.getByText('download the other build').getAttribute('href')).toContain('armeabi-v7a');
+    expect(screen.getByText('Get the 32-bit build').getAttribute('href')).toContain('armeabi-v7a');
   });
 
-  it('Get where the browser says nothing at all: the 64-bit build, and the other one only if Android refuses it', async () => {
+  it('Get where the browser says nothing at all: the 64-bit build, and the 32-bit one in plain sight for "App not installed"', async () => {
     await show('get-unsure');
     expect(screen.getByText('Download').getAttribute('href')).toContain('glassworks-generic-android-arm64-v8a-1.0.0.apk');
-    expect(embers()).toEqual(['Download']);
-    const other = screen.getByText('download the other build');
+    expect(embers()).toEqual(['Download']); // still one main button: the 32-bit build is the fallback, not a choice
+    expect(screen.getByText('Android said “App not installed”?')).toBeTruthy();
+    expect(document.body.textContent).toContain('Some tablets only run 32-bit apps');
+    const other = screen.getByRole('link', { name: 'Get the 32-bit build' });
+    expect(other.className).toBe('btn ghost');
     expect(other.getAttribute('href')).toContain('glassworks-generic-android-armeabi-v7a-1.0.0.apk');
     expect(other.getAttribute('download')).toBe('glassworks-generic-android-armeabi-v7a-1.0.0.apk');
-    expect(document.body.textContent).not.toMatch(/(32|64)-bit/);
+    // the Install step points at it, and the report comes after it
+    expect(document.body.textContent).toContain('If Android says “App not installed”, get the 32-bit build above. If that one won\'t install either, let us know.');
+    expect(screen.getByText('let us know').tagName).toBe('BUTTON');
   });
 
   it('a release without the build Kiln picked: says so, offers nothing else', async () => {
