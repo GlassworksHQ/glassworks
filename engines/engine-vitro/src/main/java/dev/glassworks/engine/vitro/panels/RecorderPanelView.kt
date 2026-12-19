@@ -14,6 +14,8 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.baselineAt
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.onPrimaryNormal
@@ -578,8 +580,18 @@ internal abstract class RecorderPanelView(
                 // A column that doesn't fit (a short screen, a big text size) keeps FrameLayout's place, from the top.
                 if (exact > height) return
                 // GeckoView draws at the nearest device px, a half going down the page (GeckoSnap).
-                val top = kotlin.math.floor((height - exact) / 2f + 0.5f).toInt()
+                val exactTop = (height - exact) / 2f
+                val top = kotlin.math.floor(exactTop + 0.5f).toInt()
                 col.offsetTopAndBottom(top - col.top)
+
+                // Snap from the ends of the column. Only the button follows the unrounded description (#3138).
+                val dp = ctx.dp
+                val titleTop = GeckoSnap.au(exactTop + col.paddingTop + ctx.px(64f) + ctx.px(16f), dp)
+                val titleLine = GeckoSnap.au(1.2f * 20f * dp * theme.fontScale, dp)
+                heading.baselineAt(GeckoSnap.snap(titleTop + GeckoSnap.baselineInLine(heading.paint, titleLine, dp), dp) - top)
+                val buttonTop = GeckoSnap.au(exactTop + exact - col.paddingBottom - change.height, dp)
+                val buttonLine = GeckoSnap.au(1.2f * 14f * dp * theme.fontScale, dp)
+                change.baselineAt(GeckoSnap.centeredBaseline(buttonTop, GeckoSnap.au(change.height.toFloat(), dp), buttonLine, change.paint, dp) - top)
             }
         }.apply {
             addView(col, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
