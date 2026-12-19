@@ -88,21 +88,31 @@ class CardsRtlMirrorTest {
 
     private fun text(card: View, s: String): TextView = all(card).filterIsInstance<TextView>().first { it.text.toString().trim('\u200e', '\u200f') == s }
 
-    /** A cover row (`EntityRowLayout`): HA's flex row puts the icon on the right and open, stop, close from the right. */
+    private fun target() = EntityState(
+        "input_number.target", "21.5",
+        mapOf("friendly_name" to "יעד", "min" to 15, "max" to 25, "step" to 0.5, "mode" to "slider", "unit_of_measurement" to "°C"),
+        lastChanged = 0.0,
+    )
+
+    /** A slider row (`EntityRowLayout`): HA's flex row puts the icon on the right, the state on the left, the slider between. */
     @Test
-    fun aCoverRowRunsFromTheRight() {
-        val json = """{"type": "entities", "entities": ["cover.office_blind"]}"""
-        val ltr = entities(json, blind())
-        assertTrue("English: open left of close", x(described(ltr, "Open")) < x(described(ltr, "Close")))
+    fun aSliderRowRunsFromTheRight() {
+        val json = """{"type": "entities", "entities": ["input_number.target"]}"""
+        fun parts(card: View) = Triple(
+            all(card).filterIsInstance<MdiIconView>().first(),
+            text(card, "יעד"),
+            all(card).first { it.javaClass.simpleName == "HaRowSlider" },
+        )
+        val (icon, name, slider) = parts(entities(json, target()))
+        assertTrue("English: the icon left of the name", x(icon) < x(name))
+        assertTrue("English: the slider right of the name", x(slider) >= x(name) + name.width)
         hebrew()
-        val card = entities(json, blind())
-        val icon = all(card).filterIsInstance<MdiIconView>().first()
-        val name = text(card, "תריס")
-        val open = described(card, "Open")
-        val close = described(card, "Close")
-        assertTrue("Hebrew: the icon right of the name (${x(icon)} >= ${x(name) + name.width})", x(icon) >= x(name) + name.width)
-        assertTrue("Hebrew: the buttons left of the name", x(open) + open.width <= x(name))
-        assertTrue("Hebrew: open right of close (${x(open)} > ${x(close)})", x(open) > x(close))
+        val card = entities(json, target())
+        val (rIcon, rName, rSlider) = parts(card)
+        val state = all(card).filterIsInstance<TextView>().first { it.text.toString().startsWith("21.5") }
+        assertTrue("Hebrew: the icon right of the name (${x(rIcon)} >= ${x(rName) + rName.width})", x(rIcon) >= x(rName) + rName.width)
+        assertTrue("Hebrew: the slider left of the name", x(rSlider) + rSlider.width <= x(rName) + 1)
+        assertTrue("Hebrew: the state left of the slider (${x(state)} < ${x(rSlider)})", x(state) + state.width <= x(rSlider) + 1)
     }
 
     /** A row with a secondary line: both lines start on the right, a Latin one ("cover.office_blind") too. */

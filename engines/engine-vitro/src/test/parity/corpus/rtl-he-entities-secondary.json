@@ -1,5 +1,5 @@
 {
- "title": "HA 2026.12, Hebrew profile (right to left): entities rows with a secondary line (last triggered, brightness) and a cover's open, stop and close buttons. HA puts the two lines and the buttons' order from the right (#3104)",
+ "title": "HA 2026.12, Hebrew profile (right to left): entities rows with a secondary line (last triggered, brightness, a Latin entity id). HA puts both lines on the right, the Latin one too, and the toggles on the left (#3104)",
  "frames": [
   "s1"
  ],
@@ -14,7 +14,10 @@
     "entity": "light.desk_lamp",
     "secondary_info": "brightness"
    },
-   "cover.office_blind"
+   {
+    "entity": "switch.coffee_maker",
+    "secondary_info": "entity-id"
+   }
   ]
  },
  "fixture": {
@@ -51,14 +54,11 @@
      "friendly_name": "מנורת שולחן"
     }
    },
-   "cover.office_blind": {
-    "state": "open",
-    "last_changed": "-1h",
+   "switch.coffee_maker": {
+    "state": "off",
+    "last_changed": "-45m",
     "attributes": {
-     "current_position": 40,
-     "device_class": "blind",
-     "supported_features": 15,
-     "friendly_name": "תריס"
+     "friendly_name": "מכונת קפה"
     }
    }
   },
@@ -69,14 +69,14 @@
     "en": "מרפסת בערב"
    },
    {
+    "ei": "switch.coffee_maker",
+    "pl": "demo",
+    "en": "מכונת קפה"
+   },
+   {
     "ei": "light.desk_lamp",
     "pl": "demo",
     "en": "מנורת שולחן"
-   },
-   {
-    "ei": "cover.office_blind",
-    "pl": "demo",
-    "en": "תריס"
    }
   ]
  }
