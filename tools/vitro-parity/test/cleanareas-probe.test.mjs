@@ -90,6 +90,7 @@ test('light color mode waits for the toggle and its member feature without repea
   const color = new El('ha-icon-button-toggle');
   color.control = 'color';
   const light = new El('more-info-light', { shadow: [brightness] });
+  light.stateObj = { attributes: { entity_id: ['light.desk'] } };
   const mi = new El('ha-more-info-dialog', { shadow: [
     new El('wa-dialog', { shadow: [new El('dialog')] }),
     new El('ha-more-info-info'), light,
@@ -114,4 +115,23 @@ test('light color mode waits for the toggle and its member feature without repea
   assert.ok(probe());
   assert.equal(color.clicks, 1);
   assert.equal(brightness.clicks, 0);
+});
+
+test('a single light (no entity_id list) takes the dialog once its color toggle is selected, with no member', () => {
+  const color = new El('ha-icon-button-toggle');
+  color.control = 'color';
+  const light = new El('more-info-light', { shadow: [color] });
+  light.stateObj = { attributes: { friendly_name: 'Ceiling' } };
+  const mi = new El('ha-more-info-dialog', { shadow: [
+    new El('wa-dialog', { shadow: [new El('dialog')] }),
+    new El('ha-more-info-info'), light,
+  ] });
+  globalThis.document = new Node([mi]);
+  globalThis.window = {};
+  const probe = () => moreInfoDialog({ moreInfoLightColor: true });
+  assert.equal(probe(), null, 'the toggle is tapped first');
+  assert.equal(color.clicks, 1);
+  color.selected = true;
+  assert.equal(probe()?.mode, 'dialog');
+  assert.equal(color.clicks, 1);
 });

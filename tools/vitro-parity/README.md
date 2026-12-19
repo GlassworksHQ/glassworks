@@ -271,7 +271,7 @@ A More Info case can open its dialog over its own view instead: `view_config` an
 
 For a device case that deliberately hands More Info to HA, set `more_info_handoff: true` alongside `more_info`. Vitro must open the target in a fresh Gecko tab on the fake dashboard. Only the reference page sends `hass-more-info`. The second probe waits for the matching entity in the visible dialog without tapping anything. A missing hand-off fails readiness. Leave this option off when testing a native sheet. The runner rejects `more_info_tab`, `more_info_clean_areas` and `more_info_light_color` with a hand-off because those options require the probe to interact with the dialog. The test runner passes the theme, profile language and batch tag in that tab's URL and discards the tab between batches.
 
-For a light group, add `more_info_light_color: true` to switch to the color wheel before capture. Both renderers tap the color toggle and scroll to the single member at the bottom of the dialog. HA's probe waits for the member hue scrubber, so the group needs a member with a supported color mode. See `more-info-light-color-members.json`.
+For a light or a light group, add `more_info_light_color: true` to switch to the color wheel before capture. Both renderers tap the color toggle. For a group (its state has an `entity_id` list) they then scroll to the single member at the bottom of the dialog. HA's probe waits for the member hue scrubber, so the group needs a member with a supported color mode. See `more-info-light-color-members.json` and, for a single light, `more-info-light-rtl-color.json`.
 
 ### Where HA places a card
 
