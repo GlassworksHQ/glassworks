@@ -2,7 +2,7 @@
  "case": "rtl-he-logbook",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f86bc6de31ac6cecb7e39a3eef07ac7bbc0150348b46c0871d6ff6b2fe920099",
+ "pngSha256": "83f82d8f7c308c510007074514e2aebd3a456b3a82e399e0ba94c0078c2b6124",
  "captureEnv": 4,
  "textRev": 4,
  "haVersion": "2026.12.2",
@@ -76,10 +76,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "דלת",
-   "x": 422.19,
+   "text": "גן",
+   "x": 437.41,
    "y": 99.19,
-   "w": 24.81,
+   "w": 9.59,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -128,10 +128,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "חלון",
-   "x": 422.27,
+   "text": "גג",
+   "x": 435.45,
    "y": 161.77,
-   "w": 24.73,
+   "w": 11.55,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -180,10 +180,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "דלת",
-   "x": 422.19,
+   "text": "גן",
+   "x": 437.41,
    "y": 224.34,
-   "w": 24.81,
+   "w": 9.59,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -235,7 +235,7 @@
    "s": "on",
    "a": {
     "device_class": "window",
-    "friendly_name": "חלון"
+    "friendly_name": "גג"
    },
    "lc": 1794497280,
    "lu": 1794497280
@@ -243,7 +243,7 @@
   "lock.front_door": {
    "s": "unlocked",
    "a": {
-    "friendly_name": "דלת"
+    "friendly_name": "גן"
    },
    "lc": 1794499080,
    "lu": 1794499080
@@ -254,12 +254,12 @@
   "entities": [
    {
     "ei": "binary_sensor.bedroom_window",
-    "en": "חלון",
+    "en": "גג",
     "ai": "bedroom"
    },
    {
     "ei": "lock.front_door",
-    "en": "דלת",
+    "en": "גן",
     "ai": "hall"
    }
   ],
