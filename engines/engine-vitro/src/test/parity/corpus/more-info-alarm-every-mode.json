@@ -10,6 +10,7 @@
   "entity": "alarm_control_panel.house"
  },
  "more_info": "alarm_control_panel.house",
+ "text_rows": true,
  "expect": {
   "alarm_control_panel.house": "disarmed"
  },
