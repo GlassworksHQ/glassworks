@@ -163,11 +163,17 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         // (TextView's constructor sets its text before [ligatureRule] exists.)
         ligatureRule?.pick(text)
         // The same text again (TextView says so for every setText) keeps its cut, and its layout pass. Many cards set
-        // their text on every render, so the same text is told apart char by char, with no copy of it.
-        if (TextUtils.equals(text, lastText)) return
+        // their text on every render, so the same text is told apart char by char, with no copy of it. Its glyph runs
+        // stand too: the new object is only pointed at, nothing measured or allocated (#2195).
+        if (TextUtils.equals(text, lastText)) {
+            runs?.rebind(this)
+            return
+        }
         lastText = text?.toString()
         // A new text may need the mark the old one didn't, or none. Showing it sets the text again, which is the same.
         direct()
+        // A new text's glyph runs (#2195), measured once as its cut is: never at draw, and not on a same-text bind.
+        if (isLaidOut) runs?.prepare(this)
         if (!measuring && !clip && oneLine()) recut()
     }
 
@@ -221,7 +227,42 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         lastWidthSpec = measuredWidthSpec
         lastHeightSpec = measuredHeightSpec
         super.onLayout(changed, left, top, right, bottom)
+        runs?.prepare(this)
     }
+
+    /**
+     * The line's glyphs where GeckoView draws them ([GeckoTextRuns.drawLine], #2195): Android's own advances drift from
+     * Gecko's app-unit ones by hundredths of a px, enough to put a glyph in the next quarter-px bin ("Add target": its
+     * two "t"s and its "r"). Null only while TextView's constructor sets the first text.
+     */
+    private val runs: GeckoTextRuns? = GeckoTextRuns()
+
+    /**
+     * Draws the line in runs, from [originPx] past the view's whole px; false when TextView should draw it. A line
+     * drawn from an exact box ([textOriginPx], [clipAtExactBox]) starts where that layout put it; any other only where
+     * its parents put it on a whole px of GeckoView's too ([startsOnWholePx], #3034's moved table).
+     */
+    private fun drawLine(canvas: Canvas, originPx: Float): Boolean = runs?.drawLine(canvas, this, originPx, originKnown()) ?: false
+
+    /** Whether the layout that placed this line set where its box starts ([textOriginPx] or [clipAtExactBox]). */
+    private fun originKnown(): Boolean = clipAtExactBox || textOriginPx != 0f
+
+    /**
+     * A new translation moves the line's fraction of a px, and so its glyphs' bins (HaButton's footer label,
+     * `centerRunAt`). With hardware rendering a translation only redraws the parent from this view's recorded draw, so
+     * a line drawn in runs draws again.
+     */
+    override fun setTranslationX(translationX: Float) {
+        if (translationX == this.translationX) return
+        super.setTranslationX(translationX)
+        if (runs?.drawsInRuns(this) == true) invalidate()
+    }
+
+    /** Whether the line draws in runs as it is now (tests). */
+    internal fun drawsInRuns(): Boolean = runs?.drawsInRuns(this) == true && (originKnown() || startsOnWholePx(this))
+
+    /** How many times its glyph runs were prepared past the same-text check (tests). */
+    internal fun runPreparations(): Int = runs?.preparations ?: 0
 
     /**
      * Cuts a new text again in place. When TextView has asked for a layout pass itself (the text's size may change),
@@ -392,7 +433,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             canvas.clipRect(scrollX + drawClipLeftPx(), scrollY.toFloat(), scrollX + drawClipRightPx(), (scrollY + height).toFloat())
             canvas.translate(textOriginPx, 0f)
             val shift = lineBoxShiftPx
-            if (shift != 0) drawOnLineBox(canvas, shift, null) else super.onDraw(canvas)
+            if (shift != 0) drawOnLineBox(canvas, shift, null) else if (!drawLine(canvas, textOriginPx)) super.onDraw(canvas)
             canvas.restoreToCount(save)
             return
         }
@@ -405,7 +446,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             return
         }
         if (edge == null) {
-            super.onDraw(canvas)
+            if (!drawLine(canvas, 0f)) super.onDraw(canvas)
             return
         }
         val save = canvas.save()
