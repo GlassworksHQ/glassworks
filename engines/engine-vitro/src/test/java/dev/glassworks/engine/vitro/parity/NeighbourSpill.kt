@@ -181,6 +181,51 @@ internal object NeighbourSpill {
         return out
     }
 
+    /** Which px of a crop another card's reach holds, one image's. */
+    fun interface Owned {
+        fun each(x0: Int, y0: Int, x1: Int, y1: Int, f: (Int, Int) -> Unit)
+    }
+
+    /** What the [reaches] of a screen's other cards hold, in a crop whose top-left is screen px ([x], [y]). */
+    fun foreign(reaches: List<CardOverflow.Reach>, x: Int, y: Int): Owned = Owned { x0, y0, x1, y1, f ->
+        for (r in reaches) r.eachOwned(x + x0, y + y0, x + x1, y + y1) { sx, sy -> f(sx - x, sy - y) }
+    }
+
+    /**
+     * Stub for #3118's tests: the band rule before it, read from ownership at density 1.5 (margin 12, pad 18, grow 3):
+     * the rows where another card's px lies on the crop's outer edge, out to where its px run from the edge ends (at
+     * least the margin) and the pad past it, 3 rows more each way.
+     */
+    fun entering(w: Int, h: Int, packed: Boolean, own: List<(Int, Int) -> Boolean>, foreign: List<Owned>): List<IntArray> {
+        if (!packed || w <= 24 || h <= 24) return emptyList()
+        val held = BooleanArray(w * h)
+        for (f in foreign) f.each(0, 0, w, h) { x, y -> if (own.none { it(x, y) }) held[y * w + x] = true }
+        val out = ArrayList<IntArray>()
+        for (side in 0 until 4) {
+            val along = if (side % 2 == 0) h else w
+            val across = if (side % 2 == 0) w else h
+            fun at(p: Int, k: Int) = when (side) { 0 -> p * w + k; 1 -> k * w + p; 2 -> p * w + (w - 1 - k); else -> (h - 1 - k) * w + p }
+            val hit = BooleanArray(along) { held[at(it, 0)] }
+            var i = 0
+            while (i < along) {
+                if (!hit[i]) { i++; continue }
+                var j = i
+                while (j < along && hit[j]) j++
+                val from = maxOf(0, i - 3); val until = minOf(along, j + 3)
+                val reach = (i until j).maxOf { p -> var k = 0; while (k < across && held[at(p, k)]) k++; k }
+                val depth = minOf(across, maxOf(12, reach) + 18)
+                out += when (side) {
+                    0 -> intArrayOf(0, from, depth, until - from)
+                    1 -> intArrayOf(from, 0, until - from, depth)
+                    2 -> intArrayOf(w - depth, from, depth, until - from)
+                    else -> intArrayOf(from, h - depth, until - from, depth)
+                }
+                i = j
+            }
+        }
+        return out
+    }
+
     /** What other cards' content leaves out of a crop: [spill]'s bands and [entering]'s rows, and the share they cover. */
     class LeftOut(val masks: List<IntArray>, val covered: Double) {
         /**

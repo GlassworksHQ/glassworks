@@ -30,7 +30,19 @@ internal object CardOverflow {
     class Reach(val extents: DoubleArray, private val own: BitSet, private val w: Int, private val h: Int) {
         /** Whether screen pixel ([x], [y]) is ink of the card's own that [extents] followed out of its cell. */
         fun owns(x: Int, y: Int): Boolean = x in 0 until w && y in 0 until h && own[y * w + x]
+
+        /** Each pixel of the card's own ink in screen px [x0] until [x1], [y0] until [y1], row by row. */
+        fun eachOwned(x0: Int, y0: Int, x1: Int, y1: Int, f: (Int, Int) -> Unit) {
+            for (y in max(0, y0) until min(h, y1)) for (x in max(0, x0) until min(w, x1)) if (owns(x, y)) f(x, y)
+        }
     }
+
+    /** One screen of a pair ([measurePair]). */
+    class Screen(val px: IntArray, val w: Int, val h: Int, val cell: IntArray, val others: List<IntArray>)
+
+    /** Stub for #3118's tests: each screen measured alone, as before. */
+    fun measurePair(a: Screen, b: Screen): Pair<Reach, Reach> =
+        measure(a.px, a.w, a.h, a.cell, a.others) to measure(b.px, b.w, b.h, b.cell, b.others)
 
     /** [measure]'s extents alone. */
     fun extents(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>): DoubleArray = measure(px, w, h, cell, others).extents
