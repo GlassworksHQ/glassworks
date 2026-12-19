@@ -104,11 +104,11 @@ class ThemeDefaultsTest {
 
     @Test
     fun everyColorVitroReadsHasADefault() {
-        // A literal `color("…")` (the theme's, CameraStreamInfo's and DashboardHeader's), and the names that reach
+        // A literal `theme.color("…")` (and CameraStreamInfo's and DashboardHeader's bare one), and the names that reach
         // `color()` through a variable (#3093): HaSwitchView's `pick(var, token)`, HaButton's `v(name)`, the history
         // card's `ModeConfig` colors, the admin cards' `Kind` and the error card's `HaErrorSeverity` colors.
         val reads = listOf(
-            Regex("""\bcolor\("([a-z0-9_-]+)"\)"""),
+            Regex("""\b(?:theme|t)\.color\("([a-z0-9_-]+)"\)"""),
             Regex("""\bThemeDefaults\.color\("([a-z0-9_-]+)","""),
             Regex("""\bcolorOf\("([a-z0-9_-]+)"\)"""),
             Regex("""\bpick\("[a-z0-9_-]+",\s*"([a-z0-9_-]+)"\)"""),
@@ -117,8 +117,15 @@ class ThemeDefaultsTest {
             Regex("""^\s*[A-Z_]+\("[^"]*",\s*"mdi:[^"]*",\s*"([a-z0-9_-]+-color)"""", RegexOption.MULTILINE),
             Regex("""^\s*[A-Z_]+\("mdi:[^"]*",\s*"([a-z0-9_-]+-color)"\)""", RegexOption.MULTILINE),
         )
+        // A bare `color("…")` is the theme's only where these files define it so (BubbleCard's reads the card's own).
+        val bare = Regex("""(?<![.\w])color\("([a-z0-9_-]+)"\)""")
+        val themeColorFiles = setOf("CameraStreamInfo.kt", "DashboardHeader.kt")
         val names = java.io.File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
-            .flatMap { f -> val text = f.readText(); reads.asSequence().flatMap { r -> r.findAll(text).map { it.groupValues[1] } } }
+            .flatMap { f ->
+                val text = f.readText()
+                val all = if (f.name in themeColorFiles) reads + bare else reads
+                all.asSequence().flatMap { r -> r.findAll(text).map { it.groupValues[1] } }
+            }
             .toSortedSet()
         for (indirect in listOf("ha-color-fill-disabled-quiet-resting", "state-climate-heat-color", "info-color", "error-color", "card-background-color")) {
             assertTrue("the scan finds $indirect", indirect in names)
