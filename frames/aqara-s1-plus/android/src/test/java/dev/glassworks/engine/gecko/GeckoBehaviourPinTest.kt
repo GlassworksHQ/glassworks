@@ -3,6 +3,7 @@ package dev.glassworks.engine.gecko
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.view.MotionEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -213,13 +214,19 @@ class GeckoBehaviourPinTest {
             assertEquals("not vacuous", listOf("s1.load $base/dashboard-wall"), h.eventsDuring { h.newIntent(home) })
         }
 
-    private fun idlePanel(start: String, landing: String = start, returnOnIdle: Boolean? = null): GeckoPinHarness =
+    private fun idlePanel(
+        start: String,
+        landing: String = start,
+        returnOnIdle: Boolean? = null,
+        beforeReady: GeckoPinHarness.() -> Unit = {},
+    ): GeckoPinHarness =
         harness(prefs = {
             it.urlSetting = start
             it.screenMode = "presence"
             it.idleOffSec = 5
             if (returnOnIdle != null) it.returnToDashboardOnIdle = returnOnIdle
         }).apply {
+            beforeReady()
             at(landing)
             send(connect(start), org.json.JSONObject("""{"type":"ready","why":"frontend/loaded"}"""), replies = 0)
             advance(3_000)
@@ -257,6 +264,42 @@ class GeckoBehaviourPinTest {
             h.activity.glassworks.screen.userActivity()
             h.at("$wall/kitchen")
             h.send(h.connect("$wall/kitchen"), org.json.JSONObject("""{"type":"ready"}"""), replies = 0)
+            assertEquals(listOf("s1.load $wall"), h.eventsDuring { h.advance(6_000) })
+            h.touchPage()
+            h.at("$wall/main")
+            h.send(h.connect(wall), org.json.JSONObject("""{"type":"ready"}"""), replies = 0)
+            assertEquals(emptyList<String>(), h.eventsDuring { h.advance(6_000) })
+        }
+    }
+
+    private fun GeckoPinHarness.touchPage() {
+        val tap = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 200f, 200f, 0)
+        activity.dispatchTouchEvent(tap)
+        tap.recycle()
+    }
+
+    @Test
+    fun `a tap on the loading screen does not lose the named first view`() {
+        val wall = "$base/dashboard-wall"
+        idlePanel(wall, landing = "$wall/main") {
+            assertTrue(loading.isShowing)
+            touchPage()
+        }.use { h ->
+            assertEquals(emptyList<String>(), h.eventsDuring { h.advance(6_000) })
+        }
+    }
+
+    @Test
+    fun `the first dashboard view can arrive after a sign-in page`() {
+        val wall = "$base/dashboard-wall"
+        idlePanel(wall, landing = "$wall/main") {
+            val login = "$base/auth/authorize"
+            at(login)
+            send(connect(login), org.json.JSONObject("""{"type":"ready"}"""), replies = 0)
+        }.use { h ->
+            assertEquals(emptyList<String>(), h.eventsDuring { h.advance(6_000) })
+            h.activity.glassworks.screen.userActivity()
+            h.at("$wall/kitchen")
             assertEquals(listOf("s1.load $wall"), h.eventsDuring { h.advance(6_000) })
         }
     }

@@ -403,7 +403,7 @@ open class MainActivity : Activity() {
      * ([dev.glassworks.engine.Page.loadHome]).
      */
     private fun loadDashboard(home: Boolean = false) {
-        firstDashboardView = null
+        if (!home) firstDashboardView = null
         awaitingDashboardView = false
         fun go(url: String) = if (home) page?.loadHome(url) else page?.load(url)
         glassworks.screen.testDashboard?.let { test ->
@@ -1284,7 +1284,7 @@ open class MainActivity : Activity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-            awaitingDashboardView = false
+            if (pageShown) awaitingDashboardView = false
             glassworks.screen.userActivity()
             val corner = SettingsMenu.CORNER_DP * resources.displayMetrics.density
             if (ev.x < corner && ev.y < corner) {
@@ -1739,9 +1739,9 @@ open class MainActivity : Activity() {
         if (!FrontendUrls.isAuthorizePage(sender.url, HaAuth.signedInBase)) authRedirectGuard.reset()
         // Home Assistant's sign-in page is no page to keep: the dashboard after it gets the full loading screen.
         val shown = !FrontendUrls.isAuthorizePage(sender.url, prefs.haBase)
-        if (awaitingDashboardView) {
+        if (awaitingDashboardView && shown) {
             awaitingDashboardView = false
-            if (shown) firstDashboardView = currentUrl
+            firstDashboardView = currentUrl
         }
         handler.post {
             frontendLoading = false

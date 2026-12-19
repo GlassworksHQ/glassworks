@@ -508,7 +508,9 @@ object FrontendUrls {
         if (view.firstOrNull() == "auth" || view == start) return false
         if (start.size < 2 && firstView != null && originOf(firstView) == origin) {
             val first = viewPath(firstView)
-            if (first != start && (start.isEmpty() || first.firstOrNull() == start.first())) return view != first
+            if (first != start && (start.isEmpty() || first.firstOrNull() == start.first())) {
+                return view != first && !(first.size == 1 && view == first + "0")
+            }
         }
         return when (start.size) {
             0 -> view != listOf("home") && view != listOf("lovelace") && view != listOf("lovelace", "0")

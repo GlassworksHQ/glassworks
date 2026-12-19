@@ -121,6 +121,9 @@ class ScreenByFrameTest {
         val (rows, html) = screen(generic())
         assertEquals(ScreenHardware(Presence.None, light = false, touch = true, autoRotate = false), hardware(generic()))
         assertEquals(listOf("Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
+        val detail = "Open the starting view only if an idle timeout is set"
+        assertEquals(detail, rows.filterIsInstance<SettingsItem.Switch>().single().detail)
+        assertTrue(detail in html)
         for (s in listOf("someone's near", "Presence range", "presence sensor", CoreSettings.AUTO_BRIGHTNESS_TITLE, "room's light")) assertFalse(s, s in html)
         val (deviceRows, deviceHtml) = page(generic(), "device")
         assertTrue(SettingsMenu.ANDROID_TITLE in deviceRows.titles())

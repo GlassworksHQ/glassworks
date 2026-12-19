@@ -126,7 +126,7 @@ class CoreSettings(
         )),
         SettingsPlace.SCREEN to SettingsSection(SCREEN, "Screen", listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
             idle(),
-            switch(RETURN_TO_DASHBOARD, "Open the starting view when the screen times out", { prefs.returnToDashboardOnIdle }) {
+            switch(RETURN_TO_DASHBOARD, "Open the starting view only if an idle timeout is set", { prefs.returnToDashboardOnIdle }) {
                 prefs.returnToDashboardOnIdle = it
             },
             lock(),
