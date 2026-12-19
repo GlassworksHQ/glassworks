@@ -188,7 +188,7 @@ test("visible text: a middle exactly half a device px from the clip's edge is on
 
 // #3089: `inner` and `outer` keep each line apart, a "\n" between them, as Vitro's dump does: a wrapped line whose only
 // character is just past the edge shows nothing and may show that character, so the report counts it as a line that
-// may show. And each character is cased where it sits in the whole text: a capitalized "kitchen pendant" scrolled past
+// may show. A run shown on two lines keeps them too. And each character is cased where it sits in the whole text: a capitalized "kitchen pendant" scrolled past
 // its "k" shows "itchen Pendant", not "Itchen Pendant", and its "k" on the edge may show as "K".
 test("visible text: edge chars keep their lines and the text's casing (#3089)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
@@ -196,21 +196,23 @@ test("visible text: edge chars keep their lines and the text's casing (#3089)", 
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;width:200px}</style>
-      <masonry-layout><hui-card id="a"><div><div class="c"><div id="w" style="text-align:right;white-space:pre-line">MMMM\nM</div></div><div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div>
+      <masonry-layout><hui-card id="a"><div><div class="c"><div id="w" style="text-align:right;white-space:pre-line">MMMM\nM</div></div>
+      <div class="c"><div id="w2" style="text-align:right;white-space:pre-line">MMMM\nMM</div></div><div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div>
       <div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div>
       <div class="c" style="white-space:nowrap;text-transform:lowercase">ΟΔΟΣ ΚΑΙ</div>
       <div class="c" style="white-space:nowrap;text-transform:lowercase">İ ΟΣ</div>
       <div class="c" style="white-space:nowrap;text-transform:uppercase">straße</div></div></hui-card></masonry-layout>`);
     await page.evaluate(() => {
-      // The lines' last "M" 0.25 px past the clip's right edge: its middle on the edge, outside.
-      const w = document.getElementById('w');
-      const r = document.createRange();
-      r.setStart(w.firstChild, 3);
-      r.setEnd(w.firstChild, 4);
-      const b = r.getBoundingClientRect();
-      w.style.width = `${200 + b.width / 2 + 0.25}px`;
+      // Each line's last "M" 0.25 px past the clip's right edge: its middle on the edge, outside.
+      for (const w of [document.getElementById('w'), document.getElementById('w2')]) {
+        const r = document.createRange();
+        r.setStart(w.firstChild, 3);
+        r.setEnd(w.firstChild, 4);
+        const b = r.getBoundingClientRect();
+        w.style.width = `${200 + b.width / 2 + 0.25}px`;
+      }
       // The names' "k": 0.25 px past the clip's left edge, then 2 px.
-      const [, near, far] = document.querySelectorAll('.c');
+      const [, , near, far] = document.querySelectorAll('.c');
       for (const [c, past] of [[near, 0.25], [far, 2]]) {
         const k = document.createRange();
         k.setStart(c.firstChild, 0);
@@ -220,8 +222,10 @@ test("visible text: edge chars keep their lines and the text's casing (#3089)", 
       }
     });
     const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
-    const [lines, near, far, greek, dotted, german] = r.texts;
+    const [lines, two, near, far, greek, dotted, german] = r.texts;
     assert.deepEqual([lines.visible, lines.lines, lines.inner, lines.outer], ['MMM', 1, 'MMM', 'MMMM\nM']);
+    // Shown on two lines, each with a char on the edge: `visible` has a space between its lines, `inner` a "\n".
+    assert.deepEqual([two.visible, two.lines, two.inner, two.outer], ['MMM M', 2, 'MMM\nM', 'MMMM\nMM']);
     assert.deepEqual([near.text, near.visible, near.inner, near.outer], ['Kitchen Pendant', 'itchen Pendant', 'itchen Pendant', 'Kitchen Pendant']);
     assert.deepEqual([far.visible, far.inner, far.outer], ['itchen Pendant', undefined, undefined]);
     // Lower and upper case from the whole text: a word's last sigma is "ς" (Codacy's review), and "ß" is "SS".
