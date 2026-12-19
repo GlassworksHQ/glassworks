@@ -597,4 +597,20 @@ class ParityGatesTest {
         // A pair the text gates already fail isn't measured again.
         assertEquals(emptyList<String>(), ParityGates.rowProblems(listOf(pair.copy(problems = listOf("not in Vitro"))), web, 40, 30, 0, bars(40, 30, 5, 15, y0 = 14, y1 = 22), 40, 30, 0, 1.5f))
     }
+
+    /** A pair whose Vitro box has no ink isn't measured, and the card says so (#3102), where it once dropped it silently. */
+    @Test
+    fun aRunWithNoInkIsNotedNotDropped() {
+        val box = intArrayOf(0, 0, 40, 30)
+        val run = ParityGates.Run("מזגן", "מזגן", 1, box, 20.0, 500, white)
+        val pair = ParityGates.TextPair(run, run, emptyList())
+        val web = bars(40, 30, 5, 15, y0 = 10, y1 = 20)
+        val blank = IntArray(40 * 30) { web[0] }
+        val notes = ArrayList<String>()
+        assertEquals(emptyList<String>(), ParityGates.rowProblems(listOf(pair), web, 40, 30, 0, blank, 40, 30, 0, 1.5f, notes))
+        assertEquals(listOf("rows not measured: “מזגן” has no ink in Vitro's box"), notes)
+        notes.clear()
+        ParityGates.rowProblems(listOf(pair), web, 40, 30, 0, web, 40, 30, 0, 1.5f, notes)
+        assertEquals("a measured pair adds no note", emptyList<String>(), notes)
+    }
 }
