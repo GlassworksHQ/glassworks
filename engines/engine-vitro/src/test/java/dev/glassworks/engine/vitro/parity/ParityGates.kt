@@ -442,13 +442,14 @@ object ParityGates {
         fun takeAll(k: Int) { left[k] = " ".repeat(left[k].length) }
         // Moves each lone symbol's claim on Vitro run [k] to another Vitro run that still shows that symbol, as the edge
         // rule takes [k] whole: one Vitro "°" never stands for two web runs. False when one has nowhere to go, which
-        // means Vitro shows fewer of that symbol than the web does.
+        // means Vitro shows fewer of that symbol than the web does. Called once [k] is taken whole, so it finds no
+        // symbol in [k] itself.
         fun rehome(k: Int): Boolean {
             for ((n, claim) in symbolClaims.withIndex()) {
                 val (w, at, _) = claim
                 if (at != k) continue
                 val pattern = Regex(Regex.escape(norm(web[w].visible)))
-                val to = vitro.indices.firstOrNull { j -> j != k && !vitro[j].visible.contains('…') && pattern.containsMatchIn(left[j]) } ?: return false
+                val to = vitro.indices.firstOrNull { j -> !vitro[j].visible.contains('…') && pattern.containsMatchIn(left[j]) } ?: return false
                 val range = pattern.find(left[to])!!.range
                 take(to, range)
                 bySymbols[to] = bySymbols[to].replaceRange(range, " ".repeat(range.last - range.first + 1))
