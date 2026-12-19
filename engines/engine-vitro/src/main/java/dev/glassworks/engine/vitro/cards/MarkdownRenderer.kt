@@ -1447,7 +1447,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         includeFontPadding = false
         setLineSpacing(0f, 1f)
         setPadding(0, 0, 0, 0)
-        if (Platform.hasFallbackLineSpacing) isFallbackLineSpacing = false
+        if (Platform.hasFallbackLineSpacing) Api28.noFallbackSpacing(this)
         if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
         // `ha-markdown { word-wrap: break-word }` (hui-markdown-card.ts, frontend 20261125.1), inherited by every block:
         // greedy lines, and a word wider than the line broken where it must, a letter a line when nothing more fits
@@ -1719,7 +1719,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             setLineSpacing(0f, 1f)
             setPadding(0, 0, 0, 0)
             maxLines = 1
-            if (Platform.hasFallbackLineSpacing) isFallbackLineSpacing = false
+            if (Platform.hasFallbackLineSpacing) Api28.noFallbackSpacing(this)
             if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
             val p = TextPaint().apply { cssTypeface = tf; textSize = s.fontSize * dp }
             val fm = p.fontMetrics
@@ -1737,6 +1737,17 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         const val X_HEIGHT = 0.528f
         const val RULE_TAG = "md-rule"
         const val IMAGE_TAG = "md-image"
+    }
+
+    /**
+     * Android 9's fallback line spacing call, in a class of its own: Android 8's verifier can't find it, and one
+     * inline would leave the method that makes it uncompiled there, so every markdown text view would be made in the
+     * interpreter (#3059).
+     */
+    private object Api28 {
+        fun noFallbackSpacing(view: TextView) {
+            view.isFallbackLineSpacing = false
+        }
     }
 }
 
