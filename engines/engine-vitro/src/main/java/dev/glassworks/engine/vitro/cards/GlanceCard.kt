@@ -58,6 +58,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
                 lineBox(ctx, this, 24f, 1.2f)
+                // GeckoView draws Arabic in Android's elegant Noto Naskh Arabic, whose glyphs sit lower on the baseline
+                // than the compact "UI" face a TextView picks: an Arabic title drew 6 device px high (#3096). Latin and
+                // Hebrew have one face each, and the line's metrics (Roboto's) don't change.
+                isElegantTextHeight = true
             }
         }
         if (header != null) root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
