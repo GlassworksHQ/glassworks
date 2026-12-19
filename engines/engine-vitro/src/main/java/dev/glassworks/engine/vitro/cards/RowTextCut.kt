@@ -12,7 +12,6 @@ import android.text.TextDirectionHeuristic
 import android.text.TextPaint
 import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
-import dev.glassworks.platform.Platform
 import kotlin.math.ceil
 
 /**
@@ -39,6 +38,6 @@ internal object RowTextCut {
         }
         val w = ceil(Layout.getDesiredWidth(shown, paint).toDouble()).toInt().coerceAtLeast(width.coerceAtLeast(1))
         return StaticLayout.Builder.obtain(shown, 0, shown.length, paint, w).setAlignment(alignment).setTextDirection(dir)
-            .setLineSpacing(0f, 1f).setIncludePad(false).apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }.build()
+            .setLineSpacing(0f, 1f).setIncludePad(false).withFallbackSpacing().build()
     }
 }

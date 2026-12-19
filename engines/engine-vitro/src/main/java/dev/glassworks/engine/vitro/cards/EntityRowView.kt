@@ -700,8 +700,7 @@ internal class EntityRowView(
                 .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
             // Ellipsized to one line; else as many as it takes, the first shown (TextView's layout without ellipsis).
             if (ellipsize) b.setEllipsize(TextUtils.TruncateAt.END).setEllipsizedWidth(w).setMaxLines(1)
-            if (Platform.hasFallbackLineSpacing) b.setUseLineSpacingFromFallbacks(true)
-            return b.build()
+            return b.withFallbackSpacing().build()
         }
 
         /**
@@ -875,3 +874,7 @@ internal class GeckoBareCut(
 
     override fun drawnX(offset: Int): Float? = starts.getOrNull(offset)?.let { left + it }
 }
+
+/** This builder with fallback line spacing where Android has it, as a TextView lays text out (API 28). */
+internal fun StaticLayout.Builder.withFallbackSpacing(): StaticLayout.Builder =
+    apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }
