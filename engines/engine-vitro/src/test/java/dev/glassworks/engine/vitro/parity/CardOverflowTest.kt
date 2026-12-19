@@ -207,6 +207,26 @@ class CardOverflowTest {
     }
 
     /**
+     * Another card's grey pill lies just past the victim's bottom-left corner, where the background along its left and
+     * bottom sides is read (run 50466191484: w150 s-alert-clear_color-null and m-bubble-state-cover-closed-position).
+     * Read there, the page's own background looked like ink, and with no cap on the reach, the bottom side ran down to
+     * the screen's edge. The victim draws nothing past its cell.
+     */
+    @Test
+    fun aNeighboursPillOnACornerIsNotTheBackground() {
+        val grey = 0xFF9E9E9E.toInt()
+        val px = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                x in 278..289 && y in 131..140 -> grey
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        assertEquals(listOf(0.0, 0.0, 0.0, 0.0), extents(px, victim).toList())
+    }
+
+    /**
      * The owner's own shape runs out across its crop's right edge (CodeRabbit on #3078): rows 45 to 124, from the card's
      * left edge to 20 px past its right in HA and 30 in Vitro. That edge ink is the card's own, not another card's: it
      * stays in the crop and covers none of it, so the card is judged, and fails on overflow.
