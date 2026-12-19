@@ -287,7 +287,7 @@ internal object EntityRowSupport {
      * CSS breaks them. A no-break space (HaFormat.blankBeforeUnit, before a state's unit) isn't whitespace here, so a
      * number and its unit stay one word.
      */
-    private fun textWrapWidths(tv: TextView): Pair<Int, Int> {
+    fun textWrapWidths(tv: TextView): Pair<Int, Int> {
         val t = tv.text ?: ""
         val p = tv.paint
         val full = ceil(Layout.getDesiredWidth(t, p).toDouble()).toInt()
@@ -746,54 +746,5 @@ internal object EntityRowSupport {
                 whatView.visibility = View.GONE
             }
         })
-    }
-
-    private class EventEndBox(
-        private val ctx: VitroCardContext,
-        private val whenView: TextView,
-        private val whatView: TextView,
-    ) : LinearLayout(ctx.context) {
-        init {
-            orientation = VERTICAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            addView(whenView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
-            addView(whatView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
-        }
-
-        fun applyWrap(content: Int, dp: Float) {
-            val (wFull, wWidest) = textWrapWidths(whenView)
-            val (tFull, tWidest) = if (whatView.visibility != GONE) textWrapWidths(whatView) else 0 to 0
-            val full = max(wFull, tFull)
-            val widest = max(wWidest, tWidest)
-            val target = shrinkEndWidth(content, dp, full, widest)
-            val cap = if (target < full) target else Int.MAX_VALUE
-            whenView.maxWidth = cap
-            whatView.maxWidth = cap
-        }
-
-        fun exactHeight(): Float {
-            val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
-            var lines = whenView.lineCount.coerceAtLeast(1)
-            if (whatView.visibility != GONE) lines += whatView.lineCount.coerceAtLeast(1)
-            return lines * linePx
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
-            var totalH = 0
-            for (tv in listOf(whenView, whatView)) {
-                if (tv.visibility == GONE) continue
-                val cssH = (tv.lineCount.coerceAtLeast(1) * linePx).roundToInt()
-                if (tv.measuredHeight != cssH) {
-                    tv.measure(
-                        MeasureSpec.makeMeasureSpec(tv.measuredWidth, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(cssH, MeasureSpec.EXACTLY),
-                    )
-                }
-                totalH += cssH
-            }
-            setMeasuredDimension(measuredWidth, resolveSize(totalH, heightMeasureSpec))
-        }
     }
 }
