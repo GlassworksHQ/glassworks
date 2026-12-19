@@ -445,4 +445,77 @@ class MoreInfoRtlMirrorTest {
             labelRight <= icon.left || labelLeft >= icon.right)
         assertTrue("RTL: the icon at the right end", icon.left > button.width / 2)
     }
+
+    /** A menu bound again with the same text measures its fallback line once, never on every bind (no layout in bind). */
+    @Test fun anRtlMenuBoundAgainWithTheSameTextMeasuresItsFallbackLineOnce() {
+        val c = ctx("ar")
+        val options = listOf("v" to "Auto")
+        val menu = HaControlSelectMenu(c, "mdi:fan", "الوضع")
+        menu.setLabel("الوضع")
+        menu.bind(options, "v", true)
+        val builds = HaControlSelectMenu.fallbackLineBuilds
+        repeat(3) {
+            menu.bind(options, "v", true)
+            menu.setLabel("الوضع")
+        }
+        assertEquals("no fallback line laid out again for the same texts", builds, HaControlSelectMenu.fallbackLineBuilds)
+    }
+
+    /**
+     * A row that fits at first and overflows once a later state adds menus starts scrolled right then, so the Mode menu
+     * at the right end shows (Revix r4986406123); the user's own scroll is kept after that.
+     */
+    @Test @Config(qualifiers = "w360dp-h480dp-port-hdpi")
+    fun anRtlSelectRowThatOverflowsLaterStartsScrolledRight() {
+        val base = mapOf(
+            "friendly_name" to "Living Room", "hvac_modes" to listOf("off", "cool"),
+            "min_temp" to 16.0, "max_temp" to 30.0, "temperature" to 24.0, "current_temperature" to 26.0,
+        )
+        val few = EntityState("climate.living_room", "cool", base + ("supported_features" to 1))
+        store.putLocal(few)
+        val view = MoreInfoClimateView(ctx("he", touch = true), few.entityId).apply { bind(few) }
+        layout(view, 540, 720)
+        val scroll = all(view).filterIsInstance<HorizontalScrollView>().first()
+        assertEquals("one menu fits: not scrolled", 0, scroll.scrollX)
+        val many = EntityState("climate.living_room", "cool", base + mapOf(
+            "preset_modes" to listOf("none", "eco"), "fan_modes" to listOf("auto", "low"),
+            "swing_modes" to listOf("off", "on"), "swing_horizontal_modes" to listOf("off", "on"),
+            "supported_features" to (1 or 8 or 16 or 32 or 512),
+        ))
+        store.putLocal(many)
+        view.bind(many)
+        layout(view, 540, 720)
+        val flow = all(scroll).filterIsInstance<SelectFlow>().first()
+        assertTrue("the row overflows now (${flow.width} in ${scroll.width})", flow.width > scroll.width - scroll.paddingLeft - scroll.paddingRight)
+        assertTrue("an RTL row that came to overflow starts scrolled right (scrollX=${scroll.scrollX})", scroll.scrollX > 0)
+        scroll.scrollTo(0, 0)
+        view.bind(many.copy(attributes = many.attributes + ("current_temperature" to 25.0)))
+        layout(view, 540, 720)
+        assertEquals("the user's scroll is kept after that", 0, scroll.scrollX)
+    }
+
+    /**
+     * A script label Android cut in a narrow sheet, then laid out wide enough to show whole: it no longer keeps the
+     * ellipsis branch's move left by the icon's slot (Revix r4986406129).
+     */
+    @Test @Config(qualifiers = "w200dp-h640dp-port-hdpi")
+    fun anRtlScriptLabelShownWholeAgainDropsTheEllipsisShift() {
+        val id = "script.goodnight"
+        store.putLocal(EntityState(id, "on", mapOf("friendly_name" to "Goodnight", "current" to 2, "mode" to "queued")))
+        val sheet = MoreInfoSheet(ctx("he")) {}
+        sheet.show(id)
+        val dm = activity.resources.displayMetrics
+        layout(sheet, dm.widthPixels, dm.heightPixels)
+        val label = all(sheet.surface).filterIsInstance<TextView>().single { it.text.toString() == "Cancel all" }
+        val icon = (label.parent as ViewGroup).getChildAt(0)
+        val slot = icon.width + (icon.layoutParams as ViewGroup.MarginLayoutParams).marginEnd
+        assertEquals("cut in the narrow sheet: moved left by the slot", -slot.toFloat(), label.translationX, 0f)
+        layout(sheet, dm.widthPixels * 5, dm.heightPixels)
+        val l = label.layout
+        assertTrue("whole in the wide sheet", l.lineCount == 1 && l.getEllipsisCount(0) == 0)
+        assertTrue("no longer moved by the slot (${label.translationX})", label.translationX != -slot.toFloat())
+        val labelLeft = label.left + label.translationX + l.getLineLeft(0)
+        val labelRight = label.left + label.translationX + l.getLineRight(0)
+        assertTrue("run [$labelLeft, $labelRight] clear of icon [${icon.left}, ${icon.right}]", labelRight <= icon.left || labelLeft >= icon.right)
+    }
 }

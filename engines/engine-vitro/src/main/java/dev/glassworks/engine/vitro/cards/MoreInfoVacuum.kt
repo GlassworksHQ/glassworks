@@ -306,12 +306,15 @@ internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
             if (pageRtl(this) && row.width > 0 && row.width <= width - paddingLeft - paddingRight) {
                 row.offsetLeftAndRight(width - paddingRight - row.width - row.left)
             }
-            // In RTL, SelectFlow puts the primary menu (Mode) at the far right. Open scrolled to the right end once,
-            // then keep whatever scroll position the user moves to across later state updates.
+            // In RTL, SelectFlow puts the primary menu (Mode) at the far right. Open scrolled to the right end the first
+            // time the row overflows (a row that fits first may grow when a state adds menus), then keep whatever
+            // scroll position the user moves to across later state updates.
             if (!initialRtlScrollDone && pageRtl(this) && row.width > 0 && width > 0) {
-                val target = (row.width + paddingLeft + paddingRight - width).coerceAtLeast(0)
-                if (scrollX == 0 && target > 0) scrollTo(target, 0)
-                initialRtlScrollDone = true
+                val target = row.width + paddingLeft + paddingRight - width
+                if (target > 0) {
+                    if (scrollX == 0) scrollTo(target, 0)
+                    initialRtlScrollDone = true
+                }
             }
         }
     }.apply {

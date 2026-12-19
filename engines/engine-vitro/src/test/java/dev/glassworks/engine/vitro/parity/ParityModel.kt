@@ -321,9 +321,14 @@ data class ParityCase(
                 title = o.optString("title", id),
                 card = o.optJSONObject("card"),
                 dashboard = o.optString("dashboard").ifBlank { null },
-                viewConfig = o.optJSONObject("view_config"),
+                viewConfig = o.optJSONObject("view_config").also {
+                    // `"view_config": null` is no view: it would quietly make the case a card case.
+                    require(it != null || !o.has("view_config")) { "$id: `view_config` is a view object, not ${o.opt("view_config")}" }
+                },
                 moreInfo = o.optString("more_info").ifBlank { null }?.also {
-                    require(o.has("card") || o.has("view_config")) { "$id: `more_info` opens over a card's view or a `view_config`: the case needs one" }
+                    require(o.optJSONObject("card") != null || o.optJSONObject("view_config") != null) {
+                        "$id: `more_info` opens over a card's view or a `view_config`: the case needs one"
+                    }
                 },
                 moreInfoLightColor = o.optBoolean("more_info_light_color").also {
                     require(!it || o.optString("more_info").startsWith("light.")) { "$id: color mode needs a light dialog" }

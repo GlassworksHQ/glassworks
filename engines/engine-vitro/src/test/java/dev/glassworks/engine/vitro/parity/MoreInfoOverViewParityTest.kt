@@ -37,6 +37,16 @@ class MoreInfoOverViewParityTest {
     }
 
     @Test
+    fun aNullViewConfigIsNoViewAndFailsToLoad() {
+        // `"view_config": null` has the key but no view: it must not quietly make the case a card case (Revix r4986406133).
+        val bare = JSONObject().put("more_info", "climate.salon").put("view_config", JSONObject.NULL)
+        val e = assertThrows(IllegalArgumentException::class.java) { ParityCase.parse("more-info-null-view", bare) }
+        assertTrue(e.message, e.message.orEmpty().contains("`view_config` is a view object"))
+        val withCard = JSONObject(bare.toString()).put("card", JSONObject().put("type", "tile").put("entity", "climate.salon"))
+        assertThrows(IllegalArgumentException::class.java) { ParityCase.parse("more-info-card-null-view", withCard) }
+    }
+
+    @Test
     fun aMoreInfoCaseOpensOverItsOwnViewWhenItHasNoCard() {
         val case = ParityCase.parse("more-info-over-view", JSONObject().put("more_info", "climate.salon").put("view_config", emptyView))
         assertEquals("climate.salon", case.moreInfo)

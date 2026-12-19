@@ -316,8 +316,11 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
      * HA's menu anchor is a `<button>`, so both lines use Gecko's `line-height: normal` sized to the full text
      * including fallback faces, even when an RTL cut leaves only Latin glyphs (#2292).
      *
-     * Noto Sans Hebrew uses its exact FreeType-rounded `hhea` (2189, -600) because Android rounds it a pixel low.
-     * Arabic and other scripts derive their box from Android's fallback line spacing on the full uncut text.
+     * Hebrew takes Noto Sans Hebrew's exact FreeType-rounded `hhea` (2189, -600 of 2048: Noto's 1.069 and 0.293 em)
+     * because Android rounds it a pixel low. That assumes Noto Sans Hebrew is the device's Hebrew fallback: AOSP's
+     * fonts.xml maps `und-Hebr` to it on Android 8.1 (the NSPanel), 10 (the S1 Plus) and 11; the panels' vendor images
+     * weren't read. Arabic and other scripts take Android's fallback line spacing on the full uncut text, measured once
+     * per text, size and face ([fallbackLine]), never on every bind.
      */
     private fun applyNormalLine(tv: GeckoCutText, fullText: CharSequence, sizeCss: Float): Int {
         val sizePx = sizeCss * ctx.dp * ctx.theme.fontScale
@@ -338,13 +341,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             if (ha > ascent) ascent = ha
             if (hd > descent) descent = hd
         } else if (fullText.isNotEmpty()) {
-            val full = StaticLayout.Builder.obtain(fullText, 0, fullText.length, TextPaint(tv.paint), Int.MAX_VALUE / 2)
-                .setIncludePad(false)
-                .setMaxLines(1)
-                .withFallbackSpacing()
-                .build()
-            val fa = -full.getLineAscent(0)
-            val fd = full.getLineDescent(0)
+            val (fa, fd) = fallbackLine(tv.paint, fullText)
             if (fa + fd > line) {
                 line = fa + fd
                 above = fa
@@ -359,6 +356,26 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             tv.layoutParams = lp
         }
         return line
+    }
+
+    internal companion object {
+        /** Each text's fallback line, ascent and descent px, by text, size and face (most recent kept, [FALLBACK_LINES]). */
+        private val fallbackLines = object : LinkedHashMap<Triple<String, Float, android.graphics.Typeface?>, IntArray>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<String, Float, android.graphics.Typeface?>, IntArray>) =
+                size > FALLBACK_LINES
+        }
+        private const val FALLBACK_LINES = 64
+
+        /** How many fallback lines were laid out to measure (tests: a menu bound again with the same text lays out none). */
+        internal var fallbackLineBuilds = 0
+
+        /** [text]'s one line in [paint] with Android's fallback line spacing: its ascent and descent, px, measured once. */
+        fun fallbackLine(paint: TextPaint, text: CharSequence): IntArray = fallbackLines.getOrPut(Triple(text.toString(), paint.textSize, paint.typeface)) {
+            fallbackLineBuilds++
+            val full = StaticLayout.Builder.obtain(text, 0, text.length, TextPaint(paint), Int.MAX_VALUE / 2)
+                .setIncludePad(false).setMaxLines(1).withFallbackSpacing().build()
+            intArrayOf(-full.getLineAscent(0), full.getLineDescent(0))
+        }
     }
 
     init {
