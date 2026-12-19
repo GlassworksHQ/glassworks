@@ -45,8 +45,35 @@ internal object CardOverflow {
      */
     fun measure(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>): Reach {
         val own = BitSet(w * h)
-        return Reach(DoubleArray(4) { side(px, w, h, cell, others, it, own) }, own, w, h)
+        val ends = ends(px, w, h, cell)
+        return Reach(DoubleArray(4) { side(px, w, h, cell, others, it, ends[it], own) }, own, w, h)
     }
+
+    /** [side]'s span along [cell]: from, until. */
+    private fun span(cell: IntArray, side: Int): Pair<Int, Int> = if (side % 2 == 0) cell[1] to cell[1] + cell[3] else cell[0] to cell[0] + cell[2]
+
+    /**
+     * The background at each side's two ends ([corner]), left, top, right, bottom. A corner read on another card's ink
+     * isn't the background: a neighbour's pill just past a card's corner made the page itself look like ink along two
+     * sides (run 50466191484). So the four corners and the four sides' middles, [RING] px out, are read, and when most of
+     * them ([BG_MAJORITY]) agree within [NeighbourSpill.EDGE_INK], a corner that doesn't is read as that. Without such a
+     * majority (a steep gradient behind the cards) each corner stands.
+     */
+    private fun ends(px: IntArray, w: Int, h: Int, cell: IntArray): List<IntArray> {
+        val raw = List(4) { side ->
+            val (from, until) = span(cell, side)
+            intArrayOf(corner(px, w, h, cell, side, from - 1 - RING), corner(px, w, h, cell, side, until + RING))
+        }
+        val samples = listOf(raw[0][0], raw[0][1], raw[2][0], raw[2][1]) +
+            List(4) { side -> span(cell, side).let { (from, until) -> corner(px, w, h, cell, side, (from + until) / 2) } }
+        fun agree(c: Int) = samples.count { channelDiff(it, c) <= NeighbourSpill.EDGE_INK }
+        val ref = samples.maxBy(::agree)
+        if (agree(ref) < BG_MAJORITY) return raw
+        return raw.map { e -> IntArray(2) { if (channelDiff(e[it], ref) > NeighbourSpill.EDGE_INK) ref else e[it] } }
+    }
+
+    /** How many of [ends]' 8 reads must agree for a corner that doesn't to be left out: most of them. */
+    private const val BG_MAJORITY = 5
 
     /**
      * How far the ink connected to [cell]'s [side] runs out into the gap, px: its farthest pixel, plus that pixel's share
@@ -58,12 +85,11 @@ internal object CardOverflow {
      * Each connected shape is one piece, and the card that owns it is decided for the whole of it: one that crosses the
      * whole gap into another cell is that cell's when it runs deeper into that cell, along a row, than into this one. A
      * neighbour's outline broken on some rows (still 8-connected) is the neighbour's as its unbroken pill is. Its pixels
-     * go into [own] when it is this card's.
+     * go into [own] when it is this card's. The background along the side runs between its [ends].
      */
-    private fun side(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>, side: Int, own: BitSet): Double {
-        val (from, until) = if (side % 2 == 0) cell[1] to cell[1] + cell[3] else cell[0] to cell[0] + cell[2]
-        val ends = corner(px, w, h, cell, side, from - 1 - RING) to corner(px, w, h, cell, side, until + RING)
-        fun bg(p: Int): Int = mix(ends.first, ends.second, if (until - from <= 1) 0.0 else (p - from).toDouble() / (until - from - 1))
+    private fun side(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>, side: Int, ends: IntArray, own: BitSet): Double {
+        val (from, until) = span(cell, side)
+        fun bg(p: Int): Int = mix(ends[0], ends[1], if (until - from <= 1) 0.0 else (p - from).toDouble() / (until - from - 1))
         val lo = max(0, from)
         val rows = min(if (side % 2 == 0) h else w, until) - lo
         if (rows <= 0) return 0.0
