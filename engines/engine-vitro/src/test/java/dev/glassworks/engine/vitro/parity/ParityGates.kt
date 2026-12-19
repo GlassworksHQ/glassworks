@@ -68,6 +68,9 @@ object ParityGates {
      *   region (such as a bottom-sheet drag handle, which is too thin for the 16x16 whole-image region tile).
      */
     const val MAX_CHROME_POS = 2.0
+
+    /** How far a run's ink top or bottom may lie from the web's, CSS px, in a case that gates its rows ([rowProblems]). */
+    const val MAX_TEXT_ROWS_CSS = 1.0
     const val MAX_CHROME_COLOR = 0.05
 
     /** One named chrome region reported by either engine, in screen px. */
@@ -226,8 +229,11 @@ object ParityGates {
         return m
     }
 
-    /** A text run's ink inside its box: [mass] (Σ contrast, 0..1 per px), its ink [width] and [height] (px). */
-    data class Profile(val mass: Double, val width: Int, val height: Int) {
+    /**
+     * A text run's ink inside its box: [mass] (Σ contrast, 0..1 per px), its ink [width] and [height] (px), and its top
+     * ink row in the image (px; -1 with no ink).
+     */
+    data class Profile(val mass: Double, val width: Int, val height: Int, val top: Int = -1) {
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
         val weight: Double get() = if (width == 0) 0.0 else mass / width
     }
@@ -308,7 +314,28 @@ object ParityGates {
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
         if (maxX < 0) return Profile(0.0, 0, 0)
-        return Profile(mass, maxX - minX + 1, maxY - minY + 1)
+        return Profile(mass, maxX - minX + 1, maxY - minY + 1, minY)
+    }
+
+    /**
+     * For a case that gates its texts' rows (its `text_rows`, #3072): each pair of one-line runs with the same visible
+     * text whose ink top or bottom, from its slot's top ([webTop], [vitroTop]: px in each image), lies more than
+     * [MAX_TEXT_ROWS_CSS] from the web's. The text gates match text, and the ink and shape gates leave every text box
+     * out, so a run drawn a few px lower in its own box passed them all: More Info's Hebrew title, 4 device px low.
+     */
+    fun rowProblems(
+        pairs: List<TextPair>, web: IntArray, ww: Int, wh: Int, webTop: Int, vitro: IntArray, vw: Int, vh: Int, vitroTop: Int, density: Float,
+    ): List<String> = pairs.mapNotNull { p ->
+        val v = p.vitro ?: return@mapNotNull null
+        if (p.problems.isNotEmpty() || p.web.lines != 1 || v.lines != 1 || norm(p.web.visible) != norm(v.visible)) return@mapNotNull null
+        val pw = inkProfile(web, ww, wh, p.web.weighBox ?: p.web.box ?: return@mapNotNull null, p.web.color)
+        val pv = inkProfile(vitro, vw, vh, v.weighBox ?: v.box ?: return@mapNotNull null, v.color)
+        if (pw == null || pv == null || pw.height == 0 || pv.height == 0) return@mapNotNull null
+        val top = (pv.top - vitroTop) - (pw.top - webTop)
+        val bottom = (pv.top + pv.height - vitroTop) - (pw.top + pw.height - webTop)
+        if (max(abs(top), abs(bottom)) <= MAX_TEXT_ROWS_CSS * density) return@mapNotNull null
+        fun signed(n: Int) = if (n > 0) "+$n" else "$n"
+        "drawn on other rows: “${norm(p.web.visible).take(40)}” ink top ${signed(top)}, bottom ${signed(bottom)} device px against the web's"
     }
 
     /**

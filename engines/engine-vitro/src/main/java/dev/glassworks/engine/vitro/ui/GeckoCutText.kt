@@ -493,6 +493,8 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * 1.2`: 31 px on a 22 px line at 1.5x, its baseline 5 px over where Android puts it, device parity run
      * `font-cardmod`). Inter's 1.21 em on a 1.2 line overflows by at most that px, where Android's place stands, as the
      * rest of the parity run measured it.
+     * Also for a line a fallback face made taller than its box ([fallbackGrew]): GeckoView keeps the baseline on the
+     * first font's metrics, More Info's Hebrew title 4 device px over where Android starts it (#3072).
      */
     val lineBoxShiftPx: Int
         get() {
@@ -528,7 +530,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             if (compoundDrawables.none { it != null }) {
                 paint.getFontMetrics(shiftMetrics)
                 val (a, d) = CssLineBoxSpan.geckoAscentDescent(-shiftMetrics.ascent, shiftMetrics.descent, paint.textSize)
-                if (a + d - box > 1) shift = kotlin.math.floor((box - a - d) / 2f + a + 0.5f).toInt() - baseline
+                if (a + d - box > 1 || fallbackGrew(l, this)) shift = kotlin.math.floor((box - a - d) / 2f + a + 0.5f).toInt() - baseline
             }
             shiftLayout = l
             shiftBaseline = baseline
