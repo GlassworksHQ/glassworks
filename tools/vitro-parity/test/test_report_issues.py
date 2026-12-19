@@ -135,8 +135,8 @@ class FamilyTest(unittest.TestCase):
         return {f.key: sorted(f.cases) for f in R.families(fs, self.fx.corpus)}
 
     def test_same_card_check_and_band_is_one_family(self):
-        fams = self.fams([host("tile-a", bounds=3.0), host("tile-b", bounds=3.5), host("tile-far", bounds=30.0),
-                          host("glance-a", bounds=3.0)])
+        fams = self.fams([host("tile-a", bounds=4.5), host("tile-b", bounds=3.5), host("tile-far", bounds=30.0),
+                          host("glance-a", bounds=4.5)])
         self.assertEqual(fams["host · native · tile · bounds · slight"], ["s1/tile-a", "s1/tile-b"])
         self.assertEqual(fams["host · native · tile · bounds · far"], ["s1/tile-far"])
         self.assertEqual(fams["host · native · glance · bounds · slight"], ["s1/glance-a"])
@@ -151,15 +151,15 @@ class FamilyTest(unittest.TestCase):
         self.assertIn("host · native · tile · cards · one", fams)
 
     def test_the_worst_check_by_its_threshold_names_the_family(self):
-        # font 3.5 px is 3.5× its 1 px; bounds 3 px is 1.5× its 2 px: the font check names it.
-        fams = self.fams([host("tile-a", bounds=3.0, font=3.5)])
+        # font 3.5 px is 3.5× its 1 px; bounds 4.5 px is 1.5× its 3 px: the font check names it.
+        fams = self.fams([host("tile-a", bounds=4.5, font=3.5)])
         self.assertEqual(list(fams), ["host · native · tile · font · clear"])
 
     def test_island_cards_group_by_package_and_transitions_by_kind(self):
-        fams = self.fams([host("s-mushroom-light-x", bounds=3.0), host("s-mushroom-fan-y", bounds=3.0),
-                          host("s-bubble-x", bounds=3.0), host("t-tile-added-to-removed", missing=["Entity not found"]),
+        fams = self.fams([host("s-mushroom-light-x", bounds=4.5), host("s-mushroom-fan-y", bounds=4.5),
+                          host("s-bubble-x", bounds=4.5), host("t-tile-added-to-removed", missing=["Entity not found"]),
                           host("t-glance-added-to-removed", missing=["Entity not found"]),
-                          host("x-grid-island-cardmod-dark", bounds=3.0)])
+                          host("x-grid-island-cardmod-dark", bounds=4.5)])
         self.assertEqual(fams["host · island · package:mushroom · bounds · slight"], ["s1/s-mushroom-fan-y", "s1/s-mushroom-light-x"])
         self.assertIn("host · island · package:bubble · bounds · slight", fams)
         self.assertEqual(fams["host · native · transition:added-to-removed · texts · one"],
@@ -169,8 +169,8 @@ class FamilyTest(unittest.TestCase):
         self.assertEqual(R.card_name("combo:grid-island:cardmod"), "Grid holding an island card with card_mod")
 
     def test_only_regressions_and_open_bugs_from_the_committed_corpus(self):
-        fams = self.fams([host("tile-a", bounds=3.0, status="drift"), host("tile-b", bounds=3.0, status="error"),
-                          host("tile-c", bounds=3.0, corpus="local"), host("glance-a", bounds=1.0)])
+        fams = self.fams([host("tile-a", bounds=4.5, status="drift"), host("tile-b", bounds=4.5, status="error"),
+                          host("tile-c", bounds=4.5, corpus="local"), host("glance-a", bounds=1.0)])
         self.assertEqual(fams, {})
 
     def test_device_gates(self):
@@ -227,16 +227,16 @@ class DedupeTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_a_family_open_json_links_is_left_alone_until_something_new(self):
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=3.0), "s1/tile-b": entry("#1001", bounds=3.5)})
-        rd = fx.host_report([host("tile-a", bounds=3.0, status="open"), host("tile-b", bounds=3.5, status="open")])
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=4.5), "s1/tile-b": entry("#1001", bounds=3.5)})
+        rd = fx.host_report([host("tile-a", bounds=4.5, status="open"), host("tile-b", bounds=3.5, status="open")])
         code, md = fx.run(rd)
         self.assertEqual(code, 0)
         self.assertIn("| none | `host · native · tile · bounds · slight` | 2 | #1001 (open.json) |", md)
         self.assertNotIn("| file |", md)
 
     def test_a_new_case_in_a_linked_family_is_a_comment_not_an_issue(self):
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=3.0)})
-        rd = fx.host_report([host("tile-a", bounds=3.0, status="open"), host("tile-b", bounds=3.5)])
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=4.5)})
+        rd = fx.host_report([host("tile-a", bounds=4.5, status="open"), host("tile-b", bounds=3.5)])
         _, md = fx.run(rd, "--apply")
         self.assertEqual(fx.calls("create"), [])
         [c] = fx.calls("comment")
@@ -246,7 +246,7 @@ class DedupeTest(unittest.TestCase):
         self.assertIn("<!-- vitro-parity-family: host · native · tile · bounds · slight -->", c["body"])
 
     def test_worse_than_open_json_comments_on_the_case_own_issue(self):
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=3.0), "s1/tile-b": entry("#1002", bounds=3.0)})
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=4.5), "s1/tile-b": entry("#1002", bounds=4.5)})
         rd = fx.host_report([host("tile-a", bounds=3.1, status="open"), host("tile-b", bounds=6.0, status="regression")])
         fx.run(rd, "--apply")
         [c] = fx.calls("comment")
@@ -264,8 +264,8 @@ class DedupeTest(unittest.TestCase):
     def test_a_worsening_is_commented_once_not_on_every_run(self):
         # open.json recorded 3 px; the run measures 8: one comment. The next run (the comment is on the issue now)
         # measures the same and says nothing; only a case worse than both the entry and that comment is news.
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=3.0), "s1/glance-a": entry("#1001", bounds=3.0)})
-        rd = fx.host_report([host("tile-a", bounds=8.0, status="regression"), host("glance-a", bounds=3.0, status="open")])
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1001", bounds=4.5), "s1/glance-a": entry("#1001", bounds=4.5)})
+        rd = fx.host_report([host("tile-a", bounds=8.0, status="regression"), host("glance-a", bounds=4.5, status="open")])
         fx.run(rd, "--apply")
         [c] = fx.calls("comment")
         self.assertEqual(c["args"][2], "1001")
@@ -273,18 +273,18 @@ class DedupeTest(unittest.TestCase):
                                                                "comments": [{"body": c["body"]}]}]))
         fx.run(rd, "--apply")
         self.assertEqual(len(fx.calls("comment")), 1)
-        rd = fx.host_report([host("tile-a", bounds=8.5, status="regression"), host("glance-a", bounds=3.0, status="open")], "h2")
+        rd = fx.host_report([host("tile-a", bounds=8.5, status="regression"), host("glance-a", bounds=4.5, status="open")], "h2")
         fx.run(rd, "--apply")
         self.assertEqual(len(fx.calls("comment")), 1)  # within the slack of what the comment recorded
-        rd = fx.host_report([host("tile-a", bounds=12.0, status="regression"), host("glance-a", bounds=3.0, status="open")], "h3")
+        rd = fx.host_report([host("tile-a", bounds=12.0, status="regression"), host("glance-a", bounds=4.5, status="open")], "h3")
         fx.run(rd, "--apply")
         self.assertEqual(len(fx.calls("comment")), 2)
 
     def test_a_worse_comment_on_another_issue_does_not_move_the_family(self):
         # tile-a's open.json issue is #1002, the family's is #1001: the comment on #1002 records the case but
         # carries no marker, so the family stays on #1001.
-        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1002", bounds=0.5), "s1/tile-b": entry("#1001", bounds=3.0),
-                                     "s1/tile-c": entry("#1001", bounds=3.0)})
+        fx = Fixture(self.tmp.name, {"s1/tile-a": entry("#1002", bounds=0.5), "s1/tile-b": entry("#1001", bounds=4.5),
+                                     "s1/tile-c": entry("#1001", bounds=4.5)})
         rd = fx.host_report([host("tile-a", bounds=3.5), host("tile-b", bounds=3.1, status="open"), host("tile-c", bounds=3.1, status="open")])
         fx.run(rd, "--apply")
         [c] = fx.calls("comment")
@@ -316,7 +316,7 @@ class DedupeTest(unittest.TestCase):
         fx = Fixture(self.tmp.name, issues=[{"number": 1200, "title": "Vitro parity: tile rows", "labels": [],
                                              "body": "Host. `tile-a` and `tile-b`.", "comments": []},
                                             {"number": 1201, "title": "Something else", "labels": [], "body": "`tile-c`", "comments": []}])
-        rd = fx.host_report([host("tile-a", bounds=3.0), host("tile-b", bounds=3.0), host("tile-c", bounds=30.0)])
+        rd = fx.host_report([host("tile-a", bounds=4.5), host("tile-b", bounds=4.5), host("tile-c", bounds=30.0)])
         _, md = fx.run(rd)
         self.assertIn("#1200 (mention)", md)
         self.assertIn("| file | `host · native · tile · bounds · far` | 1 |", md)
@@ -375,9 +375,9 @@ class DedupeTest(unittest.TestCase):
     def test_a_changed_slot_delta_is_commented_once(self):
         # open.json records one card fewer (-1); the run shows one more (+1): a comment. The next, unchanged run
         # matches the delta that comment recorded and plans nothing.
-        e = dict(entry("#1001", bounds=3.0), slotDelta=-1)
+        e = dict(entry("#1001", bounds=4.5), slotDelta=-1)
         fx = Fixture(self.tmp.name, {"s1/tile-a": e})
-        rd = fx.host_report([host("tile-a", bounds=3.0, slots=(1, 2), status="regression")])
+        rd = fx.host_report([host("tile-a", bounds=4.5, slots=(1, 2), status="regression")])
         fx.run(rd, "--apply")
         [c] = fx.calls("comment")
         self.assertIn('"slotDelta":1', c["body"])
@@ -541,7 +541,7 @@ class DedupeTest(unittest.TestCase):
 
     def test_at_most_max_new_issues_a_run(self):
         fx = Fixture(self.tmp.name)
-        rd = fx.host_report([host("tile-a", bounds=3.0), host("glance-a", bounds=3.0), host("tile-far", bounds=30.0)])
+        rd = fx.host_report([host("tile-a", bounds=4.5), host("glance-a", bounds=4.5), host("tile-far", bounds=30.0)])
         _, md = fx.run(rd, "--apply", "--max-new", "2")
         self.assertEqual(len(fx.calls("create")), 2)
         self.assertIn("| later |", md)
@@ -556,7 +556,7 @@ class OutputTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_dry_run_prints_and_only_reads(self):
-        rd = self.fx.host_report([host(c, bounds=3.0) for c in ("tile-a", "tile-b", "tile-c")] + [host("glance-a", font=3.0)])
+        rd = self.fx.host_report([host(c, bounds=4.5) for c in ("tile-a", "tile-b", "tile-c")] + [host("glance-a", font=3.0)])
         code, md = self.fx.run(rd, "--max-cases", "2", "--run-url", "https://example.invalid/run/1")
         self.assertEqual(code, 0)
         self.assertTrue(md.startswith("## Vitro parity issues (dry run)"))
@@ -564,12 +564,12 @@ class OutputTest(unittest.TestCase):
         self.assertIn("<!-- vitro-parity-family: host · native · tile · bounds · slight -->", md)
         self.assertIn("| and 1 more | |", md)
         self.assertIn("[this run](https://example.invalid/run/1)", md)
-        self.assertIn("card bounds Δ3.0 px > 2", md)
+        self.assertIn("card bounds Δ4.5 px > 3", md)
         self.assertIn("Strips: `tile-a.png`, `tile-b.png`, `tile-c.png`", md)
         self.assertEqual([c["args"][:2] for c in self.fx.calls()], [["issue", "list"]] * 2)  # a dry run only reads
 
     def test_apply_files_with_labels_and_a_state(self):
-        rd = self.fx.host_report([host("tile-a", bounds=3.0), host("tile-b", bounds=3.5)])
+        rd = self.fx.host_report([host("tile-a", bounds=4.5), host("tile-b", bounds=3.5)])
         code, md = self.fx.run(rd, "--apply")
         self.assertEqual(code, 0)
         [c] = self.fx.calls("create")
@@ -578,11 +578,11 @@ class OutputTest(unittest.TestCase):
         self.assertEqual([a[i + 1] for i, x in enumerate(a) if x == "--label"], ["area: vitro", "bug"])
         self.assertNotIn("--attach", a)
         st = json.loads(R.STATE_RE.search(c["body"]).group(1))
-        self.assertEqual(st, {"key": "host · native · tile · bounds · slight", "cases": {"s1/tile-a": {"bounds": 3.0}, "s1/tile-b": {"bounds": 3.5}}})
+        self.assertEqual(st, {"key": "host · native · tile · bounds · slight", "cases": {"s1/tile-a": {"bounds": 4.5}, "s1/tile-b": {"bounds": 3.5}}})
         self.assertIn("filed #9001", md)
 
     def test_without_a_strips_branch_the_strips_are_named_in_the_artifact(self):
-        rd = self.fx.host_report([host("tile-a", bounds=3.0)])
+        rd = self.fx.host_report([host("tile-a", bounds=4.5)])
         self.fx.run(rd, "--apply")
         [c] = self.fx.calls("create")
         self.assertIn("HA, Vitro and the diff: s1/tile-a: `tile-a.png` in the run's report artifact", c["body"])
@@ -594,7 +594,7 @@ class OutputTest(unittest.TestCase):
         self.assertIn("No parity report", md)
 
     def test_apply_stops_when_the_issues_cant_be_read(self):
-        rd = self.fx.host_report([host("tile-a", bounds=3.0)])
+        rd = self.fx.host_report([host("tile-a", bounds=4.5)])
         os.unlink(os.path.join(self.fx.gh, "issues.json"))
         with open(os.path.join(self.fx.gh, "issues.json"), "w") as fh:
             fh.write("not json")
@@ -656,7 +656,7 @@ class StripsBranchTest(unittest.TestCase):
         return self.fx.run(rd, "--strips-branch", "parity-strips", "--strips-remote", self.origin, "--run-id", "4630", *args)
 
     def test_the_issue_embeds_the_strips_by_a_url_pinned_to_the_commit(self):
-        rd = self.fx.host_report([host("tile-a", bounds=3.0), host("tile-b", bounds=3.5), host("glance-a", font=3.0)])
+        rd = self.fx.host_report([host("tile-a", bounds=4.5), host("tile-b", bounds=3.5), host("glance-a", font=3.0)])
         code, _ = self.run_strips(rd, "--apply")
         self.assertEqual(code, 0)
         tip = refs(self.origin)["refs/heads/parity-strips"]
@@ -672,21 +672,21 @@ class StripsBranchTest(unittest.TestCase):
         self.assertNotIn(self.tmp.name, "".join(bodies.values()))  # no local path reaches an issue
 
     def test_only_the_strips_the_issues_show_are_pushed(self):
-        rd = self.fx.host_report([host(c, bounds=3.0) for c in ("tile-a", "tile-b", "tile-c")])
+        rd = self.fx.host_report([host(c, bounds=4.5) for c in ("tile-a", "tile-b", "tile-c")])
         self.run_strips(rd, "--apply", "--strips", "1")
         tip = refs(self.origin)["refs/heads/parity-strips"]
         self.assertEqual(git(self.origin, "ls-tree", "-r", "--name-only", tip, "4630"), "4630/tile-a.png")
 
     def test_a_comment_embeds_its_strips_too(self):
-        fx = Fixture(os.path.join(self.tmp.name, "c"), {"s1/tile-b": entry("#1001", bounds=3.0)})
-        rd = fx.host_report([host("tile-a", bounds=3.0), host("tile-b", bounds=3.0, status="open")])
+        fx = Fixture(os.path.join(self.tmp.name, "c"), {"s1/tile-b": entry("#1001", bounds=4.5)})
+        rd = fx.host_report([host("tile-a", bounds=4.5), host("tile-b", bounds=4.5, status="open")])
         fx.run(rd, "--apply", "--strips-branch", "parity-strips", "--strips-remote", self.origin, "--run-id", "4630")
         [k] = fx.calls("comment")
         tip = refs(self.origin)["refs/heads/parity-strips"]
         self.assertIn(f"](https://raw.githubusercontent.com/example/repo/{tip}/4630/tile-a.png)", k["body"])
 
     def test_a_dry_run_pushes_nothing(self):
-        rd = self.fx.host_report([host("tile-a", bounds=3.0)])
+        rd = self.fx.host_report([host("tile-a", bounds=4.5)])
         code, md = self.run_strips(rd)
         self.assertEqual(code, 0)
         self.assertIn("(dry run)", md)
@@ -697,7 +697,7 @@ class StripsBranchTest(unittest.TestCase):
         os.makedirs(os.path.join(self.tmp.name, "nobranch"))
         origin = strips_origin(os.path.join(self.tmp.name, "nobranch"), branch=False)
         before = refs(origin)
-        rd = self.fx.host_report([host("tile-a", bounds=3.0)])
+        rd = self.fx.host_report([host("tile-a", bounds=4.5)])
         code, _ = self.fx.run(rd, "--apply", "--strips-branch", "parity-strips", "--strips-remote", origin, "--run-id", "4630")
         self.assertEqual(code, 0)
         self.assertEqual(refs(origin), before)
@@ -709,7 +709,7 @@ class StripsBranchTest(unittest.TestCase):
         hook = os.path.join(self.origin, "hooks", "pre-receive")
         write(hook, "#!/bin/sh\necho 'protected branch' >&2\nexit 1\n")
         os.chmod(hook, 0o755)
-        rd = self.fx.host_report([host("tile-a", bounds=3.0)])
+        rd = self.fx.host_report([host("tile-a", bounds=4.5)])
         code, _ = self.run_strips(rd, "--apply")
         self.assertEqual(code, 0)
         self.assertEqual(refs(self.origin), self.before)
@@ -1189,12 +1189,12 @@ class CloseTest(unittest.TestCase):
 class SplitTest(unittest.TestCase):
     def test_a_catch_all_keeps_its_largest_family_and_the_rest_move(self):
         with tempfile.TemporaryDirectory() as d:
-            opened = {"s1/s-mushroom-light-x": entry("#1077", bounds=3.0), "s1/s-mushroom-fan-y": entry("#1077", bounds=3.0),
-                      "s1/s-mushroom-fan-z": entry("#1077", missing=1), "s1/tile-a": entry("#1001", bounds=3.0)}
+            opened = {"s1/s-mushroom-light-x": entry("#1077", bounds=4.5), "s1/s-mushroom-fan-y": entry("#1077", bounds=4.5),
+                      "s1/s-mushroom-fan-z": entry("#1077", missing=1), "s1/tile-a": entry("#1001", bounds=4.5)}
             fx = Fixture(d, opened)
             before = read(fx.open_json)
-            rd = fx.host_report([host("s-mushroom-light-x", bounds=3.0, status="open"), host("s-mushroom-fan-y", bounds=3.0, status="open"),
-                                 host("s-mushroom-fan-z", missing=["3 hours ago"], status="open"), host("tile-a", bounds=3.0, status="open")])
+            rd = fx.host_report([host("s-mushroom-light-x", bounds=4.5, status="open"), host("s-mushroom-fan-y", bounds=4.5, status="open"),
+                                 host("s-mushroom-fan-z", missing=["3 hours ago"], status="open"), host("tile-a", bounds=4.5, status="open")])
             _, md = fx.run(rd, "--split", "#1077")
             self.assertIn("| comment | `host · island · package:mushroom · bounds · slight` | 2 | #1077 keeps it (split) |", md)
             self.assertIn("| file | `host · island · package:mushroom · texts · one` | 1 |", md)

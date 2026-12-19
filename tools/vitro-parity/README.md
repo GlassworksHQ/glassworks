@@ -347,7 +347,7 @@ It asks headless Chromium's `Intl` (the browser the references are captured with
 
 | Check | Default | What it measures |
 |---|---|---|
-| Bounds | 2 CSS px | The largest offset of any edge of the card's slot |
+| Bounds | 3 CSS px | The largest offset of any edge of the card's slot. 3 (2 before #3086): the references are Chromium's, and a dialog of many lines drifts by Chromium's per-line rounding, which isn't GeckoView's (Chromium rounds a line's descent to the nearest pixel, GeckoView rounds it up). The device run judges what a panel draws |
 | Slots | the same count | How many card slots each side shows: a card Vitro adds or drops can sit outside the reference crop |
 | Font | 1 CSS px | The largest font size difference among the texts found |
 | Texts | 0 missing | HA texts not found in any of Vitro's TextViews. Text Vitro draws straight on a canvas (gauges, the thermostat dial) shows up here as missing, unless Vitro describes it for screen readers. HA text that is visually hidden (a 1×1 or clipped screen-reader label, `.visually-hidden`, `.sr-only`) isn't counted. A text Vitro holds but cuts with an ellipsis counts as found, with a note: where a long text is cut depends on how each engine sets type, which the device run judges |
