@@ -222,10 +222,15 @@ internal object NeighbourSpill {
 
         fun ink(side: Int, p: Int, k: Int): Boolean = isInk(img[at(side, p, k)], background(side, p))
 
-        /** How far ink runs in from [side] at [p], px, up to [across]. */
+        /**
+         * How far ink runs in from [side] at [p], px, up to [across]: the ink on the edge, carrying on within [EDGE_INK]
+         * of its color. The card's own border and fill aren't the ink coming in: read as ink, an alert card's brown
+         * fill took the mask across its whole crop, under a w150 alarm panel's pill that ran in at its edge (#3078).
+         */
         fun reach(side: Int, p: Int, across: Int): Int {
+            val ref = img[at(side, p, 0)]
             var k = 0
-            while (k < across && ink(side, p, k)) k++
+            while (k < across && ink(side, p, k) && channelDiff(img[at(side, p, k)], ref) <= EDGE_INK) k++
             return k
         }
     }
@@ -246,11 +251,21 @@ internal object NeighbourSpill {
     }
 
     /** Whether [p] is ink on a background [bg]: off it by more than [EDGE_INK] in any channel. */
-    private fun isInk(p: Int, bg: Int): Boolean =
-        maxOf(abs(((p shr 16) and 0xFF) - ((bg shr 16) and 0xFF)), abs(((p shr 8) and 0xFF) - ((bg shr 8) and 0xFF)), abs((p and 0xFF) - (bg and 0xFF))) > EDGE_INK
+    private fun isInk(p: Int, bg: Int): Boolean = channelDiff(p, bg) > EDGE_INK
 
-    /** How far off the background a channel must be for a pixel on the crop's edge to be ink: a faint shadow isn't. */
+    /** How far apart two colors are: the most they differ by in a channel. */
+    internal fun channelDiff(p: Int, q: Int): Int =
+        maxOf(abs(((p shr 16) and 0xFF) - ((q shr 16) and 0xFF)), abs(((p shr 8) and 0xFF) - ((q shr 8) and 0xFF)), abs((p and 0xFF) - (q and 0xFF)))
+
+    /**
+     * How far off the background a channel must be for a pixel on the crop's edge to be ink: a faint shadow isn't. And
+     * how close to the ink beside it a pixel must be to be that ink carrying on into a card ([Edges.reach],
+     * [CardOverflow]): a card's own border and fill aren't the ink. Twice this, a w150 alarm panel's grey pill, hidden
+     * under the alert card packed beside it, read as running 28 px into the alert from one antialiased row (a #565656
+     * px against the alert's #614e16 fill), on #3078's run.
+     */
     const val EDGE_INK = 32
+
 
     private fun edges(r: IntArray) = listOf(r[0], r[1], r[0] + r[2], r[1] + r[3])
 

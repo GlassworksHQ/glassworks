@@ -227,6 +227,36 @@ class CardOverflowTest {
     }
 
     /**
+     * The owner's grey pill crosses the gap and runs on under the victim, a brown alert card with a 1 px border, painted
+     * over it (a w150 alarm panel beside an alert card, on #3078's run). The victim's border and fill aren't the pill,
+     * also beside the pill's antialiased top row (#565656, within 64 of the fill): the pill reaches the victim. Only
+     * where the victim's rounded corner lets it show does it come through, antialiased by each engine in its own way:
+     * 9e 9d 36 32 in HA, 9e 7d 43 in Vitro, 2 px and 1 px. That's under the gate.
+     */
+    @Test
+    fun theNextCardsBorderOverAPillIsNotThePill() {
+        val brown = 0xFF614E16.toInt()
+        fun grey(v: Int) = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        fun screen(corner: List<Int>) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y == 95 && x - victim[0] in corner.indices -> grey(corner[x - victim[0]])
+                x == victim[0] && cells(victim)(x, y) -> grey(0x34)
+                cells(victim)(x, y) -> brown
+                y == 60 && x in 200..400 -> grey(0x56)
+                y in 61..95 && x in 200..400 -> grey(0x9E)
+                cells(owner)(x, y) -> card
+                else -> bg
+            }
+        }
+        val web = extents(screen(listOf(0x9E, 0x9D, 0x36, 0x32)), owner)
+        val vitro = extents(screen(listOf(0x9E, 0x7D, 0x43)), owner)
+        assertEquals(36.0 + 2, web[2], 1e-9)
+        assertEquals(36.0 + 1, vitro[2], 1e-9)
+        assertFalse(CardOverflow.worst(web, vitro, m).first > ParityGates.MAX_OVERFLOW_PX)
+    }
+
+    /**
      * The owner's ink runs from its bottom edge to the bottom of a 7,200 px screen, 7,070 px, with no cell below it: the
      * whole length is measured, and what the search keeps is a bit per pixel it reaches, not an int (an int per pixel
      * came to more than 20 MB on one side).
