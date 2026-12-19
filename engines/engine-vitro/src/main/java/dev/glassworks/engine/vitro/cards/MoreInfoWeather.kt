@@ -5,11 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.Shader
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -17,7 +13,6 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -86,7 +81,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     private val section = text(16.8f, theme.primaryTextColor).apply { text = "${HaText.ui("ui.card.weather.forecast")}:" }
     private val tabs = WeatherTabs()
     private val forecastRow = ForecastRow()
-    private val forecastBox = FadeBox()
+    private val forecastBox = ForecastFadeBox(ctx.context)
     private val attribution = text(14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
 
     private var state: EntityState? = null
@@ -487,63 +482,6 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 val tab = getChildAt(i)
                 if (tab.tag == selected) canvas.drawRect(tab.left.toFloat(), height - line, tab.right.toFloat(), height.toFloat(), indicator)
             }
-        }
-    }
-
-    /** `.forecast`'s `mask-image`: transparent at its ends, opaque from 5 % to 94 % of its width. */
-    private inner class FadeBox : HorizontalScrollView(ctx.context) {
-        private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
-        private var maskWidth = 0
-
-        /**
-         * In RTL, how far the forecast is scrolled from its right end, px: CSS's `scrollLeft`, which a right-to-left
-         * box counts from its right end, so it opens there and keeps that place when the forecast changes.
-         */
-        private var fromEnd = 0
-        private var laying = false
-
-        init {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
-        }
-
-        private fun maxScroll() = ((getChildAt(0)?.width ?: 0) - width).coerceAtLeast(0)
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            laying = true
-            try {
-                super.onLayout(changed, l, t, r, b)
-            } finally {
-                laying = false
-            }
-            if (pageRtl(this)) {
-                val max = maxScroll()
-                val x = max - fromEnd.coerceAtMost(max)
-                if (scrollX != x) scrollTo(x, 0)
-            }
-        }
-
-        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
-            super.onScrollChanged(l, t, oldl, oldt)
-            if (!laying && pageRtl(this)) fromEnd = maxScroll() - l
-        }
-
-        override fun draw(canvas: Canvas) {
-            val w = width.toFloat()
-            if (w <= 0f) return super.draw(canvas)
-            val sx = scrollX.toFloat()
-            val layer = canvas.saveLayer(sx, 0f, sx + w, height.toFloat(), null)
-            super.draw(canvas)
-            if (maskWidth != width) {
-                maskWidth = width
-                mask.shader = LinearGradient(0f, 0f, w, 0f, intArrayOf(0, -0x1000000, -0x1000000, 0),
-                    floatArrayOf(0f, 0.05f, 0.94f, 1f), Shader.TileMode.CLAMP)
-            }
-            canvas.save()
-            canvas.translate(sx, 0f)
-            canvas.drawRect(0f, 0f, w, height.toFloat(), mask)
-            canvas.restore()
-            canvas.restoreToCount(layer)
         }
     }
 
