@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -30,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import java.util.TimeZone
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -306,12 +309,16 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     }
     private var options: List<Pair<String, String>> = emptyList()
     private var selected: String? = null
+    private var hasValue = false
     private var rtl = false
     var onPick: ((String) -> Unit)? = null
 
     /**
      * HA's menu anchor is a `<button>`, so both lines use Gecko's `line-height: normal` sized to the full text
-     * including any Hebrew fallback face, even when an RTL cut leaves only Latin glyphs (#2292).
+     * including fallback faces, even when an RTL cut leaves only Latin glyphs (#2292).
+     *
+     * Noto Sans Hebrew uses its exact FreeType-rounded `hhea` (2189, -600) because Android rounds it a pixel low.
+     * Arabic and other scripts derive their box from Android's fallback line spacing on the full uncut text.
      */
     private fun applyNormalLine(tv: GeckoCutText, fullText: CharSequence, sizeCss: Float): Int {
         val sizePx = sizeCss * ctx.dp * ctx.theme.fontScale
@@ -331,6 +338,20 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             }
             if (ha > ascent) ascent = ha
             if (hd > descent) descent = hd
+        } else if (fullText.isNotEmpty()) {
+            val full = StaticLayout.Builder.obtain(fullText, 0, fullText.length, TextPaint(tv.paint), Int.MAX_VALUE / 2)
+                .setIncludePad(false)
+                .setMaxLines(1)
+                .apply { if (Platform.hasFallbackLineSpacing) setUseLineSpacingFromFallbacks(true) }
+                .build()
+            val fa = -full.getLineAscent(0)
+            val fd = full.getLineDescent(0)
+            if (fa + fd > line) {
+                line = fa + fd
+                above = fa
+            }
+            if (fa > ascent) ascent = fa
+            if (fd > descent) descent = fd
         }
         tv.setNormalLineBox(line, above, ascent, descent)
         val lp = tv.layoutParams
@@ -389,7 +410,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     fun setLabel(label: String) {
         labelText.text = label
         contentDescription = label
-        if (rtl) applyNormalLine(labelText as GeckoCutText, label, if (selected == null) 14f else 12f)
+        if (rtl) applyNormalLine(labelText as GeckoCutText, label, if (hasValue) 12f else 14f)
     }
 
     /**
@@ -409,6 +430,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         this.options = options
         selected = value
         val label = options.firstOrNull { it.first == value }?.second
+        hasValue = label != null
         valueText.text = label.orEmpty()
         valueText.visibility = if (label == null) GONE else VISIBLE
         // No value: the label inherits both size and tracking from the anchor (`.select-no-value .label`).

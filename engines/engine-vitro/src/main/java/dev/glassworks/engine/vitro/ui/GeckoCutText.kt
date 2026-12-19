@@ -40,6 +40,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     internal var exactEllipsis = false
     /** HA's paragraph direction for an exact menu cut, independent of its first strong character. */
     internal var rtlEllipsis = false
+        set(value) {
+            if (field == value) return
+            field = value
+            directRtl()
+        }
 
     /** Gecko's `line-height: normal` box and baseline for a menu line ([setNormalLineBox]), or 0 to use Android's. */
     private var normalLinePx = 0
@@ -176,6 +181,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         // their text on every render, so the same text is told apart char by char, with no copy of it.
         if (TextUtils.equals(text, lastText)) return
         lastText = text?.toString()
+        directRtl()
         if (!measuring && !clip && oneLine()) recut()
     }
 
@@ -521,7 +527,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      */
     private fun fitsAgain(box: Float?): Boolean {
         val cut = transformationMethod as? Cut ?: return false
-        val whole = cut.inner?.getTransformation(text, this) ?: text
+        val whole = own(cut.inner)?.getTransformation(text, this) ?: text
         if (box != null) {
             val w = Layout.getDesiredWidth(whole, paint)
             // Within a px of the box, whether it fits is NativeCut's (Gecko's) call, as [keepFor] makes it.
@@ -534,8 +540,44 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         transformationMethod = cut.inner
         ellipsize = TextUtils.TruncateAt.END
         // setSingleLine scrolls sideways; maxLines = 1 doesn't.
-        setHorizontallyScrolling(cut.inner is SingleLineTransformationMethod)
+        setHorizontallyScrolling(own(cut.inner) is SingleLineTransformationMethod)
+        directRtl()
         return true
+    }
+
+    /** The caller's transformation without the page-direction mark [Directed] wrapped over it. */
+    private fun own(method: TransformationMethod?): TransformationMethod? = if (method is Directed) method.inner else method
+
+    /**
+     * Gives uncut [rtlEllipsis] text HA's RTL paragraph direction via [directionMark], so a fitting Latin-first value
+     * like "Turbo 2 (מהירות)" or "Auto!" orders punctuation and mixed runs as Gecko does.
+     */
+    private fun needsRtlMark(t: CharSequence): Boolean {
+        for (i in 0 until t.length) {
+            val c = t[i]
+            if (!c.isLetterOrDigit() && !c.isWhitespace()) return true
+            val d = Character.getDirectionality(c)
+            if (d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return true
+        }
+        return false
+    }
+
+    private fun directRtl() {
+        val current = transformationMethod
+        val cut = current as? Cut
+        val under = if (cut != null) cut.inner else current
+        val t = text
+        // Plain alphanumeric LTR-only text ("Auto") renders identically in LTR and RTL; mark only text with RTL
+        // characters or neutrals/punctuation that Android's FIRSTSTRONG_LTR would reorder.
+        val mark = if (rtlEllipsis && !t.isNullOrEmpty() && needsRtlMark(t)) directionMark(this, rtl = true, text = t) else null
+        if ((under as? Directed)?.mark == mark) return
+        val base = own(under)
+        val next = if (mark == null) base else Directed(base, mark)
+        if (cut != null) {
+            transformationMethod = Cut(next, cut.keep, cut.rtl, cut.keepAscent, cut.keepDescent)
+        } else {
+            transformationMethod = next
+        }
     }
 
     /**
@@ -581,7 +623,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     private fun apply(box: Float?) {
         val current = transformationMethod
         val inner = if (current is Cut) current.inner else current
-        val shown = inner?.getTransformation(text, this) ?: text
+        val shown = own(inner)?.getTransformation(text, this) ?: text
         var keep = when {
             box == null -> GeckoTextCut.WHOLE
             exactEllipsis -> GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density)
@@ -645,6 +687,18 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     }
 
     /** Ensures a cut RTL line never shrinks below the full string's fallback font metrics (#2292). */
+    /** Prepends [mark] (U+200F) so Android picks the page's paragraph direction without altering [getText]. */
+    private class Directed(val inner: TransformationMethod?, val mark: Char) : TransformationMethod {
+        override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
+            val t = inner?.getTransformation(source, view) ?: source ?: return null
+            return if (t is Spanned) SpannableStringBuilder(t).insert(0, mark.toString()) else mark + t.toString()
+        }
+
+        override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+            inner?.onFocusChanged(view, sourceText, focused, direction, previouslyFocusedRect)
+        }
+    }
+
     private class KeepLineMetricsSpan(private val ascent: Int, private val descent: Int) : LineHeightSpan {
         override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: android.graphics.Paint.FontMetricsInt) {
             if (-ascent < fm.ascent) fm.ascent = -ascent

@@ -9,13 +9,16 @@ import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.text.Layout
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.MoreInfoClimateView
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
+import dev.glassworks.engine.vitro.cards.MoreInfoVacuumView
 import dev.glassworks.engine.vitro.cards.SelectFlow
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -57,7 +60,7 @@ class MoreInfoRtlMirrorTest {
         HaText.reset()
     }
 
-    private fun ctx(lang: String): VitroCardContext {
+    private fun ctx(lang: String, touch: Boolean = false): VitroCardContext {
         HaLocale.set(previousLocale.copy(language = lang), notify = false)
         return VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -65,6 +68,7 @@ class MoreInfoRtlMirrorTest {
             resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            touch = touch,
         )
     }
 
@@ -245,5 +249,122 @@ class MoreInfoRtlMirrorTest {
         assertEquals(29, enValue.height)
         assertEquals(0f, enLabel.textOriginPx, 0f)
         assertEquals(0f, enValue.textOriginPx, 0f)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h480dp-port-hdpi")
+    fun overflowingRtlSelectRowStartsScrolledRightAndPreservesUserScroll() {
+        val s = EntityState(
+            "climate.living_room", "cool",
+            mapOf(
+                "friendly_name" to "Living Room",
+                "hvac_modes" to listOf("off", "cool"),
+                "preset_modes" to listOf("none", "eco"),
+                "fan_modes" to listOf("auto", "low"),
+                "swing_modes" to listOf("off", "on"),
+                "swing_horizontal_modes" to listOf("off", "on"),
+                "min_temp" to 16.0, "max_temp" to 30.0,
+                "temperature" to 24.0, "current_temperature" to 26.0,
+                "supported_features" to (1 or 8 or 16 or 32 or 512),
+            ),
+        )
+        store.putLocal(s)
+        val view = MoreInfoClimateView(ctx("he", touch = true), s.entityId).apply { bind(s) }
+        layout(view, 540, 720)
+        val scroll = all(view).filterIsInstance<HorizontalScrollView>().first()
+        val flow = all(scroll).filterIsInstance<SelectFlow>().first()
+        val menus = (0 until flow.childCount).map { flow.getChildAt(it) }.filter { it.visibility == View.VISIBLE }
+        assertEquals(5, menus.size)
+        assertTrue("overflowing RTL select row must start scrolled right (scrollX=${scroll.scrollX})", scroll.scrollX > 0)
+        val modeLeft = flow.left + menus[0].left
+        assertTrue(
+            "Mode menu must be visible on initial RTL open (modeLeft=$modeLeft, scrollX=${scroll.scrollX}, width=${scroll.width})",
+            modeLeft >= scroll.scrollX && modeLeft + menus[0].width <= scroll.scrollX + scroll.width,
+        )
+
+        // Simulate user scrolling left; subsequent state update and layout must keep their position.
+        scroll.scrollTo(0, 0)
+        view.bind(s.copy(attributes = s.attributes + ("current_temperature" to 25.0)))
+        layout(view, 540, 720)
+        assertEquals("user scroll position must be preserved", 0, scroll.scrollX)
+    }
+
+    @Test fun vacuumSelectsRowMirrorsInRtlAndKeepsGapOnlyWhenBothShown() {
+        val both = EntityState(
+            "vacuum.bot", "cleaning",
+            mapOf(
+                "friendly_name" to "Bot",
+                "fan_speed_list" to listOf("quiet", "turbo"),
+                "fan_speed" to "quiet",
+                "supported_features" to (32 or 16384),
+            ),
+        )
+        store.putLocal(both)
+
+        val rtlView = MoreInfoVacuumView(ctx("he"), both.entityId).apply { update(both) }
+        layout(rtlView, 870, 1000)
+        val rtlFan = all(rtlView).filterIsInstance<HaControlSelectMenu>().first()
+        val rtlRow = rtlFan.parent as LinearLayout
+        val rtlAreas = (0 until rtlRow.childCount).map { rtlRow.getChildAt(it) }.first { it !== rtlFan }
+        assertTrue("RTL vacuum must place fan speed right of clean areas", rtlFan.left > rtlAreas.left)
+        val rtlLp = rtlAreas.layoutParams as LinearLayout.LayoutParams
+        assertEquals(18, rtlLp.rightMargin)
+        assertEquals(0, rtlLp.leftMargin)
+
+        val onlyAreas = both.copy(attributes = both.attributes - "fan_speed_list" - "fan_speed" + ("supported_features" to 16384))
+        rtlView.update(onlyAreas)
+        assertEquals(0, (rtlAreas.layoutParams as LinearLayout.LayoutParams).rightMargin)
+
+        val ltrView = MoreInfoVacuumView(ctx("en"), both.entityId).apply { update(both) }
+        layout(ltrView, 870, 1000)
+        val ltrFan = all(ltrView).filterIsInstance<HaControlSelectMenu>().first()
+        val ltrRow = ltrFan.parent as LinearLayout
+        val ltrAreas = (0 until ltrRow.childCount).map { ltrRow.getChildAt(it) }.first { it !== ltrFan }
+        assertTrue("LTR vacuum must place fan speed left of clean areas", ltrFan.left < ltrAreas.left)
+        assertEquals(18, (ltrAreas.layoutParams as LinearLayout.LayoutParams).leftMargin)
+    }
+
+    @Test fun fittingLatinFirstValueGetsRtlParagraphDirectionMark() {
+        val c = ctx("he")
+        for (value in listOf("Turbo 2 (מהירות)", "Auto!")) {
+            val menu = HaControlSelectMenu(c, "mdi:fan", "מצב")
+            menu.setLabel("מצב")
+            menu.bind(listOf("v" to value), "v", true)
+            val host = FrameLayout(activity)
+            host.addView(menu, FrameLayout.LayoutParams(c.px(160f), c.px(48f)))
+            activity.setContentView(host)
+            layout(host, c.px(160f), c.px(48f))
+            val valueText = all(menu).filterIsInstance<GeckoCutText>()[1]
+            assertEquals("text must remain intact for TalkBack", value, valueText.text.toString())
+            assertEquals("value should fit without ellipsis: $value", 0, valueText.layout.getEllipsisCount(0))
+            assertEquals("fitting Latin-first value must stay RTL: $value", Layout.DIR_RIGHT_TO_LEFT, valueText.layout.getParagraphDirection(0))
+        }
+    }
+
+    @Test fun setLabelAfterUnmatchedValueKeeps14pxLabelHeightInRtl() {
+        val c = ctx("he")
+        val menu = HaControlSelectMenu(c, "mdi:thermostat", "מצב")
+        menu.bind(listOf("cool" to "קירור"), "unmatched", true)
+        menu.setLabel("מצב")
+        val host = FrameLayout(activity)
+        host.addView(menu, FrameLayout.LayoutParams(c.px(120f), c.px(48f)))
+        activity.setContentView(host)
+        layout(host, c.px(120f), c.px(48f))
+        val labelText = all(menu).filterIsInstance<GeckoCutText>()[0]
+        // At 1.5x, unmatched value puts label at 14 CSS px (Noto Sans Hebrew height 30 px, not 12 CSS px / 26 px).
+        assertEquals(30, labelText.height)
+    }
+
+    @Test fun nonHebrewRtlTextUsesFallbackLineSpacingInsteadOfHebrewMetrics() {
+        val c = ctx("ar")
+        val menu = HaControlSelectMenu(c, "mdi:fan", "الوضع")
+        menu.setLabel("الوضع")
+        menu.bind(listOf("v" to "Auto"), "v", true)
+        val host = FrameLayout(activity)
+        host.addView(menu, FrameLayout.LayoutParams(c.px(120f), c.px(48f)))
+        activity.setContentView(host)
+        layout(host, c.px(120f), c.px(48f))
+        val (labelText, valueText) = all(menu).filterIsInstance<GeckoCutText>()
+        assertTrue("Arabic label height should be >= Roboto 24 px (got ${labelText.height})", labelText.height >= 24)
+        assertEquals("Latin-only value in Arabic should stay at Roboto 28 px, not Hebrew 30 px", 28, valueText.height)
     }
 }

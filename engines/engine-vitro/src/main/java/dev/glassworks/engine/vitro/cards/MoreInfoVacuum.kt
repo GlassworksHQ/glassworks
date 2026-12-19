@@ -104,9 +104,16 @@ internal class MoreInfoVacuumView(
                 ctx.callService("vacuum", "set_fan_speed", JSONObject().put("entity_id", entityId).put("fan_speed", speed), null)
             }
         }
-        selects.addView(fanSpeed, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        val rtl = pageRtl(selects)
+        selects.layoutDirection = LAYOUT_DIRECTION_LTR
         cleanAreas.setOnGuardedClick { if (cleanAreas.isEnabled) onCleanAreas() }
-        selects.addView(cleanAreas, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        if (rtl) {
+            selects.addView(cleanAreas, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+            selects.addView(fanSpeed, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        } else {
+            selects.addView(fanSpeed, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+            selects.addView(cleanAreas, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
+        }
         addView(selectContainer(ctx, selects))
     }
 
@@ -168,8 +175,18 @@ internal class MoreInfoVacuumView(
         val byArea = s.supports(VacuumFeatures.CLEAN_AREA)
         cleanAreas.visibility = if (byArea) VISIBLE else GONE
         cleanAreas.bind(enabled = !unavailable)
-        // The container's 12 px gap between the two.
-        (cleanAreas.layoutParams as LayoutParams).marginStart = if (showFan && byArea) ctx.px(12f) else 0
+        // The container's 12 px gap between the two, kept explicit so panels without supportsRtl match HA.
+        val gap = if (showFan && byArea) ctx.px(12f) else 0
+        // Do not call marginStart here: setting it marks the margins relative and lets LinearLayout overwrite rightMargin.
+        (cleanAreas.layoutParams as LayoutParams).apply {
+            if (pageRtl(selects)) {
+                leftMargin = 0
+                rightMargin = gap
+            } else {
+                rightMargin = 0
+                leftMargin = gap
+            }
+        }
         (selects.parent as View).visibility = if (showFan || byArea) VISIBLE else GONE
         if (showFan && s != null) {
             fanSpeed.setLabel(HaDisplay.attributeName(s, "fan_speed"))
@@ -264,7 +281,11 @@ internal object MoreInfoSheetLists {
 internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
     val cfg = ctx.context.resources.configuration
     val centred = !ctx.touch || (cfg.screenWidthDp >= 600 && cfg.screenHeightDp >= 501)
-    (row as? LinearLayout)?.gravity = if (centred) Gravity.CENTER_HORIZONTAL else Gravity.START
+    (row as? LinearLayout)?.gravity = when {
+        centred -> Gravity.CENTER_HORIZONTAL
+        pageRtl(row) -> Gravity.RIGHT
+        else -> Gravity.LEFT
+    }
     (row as? SelectFlow)?.wraps = centred
     if (centred) {
         return LinearLayout(ctx.context).apply {
@@ -275,7 +296,20 @@ internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
             setTag(dev.glassworks.engine.vitro.R.id.vitro_sheet_swipe_locked, true)
         }
     }
-    return HorizontalScrollView(ctx.context).apply {
+    return object : HorizontalScrollView(ctx.context) {
+        private var initialRtlScrollDone = false
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // In RTL, SelectFlow puts the primary menu (Mode) at the far right. Open scrolled to the right end once,
+            // then keep whatever scroll position the user moves to across later state updates.
+            if (!initialRtlScrollDone && pageRtl(this) && row.width > 0 && width > 0) {
+                val target = (row.width + paddingLeft + paddingRight - width).coerceAtLeast(0)
+                if (scrollX == 0 && target > 0) scrollTo(target, 0)
+                initialRtlScrollDone = true
+            }
+        }
+    }.apply {
         isHorizontalScrollBarEnabled = false
         clipToPadding = false
         setPadding(ctx.px(24f), ctx.px(2f), ctx.px(24f), ctx.px(2f))
