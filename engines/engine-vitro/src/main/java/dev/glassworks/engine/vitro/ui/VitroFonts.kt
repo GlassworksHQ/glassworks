@@ -296,7 +296,8 @@ fun TextView.setCssText() {
     // The hinting first: setPaintFlags lays the text out again only when the flags change.
     if (paint.hinting != Paint.HINTING_OFF) paint.hinting = Paint.HINTING_OFF
     if (paintFlags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS) paintFlags = paintFlags or CSS_TEXT_FLAGS
-    if (!isElegantTextHeight) isElegantTextHeight = true
+    // The paint's flag: TextView's getter is API 28, the setter API 21.
+    if (!paint.isElegantTextHeight) isElegantTextHeight = true
 }
 
 /** [TextView.setCssText] for text drawn or measured straight on a canvas. */
