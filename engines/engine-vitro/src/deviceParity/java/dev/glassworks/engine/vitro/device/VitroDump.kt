@@ -240,7 +240,8 @@ object VitroDump {
         val ox = at[0] + d.originX
         // A fractional edge is where the text is cut, with no slack: the half px allowed for a whole-px clip stands for
         // the fraction it can't hold (Gecko's box ends between pixels), which this one holds (ShownChars).
-        val edges = ShownChars.Edges(clip.left, clip.right, d.exactRight?.let { at[0] + it })
+        // The right clip is the view's own (its exact edge rounded) unless an ancestor cuts further in.
+        val edges = ShownChars.Edges(clip.left, clip.right, d.exactRight?.let { at[0] + it }, ownRight = clip.right == at[0] + d.clip.right)
         val oy = at[1] + d.originY
         val read = Lines()
         var ellipsized = false
@@ -281,8 +282,7 @@ object VitroDump {
                 val n = ShownChars.units(text, o, if (es != null && es > o) min(end, es) else end)
                 val chars = text.subSequence(o, o + n)
                 // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
-                val first = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi)
-                val (l, r) = if (n == 1) first else ShownChars.union(first, ShownChars.span(layout, line, o + 1, ox, at[0].toFloat(), d.exact, bidi))
+                val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi, count = n)
                 if (edges.shows(l, r)) {
                     sb.append(chars)
                     if (!ch.isWhitespace() && ch != '\u00A0') { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }

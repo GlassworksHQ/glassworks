@@ -286,13 +286,27 @@ class EdgeCharsTest {
         // The same name with its box ending at 143.3, but an ancestor clips it at 120: the band is on 120, the edge
         // both engines cut at (#3113). Vitro's "d" 0.2 px inside, the web's 0.3 px out: on the edge.
         val d = name.indexOf('d')
-        val ancestor = vitro(ShownChars.Edges(-100, 120, 143.3f))
+        val ancestor = vitro(ShownChars.Edges(-100, 120, 143.3f, ownRight = false))
         val web = read(middles(name, d, 120.3f), reader = web(r = 120f))
         val vitro = read(middles(name, d, 119.8f), reader = ancestor)
         assertEquals("Kitchen Pend", vitro.visible)
         assertTrue(problems(web, vitro).toString(), problems(web, vitro).isEmpty())
         // 0.6 px inside it, the "d" shows for sure.
         assertTrue(problems(web, read(middles(name, d, 119.4f), reader = ancestor)).single().startsWith("shows other characters"))
+    }
+
+    @Test
+    fun anAncestorJustInsideTheExactEdgeSetsTheBand() {
+        // An ancestor clips at 143, a hair inside the view's exact edge at 143.3 (#3124 review): the band is on 143, the
+        // ancestor's edge, not the view's. Vitro's "d" 0.4 px inside it is on the edge, against the web's 0.1 px out.
+        val d = name.indexOf('d')
+        val web = read(middles(name, d, 143.1f), reader = web(r = 143f))
+        val vitro = read(middles(name, d, 142.6f), reader = vitro(ShownChars.Edges(-100, 143, 143.3f, ownRight = false)))
+        assertEquals("Kitchen Pend", vitro.visible)
+        assertTrue(problems(web, vitro).toString(), problems(web, vitro).isEmpty())
+        // Read as the view's own clip, the band would be on 143.3, and the "d" shows for sure there.
+        val own = read(middles(name, d, 142.6f), reader = vitro(ShownChars.Edges(-100, 143, 143.3f)))
+        assertTrue(problems(web, own).single().startsWith("shows other characters"))
     }
 
     /** [t] cut on its edge char ([c]) at 111: 0.024 px out on the web, 0.037 px in for Vitro (as the "d" of [name]). */
@@ -339,7 +353,6 @@ class EdgeCharsTest {
         assertEquals(1, ShownChars.units(t, at, at + 1))
         assertEquals(1, ShownChars.units(t, at + 1, t.length))
         assertEquals(1, ShownChars.units(t, 0, t.length))
-        assertEquals(10f to 30f, ShownChars.union(20f to 30f, 10f to 15f))
     }
 
     @Test

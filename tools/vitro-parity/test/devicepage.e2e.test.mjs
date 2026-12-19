@@ -271,9 +271,6 @@ test('visible text: edge chars across a collapsed newline, and a surrogate pair 
   }
 });
 
-// #3035's device run (w150 tile-name-hebrew-full-width): in a left-to-right line, a Hebrew name's kept letters are its
-// visual left, so the last one kept is the leftmost. The "…" is still at the line's right, after the rightmost glyph,
-// and the run's box takes it in there, as Vitro's dump does.
 // #3113: where each half of a surrogate pair has a box of its own (GeckoView's range of one UTF-16 unit can be half
 // the glyph; Chromium gives both halves the whole glyph, so the page here splits them), the pair is read whole: an
 // emoji whose middle is 0.6 px past the clip's edge doesn't show, though its high half's middle is well inside.
@@ -313,6 +310,9 @@ test('visible text: a surrogate pair whose halves have boxes of their own is rea
   }
 });
 
+// #3035's device run (w150 tile-name-hebrew-full-width): in a left-to-right line, a Hebrew name's kept letters are its
+// visual left, so the last one kept is the leftmost. The "…" is still at the line's right, after the rightmost glyph,
+// and the run's box takes it in there, as Vitro's dump does.
 test('visible text: the ellipsis of a left-to-right line of right-to-left text', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
