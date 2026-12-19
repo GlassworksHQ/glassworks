@@ -18,7 +18,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -27,9 +27,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The glance card's title on its 28.8 px lines whatever script it's in (#3096): GeckoView keeps the line box on the
- * first font's metrics, so an Arabic title sits on the baseline a Latin one does. Android's fallback line spacing sized
- * the line to the Arabic face, and the title drew 6 device px higher on the device run (`glance-title-arabic`).
+ * The glance card's Arabic title where GeckoView draws it (#3096): on the Latin title's line and baseline, in the elegant
+ * Noto Naskh Arabic. A TextView's compact "UI" face put the glyphs 6 device px higher on the device run
+ * (`glance-title-arabic`).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
@@ -56,13 +56,17 @@ class GlanceTitleScriptTest {
     }
 
     /**
-     * The title's line box is its own font's (`ownFontLineHeight`): Robolectric's fonts don't grow an Arabic line as a
-     * panel's Noto Naskh Arabic does, so the rows themselves are the device case's (`glance-title-arabic`, `text_rows`).
+     * The title draws Arabic in the elegant Noto Naskh Arabic, as GeckoView does: its glyphs sit lower on the baseline
+     * than the compact "UI" face's (here at 36 px, ink top 4 px and bottom 5 px lower), on the same line metrics.
      */
-    @Test fun anArabicTitleKeepsItsFirstFontsLineBox() {
+    @Test fun anArabicTitleDrawsInTheElegantFace() {
         val arabic = title("الإلكترونيات المنزلية")
-        assertFalse("no fallback line spacing", arabic.isFallbackLineSpacing)
+        assertTrue("the elegant variant", arabic.paint.isElegantTextHeight)
+        val compact = android.graphics.Paint(arabic.paint).apply { isElegantTextHeight = false }
+        fun inkTop(p: android.graphics.Paint) = android.graphics.Rect().also { p.getTextBounds(arabic.text.toString(), 0, arabic.text.length, it) }.top
+        assertTrue("its glyphs sit lower than the compact face's", inkTop(arabic.paint) > inkTop(compact))
         val latin = title("Home electronics")
-        assertEquals("the same 28.8 px line, 20 px above it", latin.height, arabic.height)
+        assertEquals("the same line box", latin.height, arabic.height)
+        assertEquals("the same baseline", latin.layout.getLineBaseline(0), arabic.layout.getLineBaseline(0))
     }
 }
