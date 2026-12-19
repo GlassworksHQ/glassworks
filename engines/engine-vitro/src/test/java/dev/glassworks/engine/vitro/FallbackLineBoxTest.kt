@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -114,6 +115,24 @@ class FallbackLineBoxTest {
         assertEquals("a larger letter sizes the line itself", 0, line(android.text.style.RelativeSizeSpan(1.5f)).lineBoxShiftPx)
         assertEquals("so does an image", 0, line(android.text.style.ImageSpan(android.graphics.drawable.ColorDrawable(0).apply { setBounds(0, 0, 10, 60) })).lineBoxShiftPx)
         assertTrue("the ellipsis's run doesn't", line(dev.glassworks.engine.vitro.ui.GeckoMarkerRun()).lineBoxShiftPx != 0)
+    }
+
+    /** Only the first line's spans count: a larger letter on a later line, or a horizontal scale, leaves line 0 grown. */
+    @Test fun aSpanOffTheFirstLineOrOnlyWideningItLeavesTheFallbackGrowth() {
+        ctx("he")
+        val view = line(null)
+        fun grew(text: CharSequence): Boolean {
+            val l = android.text.StaticLayout.Builder.obtain(text, 0, text.length, view.paint, 600).setIncludePad(false).build()
+            return dev.glassworks.engine.vitro.ui.fallbackGrew(l, view)
+        }
+        val two = "מזגן\nמזגן"
+        assertTrue("two plain Hebrew lines: the first grew", grew(two))
+        val later = android.text.SpannableString(two).apply { setSpan(android.text.style.RelativeSizeSpan(1.5f), 5, 6, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        assertTrue("a larger letter on the second line", grew(later))
+        val scaled = android.text.SpannableString("מזגן").apply { setSpan(android.text.style.ScaleXSpan(1.2f), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        assertTrue("a horizontal scale", grew(scaled))
+        val first = android.text.SpannableString(two).apply { setSpan(android.text.style.RelativeSizeSpan(1.5f), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        assertFalse("a larger letter on the first line sizes it itself", grew(first))
     }
 
     @Test fun aLatinTitleStaysWhereAndroidPutsIt() {
