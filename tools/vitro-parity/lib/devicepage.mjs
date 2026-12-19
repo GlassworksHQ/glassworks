@@ -737,6 +737,17 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       if ((sheet ? e === sheet : e.localName === 'ha-card') || topLayer(e) || es.position === 'fixed') break;
     }
+    // How near the clip's edge, in device px, a character's middle is on the edge, inside or out (#3079): the engines
+    // place a glyph a few hundredths of a px apart (Bubble's "Kitchen Pendant": its "d" at 111.024 device px on HA's
+    // page, 110.963 in Vitro, against a scroll port's edge at 111.0), so such a character reads either way. The same
+    // half px as Vitro's dump (ShownChars.EDGE); the report compares them (ParityGates.sameButEdge).
+    const EDGE = 0.5;
+    // A run's `inner` and `outer`, its characters read EDGE device px inside and outside the clip's edges, when one sits
+    // that near an edge; nothing when none does, or when the probe's own read of the clip isn't the run's text.
+    const edgeRun = (e, out, tf) => {
+      if (!e || e.at !== out.replace(/\s+/g, ' ').trim() || (e.inner === e.at && e.outer === e.at)) return {};
+      return { inner: tf(e.inner), outer: tf(e.outer) };
+    };
     // What the reader sees of [nodes], the text nodes of one line, as one run: every character's place and what Gecko's
     // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
     // later node takes that node's characters and puts its "…" after the last one kept, wherever it is.
@@ -894,7 +905,28 @@ export async function pageProbe(opts, topLevelViewCards) {
         }
       });
       if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
-      return { out, ellipsized, lines, bx, peek };
+      // The characters read with the clip's left and right edges moved out by `d` CSS px (in, when negative), as
+      // `shown` reads them: what shows for sure and what may, half a device px either side (#3079, ShownChars.EDGE in
+      // Vitro's dump). Only on a line no ellipsis or clamp cuts, where the clip alone decides.
+      const spell = (d) => {
+        let s2 = '';
+        let last = -1;
+        for (const c of chars) {
+          if (!c.r) { if (/\s/.test(c.ch) && last >= 0) s2 += ' '; continue; }
+          const x = (c.r.left + c.r.right) / 2;
+          const y = (c.r.top + c.r.bottom) / 2;
+          // Moved in, the edges themselves are left out, as in ShownChars.shows: the band is as wide inside as out.
+          const inX = d < 0 ? x > clip.l - d && x < clip.r + d : x >= clip.l - d && x <= clip.r + d;
+          if (!(inX && y >= clip.t && y <= clip.b)) continue;
+          if (c.line !== last && last >= 0) s2 += ' ';
+          last = c.line;
+          s2 += c.ch;
+        }
+        return s2.replace(/\s+/g, ' ').trim();
+      };
+      const edge = EDGE / (window.devicePixelRatio || 1);
+      const edgeChars = ellipsized || cutLine >= 0 ? null : { at: spell(0), inner: spell(-edge), outer: spell(edge) };
+      return { out, ellipsized, lines, bx, peek, edgeChars };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
@@ -938,7 +970,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
     // The line's first node speaks for all of them once the line is cut.
     if (group[0] !== n) return;
-    const { out, ellipsized, lines, bx, peek } = res;
+    const { out, ellipsized, lines, bx, peek, edgeChars } = res;
     for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
     const letter = firstLetter(n, box);
@@ -969,6 +1001,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slot, text: transformFirstLetter(transform(runText, st.textTransform), letter), visible: vis, lines, ellipsized,
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
+      ...edgeRun(edgeChars, out, (t) => transformFirstLetter(transform(t, st.textTransform), letter)),
     });
     holders.push(box);
   };

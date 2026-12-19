@@ -15,6 +15,8 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.LOCKED_GREEN
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.MUSHROOM_TEMPLATE
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.UNLOCKED_RED
@@ -140,7 +142,7 @@ internal fun TileCardView.buildFeatures(
                     rootCol.addView(pair[0], featureLp())
                 } else {
                     pair.filterIsInstance<TileLightColor>().forEach { it.featureColumns = 2 }
-                    val gutter = FrameLayout(ctx.context).apply {
+                    val gutter = MirrorFrameLayout(ctx.context).apply {
                         addView(
                             View(ctx.context).apply { setBackgroundColor(dividerColor) },
                             LayoutParams(dividerW, MATCH_PARENT, Gravity.START).apply { marginStart = gapBefore },
@@ -149,11 +151,11 @@ internal fun TileCardView.buildFeatures(
                     // `.divided` uses `box-sizing: border-box`, so `border-inline-start: 1px solid` shrinks column 2's
                     // content box by `dividerW` and leaves `calc(12px + var(--column-gap, 0px) / 2)` empty on both
                     // sides of the divider (16 px in grid, 12 px in masonry).
-                    val rightWrap = FrameLayout(ctx.context).apply {
+                    val rightWrap = MirrorFrameLayout(ctx.context).apply {
                         setPaddingRelative(dividerW, 0, 0, 0)
                         addView(pair[1], LayoutParams(MATCH_PARENT, MATCH_PARENT))
                     }
-                    val line = LinearLayout(ctx.context).apply {
+                    val line = MirrorLinearLayout(ctx.context).apply {
                         orientation = LinearLayout.HORIZONTAL
                         addView(pair[0], LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                         addView(gutter, LinearLayout.LayoutParams(gutterW, MATCH_PARENT))
@@ -164,7 +166,7 @@ internal fun TileCardView.buildFeatures(
                 }
             }
         }
-        val slot = FrameLayout(ctx.context).apply {
+        val slot = MirrorFrameLayout(ctx.context).apply {
             setPaddingRelative(0, 0, ctx.px(12f), 0)
             addView(first, LayoutParams(MATCH_PARENT, inlineHeight, Gravity.CENTER_VERTICAL))
         }

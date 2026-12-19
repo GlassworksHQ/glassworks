@@ -18,6 +18,10 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
@@ -72,18 +76,19 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             }
             // Only the trailing chevron follows the fractional title. A clipped title
             // uses the space LinearLayout actually gave it, including the ellipsis.
-            val advance = chevronAdvance ?: return
-            val title = getChildAt(childCount - 2)
-            val extra = title.width - advance
+            val advance = chevronAdvance
+            val extra = if (advance == null) 0 else getChildAt(childCount - 2).width - advance
             if (extra > 0) {
                 getChildAt(childCount - 1).offsetLeftAndRight(if (layoutDirection == LAYOUT_DIRECTION_RTL) extra else -extra)
             }
+            // `.content` is a flex row: from the right in a right-to-left page.
+            mirrorChildren(this)
         }
     }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
-    private val badgesRow = LinearLayout(ctx.context).apply {
+    private val badgesRow = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
@@ -99,7 +104,9 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            badgesRow.layout(0, 0, badgesRow.measuredWidth, badgesRow.measuredHeight)
+            // `.badges-row` starts at the inline start: the right in a right-to-left page, cut on its left.
+            val x = inlineLeft(pageRtl(this), r - l, 0, badgesRow.measuredWidth)
+            badgesRow.layout(x, 0, x + badgesRow.measuredWidth, badgesRow.measuredHeight)
         }
 
         /**
@@ -114,13 +121,18 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             val fade = minOf(w, ctx.px(16f)).toFloat()
             val layer = canvas.saveLayer(0f, 0f, w.toFloat(), height.toFloat(), null)
             super.dispatchDraw(canvas)
-            // The gradient follows the width: made once per width, not every draw.
-            if (fadeShader == null || fadeShaderWidth != w) {
-                fadeShader = LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            // `.scroll-fade-end:dir(rtl)`: `--scroll-fade-direction: to left`, so a right-to-left row fades on the left,
+            // where it's cut (scroll-fade-controller.ts). The gradient follows the width: made once per width and side.
+            val rtl = pageRtl(this)
+            if (fadeShader == null || fadeShaderWidth != w || fadeShaderRtl != rtl) {
+                fadeShader = if (rtl) LinearGradient(fade, 0f, 0f, 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                else LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
                 fadeShaderWidth = w
+                fadeShaderRtl = rtl
             }
             fadePaint.shader = fadeShader
-            canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
+            if (rtl) canvas.drawRect(0f, 0f, fade, height.toFloat(), fadePaint)
+            else canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
             canvas.restoreToCount(layer)
         }
 
@@ -128,6 +140,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         private var fadeShader: LinearGradient? = null
         private var fadeShaderWidth = -1
+        private var fadeShaderRtl = false
     }.apply {
         clipChildren = true
         addView(badgesRow)
@@ -214,8 +227,11 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             val y = centerIn(v.measuredHeight)
             v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
         }
-        place(content, paddingLeft)
-        if (hasBadges) place(badges, badgesLeft)
+        // `.container`'s flex row: the content at the inline start and the badges at the end, mirrored in a
+        // right-to-left page.
+        val rtl = pageRtl(this)
+        place(content, inlineLeft(rtl, r - l, paddingLeft, content.measuredWidth))
+        if (hasBadges) place(badges, inlineLeft(rtl, r - l, badgesLeft, badges.measuredWidth))
     }
 }
 
@@ -350,7 +366,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // HA's heading tap_action: `.content` (the icon, the heading and an ha-icon-next chevron after it) is one
         // button, as wide as what it holds; the badges stay at the end.
         if (headingAction.action != "none") {
-            content.addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", textColor) },
+            // ha-icon-next: a left chevron in a right-to-left page.
+            content.addView(MdiIconView(ctx.context).apply { setIcon(if (pageRtl(this)) "mdi:chevron-left" else "mdi:chevron-right", textColor) },
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginStart = ctx.px(8f) })
             content.isClickable = true
             content.isFocusable = true

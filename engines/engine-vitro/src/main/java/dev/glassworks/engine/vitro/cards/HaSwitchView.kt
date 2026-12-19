@@ -12,6 +12,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -142,7 +143,8 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
         val room = (h - 2f * thumbR) / 2f
         val top = room
         val snapped = p <= 0f || p >= 1f
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        // Web Awesome's thumb runs to the inline end: the left in a right-to-left page ([pageRtl]).
+        val rtl = pageRtl(this)
         val left = if (snapped && endAlignedCard != null) {
             // Web Awesome centers the 14 px thumb and translates it by ±9 px. Its nearest edge
             // is 3 px (on) or 21 px (off) from the row end. Anchor there before snapping: the

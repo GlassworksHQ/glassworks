@@ -1,0 +1,126 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a sections view of two sections, each under a heading: two half-width tiles, then an entities card. HA lays the grid out from the right: the first section and each section's first tile sit on the right (#3065)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "סלון"
+     },
+     {
+      "type": "tile",
+      "entity": "light.salon_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.salon_temperature"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "מטבח"
+     },
+     {
+      "type": "entities",
+      "entities": [
+       "light.kitchen_lamp",
+       "switch.kitchen_kettle"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "expect": {
+  "light.salon_lamp": "on",
+  "light.kitchen_lamp": "off",
+  "switch.kitchen_kettle": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.salon_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "מנורה",
+     "supported_features": 0
+    }
+   },
+   "sensor.salon_temperature": {
+    "state": "21.5",
+    "last_changed": "-12m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "טמפרטורה"
+    }
+   },
+   "light.kitchen_lamp": {
+    "state": "off",
+    "last_changed": "-95m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "friendly_name": "תאורה",
+     "supported_features": 0
+    }
+   },
+   "switch.kitchen_kettle": {
+    "state": "on",
+    "last_changed": "-4m",
+    "attributes": {
+     "friendly_name": "קומקום"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.salon_lamp",
+    "pl": "template",
+    "en": "מנורה"
+   },
+   {
+    "ei": "sensor.salon_temperature",
+    "pl": "template",
+    "dp": 1,
+    "en": "טמפרטורה"
+   },
+   {
+    "ei": "light.kitchen_lamp",
+    "pl": "template",
+    "en": "תאורה"
+   },
+   {
+    "ei": "switch.kitchen_kettle",
+    "pl": "template",
+    "en": "קומקום"
+   }
+  ]
+ }
+}

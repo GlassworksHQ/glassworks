@@ -576,4 +576,25 @@ class ParityGatesTest {
         val missing = ParityGates.compareChromeRegions(webReg, emptyList(), box, box, webPx, w, h, vitroOk, w, h, d)
         assertEquals(listOf("view-header missing in Vitro"), missing.missing)
     }
+
+    @Test
+    fun aRunDrawnOnOtherRowsIsATextProblemWhereTheCaseGatesRows() {
+        // One run, the same box on both sides (x 0..40, y 0..30), its ink rows 10..19 on the web.
+        val box = intArrayOf(0, 0, 40, 30)
+        val run = ParityGates.Run("מזגן", "מזגן", 1, box, 20.0, 500, white)
+        val pair = ParityGates.TextPair(run, run, emptyList())
+        val web = bars(40, 30, 5, 15, y0 = 10, y1 = 20)
+        fun problems(vitro: IntArray, vitroTop: Int = 0) = ParityGates.rowProblems(listOf(pair), web, 40, 30, 0, vitro, 40, 30, vitroTop, 1.5f)
+        // The same rows, or one px off (under a CSS px at 1.5x): no problem.
+        assertEquals(emptyList<String>(), problems(web))
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 11, y1 = 21)))
+        // 4 px lower and 2 px shorter, as More Info's Hebrew title was (#3072): a text problem, the "text" check.
+        val low = problems(bars(40, 30, 5, 15, y0 = 14, y1 = 22))
+        assertEquals(listOf("drawn on other rows: “מזגן” ink top +4, bottom +2 device px against the web's"), low)
+        assertEquals("text", DeviceParityReportTest.textCheck(low.single()))
+        // Measured from each slot's top: a slot 4 px lower in Vitro's image draws the same rows.
+        assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 14, y1 = 24), vitroTop = 4))
+        // A pair the text gates already fail isn't measured again.
+        assertEquals(emptyList<String>(), ParityGates.rowProblems(listOf(pair.copy(problems = listOf("not in Vitro"))), web, 40, 30, 0, bars(40, 30, 5, 15, y0 = 14, y1 = 22), 40, 30, 0, 1.5f))
+    }
 }

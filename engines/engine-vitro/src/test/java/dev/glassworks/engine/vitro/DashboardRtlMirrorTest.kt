@@ -1,0 +1,173 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.text.Layout
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * The dashboard in a right-to-left HA language, as a panel lays it out (#3065): the app declares no `supportsRtl`, so
+ * every view resolves left to right, and only the Hebrew profile says the page reads from the right. HA mirrors the
+ * sections grid (its first column on the right), a tile (its icon on the right), and an entities row (its icon on the
+ * right, its toggle on the left). The same views in an English profile stay left to right.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class DashboardRtlMirrorTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    @After fun english() = HaLocale.set(FrontendLocale(), notify = false)
+
+    private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
+
+    private fun ctx(store: EntityStore) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    ).apply { cardLayout = "grid" }
+
+    private fun show(view: View, widthPx: Int): View {
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(view, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        assertEquals("a panel lays every view out left to right", View.LAYOUT_DIRECTION_LTR, view.layoutDirection)
+        return view
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun x(v: View): Int = IntArray(2).also { v.getLocationInWindow(it) }[0]
+
+    private fun store(vararg states: EntityState) = EntityStore().also { s -> states.forEach { s.putLocal(it) } }
+
+    private fun lamp() = EntityState("light.salon_lamp", "on", mapOf("friendly_name" to "מנורה"), lastChanged = 0.0)
+
+    private fun grid(): List<View> {
+        val grid = HaGridLayout(activity, 2, 12, 12, stretch = false)
+        val cells = List(2) { View(activity).apply { minimumHeight = 40 } }
+        cells.forEach { grid.addView(it, HaGridLayout.LayoutParams(span = 1)) }
+        show(grid, 600)
+        return cells
+    }
+
+    @Test
+    fun theSectionsGridRunsFromTheRight() {
+        val (first, second) = grid()
+        assertEquals("English: the first column on the left", 0, first.left)
+        hebrew()
+        val (a, b) = grid()
+        assertEquals("Hebrew: the first column ends at the grid's right edge", 600, a.right)
+        assertTrue("Hebrew: the second column left of the first (${b.left} < ${a.left})", b.right <= a.left)
+        assertEquals("a cell keeps its width", second.width, b.width)
+    }
+
+    private fun tile(): Pair<View, TextView> {
+        val raw = JSONObject("""{"type": "tile", "entity": "light.salon_lamp"}""")
+        val card = show(TileCardView(ctx(store(lamp())), CardConfig("tile", raw)), 480)
+        val icon = all(card).filterIsInstance<MdiIconView>().first()
+        val name = all(card).filterIsInstance<TextView>().first { it.text.toString() == "מנורה" }
+        return icon to name
+    }
+
+    @Test
+    fun aTilePutsItsIconOnTheRight() {
+        val (icon, name) = tile()
+        assertTrue("English: the icon left of the name", x(icon) < x(name))
+        hebrew()
+        val (rIcon, rName) = tile()
+        assertTrue("Hebrew: the icon right of the name (${x(rIcon)} > ${x(rName)})", x(rIcon) > x(rName) + rName.width - 1)
+        assertEquals("Hebrew: the name ends by the icon", Layout.DIR_RIGHT_TO_LEFT, rName.layout.getParagraphDirection(0))
+    }
+
+    @Test
+    fun aTileStateTakesThePageDirection() {
+        hebrew()
+        val raw = JSONObject("""{"type": "tile", "entity": "sensor.salon_temperature"}""")
+        val temp = EntityState("sensor.salon_temperature", "21.5", mapOf("friendly_name" to "טמפרטורה", "unit_of_measurement" to "°C"), lastChanged = 0.0)
+        val card = show(TileCardView(ctx(store(temp)), CardConfig("tile", raw)), 480)
+        val state = all(card).filterIsInstance<TextView>().first { it.text.toString().contains("21") }
+        // HA's line inherits `direction: rtl`: "21.5 °C" reads from the right, as "C° 21.5", against the box's right.
+        assertEquals("${state.text}: a right-to-left paragraph", Layout.DIR_RIGHT_TO_LEFT, state.layout.getParagraphDirection(0))
+    }
+
+    private fun row(widthPx: Int = 480): EntityRowView {
+        val parsed = LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["light.salon_lamp"]}"""))
+        val card = show(EntitiesCardView(ctx(store(lamp())), parsed), widthPx)
+        return all(card).filterIsInstance<EntityRowView>().single()
+    }
+
+    @Test
+    fun anEntitiesRowPutsItsIconOnTheRightAndItsToggleOnTheLeft() {
+        val ltr = row()
+        assertTrue("English: the icon left of the name", ltr.iconBounds().left < ltr.drawnTexts().first().left)
+        hebrew()
+        val rtl = row()
+        val name = rtl.drawnTexts().first()
+        assertTrue("Hebrew: the icon right of the name", rtl.iconBounds().left >= name.left + name.clipWidth)
+        val toggle = rtl.switch!!
+        assertTrue("Hebrew: the toggle left of the name (${toggle.right} <= ${name.left})", toggle.right <= name.left)
+    }
+
+    /** A 150 CSS px card: GeckoView draws the name's first letters from the box's right edge, cut 8 px past its left. */
+    @Test
+    fun aSqueezedNameShowsItsFirstLettersFromTheRight() {
+        hebrew()
+        val r = row(225)
+        assertTrue("the name is squeezed, no ellipsis", r.nameSqueezed)
+        val name = r.drawnTexts().first()
+        assertEquals("its line ends at the box's right edge, by the icon", r.iconBounds().left - 36, name.left + name.layout.width)
+        assertEquals("its clip ends at the box's right edge and runs past its left one", name.left + name.layout.width, name.clipLeft + name.clipWidth)
+        assertTrue("no ellipsis", !name.layout.text.contains('\u2026'))
+    }
+
+    /** A horizontal stack's cards run from the right inside its padding, which card-mod sets physically (left 10, right 30). */
+    @Test
+    fun aStackMirrorsInsideItsPadding() {
+        hebrew()
+        val row = dev.glassworks.engine.vitro.ui.HorizontalStackRow(activity, 8).apply {
+            setPadding(10, 0, 30, 0)
+            dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(8, 0) }
+            showDividers = android.widget.LinearLayout.SHOW_DIVIDER_MIDDLE
+        }
+        val cards = List(2) { View(activity).apply { minimumHeight = 40 } }
+        cards.forEach { row.addView(it, android.widget.LinearLayout.LayoutParams(0, 40, 1f)) }
+        show(row, 208)
+        assertEquals("the first card ends at the right padding", 208 - 30, cards[0].right)
+        assertEquals("the second card starts at the left padding", 10, cards[1].left)
+    }
+}

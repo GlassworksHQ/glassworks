@@ -32,7 +32,6 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
-import dev.glassworks.engine.vitro.ui.GeckoTextRuns
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -777,24 +776,55 @@ internal class BubbleTextLine(
 
     override val clipRightPx: Float? get() = if (overflows()) width - paddingRight - portShift else null
 
+    /** Where the marquee draws the char at [offset] ([drawnSpan]'s start edge), or where the line ends. */
     override fun drawnX(offset: Int): Float? {
         if (!overflows()) return null
-        val starts = geckoStarts(text?.toString().orEmpty())
-        return if (offset in starts.indices) drawnShift - portShift + starts[offset] else null
+        return charEdges(text?.toString().orEmpty(), offset)?.first
+    }
+
+    /** The char at [offset]'s left and right edges where the marquee draws it, from the port (device dump). */
+    override fun drawnSpan(offset: Int): Pair<Float, Float>? {
+        if (!overflows()) return null
+        val t = text?.toString().orEmpty()
+        if (offset !in t.indices) return null
+        val (start, end) = charEdges(t, offset) ?: return null
+        return min(start, end) to max(start, end)
+    }
+
+    /**
+     * The char at [offset]'s start and end edges, as `drawText` orders the line: its bidi runs in visual order, the
+     * first strong char setting the direction, each run measured on the whole text. A right-to-left char starts at its
+     * right edge; the text's length, where the line ends. Only the device dump asks, never a draw.
+     */
+    private fun charEdges(t: String, offset: Int): Pair<Float, Float>? {
+        if (offset !in 0..t.length) return null
+        val bidi = java.text.Bidi(t, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+        val count = bidi.runCount
+        val levels = ByteArray(count) { bidi.getRunLevel(it).toByte() }
+        val order = Array<Any>(count) { it }
+        java.text.Bidi.reorderVisually(levels, 0, order, 0, count)
+        val p = paint
+        var x = drawnShift - portShift
+        for (o in order) {
+            val r = o as Int
+            val s = bidi.getRunStart(r)
+            val e = bidi.getRunLimit(r)
+            val rtl = bidi.getRunLevel(r) % 2 == 1
+            val w = p.getRunAdvance(t, s, e, 0, t.length, rtl, e)
+            if (offset in s until e) {
+                val a = p.getRunAdvance(t, s, e, 0, t.length, rtl, offset)
+                val b = p.getRunAdvance(t, s, e, 0, t.length, rtl, offset + 1)
+                return if (rtl) (x + w - a) to (x + w - b) else (x + a) to (x + b)
+            }
+            x += w
+        }
+        // The line's end: its right in a left-to-right line, its left in a right-to-left one.
+        val end = if (bidi.baseIsLeftToRight()) x else drawnShift - portShift
+        return end to end
     }
 
     /** The marquee's offset at its last draw, device px (0 while held). */
     private var drawnShift = 0f
-
-    /** The marquee's glyphs where GeckoView places them, cached per text, size and face. */
-    private val runs = GeckoTextRuns()
-
-    private fun geckoStarts(t: String): FloatArray = runs.starts(t, paint, ctx.dp)
-
-    /** [t] drawn from [x] as [GeckoTextRuns.draw] draws it. */
-    internal fun drawGecko(canvas: Canvas, t: String, x: Float, baseline: Float, p: Paint) {
-        runs.draw(canvas, t, x, baseline, p, ctx.dp)
-    }
 
     override fun onDraw(canvas: Canvas) {
         if (!overflows()) {
@@ -806,9 +836,8 @@ internal class BubbleTextLine(
         p.color = currentTextColor
         sepPaint.set(p)
         sepPaint.alpha = (0.3f * 255).roundToInt()
-        val at = geckoStarts(t)
-        val textWidth = at[t.length]
-        val sepAdvance = sepPx // measured with the width overflows() just read
+        val textWidth = widthPx // measured when overflows() just read it
+        val sepAdvance = sepPx
         val sepWidth = 8f * ctx.dp + sepAdvance + 6f * ctx.dp
         val half = textWidth + sepWidth
         val now = android.os.SystemClock.uptimeMillis()
@@ -828,7 +857,7 @@ internal class BubbleTextLine(
         val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
         var x = shift - port
         repeat(2) {
-            drawGecko(canvas, t, x, baseline, p)
+            canvas.drawText(t, x, baseline, p)
             x += textWidth + 8f * ctx.dp
             canvas.drawText(SEP, x, baseline, sepPaint)
             x += sepAdvance + 6f * ctx.dp

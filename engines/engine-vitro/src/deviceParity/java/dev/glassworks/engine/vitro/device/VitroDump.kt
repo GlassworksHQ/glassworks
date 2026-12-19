@@ -204,7 +204,7 @@ object VitroDump {
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
                     // A name cut bare at its box is read at Gecko's advances, to its exact edge (GeckoBareCut).
-                    .map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight),
+                    .map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.clipLeft, it.top, it.clipLeft + it.clipWidth, it.top + it.clipHeight),
                         it.exact?.clipRightPx, it.exact, lineShift = it.lineShift) }
                 else -> emptyList()
             }
@@ -243,6 +243,9 @@ object VitroDump {
         val rightEdge = ShownChars.rightEdge(clip.right, d.exactRight?.let { at[0] + it })
         val oy = at[1] + d.originY
         val visible = StringBuilder()
+        // The same lines read with the edges [ShownChars.EDGE] in and out: what shows for sure, and what may (#3079).
+        val inner = StringBuilder()
+        val outer = StringBuilder()
         var lines = 0
         var ellipsized = false
         var box: Rect? = null
@@ -262,6 +265,8 @@ object VitroDump {
             val es = layout.getEllipsisCount(line).takeIf { it > 0 }?.let { start + layout.getEllipsisStart(line) }
             val ec = layout.getEllipsisCount(line)
             val sb = StringBuilder()
+            val sbIn = StringBuilder()
+            val sbOut = StringBuilder()
             var o = start
             var lineLeft = Float.MAX_VALUE
             var lineRight = -Float.MAX_VALUE
@@ -282,6 +287,8 @@ object VitroDump {
                     sb.append(ch)
                     if (!ch.isWhitespace() && ch != '\u00A0') { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
+                if (ShownChars.shows(l, r, clip.left, rightEdge, -ShownChars.EDGE)) sbIn.append(ch)
+                if (ShownChars.shows(l, r, clip.left, rightEdge, ShownChars.EDGE)) sbOut.append(ch)
                 o++
             }
             val s = sb.toString()
@@ -289,6 +296,10 @@ object VitroDump {
             lines++
             if (visible.isNotEmpty()) visible.append(' ')
             visible.append(s)
+            if (inner.isNotEmpty()) inner.append(' ')
+            inner.append(sbIn)
+            if (outer.isNotEmpty()) outer.append(' ')
+            outer.append(sbOut)
             if (lineRight > lineLeft) {
                 // The box is what Gecko's range rects give (lib/devicepage.mjs): each line's glyph box, the font's ascent
                 // and descent each rounded up to a device pixel, around the baseline. Not the line's own height, which
@@ -324,6 +335,7 @@ object VitroDump {
             .put("ellipsized", ellipsized)
             .put("box", box?.let(::rect) ?: JSONObject.NULL)
             .apply { weighBox?.let { put("weighBox", rect(it)) } }
+            .apply { edgeChars(shown, ellipsized, inner, outer)?.let { (i, o) -> put("inner", i).put("outer", o) } }
             .put("size", (d.paint.textSize / density).toDouble())
             .put("weight", weightOf(d.paint))
             .put("color", String.format("#%08x", d.paint.color))
@@ -333,6 +345,18 @@ object VitroDump {
     /** [text] as a reader reads it: no zero-width U+FEFF or bidi control, each run of white space one space. */
     internal fun readable(text: CharSequence): String =
         text.filterNot { it == '\uFEFF' || it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
+
+    /**
+     * A run's `inner` and `outer` (#3079): its characters read [ShownChars.EDGE] inside the clip's edges and outside
+     * them, when a character sits that near an edge (either differs from [shown]); null otherwise, and on a line an
+     * ellipsis cuts, where the "…" decides what shows.
+     */
+    internal fun edgeChars(shown: String, ellipsized: Boolean, inner: CharSequence, outer: CharSequence): Pair<String, String>? {
+        if (ellipsized) return null
+        val i = readable(inner)
+        val o = readable(outer)
+        return if (i == shown && o == shown) null else i to o
+    }
 
     /**
      * The texts of one slot drawn twice on one spot, the copies underneath: a text goes when another with the same
