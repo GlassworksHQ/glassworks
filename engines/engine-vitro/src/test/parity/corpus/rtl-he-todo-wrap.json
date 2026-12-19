@@ -1,0 +1,49 @@
+{
+  "title": "Hebrew to-do list at 150 CSS px. The first two words of the completed summary fit together on the first line (#3128).",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "todo-list",
+    "entity": "todo.chores",
+    "item_tap_action": "toggle"
+  },
+  "fixture": {
+    "admin": false,
+    "user_data": {
+      "language": {
+        "language": "he",
+        "number_format": "language",
+        "time_format": "24"
+      }
+    },
+    "states": {
+      "todo.chores": {
+        "state": "0",
+        "last_changed": "-20m",
+        "attributes": {
+          "friendly_name": "מטלות",
+          "supported_features": 4
+        }
+      }
+    },
+    "entities": [
+      {
+        "ei": "todo.chores",
+        "pl": "local_todo",
+        "en": "מטלות"
+      }
+    ],
+    "todo": {
+      "todo.chores": [
+        {
+          "summary": "לנקות את מסנן המייבש",
+          "uid": "item-3",
+          "status": "completed",
+          "due": "@D-3",
+          "description": null
+        }
+      ]
+    }
+  }
+}

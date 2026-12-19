@@ -558,6 +558,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         if (wraps) {
             text.maxLines = Int.MAX_VALUE
             text.ellipsize = null
+            // Fill the first line before wrapping, as white-space: normal does (#3128).
+            text.cssWrap()
             lineBox(ctx, text, 14f, 1.6f, cumulative = true)
         } else {
             // Before 2026.12, mwc's text box is `white-space: nowrap` for every line of the row: the summary is one line,
