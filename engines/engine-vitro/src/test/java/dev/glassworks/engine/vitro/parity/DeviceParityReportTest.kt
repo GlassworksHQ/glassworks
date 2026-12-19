@@ -123,6 +123,9 @@ class DeviceParityReportTest {
         val chromeColor: Double? = null,
         val chromeColorName: String? = null,
         val chromeMissing: List<String> = emptyList(),
+        /** How much further one side's ink runs past the card than the other's, past the crop's margin, device px ([CardOverflow]). */
+        val overflow: Double? = null,
+        val overflowSide: String? = null,
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")

@@ -152,6 +152,11 @@ internal object NeighbourSpill {
         return out
     }
 
+    /** What other cards' content leaves out of a crop: [spill]'s bands and [entering]'s rows. Not yet counted whole. */
+    class LeftOut(val masks: List<IntArray>, val covered: Double)
+
+    fun leftOut(spill: List<IntArray>, entering: List<IntArray>, w: Int, h: Int): LeftOut = LeftOut(spill + entering, coveredShare(spill, w, h))
+
     /** The runs of true in [hit], each [grow] more each way, merged where they meet: from, until. */
     private fun runs(hit: BooleanArray, grow: Int): List<Pair<Int, Int>> {
         val out = ArrayList<Pair<Int, Int>>()

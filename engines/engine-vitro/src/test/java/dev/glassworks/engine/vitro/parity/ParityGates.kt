@@ -67,6 +67,12 @@ object ParityGates {
      * - [MAX_CHROME_COLOR]: maximum YIQ colour distance (0..1) of the mean interior colour of a colour-checked chrome
      *   region (such as a bottom-sheet drag handle, which is too thin for the 16x16 whole-image region tile).
      */
+    /**
+     * How much further one side's ink may run past a card than the other's, beyond the crop's margin, device px
+     * ([CardOverflow]): a whole pixel is a visible edge, less is where two engines antialias the same end.
+     */
+    const val MAX_OVERFLOW_PX = 1.0
+
     const val MAX_CHROME_POS = 2.0
     const val MAX_CHROME_COLOR = 0.05
 
