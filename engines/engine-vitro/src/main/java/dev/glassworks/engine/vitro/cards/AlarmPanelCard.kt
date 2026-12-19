@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -438,7 +439,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         if ((titleView.visibility == VISIBLE) != named) titleView.visibility = if (named) VISIBLE else GONE
         val state = s?.state ?: "unknown"
         chipLabel.text = s?.let { HaDisplay.stateLabel(it) }?.takeIf { it != state } ?: stateLabel(state)
-        chipIcon.setIcon(stateIcon(state), 0xFFFFFFFF.toInt())
+        chipIcon.setIcon(s?.let { MdiIcons.resolveIconName(null, it) } ?: stateIcon(state), 0xFFFFFFFF.toInt())
         chip.background = pillBackground(chipColor(ctx, s), 16f * ctx.dp)
         val codeFormat = s?.attributes?.get("code_format")?.toString()
         val needsCode = codeFormat != null
@@ -587,19 +588,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         fun chipColor(ctx: VitroCardContext, s: EntityState?): Int =
             s?.let { HaStateColor.of(ctx, it) } ?: HaStateColor.property(ctx, "state-inactive-color") ?: ctx.theme.stateInactiveColor
 
-        /** HA's alarm_control_panel state icons. */
-        fun stateIcon(state: String): String = when (state) {
-            "armed_home" -> "mdi:shield-home"
-            "armed_away" -> "mdi:shield-lock"
-            "armed_night" -> "mdi:shield-moon"
-            "armed_vacation" -> "mdi:shield-airplane"
-            "armed_custom_bypass" -> "mdi:security"
-            "pending", "arming" -> "mdi:shield-sync"
-            "disarming" -> "mdi:shield-sync"
-            "triggered" -> "mdi:bell-ring"
-            "disarmed" -> "mdi:shield-off"
-            else -> "mdi:shield"
-        }
+        /** HA's alarm_control_panel state icon, from HA's icon table ([MdiIcons.resolveIconName]). */
+        fun stateIcon(state: String): String =
+            MdiIcons.resolveIconName(null, EntityState("alarm_control_panel.", state, emptyMap()))
     }
 }
 
