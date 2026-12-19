@@ -16,6 +16,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -184,7 +185,7 @@ internal class HaHorizontalSliderView(
      * the left-to-right one mirrored, its drag too; the colour-temperature and tilt gradients flip with it (their
      * `:dir(rtl)` rules). Mushroom's slider (shared/slider.ts) has no RTL rule: it stays left to right.
      */
-    private val mirrored: Boolean get() = !mushroom && layoutDirection == LAYOUT_DIRECTION_RTL
+    private val mirrored: Boolean get() = !mushroom && pageRtl(this)
 
     /** A direction resolved after the first draw (a host turned right to left): drawn again, mirrored or not. */
     override fun onRtlPropertiesChanged(layoutDirection: Int) {
@@ -560,7 +561,7 @@ internal class HaColorTempBarView(
      * Right to left, as ha-control-slider draws it: hui-light-color-temp-card-feature's `ha-control-slider:dir(rtl)`
      * gradient runs `to left`, the cursor sits at `(1 - v)·(W - cursor)`, and a drag and the arrow keys map mirrored.
      */
-    private val mirrored: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
+    private val mirrored: Boolean get() = pageRtl(this)
 
     /** A direction resolved after the first draw: drawn again. */
     override fun onRtlPropertiesChanged(layoutDirection: Int) {
