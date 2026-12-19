@@ -414,6 +414,40 @@ class LogbookPanelViewTest {
     }
 
     /**
+     * #3114 review: the track's lines are the ones drawn, 1.6 times the CSS size in dp at the theme's font scale, not
+     * the paint's sp size. At 1.25: 8 + 28 + 4 + 15 (the time chip) + 8 = 63 CSS px, 94.5 device px, and the border's
+     * 1 device px over all but a day's last row; the row holds what it draws.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aListRowAtTheThemesFontScaleIsAsTallAsItsDrawnLines() {
+        val v = panel(wide = false, theme = testTheme().copy(fontScale = 1.25f))
+        subs.single().event(eventsAgo(100, 200), true)
+        settle(v)
+        val rows = items(v).map { all(it).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single() }
+        assertEquals("with its border, then a day's last row", listOf(95.5f, 94.5f), rows.map { Math.round(it.fractionalHeight() * 100) / 100f })
+        for (row in rows) {
+            val content = all(row).filterIsInstance<android.widget.LinearLayout>().first { it.orientation == android.widget.LinearLayout.VERTICAL }
+            assertTrue("its drawn lines (${content.measuredHeight} px) fit its ${row.height} px", content.measuredHeight <= row.height)
+        }
+    }
+
+    /** #3114 review: at 2.0, `.body`'s 1 px border is 2 device px; the cause line's row is 78.6 CSS px, 157.2 device px. */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
+    fun aListRowAtXhdpiCountsItsTwoPxBorder() {
+        val v = panel(wide = false)
+        val chunk = eventsAgo(100, 200)
+        for (i in 0 until 2) chunk.getJSONArray("events").getJSONObject(i)
+            .put("context_event_type", "automation_triggered").put("context_name", "Bedtime")
+        subs.single().event(chunk, true)
+        settle(v)
+        val rows = items(v).map { all(it).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single() }
+        assertEquals(2f, rows[0].resources.displayMetrics.density)
+        assertEquals("with its border, then a day's last row", listOf(157.2f, 155.2f), rows.map { Math.round(it.fractionalHeight() * 100) / 100f })
+    }
+
+    /**
      * #3038: a list row puts its lines and its chevron where GeckoView does from its exact top: each text's baseline on
      * the device px nearest it, the chevron centered in `.body` above the border on the px nearest its top. From 0.4 px
      * over its px, the first line and the time a px higher than from the px.

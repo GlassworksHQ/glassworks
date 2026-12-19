@@ -335,6 +335,11 @@ internal class LogbookListLines(
     private val cause: TextView?,
     private val chevron: View,
     private val border: Boolean,
+    /**
+     * The theme's font scale: each line is the one [lineBox] draws, 1.6 times its CSS size (14 px, 12 px) in dp at
+     * this scale, whatever size the paint is at (an sp size follows Android's own font scale, #3114 review).
+     */
+    private val fontScale: Float,
 ) {
     /** What [trackAu] last found, app units: each part's height, and the tops of `.secondary` and the cause's line from the row's top. */
     private var secondaryTopAu = 0
@@ -344,19 +349,20 @@ internal class LogbookListLines(
     private var chipAu = 0
     private var causeTopAu = 0
 
-    private fun lineAu(v: TextView, dp: Float) = GeckoSnap.lineAu(v.paint, dp)
+    /** A line of [sizeCss] text at [lineHeight] times its size, as [lineBox] draws it, app units. */
+    private fun lineAu(sizeCss: Float, lineHeight: Float, dp: Float) = GeckoSnap.au(lineHeight * sizeCss * fontScale * dp, dp)
 
     /** The row's track, app units: its lines, padding and border, at least 60 CSS px. */
     fun trackAu(dp: Float): Int {
         val lines = if (value.text.isEmpty()) 1 else maxOf(1, value.layout?.lineCount ?: 1)
-        contextAu = if (context.text.isEmpty()) 0 else lineAu(context, dp)
+        contextAu = if (context.text.isEmpty()) 0 else lineAu(SECONDARY_CSS, LINE_HEIGHT, dp)
         // `.time-chip { line-height: 1 }`: a line as tall as its font size.
-        chipAu = Math.round(time.paint.textSize * GeckoSnap.perPx(dp))
+        chipAu = lineAu(SECONDARY_CSS, 1f, dp)
         trailingAu = maxOf(chipAu, if (badge != null) BADGE_CSS * AU_PER_CSS else 0)
         secondaryAu = maxOf(contextAu, trailingAu)
-        secondaryTopAu = PAD_AU + lines * lineAu(subject, dp) + GAP_AU
+        secondaryTopAu = PAD_AU + lines * lineAu(PRIMARY_CSS, LINE_HEIGHT, dp) + GAP_AU
         causeTopAu = secondaryTopAu + secondaryAu + GAP_AU
-        val end = (if (cause != null) causeTopAu + lineAu(cause, dp) else secondaryTopAu + secondaryAu) + PAD_AU
+        val end = (if (cause != null) causeTopAu + lineAu(SECONDARY_CSS, LINE_HEIGHT, dp) else secondaryTopAu + secondaryAu) + PAD_AU
         return maxOf(MIN_CSS * AU_PER_CSS, end + borderAu(dp))
     }
 
@@ -366,7 +372,8 @@ internal class LogbookListLines(
     /** Each line on Gecko's baseline and the chevron on Gecko's px, in [row] whose exact top is [topAu] under its px. */
     fun place(row: View, topAu: Int, dp: Float) {
         val track = trackAu(dp)
-        val primary = GeckoSnap.snap(topAu + PAD_AU + GeckoSnap.baselineInLine(subject.paint, lineAu(subject, dp), dp), dp)
+        // Each glyph sits in its line by the font it's drawn in (its paint), the line being the one drawn.
+        val primary = GeckoSnap.snap(topAu + PAD_AU + GeckoSnap.baselineInLine(subject.paint, lineAu(PRIMARY_CSS, LINE_HEIGHT, dp), dp), dp)
         subject.baselineIn(row, primary)
         value.baselineIn(row, primary)
         val secondaryTop = topAu + secondaryTopAu
@@ -376,7 +383,7 @@ internal class LogbookListLines(
         val trailingTop = secondaryTop + (secondaryAu - trailingAu) / 2
         time.baselineIn(row, GeckoSnap.snap(trailingTop + (trailingAu - chipAu) / 2 + GeckoSnap.baselineInLine(time.paint, chipAu, dp), dp))
         badge?.let { b -> b.offsetTopAndBottom(GeckoSnap.centeredTop(trailingTop, trailingAu, b.height, dp) - GeckoSnap.topIn(b, row)) }
-        cause?.let { c -> c.baselineIn(row, GeckoSnap.snap(topAu + causeTopAu + GeckoSnap.baselineInLine(c.paint, lineAu(c, dp), dp), dp)) }
+        cause?.let { c -> c.baselineIn(row, GeckoSnap.snap(topAu + causeTopAu + GeckoSnap.baselineInLine(c.paint, lineAu(SECONDARY_CSS, LINE_HEIGHT, dp), dp), dp)) }
         chevron.offsetTopAndBottom(GeckoSnap.centeredTop(topAu, track - borderAu(dp), chevron.height, dp) - GeckoSnap.topIn(chevron, row))
     }
 
@@ -385,6 +392,11 @@ internal class LogbookListLines(
         const val GAP_AU = 4 * AU_PER_CSS
         const val BADGE_CSS = 20
         const val MIN_CSS = 60
+
+        /** `.primary`'s 14 px and `.secondary`'s 12 px, on `--ha-line-height-normal`. */
+        const val PRIMARY_CSS = 14f
+        const val SECONDARY_CSS = 12f
+        const val LINE_HEIGHT = 1.6f
 
         /** Moves [this] so its (first) baseline is [baseline] px under [row]'s top, whatever lies between them. */
         fun View.baselineIn(row: View, baseline: Int) {
@@ -468,9 +480,9 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
             text.baselineAt(GeckoSnap.centeredBaseline(topAu, GeckoSnap.au(height.toFloat(), dp), GeckoSnap.lineAu(paint, dp), paint, dp))
         }
         val content = bodyContent ?: return
-        val borderAu = Math.round(bodyBorderCss * 60f)
-        val padAu = 8 * 60
-        val gapAu = 2 * 60
+        val borderAu = Math.round(bodyBorderCss * AU_PER_CSS)
+        val padAu = 8 * AU_PER_CSS
+        val gapAu = 2 * AU_PER_CSS
         var contentAu = 2 * padAu
         contentTexts.clear()
         if (contentLines.size < content.childCount) contentLines = IntArray(content.childCount)
@@ -485,7 +497,7 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
             contentAu += lines * GeckoSnap.lineAu(child.paint, dp)
         }
         // HA's layout-timeline row is minmax(72px, auto); the 36 px glyph and 19.2 px time are shorter unless scaled.
-        val boxAu = maxOf(72 * 60, contentAu + borderAu)
+        val boxAu = maxOf(72 * AU_PER_CSS, contentAu + borderAu)
         val contentTopAu = topAu + maxOf(0, (boxAu - borderAu - contentAu) / 2)
         val contentTop = GeckoSnap.topIn(content, this)
         var yAu = contentTopAu + padAu
