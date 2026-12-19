@@ -1,5 +1,5 @@
 // The reference capture's check that its browser draws HA's page as a panel does (lib/browser.mjs, #1869): overlay
-// scrollbars, a CJK font and a weight-matched "⸱" (U+2E31, #2907). The measurements are METIS's (WSL Ubuntu 24.04,
+// scrollbars, a CJK font, a weight-matched "⸱" (U+2E31, #2907) and Android's Noto Sans Hebrew (#3086). The measurements are METIS's (WSL Ubuntu 24.04,
 // Playwright's Chromium 141, 2026-12-10 and 17) before and after, and a Mac's. Pure: no browser;
 // capture-env.e2e.test.mjs measures a real one.
 import { test } from 'node:test';
@@ -21,7 +21,11 @@ const joiner = (a400, a500, a700, missing = BOX) => ({
 });
 const JOINER = joiner(2.28515625, 2.759765625, 3.193359375);
 const NO_JOINER = joiner(BOX, BOX, BOX);
-const panel = (env) => ({ joiner: JOINER, ...env });
+// "ל" at 100 px in "Noto Sans Hebrew": Android 10's faces (1085 and 1171 units of 2048), and without the font the
+// canvas's fallback, Ubuntu's DejaVu Sans (METIS, Playwright's Chromium, 2026-12-19).
+const HEBREW = { 400: 52.978515625, 700: 57.177734375 };
+const DEJAVU = { 400: 56.84375, 700: 60.5 };
+const panel = (env) => ({ joiner: JOINER, hebrew: HEBREW, ...env });
 
 test('a panel-like browser: overlay scrollbars and a full-width "国"', () => {
   assert.deepEqual(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12 })), []);
@@ -59,14 +63,14 @@ test('both at once, as METIS was', () => {
 });
 
 test('a measurement that is missing fails rather than passes', () => {
-  assert.equal(captureEnvProblems({}).length, 3);
-  assert.equal(captureEnvProblems({ gutter: Number.NaN, cjkAdvance: Number.NaN }).length, 3);
+  assert.equal(captureEnvProblems({}).length, 4);
+  assert.equal(captureEnvProblems({ gutter: Number.NaN, cjkAdvance: Number.NaN }).length, 4);
   const nan = { advance: Number.NaN, missing: Number.NaN };
   assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, joiner: { 400: nan, 500: nan, 700: nan } })).length, 1);
 });
 
 test('no U+2E31 fallback fails the capture, naming the builder and FONTCONFIG_FILE (#2907)', () => {
-  const problems = captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: NO_JOINER }, 'linux');
+  const problems = captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: NO_JOINER }, 'linux');
   assert.equal(problems.length, 1);
   assert.match(problems[0], /"⸱" \(U\+2E31\) at 12 px in "Noto" is 7\.20 px at 400, 7\.20 at 500 and 7\.20 at 700/);
   assert.match(problems[0], /not 2\.29, 2\.76 and 3\.19 \(AOSP Roboto's 390, 471 and 545 units of 2048/);
@@ -77,22 +81,40 @@ test('no U+2E31 fallback fails the capture, naming the builder and FONTCONFIG_FI
 
 test('a U+2E31 fallback that one weight lacks, or that ignores weight, fails too', () => {
   const half = { ...JOINER, 700: NO_JOINER[700] };
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: half }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: half }).length, 1);
   // A real glyph at both weights but the same advance: the Regular dot in bold text, 0.85 px short on a bold chip.
   const flat = { ...JOINER, 700: { ...JOINER[400] } };
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: flat }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: flat }).length, 1);
 });
 
 test('a "Noto" with plausible but wrong U+2E31 advances fails: only AOSP Roboto\'s pass, within 0.02 px', () => {
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: joiner(2.0, 2.5, 3.0) }).length, 1);
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: joiner(2.3, 2.77, 3.2) }).length, 0);
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: joiner(2.31, 2.76, 3.19) }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: joiner(2.0, 2.5, 3.0) }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: joiner(2.3, 2.77, 3.2) }).length, 0);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: joiner(2.31, 2.76, 3.19) }).length, 1);
+});
+
+test('no Noto Sans Hebrew fails the capture, naming the installer and FONTCONFIG_FILE (#3086)', () => {
+  const problems = captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, hebrew: DEJAVU }), 'linux');
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /"ל" at 100 px in "Noto Sans Hebrew" is 56\.84 px at 400 and 60\.50 at 700, not 52\.98 and 57\.18/);
+  assert.match(problems[0], /u2e31_fallback\.py/);
+  assert.match(problems[0], /FONTCONFIG_FILE/);
+  assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, hebrew: undefined })).length, 1);
+  assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, hebrew: { 400: Number.NaN, 700: Number.NaN } })).length, 1);
+});
+
+test('a Noto Sans Hebrew without its Bold face, or another version, fails too; half a pixel passes', () => {
+  // Bold Hebrew drawn from the Regular face: GeckoView draws Android's Bold.
+  assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, hebrew: { 400: HEBREW[400], 700: HEBREW[400] } })).length, 1);
+  assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, hebrew: { 400: 54, 700: HEBREW[700] } })).length, 1);
+  // Linux Chromium's whole-pixel advances before revision 4: 53 and 57.
+  assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, hebrew: { 400: 53, 700: 57 } })).length, 0);
 });
 
 test('a fallback without a Medium face fails: Mushroom draws some text at 500', () => {
   // No Medium face: 500 resolves to the Regular glyph (or the Bold one), which the capture would draw silently.
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: joiner(2.28515625, 2.28515625, 3.193359375) }).length, 1);
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, joiner: joiner(2.28515625, 3.193359375, 3.193359375) }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: joiner(2.28515625, 2.28515625, 3.193359375) }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: joiner(2.28515625, 3.193359375, 3.193359375) }).length, 1);
 });
 
 /** The features playwright-core's own launch enables (`--enable-features=…` in its chromiumSwitches.js). */

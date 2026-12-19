@@ -276,7 +276,7 @@ class ParityWrapTest {
         val wrapped = measure(1, ha(LIGHT, height(tv, 1)))
         val bounds = measure(1, ha(LIGHT, height(tv, 2)))
         val wrap = ParityResult("committed", frame, case, ParityStatus.REGRESSION, wrapped, wraps(wrapped), emptyList(), null)
-        val drift = ParityResult("committed", frame, case, ParityStatus.REGRESSION, bounds, listOf("bounds Δ3.0 px > 2.0"), emptyList(), null)
+        val drift = ParityResult("committed", frame, case, ParityStatus.REGRESSION, bounds, listOf("bounds Δ4.0 px > 3.0"), emptyList(), null)
         assertEquals(listOf(wrap), fatalResults(listOf(wrap, drift), acceptDrift = true))
         assertEquals(listOf(wrap, drift), fatalResults(listOf(wrap, drift), acceptDrift = false))
     }

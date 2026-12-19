@@ -16,7 +16,10 @@
 //     draws Android's Roboto glyph, at the text's weight. A Linux host has no font with it and drew a missing-glyph box
 //     (#2907). u2e31_fallback.py builds the fallback: a subset of AOSP Roboto (U+2E31 only), named Noto so HA's font
 //     stack picks it by weight, not the Noto font family.
-// The check measures all three in the launched browser and the capture stops if any is off, rather than write wrong
+//   - Hebrew. A panel draws it in Android's Noto Sans Hebrew, and GeckoView's normal line with Hebrew in it is that
+//     font's box. A Linux host drew it in DejaVu Sans, its generic sans, a shorter line (#3086). u2e31_fallback.py
+//     installs Android 10's Noto Sans Hebrew, which capture environment 5 gives HA's Roboto (lib/panel-fonts.mjs).
+// The check measures all four in the launched browser and the capture stops if any is off, rather than write wrong
 // references.
 //
 // Touches: launches a browser with a throwaway profile; nothing else.
@@ -71,7 +74,7 @@ export async function openCaptureDocument(page, url, fake) {
  * What decides whether the browser [page] belongs to draws as a panel: the room a `scrollbar-gutter: stable` box
  * gives its scrollbar (CSS px), the advance of "国" at 12 px in the generic sans (zrender's line height), and the
  * advance of "⸱" (U+2E31) at 12 px in "Noto" at weights 400, 500 and 700, next to a missing glyph's
- * (U+0378, unassigned) in the same font.
+ * (U+0378, unassigned) in the same font, and the advance of "ל" (lamed) at 100 px in "Noto Sans Hebrew" at 400 and 700.
  */
 export async function measureCaptureEnv(page) {
   return page.evaluate(() => {
@@ -90,7 +93,12 @@ export async function measureCaptureEnv(page) {
       ctx.font = `${weight} 12px Noto`;
       joiner[weight] = { advance: ctx.measureText('\u2E31').width, missing: ctx.measureText('\u0378').width };
     }
-    return { gutter, cjkAdvance, joiner };
+    const hebrew = {};
+    for (const weight of [400, 700]) {
+      ctx.font = `${weight} 100px "Noto Sans Hebrew"`;
+      hebrew[weight] = ctx.measureText('\u05DC').width;
+    }
+    return { gutter, cjkAdvance, joiner, hebrew };
   });
 }
 
@@ -98,6 +106,10 @@ export async function measureCaptureEnv(page) {
 // the faces u2e31_fallback.py cuts. At 12 px that's 2.285, 2.760 and 3.193 px; the check allows 0.02.
 const JOINER_WEIGHTS = [400, 500, 700];
 const JOINER_UNITS = { 400: 390, 500: 471, 700: 545 };
+
+// "ל" (lamed) in Android 10's Noto Sans Hebrew 1.04, Regular and Bold: 1085 and 1171 units of 2048, so 52.98 and
+// 57.18 px at 100 px. DejaVu Sans, the host's generic sans, is 56.84 and 60.50; the check allows half a pixel.
+const HEBREW_UNITS = { 400: 1085, 700: 1171 };
 
 /**
  * Why a browser measured as [env] (measureCaptureEnv) on [platform] would capture references unlike a panel's; empty
@@ -130,6 +142,17 @@ export function captureEnvProblems(env, platform = process.platform) {
       + '"Sunny ⸱ 14.2 °C" would draw a box, or the wrong weight\'s dot, where a panel draws Android Roboto\'s '
       + '(#2907). Build it with tools/vitro-parity/u2e31_fallback.py (a subset of AOSP Roboto, U+2E31 only, '
       + 'named Noto so HA\'s font stack picks it by weight; not the Noto font family) and set FONTCONFIG_FILE to '
+      + 'the fonts.conf it writes');
+  }
+  const hebrewWeights = Object.keys(HEBREW_UNITS);
+  const lamed = hebrewWeights.map((w) => env.hebrew?.[w]);
+  const lamedExpected = hebrewWeights.map((w) => (HEBREW_UNITS[w] / 2048) * 100);
+  if (!lamed.every((v, i) => Number.isFinite(v) && Math.abs(v - lamedExpected[i]) <= 0.5)) {
+    const px = (v) => Number(v).toFixed(2);
+    problems.push(`"ל" at 100 px in "Noto Sans Hebrew" is ${px(lamed[0])} px at 400 and ${px(lamed[1])} at 700, not `
+      + `${px(lamedExpected[0])} and ${px(lamedExpected[1])} (Android 10's Noto Sans Hebrew): no such font, so HA's `
+      + 'Hebrew would draw in the host\'s sans, on shorter lines than a panel\'s (#3086). Install it with '
+      + 'tools/vitro-parity/u2e31_fallback.py (Android 10\'s faces, checked by sha256) and set FONTCONFIG_FILE to '
       + 'the fonts.conf it writes');
   }
   return problems;
