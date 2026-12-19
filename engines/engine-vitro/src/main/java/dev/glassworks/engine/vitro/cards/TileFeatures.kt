@@ -15,7 +15,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -223,8 +222,7 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout
     }
 
     private fun disabledColor(): Int =
-        ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-            ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        ctx.theme.color("disabled-color")
 
     private fun paint() {
         val selectColor = if (disabled) disabledColor() else color

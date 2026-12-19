@@ -110,27 +110,27 @@ internal object EntityRowControls {
 
     /** A plain `ha-button`'s label: `--ha-color-on-primary-normal` (primary 60 dark, 40 light). */
     private fun brandText(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-on-primary-normal") ?: if (ctx.theme.dark) 0xFF37C8FD.toInt() else 0xFF009AC7.toInt()
+        ctx.theme.color("ha-color-on-primary-normal")
 
     /** `variant="danger"`: `--ha-color-on-danger-normal` (red 60 dark, 40 light). */
     private fun dangerText(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-on-danger-normal") ?: if (ctx.theme.dark) 0xFFF3676C.toInt() else 0xFFB30532.toInt()
+        ctx.theme.color("ha-color-on-danger-normal")
 
     /** A disabled plain button's label: `--ha-color-on-disabled-quiet` (neutral 40 dark, 80 light). */
     private fun disabledText(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-on-disabled-quiet") ?: if (ctx.theme.dark) 0xFF5E5E5E.toInt() else 0xFFCCCCCC.toInt()
+        ctx.theme.color("ha-color-on-disabled-quiet")
 
     /** `--ha-color-form-background` (neutral 20 dark, 95 light): a field's fill. */
     private fun formBackground(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-form-background") ?: if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF3F3F3.toInt()
+        ctx.theme.color("ha-color-form-background")
 
     /** `--ha-color-form-background-disabled` (neutral 20 dark, 80 light), drawn at half opacity. */
     private fun formBackgroundDisabled(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-form-background-disabled") ?: if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFCCCCCC.toInt()
+        ctx.theme.color("ha-color-form-background-disabled")
 
     /** `--ha-color-border-neutral-loud` (neutral 70 dark, 40 light): a field's bottom line. */
     private fun fieldLine(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-border-neutral-loud") ?: if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF5E5E5E.toInt()
+        ctx.theme.color("ha-color-border-neutral-loud")
 
     /** An `ha-input`'s end slot (the unit): neutral 80 dark, 40 light. */
     private fun unitText(ctx: VitroCardContext) = if (ctx.theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
@@ -140,8 +140,7 @@ internal object EntityRowControls {
 
     /** `--disabled-color`: an `ha-slider`'s track. */
     private fun sliderTrack(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-slider-track-color") ?: themeColor(ctx, "disabled-color")
-            ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        themeColor(ctx, "ha-slider-track-color") ?: ctx.theme.color("disabled-color")
 
     /** A one-line text: a [GeckoCutText] when [cut], for an HA element that's `nowrap` and cut with an ellipsis. */
     private fun text(

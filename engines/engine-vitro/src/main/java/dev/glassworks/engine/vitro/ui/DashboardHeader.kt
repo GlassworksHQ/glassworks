@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeDefaults
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -241,12 +242,12 @@ private fun ResolvedTheme.headerColor(key: String): Int? =
 /** The app bar and recorder panels share HA's header surface, even on a transparent dashboard. */
 internal fun ResolvedTheme.headerSurface(): Int =
     headerColor("app-header-background-color") ?: headerColor("sidebar-background-color")
-        ?: headerColor("card-background-color") ?: if (dark) 0xFF1C1C1C.toInt() else 0xFFFFFFFF.toInt()
+        ?: color("card-background-color")
 
 /** ha-top-app-bar-fixed inherits the sidebar foreground, then primary text (color.globals.ts:266,297). */
 internal fun ResolvedTheme.headerText(panel: Boolean = false): Int =
     headerColor("app-header-text-color") ?: headerColor("sidebar-text-color")
-        ?: if (panel) primaryTextColor else if (dark) 0xFFE1E1E1.toInt() else 0xFF141414.toInt()
+        ?: if (panel) primaryTextColor else ThemeDefaults.color("primary-text-color", dark)!!
 
 // The Web Awesome system chevron in ha-tab-group occupies 1/2 × 7/8 em in a
 // 5/8 × 1 em SVG. Snap the viewport before stroking the two rounded segments.

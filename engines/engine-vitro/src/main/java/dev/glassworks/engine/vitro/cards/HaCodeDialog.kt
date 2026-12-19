@@ -31,7 +31,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -442,7 +441,7 @@ internal class EnterCodeView(
 
     /** ha-input's toggle: `mdi:eye` to show the code, `mdi:eye-off` to hide it, named for what it does. */
     private fun paintEye(button: View) {
-        val color = themeColor("ha-color-text-secondary") ?: if (theme.dark) 0xffcccccc.toInt() else 0xff5e5e5e.toInt()
+        val color = theme.color("ha-color-text-secondary")
         eye.setIcon(if (showing) "mdi:eye-off" else "mdi:eye", color)
         button.contentDescription = if (showing) HaText.ui("ui.components.input.hide_password").ifEmpty { "Hide password" }
         else HaText.ui("ui.components.input.show_password").ifEmpty { "Show password" }
@@ -571,14 +570,11 @@ internal class EnterCodeView(
 
     // ---- colors ----
 
-    private fun themeColor(name: String): Int? =
-        theme.vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
-
-    private fun disabledColor(): Int = themeColor("disabled-color") ?: if (theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
-    private fun red(): Int = themeColor("red-color") ?: 0xFFF44336.toInt()
-    private fun green(): Int = themeColor("green-color") ?: 0xFF4CAF50.toInt()
-    private fun formBackground(): Int = themeColor("ha-color-form-background") ?: if (theme.dark) 0xFF363636.toInt() else 0xFFF3F3F3.toInt()
-    private fun fieldLine(): Int = themeColor("ha-color-border-neutral-loud") ?: if (theme.dark) 0xFFB1B1B1.toInt() else 0xFF5E5E5E.toInt()
+    private fun disabledColor(): Int = theme.color("disabled-color")
+    private fun red(): Int = theme.color("red-color")
+    private fun green(): Int = theme.color("green-color")
+    private fun formBackground(): Int = theme.color("ha-color-form-background")
+    private fun fieldLine(): Int = theme.color("ha-color-border-neutral-loud")
     private fun labelColor(): Int = theme.secondaryTextColor
 
     private fun cssText(sizeSp: Float, color: Int, weight: Int = Inter.REGULAR): TextView = TextView(ctx.context).apply {

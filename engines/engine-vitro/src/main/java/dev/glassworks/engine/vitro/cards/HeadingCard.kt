@@ -471,7 +471,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 icon.visibility = VISIBLE
                 state.visibility = VISIBLE
                 state.layoutParams = (state.layoutParams as LayoutParams).apply { marginStart = ctx.px(3f) }
-                icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: 0xFFF44336.toInt())
+                icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: ctx.theme.color("red-color"))
                 ctx.showRelativeOr(state, null, "-", ticking)
                 return
             }

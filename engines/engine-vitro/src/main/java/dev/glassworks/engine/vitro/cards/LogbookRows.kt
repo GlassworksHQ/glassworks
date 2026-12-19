@@ -18,7 +18,6 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -80,8 +79,8 @@ internal class LogbookRows(
             missing -> Color.TRANSPARENT
             e.entityId != null && e.state != null -> HaTimelineChart.stateColor(ctx, e.entityId, e.state).takeIf { it != Color.TRANSPARENT }
                 ?: ctx.theme.secondaryTextColor
-            category(e) == "automation" -> ThemeResolver.parseColor(ctx.theme.vars["light-blue-color"]) ?: 0xFF03A9F4.toInt()
-            else -> ThemeResolver.parseColor(ctx.theme.vars["teal-color"]) ?: 0xFF009688.toInt()
+            category(e) == "automation" -> ctx.theme.color("light-blue-color")
+            else -> ctx.theme.color("teal-color")
         }
         val row = LogbookRow(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -91,7 +90,7 @@ internal class LogbookRows(
             e.entityId?.let { eid -> setGuardedClickListener { HaLogbook.openEntryDetail(ctx, eid) } }
         }
         // A list row's dot sits on its first line (`--dot-pos: 20px`); an inline row's in its middle.
-        row.addView(LogbookNode(ctx.context, color, ctx.theme.dividerColor, ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]) ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt(), unavailable, firstOfDay, lastOfDay,
+        row.addView(LogbookNode(ctx.context, color, ctx.theme.dividerColor, ctx.theme.color("disabled-color"), unavailable, firstOfDay, lastOfDay,
             dotTopDp = if (layout == Layout.INLINE) null else 20f),
             LinearLayout.LayoutParams(ctx.px(28f), MATCH_PARENT).apply { marginEnd = ctx.px(8f) })
 
@@ -336,7 +335,7 @@ internal class LogbookRows(
                         // `.arrow`: the disabled color, 2 px either side; it points the language's way.
                         val at = length
                         append(if (HaFrontend.isRtl(HaLocale.current.language)) "\u2190" else "\u2192")
-                        setSpan(PaddedSpan(ctx.px(2f), ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]) ?: ctx.theme.secondaryTextColor), at, length, 0)
+                        setSpan(PaddedSpan(ctx.px(2f), ctx.theme.color("disabled-color")), at, length, 0)
                     } else {
                         append(' ')
                     }
@@ -388,14 +387,14 @@ internal class LogbookRows(
         val historic = if (eid != null && e.state != null && !missing) (s ?: EntityState(eid, e.state, emptyMap())).copy(state = e.state) else null
         val (icon, color) = when {
             cat == "automation" -> (if (e.domain == "script" || eid?.startsWith("script.") == true) "mdi:script-text" else "mdi:robot") to
-                (ThemeResolver.parseColor(ctx.theme.vars["light-blue-color"]) ?: 0xFF03A9F4.toInt())
+                (ctx.theme.color("light-blue-color"))
             historic != null -> MdiIcons.resolveIconName(e.icon, historic) to
                 (HaStateColor.of(ctx, historic) ?: ctx.theme.secondaryTextColor)
             else -> (e.icon ?: domainIcon(e.domain ?: eid?.substringBefore('.') ?: "homeassistant")) to
-                (if (cat == "integration") ThemeResolver.parseColor(ctx.theme.vars["teal-color"]) ?: 0xFF009688.toInt() else ctx.theme.secondaryTextColor)
+                (if (cat == "integration") ctx.theme.color("teal-color") else ctx.theme.secondaryTextColor)
         }
         val node = LogbookGlyphNode(ctx.context, color, ctx.theme.cardBackgroundColor, ctx.theme.dividerColor,
-            ThemeResolver.parseColor(ctx.theme.vars["orange-color"]) ?: 0xFFFF9800.toInt(),
+            ctx.theme.color("orange-color"),
             squircle = cat != "entity", unavailable = historic?.state == "unavailable", trimTop = firstOfDay, trimBottom = lastOfDay)
         node.addView(MdiIconView(ctx.context).apply { setIcon(icon, color) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         return node

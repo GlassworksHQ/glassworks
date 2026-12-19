@@ -19,7 +19,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.ui.Inter
 
 /**
@@ -216,7 +215,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             setPaddingRelative(px(16f), px(12f), px(if (toast.dismissable) 12f else 16f), px(12f))
             (actions.layoutParams as LayoutParams).marginStart = px(if (toast.action == null && toast.dismissable) 4f else 8f)
             background = GradientDrawable().apply {
-                setColor(ThemeResolver.parseColor(t.vars["ha-color-neutral-10"]) ?: NEUTRAL_10)
+                setColor(t.color("ha-color-neutral-10"))
                 cornerRadius = if (narrow) 0f else 4f * dp
             }
             messageView.text = toast.message
@@ -226,7 +225,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
                 val button = TextView(context).apply {
                     text = a.text
                     setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)
-                    setTextColor(ThemeResolver.parseColor(t.vars["ha-color-on-primary-normal"]) ?: if (t.dark) PRIMARY_60 else PRIMARY_40)
+                    setTextColor(t.color("ha-color-on-primary-normal"))
                     cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 14f)
                     includeFontPadding = false
                     gravity = Gravity.CENTER
@@ -280,7 +279,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
         return c.screenWidthDp <= 450 || c.screenHeightDp <= 500
     }
 
-    private fun onNeutralLoud(t: ResolvedTheme): Int = ThemeResolver.parseColor(t.vars["ha-color-on-neutral-loud"]) ?: WHITE
+    private fun onNeutralLoud(t: ResolvedTheme): Int = t.color("ha-color-on-neutral-loud")
 
     companion object {
         const val MIN_DURATION_MS = 4_000L

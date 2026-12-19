@@ -180,8 +180,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     private val accent: Int get() = (if (onArt) themeColor("mini-media-player-overlay-accent-color") else null) ?: themeColor("mini-media-player-accent-color") ?: ctx.theme.accentColor
     private val baseText: Int get() = themeColor("mini-media-player-base-color") ?: ctx.theme.primaryTextColor
-    private val sliderTrack: Int get() = themeColor("ha-slider-track-color") ?: themeColor("disabled-color")
-        ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+    private val sliderTrack: Int get() = themeColor("ha-slider-track-color") ?: ctx.theme.color("disabled-color")
 
     private fun render(s: EntityState?) {
         // main.ts:43-53: the card takes a new player only from an entity HA has; one that goes away leaves the card

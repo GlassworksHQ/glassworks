@@ -28,7 +28,7 @@ internal class CameraTalkRow(
     companion object { const val HEIGHT_DP = 72f }
 
     private val animateMeter = AnimatorScale.animating(context)
-    private val waveColor = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-primary-loud-resting"]) ?: 0xFF009AC7.toInt()
+    private val waveColor = ctx.theme.color("ha-color-fill-primary-loud-resting")
     private val start = HaButton(ctx, accent = false, filled = true).apply {
         setLabel(HaText.ui("ui.dialogs.more_info_control.camera.start_talking"))
         setStartIcon("mdi:microphone-off")
