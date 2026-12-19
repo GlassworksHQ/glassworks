@@ -173,7 +173,8 @@ class CardsRtlMirrorTest {
     @Test
     fun aCenteredViewHeaderStaysCentered() {
         hebrew()
-        val heading = FrameLayout(activity)
+        // A heading shows while its card does (`.heading:has(> *[hidden])`).
+        val heading = FrameLayout(activity).apply { addView(View(activity).apply { minimumHeight = 40 }) }
         val header = ViewHeaderLayout(activity, heading, null, center = true, row = false, badgesTop = false, gapV = 0, gapH = 0, headingMax = 100)
         show(header, 401)
         assertEquals((401 - 100) / 2, heading.left)
