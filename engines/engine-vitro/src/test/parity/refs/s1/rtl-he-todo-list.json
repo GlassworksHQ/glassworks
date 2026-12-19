@@ -2,7 +2,7 @@
  "case": "rtl-he-todo-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6548f96d3d430041ca03fe311a146da1d5f905cf60623d793e4d584579b27377",
+ "pngSha256": "cefa62e4e7a698d6dc786b17f0a67e9aec377cbd0b9dccf38fdbbbbea67641db",
  "captureEnv": 5,
  "textRev": 4,
  "haVersion": "2026.12.2",
@@ -141,10 +141,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "לנקות את מסנן המייבש",
-   "x": 300.16,
+   "text": "לנקות מסנן",
+   "x": 369.63,
    "y": 388.95,
-   "w": 134.84,
+   "w": 65.38,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -295,7 +295,7 @@
        "description": null
       },
       {
-       "summary": "לנקות את מסנן המייבש",
+       "summary": "לנקות מסנן",
        "uid": "item-3",
        "status": "completed",
        "due": "2026-11-09",
