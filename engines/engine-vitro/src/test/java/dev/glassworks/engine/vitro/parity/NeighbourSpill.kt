@@ -143,9 +143,9 @@ internal object NeighbourSpill {
      * and the background along an edge runs between the edge's two ends, so a gradient behind the cards isn't ink. A
      * whole view or a More Info screen masks nothing: a spill there is the dashboard's own layout, to judge.
      *
-     * [own], one per image, says which crop px ink of the card's own that runs out of its cell
-     * ([CardOverflow.Reach.owns]). Edge ink that is the card's own, there or a px along the edge, isn't another card's: it
-     * stays in, judged in the crop as the card's own pixels, and its share is no other card's cover.
+     * [own], one per image, tells which crop px hold the card's own ink running out of its cell
+     * ([CardOverflow.Reach.owns]). That edge ink isn't another card's: it stays in, judged in the crop as the card's own
+     * pixels, and covers none of the crop.
      */
     fun entering(
         a: IntArray, b: IntArray, w: Int, h: Int, m: Int, pad: Int, grow: Int, packed: Boolean, own: List<(Int, Int) -> Boolean>? = null,
@@ -157,9 +157,8 @@ internal object NeighbourSpill {
             val along = if (side % 2 == 0) h else w
             val across = if (side % 2 == 0) w else h
             fun mine(i: Int, p: Int): Boolean {
-                if (i >= 0) return false // Stub before the #3078 review fix: own is ignored.
                 val o = own?.getOrNull(i) ?: return false
-                return (maxOf(0, p - 1)..minOf(along - 1, p + 1)).any { q -> images[i].at(side, q, 0).let { o(it % w, it / w) } }
+                return images[i].at(side, p, 0).let { o(it % w, it / w) }
             }
             val hit = BooleanArray(along) { p -> images.indices.any { i -> images[i].ink(side, p, 0) && !mine(i, p) } }
             for ((from, until) in runs(hit, grow)) {
@@ -177,17 +176,17 @@ internal object NeighbourSpill {
     }
 
     /** What other cards' content leaves out of a crop: [spill]'s bands and [entering]'s rows, and the share they cover. */
-    class LeftOut(val masks: List<IntArray>, val covered: Double, private val spill: List<IntArray> = emptyList()) {
+    class LeftOut(val masks: List<IntArray>, val covered: Double) {
         /**
          * Whether a run's [box] (crop px) touches any of [masks], a text band or incoming ink alike: its weight and width
          * would read the other card's pixels, so it isn't weighed ([underBand]).
          */
-        fun under(box: IntArray?): Boolean = underBand(box, spill) // Stub before the #3078 review fix: text bands only.
+        fun under(box: IntArray?): Boolean = underBand(box, masks)
     }
 
     /** [spill] and [entering] together, and the share of the [w] x [h] crop they cover, each pixel once ([coveredShare]). */
     fun leftOut(spill: List<IntArray>, entering: List<IntArray>, w: Int, h: Int): LeftOut =
-        (spill + entering).let { LeftOut(it, coveredShare(it, w, h), spill) }
+        (spill + entering).let { LeftOut(it, coveredShare(it, w, h)) }
 
     /**
      * A crop's edges, side by side ([entering]'s: left, top, right, bottom): pixel [k] px in from [side] at [p] along it,
