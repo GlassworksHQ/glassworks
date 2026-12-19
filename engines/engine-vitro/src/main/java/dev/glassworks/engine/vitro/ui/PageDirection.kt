@@ -34,9 +34,9 @@ internal fun inlineLeft(rtl: Boolean, width: Int, start: Int, childWidth: Int): 
  * placed it: a child that has its own direction mirrors itself. Android can't do this for us: in an app that doesn't
  * declare `supportsRtl` (none of ours do), every view resolves its layout direction left to right.
  */
-internal fun mirrorChildren(group: ViewGroup) {
+internal fun mirrorChildren(group: ViewGroup, withinPadding: Boolean = false) {
     if (!rtlByHand(group)) return
-    mirrorChildrenNow(group)
+    mirrorChildrenNow(group, withinPadding)
 }
 
 /**
@@ -46,13 +46,18 @@ internal fun mirrorChildren(group: ViewGroup) {
  */
 internal fun rtlByHand(view: View): Boolean = view.layoutDirection != View.LAYOUT_DIRECTION_RTL && pageRtl(view)
 
-/** [mirrorChildren] without its check: for a group that placed its children left to right itself, whatever its direction. */
-internal fun mirrorChildrenNow(group: ViewGroup) {
+/**
+ * [mirrorChildren] without its check: for a group that placed its children left to right itself, whatever its direction.
+ * Across the whole width, as Vitro's paddings stand for CSS's logical ones; [withinPadding] mirrors inside the padding
+ * box instead, for a group whose padding is physical (a card-mod `padding` on a stack's `ha-card`).
+ */
+internal fun mirrorChildrenNow(group: ViewGroup, withinPadding: Boolean = false) {
     val w = group.right - group.left
+    val span = if (withinPadding) group.paddingLeft + w - group.paddingRight else w
     for (i in 0 until group.childCount) {
         val c = group.getChildAt(i)
         if (c.visibility == View.GONE) continue
-        val left = w - c.right
+        val left = span - c.right
         if (left != c.left) c.offsetLeftAndRight(left - c.left)
     }
 }

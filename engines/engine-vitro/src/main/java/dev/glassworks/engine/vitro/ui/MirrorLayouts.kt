@@ -32,6 +32,10 @@ internal open class MirrorLinearLayout(context: Context) : LinearLayout(context)
  * centered across ([Gravity.CENTER_HORIZONTAL]) stays where it is, as CSS centers it either way.
  */
 internal open class MirrorFrameLayout(context: Context) : FrameLayout(context) {
+    // A mirrored child moves into the padding on the other side, which a clip to the padding box would cut. Each child
+    // is still clipped to its own bounds.
+    init { clipToPadding = false }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         if (!rtlByHand(this)) return

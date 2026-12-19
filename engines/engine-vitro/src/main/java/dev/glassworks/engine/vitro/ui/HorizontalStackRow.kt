@@ -68,10 +68,11 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    // `display: flex` from the inline start: the first card on the right in a right-to-left page ([mirrorChildren]).
+    // `display: flex` from the inline start: the first card on the right in a right-to-left page ([mirrorChildren]),
+    // inside the row's padding, which a card-mod `padding` sets physically.
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        mirrorChildren(this)
+        mirrorChildren(this, withinPadding = true)
     }
 
     /**

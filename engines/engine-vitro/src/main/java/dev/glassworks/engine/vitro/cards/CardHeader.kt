@@ -38,6 +38,8 @@ internal fun cardHeader(
     onLink: () -> Unit,
 ): CardHeaderRow {
     val tv = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+        // The card's h1 inherits HA's `direction: rtl`: a wrapped Latin title's lines end on the right there too.
+        (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
         text = title
         setCssLetterSpacing(-0.012f)
     }

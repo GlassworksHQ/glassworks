@@ -197,8 +197,13 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         direct()
     }
 
-    /** A dashboard card's line (a tile's name, a row's name): it takes HA's `direction: rtl` too ([wantedMark], #3065). */
-    internal open val pageParagraph: Boolean get() = false
+    /** A dashboard card's line (a tile's name, a row's name, a header): it takes HA's `direction: rtl` too ([wantedMark], #3065). */
+    internal var pageParagraph = false
+        set(value) {
+            if (field == value) return
+            field = value
+            direct()
+        }
 
     /**
      * The mark the text shows behind: a left-to-right one for a text whose first strong letter is right to left, in a
