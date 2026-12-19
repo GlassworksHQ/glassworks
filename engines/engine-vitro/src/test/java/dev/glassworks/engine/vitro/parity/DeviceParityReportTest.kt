@@ -141,6 +141,7 @@ class DeviceParityReportTest {
             if (chromeMissing.isNotEmpty()) add("chrome missing: ${chromeMissing.joinToString()}")
             if (chromePos != null && chromePos > ParityGates.MAX_CHROME_POS) add("chrome pos Δ${f1(chromePos)} px (${chromePosName ?: "chrome"})")
             if (chromeColor != null && chromeColor > ParityGates.MAX_CHROME_COLOR) add("chrome color Δ${f2(chromeColor)} (${chromeColorName ?: "chrome"})")
+            if (overflow != null && overflow >= ParityGates.MAX_OVERFLOW_PX) add("overflow Δ${f1(overflow)} device px (${overflowSide ?: "a side"})")
         }
 
         /**
@@ -159,6 +160,7 @@ class DeviceParityReportTest {
             if (size != null && size > 2.0 * m) add("size")
             if (chromeMissing.isNotEmpty() || (chromePos != null && chromePos > ParityGates.MAX_CHROME_POS * m)) add("chrome-pos")
             if (chromeColor != null && chromeColor > ParityGates.MAX_CHROME_COLOR * m) add("chrome-color")
+            if (overflow != null && overflow >= ParityGates.MAX_OVERFLOW_PX * m) add("overflow")
             textProblems.forEach { add(textCheck(it)) }
         }
 
@@ -179,6 +181,7 @@ class DeviceParityReportTest {
             "size" -> this@Gates.size.let { it != null && it <= 2.0 / CLEAR_MARGIN }
             "chrome-pos" -> chromeMissing.isEmpty() && (chromePos == null || chromePos <= ParityGates.MAX_CHROME_POS / CLEAR_MARGIN)
             "chrome-color" -> chromeColor == null || chromeColor <= ParityGates.MAX_CHROME_COLOR / CLEAR_MARGIN
+            "overflow" -> overflow == null || overflow < ParityGates.MAX_OVERFLOW_PX / CLEAR_MARGIN
             else -> textProblems.none { textCheck(it) == check }
         }
 
@@ -191,6 +194,7 @@ class DeviceParityReportTest {
                 if (chromePos != null) put("chromePos", chromePos).put("chromePosName", chromePosName ?: JSONObject.NULL)
                 if (chromeColor != null) put("chromeColor", chromeColor).put("chromeColorName", chromeColorName ?: JSONObject.NULL)
                 if (chromeMissing.isNotEmpty()) put("chromeMissing", JSONArray(chromeMissing))
+                if (overflow != null) put("overflow", overflow).put("overflowSide", overflowSide ?: JSONObject.NULL)
             }
     }
 
@@ -483,11 +487,17 @@ class DeviceParityReportTest {
                         .map { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } +
                         NeighbourSpill.masks(vd, vi, intArrayOf(vr[0] - m, vr[1] - m, cw, ch), vitroCells, ::vitroPx, spillPad, vitroNeighbour)
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
-                    covered = maxOf(covered, NeighbourSpill.coveredShare(spill, cw, ch))
                     // On a packed screen, ink that crosses the crop's outer edge too, on either side: it comes from
                     // outside the card, and a neighbour's overflow with no text in the crop decided a card's shape (#3043).
                     val entering = NeighbourSpill.entering(a, c, cw, ch, m, spillPad, (2 * density).roundToInt(), packed = si != null)
-                    val masked = maskBoxes + spill + entering
+                    val outside = NeighbourSpill.leftOut(spill, entering, cw, ch)
+                    covered = maxOf(covered, outside.covered)
+                    val masked = maskBoxes + outside.masks
+                    // The card answers for its own overflow past the margin, which no crop judges ([CardOverflow]).
+                    val overflow = if (si == null) null else CardOverflow.worst(
+                        CardOverflow.extents(wpx, wb.width, wb.height, webCells[wi], webCells.filterIndexed { j, _ -> j != wi }),
+                        CardOverflow.extents(vpx, vb.width, vb.height, vitroCells[vi], vitroCells.filterIndexed { j, _ -> j != vi }), m,
+                    )
                     val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
@@ -546,7 +556,7 @@ class DeviceParityReportTest {
                         pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty(),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
-                        chromeMissing = chrome?.missing.orEmpty())
+                        chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second)
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     fun JSONObject.nonNullType(): String? = if (isNull("type")) null else optString("type").ifBlank { null }
                     val slotType = ws[wi].nonNullType() ?: vs[vi].nonNullType()
@@ -1217,12 +1227,14 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val w = if (aw >= bw) a else b
             val cp = if ((a.chromePos ?: -1.0) >= (b.chromePos ?: -1.0)) a else b
             val cc = if ((a.chromeColor ?: -1.0) >= (b.chromeColor ?: -1.0)) a else b
+            val ov = if ((a.overflow ?: -1.0) >= (b.overflow ?: -1.0)) a else b
             return Gates(
                 max(a.pixel, b.pixel), max(a.ink, b.ink), max(a.region, b.region), minOf(a.ssim, b.ssim),
                 w.weight, w.weightText,
                 listOfNotNull(a.width, b.width).maxByOrNull(::abs), if ((a.width?.let(::abs) ?: -1.0) >= (b.width?.let(::abs) ?: -1.0)) a.widthText else b.widthText,
                 a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol, a.unmeasured || b.unmeasured,
                 cp.chromePos, cp.chromePosName, cc.chromeColor, cc.chromeColorName, a.chromeMissing + b.chromeMissing,
+                ov.overflow, ov.overflowSide,
             )
         }
 
@@ -1394,7 +1406,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val WIDTHS = listOf(150, 324, 498, 672)
 
         /** Every check a card can fail, as device-known.json and report_issues.py name them. */
-        val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "chrome-pos", "chrome-color", "text-missing", "text-extra", "text-cut", "text-chars", "text")
+        val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "chrome-pos", "chrome-color", "overflow", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         /** Panel and bottom-sheet viewport unit keys (lib/batches.mjs's VIEWPORTS, #2122). */
         val VIEWPORT_UNITS = listOf("narrow", "compact", "wide")

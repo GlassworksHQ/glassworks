@@ -1277,7 +1277,7 @@ class KotlinConstantsTest(unittest.TestCase):
 
     def test_device_gates(self):
         gates = self.src("ParityGates.kt")
-        for name, check in (("MAX_INK_SHARE", "ink"), ("MIN_SSIM", "shape"), ("MAX_REGION", "region"), ("MAX_WEIGHT", "weight"), ("MAX_WIDTH", "width")):
+        for name, check in (("MAX_INK_SHARE", "ink"), ("MIN_SSIM", "shape"), ("MAX_REGION", "region"), ("MAX_WEIGHT", "weight"), ("MAX_WIDTH", "width"), ("MAX_OVERFLOW_PX", "overflow")):
             self.assertEqual(float(re.search(rf"const val {name} = ([\d.]+)", gates).group(1)), R.DEVICE_GATES[check], name)
         # device-known.json's check names and clear margin are the reporter's.
         kt = self.src("DeviceParityReportTest.kt")
@@ -1356,6 +1356,11 @@ class ChromeAndPanelTest(unittest.TestCase):
         self.assertEqual(checks["chrome-color"], 0.19)
         self.assertIn("search", shown["chrome-pos"])
         self.assertIn("handle", shown["chrome-color"])
+        # A card's own overflow past its margin, against HA's (#3043): at least 1 device px fails, less doesn't.
+        over, over_shown = R.device_checks({"device": {**card["device"], "overflow": 1.0, "overflowSide": "right"}}, [])
+        self.assertEqual(over["overflow"], 1.0)
+        self.assertIn("right", over_shown["overflow"])
+        self.assertNotIn("overflow", R.device_checks({"device": {**card["device"], "overflow": 0.9}}, [])[0])
         with tempfile.TemporaryDirectory() as d:
             corpus = os.path.join(d, "parity")
             os.makedirs(os.path.join(corpus, "corpus"))

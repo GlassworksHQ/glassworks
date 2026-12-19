@@ -81,5 +81,7 @@ class CardOverflowTest {
         assertFalse(CardOverflow.worst(web, vitro, m).first >= ParityGates.MAX_OVERFLOW_PX)
         val gates = DeviceParityReportTest.Gates(0.0, 0.0, 0.0, 1.0, null, null, null, null, emptyList(), 0.0, overflow = 0.5, overflowSide = "right")
         assertFalse(gates.checks().contains("overflow"))
+        // A whole device px is a visible edge, and fails.
+        assertTrue(gates.copy(overflow = ParityGates.MAX_OVERFLOW_PX).checks().contains("overflow"))
     }
 }
