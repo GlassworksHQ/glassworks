@@ -1,6 +1,6 @@
 import * as Radio from '@radix-ui/react-radio-group';
 import { DEFAULT_DASHBOARD, validHaUrl, type DashboardEngine } from '@glassworks/setup-channel';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Foot } from '../components/Nav';
 import { useText } from '../i18n/I18n';
 import { useSetupT } from '../i18n/setup';
@@ -14,22 +14,48 @@ function Check() {
 }
 
 function Bento() {
+  const id = useId();
   return (
     <svg className={s.art} viewBox="0 0 228 108" aria-hidden="true">
-      <g fill="currentColor">
-        <rect x="7" y="7" width="78" height="94" rx="6"/>
-        <rect x="90" y="7" width="64" height="44" rx="6"/>
-        <rect x="159" y="7" width="62" height="44" rx="6"/>
-        <rect x="90" y="56" width="131" height="45" rx="6"/>
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" stopOpacity=".11"/>
+          <stop offset="1" stopColor="#ffffff" stopOpacity=".045"/>
+        </linearGradient>
+      </defs>
+      <g fill={`url(#${id})`} stroke="#ffffff" strokeOpacity=".12" strokeWidth="1">
+        <rect x="8.5" y="8.5" width="74" height="91" rx="7.5"/>
+        <rect x="89.5" y="8.5" width="62" height="42" rx="7.5"/>
+        <rect x="158.5" y="8.5" width="61" height="42" rx="7.5"/>
+        <rect x="89.5" y="57.5" width="130" height="42" rx="7.5"/>
       </g>
-      <g fill="none" strokeWidth="5" strokeLinecap="round">
-        <path stroke="var(--faint)" d="M33 20h26M33 89h26M29 72a25 25 0 1 1 34 0M113 23h28m-28 12h17m52-12h26m-26 12h17"/>
-        <path stroke="var(--sky)" d="M29 72a25 25 0 0 1 34-37"/>
-        <path stroke="var(--green)" d="M103 89v-6m8 6v-9m8 9V75m8 14V69m8 20V73m8 16v-9m8 9v-6m8 6V78m8 11V74m8 15V67m8 22V72m8 17V77m8 12v-8m8 8v-5"/>
-      </g>
-      <circle cx="46" cy="54" r="6" fill="var(--sky)"/>
-      <circle cx="102" cy="23" r="4" fill="var(--amber)"/>
-      <circle cx="171" cy="23" r="4" fill="var(--violet)"/>
+    </svg>
+  );
+}
+
+/** Official Vitro "Cast" mark (small cut from site/src/lib/markGeometry.ts). */
+function VitroLogo() {
+  const id = useId();
+  const edge = `${id}-edge`;
+  const lit = `${id}-lit`;
+  return (
+    <svg width="40" height="40" viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <linearGradient id={lit} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#38bdf8"/>
+          <stop offset="1" stopColor="#a78bfa"/>
+        </linearGradient>
+        <linearGradient id={edge} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#0e7490"/>
+          <stop offset=".5" stopColor="#4c3d99"/>
+          <stop offset="1" stopColor="#6d28d9"/>
+        </linearGradient>
+      </defs>
+      <path d="M6.44 53.00L6.68 51.55L7.42 50.16L8.60 48.88L10.20 47.75L50.91 24.25L52.86 23.33L55.08 22.64L57.49 22.22L60.00 22.08L62.51 22.22L64.92 22.64L67.14 23.33L69.09 24.25L109.80 47.75L111.40 48.88L112.58 50.16L113.32 51.55L113.56 53.00L113.56 67.00L113.32 68.45L112.58 69.84L111.40 71.12L109.80 72.25L69.09 95.75L67.14 96.67L64.92 97.36L62.51 97.78L60.00 97.92L57.49 97.78L55.08 97.36L52.86 96.67L50.91 95.75L10.20 72.25L8.60 71.12L7.42 69.84L6.68 68.45L6.44 67.00Z" fill={`url(#${edge})`}/>
+      <path d="M109.80 47.75L111.40 48.88L112.58 50.16L113.32 51.55L113.56 53.00L113.32 54.45L112.58 55.84L111.40 57.12L109.80 58.25L69.09 81.75L67.14 82.67L64.92 83.36L62.51 83.78L60.00 83.92L57.49 83.78L55.08 83.36L52.86 82.67L50.91 81.75L10.20 58.25L8.60 57.12L7.42 55.84L6.68 54.45L6.44 53.00L6.68 51.55L7.42 50.16L8.60 48.88L10.20 47.75L50.91 24.25L52.86 23.33L55.08 22.64L57.49 22.22L60.00 22.08L62.51 22.22L64.92 22.64L67.14 23.33L69.09 24.25Z" fill={`url(#${lit})`}/>
+      <path d="M74.72 37.00L75.50 37.59L75.99 38.27L76.16 39.00L75.99 39.73L75.50 40.41L74.72 41.00L39.22 61.50L38.20 61.95L37.02 62.23L35.75 62.33L34.48 62.23L33.30 61.95L32.29 61.50L21.03 55.00L20.25 54.41L19.76 53.73L19.59 53.00L19.76 52.27L20.25 51.59L21.03 51.00L56.54 30.50L57.55 30.05L58.73 29.77L60.00 29.67L61.27 29.77L62.45 30.05L63.46 30.50Z" fill="#fff" fillOpacity=".42"/>
+      <path d="M98.97 51.00L99.75 51.59L100.24 52.27L100.41 53.00L100.24 53.73L99.75 54.41L98.97 55.00L87.71 61.50L86.70 61.95L85.52 62.23L84.25 62.33L82.98 62.23L81.80 61.95L80.78 61.50L69.53 55.00L68.75 54.41L68.26 53.73L68.09 53.00L68.26 52.27L68.75 51.59L69.53 51.00L80.78 44.50L81.80 44.05L82.98 43.77L84.25 43.67L85.52 43.77L86.70 44.05L87.71 44.50Z" fill="#fff" fillOpacity=".26"/>
+      <path d="M74.72 65.00L75.50 65.59L75.99 66.27L76.16 67.00L75.99 67.73L75.50 68.41L74.72 69.00L63.46 75.50L62.45 75.95L61.27 76.23L60.00 76.33L58.73 76.23L57.55 75.95L56.54 75.50L45.28 69.00L44.50 68.41L44.01 67.73L43.84 67.00L44.01 66.27L44.50 65.59L45.28 65.00L56.54 58.50L57.55 58.05L58.73 57.77L60.00 57.67L61.27 57.77L62.45 58.05L63.46 58.50Z" fill="#fff" fillOpacity=".26"/>
     </svg>
   );
 }
@@ -67,12 +93,7 @@ export function Dashboard({ busy, steps, setup, initial, current }: StepProps<'h
           <span>{t('ha.browser')}<small>{t('ha.browser.hint')}</small></span><Check/>
         </Radio.Item>
         <Radio.Item value="vitro">
-          <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
-            <defs><linearGradient id="vitro" x2="1" y2="1"><stop stopColor="var(--sky)"/><stop offset="1" stopColor="var(--violet)"/></linearGradient></defs>
-            <path d="M2 17v5q0 1 2 2l14 8q2 1 4 0l14-8q2-1 2-2v-5" fill="var(--violet)" opacity=".65"/>
-            <path d="M4 16l14-8q2-1 4 0l14 8q4 2 0 4l-14 8q-2 1-4 0L4 20q-4-2 0-4" fill="url(#vitro)"/>
-            <path d="M7 18l13-7 5 3-13 7zm8 4 5-3 5 3-5 3zm8-4 5-3 5 3-5 3z" fill="white" opacity=".4"/>
-          </svg>
+          <VitroLogo/>
           <span>{t('ha.vitro')} <em>{t('ha.beta')}</em><small>{t('ha.vitro.hint')}</small></span><Check/>
         </Radio.Item>
       </Radio.Root>

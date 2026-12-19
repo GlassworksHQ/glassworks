@@ -11,6 +11,9 @@ import android.graphics.Path
 import android.graphics.Shader
 import android.view.View
 import dev.glassworks.ui.Glass
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 internal class DashboardArt(private val g: Glass) {
     private fun drawing(w: Int, h: Int, draw: Canvas.(Paint, Boolean) -> Unit) = object : View(g.context) {
@@ -49,73 +52,116 @@ internal class DashboardArt(private val g: Glass) {
         for (x in 8..16 step 4) drawPoint(x.toFloat(), 9f, p)
     }
 
-    private val gradient = LinearGradient(1f, 5f, 33f, 29f, Glass.SKY, Glass.VIOLET, Shader.TileMode.CLAMP)
-    private val layer = Path().apply {
-        moveTo(0f, 15f)
-        lineTo(18f, 5f)
-        lineTo(36f, 15f)
-        lineTo(18f, 25f)
-        close()
-    }
-    private val highlight = Path().apply {
-        moveTo(7f, 15f)
-        lineTo(18f, 9f)
-        lineTo(24f, 12f)
-        lineTo(13f, 18f)
-        close()
-    }
+    // Official Vitro "Cast" mark geometry (small cut from site/src/lib/markGeometry.ts, 120×120 canvas).
+    private val vitroFacePts = isoRoundRect(60f, 19f, 0f, 0f, 68f, 68f, 10.5f)
+    private val vitroEdgePath = pathOf(convexHull(vitroFacePts + vitroFacePts.map { (x, y) -> x to (y + 14f) }))
+    private val vitroFacePath = pathOf(vitroFacePts)
+    private val vitroCards = listOf(
+        pathOf(isoRoundRect(60f, 19f, 9.5f, 9.5f, 21f, 49f, 4f, 6)) to 0x6bffffff,
+        pathOf(isoRoundRect(60f, 19f, 37.5f, 9.5f, 21f, 21f, 4f, 6)) to 0x42ffffff,
+        pathOf(isoRoundRect(60f, 19f, 37.5f, 37.5f, 21f, 21f, 4f, 6)) to 0x42ffffff,
+    )
+    private val vitroEdgeShader = LinearGradient(
+        6.4f, 60f, 113.6f, 60f,
+        intArrayOf(0xff0e7490.toInt(), 0xff4c3d99.toInt(), 0xff6d28d9.toInt()),
+        floatArrayOf(0f, 0.5f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    private val vitroLitShader = LinearGradient(
+        6.4f, 22f, 113.6f, 84f,
+        Glass.SKY,
+        Glass.VIOLET,
+        Shader.TileMode.CLAMP,
+    )
 
-    fun vitro() = drawing(36, 36) { p, _ ->
-        p.shader = gradient
-        p.alpha = 170
-        translate(0f, 5f)
-        drawPath(layer, p)
-        translate(0f, -5f)
-        p.alpha = 240
-        drawPath(layer, p)
-        p.shader = null
-        p.color = 0x77ffffff
-        drawPath(highlight, p)
-    }
-
-    private val accents = intArrayOf(0xffffb653.toInt(), Glass.SKY, Glass.GREEN, Glass.VIOLET)
-    private val bars = intArrayOf(2, 3, 5, 4, 9, 12, 8, 7, 10, 6, 3, 4, 6, 10, 14, 12, 9, 7, 3, 2)
-
-    fun dashboard() = drawing(208, 96) { p, _ ->
-        val surface = 0xff232832.toInt()
-        val muted = 0xff606875.toInt()
-        fun box(x: Int, y: Int, w: Int, h: Int, color: Int, radius: Float = 5f) {
-            p.color = color
-            drawRoundRect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat(), radius, radius, p)
-        }
-        box(0, 0, 208, 96, 0xff11141b.toInt(), 9f)
-        accents.forEachIndexed { i, color ->
-            val y = 6 + i * 22
-            box(6, y, 63, 18, surface)
-            p.color = color
-            drawCircle(16f, y + 9f, 4f, p)
-            box(25, y + 7, 21, 3, muted)
-            box(53, y + 7, 10, 5, color)
-        }
-        box(73, 6, 66, 84, surface)
-        box(91, 14, 30, 3, muted)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 5f
-        drawArc(83f, 27f, 129f, 73f, 130f, 280f, false, p)
-        p.color = accents[0]
-        drawArc(83f, 27f, 129f, 73f, 130f, 178f, false, p)
+    fun vitro() = drawing(120, 120) { p, _ ->
         p.style = Paint.Style.FILL
-        drawCircle(106f, 50f, 6f, p)
-        box(92, 78, 28, 4, muted)
-        box(143, 6, 59, 35, surface)
-        p.color = accents[0]
-        drawCircle(156f, 20f, 7f, p)
-        box(168, 17, 26, 3, muted)
-        box(168, 24, 18, 3, muted)
-        box(143, 45, 59, 45, surface)
-        bars.forEachIndexed { i, n ->
-            val height = 31 * n / 16
-            box(151 + i * 43 / bars.size, 83 - height, 1, height, Glass.SKY, 1f)
+        p.shader = vitroEdgeShader
+        drawPath(vitroEdgePath, p)
+        p.shader = vitroLitShader
+        drawPath(vitroFacePath, p)
+        p.shader = null
+        for ((cardPath, color) in vitroCards) {
+            p.color = color
+            drawPath(cardPath, p)
+        }
+    }
+
+    private fun frost(y: Float, h: Float) =
+        LinearGradient(0f, y, 0f, y + h, 0x1cffffff, 0x0bffffff, Shader.TileMode.CLAMP)
+
+    private val frostTall = frost(7.5f, 81f)
+    private val frostTop = frost(7.5f, 37f)
+    private val frostBottom = frost(51.5f, 37f)
+
+    /** Non-descriptive frosted-gray bento boxes (same layout as Kiln's Bento). */
+    fun dashboard() = drawing(208, 96) { p, _ ->
+        p.shader = null
+        p.style = Paint.Style.FILL
+        p.color = 0xff11141b.toInt()
+        drawRoundRect(0f, 0f, 208f, 96f, 9f, 9f, p)
+
+        fun box(x: Float, y: Float, w: Float, h: Float, fill: LinearGradient) {
+            p.style = Paint.Style.FILL
+            p.alpha = 255
+            p.shader = fill
+            drawRoundRect(x, y, x + w, y + h, 7f, 7f, p)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 1f
+            p.color = 0x1fffffff
+            drawRoundRect(x, y, x + w, y + h, 7f, 7f, p)
+        }
+
+        box(7.5f, 7.5f, 67f, 81f, frostTall)
+        box(81.5f, 7.5f, 56f, 37f, frostTop)
+        box(144.5f, 7.5f, 56f, 37f, frostTop)
+        box(81.5f, 51.5f, 119f, 37f, frostBottom)
+    }
+
+    private companion object {
+        const val COS_30 = 0.8660254f
+        const val SIN_30 = 0.5f
+
+        fun isoRoundRect(
+            cx: Float, top: Float, x0: Float, y0: Float, w: Float, h: Float, r: Float, seg: Int = 8,
+        ): List<Pair<Float, Float>> {
+            val pts = ArrayList<Pair<Float, Float>>((seg + 1) * 4)
+            fun corner(ox: Float, oy: Float, a0: Double) {
+                for (i in 0..seg) {
+                    val a = a0 + i * (PI / 2.0) / seg
+                    val x = ox + (r * cos(a)).toFloat()
+                    val y = oy + (r * sin(a)).toFloat()
+                    pts += (cx + COS_30 * (x - y)) to (top + SIN_30 * (x + y))
+                }
+            }
+            corner(x0 + w - r, y0 + r, -PI / 2.0)
+            corner(x0 + w - r, y0 + h - r, 0.0)
+            corner(x0 + r, y0 + h - r, PI / 2.0)
+            corner(x0 + r, y0 + r, PI)
+            return pts
+        }
+
+        fun convexHull(points: List<Pair<Float, Float>>): List<Pair<Float, Float>> {
+            val sorted = points.sortedWith(compareBy<Pair<Float, Float>> { it.first }.thenBy { it.second })
+            fun cross(o: Pair<Float, Float>, a: Pair<Float, Float>, b: Pair<Float, Float>) =
+                (a.first - o.first) * (b.second - o.second) - (a.second - o.second) * (b.first - o.first)
+            val lower = ArrayList<Pair<Float, Float>>()
+            for (p in sorted) {
+                while (lower.size >= 2 && cross(lower[lower.size - 2], lower[lower.size - 1], p) <= 0f) lower.removeAt(lower.lastIndex)
+                lower += p
+            }
+            val upper = ArrayList<Pair<Float, Float>>()
+            for (p in sorted.asReversed()) {
+                while (upper.size >= 2 && cross(upper[upper.size - 2], upper[upper.size - 1], p) <= 0f) upper.removeAt(upper.lastIndex)
+                upper += p
+            }
+            return lower.dropLast(1) + upper.dropLast(1)
+        }
+
+        fun pathOf(pts: List<Pair<Float, Float>>): Path = Path().apply {
+            pts.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x, y) else lineTo(x, y) }
+            close()
         }
     }
 }
