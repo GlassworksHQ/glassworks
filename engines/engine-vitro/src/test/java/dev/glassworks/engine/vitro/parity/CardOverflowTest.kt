@@ -84,4 +84,50 @@ class CardOverflowTest {
         // A whole device px is a visible edge, and fails.
         assertTrue(gates.copy(overflow = ParityGates.MAX_OVERFLOW_PX).checks().contains("overflow"))
     }
+
+    /**
+     * A ring past the owner's right side, drawn to the same point in both engines (#3078: a w150 clock-weather card's
+     * daily strip). A curve's stroke breaks on whichever raster rows its antialiasing leaves thin, and they differ between
+     * the engines: in Vitro no single row runs from the card to the ring's end, so the longest row read 6 px against 26.
+     * The ring's ink is still one connected shape out to the same pixel, and that's where both reach.
+     */
+    @Test
+    fun aRingWhoseStrokeBreaksOnOtherRowsReachesAsFarInBoth() {
+        /** A 2 px outline from the owner's edge to 25 px past it, rows 60 to 80; [broken]: its top and bottom strokes break. */
+        fun ring(broken: Boolean) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            val k = x - (owner[0] + owner[2])
+            val stroke = k in 0..25 && y in 60..80 && (y <= 61 || y >= 79 || k <= 1 || k >= 24)
+            // Staggered one-pixel breaks: each stroke row breaks at another column, so the shape stays 8-connected.
+            val gap = broken && ((y == 60 || y == 79) && k == 5 || (y == 61 || y == 80) && k == 6)
+            when {
+                stroke && !gap -> pill
+                listOf(owner, victim).any { c -> x in c[0] until c[0] + c[2] && y in c[1] until c[1] + c[3] } -> card
+                else -> bg
+            }
+        }
+        val web = extents(ring(false), owner)
+        val vitro = extents(ring(true), owner)
+        assertEquals(26.0, web[2], 1e-9)
+        assertEquals(26.0, vitro[2], 1e-9)
+        assertEquals(0.0, CardOverflow.worst(web, vitro, m).first, 1e-9)
+    }
+
+    /**
+     * #3042's "Arming" pill with its white text in it, running 10 px further past the owner in Vitro: the pill is one shape
+     * with its text, and the owner still fails.
+     */
+    @Test
+    fun aPillWithTextThatRunsFurtherStillFailsTheOwner() {
+        fun withText(reach: Int) = screen(reach).also { px ->
+            for (y in 70 until 86) for (x in 210 until 270 step 3) px[y * w + x] = 0xFFFFFFFF.toInt()
+        }
+        val web = extents(withText(20), owner)
+        val vitro = extents(withText(30), owner)
+        assertEquals(20.0, web[2], 1e-9)
+        assertEquals(30.0, vitro[2], 1e-9)
+        val (d, side) = CardOverflow.worst(web, vitro, m)
+        assertEquals(10.0, d, 1e-9)
+        assertEquals("right", side)
+    }
 }

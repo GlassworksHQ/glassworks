@@ -27,20 +27,80 @@ internal object CardOverflow {
 
     /**
      * How far the card's ink runs past each side of [cell] (screen px, x, y, w, h) on a [w] x [h] screen [px]: device
-     * px, left, top, right, bottom. Along each side, the most of its rows (or columns): the run of ink from the cell's
-     * edge outwards, each pixel counted by how much of it the ink covers. A run that crosses the whole gap into another
-     * cell ([others]) belongs to the card it runs deeper into: a neighbour's pill that reaches 2 px into this card is the
-     * neighbour's overflow, not this card's.
+     * px, left, top, right, bottom: the farthest pixel of the ink connected to the cell's edge (8-connected, inside the
+     * gap), the antialiased end counted by how much of it the ink covers ([reach]). A run that crosses the whole gap into
+     * another cell ([others]) belongs to the card it runs deeper into: a neighbour's pill that reaches 2 px into this card
+     * is the neighbour's overflow, not this card's.
      */
     fun extents(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>): DoubleArray {
         return DoubleArray(4) { side ->
             val (from, until) = if (side % 2 == 0) cell[1] to cell[1] + cell[3] else cell[0] to cell[0] + cell[2]
             val ends = corner(px, w, h, cell, side, from - 1 - RING) to corner(px, w, h, cell, side, until + RING)
             fun bg(p: Int): Int = mix(ends.first, ends.second, if (until - from <= 1) 0.0 else (p - from).toDouble() / (until - from - 1))
+            val lo = max(0, from)
+            val hi = min(if (side % 2 == 0) h else w, until)
             var most = 0.0
-            for (p in max(0, from) until min(if (side % 2 == 0) h else w, until)) most = max(most, run(px, w, h, cell, others, bg(p), side, p))
-            most
+            // A row whose run crosses the gap into a neighbour that it runs deeper into is the neighbour's: [reach]
+            // leaves it out, so the victim never owns the neighbour's pill.
+            val theirs = BooleanArray(max(0, hi - lo))
+            for (p in lo until hi) {
+                val a = across(px, w, h, cell, others, bg(p), side, p)
+                if (a < 0) theirs[p - lo] = true else most = max(most, a)
+            }
+            max(most, reach(px, w, h, cell, others, ::bg, side, lo, hi, theirs))
         }
+    }
+
+    /**
+     * How far the ink connected to [cell]'s [side] runs out into the gap, px: its farthest pixel, plus that pixel's share
+     * and the next one's of the ink ([lo] until [hi] along the side, never into another cell). Not one row's run: which
+     * raster row a curve's stroke breaks on differs between the engines, and the longest single row hung on it (#3078: a
+     * w150 clock-weather card's ring past its right edge read 14.2 px against 12.8, drawn to the same point). A solid
+     * pill measures as a row's run does.
+     */
+    private fun reach(
+        px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>, bg: (Int) -> Int, side: Int, lo: Int, hi: Int, theirs: BooleanArray,
+    ): Double {
+        if (hi <= lo) return 0.0
+        val caps = IntArray(hi - lo) { if (theirs[it]) 0 else min(MAX_DEPTH, gap(cell, others, side, lo + it)) }
+        fun diff(p: Int, k: Int): Int {
+            val i = at(w, h, cell, side, p, k)
+            return if (i < 0) 0 else channelDiff(px[i], bg(p))
+        }
+        val depth = caps.max()
+        if (depth <= 0) return 0.0
+        val rows = hi - lo
+        val seen = BooleanArray(rows * depth)
+        val queue = IntArray(rows * depth)
+        var tail = 0
+        var peak = 0
+        for (r in 0 until rows) {
+            peak = max(peak, diff(lo + r, -1))
+            if (caps[r] > 0 && diff(lo + r, 0) > NeighbourSpill.EDGE_INK) { seen[r * depth] = true; queue[tail++] = r * depth }
+        }
+        if (tail == 0) return 0.0
+        var head = 0
+        while (head < tail) {
+            val at = queue[head++]
+            val r = at / depth; val k = at % depth
+            peak = max(peak, diff(lo + r, k))
+            for (dr in -1..1) for (dk in -1..1) {
+                val nr = r + dr; val nk = k + dk
+                if (nr !in 0 until rows || nk < 0 || nk >= caps[nr]) continue
+                val n = nr * depth + nk
+                if (seen[n] || diff(lo + nr, nk) <= NeighbourSpill.EDGE_INK) continue
+                seen[n] = true
+                queue[tail++] = n
+            }
+        }
+        var best = 0.0
+        for (i in 0 until tail) {
+            val r = queue[i] / depth; val k = queue[i] % depth
+            val next = diff(lo + r, k + 1)
+            val end = k + min(1.0, diff(lo + r, k).toDouble() / peak) + if (next <= NeighbourSpill.EDGE_INK) min(1.0, next.toDouble() / peak) else 0.0
+            best = max(best, end)
+        }
+        return best
     }
 
     /**
@@ -78,25 +138,16 @@ internal object CardOverflow {
         }
     }.minOrNull() ?: Int.MAX_VALUE
 
-    private fun run(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>, bg: Int, side: Int, p: Int): Double {
+    /**
+     * A run of ink from [cell]'s [side] at [p] that crosses the whole gap into another cell: its length into that cell's
+     * edge and as far as it goes in, when it runs no deeper there than into this card; -1 when it runs deeper there (the
+     * neighbour's); 0 for a run that ends in the gap ([reach] measures those).
+     */
+    private fun across(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>, bg: Int, side: Int, p: Int): Double {
         fun diff(i: Int) = if (i < 0) 0 else channelDiff(px[i], bg)
         val cap = gap(cell, others, side, p)
-        // Each pixel of the run counts by how much of it the ink covers: its distance from the background over the
-        // run's strongest. A half-covered end adds half a px, as it does to where GeckoView's antialiased edge falls.
-        var peak = diff(at(w, h, cell, side, p, -1))
-        var k = 0
-        while (k < cap) {
-            val d = diff(at(w, h, cell, side, p, k))
-            if (d <= NeighbourSpill.EDGE_INK) break
-            peak = max(peak, d)
-            k++
-        }
-        if (k < cap) {
-            if (peak <= 0) return 0.0
-            var covered = 0.0
-            for (i in 0..k) covered += min(1.0, diff(at(w, h, cell, side, p, i)).toDouble() / peak)
-            return covered
-        }
+        if (cap == Int.MAX_VALUE) return 0.0
+        for (k in 0 until cap) if (diff(at(w, h, cell, side, p, k)) <= NeighbourSpill.EDGE_INK) return 0.0
         // Across the whole gap: the card it runs deeper into owns it.
         fun depth(step: Int, start: Int): Int {
             var n = 0
@@ -105,10 +156,10 @@ internal object CardOverflow {
         }
         val theirs = depth(1, cap)
         val ours = depth(-1, -1)
-        return if (theirs > ours) 0.0 else (cap + theirs).toDouble()
+        return if (theirs > ours) -1.0 else (cap + theirs).toDouble()
     }
 
-    /** How deep into a cell [run] follows a run that crosses the gap, px: past a pill's length, short of a card's. */
+    /** How deep into a cell [across] follows a run that crosses the gap, and how far [reach] looks out, px: past a pill's length, short of a card's. */
     private const val MAX_DEPTH = 400
 
     /**
