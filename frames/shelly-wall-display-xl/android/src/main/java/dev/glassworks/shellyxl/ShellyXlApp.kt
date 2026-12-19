@@ -53,7 +53,7 @@ class ShellyXlApp : Application(), GlassworksApp {
 
         /**
          * The runtime on [frame]: GeckoView with the kiosk's extension, and this app's panes ([ShellyXlParts]). [vitro]:
-         * Settings → Labs had Vitro on when the process started.
+         * The user had Vitro on when the process started.
          */
         internal fun runtime(frame: Frame, build: AppBuild, vitro: Boolean = false): GlassworksRuntime =
             GlassworksRuntime(frame, build, panelEngine(build, vitro), ShellyXlParts(), releases = RELEASES)

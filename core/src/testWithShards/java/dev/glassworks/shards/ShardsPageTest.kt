@@ -69,13 +69,13 @@ class ShardsPageTest {
         assertFalse("no shard folder made just to list none", File(app.filesDir, ShardHost.ROOT).exists())
     }
 
-    @Test fun `an installed shard shows its publisher, key and what it uses, keyed by its id`() {
+    @Test fun `an installed shard shows its publisher and what it uses, keyed by its id`() {
         install()
         val s = section()
         val g = group(s)
         assertEquals("Hello 1.0.0", g.title)
         val info = g.items.filterIsInstance<SettingsItem.Info>().associate { it.title() to it.detail() }
-        assertEquals("Example Labs · key ${KEY.publicKey.fingerprint}", info["Publisher"])
+        assertEquals("Example Labs", info["Publisher"])
         assertEquals("Network, Speaker", info["Uses"])
         val keys = SettingsChange.keyed(s).map { it.key }
         assertEquals("the Manage page finds them in any language", listOf("hello/enabled", "hello/remove"), keys)
@@ -86,9 +86,9 @@ class ShardsPageTest {
         install()
         val official = ShardsPage(host, official = { it == KEY.publicKey }) {}.section()
         val line = { s: dev.glassworks.pane.SettingsSection -> group(s).items.filterIsInstance<SettingsItem.Info>().first().detail() }
-        assertEquals("From Glassworks · key ${KEY.publicKey.fingerprint}", line(official))
-        assertEquals("Example Labs · key ${KEY.publicKey.fingerprint}", line(section()))
-        assertEquals("Glassworks · key ${KEY.publicKey.fingerprint} · not signed by Glassworks",
+        assertEquals("From Glassworks", line(official))
+        assertEquals("Example Labs", line(section()))
+        assertEquals("Glassworks · not signed by Glassworks",
             ShardsPage.publisherLine("Glassworks", KEY.publicKey) { false })
     }
 

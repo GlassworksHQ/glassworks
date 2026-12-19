@@ -43,9 +43,6 @@ internal fun copyKeys(section: String): Map<String, String> = when (section) {
         settingsText("settings.appearance.background") to "Background",
         settingsText("settings.appearance.assist") to "Assist",
     )
-    CoreSettings.LABS -> mapOf(
-        settingsText("settings.labs.vitro") to "Vitro renderer",
-    )
     else -> emptyMap()
 }
 

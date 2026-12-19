@@ -5,6 +5,7 @@ import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.HaGateway
 import dev.glassworks.manage.HaUser
+import org.json.JSONArray
 import org.json.JSONObject
 
 private val T = Catalog("auth")
@@ -84,6 +85,45 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             val list = res.optJSONArray("result") ?: return@signedIn null
             DashboardOptions.fromJson(list, includeAdmin = isAdmin)
         }
+
+    /** One short-lived socket, one config at a time. get_panels applies per-user overrides absent from the dashboard list. */
+    internal fun checkDashboards(
+        base: String, token: String, paths: List<String>, current: () -> Boolean, publish: (String, Int) -> Unit,
+        plan: (userId: String, resources: JSONArray, config: JSONObject) -> Int?,
+    ) {
+        val start = System.nanoTime()
+        fun active() = System.nanoTime() - start < 10_000_000_000L && current()
+        if (!active()) return
+        try {
+            signedIn<Unit>(base, token, current = ::active) { ws, _ ->
+                var id = 0
+                fun read(type: String, path: String? = null): Any? {
+                    if (!active()) return null
+                    ws.send(JSONObject().put("id", ++id).put("type", type).put("url_path", path).toString())
+                    val text = ws.receive() ?: return null
+                    if (text.length > 512 * 1024 || !active()) return null
+                    val reply = JSONObject(text)
+                    if (reply.optString("type") != "result" || reply.optInt("id") != id || !reply.optBoolean("success")) return null
+                    return reply.opt("result")
+                }
+                val user = read("auth/current_user") as? JSONObject ?: return@signedIn Unit
+                val userId = (user.opt("id") as? String)?.takeIf { it.isNotBlank() } ?: return@signedIn Unit
+                val panels = read("get_panels") as? JSONObject ?: return@signedIn Unit
+                val resources = read("lovelace/resources") as? JSONArray ?: return@signedIn Unit
+                for (path in paths) {
+                    val panel = panels.optJSONObject(path) ?: continue
+                    if (panel.optString("component_name") != "lovelace") continue
+                    if (panel.optBoolean("require_admin") && !user.optBoolean("is_admin")) continue
+                    if (!active()) break
+                    val config = read("lovelace/config", path) as? JSONObject ?: continue
+                    val count = try { plan(userId, resources, config) } catch (_: Exception) { null }
+                    if (count != null && active()) publish(path, count)
+                }
+            }
+        } catch (_: StackOverflowError) {
+            // Deeply nested JSON can exhaust the parser's stack. Leave the remaining dashboards unchecked.
+        }
+    }
 
     /** HA media-source identifiers stay in Core. The shard gets a handle scoped to the listing. */
     internal fun photos(base: String, token: String, folder: String): List<Pair<String, String>>? =
@@ -177,11 +217,14 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
      * [body] on a websocket signed in with [token]; null when HA didn't answer. When HA refuses the token itself, the
      * answer is [refusedMeans] (a token HA no longer takes is as good as deleted), else null.
      */
-    private fun <T> signedIn(haBase: String, token: String, refusedMeans: T? = null, body: (HaSocket, JSONObject) -> T?): T? {
+    private fun <T> signedIn(
+        haBase: String, token: String, refusedMeans: T? = null, current: () -> Boolean = { true },
+        body: (HaSocket, JSONObject) -> T?,
+    ): T? {
         val url = HaThreadClient.websocketUrl(haBase) ?: return null
         val ws = try { connect(url) } catch (e: Exception) { return null }
         try {
-            if (next(ws)?.optString("type") != "auth_required") return null
+            if (next(ws)?.optString("type") != "auth_required" || !current()) return null
             ws.send(JSONObject().put("type", "auth").put("access_token", token).toString())
             val auth = next(ws) ?: return null
             return when (auth.optString("type")) {

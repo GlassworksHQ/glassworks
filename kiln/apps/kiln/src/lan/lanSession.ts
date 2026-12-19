@@ -1,7 +1,7 @@
 // The panel's own setup page (#34): pairing with the code on the panel's screen, then Kiln's setup steps
 // (src/setup) over the panel's /setup/channel WebSocket. The panel serves this page at /setup, so every
 // request goes to its own origin.
-import { NOT_PAIRED, SetupChannel, type SetupState } from '@glassworks/setup-channel';
+import { type DashboardEngine, NOT_PAIRED, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { setupText as t } from '../i18n/setup';
 import { ChannelSetup, type SetupSteps, type WifiSteps } from '../setup/channelSetup';
 import { THREAD_FROM_HA } from '../setup/radioPlan';
@@ -162,6 +162,8 @@ export class LanSession implements SetupSteps, WifiSteps {
   set panesDraft(v: Record<string, boolean> | undefined) { this.steps.panesDraft = v; }
   get haAddress() { return this.steps.haAddress; }
   set haAddress(v: string | undefined) { this.steps.haAddress = v; }
+  get dashboardDraft() { return this.steps.dashboardDraft; }
+  set dashboardDraft(v: { dashboard?: string; engine?: DashboardEngine } | undefined) { this.steps.dashboardDraft = v; }
 
   click(name: string, run: () => Promise<void> | void): Promise<void> {
     if (this.running) return Promise.resolve();
@@ -243,7 +245,7 @@ export class LanSession implements SetupSteps, WifiSteps {
   joinWifi(ssid: string, psk: string): Promise<void> { return this.steps.joinWifi(ssid, psk); }
   homeAssistant(): Promise<void> { return this.steps.homeAssistant(); }
   signIn(url: string): void { this.steps.signIn(url); }
-  saveHa(url: string, dashboard?: string): Promise<void> { return this.steps.saveHa(url, dashboard); }
+  saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void> { return this.steps.saveHa(url, dashboard, engine); }
   skipHa(url: string): Promise<void> { return this.steps.skipHa(url); }
   panes(): Promise<void> { return this.steps.panes(); }
   applyPanes(on: readonly string[]): Promise<void> { return this.steps.applyPanes(on); }

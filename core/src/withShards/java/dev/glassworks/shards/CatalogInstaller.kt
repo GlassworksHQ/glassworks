@@ -21,7 +21,7 @@ private val T = Catalog("shards")
  * over HTTPS from its GitHub release ([ShardLinks]), into a file of its own, refusing more bytes than the catalog says.
  * Only bytes whose size and SHA-256 are the catalog's go on to the store, which then checks them as it checks any
  * package ([ShardStore.stage]: the signature, the key the shard was first installed with, this panel, a newer
- * version) and installs them ([ShardStore.install]). A new shard installs off; an update of one that's on restarts.
+ * version) and installs them ([ShardStore.install]). Only a new install enables a shard.
  *
  * One install at a time, on [background]; [working] says which, for the page.
  */
@@ -34,27 +34,24 @@ class CatalogInstaller(
     private val freeSpace: () -> Long,
     /** Runs an install off the caller's thread. */
     private val background: (() -> Unit) -> Unit,
-    /** Restarts the app: after an update of a shard that's on. */
-    private val restart: () -> Unit,
 ) {
     private val current = AtomicReference<String?>(null)
 
     /** The id of the shard installing now, or null. */
     val working: String? get() = current.get()
 
-    /**
-     * Installs [entry] in the background, then calls [done] with null, or why not in the panel's words. Returns at
-     * once; [done] runs on the install's thread.
-     */
-    @Suppress("TooGenericExceptionCaught") // only to clear the working flag when the executor refuses the work; rethrown
-    fun install(entry: OfficialCatalog.Entry, done: (String?) -> Unit) {
-        val gwp = entry.gwp ?: return done(T("shards.add.notReleased"))
-        if (freeSpace() < gwp.size * 2 + SPACE_MARGIN) return done(T("shards.add.space"))
-        if (!current.compareAndSet(null, entry.id)) return done(T("shards.add.busy"))
+    /** Reserve the installer for the whole selection. Only a settings action supplies [restart]. */
+    @Suppress("TooGenericExceptionCaught")
+    fun install(entries: List<OfficialCatalog.Entry>, update: Boolean, restart: () -> Unit, done: (String?) -> Unit) {
+        val first = entries.firstOrNull() ?: return done(null)
+        if (!current.compareAndSet(null, first.id)) return done(T("shards.add.busy"))
         try {
             background {
                 val why = try {
-                    run(entry, gwp)
+                    entries.firstNotNullOfOrNull { entry ->
+                        current.set(entry.id)
+                        run(entry, update, restart)
+                    }
                 } finally {
                     current.set(null)
                 }
@@ -68,9 +65,12 @@ class CatalogInstaller(
 
     /** The install itself: null when it installed, else why not. */
     @Suppress("TooGenericExceptionCaught") // the boundary of a background install: whatever fails, the page hears why
-    private fun run(entry: OfficialCatalog.Entry, gwp: OfficialCatalog.Gwp): String? {
+    private fun run(entry: OfficialCatalog.Entry, update: Boolean, restart: () -> Unit): String? {
         val file = File(downloads, "catalog-" + entry.id + ".gwp.part")
         try {
+            val gwp = entry.gwp ?: return T("shards.add.notReleased")
+            if (entry.id in store.removing()) return T("shards.add.restartFirst")
+            if (freeSpace() < gwp.size * 2 + SPACE_MARGIN) return T("shards.add.space")
             if (!downloads.isDirectory && !downloads.mkdirs()) throw IOException("cannot make ${downloads.path}")
             download(gwp, file)?.let { return it }
             val staged = try {
@@ -81,15 +81,26 @@ class CatalogInstaller(
             }
             val m = staged.manifest
             // Its own bytes, checked above: so the catalog itself says something else. Never installed.
-            if (m.id != entry.id || ShardManifest.compareVersions(m.version, entry.version) != 0) {
+            if (m.id != entry.id || ShardManifest.compareVersions(m.version, entry.version) != 0 ||
+                staged.publisher.fingerprint != entry.key || m.uses.toSet() != entry.uses.toSet()
+            ) {
                 store.discard(staged)
                 EspHomeLog.w("Catalog shard ${entry.id} ${entry.version} is ${m.id} ${m.version}: not installed")
                 return T("shards.add.mismatch")
             }
-            val wasOn = entry.id in store.enabledIds()
-            store.install(staged)
-            EspHomeLog.i("Installed catalog shard ${m.id} ${m.version}, key ${staged.publisher.fingerprint}")
-            if (wasOn) restart()
+            val installed = synchronized(store) {
+                if (entry.id in store.removing()) {
+                    store.discard(staged)
+                    return T("shards.add.restartFirst")
+                }
+                if ((entry.id in store.ids()) != update) {
+                    store.discard(staged)
+                    return T("shards.add.unavailable")
+                }
+                store.install(staged, enableNew = !update)
+            }
+            EspHomeLog.i("Installed catalog shard ${m.id} ${m.version}")
+            if (installed.enabled) restart()
             return null
         } catch (e: ShardRefusal) {
             EspHomeLog.w("Catalog shard ${entry.id} refused: ${e.message}")

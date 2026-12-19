@@ -325,7 +325,7 @@ function usedCredits(base: string): StepCredits | undefined {
 }
 
 /** The standard flow's routes, after any frame's install. */
-const STANDARD_ROUTES: readonly Step[] = ['set-up', 'resume', 'wifi', 'home-assistant', 'panes', 'radio', 'done'];
+const STANDARD_ROUTES: readonly Step[] = ['set-up', 'resume', 'wifi', 'home-assistant', 'shards', 'panes', 'radio', 'done'];
 
 /** The app alone's install steps on the rail, before the standard flow's Set up and Done. */
 export const appSteps = (f: Pick<DeviceFrame, 'short'>): string[] => [f.short, t('wizard.rail.connect'), t('app.rail.check'), t('wizard.rail.install')];

@@ -188,7 +188,7 @@ async function Device({ params }: { params: Params }) {
               <div className={s.perfLinks}>
                 {c.state === "graded" && v?.state === "graded" && c.grade.grade && v.grade.grade ? (
                   <ClarityChipLink>Clarity grades · Browser {c.grade.grade} → Vitro {v.grade.grade}</ClarityChipLink>
-                ) : v && <Link href="/vitro">Explore Vitro in Labs →</Link>}
+                ) : v && <Link href="/vitro">Explore Vitro Beta →</Link>}
                 {v && <Link href="/vitro#vitro-check">Check your dashboard YAML locally →</Link>}
               </div>
             </div>

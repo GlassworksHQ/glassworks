@@ -77,7 +77,7 @@ class ManageLanguageTest {
         assertEquals(Tile("Arbeitsspeicher", "2,5 von 4 GB", "1,5 GB frei", null), memory())
         assertEquals("Unbekannt", AppManage.engineTile("").value)
         assertEquals(
-            Tile("Engine", "GeckoView 159", "Vitro wurde nach Abstürzen deaktiviert", Tile.Tone.PROBLEM, "/labs"),
+            Tile("Engine", "GeckoView 159", "Vitro wurde nach Abstürzen deaktiviert", Tile.Tone.PROBLEM, "/dashboard"),
             AppManage.engineTile("GeckoView 159.0", vitroTurnedOff = true),
         )
     }

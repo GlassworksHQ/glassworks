@@ -1,12 +1,12 @@
 // The standard flow's session (issue 621): everything after a frame's install, for every frame. It connects to the
 // device over adb (or takes the connection the install left), then runs the standard steps on the same screens: App
-// (the app's settings), Wi-Fi, Home Assistant, Panes, Radio, then Done. Which of them a frame has is its data
+// (the app's settings), Wi-Fi, Home Assistant, Shards, Panes, Radio, then Done. Which of them a frame has is its data
 // (frame.ts `steps`). The wizard's install session (wizard/session.ts) is this plus its install and undo; a device frame's
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices } from '@glassworks/kiln-core';
-import { openSignInWindow } from '@glassworks/setup-channel';
+import { type DashboardEngine, openSignInWindow } from '@glassworks/setup-channel';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { AdbSetUp } from '../setup/adbSetUp';
@@ -69,7 +69,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
   protected key?: AdbKey;
   protected keyReady: Promise<AdbKey>;
   protected panel?: PanelShell;
-  /** Wi-Fi, Home Assistant, Panes and the radio over adb, once the app is on the device. */
+  /** Wi-Fi, Home Assistant, Shards, Panes and the radio over adb, once the app is on the device. */
   protected readonly setUp: AdbSetUp;
   /** what the person chose on the App step, shown again if they go back to it */
   protected chosen?: AppSettings;
@@ -93,7 +93,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       panel: () => this.panel,
       phase: () => this.s.setup,
       show: (setup) => this.setupPhase(setup),
-      panesOffered: (offered) => this.dispatch({ type: 'panes', offered }),
+      offered: (steps) => this.dispatch({ type: 'offered', steps }),
       has: (step) => f.steps.includes(step),
       here: () => !this.closed && this.s.screen === 'setup',
       done: () => this.finish(),
@@ -305,12 +305,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
   /** The browser's list connectPanel opened, while it waits: close() calls it off. */
   private asking?: AbortController;
 
-  /** The standard flow's routes: /set-up (and its old alias), /set-up/wifi, /home-assistant, /panes, /radio. */
+  /** The standard flow's routes: /set-up (and its old alias), /set-up/wifi, /home-assistant, /shards, /panes, /radio. */
   async route(r: string): Promise<void> {
     switch (r) {
       case 'resume': if (await this.connectPanel()) await this.resume(); return;
       case 'wifi': if (await this.connectPanel()) await this.afterApp(); return;
       case 'home-assistant': if (await this.connectPanel()) await this.homeAssistant(); return;
+      case 'shards': if (await this.connectPanel()) await this.steps.shards(); return;
       case 'panes': if (await this.connectPanel()) await this.panes(); return;
       case 'radio': if (await this.connectPanel()) await this.radio(); return;
     }
@@ -327,6 +328,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     if (at && at !== 'settings' && at !== 'waiting') this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }) });
     if (at === 'wifi') return this.wifi();
     if (at === 'ha') return this.homeAssistant();
+    if (at === 'shards') return this.steps.shards();
     if (at === 'panes') return this.panes();
     if (at === 'radio' || at === 'radio-next') return this.radio();
     if (!this.standard.steps.includes('set-up')) { await this.afterApp(); return; }
@@ -401,7 +403,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     }
   }
 
-  // ---- set-up over adb (src/setup/adbSetUp.ts): Wi-Fi, then Home Assistant, Panes and the radio ----
+  // ---- set-up over adb (src/setup/adbSetUp.ts): Wi-Fi, then Home Assistant, Shards, Panes and the radio ----
 
   /** The app's setup channel (the tests reach it here). */
   protected get steps() { return this.setUp.steps; }
@@ -462,10 +464,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
   set panesDraft(v: Record<string, boolean> | undefined) { this.setUp.panesDraft = v; }
   get haAddress(): string | undefined { return this.setUp.haAddress; }
   set haAddress(v: string | undefined) { this.setUp.haAddress = v; }
+  get dashboardDraft() { return this.setUp.dashboardDraft; }
+  set dashboardDraft(v: { dashboard?: string; engine?: DashboardEngine } | undefined) { this.setUp.dashboardDraft = v; }
   homeAssistant(): Promise<void> { return this.setUp.homeAssistant(); }
   signIn(url: string): void { this.setUp.signIn(url); }
-  saveHa(url: string, dashboard?: string): Promise<void> { return this.setUp.saveHa(url, dashboard); }
+  saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void> { return this.setUp.saveHa(url, dashboard, engine); }
   skipHa(url: string): Promise<void> { return this.setUp.skipHa(url); }
+  installShards(ids: readonly string[]): Promise<void> { return this.steps.installShards(ids); }
   panes(): Promise<void> { return this.setUp.panes(); }
   applyPanes(on: readonly string[]): Promise<void> { return this.setUp.applyPanes(on); }
   radio(): Promise<void> { return this.setUp.radio(); }

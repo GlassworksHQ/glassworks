@@ -6,9 +6,12 @@ package dev.glassworks.shards
 
 import android.content.Context
 import android.content.pm.PackageManager
+import dev.glassworks.PanelExtensions.Offer
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.keyed
+import dev.glassworks.settings.ShardCatalogRows
 import dev.glassworks.shard.format.ShardManifest
 import dev.glassworks.shard.format.ShardPanel
 
@@ -22,7 +25,7 @@ private val T = Catalog("shards")
  * panel itself asks only the question, as turning a shard on does: the catalog's pinned SHA-256 and Glassworks' key
  * are the trust.
  *
- * An entry not released yet ([OfficialCatalog.Entry.gwp] null) isn't shown: there's nothing to install.
+ * An entry not released yet ([OfficialCatalog.Entry.gwp] null) is a preview with no install action.
  */
 class CatalogPage(
     private val catalog: OfficialCatalog,
@@ -30,23 +33,47 @@ class CatalogPage(
     private val installer: CatalogInstaller,
     /** What this panel offers a shard: its SDK, Glassworks and Android versions and its ABI. */
     private val panel: ShardPanel,
+    private val restart: () -> Unit = {},
     /** Whether this panel has a piece of hardware a shard may need ([OfficialCatalog.REQUIRES]). */
     private val has: (String) -> Boolean,
 ) {
-    /** The rows, after the installed shards; none when the catalog offers nothing. */
-    fun items(): List<SettingsItem> {
-        val entries = catalog.entries.filter { it.gwp != null }
-        if (entries.isEmpty()) return emptyList()
-        return listOf(SettingsItem.Note { T("shards.add.intro") }) + entries.map(::entry)
+    private fun description(e: OfficialCatalog.Entry): String = when (e.id) {
+        "photos" -> T("shards.add.description.photos")
+        "intercom" -> T("shards.add.description.intercom")
+        else -> e.description
     }
 
-    private fun entry(e: OfficialCatalog.Entry): SettingsItem {
-        val rows = mutableListOf<SettingsItem>(
-            SettingsItem.Note { T("shards.add.description.${e.id}").takeUnless { it == "shards.add.description.${e.id}" } ?: e.description },
-            SettingsItem.Info(title = { T("shards.add.uses") }, detail = { ShardsPage.uses(e.uses) }),
-        )
-        rows += state(e)
-        return SettingsItem.Group(T("shards.add.nameFrom", "name" to e.name), rows).keyed("$KEY${e.id}")
+    private fun available(): List<OfficialCatalog.Entry> {
+        val taken = store.ids() + store.removing()
+        return catalog.entries.filter { it.gwp != null && it.id !in taken && cantRun(it, panel, has) == null }
+    }
+
+    fun offers() = available().map { Offer(it.id, it.name, description(it), it.uses) }
+
+    /** Validate the whole selection before downloading anything. Setup restarts after closing its channel. */
+    fun installAndEnable(ids: List<String>, done: (String?) -> Unit) {
+        val byId = available().associateBy { it.id }
+        if (ids.distinct().size != ids.size || !byId.keys.containsAll(ids)) return done(T("shards.add.unavailable"))
+        installer.install(ids.map(byId::getValue), update = false, restart = {}, done = done)
+    }
+
+    val hasEntries get() = catalog.entries.isNotEmpty()
+
+    fun items(remaining: List<SettingsItem> = emptyList()): List<SettingsItem> {
+        if (catalog.entries.isEmpty()) return remaining
+        val cards = catalog.entries.map { e ->
+            ShardCatalogRows.Card(
+                e.id, e.name,
+                SettingsItem.Note { description(e) },
+                SettingsItem.Info(title = { T("shards.add.uses") }, detail = { ShardsPage.uses(e.uses) }),
+                state(e),
+            )
+        }
+        val intro = SettingsItem.Note {
+            if (cards.any { it.state.copyKey == INSTALL }) "${T("shards.add.intro")} ${T("shards.add.installHint")}"
+            else T("shards.add.intro")
+        }
+        return ShardCatalogRows(intro, cards, remaining)
     }
 
     /** What the panel can do about [e] now. */
@@ -59,6 +86,7 @@ class CatalogPage(
         if (installed != null && ShardManifest.compareVersions(e.version, installed.manifest.version) <= 0) {
             return SettingsItem.Info(title = { T("shards.add.installed") }, detail = { T("shards.add.installedVersion", "version" to installed.manifest.version) })
         }
+        if (e.gwp == null) return SettingsItem.Info(title = { T("shards.add.notReleased") }, detail = { "" })
         val update = installed != null
         // Named, as the code the panel shows for it on Manage says what it's for.
         val title = if (update) T("shards.add.updateRow", "name" to e.name, "version" to e.version)
@@ -68,8 +96,8 @@ class CatalogPage(
             detail = {
                 when {
                     installer.working == e.id -> T("shards.add.working")
-                    update -> T("shards.add.updateHint", "version" to installed!!.manifest.version)
-                    else -> T("shards.add.installHint")
+                    update -> T("shards.add.updateHint", "version" to installed.manifest.version)
+                    else -> ""
                 }
             },
             label = if (update) T("shards.add.update") else T("shards.add.install"),
@@ -85,7 +113,7 @@ class CatalogPage(
             // On Manage: a Home Assistant administrator, and the code the panel shows. On the panel: the question.
             needsCode = true,
             needsHomeAssistant = true,
-        ) { done -> installer.install(e, done) }.keyed(if (update) UPDATE else INSTALL)
+        ) { done -> installer.install(listOf(e), update, restart, done) }.keyed(if (update) UPDATE else INSTALL)
     }
 
     companion object {
@@ -101,9 +129,6 @@ class CatalogPage(
                 }
             }
         }
-
-        /** An entry's group, by copy key: `catalog:<id>`. */
-        const val KEY = "catalog:"
 
         /** An entry's Install and Update, by copy key. */
         const val INSTALL = "install"

@@ -9,7 +9,7 @@ import dev.glassworks.engine.ViewDrawing
 import dev.glassworks.pane.SettingsItem
 
 /**
- * Settings → Labs while Vitro draws the dashboard: how it draws the view on screen (natively, with cards in browser views
+ * Settings → Vitro details while Vitro draws the dashboard: how it draws the view on screen (natively, with cards in browser views
  * of their own, or left to Home Assistant's frontend), each of those cards with where it sits and why, and how it draws
  * each view of the dashboard. The panel's menu and the Manage page both show it, and both read it again while the page
  * is open, so it follows the view on screen. Nothing while Vitro is off ([Drawing] is null then).
@@ -67,7 +67,4 @@ object VitroDrawingRows {
     val TILE_FRONTEND: String get() = settingsText("settings.labs.haFrontend")
 
     fun browserViews(n: Int) = settingsText("settings.labs.count", "count" to n)
-
-    /** Whether [items] has the rows: a page that does changes by itself, so the Manage page reloads it. */
-    fun shownIn(items: List<SettingsItem>): Boolean = items.any { it is SettingsItem.Group && it.title == SHOWN_TITLE }
 }

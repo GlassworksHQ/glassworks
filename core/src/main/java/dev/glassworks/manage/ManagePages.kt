@@ -8,7 +8,7 @@ import dev.glassworks.dock.DockRow
 import dev.glassworks.pane.copyKey
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.GLASSWORKS_SITE
-import dev.glassworks.settings.VitroDrawingRows
+import dev.glassworks.settings.ShardCatalogRows
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
 import dev.glassworks.pane.ChipTone
@@ -185,11 +185,10 @@ ${foot(viewer)}"""
             """${state?.let { """<span class="pchip">${chip(it)}</span>""" }.orEmpty()}$master</div>"""
         // A page whose rows change by themselves (the dock row) reloads itself: the page has no scripts. Never under a
         // dialog, and the person can pause it (WCAG 2.2.1: a reload restarts a screen reader).
-        // Labs follows the view on screen while Vitro draws it (VitroDrawingRows).
         val follows = when {
             sec == null -> null
             DockRow.shownIn(sec.items) -> LIVE_DOCK
-            VitroDrawingRows.shownIn(sec.items) -> LIVE_DASHBOARD
+            sec.id == CoreSettings.VITRO_DETAILS -> LIVE_DASHBOARD
             else -> null
         }
         val live = follows != null
@@ -201,7 +200,15 @@ ${foot(viewer)}"""
             if (restart) """<div class="banner"><i class="dot work"></i><span>${esc(manageText("manage.section.restartHint"))}</span>${action(v, "/action/restart", manageText("manage.section.restart"), "pill primary")}</div>""" else null,
         ).joinToString("")
         val card = if (sec == null) """<section class="card list pg"><div class="row static note"><span>${esc(manageText("manage.section.notRunning"))}</span></div></section>"""
-            else """<section class="card list pg">${items(v, path, sec.id, sec.items)}</section>"""
+            else {
+                val catalog = sec.items as? ShardCatalogRows
+                val grid = catalog?.let { rows ->
+                    shardCatalog(rows, v.homeAssistant) { group, action ->
+                        fields(v, sec.id, step(sec.id, group, group.title) + "/" + step(sec.id, action, action.title))
+                    }
+                }.orEmpty()
+                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items)}</section>"""
+            }
         val off = state?.kind == PaneState.Kind.OFF
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->
             """<a class="row" href="${esc(href)}"><div><b>${esc(label)}</b></div><i class="chev" aria-hidden="true">›</i></a>""" }}</section>"""
@@ -649,7 +656,7 @@ label.row.cp{cursor:pointer}.row.cp input{width:20px;height:20px;accent-color:va
 @media (max-width:900px){.cph{flex-direction:column;align-items:stretch}.cph .arrow{display:none}.cpf{flex-direction:column;align-items:stretch}}"""
 
         /** The sidebar's foot for a browser signed in with the code the panel showed. */
-        /** How often a page with a live row ([DockRow], [VitroDrawingRows]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */
+        /** How often a page with a live row ([DockRow], [CoreSettings.VITRO_DETAILS]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */
         const val LIVE_RELOAD_S = 3
         /** The query parameter that pauses it (`?live=off`), and the line that says which it does, for what it follows. */
         const val LIVE_PARAM = "live"

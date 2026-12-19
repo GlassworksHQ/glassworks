@@ -26,6 +26,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Download this browser's ADB key from Kiln:** an *ADB key* link in Kiln lets you copy or download `adbkey.pub` and download the PKCS#8 PEM `adbkey` (for `~/.android/adbkey` or `ADB_VENDOR_KEYS`) without rendering private key material on screen.
 
 ### Changed
+- **Choose Vitro (Beta) and a dashboard during setup.** Kiln and the panel show how the opening view should render, Vitro moves out of Labs into Home Assistant & dashboard, and compatible official shards can be installed and enabled in one step.
 - **With the next S1 Plus frame bundle, Frame loader progress, errors and recovery steps follow your panel’s language in Settings and Manage.**
 - **The Frame loader row on the S1 Plus Device page now follows your panel’s language, including in Manage.**
 - **The latest Kiln and setup instructions, the screen wake warning and the GitHub link in About now follow your language.**

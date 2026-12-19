@@ -478,13 +478,10 @@ open class AppManage(
         fun engineTile(name: String, vitroTurnedOff: Boolean = false, drawing: Drawing? = null): Tile {
             val m = Regex("""^(.*?) ((\d+)(?:\.\d+)*)""").find(name)
             val value = m?.destructured?.let { (product, _, major) -> "$product $major" } ?: name.ifEmpty { manageText("manage.unknown") }
-            // VitroSentinel turned Vitro off after it crashed the app at start: the tile says so, and opens Labs.
-            if (vitroTurnedOff) return Tile(manageText("manage.engine.label"), value, VITRO_OFF_TILE, Tile.Tone.PROBLEM, href = "/${CoreSettings.LABS}")
+            if (vitroTurnedOff) return Tile(manageText("manage.engine.label"), value, VITRO_OFF_TILE, Tile.Tone.PROBLEM, href = "/dashboard")
             val version = m?.destructured?.component2()?.let { manageText("manage.engine.version", "it" to it) }.orEmpty()
-            // While Vitro draws a view: how it draws it ("2 browser views") in place of the version, which About keeps, and
-            // the tile opens Labs, which says which cards and why.
-            drawing?.shown?.let { v -> return Tile(manageText("manage.engine.label"), value, VitroDrawingRows.tile(v), Tile.Tone.OK, href = "/${CoreSettings.LABS}") }
-            return Tile(manageText("manage.engine.label"), value, version, Tile.Tone.OK)
+            val detail = drawing?.shown?.let(VitroDrawingRows::tile) ?: version
+            return Tile(manageText("manage.engine.label"), value, detail, Tile.Tone.OK, href = drawing?.let { "/${CoreSettings.VITRO_DETAILS}" })
         }
 
         /** The Engine tile's line while VitroSentinel has Vitro off. */

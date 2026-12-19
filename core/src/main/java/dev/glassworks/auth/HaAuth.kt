@@ -15,6 +15,9 @@ import dev.glassworks.frame.nodeName
 import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
+import dev.glassworks.dashboard.DashboardCompatibility
+import dev.glassworks.dashboard.DashboardPlanner
+import dev.glassworks.dashboard.DashboardSession
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.setup.LanSetup
@@ -57,12 +60,11 @@ object HaAuth {
     private val cache = AccessTokenCache()
     private val listeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
     private val dashboardsFetchedFor = AtomicReference<StoredAuth?>(null)
-    /** Fetches the user's Lovelace dashboards over HA's websocket; replaceable in tests. */
-    @Volatile var dashboardClient: (base: String, token: String) -> List<Dashboard>? = { base, token ->
-        HaGatewayClient(tokens) { url ->
-            WsHaSocket.connect(url, connectTimeoutMs = DASHBOARDS_TIMEOUT_MS, readTimeoutMs = DASHBOARDS_TIMEOUT_MS)
-        }.dashboards(base, token)
+    private val dashboardGateway = HaGatewayClient(tokens) { url ->
+        WsHaSocket.connect(url, connectTimeoutMs = DASHBOARDS_TIMEOUT_MS, readTimeoutMs = DASHBOARDS_TIMEOUT_MS)
     }
+    /** Fetches the user's Lovelace dashboards over HA's websocket; replaceable in tests. */
+    @Volatile var dashboardClient: (base: String, token: String) -> List<Dashboard>? = dashboardGateway::dashboards
     private var server: HttpServer? = null
     /**
      * The sign-in server's pending sign-ins ([signInStates]), made once per process and kept across server restarts, so
@@ -89,26 +91,23 @@ object HaAuth {
         exec = exec,
     )
 
-    /**
-     * The app's cache folder, where Vitro keeps its warm start, which a sign-out removes ([clearLocal]), and a sign-in
-     * that replaces another ([onSignedIn], [signInStored]).
-     */
-    @Volatile private var cacheDir: java.io.File? = null
+    @Volatile private var app: Context? = null
 
     /** The refresh token this process last saw stored, or null when none or not read yet: whether a new one replaced it. */
     @Volatile private var knownRefreshToken: String? = null
 
     /** The panel now holds [now]'s sign-in: the warm start of another one goes ([HaPageData.signInReplaced]). */
     private fun signInNow(now: StoredAuth?) {
+        DashboardCompatibility.clear()
         val before = knownRefreshToken
         knownRefreshToken = now?.refreshToken
-        cacheDir?.let { dev.glassworks.web.HaPageData.signInReplaced(it, before, now?.refreshToken) }
+        app?.cacheDir?.let { dev.glassworks.web.HaPageData.signInReplaced(it, before, now?.refreshToken) }
     }
 
     @Synchronized
     fun init(context: Context) {
         if (!::prefs.isInitialized) prefs = KioskPrefs(context.applicationContext)
-        cacheDir = context.applicationContext.cacheDir
+        app = context.applicationContext
     }
 
     /**
@@ -329,6 +328,31 @@ object HaAuth {
         }
     }
 
+    internal fun dashboardSession(): DashboardSession? {
+        val epoch = signInGeneration
+        if (!::prefs.isInitialized) return null
+        val base = prefs.haBase ?: return null
+        val auth = prefs.auth ?: return null
+        if (!auth.isFor(base) || epoch != signInGeneration) return null
+        return DashboardSession(auth, epoch)
+    }
+
+    internal fun checkDashboards(
+        session: DashboardSession, paths: List<String>, planner: DashboardPlanner,
+        current: () -> Boolean, publish: (String, Int) -> Unit,
+    ) {
+        val context = app ?: return
+        accessToken(force = false) { access ->
+            if (access !is Access.Ok || access.signIn != session.epoch || !current()) return@accessToken
+            Thread({
+                val origin = OAuth.origin(session.auth.haBase) ?: return@Thread
+                dashboardGateway.checkDashboards(origin, access.accessToken, paths, current, publish) { user, resources, config ->
+                    planner.openingView(context, origin, user, resources, config)
+                }
+            }, "ha-dashboard-checks").apply { isDaemon = true }.start()
+        }
+    }
+
     /** Fetches [auth]'s dashboards on a daemon thread, waiting up to [waitMs] so immediate setup reads see them. */
     private fun fetchDashboards(auth: StoredAuth, token: String, waitMs: Long) {
         val t = Thread({
@@ -406,9 +430,10 @@ object HaAuth {
         cache.clear()
         dashboardsFetchedFor.set(null)
         Dashboards.clear()
+        DashboardCompatibility.clear()
         // What Vitro kept of this sign-in's dashboards and themes for a faster start goes with it.
         knownRefreshToken = null
-        cacheDir?.let(dev.glassworks.web.HaPageData::forgetWarmStart)
+        app?.cacheDir?.let(dev.glassworks.web.HaPageData::forgetWarmStart)
         if (had) notifyChanged()
         return cleared
     }

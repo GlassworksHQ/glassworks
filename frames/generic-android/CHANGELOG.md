@@ -21,6 +21,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
 
 ### Changed
+- **Choose Vitro (Beta) and a dashboard during setup.** The panel and Manage show how the opening view should render, Vitro moves out of Labs into Home Assistant & dashboard, and compatible official shards have illustrated cards and install enabled after confirmation.
 - **The latest Kiln and setup instructions, the screen wake warning and the GitHub link in About now follow your language.**
 
 ### Fixed

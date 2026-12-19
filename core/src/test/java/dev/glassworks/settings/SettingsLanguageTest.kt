@@ -182,6 +182,24 @@ class SettingsLanguageTest {
         assertEquals(60, prefs.idleOffSec)
     }
 
+    @Test fun vitroKeepsItsV1CopyAddressAcrossLanguagesAndMovesItsNoticeToDashboard() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        val core = settings(prefs)
+        val requests = SettingsRequests { core.sections().values.toList() }
+        Language.setProfile("en")
+        val row = requests.items("labs").getValue("Vitro renderer")
+        assertEquals("Vitro (Beta)", row.getString("path"))
+        assertEquals("off", row.getString("value"))
+        assertTrue(row.getBoolean("restarts"))
+        assertFalse("listed once", "Vitro renderer" in requests.items("dashboard"))
+        Language.setProfile("de")
+        assertTrue(CoreSettings.VITRO_OFF_NOTICE.contains("Einstellungen → Home Assistant & Dashboard"))
+        assertEquals(200, requests.post("labs", row.getString("key"), "on").status)
+        assertTrue(prefs.vitroEnabled)
+        assertEquals("on", requests.items("labs").getValue("Vitro renderer").getString("value"))
+        assertEquals(404, requests.post("labs", "Full screen", "off").status)
+    }
+
     @Test fun dashboardOptionsAndMachineValuesStayStableWhileLabelsChange() {
         val prefs = KioskPrefs(RuntimeEnvironment.getApplication()).apply {
             urlSetting = "http://homeassistant.local:8123/house-panel"

@@ -721,7 +721,7 @@ export const usbHandOver = (base: string): UsbHandOver => (p, installed) => {
   return undefined;
 };
 
-const STANDARD_STEPS: readonly Step[] = ['set-up', 'resume', 'wifi', 'home-assistant', 'panes', 'radio', 'done'];
+const STANDARD_STEPS: readonly Step[] = ['set-up', 'resume', 'wifi', 'home-assistant', 'shards', 'panes', 'radio', 'done'];
 const noSubscribe = () => () => {};
 const noState = () => undefined as never;
 

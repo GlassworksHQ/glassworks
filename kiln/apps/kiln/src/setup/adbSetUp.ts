@@ -3,11 +3,11 @@
 // frame; it names none. The screens are setup/steps.tsx, which the panel's own page (src/lan) shares.
 import type { PanelShell } from '@glassworks/adb';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
-import { SETUP_SOCKET, SetupChannel } from '@glassworks/setup-channel';
+import { type DashboardEngine, SETUP_SOCKET, SetupChannel } from '@glassworks/setup-channel';
 import { ImprovSerialClient, State as ImprovState, type ByteStream } from '@glassworks/improv-serial';
 import { setupText as t } from '../i18n/setup';
 import type { Setup } from '../wizard/state';
-import { ChannelSetup, type SetupSteps, type WifiSteps } from './channelSetup';
+import { ChannelSetup, type ChannelSetupDeps, type SetupSteps, type WifiSteps } from './channelSetup';
 import type { PanelApp } from './radioPlan';
 
 /** How long one open of the app's Improv socket may take: a stalled one counts as a failed try. */
@@ -33,10 +33,10 @@ export interface AdbSetUpDeps {
   panel(): PanelShell | undefined;
   phase(): Setup;
   show(setup: Setup): void;
-  /** Whether the app offers setup's Panes step, each time its setup state says (ChannelSetupDeps). */
-  panesOffered?(offered: boolean): void;
+  /** Which choices the app offers, each time its setup state says (ChannelSetupDeps). */
+  offered?: ChannelSetupDeps['offered'];
   /** Whether the frame has this step (ChannelSetupDeps `has`). */
-  has?(step: 'home-assistant' | 'panes' | 'radio'): boolean;
+  has?: ChannelSetupDeps['has'];
   /** The set-up screen is the one showing. */
   here(): boolean;
   /** Set-up is over: Done. */
@@ -81,8 +81,8 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
       open: (tries) => this.openSetup(tries),
       phase: d.phase,
       show: d.show,
-      panesOffered: d.panesOffered,
-      has: d.has,
+      offered: d.offered,
+      has: d.has ?? (() => true),
       here: d.here,
       done: d.done,
       unreachable: d.unreachable,
@@ -339,6 +339,8 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   set panesDraft(v: Record<string, boolean> | undefined) { this.steps.panesDraft = v; }
   get haAddress(): string | undefined { return this.steps.haAddress; }
   set haAddress(v: string | undefined) { this.steps.haAddress = v; }
+  get dashboardDraft() { return this.steps.dashboardDraft; }
+  set dashboardDraft(v: { dashboard?: string; engine?: DashboardEngine } | undefined) { this.steps.dashboardDraft = v; }
   /**
    * Home Assistant. The app can restart right after a Wi-Fi join (it found Home Assistant), so its setup channel may be
    * down for a while: one clear waiting state until it is back, never read as an older app with no channel.
@@ -363,7 +365,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     return Number.parseInt(r.out.trim(), 10) > 0;
   }
   signIn(url: string): void { this.steps.signIn(url); }
-  saveHa(url: string, dashboard?: string): Promise<void> { return this.steps.saveHa(url, dashboard); }
+  saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void> { return this.steps.saveHa(url, dashboard, engine); }
   skipHa(url: string): Promise<void> { return this.steps.skipHa(url); }
   panes(): Promise<void> { return this.steps.panes(); }
   applyPanes(on: readonly string[]): Promise<void> { return this.steps.applyPanes(on); }

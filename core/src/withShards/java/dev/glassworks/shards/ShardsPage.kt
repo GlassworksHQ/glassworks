@@ -4,6 +4,7 @@
 
 package dev.glassworks.shards
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
@@ -13,11 +14,11 @@ import dev.glassworks.shard.format.ShardKey
 
 /**
  * The Shards page (#940, docs/design/shards/README.md, "Installing, updating, removing"), the same on the panel and on
- * the Manage page: each installed shard with its publisher, their key and what it uses, its On switch and Remove; and,
+ * the Manage page: each installed shard with its publisher, what it uses, its On switch and Remove; and,
  * when the crash sentinel turned shards off, why.
  *
  * A shard loads, or stops, only when the app starts, so turning one on or off, or removing one that's on, restarts the
- * app ([restart]); the question before it says so. Installing and updating are the Manage page's alone
+ * app ([restart]); the question before it says so. Uploads and links are the Manage page's alone
  * ([dev.glassworks.manage.ManageShards]): they need a Home Assistant administrator there and the code the panel shows.
  * Removing needs the same on the Manage page ([SettingsItem.Action.needsCode], [SettingsItem.Action.needsHomeAssistant]);
  * on the panel, whoever stands at it confirms.
@@ -32,6 +33,7 @@ class ShardsPage(
     private val catalog: CatalogPage? = null,
     /** A running shard's status line, by its id (#2492); none in a test that leaves it out. */
     private val status: (String) -> ShardStatusLine.Line? = { null },
+    private val configurable: (String) -> Boolean = { false },
     /** Restarts the app once the answer has gone out (the Overview's Restart app). */
     private val restart: () -> Unit,
 ) {
@@ -39,14 +41,16 @@ class ShardsPage(
         val store = host.store
         val shards = store.ids().mapNotNull { id -> store.installed(id) }
         val paused = host.paused
-        val offered = catalog?.items().orEmpty()
+        val hasCatalog = catalog?.hasEntries == true
         val items = listOfNotNull(
             SettingsItem.Note { "${settingsText("settings.shards.beta")} $TRUST" },
             paused?.let { why -> SettingsItem.Status({ pausedNotice(why) }, ok = { false }, problem = { true }) },
             // "Install one on the Manage page" only when the page itself offers none.
-            if (shards.isEmpty() && offered.isEmpty()) SettingsItem.Note { settingsText("settings.shards.none") } else null,
-        ) + shards.map(::shard) + offered
-        return SettingsSection(ID, settingsText("settings.shards.title"), items)
+            if (shards.isEmpty() && !hasCatalog) SettingsItem.Note { settingsText("settings.shards.none") } else null,
+        ) + shards.map(::shard)
+        val title = settingsText("settings.shards.title")
+        return SettingsSection(ID, title, catalog?.items(items) ?: items,
+            heading = if (shards.isEmpty() && hasCatalog) T("shards.add.heading") else title)
     }
 
     /** One shard's rows, under its name and version, keyed by its id so the Manage page finds them in any language. */
@@ -56,9 +60,10 @@ class ShardsPage(
         val name = m.name
         return SettingsItem.Group(settingsText("settings.shards.nameVersion", "name" to name, "version" to m.version), listOfNotNull(
             ShardLines.status { status(id) },
+            if (s.enabled && configurable(id)) SettingsItem.Link(T("shards.add.configure", "name" to name), "", section = "shard_$id") else null,
             SettingsItem.Info(
                 title = { settingsText("settings.shards.publisher") },
-                detail = { publisherLine(m.publisher, s.publisher, official) },
+                detail = { publisherLine(m.publisher, s.publisher, official = official) },
             ),
             SettingsItem.Info(title = { settingsText("settings.shards.uses") }, detail = { uses(m.uses) }),
             SettingsItem.Switch(
@@ -107,12 +112,16 @@ class ShardsPage(
     }
 
     companion object {
+        private val T = Catalog("shards")
+
         /**
          * Who signed a shard, by its key: "From Glassworks" for one of Glassworks' own ([OfficialShards]), else the
-         * manifest's publisher, said not to be signed by Glassworks when it names Glassworks anyway. Then the key.
+         * manifest's publisher, said not to be signed by Glassworks when it names Glassworks anyway. Only untrusted uploads show a fingerprint.
          */
-        fun publisherLine(publisher: String, key: ShardKey, official: (ShardKey) -> Boolean): String = when {
-            official(key) -> settingsText("settings.shards.officialKey", "fingerprint" to key.fingerprint)
+        fun publisherLine(publisher: String, key: ShardKey, upload: Boolean = false, official: (ShardKey) -> Boolean): String = when {
+            official(key) -> settingsText("settings.shards.official")
+            !upload && OfficialShards.claimsGlassworks(publisher) -> T("shards.add.unverified", "publisher" to publisher)
+            !upload -> publisher
             OfficialShards.claimsGlassworks(publisher) ->
                 settingsText("settings.shards.publisherClaims", "publisher" to publisher, "fingerprint" to key.fingerprint)
             else -> settingsText("settings.shards.publisherKey", "publisher" to publisher, "fingerprint" to key.fingerprint)

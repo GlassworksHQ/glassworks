@@ -1083,7 +1083,7 @@ open class MainActivity : Activity() {
     //   --ef zoom 1.25          CSS px ratio (0 = auto); restarts the process
     //   --es secure_hosts a,b   extra secure-context hosts; restarts the process
     //   --ez remote_debug true  Gecko remote debugging; restarts the process (ignored on the legacy engine, #29)
-    //   --ez vitro true         Vitro, the native dashboard renderer (Settings → Labs); restarts the process, also on a
+    //   --ez vitro true         Vitro, the native dashboard renderer (Home Assistant & dashboard); restarts the process, also on a
     //                           cold start when it changes the setting (the engine is picked when the runtime is made)
     //   --ez reload true        reload the page
     //   --ez restart true       restart the app process
@@ -1191,7 +1191,7 @@ open class MainActivity : Activity() {
         val holdAsked = intent.getBooleanExtra(dev.glassworks.screen.ScreenPolicy.TEST_HOLD_EXTRA, false)
         glassworks.screen.applyTestHoldExtra(this, intent)
         if (holdAsked) {
-            // Clarity reads which engine draws the page and the Labs setting it puts back after a Vitro run (perfrun.py).
+            // Clarity reads which engine draws the page and the display setting it puts back after a Vitro run (perfrun.py).
             Log.i(TAG, "test hold engine: ${runtime.engine.name.ifEmpty { "unknown" }}; vitro setting ${if (prefs.vitroEnabled) "on" else "off"}")
         }
         if (intent.getBooleanExtra("remove_admin", false)) glassworks.screen.removeAdmin()

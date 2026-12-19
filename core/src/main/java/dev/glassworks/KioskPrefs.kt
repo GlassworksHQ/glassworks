@@ -143,7 +143,7 @@ class KioskPrefs(
         get() = haSeen && System.currentTimeMillis() < lanSetupUntil
 
     /**
-     * Experimental native Lovelace rendering engine (Vitro): off by default, read once at process start. Written with
+     * Native Lovelace rendering engine (Vitro Beta): off by default, read once at process start. Written with
      * commit(): the app restarts for it, and an async write could be lost with the process. Turning it on clears
      * what [VitroSentinel] recorded, so Vitro starts again with a clean slate. Setting it to what it already is does nothing.
      */

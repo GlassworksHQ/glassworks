@@ -6,6 +6,7 @@ import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { useEffect, useState } from 'react';
 import type { Network, RadioStep, Setup } from '../wizard/state';
+import { Dashboard } from './Dashboard';
 import type { SetupSteps, WifiSteps } from './channelSetup';
 import { copy } from '../components/copy';
 import { Foot } from '../components/Nav';
@@ -152,6 +153,7 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
   const showDashboard = setup.ha.signedIn && !!dashboards && dashboards.length > 1;
   const currentDashboard = setup.ha.dashboard ?? dashboards?.[0] ?? 'Default';
   const [pickedDashboard, setPickedDashboard] = useState<string | undefined>(undefined);
+  if (setup.ha.signedIn && setup.ha.engine) return <Dashboard busy={busy} steps={steps} setup={setup} initial={setup.ha.engine} current={currentDashboard} />;
   const dashboard = pickedDashboard && dashboards?.includes(pickedDashboard) ? pickedDashboard : currentDashboard;
   return (
     <section className="card" aria-labelledby="h">

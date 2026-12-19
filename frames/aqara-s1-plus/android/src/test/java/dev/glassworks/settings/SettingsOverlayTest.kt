@@ -185,6 +185,19 @@ class SettingsOverlayTest {
     }
 
     @Test
+    fun enablingVitroFromDashboardOffersARestartBeforeShowingDetails() {
+        val o = open()
+        o.previewSection("dashboard")
+        Mockup.idle()
+        row(o, "Vitro (Beta)").performClick()
+        Mockup.idle()
+        assertTrue(prefs.vitroEnabled)
+        assertTrue(shown(o, KioskSettingsOverlay.RESTART_TEXT))
+        assertFalse(shown(o, "Vitro details"))
+        assertEquals(0, restarts)
+    }
+
+    @Test
     fun aValueThatGeckoReadsAtStartOffersARestart() {
         val o = open()
         o.previewSection("dashboard")

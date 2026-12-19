@@ -299,7 +299,7 @@ class ManageShards(
             else manageText("manage.shards.updateTitle", "name" to m.name, "version" to m.version)
         val facts = listOfNotNull(
             manageText("manage.shards.version") to (if (current == null) m.version else manageText("manage.shards.replaces", "version" to m.version, "current" to current.manifest.version)),
-            settingsText("settings.shards.publisher") to ShardsPage.publisherLine(m.publisher, p.staged.publisher, official),
+            settingsText("settings.shards.publisher") to ShardsPage.publisherLine(m.publisher, p.staged.publisher, upload = true, official = official),
             settingsText("settings.shards.uses") to ShardsPage.uses(m.uses),
             p.staged.newUses.takeIf { current != null && it.isNotEmpty() }?.let { manageText("manage.shards.newUses") to ShardsPage.uses(it) },
         ).joinToString("") { (k, v) -> HTML.fill("fact", "label" to k, "value" to v) }

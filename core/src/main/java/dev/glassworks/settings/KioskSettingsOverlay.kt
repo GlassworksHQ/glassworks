@@ -540,6 +540,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * line, tiles and a pane's own view sit between the cards.
      */
     private fun layOut(items: List<SettingsItem>) {
+        if (items is ShardCatalogRows) {
+            addBlock(g.text(15f, MU).apply { text = items.intro.text() })
+            addBlock(shardGrid(g, items.cards, live) { action, prefix ->
+                actionButton(action) { now(prefix + action.title) as? SettingsItem.Action ?: action }
+            })
+            layOut(items.remaining)
+            return
+        }
         var open: LinearLayout? = null
         for (i in items) when (i) {
             is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Native -> { addBlock(between(i)); open = null }
@@ -904,9 +912,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * run (Home Assistant's zone changed; CodeRabbit on #331). Done, the page is drawn again from the model:
      * what the action changed shows at once.
      */
-    private fun actionRow(i: SettingsItem.Action, prefix: String): View {
+    private fun actionButton(i: SettingsItem.Action, current: () -> SettingsItem.Action): TextView {
         val button = g.ghost(i.label).apply { setPadding(px(18f), px(8f), px(18f), px(8f)) }
-        fun current() = now(prefix + i.title) as? SettingsItem.Action ?: i
         fun run(a: SettingsItem.Action) {
             button.isEnabled = false
             save({ done -> a.run(done) }) { why ->
@@ -920,6 +927,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             }
         }
         button.setOnClickListener { val a = current(); a.confirm?.let { sheet.confirm(it) { run(a) } } ?: run(a) }
+        return button
+    }
+
+    private fun actionRow(i: SettingsItem.Action, prefix: String): View {
+        fun current() = now(prefix + i.title) as? SettingsItem.Action ?: i
+        val button = actionButton(i, ::current)
         return follow(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
