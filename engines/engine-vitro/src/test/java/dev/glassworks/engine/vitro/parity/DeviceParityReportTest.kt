@@ -554,7 +554,7 @@ class DeviceParityReportTest {
                     val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
                     val leftOut = pairs.filter { it !in weighed }
                     // A case that gates its texts' rows (`text_rows`): a run drawn off the web's rows is a text problem.
-                    val rows = if (caseTextRows(id)) ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density) else emptyList()
+                    val rows = if (caseTextRows(id)) ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes) else emptyList()
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"

@@ -231,7 +231,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             // activateScene (data/scene.ts).
             setOnGuardedClick { ctx.callService("scene", "turn_on", JSONObject().put("entity_id", entityId), null) }
         }
-        infoRow(info, button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.px(32f)), 8f)
+        // `.horizontal.justified.layout` sets no `align-items`: the button's host stretches to the 40 px row, and the
+        // 32 px button inside it draws at the row's top, not centered (#3097).
+        infoRow(info, button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.px(32f)).apply { gravity = Gravity.TOP }, 8f)
         return { s -> info.bind(s) }
     }
 

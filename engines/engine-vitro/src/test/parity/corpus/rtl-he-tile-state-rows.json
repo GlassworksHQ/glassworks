@@ -1,0 +1,40 @@
+{
+ "title": "HA 2026.12, Hebrew profile: a switch's tile, on, its Hebrew name and state (\"דולק\") on the rows GeckoView draws them. Noto Sans Hebrew makes Android's line taller than the 16 px box, and the tile's baseline snap must still hold (#3102)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "switch.salon_fan"
+ },
+ "text_rows": true,
+ "expect": {
+  "switch.salon_fan": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "switch.salon_fan": {
+    "state": "on",
+    "last_changed": "-80m",
+    "attributes": {
+     "friendly_name": "מאוורר"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.salon_fan",
+    "pl": "template",
+    "en": "מאוורר"
+   }
+  ]
+ }
+}
