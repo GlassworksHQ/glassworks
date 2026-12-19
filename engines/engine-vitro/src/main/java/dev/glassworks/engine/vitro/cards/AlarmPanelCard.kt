@@ -63,7 +63,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         addView(chipIcon, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(8f) })
         addView(chipLabel)
     }
-    private val actionsRow = CenteredWrapRow(ctx.context)
+    private val actionsRow = CenteredWrapRow(ctx.context, this)
     private val codeLabel = extLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply { text = HaText.ui("ui.card.alarm_control_panel.code") }
     private val codeView = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
     private val codeField = FrameLayout(ctx.context).apply {
@@ -273,15 +273,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             (label as? GeckoCutText)?.textOriginPx = if (rtl) 0f else (origin + from - left).toFloat()
         }
 
-        /**
-         * The header's width as GeckoView lays it out, px: the card's exact width ([ExactOrigin.exactWidthOf]: a sections
-         * cell's, a horizontal stack's share) less what the card and this header's parents take round it, which are
-         * whole px. Else as laid out.
-         */
-        private fun exactWidth(w: Int): Double {
-            val cardExact = ExactOrigin.exactWidthOf(card) ?: return w.toDouble()
-            return (cardExact - (card.width - w)).toDouble()
-        }
+        private fun exactWidth(w: Int): Double = exactChildWidth(card, w)
 
         /** The name's longest word as GeckoView measures it ([GeckoTextCut.advances]), px: the name's min-content. */
         private fun longestWord(per: Int): Double {
@@ -306,7 +298,10 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
      * 4 px margin. Buttons that don't fit on a line go to the next, each line centered: "Arm home" over "Arm away" in a
      * 150 px card, where a row would squeeze them.
      */
-    private class CenteredWrapRow(context: android.content.Context) : android.view.ViewGroup(context) {
+    private class CenteredWrapRow(
+        context: android.content.Context,
+        private val card: View,
+    ) : android.view.ViewGroup(context) {
         private val lineOf = ArrayList<Int>()
         private val lineWidths = ArrayList<Int>()
         private val lineHeights = ArrayList<Int>()
@@ -351,10 +346,28 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val inner = r - l - paddingLeft - paddingRight
+            val w = r - l
+            val exactW = exactChildWidth(card, w)
+            val inner = exactW - paddingLeft - paddingRight
             val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val per = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
+            val origin = ExactOrigin.of(this)
+            fun pillWidth(c: View): Double =
+                if (c is TextView) c.paddingLeft + GeckoTextCut.cachedAdvances(c.text, c.paint, per).sum().toDouble() / per + c.paddingRight
+                else c.measuredWidth.toDouble()
+            val exactWidths = DoubleArray(childCount) { i ->
+                val c = getChildAt(i)
+                if (c.visibility == GONE || lineOf.getOrElse(i) { -1 } < 0) 0.0 else pillWidth(c)
+            }
+            val exactLineWidths = DoubleArray(lineWidths.size)
+            for (i in 0 until childCount) {
+                val at = lineOf.getOrElse(i) { -1 }
+                if (at < 0) continue
+                val lp = getChildAt(i).layoutParams as MarginLayoutParams
+                exactLineWidths[at] += exactWidths[i] + lp.leftMargin + lp.rightMargin
+            }
             var line = -1
-            var x = 0
+            var x = 0.0
             var y = paddingTop
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
@@ -363,14 +376,17 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 if (at != line) {
                     if (line >= 0) y += lineHeights[line]
                     line = at
-                    x = paddingLeft + (inner - lineWidths[at]) / 2
+                    x = paddingLeft + (inner - exactLineWidths[at]) / 2.0
                 }
                 val lp = c.layoutParams as MarginLayoutParams
                 val top = y + (lineHeights[at] - c.measuredHeight - lp.topMargin - lp.bottomMargin) / 2 + lp.topMargin
+                val cw = exactWidths[i]
                 val start = x + lp.leftMargin
-                val left = if (rtl) (r - l) - start - c.measuredWidth else start
-                c.layout(left, top, left + c.measuredWidth, top + c.measuredHeight)
-                x += c.measuredWidth + lp.leftMargin + lp.rightMargin
+                val from = if (rtl) exactW - start - cw else start
+                val left = ExactOrigin.snap(origin, from)
+                c.layout(left, top, ExactOrigin.snap(origin, from + cw), top + c.measuredHeight)
+                (c as? GeckoCutText)?.textOriginPx = if (rtl) 0f else (origin + from - left).toFloat()
+                x += cw + lp.leftMargin + lp.rightMargin
             }
         }
     }
@@ -457,10 +473,15 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val danger = action == "disarm"
             val fg = buttonColor(ctx, if (danger) "danger" else "primary", on = true)
             val bg = buttonColor(ctx, if (danger) "danger" else "primary", on = false)
-            val b = extLabel(ctx, 14f, fg, Inter.MEDIUM).apply {
+            val b = extLabel(ctx, 14f, fg, Inter.MEDIUM, cut = true).apply {
                 text = actionLabel(action)
                 gravity = Gravity.CENTER
-                setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
+                // ha-button `size="s"`: 12 px in inside Web Awesome's transparent 1 px border (CardSurface.borderPx),
+                // matching SpecialRows.buttonRow and EntityRowControls.plainButton.
+                val pad = ctx.px(12f) + CardSurface.borderPx(1f, ctx.dp)
+                setPadding(pad, 0, pad, 0)
+                // A pill rounded a px narrower than its label's whole px must not clip it.
+                clipToPadding = false
                 background = pillBackground(bg)
                 setGuardedClickListener { run(action) }
                 // After the listener, which makes the view clickable again: an unavailable alarm takes no action.
@@ -509,6 +530,16 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     }
 
     companion object {
+        /**
+         * A child's width as GeckoView lays it out, px: the card's exact width ([ExactOrigin.exactWidthOf]: a sections
+         * cell's, a horizontal stack's share) less what the card and this child's parents take round it, which are
+         * whole px. Else as laid out.
+         */
+        private fun exactChildWidth(card: View, w: Int): Double {
+            val cardExact = ExactOrigin.exactWidthOf(card) ?: return w.toDouble()
+            return (cardExact - (card.width - w)).toDouble()
+        }
+
         private const val KEY_CLEAR = "Clear"
         private const val KEY_BACK = "⌫"
         private const val MAX_CODE = 12
