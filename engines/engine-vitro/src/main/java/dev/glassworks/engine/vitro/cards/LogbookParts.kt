@@ -420,7 +420,7 @@ internal class LogbookList(context: Context) : FractionalColumn(context) {
 }
 
 /** One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed. */
-internal class LogbookRow(context: Context) : android.widget.LinearLayout(context), FractionalHeight {
+internal class LogbookRow(context: Context, private val fontScale: Float) : android.widget.LinearLayout(context), FractionalHeight {
     var line: FractionalHeight? = null
 
     /**
@@ -470,6 +470,12 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
         center()
     }
 
+    /** The timeline's primary line is 14 CSS px, its time, context and cause 12 px, all on 1.6 lines. */
+    private fun timelineLineAu(text: TextView, dp: Float): Int {
+        val css = if (text is LogbookValueText) 14f else 12f
+        return GeckoSnap.au(1.6f * css * dp * fontScale, dp)
+    }
+
     /** [centered], [listLines] and [bodyContent]'s single-line texts on Gecko's baselines from the row's exact top. */
     private fun center() {
         val dp = resources.displayMetrics.density
@@ -477,7 +483,7 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
         listLines?.place(this, topAu, dp)
         centered?.let { text ->
             val paint = text.paint
-            text.baselineAt(GeckoSnap.centeredBaseline(topAu, GeckoSnap.au(height.toFloat(), dp), GeckoSnap.lineAu(paint, dp), paint, dp))
+            text.baselineAt(GeckoSnap.centeredBaseline(topAu, GeckoSnap.au(height.toFloat(), dp), timelineLineAu(text, dp), paint, dp))
         }
         val content = bodyContent ?: return
         val borderAu = Math.round(bodyBorderCss * AU_PER_CSS)
@@ -494,7 +500,7 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
             contentTexts += child
             contentLines[idx] = lines
             if (idx > 0) contentAu += gapAu
-            contentAu += lines * GeckoSnap.lineAu(child.paint, dp)
+            contentAu += lines * timelineLineAu(child, dp)
         }
         // HA's layout-timeline row is minmax(72px, auto); the 36 px glyph and 19.2 px time are shorter unless scaled.
         val boxAu = maxOf(72 * AU_PER_CSS, contentAu + borderAu)
@@ -505,7 +511,7 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
             val child = contentTexts[idx]
             val lines = contentLines[idx]
             if (idx > 0) yAu += gapAu
-            val lineAu = GeckoSnap.lineAu(child.paint, dp)
+            val lineAu = timelineLineAu(child, dp)
             if (lines == 1) {
                 child.baselineAt(GeckoSnap.snap(yAu + GeckoSnap.baselineInLine(child.paint, lineAu, dp), dp) - contentTop)
             }
