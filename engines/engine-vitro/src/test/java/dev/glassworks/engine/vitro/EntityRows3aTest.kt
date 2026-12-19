@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.device.ShownChars
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import android.text.Layout
@@ -459,6 +460,29 @@ class EntityRows3aTest {
         val dtState = dtRow.drawnTexts().last()
         assertTrue("datetime wraps to >= 3 lines at w150 (lines=${dtState.layout.lineCount}, h=${dtRow.height / dp})",
             dtState.layout.lineCount >= 3 && dtRow.height / dp >= 66f)
+    }
+
+    /**
+     * hui-event-entity-row's `.when` over `.what`, two 22.4 px lines centered in the row: their baselines 11.2 px above
+     * and below the name's (HA's reference for entities-domains-3a-state: "5 minutes ago" at y 500, "Front Doorbell" at
+     * 511.19, "Ring" at 522.39). Vitro drew both 4-5 device px lower (#3101).
+     */
+    @Test fun eventRowCentersItsTwoLinesOnTheName() {
+        put("event.doorbell", "2026-11-12T16:03:00+00:00", "friendly_name" to "Front Doorbell", "event_type" to "ring")
+        val c = entities(""""event.doorbell"""")
+        layout(c)
+        val dp = activity.resources.displayMetrics.density
+        // Each text's first baseline in the card, as the parity harness reads it (a row draws its own name).
+        fun baseline(text: String): Float {
+            val (view, drawn) = ParityViews.drawnTexts(c).first { it.second.text.toString().equals(text, ignoreCase = true) }
+            var y = drawn.originY + drawn.layout!!.getLineBaseline(0)
+            var v: View = view
+            while (v !== c) { y += v.top + v.translationY; v = v.parent as View }
+            return y
+        }
+        val name = baseline("Front Doorbell")
+        assertEquals(-11.2f * dp, baseline("5 minutes ago") - name, 1f)
+        assertEquals(11.2f * dp, baseline("ring") - name, 1f)
     }
 
     @Test fun narrowEntityRowsWrapEventAndValueAndKeepUnitGlued() {
