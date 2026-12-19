@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.parity
 
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -25,6 +26,8 @@ import kotlin.math.roundToInt
  *    in its own cell never reaches a neighbour's crop (the crop is the cell and 8 CSS px; cells are 24 px apart), so
  *    every other card keeps every pixel. The report gives each card's covered share ([coveredShare]); past
  *    [MAX_COVERED], the card isn't judged ([unjudged]).
+ *  - [entering]: ink that crosses the crop's outer edge comes from outside the card, and its rows are left out on both
+ *    sides: a neighbour's overflow that brings no text into the crop decided a card's shape on #3035's run (#3043).
  *  - [onAnotherCard]: the card's own text that runs onto another slot's cell isn't weighed (its weight and width are read
  *    from the screen's pixels in its box, and there they hold the other card's too). Its text is still checked as text.
  *
@@ -122,9 +125,62 @@ internal object NeighbourSpill {
     fun onAnotherCard(box: IntArray?, slot: Int, cells: List<IntArray>, neighbour: (Int) -> Boolean): Boolean =
         box != null && cells.indices.any { it != slot && neighbour(it) && overlaps(box, cells[it]) }
 
-    /** Where ink comes into a crop from outside it, on a packed screen (#3043). Not yet. */
-    @Suppress("UNUSED_PARAMETER")
-    fun entering(a: IntArray, b: IntArray, w: Int, h: Int, m: Int, pad: Int, grow: Int, packed: Boolean): List<IntArray> = emptyList()
+    /**
+     * Where ink comes into a [w] x [h] crop from outside it, on a [packed] screen (crop px, x, y, w, h). The crop is the
+     * card's cell and [m] px round it, and its outer edge lies inside the gap between cells, where a card draws nothing
+     * of its own: ink on that edge is another card's overflow running in (or the card's own overflow past [m], which the
+     * text and `size` gates judge). A w150 alarm panel's orange "Arming" pill ran past its cell into the chips card packed
+     * to its right, with no text of its own in the crop, so no band of [masks] covered it; Vitro's reached 2 px further,
+     * into the chips card's cell, and the chips card failed on shape with its own pixels matching (#3043).
+     *
+     * For each side, the rows (or columns) where either image ([a], [b]) has ink on the crop's outer edge, [grow] px more
+     * each way for the overflow's antialiased rim, are left out from that edge through the margin and [pad] px into the
+     * cell, on both sides. Only ink that crosses the edge counts, so the verdict doesn't change with what the packing puts
+     * beside the card, and the card's own overflow that stays in its margin is still judged. A whole view or a More
+     * Info screen masks nothing: a spill there is the dashboard's own layout, to judge.
+     */
+    fun entering(a: IntArray, b: IntArray, w: Int, h: Int, m: Int, pad: Int, grow: Int, packed: Boolean): List<IntArray> {
+        if (!packed || m <= 0 || w <= 2 * m || h <= 2 * m) return emptyList()
+        val bgA = background(a, w, h); val bgB = background(b, w, h)
+        fun ink(at: Int) = isInk(a[at], bgA) || isInk(b[at], bgB)
+        val depth = m + pad
+        val out = ArrayList<IntArray>()
+        for ((y0, y1) in runs(BooleanArray(h) { ink(it * w) }, grow)) out += intArrayOf(0, y0, depth, y1 - y0)
+        for ((y0, y1) in runs(BooleanArray(h) { ink(it * w + w - 1) }, grow)) out += intArrayOf(w - depth, y0, depth, y1 - y0)
+        for ((x0, x1) in runs(BooleanArray(w) { ink(it) }, grow)) out += intArrayOf(x0, 0, x1 - x0, depth)
+        for ((x0, x1) in runs(BooleanArray(w) { ink((h - 1) * w + it) }, grow)) out += intArrayOf(x0, h - depth, x1 - x0, depth)
+        return out
+    }
+
+    /** The runs of true in [hit], each [grow] more each way, merged where they meet: from, until. */
+    private fun runs(hit: BooleanArray, grow: Int): List<Pair<Int, Int>> {
+        val out = ArrayList<Pair<Int, Int>>()
+        var i = 0
+        while (i < hit.size) {
+            if (!hit[i]) { i++; continue }
+            var j = i
+            while (j < hit.size && hit[j]) j++
+            val from = maxOf(0, i - grow); val until = minOf(hit.size, j + grow)
+            if (out.isNotEmpty() && from <= out.last().second) out[out.size - 1] = out.last().first to until else out += from to until
+            i = j
+        }
+        return out
+    }
+
+    /** Whether [p] is ink on a crop whose background is [bg]: off it by more than [EDGE_INK] in any channel. */
+    private fun isInk(p: Int, bg: Int): Boolean =
+        maxOf(abs(((p shr 16) and 0xFF) - ((bg shr 16) and 0xFF)), abs(((p shr 8) and 0xFF) - ((bg shr 8) and 0xFF)), abs((p and 0xFF) - (bg and 0xFF))) > EDGE_INK
+
+    /** A crop's background: the commonest color of its outer frame, which lies in the gap between cells. */
+    private fun background(img: IntArray, w: Int, h: Int): Int {
+        val counts = HashMap<Int, Int>()
+        for (x in 0 until w) { counts.merge(img[x], 1, Int::plus); counts.merge(img[(h - 1) * w + x], 1, Int::plus) }
+        for (y in 0 until h) { counts.merge(img[y * w], 1, Int::plus); counts.merge(img[y * w + w - 1], 1, Int::plus) }
+        return counts.maxByOrNull { it.value }?.key ?: 0
+    }
+
+    /** How far off the background a channel must be for a pixel on the crop's edge to be ink: a faint shadow isn't. */
+    const val EDGE_INK = 32
 
     private fun edges(r: IntArray) = listOf(r[0], r[1], r[0] + r[2], r[1] + r[3])
 

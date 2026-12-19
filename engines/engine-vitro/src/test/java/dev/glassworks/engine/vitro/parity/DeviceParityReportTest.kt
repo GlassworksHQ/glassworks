@@ -481,7 +481,10 @@ class DeviceParityReportTest {
                         NeighbourSpill.masks(vd, vi, intArrayOf(vr[0] - m, vr[1] - m, cw, ch), vitroCells, ::vitroPx, spillPad, vitroNeighbour)
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                     covered = maxOf(covered, NeighbourSpill.coveredShare(spill, cw, ch))
-                    val masked = maskBoxes + spill
+                    // On a packed screen, ink that crosses the crop's outer edge too, on either side: it comes from
+                    // outside the card, and a neighbour's overflow with no text in the crop decided a card's shape (#3043).
+                    val entering = NeighbourSpill.entering(a, c, cw, ch, m, spillPad, (2 * density).roundToInt(), packed = si != null)
+                    val masked = maskBoxes + spill + entering
                     val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
