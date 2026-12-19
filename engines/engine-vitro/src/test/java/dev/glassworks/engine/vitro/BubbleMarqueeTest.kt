@@ -120,11 +120,11 @@ class BubbleMarqueeTest {
         val name = "\u05DE\u05E0\u05D5\u05E8\u05D4 \u05DE\u05E2\u05DC \u05D4\u05E9\u05D5\u05DC\u05D7\u05DF \u05D1\u05DE\u05D8\u05D1\u05D7"
         val (_, line) = nameAt(150, name)
         val n = name.length
-        val width = line.paint.measureText(name)
-        // Drawn from -0.5: its first char at the right end, its end at the port's start.
+        // Drawn from -0.5: its last char at the port's start, each char left of the one before it, edge to edge.
+        assertEquals(-0.5f, line.drawnSpan(n - 1)!!.first, 0.01f)
         assertEquals(-0.5f, line.drawnX(n)!!, 0.01f)
-        assertEquals(width - 0.5f, line.drawnX(0)!!, 0.5f)
-        for (i in 0 until n) assertTrue("char $i", line.drawnX(i + 1)!! <= line.drawnX(i)!!)
+        for (i in 0 until n - 1) assertEquals("char $i", line.drawnSpan(i + 1)!!.second, line.drawnSpan(i)!!.first, 0.01f)
+        assertEquals("starts at its right edge", line.drawnSpan(0)!!.second, line.drawnX(0)!!, 0f)
     }
 
     @Test
@@ -133,14 +133,15 @@ class BubbleMarqueeTest {
         val hebrew = "\u05DE\u05E0\u05D5\u05E8\u05D4 \u05DE\u05E2\u05DC \u05D4\u05E9\u05D5\u05DC\u05D7\u05DF"
         val name = latin + hebrew
         val (_, line) = nameAt(150, name)
-        // A Latin first char sets the line left to right: the Latin run from the port's start, reading right.
-        assertEquals(-0.5f, line.drawnX(0)!!, 0.01f)
-        for (i in 0 until latin.length - 1) assertTrue("latin $i", line.drawnX(i + 1)!! > line.drawnX(i)!!)
-        // The Hebrew run sits right of it and reads right to left: its first char right of its last.
-        val first = latin.length
+        fun span(i: Int) = line.drawnSpan(i)!!
+        // A Latin first char sets the line left to right: the Latin run from the port's start, edge to edge.
+        assertEquals(-0.5f, span(0).first, 0.01f)
+        for (i in 0 until latin.length - 1) assertEquals("latin $i", span(i).second, span(i + 1).first, 0.01f)
+        // The Hebrew run right after it, read right to left: its last char next to the space, its first at the end.
         val last = name.length - 1
-        assertTrue(line.drawnX(first)!! > line.drawnX(last)!!)
-        assertTrue(line.drawnX(last)!! >= line.drawnX(latin.length - 1)!!)
+        assertEquals(span(latin.length - 1).second, span(last).first, 0.01f)
+        for (i in latin.length until last) assertEquals("hebrew $i", span(i + 1).second, span(i).first, 0.01f)
+        assertEquals(line.drawnX(name.length)!!, span(latin.length).second, 0.01f)
     }
 
     @Test

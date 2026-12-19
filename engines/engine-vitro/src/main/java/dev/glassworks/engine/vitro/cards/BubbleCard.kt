@@ -11,7 +11,6 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
-import android.text.StaticLayout
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -47,7 +46,6 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -778,18 +776,51 @@ internal class BubbleTextLine(
 
     override val clipRightPx: Float? get() = if (overflows()) width - paddingRight - portShift else null
 
-    /**
-     * Where the marquee draws the char at [offset], from the port. A line as wide as the text, laid out as `drawText`
-     * orders it (first strong char sets the direction), so a right-to-left or mixed name reads where it's drawn. Only
-     * the device dump asks, never a draw.
-     */
+    /** Where the marquee draws the char at [offset] ([drawnSpan]'s start edge), or where the line ends. */
     override fun drawnX(offset: Int): Float? {
         if (!overflows()) return null
+        return charEdges(text?.toString().orEmpty(), offset)?.first
+    }
+
+    /** The char at [offset]'s left and right edges where the marquee draws it, from the port (device dump). */
+    override fun drawnSpan(offset: Int): Pair<Float, Float>? {
+        if (!overflows()) return null
         val t = text?.toString().orEmpty()
+        if (offset !in t.indices) return null
+        val (start, end) = charEdges(t, offset) ?: return null
+        return min(start, end) to max(start, end)
+    }
+
+    /**
+     * The char at [offset]'s start and end edges, as `drawText` orders the line: its bidi runs in visual order, the
+     * first strong char setting the direction, each run measured on the whole text. A right-to-left char starts at its
+     * right edge; the text's length, where the line ends. Only the device dump asks, never a draw.
+     */
+    private fun charEdges(t: String, offset: Int): Pair<Float, Float>? {
         if (offset !in 0..t.length) return null
-        val l = StaticLayout.Builder.obtain(t, 0, t.length, paint, ceil(widthPx).toInt() + 1)
-            .setIncludePad(false).setMaxLines(1).build()
-        return drawnShift - portShift + l.getPrimaryHorizontal(offset) - l.getLineLeft(0)
+        val bidi = java.text.Bidi(t, java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+        val count = bidi.runCount
+        val levels = ByteArray(count) { bidi.getRunLevel(it).toByte() }
+        val order = Array<Any>(count) { it }
+        java.text.Bidi.reorderVisually(levels, 0, order, 0, count)
+        val p = paint
+        var x = drawnShift - portShift
+        for (o in order) {
+            val r = o as Int
+            val s = bidi.getRunStart(r)
+            val e = bidi.getRunLimit(r)
+            val rtl = bidi.getRunLevel(r) % 2 == 1
+            val w = p.getRunAdvance(t, s, e, 0, t.length, rtl, e)
+            if (offset in s until e) {
+                val a = p.getRunAdvance(t, s, e, 0, t.length, rtl, offset)
+                val b = p.getRunAdvance(t, s, e, 0, t.length, rtl, offset + 1)
+                return if (rtl) (x + w - a) to (x + w - b) else (x + a) to (x + b)
+            }
+            x += w
+        }
+        // The line's end: its right in a left-to-right line, its left in a right-to-left one.
+        val end = if (bidi.baseIsLeftToRight()) x else drawnShift - portShift
+        return end to end
     }
 
     /** The marquee's offset at its last draw, device px (0 while held). */
