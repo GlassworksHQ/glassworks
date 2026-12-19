@@ -1,0 +1,42 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a Mushroom select card: the icon on the right, the dropdown's arrow on the left (#3104)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-select-card",
+  "entity": "input_select.blind_position"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "input_select.blind_position": {
+    "state": "open",
+    "last_changed": "-239m",
+    "attributes": {
+     "options": [
+      "open",
+      "closed"
+     ],
+     "editable": true,
+     "icon": "mdi:blinds",
+     "friendly_name": "מצב תריס"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_select.blind_position",
+    "pl": "input_select",
+    "en": "מצב תריס"
+   }
+  ]
+ }
+}
