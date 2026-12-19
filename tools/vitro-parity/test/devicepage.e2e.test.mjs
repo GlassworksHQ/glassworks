@@ -102,6 +102,40 @@ test('visible text: ellipsis, clamp and clip as the browser draws them', { skip:
   }
 });
 
+// #3035's device run (w150 tile-name-hebrew-full-width): in a left-to-right line, a Hebrew name's kept letters are its
+// visual left, so the last one kept is the leftmost. The "…" is still at the line's right, after the rightmost glyph,
+// and the run's box takes it in there, as Vitro's dump does.
+test('visible text: the ellipsis of a left-to-right line of right-to-left text', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c">מנורת המטבח מעל הכיור</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [he] = r.texts;
+    assert.ok(he.visible.endsWith('…') && he.ellipsized, he.visible);
+    const { right, ellipsis } = await page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '16px sans-serif';
+      const ellipsis = c.measureText('…').width;
+      const n = document.querySelector('.c').firstChild;
+      const rg = document.createRange();
+      const t = n.textContent;
+      // The glyphs Gecko keeps: those that end before the "…" (the probe's cut).
+      let right = 0;
+      for (let i = 0; i < t.length; i++) { rg.setStart(n, i); rg.setEnd(n, i + 1); const b = rg.getBoundingClientRect(); if (b.right <= 120 - ellipsis && t[i] !== ' ') right = Math.max(right, b.right); }
+      return { right, ellipsis };
+    });
+    // The box ends at the "…"'s right, after the rightmost glyph kept.
+    const end = he.box.x + he.box.w;
+    assert.ok(end >= right + ellipsis - 1, `box ends at ${end}, rightmost kept glyph at ${right}, "…" ${ellipsis} wide`);
+    assert.ok(end <= 120.5, `box ends at ${end}`);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('visible text: the space before an ellipsis, and text straight in a shadow root', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

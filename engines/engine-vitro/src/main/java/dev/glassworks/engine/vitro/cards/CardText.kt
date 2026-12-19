@@ -153,10 +153,13 @@ internal class ClippedNameText(context: Context, private val density: Float) : G
     override val textShiftPx: Float get() = 0f
     override val clipRightPx: Float? get() = clipCss?.let { it * density }
 
-    override fun drawnX(offset: Int): Float? {
+    override fun drawnX(offset: Int): Float? = bareCut()?.drawnX(offset)
+
+    override fun drawnSpan(offset: Int): Pair<Float, Float>? = bareCut()?.drawnSpan(offset)
+
+    private fun bareCut(): GeckoBareCut? {
         val box = clipCss ?: return null
-        val b = bare ?: GeckoBareCut(text, paint, 0, Math.round(box * density), density).also { bare = it }
-        return b.drawnX(offset)
+        return bare ?: GeckoBareCut(text, paint, 0, Math.round(box * density), density).also { bare = it }
     }
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
