@@ -1,0 +1,321 @@
+{
+ "case": "rtl-he-alarm-panel",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c919d868fb164edfdf4cf58d624ea2bfc0d40c6fe9e57295b960a18f9fa032af",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 518
+ },
+ "docSize": {
+  "width": 960,
+  "height": 550
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 502,
+   "type": "hui-alarm-panel-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "אזעקה",
+   "x": 412.34,
+   "y": 22.59,
+   "w": 70.66,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לא דרוך",
+   "x": 33,
+   "y": 29.25,
+   "w": 41.7,
+   "h": 14,
+   "size": 12.25,
+   "weight": 400,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "דרוך לא בבית",
+   "x": 210.16,
+   "y": 89,
+   "w": 79.69,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "קוד",
+   "x": 287.61,
+   "y": 145,
+   "w": 21.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1",
+   "x": 171.17,
+   "y": 214.8,
+   "w": 13.64,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2",
+   "x": 243.17,
+   "y": 214.8,
+   "w": 13.64,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3",
+   "x": 315.17,
+   "y": 214.8,
+   "w": 13.64,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "4",
+   "x": 171.17,
+   "y": 286.8,
+   "w": 13.64,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5",
+   "x": 243.17,
+   "y": 286.8,
+   "w": 13.64,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6",
+   "x": 315.17,
+   "y": 286.8,
+   "w": 13.64,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "7",
+   "x": 171.17,
+   "y": 358.8,
+   "w": 13.64,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "8",
+   "x": 243.17,
+   "y": 358.8,
+   "w": 13.64,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9",
+   "x": 315.17,
+   "y": 358.8,
+   "w": 13.64,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0",
+   "x": 243.17,
+   "y": 430.8,
+   "w": 13.64,
+   "h": 28,
+   "size": 24,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "alarm_control_panel.house_alarm": {
+   "s": "disarmed",
+   "a": {
+    "code_format": "number",
+    "changed_by": null,
+    "code_arm_required": false,
+    "friendly_name": "אזעקת הבית",
+    "supported_features": 6
+   },
+   "lc": 1794485880,
+   "lu": 1794485880
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "alarm_control_panel.house_alarm",
+    "pl": "template",
+    "en": "אזעקת הבית"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "alarm_control_panel"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "alarm_control_panel": {
+     "_": {
+      "default": "mdi:shield",
+      "state": {
+       "armed_away": "mdi:shield-lock",
+       "armed_custom_bypass": "mdi:security",
+       "armed_home": "mdi:shield-home",
+       "armed_night": "mdi:shield-moon",
+       "armed_vacation": "mdi:shield-airplane",
+       "disarmed": "mdi:shield-off",
+       "pending": "mdi:shield-outline",
+       "triggered": "mdi:bell-ring"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.alarm_control_panel.entity_component._.state.armed": "דרוך",
+    "component.alarm_control_panel.entity_component._.state.armed_away": "דרוך - בחוץ",
+    "component.alarm_control_panel.entity_component._.state.armed_custom_bypass": "מעקף מותאם אישית דרוך",
+    "component.alarm_control_panel.entity_component._.state.armed_home": "דרוך - בבית",
+    "component.alarm_control_panel.entity_component._.state.armed_night": "דרוך - לילה",
+    "component.alarm_control_panel.entity_component._.state.armed_vacation": "דרוך - חופשה",
+    "component.alarm_control_panel.entity_component._.state.arming": "דורך",
+    "component.alarm_control_panel.entity_component._.state.disarmed": "לא דרוך",
+    "component.alarm_control_panel.entity_component._.state.disarming": "מנטרל",
+    "component.alarm_control_panel.entity_component._.state.pending": "ממתין",
+    "component.alarm_control_panel.entity_component._.state.triggered": "מופעל",
+    "component.alarm_control_panel.entity_component._.state_attributes.changed_by.name": "השתנה על ידי",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.name": "קוד לדריכה",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.state.false": "לא נדרש",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.state.true": "נדרש",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.name": "תבנית קוד",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.number": "מספר",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.text": "טקסט"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

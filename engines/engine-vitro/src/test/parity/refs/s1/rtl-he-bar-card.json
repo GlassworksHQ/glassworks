@@ -1,0 +1,345 @@
+{
+ "case": "rtl-he-bar-card",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7443434941e2a79896973ca4683a799e8b36cd7d6cf8d6147fdbbf2302357a40",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 283
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 266.8,
+   "type": "bar-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "דיו",
+   "x": 458.84,
+   "y": 21,
+   "w": 24.16,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "שחור",
+   "x": 408.2,
+   "y": 77.59,
+   "w": 30.8,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "74",
+   "x": 384.47,
+   "y": 77.59,
+   "w": 15.73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 370.73,
+   "y": 77.59,
+   "w": 10.27,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ציאן",
+   "x": 414.39,
+   "y": 125.59,
+   "w": 24.61,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "38",
+   "x": 390.66,
+   "y": 125.59,
+   "w": 15.73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 376.92,
+   "y": 125.59,
+   "w": 10.27,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מג'נטה",
+   "x": 397.44,
+   "y": 173.59,
+   "w": 41.56,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12",
+   "x": 373.7,
+   "y": 173.59,
+   "w": 15.73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 359.97,
+   "y": 173.59,
+   "w": 10.27,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "צהוב",
+   "x": 409.63,
+   "y": 221.59,
+   "w": 29.38,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "55",
+   "x": 385.89,
+   "y": 221.59,
+   "w": 15.73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 372.16,
+   "y": 221.59,
+   "w": 10.27,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.printer_black_ink": {
+   "s": "74",
+   "a": {
+    "unit_of_measurement": "%",
+    "icon": "mdi:water",
+    "friendly_name": "Office Printer Black ink"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "sensor.printer_cyan_ink": {
+   "s": "38",
+   "a": {
+    "unit_of_measurement": "%",
+    "icon": "mdi:water",
+    "friendly_name": "Office Printer Cyan ink"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "sensor.printer_magenta_ink": {
+   "s": "12",
+   "a": {
+    "unit_of_measurement": "%",
+    "icon": "mdi:water",
+    "friendly_name": "Office Printer Magenta ink"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "sensor.printer_yellow_ink": {
+   "s": "55",
+   "a": {
+    "unit_of_measurement": "%",
+    "icon": "mdi:water",
+    "friendly_name": "Office Printer Yellow ink"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Black ink",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.printer_cyan_ink",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Cyan ink",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.printer_magenta_ink",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Magenta ink",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.printer_yellow_ink",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Yellow ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Office Printer"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "כבוי",
+    "component.sensor.entity_component._.state.on": "מופעל",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "איפוס אחרון",
+    "component.sensor.entity_component._.state_attributes.options.name": "מצבים אפשריים",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "מצב מחלקה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "זווית מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "סה\"כ",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "סה\"כ גידול"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

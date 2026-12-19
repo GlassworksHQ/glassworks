@@ -1,0 +1,45 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a light's tile named in English. HA reads the name right to left: it starts by the icon on the right, and at a narrow width it's cut where GeckoView cuts it (#3104)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.kitchen_ceiling"
+ },
+ "expect": {
+  "light.kitchen_ceiling": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 77,
+     "friendly_name": "Kitchen ceiling light",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_ceiling",
+    "pl": "template",
+    "en": "Kitchen ceiling light"
+   }
+  ]
+ }
+}
