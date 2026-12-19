@@ -198,12 +198,27 @@ data class ResolvedTheme(
     private val colors = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     /**
-     * The theme's `--<name>` as a color: the theme's own value, else HA's ([ThemeDefaults]), and HA's too when the
-     * theme's isn't a color. Parsed once per theme. [name] must have a default ([ThemeDefaults.color]).
+     * The theme's `--<name>` as a color: the theme's own value, else HA's declaration of it ([HaRootVars]) through the
+     * theme's variables (`var(--ha-color-neutral-60)` takes the theme's neutral 60), else HA's value ([ThemeDefaults]),
+     * which a value that isn't a color takes too. Parsed once per theme. [name] must have a default.
      */
     fun color(name: String): Int = colors.getOrPut(name) {
-        vars[name]?.let { ThemeResolver.parseColor(if ("var(" in it) ThemeResolver.resolveValue(it, vars, 0) else it) }
+        val own = vars[name]
+        (if (own != null) ThemeResolver.parseColor(if ("var(" in own) ThemeResolver.resolveValue(own, vars, 0) else own) else haDeclared(name))
             ?: requireNotNull(ThemeDefaults.color(name, dark)) { "No default for --$name" }
+    }
+
+    private fun haDeclared(name: String): Int? {
+        val ha = HaRootVars.of(dark)
+        val declared = ha[name] ?: return null
+        return ThemeResolver.parseColor(if ("var(" in declared) ThemeResolver.resolveValue(declared, Over(vars, ha), 0) else declared)
+    }
+
+    /** [top]'s names over [base]'s, without copying either: the scope a `var()` resolves in. */
+    private class Over(private val top: Map<String, String>, private val base: Map<String, String>) : AbstractMap<String, String>() {
+        override val entries: Set<Map.Entry<String, String>> get() = (base + top).entries
+        override fun get(key: String): String? = top[key] ?: base[key]
+        override fun containsKey(key: String): Boolean = key in top || key in base
     }
 
     /**
