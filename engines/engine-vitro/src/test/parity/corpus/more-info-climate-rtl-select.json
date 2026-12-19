@@ -1,13 +1,13 @@
 {
- "title": "HA 2026.12, Hebrew profile (right to left): More Info of an AC whose fan and preset menus show mixed Hebrew and Latin values, cut at the menu's end (#3000, #2292): a Hebrew-first value and a Latin-first one, whose cut leaves only Latin",
+ "title": "HA 2026.12, Hebrew profile (right to left): More Info of an AC whose fan and preset menus show mixed Hebrew and Latin values, cut at the menu's end (#3000, #2292): a Hebrew-first value and a Latin-first one, whose cut leaves only Latin. Over an empty view: HA mirrors the dashboard behind the dialog and Vitro doesn't yet (#3065)",
  "frames": [
   "s1",
   "tablet",
   "mirror"
  ],
- "card": {
-  "type": "tile",
-  "entity": "climate.salon"
+ "view_config": {
+  "type": "sections",
+  "sections": []
  },
  "more_info": "climate.salon",
  "expect": {

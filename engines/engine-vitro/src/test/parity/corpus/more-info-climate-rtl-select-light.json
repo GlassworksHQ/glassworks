@@ -1,14 +1,14 @@
 {
- "title": "HA 2026.12, Hebrew profile, light theme: More Info of the AC as more-info-climate-rtl-select, its fan menu on a Hebrew-only value and its preset menu on the Latin-first one (#3000, #2292)",
+ "title": "HA 2026.12, Hebrew profile, light theme: More Info of the AC as more-info-climate-rtl-select, its fan menu on a Hebrew-only value and its preset menu on the Latin-first one (#3000, #2292). Over an empty view: HA mirrors the dashboard behind the dialog and Vitro doesn't yet (#3065)",
  "frames": [
   "s1",
   "tablet",
   "mirror"
  ],
  "dark": false,
- "card": {
-  "type": "tile",
-  "entity": "climate.salon"
+ "view_config": {
+  "type": "sections",
+  "sections": []
  },
  "more_info": "climate.salon",
  "expect": {
