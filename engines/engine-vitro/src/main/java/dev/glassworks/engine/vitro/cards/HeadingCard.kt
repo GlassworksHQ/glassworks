@@ -121,13 +121,18 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             val fade = minOf(w, ctx.px(16f)).toFloat()
             val layer = canvas.saveLayer(0f, 0f, w.toFloat(), height.toFloat(), null)
             super.dispatchDraw(canvas)
-            // The gradient follows the width: made once per width, not every draw.
-            if (fadeShader == null || fadeShaderWidth != w) {
-                fadeShader = LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            // `.scroll-fade-end:dir(rtl)`: `--scroll-fade-direction: to left`, so a right-to-left row fades on the left,
+            // where it's cut (scroll-fade-controller.ts). The gradient follows the width: made once per width and side.
+            val rtl = pageRtl(this)
+            if (fadeShader == null || fadeShaderWidth != w || fadeShaderRtl != rtl) {
+                fadeShader = if (rtl) LinearGradient(fade, 0f, 0f, 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                else LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
                 fadeShaderWidth = w
+                fadeShaderRtl = rtl
             }
             fadePaint.shader = fadeShader
-            canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
+            if (rtl) canvas.drawRect(0f, 0f, fade, height.toFloat(), fadePaint)
+            else canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
             canvas.restoreToCount(layer)
         }
 
@@ -135,6 +140,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         private var fadeShader: LinearGradient? = null
         private var fadeShaderWidth = -1
+        private var fadeShaderRtl = false
     }.apply {
         clipChildren = true
         addView(badgesRow)
