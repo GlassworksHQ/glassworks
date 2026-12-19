@@ -734,6 +734,8 @@ adb_net_disable() { # id
 }
 adb_harden() { # enforces ro.adb.secure=1 unless persist.glassworks.adb_auth=off, and enforces Network ADB / TCP port
   restart_=""
+  # Agent startup repairs the key folder too: frame bundle OTAs don't update the boot-image loader.
+  adb_repair_dir 2>/dev/null || say "adb: couldn't repair the key folder"
   want_=$(getprop $ADB_AUTH_PROP); [ "$want_" = off ] || want_=on
   live_=$(getprop ro.adb.secure)
   if [ "$want_" = on ] && [ "$live_" != 1 ]; then
@@ -798,9 +800,17 @@ adb_write() { # file: replaces $ADB_KEYS with it, keeping owner, mode and label
   chown "${own_:-1000:2000}" "$1" && chmod "${mode_:-640}" "$1" && mv -f "$1" "$ADB_KEYS" || { rm -f "$1"; return 1; }
   restorecon "$ADB_KEYS" 2>/dev/null; return 0
 }
+adb_repair_dir() { # the ADB key folder: owner system:shell (else 1000:2000), mode 2750, label; fails if owner or mode can't be set
+  d_=${ADB_KEYS%/*}
+  mkdir -p "$d_" 2>/dev/null || return 1
+  chown system:shell "$d_" 2>/dev/null || chown 1000:2000 "$d_" 2>/dev/null || return 1
+  chmod 2750 "$d_" 2>/dev/null || return 1
+  restorecon "$d_" 2>/dev/null || chcon u:object_r:adb_keys_file:s0 "$d_" 2>/dev/null || true
+}
 adb_build() { # fingerprint-to-leave-out|"" extra-lines|"": $ADB_KEYS.gw.tmp
   n_=0; b_=0
-  mkdir -p "${ADB_KEYS%/*}" || return 1
+  # Panels set up before 1.1.5 never ran firstboot's folder setup: repair the folder here too.
+  adb_repair_dir || return 1
   { if [ -f "$ADB_KEYS" ]; then
       while IFS= read -r bk_ || [ -n "$bk_" ]; do
         [ -n "$1" ] && [ "$(adb_fp "$bk_")" = "$1" ] && continue
