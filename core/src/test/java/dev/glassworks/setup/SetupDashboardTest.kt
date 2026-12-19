@@ -30,7 +30,7 @@ class SetupDashboardTest {
     @Before fun prepare() {
         prefs.urlSetting = "$base/lovelace/kitchen"
         Dashboards.report(listOf(Dashboard("kitchen-panel", "Kitchen")))
-        picker = SetupDashboard(app) { signedIn }
+        picker = SetupDashboard(app, signedIn = { signedIn })
     }
 
     @After fun close() { Dashboards.clear() }
@@ -77,5 +77,18 @@ class SetupDashboardTest {
         assertFalse(change.restart)
         assertEquals("$base/kitchen-panel", prefs.urlSetting)
         assertTrue(prefs.vitroEnabled)
+    }
+
+    @Test fun choicesReturnsCompatibilityWhenCheckingIsEnabled() {
+        var calls = 0
+        val checked = SetupDashboard(app, signedIn = { true }) {
+            calls++
+            mapOf("Kitchen" to 0)
+        }
+        SetupPrefs(app).dashboardAnswered = true
+        assertEquals(mapOf("Kitchen" to 0), checked.choices(check = true)?.compatibility)
+        assertEquals(1, calls)
+        assertEquals(emptyMap<String, Int>(), checked.choices(check = false)?.compatibility)
+        assertEquals(1, calls)
     }
 }

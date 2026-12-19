@@ -30,6 +30,7 @@ export function useRouteSync(entry: Entry, path: string, nav: { replace(url: str
     }
     const withinSetup = last.current !== undefined && s.screen === 'setup' && SET_UP.some((route) => route === step);
     last.current = path;
+    if (!moved && s.busy === 'route') return;
     const d = moved && (!entry.demo || withinSetup) ? onNavigate(s, session.started, step) : onState(s, step);
     if (d.kind === 'replace') to(d.step);
     if (d.kind === 'push' && pushing.current !== url(d.step)) { pushing.current = url(d.step); nav.push(url(d.step)); }

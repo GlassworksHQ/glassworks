@@ -7,6 +7,7 @@ import dev.glassworks.Glassworks
 import dev.glassworks.InstallerGlue
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
@@ -17,6 +18,7 @@ private val T = Catalog("onboarding")
 internal class SetupDashboard(
     private val context: Context,
     private val signedIn: () -> Boolean = { HaAuth.signedIn },
+    private val compatibility: (List<Dashboard>) -> Map<String, Int> = DashboardCompatibility::results,
 ) {
     private val prefs = KioskPrefs(context)
     private val setup = SetupPrefs(context)
@@ -33,12 +35,12 @@ internal class SetupDashboard(
             engine = (if (prefs.vitroEnabled) DisplayEngine.VITRO else DisplayEngine.BROWSER).wire,
             dashboards = DashboardOptions.pickerOptions(list, current),
             dashboard = current,
-            compatibility = if (check) DashboardCompatibility.results(list) else emptyMap(),
+            compatibility = if (check) compatibility(list) else emptyMap(),
         )
     }
 
     fun step(runtime: Glassworks) = DashboardStep(
-        choices = { choices(check = !setup.dashboardAnswered) },
+        choices = { choices(check = true) },
         answered = { setup.dashboardAnswered },
         markAnswered = { if (!setup.dashboardAnswered) setup.dashboardAnswered = true },
         save = { label, mode ->

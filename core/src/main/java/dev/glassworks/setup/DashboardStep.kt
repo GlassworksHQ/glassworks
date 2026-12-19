@@ -41,11 +41,14 @@ class DashboardStep(
     override val id = "dashboard"
     override val title get() = T("onboarding.dashboard.step")
     override val reason get() = T("onboarding.dashboard.title")
-    override fun done() = answered() || choices() == null
+    override fun done() = answered()
 
     override val ops = mapOf("answer" to SetupOp {
-        markAnswered()
-        null
+        if (choices() == null) T("onboarding.dashboard.signin_required")
+        else {
+            markAnswered()
+            null
+        }
     })
 
     override fun screen(context: Context, host: SetupHost): SetupScreen = Screen(context, host)
@@ -196,15 +199,15 @@ class DashboardStep(
             private val dot = g.dot(Glass.MU)
             private val status = note("", 13f)
             val view = column().apply {
-                setPadding(px(6), px(6), px(6), px(8))
-                addView(art.dashboard(), LP(-1, px(if (large) 104 else 56)))
+                setPadding(px(1), px(1), px(1), px(10))
+                addView(art.dashboard(), LP(-1, px(if (large) 96 else 56)))
                 addView(row().apply {
-                    setPadding(px(6), px(5), px(4), px(2))
+                    setPadding(px(12), px(9), px(10), px(2))
                     addView(name(label), LP(0, -2, 1f))
                     addView(art.check(), LP(px(20), px(20)))
                 })
                 addView(row().apply {
-                    setPadding(px(6), 0, 0, 0)
+                    setPadding(px(12), 0, px(10), 0)
                     addView(dot, LP(px(6), px(6)).apply { marginEnd = px(6) })
                     addView(status)
                 })

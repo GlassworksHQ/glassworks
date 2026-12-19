@@ -23,12 +23,15 @@ object VitroCompatibility : DashboardPlanner {
         openingView(IslandBudget.forDevice(context), origin, userId, resources, config)
 
     internal fun openingView(budget: Int, origin: String, userId: String, resources: JSONArray, config: JSONObject): Int? {
-        if (OriginalStatesStrategy.uses(config)) return null
+        if (OriginalStatesStrategy.isOriginalStates(config)) return null
         val dashboard = LovelaceParser.parseDashboard(config)
         if (WebFallback.dashboardReason(dashboard) != null) return -1
-        if (dashboard.views.size != config.optJSONArray("views")?.length()) return null
-        val view = dashboard.views.getOrNull(dashboard.viewIndex(null, userId)) ?: return null
+        val rawViews = config.optJSONArray("views")
+        if (dashboard.views.size != rawViews?.length()) return null
+        val index = dashboard.viewIndex(null, userId)
+        val view = dashboard.views.getOrNull(index) ?: return null
         if (!view.visibleTo(userId)) return null
+        if (OriginalStatesStrategy.isOriginalStates(rawViews.optJSONObject(index))) return null
         val items = (0 until resources.length()).map { i ->
             val item = resources.optJSONObject(i) ?: return null
             val url = (item.opt("url") as? String)?.takeIf { it.isNotBlank() } ?: return null

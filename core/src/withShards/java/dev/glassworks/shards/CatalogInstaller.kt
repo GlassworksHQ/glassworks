@@ -69,6 +69,7 @@ class CatalogInstaller(
         val file = File(downloads, "catalog-" + entry.id + ".gwp.part")
         try {
             val gwp = entry.gwp ?: return T("shards.add.notReleased")
+            if (entry.id in store.removing()) return T("shards.add.restartFirst")
             if (freeSpace() < gwp.size * 2 + SPACE_MARGIN) return T("shards.add.space")
             if (!downloads.isDirectory && !downloads.mkdirs()) throw IOException("cannot make ${downloads.path}")
             download(gwp, file)?.let { return it }
@@ -88,7 +89,11 @@ class CatalogInstaller(
                 return T("shards.add.mismatch")
             }
             val installed = synchronized(store) {
-                if ((entry.id in store.ids()) != update || entry.id in store.removing()) {
+                if (entry.id in store.removing()) {
+                    store.discard(staged)
+                    return T("shards.add.restartFirst")
+                }
+                if ((entry.id in store.ids()) != update) {
                     store.discard(staged)
                     return T("shards.add.unavailable")
                 }

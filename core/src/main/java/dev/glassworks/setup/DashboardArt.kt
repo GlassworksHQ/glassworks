@@ -87,36 +87,57 @@ internal class DashboardArt(private val g: Glass) {
         }
     }
 
-    private fun frost(y: Float, h: Float) =
-        LinearGradient(0f, y, 0f, y + h, 0x1cffffff, 0x0bffffff, Shader.TileMode.CLAMP)
+    private fun frost(y: Float, h: Float, top: Int, bottom: Int) =
+        LinearGradient(0f, y, 0f, y + h, top, bottom, Shader.TileMode.CLAMP)
 
-    private val frostTall = frost(7.5f, 81f)
-    private val frostTop = frost(7.5f, 37f)
-    private val frostBottom = frost(51.5f, 37f)
+    private val sheetFill = frost(13f, 84f, 0x1cffffff, 0x0affffff)
+    private val boxTall = frost(21f, 68f, 0x22ffffff, 0x0effffff)
+    private val boxTop = frost(21f, 29f, 0x22ffffff, 0x0effffff)
+    private val boxBottom = frost(56f, 34f, 0x22ffffff, 0x0effffff)
+    private val foldShade = frost(68f, 16f, 0x00000000, 0x33000000)
+    private val topStageClip = Path().apply {
+        addRoundRect(0f, 0f, 208f, 84f, floatArrayOf(15f, 15f, 15f, 15f, 0f, 0f, 0f, 0f), Path.Direction.CW)
+    }
 
-    /** Non-descriptive frosted-gray bento boxes (same layout as Kiln's Bento). */
-    fun dashboard() = drawing(208, 96) { p, _ ->
+    /** Non-descriptive frosted-gray dashboard sheet tucked behind the bottom fold (matches Kiln's Bento). */
+    fun dashboard() = drawing(208, 84) { p, _ ->
+        save()
+        clipPath(topStageClip)
         p.shader = null
         p.style = Paint.Style.FILL
-        p.color = 0xff11141b.toInt()
-        drawRoundRect(0f, 0f, 208f, 96f, 9f, 9f, p)
+        p.color = 0x700a0c12
+        drawRect(0f, 0f, 208f, 84f, p)
 
-        fun box(x: Float, y: Float, w: Float, h: Float, fill: LinearGradient) {
+        fun pane(x: Float, y: Float, w: Float, h: Float, r: Float, fill: LinearGradient, stroke: Int) {
             p.style = Paint.Style.FILL
             p.alpha = 255
             p.shader = fill
-            drawRoundRect(x, y, x + w, y + h, 7f, 7f, p)
+            drawRoundRect(x, y, x + w, y + h, r, r, p)
             p.shader = null
             p.style = Paint.Style.STROKE
             p.strokeWidth = 1f
-            p.color = 0x1fffffff
-            drawRoundRect(x, y, x + w, y + h, 7f, 7f, p)
+            p.color = stroke
+            drawRoundRect(x, y, x + w, y + h, r, r, p)
         }
 
-        box(7.5f, 7.5f, 67f, 81f, frostTall)
-        box(81.5f, 7.5f, 56f, 37f, frostTop)
-        box(144.5f, 7.5f, 56f, 37f, frostTop)
-        box(81.5f, 51.5f, 119f, 37f, frostBottom)
+        // Dashboard sheet extending below y = 84 so it sits tucked behind the fold
+        pane(15.5f, 13.5f, 177f, 84f, 9.5f, sheetFill, 0x28ffffff)
+        pane(23.5f, 21.5f, 55f, 68f, 5.5f, boxTall, 0x1effffff)
+        pane(84.5f, 21.5f, 46f, 29f, 5.5f, boxTop, 0x1effffff)
+        pane(136.5f, 21.5f, 48f, 29f, 5.5f, boxTop, 0x1effffff)
+        pane(84.5f, 56.5f, 100f, 34f, 5.5f, boxBottom, 0x1effffff)
+
+        // Subtle fold shadow + hairline divider along the fold
+        p.style = Paint.Style.FILL
+        p.alpha = 255
+        p.shader = foldShade
+        drawRect(0f, 68f, 208f, 84f, p)
+        p.shader = null
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1f
+        p.color = 0x1effffff
+        drawLine(0f, 83.5f, 208f, 83.5f, p)
+        restore()
     }
 
     private companion object {

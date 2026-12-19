@@ -47,4 +47,12 @@ class VitroCompatibilityTest {
         assertNull(check("""{"strategy":{"type":"original-states"}}"""))
         assertNull(check("""null,{"cards":[]}"""))
     }
+
+    @Test fun originalStatesOnANonOpeningViewDoesNotMakeTheOpeningViewUnchecked() {
+        val views = """
+            {"cards":[{"type":"tile","entity":"light.desk"}]},
+            {"strategy":{"type":"original-states"}}
+        """
+        assertEquals(0, check(views))
+    }
 }

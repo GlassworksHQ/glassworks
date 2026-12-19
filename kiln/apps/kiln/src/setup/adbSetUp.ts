@@ -339,6 +339,8 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   set panesDraft(v: Record<string, boolean> | undefined) { this.steps.panesDraft = v; }
   get haAddress(): string | undefined { return this.steps.haAddress; }
   set haAddress(v: string | undefined) { this.steps.haAddress = v; }
+  get dashboardDraft() { return this.steps.dashboardDraft; }
+  set dashboardDraft(v: { dashboard?: string; engine?: DashboardEngine } | undefined) { this.steps.dashboardDraft = v; }
   /**
    * Home Assistant. The app can restart right after a Wi-Fi join (it found Home Assistant), so its setup channel may be
    * down for a while: one clear waiting state until it is back, never read as an older app with no channel.

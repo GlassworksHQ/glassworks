@@ -70,9 +70,12 @@ internal class DashboardFixture {
 class DashboardStepTest {
     @Before fun prepare() = Mockup.interFromSources()
 
-    @Test fun unavailableAndSettledStepsDoNotBlockSetup() = with(DashboardFixture()) {
+    @Test fun unsignedInStepStaysPendingUntilSignedInAndSettled() = with(DashboardFixture()) {
         options = null
-        assertTrue(step.done())
+        assertFalse(step.done())
+        assertEquals("Sign in to Home Assistant first.", step.ops.getValue("answer").run(JSONObject()))
+        assertFalse(answered)
+        assertFalse(step.done())
         options = initial
         assertFalse(step.done())
         assertNull(step.ops.getValue("answer").run(JSONObject()))

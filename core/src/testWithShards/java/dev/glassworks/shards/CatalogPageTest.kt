@@ -259,6 +259,13 @@ class CatalogPageTest {
         assertTrue(host.store.enabledIds().isEmpty())
     }
 
+    @Test fun `updating a shard pending removal asks for a restart first`() {
+        host.store.install(gwp("1.0.0").inputStream())
+        host.store.removeAtNextStart("chime")
+        val c = catalog("1.1.0", gwp("1.1.0"))
+        assertEquals("Restart Glassworks first to finish removing the old one.", run(state(c)))
+    }
+
     private companion object {
         val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
     }

@@ -464,6 +464,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
   set panesDraft(v: Record<string, boolean> | undefined) { this.setUp.panesDraft = v; }
   get haAddress(): string | undefined { return this.setUp.haAddress; }
   set haAddress(v: string | undefined) { this.setUp.haAddress = v; }
+  get dashboardDraft() { return this.setUp.dashboardDraft; }
+  set dashboardDraft(v: { dashboard?: string; engine?: DashboardEngine } | undefined) { this.setUp.dashboardDraft = v; }
   homeAssistant(): Promise<void> { return this.setUp.homeAssistant(); }
   signIn(url: string): void { this.setUp.signIn(url); }
   saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void> { return this.setUp.saveHa(url, dashboard, engine); }

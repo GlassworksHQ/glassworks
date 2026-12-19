@@ -39,7 +39,7 @@ export function Shards({ setup, steps, busy }: {
           const on = selected.includes(id);
           return (
             <button key={id} type="button" aria-pressed={on} disabled={disabled}
-              onClick={() => setSelected(on ? selected.filter((x) => x !== id) : [...selected, id])}>
+              onClick={() => { setSelected(on ? selected.filter((x) => x !== id) : [...selected, id]); }}>
               {image && <img src={image.src} alt=""/>}
               <span className={s.shardName}>{name}<span>{on ? t('shards.selected') : t('shards.add')}</span></span>
               <span className={s.about}>{description}</span>
@@ -55,7 +55,7 @@ export function Shards({ setup, steps, busy }: {
         <span/>
         <button type="button" className="btn ember" disabled={disabled}
           onClick={() => void steps.click('shards', () => steps.installShards(selected))}>
-          {names.length === 0 ? t('shards.skip') : names.length === 1 ? t('shards.install', { name: names[0]! }) : t('shards.installMany', { count: names.length })}
+          {names.length === 0 ? t('shards.skip') : names.length === 1 && names[0] !== undefined ? t('shards.install', { name: names[0] }) : t('shards.installMany', { count: names.length })}
         </button>
       </Foot>
     </section>

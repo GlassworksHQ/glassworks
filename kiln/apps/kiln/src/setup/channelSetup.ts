@@ -45,6 +45,8 @@ export interface SetupSteps {
   haAddress?: string;
   /** The Panes switches as the person set them, kept if the step's screen goes and comes back (pairing again). */
   panesDraft?: Record<string, boolean>;
+  /** Unsaved dashboard and display mode choices, kept across Back navigation until saved. */
+  dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
   signIn(url: string): void;
   saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void>;
   /** Skip the sign-in (the panel asks for it on its own screen): keeps a valid address, then moves on. */
@@ -94,6 +96,7 @@ const hasDashboardChoice = (ha: SetupState['ha']) => !!ha.engine || (ha.dashboar
 export class ChannelSetup {
   haAddress?: string;
   panesDraft?: Record<string, boolean>;
+  dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
   /** The panel's address on Wi-Fi, from the last state it sent. */
   ip?: string;
   private channel?: SetupChannel;
@@ -337,6 +340,7 @@ export class ChannelSetup {
         if (!stale() && now.phase === 'ha') this.d.show({ ...now, busy: false, error: (e as Error).message });
         return;
       }
+      this.dashboardDraft = undefined;
     }
     if (!stale()) await this.shards();
   }
@@ -385,12 +389,20 @@ export class ChannelSetup {
   async shards(): Promise<void> {
     if (!this.d.has?.('shards')) return this.panes();
     const g = this.gen;
-    const c = await this.connect();
-    if (g !== this.gen || !this.d.here()) return;
-    if (!c?.state) { this.d.unreachable(); return; }
-    this.offers(c.state);
-    if (!c.state.shards?.length) return this.panes();
-    this.d.show({ phase: 'shards', shards: c.state.shards });
+    const stale = () => g !== this.gen || !this.d.here();
+    if (!(await this.connect())) { if (!stale()) this.d.unreachable(); return; }
+    let st: SetupState;
+    try {
+      st = await this.request((x) => x.getState());
+    } catch (e) {
+      if (!stale()) this.d.unreachable(e);
+      return;
+    }
+    if (stale()) return;
+    this.ip = st.ip ?? this.ip;
+    this.offers(st);
+    if (!st.shards?.length) return this.panes();
+    this.d.show({ phase: 'shards', shards: st.shards });
   }
 
   async installShards(ids: readonly string[]): Promise<void> {
@@ -399,22 +411,29 @@ export class ChannelSetup {
     if (!ids.length) return this.panes();
     const g = this.gen;
     const stale = () => g !== this.gen || !this.d.here() || this.d.phase().phase !== 'shards';
-    this.d.show({ ...s, busy: true, error: undefined });
+    let shards = s.shards;
+    this.d.show({ phase: 'shards', shards, busy: true, error: undefined });
     try {
       // A lost reply may mean the install succeeded. Refresh on retry instead of replaying it automatically.
       if (s.error) {
         const st = await this.request((x) => x.getState());
         if (stale()) return;
         this.offers(st);
-        ids = ids.filter((id) => st.shards?.some((card) => card.id === id));
+        shards = st.shards ?? [];
+        ids = ids.filter((id) => shards.some((card) => card.id === id));
+        if (!shards.length) { await this.panes(); return; }
+        this.d.show({ phase: 'shards', shards, busy: true, error: undefined });
       }
       if (ids.length) {
-        const st = await this.channel!.installShards(ids);
+        const channel = this.channel ?? await this.connect();
+        if (stale()) return;
+        if (!channel) { this.d.unreachable(); return; }
+        const st = await channel.installShards(ids);
         if (stale()) return;
         this.offers(st);
       }
     } catch (e) {
-      if (!stale()) this.d.show({ ...s, busy: false, error: (e as Error).message });
+      if (!stale()) this.d.show({ phase: 'shards', shards, busy: false, error: (e as Error).message });
       return;
     }
     await this.panes();
