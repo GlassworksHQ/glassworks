@@ -158,6 +158,24 @@ class CardsRtlMirrorTest {
         assertEquals("the checked knob over the on half", x(on), x(knob))
     }
 
+    /** The target temperature's value takes the page's paragraph ([PageParagraph]): "21.0 °C" reads "C° 21.0" there. */
+    @Test
+    fun aFeatureValueTakesThePageParagraph() {
+        val json = """{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature", "style": "buttons"}]}"""
+        val heat = EntityState(
+            "climate.hall", "heat",
+            mapOf("friendly_name" to "תרמוסטט", "hvac_modes" to listOf("off", "heat"), "min_temp" to 7, "max_temp" to 30,
+                "target_temp_step" to 0.5, "temperature" to 21, "current_temperature" to 19.5, "supported_features" to 385),
+            lastChanged = 0.0,
+        )
+        fun value(card: View) = all(card).filterIsInstance<TextView>().first { it.text.toString().startsWith("21") }
+        assertEquals("English: left to right", Layout.DIR_LEFT_TO_RIGHT, value(tile(json, heat)).layout.getParagraphDirection(0))
+        hebrew()
+        val v = value(tile(json, heat))
+        assertEquals("Hebrew: right to left", Layout.DIR_RIGHT_TO_LEFT, v.layout.getParagraphDirection(0))
+        assertTrue("the text itself is unchanged", v.text.toString().startsWith("21"))
+    }
+
     private fun header(widthPx: Int): Pair<TextView, MdiIconView> {
         val row = cardHeader(ctx(store()), "Kitchen temperature history") {}
         show(row, widthPx)
