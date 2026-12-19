@@ -76,11 +76,27 @@ internal object ShownChars {
         return false
     }
 
-    /** Whether a character from [l] to [r] is shown between [clipLeft] and [rightEdge] ([rightEdge]'s answer). */
-    fun shows(l: Float, r: Float, clipLeft: Int, rightEdge: Float): Boolean {
+    /**
+     * Whether a character from [l] to [r] is shown between [clipLeft] and [rightEdge] ([rightEdge]'s answer). [reach]
+     * moves both edges out (or in, when negative): [EDGE] out and in read the characters on the edge ([VitroDump]'s
+     * `outer` and `inner`). Moved in, the edges themselves are left out: a middle exactly [EDGE] inside is on the edge,
+     * as one exactly [EDGE] outside is, so the band is the same width both ways (#3081 review).
+     */
+    fun shows(l: Float, r: Float, clipLeft: Int, rightEdge: Float, reach: Float = 0f): Boolean {
         val mid = (l + r) / 2f
-        return mid >= clipLeft - SLACK && mid <= rightEdge
+        val lo = clipLeft - SLACK - reach
+        val hi = rightEdge + reach
+        return if (reach < 0f) mid > lo && mid < hi else mid >= lo && mid <= hi
     }
+
+    /**
+     * How near the edge it's read against a character's middle is on the edge, inside or out, device px (#3079). The
+     * engines place a glyph a few hundredths of a px apart: Bubble's "Kitchen Pendant" has its "d" at 111.024 device px
+     * on HA's page and 110.963 in Vitro, against a scroll port's edge at 111.0. Such a character reads either way
+     * (ParityGates.sameButEdge): sub-px rounding, which the parity bar doesn't chase. The web probe uses the same half
+     * device px (lib/devicepage.mjs, `EDGE`).
+     */
+    const val EDGE = 0.5f
 
     private const val SLACK = 0.5f
 }
