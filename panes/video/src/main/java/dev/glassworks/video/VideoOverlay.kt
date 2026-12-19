@@ -87,7 +87,12 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     var now: () -> Long = SystemClock::uptimeMillis
         set(v) { field = v; halo.now = v }
 
-    private val surface = SurfaceView(context)
+    /**
+     * Made when something first plays, not before. Android never forgets a SurfaceView once one attaches, even a hidden
+     * one: from then on the window is translucent and every layout walks the whole view tree for transparent regions
+     * (#2800: a quarter of the main thread while a big dashboard opens on an NSPanel Pro 120).
+     */
+    private var surface: SurfaceView? = null
     private val controls = Controls(context)
 
     /** The audio halo, for a link with no picture. Its light goes in the shared edge layer ([lights]). */
@@ -103,12 +108,8 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
     init {
         visibility = GONE
-        // Above the dashboard's own surface (GeckoView draws into a SurfaceView too, and two surfaces at the same layer
-        // stack in no set order), still under this window's views: the controls, a notification and the voice orb.
-        surface.setZOrderMediaOverlay(true)
         // Under the timers (12 dp), the notifications (14 dp) and the voice orb (16 dp).
         elevation = LAYER_DP * resources.displayMetrics.density
-        addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(controls, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(halo, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         halo.theme = theme
@@ -182,12 +183,24 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         val mode = mode(s)
         visibility = if (mode == Mode.NONE) GONE else VISIBLE
         setBackgroundColor(if (mode == Mode.FULL) Color.BLACK else Color.TRANSPARENT)
-        surface.visibility = if (mode == Mode.FULL && s.phase != Phase.ERROR) VISIBLE else GONE
-        if (mode != Mode.NONE) attachSurface(surface)
+        val shown = if (mode == Mode.FULL && s.phase != Phase.ERROR) VISIBLE else GONE
+        // Made only when a picture shows: an audio-only link (its halo) or a failed one never needs a surface.
+        val sv = surface ?: if (shown == VISIBLE) makeSurface() else null
+        sv?.visibility = shown
+        if (mode != Mode.NONE && sv != null) attachSurface(sv)
         relayout(force)
         controls.changed(before, s)
         controls.invalidate()
         syncHalo()
+    }
+
+    /** The picture's surface, under the controls and the halo. */
+    private fun makeSurface(): SurfaceView = SurfaceView(context).also { sv ->
+        // Above the dashboard's own surface (GeckoView draws into a SurfaceView too, and two surfaces at the same layer
+        // stack in no set order), still under this window's views: the controls, a notification and the voice orb.
+        sv.setZOrderMediaOverlay(true)
+        addView(sv, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        surface = sv
     }
 
     /** The theme or the screen changed. */
@@ -214,7 +227,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     fun back(): Boolean = halo.back() || controls.back()
 
     fun release() {
-        detachSurface(surface)
+        surface?.let(detachSurface)
         controls.stopTicking()
         halo.release()
     }
@@ -231,8 +244,9 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
+        val sv = surface ?: return
         val r = videoRect(right - left, bottom - top)
-        surface.layout(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt())
+        sv.layout(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt())
     }
 
     /** Where the picture sits: whole and centered, or filling the screen; on a tall screen with no touch, above center. */

@@ -368,6 +368,8 @@ internal class LogbookRows(
                 FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
         }
         row.addView(body, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        row.bodyContent = content
+        row.bodyBorderCss = if (lastOfDay) 0f else 1f
         row.contentDescription = listOfNotNull(subject.takeIf { it.isNotEmpty() }, value.takeIf { it.isNotEmpty() },
             LogbookCardView.timeText((e.whenSec * 1000).toLong())).joinToString(", ")
         return row
