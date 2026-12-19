@@ -55,6 +55,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 text = it
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
+                // Its 28.8 px lines are the first font's for any script: an Arabic title drew 6 device px high (#3096).
+                ownFontLineHeight()
                 lineBox(ctx, this, 24f, 1.2f)
             }
         }
