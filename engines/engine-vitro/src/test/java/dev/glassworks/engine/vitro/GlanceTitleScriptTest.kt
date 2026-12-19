@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -54,11 +55,14 @@ class GlanceTitleScriptTest {
         return all(card).filterIsInstance<TextView>().first { it.text.toString().trim('\u200e', '\u200f') == title }
     }
 
-    @Test fun anArabicTitleSitsOnTheRowsALatinOneDoes() {
-        val latin = title("Home electronics")
+    /**
+     * The title's line box is its own font's (`ownFontLineHeight`): Robolectric's fonts don't grow an Arabic line as a
+     * panel's Noto Naskh Arabic does, so the rows themselves are the device case's (`glance-title-arabic`, `text_rows`).
+     */
+    @Test fun anArabicTitleKeepsItsFirstFontsLineBox() {
         val arabic = title("الإلكترونيات المنزلية")
-        assertEquals("the line box: 28.8 px at 1.5x, 20 px padding above", latin.height, arabic.height)
-        assertEquals("the baseline", latin.layout.getLineBaseline(0), arabic.layout.getLineBaseline(0))
-        assertEquals("the line's top", latin.layout.getLineTop(1), arabic.layout.getLineTop(1))
+        assertFalse("no fallback line spacing", arabic.isFallbackLineSpacing)
+        val latin = title("Home electronics")
+        assertEquals("the same 28.8 px line, 20 px above it", latin.height, arabic.height)
     }
 }
