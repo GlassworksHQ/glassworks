@@ -88,6 +88,12 @@ class ThemeDefaultsTest {
     }
 
     @Test
+    fun aNameWithNoDefaultIsTransparentNotAnError() {
+        // An undefined `var()` leaves a background transparent; Vitro no longer throws while building the card (#3093).
+        assertEquals(android.graphics.Color.TRANSPARENT, ThemeResolver.resolve(ThemeCatalog(), false).color("no-such-color"))
+    }
+
+    @Test
     fun vitrosOwnNamesAreOnesHasPageDoesntDeclare() {
         // A name HA declares takes HA's value ([HaRootVars]): one listed as Vitro's own would hide a wrong value (#3093).
         for (dark in listOf(false, true)) {
