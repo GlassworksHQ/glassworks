@@ -197,4 +197,23 @@ class ParityPositionTest {
         assertEquals(742.0, m.texts[3].dy!!, 1.0)
         assertEquals(742.0, m.positionDelta, 1.0)
     }
+
+    @Test
+    fun aRightToLeftTitleShownBehindADirectionMarkIsReadFromItsLeftEdge() {
+        // #3033: a Hebrew title in a left-to-right page. GeckoCutText lays it out behind U+200E, which its getText()
+        // leaves out. The reader matched HA's text against the layout one char early, so it left out the last
+        // letter, the leftmost one, and read the title about a letter's width right of where it's drawn.
+        val title = dev.glassworks.engine.vitro.ui.GeckoCutText(slot.context).apply {
+            text = "\u05d4\u05d1\u05d9\u05ea"
+            textSize = 24f
+            includeFontPadding = false
+        }
+        slot.addView(title, FrameLayout.LayoutParams(240, 40))
+        slot.measure(View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
+        slot.layout(0, 0, 240, 1200)
+        assertEquals("the layout holds the mark", '\u200e', title.layout.text[0])
+        val left = (title.totalPaddingLeft + title.layout.getLineLeft(0)).toDouble()
+        val m = measure(ha("\u05d4\u05d1\u05d9\u05ea", 20, left.toInt()))
+        assertEquals(left - left.toInt(), m.texts.single().dx!!, 0.5)
+    }
 }
