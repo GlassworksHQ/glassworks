@@ -44,11 +44,8 @@ class DashboardStep(
     override fun done() = answered()
 
     override val ops = mapOf("answer" to SetupOp {
-        if (choices() == null) T("onboarding.dashboard.signin_required")
-        else {
-            markAnswered()
-            null
-        }
+        markAnswered()
+        null
     })
 
     override fun screen(context: Context, host: SetupHost): SetupScreen = Screen(context, host)
