@@ -146,6 +146,12 @@ If you tap **Not now**, both options stay available anytime on the **Device** se
 
 **Uninstalling later:** Android prevents uninstalling an app while it is an active device admin. Open Android's Settings, search for **Device admin apps**, and turn off Glassworks first (or release device owner if configured below), then uninstall normally. Kiln's **Undo** handles this automatically.
 
+## Choosing a wall mount
+
+Look up the model number under **Settings → About tablet**. Tablets with the same screen size can have different button positions and charging ports. [Worm Pop Labs’ tablet mount finder](https://wormpoplabs.com/pages/tablet-mounts) is one place to check which mounts the vendor offers for your model.
+
+Before mounting, try the tablet in its final orientation with the cable connected. Leave the power button accessible and the front camera clear if you use wake on approach.
+
 ## Updates
 
 Updates arrive in Home Assistant under **Settings → Updates** just like on the Aqara S1 Plus ([Updates guide](../../docs/updates.md), [ESPHome App updates](../../docs/esphome.md#app-updates)). Each build tracks only its own GitHub release line so builds never overwrite one another:
