@@ -30,7 +30,6 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeDefaults
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -48,10 +47,12 @@ internal class CameraStreamInfo(
 ) {
     private val theme = ctx.theme
     private val context = ctx.context
-    /** The theme's own value of [name], else HA's default ([ThemeDefaults]). */
-    private fun color(name: String): Int =
-        ThemeResolver.parseColor(theme.vars[name]?.takeIf { theme.themeVarNames?.contains(name) != false })
-            ?: ThemeDefaults.color(name, theme.dark)!!
+    /**
+     * [name] as the theme resolves it ([dev.glassworks.engine.vitro.theme.ResolvedTheme.color]): its own value, the
+     * palette HA 2026.12 derives from its `primary-color`, else HA's. Read only where the theme set the name itself, the
+     * cloud tag kept HA's default blue under a custom primary color (#3092).
+     */
+    private fun color(name: String): Int = theme.color(name)
 
     private val primary = color("primary-text-color")
     private val secondary = color("secondary-text-color")
