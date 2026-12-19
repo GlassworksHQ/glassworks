@@ -251,10 +251,11 @@ def device_checks(card, reasons):
         if g.get("chromeColor") is not None and g["chromeColor"] > DEVICE_GATES["chrome-color"]:
             checks["chrome-color"] = g["chromeColor"]
             shown["chrome-color"] = f"Δ{g['chromeColor']:.2f} ({g.get('chromeColorName') or 'chrome'}) > {DEVICE_GATES['chrome-color']:.2f}"
-        # The card's own overflow past its crop's margin, against HA's (CardOverflow.kt): device px, at least 1 fails.
-        if g.get("overflow") is not None and g["overflow"] >= DEVICE_GATES["overflow"]:
+        # The card's own overflow past its crop's margin, against HA's (CardOverflow.kt): device px, past 1 fails (one is
+        # two engines rounding the same half-pixel edge, #3082).
+        if g.get("overflow") is not None and g["overflow"] > DEVICE_GATES["overflow"]:
             checks["overflow"] = g["overflow"]
-            shown["overflow"] = f"Δ{g['overflow']:.1f} device px ({g.get('overflowSide') or 'a side'}) ≥ {DEVICE_GATES['overflow']:.0f}"
+            shown["overflow"] = f"Δ{g['overflow']:.1f} device px ({g.get('overflowSide') or 'a side'}) > {DEVICE_GATES['overflow']:.0f}"
         problems = g.get("textProblems") or []
     else:
         # No numbers (an older report): the gates' names from the reasons, at the threshold.

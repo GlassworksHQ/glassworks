@@ -141,7 +141,7 @@ class DeviceParityReportTest {
             if (chromeMissing.isNotEmpty()) add("chrome missing: ${chromeMissing.joinToString()}")
             if (chromePos != null && chromePos > ParityGates.MAX_CHROME_POS) add("chrome pos Δ${f1(chromePos)} px (${chromePosName ?: "chrome"})")
             if (chromeColor != null && chromeColor > ParityGates.MAX_CHROME_COLOR) add("chrome color Δ${f2(chromeColor)} (${chromeColorName ?: "chrome"})")
-            if (overflow != null && overflow >= ParityGates.MAX_OVERFLOW_PX) add("overflow Δ${f1(overflow)} device px (${overflowSide ?: "a side"})")
+            if (overflow != null && overflow > ParityGates.MAX_OVERFLOW_PX) add("overflow Δ${f1(overflow)} device px (${overflowSide ?: "a side"})")
         }
 
         /**
@@ -160,7 +160,7 @@ class DeviceParityReportTest {
             if (size != null && size > 2.0 * m) add("size")
             if (chromeMissing.isNotEmpty() || (chromePos != null && chromePos > ParityGates.MAX_CHROME_POS * m)) add("chrome-pos")
             if (chromeColor != null && chromeColor > ParityGates.MAX_CHROME_COLOR * m) add("chrome-color")
-            if (overflow != null && overflow >= ParityGates.MAX_OVERFLOW_PX * m) add("overflow")
+            if (overflow != null && overflow > ParityGates.MAX_OVERFLOW_PX * m) add("overflow")
             textProblems.forEach { add(textCheck(it)) }
         }
 
@@ -181,7 +181,7 @@ class DeviceParityReportTest {
             "size" -> this@Gates.size.let { it != null && it <= 2.0 / CLEAR_MARGIN }
             "chrome-pos" -> chromeMissing.isEmpty() && (chromePos == null || chromePos <= ParityGates.MAX_CHROME_POS / CLEAR_MARGIN)
             "chrome-color" -> chromeColor == null || chromeColor <= ParityGates.MAX_CHROME_COLOR / CLEAR_MARGIN
-            "overflow" -> overflow == null || overflow < ParityGates.MAX_OVERFLOW_PX / CLEAR_MARGIN
+            "overflow" -> overflow == null || overflow <= ParityGates.MAX_OVERFLOW_PX / CLEAR_MARGIN
             else -> textProblems.none { textCheck(it) == check }
         }
 

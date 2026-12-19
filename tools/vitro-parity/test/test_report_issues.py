@@ -1356,10 +1356,12 @@ class ChromeAndPanelTest(unittest.TestCase):
         self.assertEqual(checks["chrome-color"], 0.19)
         self.assertIn("search", shown["chrome-pos"])
         self.assertIn("handle", shown["chrome-color"])
-        # A card's own overflow past its margin, against HA's (#3043): at least 1 device px fails, less doesn't.
-        over, over_shown = R.device_checks({"device": {**card["device"], "overflow": 1.0, "overflowSide": "right"}}, [])
-        self.assertEqual(over["overflow"], 1.0)
+        # A card's own overflow past its margin, against HA's (#3043): past 1 device px fails; 1 is two engines rounding
+        # the same half-pixel edge (#3082), and passes.
+        over, over_shown = R.device_checks({"device": {**card["device"], "overflow": 2.0, "overflowSide": "right"}}, [])
+        self.assertEqual(over["overflow"], 2.0)
         self.assertIn("right", over_shown["overflow"])
+        self.assertNotIn("overflow", R.device_checks({"device": {**card["device"], "overflow": 1.0}}, [])[0])
         self.assertNotIn("overflow", R.device_checks({"device": {**card["device"], "overflow": 0.9}}, [])[0])
         with tempfile.TemporaryDirectory() as d:
             corpus = os.path.join(d, "parity")

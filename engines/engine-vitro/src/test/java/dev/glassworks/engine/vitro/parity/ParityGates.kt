@@ -69,7 +69,9 @@ object ParityGates {
      */
     /**
      * How much further one side's ink may run past a card than the other's, beyond the crop's margin, device px
-     * ([CardOverflow]): a whole pixel is a visible edge, less is where two engines antialias the same end.
+     * ([CardOverflow]): the gate fails past it. One device px is where two engines round the same half-pixel edge (a
+     * 200 px layout-card column centred at -37.5 device px puts a tile's icon a px apart, #3082), and less is where
+     * they antialias the same end: neither is a visible difference.
      */
     const val MAX_OVERFLOW_PX = 1.0
 

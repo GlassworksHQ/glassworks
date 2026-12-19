@@ -63,7 +63,7 @@ class CardOverflowTest {
         val vitro = screen(39)
         assertEquals(0.0, CardOverflow.worst(extents(web, victim), extents(vitro, victim), m).first, 1e-9)
         assertEquals(39.0, extents(vitro, owner)[2], 1e-9)
-        assertTrue(CardOverflow.worst(extents(web, owner), extents(vitro, owner), m).first >= ParityGates.MAX_OVERFLOW_PX)
+        assertTrue(CardOverflow.worst(extents(web, owner), extents(vitro, owner), m).first > ParityGates.MAX_OVERFLOW_PX)
     }
 
     @Test
@@ -78,11 +78,16 @@ class CardOverflowTest {
         val web = extents(screen(20), owner)
         val vitro = extents(screen(20, rim = true), owner)
         assertEquals(20.5, vitro[2], 0.1)
-        assertFalse(CardOverflow.worst(web, vitro, m).first >= ParityGates.MAX_OVERFLOW_PX)
+        assertFalse(CardOverflow.worst(web, vitro, m).first > ParityGates.MAX_OVERFLOW_PX)
         val gates = DeviceParityReportTest.Gates(0.0, 0.0, 0.0, 1.0, null, null, null, null, emptyList(), 0.0, overflow = 0.5, overflowSide = "right")
         assertFalse(gates.checks().contains("overflow"))
-        // A whole device px is a visible edge, and fails.
-        assertTrue(gates.copy(overflow = ParityGates.MAX_OVERFLOW_PX).checks().contains("overflow"))
+        // One device px is two engines rounding the same half-pixel edge (#3082): it passes, also when the shares it adds
+        // up to land a hair over in floating point. Two fail.
+        val sums = CardOverflow.worst(doubleArrayOf(0.0, 0.0, 15.21, 0.0), doubleArrayOf(0.0, 0.0, 16.210000000000004, 0.0), m)
+        assertEquals(1.0, sums.first, 0.0)
+        assertFalse(gates.copy(overflow = sums.first).checks().contains("overflow"))
+        assertFalse(gates.copy(overflow = ParityGates.MAX_OVERFLOW_PX).checks().contains("overflow"))
+        assertTrue(gates.copy(overflow = 2.0).checks().contains("overflow"))
     }
 
     /**

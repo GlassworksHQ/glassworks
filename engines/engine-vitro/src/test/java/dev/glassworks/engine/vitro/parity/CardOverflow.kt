@@ -105,13 +105,14 @@ internal object CardOverflow {
 
     /**
      * The worst difference between [web]'s and [vitro]'s [extents] past the margin ([m] px, which the crops judge), device
-     * px, and its side.
+     * px to a thousandth, and its side. The extents add antialiased shares, so a whole px between them comes out a hair
+     * over or under in floating point (1.0000000000000018 for #3082's tile icons), and the gate compares at a px.
      */
     fun worst(web: DoubleArray, vitro: DoubleArray, m: Int): Pair<Double, String> {
         var worst = 0.0
         var side = SIDES[0]
         for (s in 0 until 4) {
-            val d = abs(max(0.0, vitro[s] - m) - max(0.0, web[s] - m))
+            val d = Math.round(abs(max(0.0, vitro[s] - m) - max(0.0, web[s] - m)) * 1000) / 1000.0
             if (d > worst) { worst = d; side = SIDES[s] }
         }
         return worst to side
