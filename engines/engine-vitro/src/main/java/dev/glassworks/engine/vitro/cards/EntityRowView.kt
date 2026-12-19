@@ -86,6 +86,10 @@ internal class EntityRowView(
     private var iconTop = 0
     private var pictureTop = 0
     private var nameLeft = 0
+
+    /** Where the name's layout and its clip start: [nameLeft], but for a name squeezed in a right-to-left row ([place]). */
+    private var nameOrigin = 0
+    private var nameClipLeft = 0
     private var nameWidth = 0
     private var nameTop = 0
     private var endLeft = 0
@@ -153,6 +157,8 @@ internal class EntityRowView(
          * reading which letters show ([GeckoBareCut]). Null for a text read where Android lays it out.
          */
         val exact: ExactTextClip? = null,
+        /** Where the clip starts, px: [left], but for a name squeezed right to left, clipped left of its layout's start. */
+        val clipLeft: Int = left,
     )
 
     /** The name and the state as drawn, once laid out. */
@@ -160,8 +166,9 @@ internal class EntityRowView(
         if (placedFor != width) place(width)
         return listOfNotNull(
             name.laidOut()?.let {
-                DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight,
-                    exact = if (squeezed) GeckoBareCut(it.text, it.paint, nameLeft, nameLeft + nameShown, ctx.dp) else null)
+                DrawnText(name.text, it, nameOrigin, nameTop, it.paint, nameShown, nameHeight,
+                    exact = if (squeezed && nameClipLeft == nameLeft) GeckoBareCut(it.text, it.paint, nameLeft, nameLeft + nameShown, ctx.dp) else null,
+                    clipLeft = nameClipLeft)
             },
             if (!showingSwitch) state?.laidOut()?.let { l ->
                 val shift = if (stateWraps) state.lineShift(stateLinePx()) else { _: Int -> 0f }
@@ -256,17 +263,20 @@ internal class EntityRowView(
         return if (st.isNullOrEmpty()) accessibleName else "$accessibleName, $st"
     }
 
-    private val rtl: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
+    /** The page reads right to left ([pageRtl][dev.glassworks.engine.vitro.ui.pageRtl]): the row runs from the right (#3065). */
+    private val rtl: Boolean get() = dev.glassworks.engine.vitro.ui.pageRtl(this)
 
     /**
      * The name's paragraph direction. HA's `hui-generic-entity-row` sets no `dir` on it, so in a left-to-right page it is
      * left to right whatever its first letter: a Hebrew name starts by the icon, as GeckoView draws it (#2828). The rule
      * is [GeckoCutText][dev.glassworks.engine.vitro.ui.GeckoCutText]'s, which the row of views drew: left to right where
      * the first strong letter is right to left (where that view shows a mark), else the first strong letter's. In a
-     * right-to-left page (HA's language, or a row laid out right to left) it stays the first strong letter's.
+     * right-to-left page it's right to left whatever its letters (CSS's inherited `direction: rtl`, #3065), so a Latin
+     * name starts by the icon on the right too. A row Android lays out right to left itself keeps the first strong
+     * letter's, as the row of views took it there.
      */
     private fun textDir(): TextDirectionHeuristic = when {
-        rtl -> TextDirectionHeuristics.FIRSTSTRONG_RTL
+        rtl -> if (dev.glassworks.engine.vitro.ui.rtlByHand(this)) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_RTL
         !dev.glassworks.engine.vitro.ui.pageRtl(this) &&
             dev.glassworks.engine.vitro.ui.directionMark(this, rtl = false, text = name.text) != null -> TextDirectionHeuristics.LTR
         else -> TextDirectionHeuristics.FIRSTSTRONG_LTR
@@ -421,14 +431,16 @@ internal class EntityRowView(
         val used = padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + nameMarginEnd + endWidth
         nameWidth = (w - used).coerceAtLeast(0)
         // [squeezes], with the name's cut made once for its width and kept for its layout ([RowText.cutKeep]).
+        val byHand = rtl && dev.glassworks.engine.vitro.ui.rtlByHand(this)
         squeezed = when {
             name.text.isEmpty() -> false
             nameWidth <= 0 -> true
-            rtl -> false
+            rtl && !byHand -> false
             else -> name.cutsBare(nameWidth, dir)
         }
-        // A squeezed name is laid out on one unbounded line (no ellipsis), as `setHorizontallyScrolling` lays it out.
-        name.layOut(if (squeezed) VERY_WIDE else nameWidth, dir, ellipsize = !squeezed)
+        // A squeezed name is laid out on one unbounded line (no ellipsis), as `setHorizontallyScrolling` lays it out;
+        // right to left, on a line as wide as its text, which [place] ends at the box's right edge.
+        name.layOut(if (!squeezed) nameWidth else if (byHand) name.desiredWidth(dir) else VERY_WIDE, dir, ellipsize = !squeezed)
         if (!rtl) {
             iconLeft = paddingLeft + iconMarginStart
             nameLeft = iconLeft + iconSize + iconMarginEnd
@@ -440,6 +452,11 @@ internal class EntityRowView(
             nameLeft = endLeft + endWidth + nameMarginEnd
             iconLeft = nameLeft + nameWidth + iconMarginEnd
         }
+        // GeckoView's squeezed `.info` right to left (#3065): its first letters from the box's right edge, clipped 8 px
+        // past its left one (`padding-inline-end`), by the toggle.
+        val rtlSqueeze = squeezed && byHand
+        nameOrigin = if (rtlSqueeze) nameLeft + nameWidth - (name.laidOut()?.width ?: 0) else nameLeft
+        nameClipLeft = if (rtlSqueeze) nameLeft - nameMarginEnd else nameLeft
         placeVertically()
     }
 
@@ -484,7 +501,7 @@ internal class EntityRowView(
     override fun onDraw(canvas: Canvas) {
         if (placedFor != width) place(width)
         drawIcon(canvas)
-        name.draw(canvas, nameLeft, nameTop, nameShown, nameHeight)
+        name.draw(canvas, nameOrigin, nameTop, nameShown, nameHeight, nameClipLeft)
         if (!showingSwitch) state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight) }
     }
 
@@ -762,11 +779,14 @@ internal class EntityRowView(
             return { i -> (i + 0.5f) * extra }
         }
 
-        /** Draws the line at ([left], [top]), clipped to [width] x [height], as a TextView clips to itself. */
-        fun draw(canvas: Canvas, left: Int, top: Int, width: Int, height: Int) {
+        /**
+         * Draws the line at ([left], [top]), clipped to [width] x [height] from [clipLeft], as a TextView clips to itself;
+         * [clipLeft] is [left] but for a name squeezed right to left.
+         */
+        fun draw(canvas: Canvas, left: Int, top: Int, width: Int, height: Int, clipLeft: Int = left) {
             val l = layout ?: return
             canvas.save()
-            canvas.clipRect(left, top, left + width, top + height)
+            canvas.clipRect(clipLeft, top, clipLeft + width, top + height)
             canvas.translate(left.toFloat(), top.toFloat())
             l.draw(canvas)
             canvas.restore()

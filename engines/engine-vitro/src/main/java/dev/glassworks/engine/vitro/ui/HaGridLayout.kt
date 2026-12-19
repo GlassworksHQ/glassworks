@@ -133,6 +133,7 @@ internal class HaGridLayout(
 
     private var rowOf = IntArray(0)
     private var colOf = IntArray(0)
+    private var spanOf = IntArray(0)
     private var rowTop = IntArray(0)
     private var rowHeight = IntArray(0)
 
@@ -211,10 +212,25 @@ internal class HaGridLayout(
         return if (lp == null || lp.full) columns else lp.span.coerceIn(1, columns)
     }
 
+    /** The content box's width, px, as the grid last measured it. */
+    private var contentPx = 0
+
+    /** Whether the columns run from the right, as CSS grid lays them out under `direction: rtl` ([pageRtl]). */
+    private var rtl = false
+
+    /**
+     * Where a cell [span] columns wide from column [col] starts, exact device px past the content box's left. Left to
+     * right, column 0 starts at the left edge. Right to left, column 0 ends at the content box's right edge and the
+     * cells run leftwards (CSS grid's inline axis under `direction: rtl`, which HA sets in a right-to-left language).
+     */
+    private fun cellStart(col: Int, span: Int): Double =
+        if (rtl) contentPx - (col + span) * (trackPx + gap) + gap else col * (trackPx + gap)
+
     /** A cell's width: its left and right edges, each rounded where it falls on the page ([origin], the grid's fraction). */
     private fun cellWidth(col: Int, span: Int, origin: Double): Int {
-        val left = ExactOrigin.roundHalfUp(origin + col * (trackPx + gap))
-        val right = ExactOrigin.roundHalfUp(origin + (col + span) * (trackPx + gap) - gap)
+        val start = cellStart(col, span)
+        val left = ExactOrigin.roundHalfUp(origin + start)
+        val right = ExactOrigin.roundHalfUp(origin + start + span * (trackPx + gap) - gap)
         return (right - left).coerceAtLeast(0)
     }
 
@@ -233,6 +249,8 @@ internal class HaGridLayout(
         val avail = (width - paddingLeft - paddingRight).coerceAtLeast(0)
         val content = min(avail, maxContentWidth)
         contentLeft = paddingLeft + (avail - content) / 2
+        contentPx = content
+        rtl = pageRtl(this)
         gap = if (columns > 1 && (columns - 1) * colGap > content) content.toFloat() / (columns - 1) else colGap.toFloat()
         colWidth = (content - (columns - 1) * gap).coerceAtLeast(0f) / columns
         // GeckoView's tracks are whole app units (1/60 CSS px), each the nearest to the fraction ([LayoutParams.exactWidthCss]):
@@ -248,6 +266,7 @@ internal class HaGridLayout(
         val cells = HaCssGrid.place(columns, spans)
         rowOf = IntArray(n) { -1 }
         colOf = IntArray(n)
+        spanOf = IntArray(n) { 1 }
         rowSpanOf = IntArray(n) { 1 }
         val items = ArrayList<HaCssGrid.Item>(shown.size)
         shown.forEachIndexed { k, i ->
@@ -255,6 +274,7 @@ internal class HaGridLayout(
             val (row, col) = cells[k]
             rowOf[i] = row
             colOf[i] = col
+            spanOf[i] = spans[k].first
             rowSpanOf[i] = spans[k].second
             val lp = child.layoutParams as? LayoutParams
             val fixed = lp?.fixedHeight
@@ -270,7 +290,7 @@ internal class HaGridLayout(
                 lp.exactWidthCss = exactCss
                 ExactOrigin.relayout(child)
             }
-            ExactOrigin.place(this, child, col * (trackPx + gap))
+            ExactOrigin.place(this, child, cellStart(col, span))
             val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
             val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && !child.isLayoutRequested) {
                 // Unchanged since it was measured at this width: its height then. A stretched child measured again
@@ -375,7 +395,7 @@ internal class HaGridLayout(
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) continue
-            val x = contentLeft + ExactOrigin.place(this, child, colOf[i] * (trackPx + gap))
+            val x = contentLeft + ExactOrigin.place(this, child, cellStart(colOf[i], spanOf[i]))
             val y = if (exactRows && rowOf[i] < exactPrefix) paddingTop + ExactOrigin.snap(fy, rowExact[rowOf[i]]) else rowTop[rowOf[i]]
             guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight) }
         }

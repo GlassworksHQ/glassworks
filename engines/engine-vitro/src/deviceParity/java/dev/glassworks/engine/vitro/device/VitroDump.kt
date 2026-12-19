@@ -204,7 +204,7 @@ object VitroDump {
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
                     // A name cut bare at its box is read at Gecko's advances, to its exact edge (GeckoBareCut).
-                    .map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight),
+                    .map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.clipLeft, it.top, it.clipLeft + it.clipWidth, it.top + it.clipHeight),
                         it.exact?.clipRightPx, it.exact, lineShift = it.lineShift) }
                 else -> emptyList()
             }

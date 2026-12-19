@@ -140,7 +140,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         // The `.card-header` shows with a title, or with the header toggle on: an empty `.name` then, as tall as the
         // toggle (parity case s-entities-title-empty, #1044).
         if (nameLine || toggleConfigured) {
-            val header = object : LinearLayout(ctx.context) {
+            // `.card-header`'s flex row runs from the right in a right-to-left page ([MirrorLinearLayout]).
+            val header = object : dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context) {
                 // The header toggle's touch target, a little larger than it ([SwitchTouchTarget]).
                 private val switchTarget = SwitchTouchTarget()
 
