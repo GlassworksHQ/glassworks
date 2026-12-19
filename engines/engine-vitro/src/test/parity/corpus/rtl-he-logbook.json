@@ -32,7 +32,7 @@
     "state": "unlocked",
     "last_changed": "-10m",
     "attributes": {
-     "friendly_name": "דלת"
+     "friendly_name": "גן"
     }
    },
    "binary_sensor.bedroom_window": {
@@ -40,19 +40,19 @@
     "last_changed": "-40m",
     "attributes": {
      "device_class": "window",
-     "friendly_name": "חלון"
+     "friendly_name": "גג"
     }
    }
   },
   "entities": [
    {
     "ei": "lock.front_door",
-    "en": "דלת",
+    "en": "גן",
     "ai": "hall"
    },
    {
     "ei": "binary_sensor.bedroom_window",
-    "en": "חלון",
+    "en": "גג",
     "ai": "bedroom"
    }
   ],
