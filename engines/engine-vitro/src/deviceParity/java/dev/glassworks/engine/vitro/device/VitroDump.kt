@@ -240,13 +240,9 @@ object VitroDump {
         val ox = at[0] + d.originX
         // A fractional edge is where the text is cut, with no slack: the half px allowed for a whole-px clip stands for
         // the fraction it can't hold (Gecko's box ends between pixels), which this one holds (ShownChars).
-        val rightEdge = ShownChars.rightEdge(clip.right, d.exactRight?.let { at[0] + it })
+        val edges = ShownChars.Edges(clip.left, clip.right, d.exactRight?.let { at[0] + it })
         val oy = at[1] + d.originY
-        val visible = StringBuilder()
-        // The same lines read with the edges [ShownChars.EDGE] in and out: what shows for sure, and what may (#3079).
-        val inner = StringBuilder()
-        val outer = StringBuilder()
-        var lines = 0
+        val read = Lines()
         var ellipsized = false
         var box: Rect? = null
         var lineHeight = 0f
@@ -283,23 +279,15 @@ object VitroDump {
                 val ch = text[o]
                 // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
                 val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi)
-                if (ShownChars.shows(l, r, clip.left, rightEdge)) {
+                if (edges.shows(l, r)) {
                     sb.append(ch)
                     if (!ch.isWhitespace() && ch != '\u00A0') { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
-                if (ShownChars.shows(l, r, clip.left, rightEdge, -ShownChars.EDGE)) sbIn.append(ch)
-                if (ShownChars.shows(l, r, clip.left, rightEdge, ShownChars.EDGE)) sbOut.append(ch)
+                if (edges.sure(l, r)) sbIn.append(ch)
+                if (edges.may(l, r)) sbOut.append(ch)
                 o++
             }
-            val s = sb.toString()
-            if (s.isBlank()) continue
-            lines++
-            if (visible.isNotEmpty()) visible.append(' ')
-            visible.append(s)
-            if (inner.isNotEmpty()) inner.append(' ')
-            inner.append(sbIn)
-            if (outer.isNotEmpty()) outer.append(' ')
-            outer.append(sbOut)
+            if (!read.add(sb, sbIn, sbOut)) continue
             if (lineRight > lineLeft) {
                 // The box is what Gecko's range rects give (lib/devicepage.mjs): each line's glyph box, the font's ascent
                 // and descent each rounded up to a device pixel, around the baseline. Not the line's own height, which
@@ -319,13 +307,14 @@ object VitroDump {
         // gates leave out. A view placed by its baseline on a CSS line it doesn't lay out says how tall that line is
         // (CssLineHeight).
         val cssLine = (d.view as? CssLineHeight)?.cssLineHeightPx?.takeIf { it > 0f }
+        val lines = read.lines
         val weighBox = box?.takeIf { lines == 1 }?.let { b ->
             RunBox.cut(b.top, b.bottom, cssLine ?: lineHeight, d.paint.textSize).takeIf { (t, h) -> t != b.top || h != b.height() }
                 ?.let { (t, h) -> Rect(b.left, t, b.right, t + h) }
         }
         // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length, and a bidi control (a
         // CssBlockText's direction mark, #2679) is zero width too: neither is something anyone reads.
-        val shown = readable(visible)
+        val shown = readable(read.visible)
         if (shown.isEmpty()) return null
         return JSONObject()
             .put("slot", slotIndex)
@@ -335,11 +324,40 @@ object VitroDump {
             .put("ellipsized", ellipsized)
             .put("box", box?.let(::rect) ?: JSONObject.NULL)
             .apply { weighBox?.let { put("weighBox", rect(it)) } }
-            .apply { edgeChars(shown, ellipsized, inner, outer)?.let { (i, o) -> put("inner", i).put("outer", o) } }
+            .apply { read.edgeChars(shown, ellipsized)?.let { (i, o) -> put("inner", i).put("outer", o) } }
             .put("size", (d.paint.textSize / density).toDouble())
             .put("weight", weightOf(d.paint))
             .put("color", String.format("#%08x", d.paint.color))
             .put("view", d.view.javaClass.simpleName)
+    }
+
+    /**
+     * A run's lines as [run] reads them, line by line: [visible] what shows, and [lines] how many lines show a character;
+     * `inner` and `outer` the same lines read with the edges [ShownChars.EDGE] in and out, what shows for sure and what
+     * may (#3079, [edgeChars]). Those keep every line, one that shows no character too: its only character may be on the
+     * edge, as the web probe reads it (lib/devicepage.mjs `spell`, #3089).
+     */
+    internal class Lines {
+        val visible = StringBuilder()
+        private val inner = ArrayList<CharSequence>()
+        private val outer = ArrayList<CharSequence>()
+        var lines = 0
+            private set
+
+        /** One drawn line: what [shown] of it, what [sure], what [may]. Whether a character of it shows. */
+        fun add(shown: CharSequence, sure: CharSequence, may: CharSequence): Boolean {
+            inner += sure
+            outer += may
+            if (shown.isBlank()) return false
+            lines++
+            if (visible.isNotEmpty()) visible.append(' ')
+            visible.append(shown)
+            return true
+        }
+
+        /** The run's `inner` and `outer` ([VitroDump.edgeChars]), [shown] being what [visible] reads. */
+        fun edgeChars(shown: String, ellipsized: Boolean): Pair<String, String>? =
+            edgeChars(shown, ellipsized, inner.joinToString("\n"), outer.joinToString("\n"))
     }
 
     /** [text] as a reader reads it: no zero-width U+FEFF or bidi control, each run of white space one space. */
@@ -349,13 +367,15 @@ object VitroDump {
     /**
      * A run's `inner` and `outer` (#3079): its characters read [ShownChars.EDGE] inside the clip's edges and outside
      * them, when a character sits that near an edge (either differs from [shown]); null otherwise, and on a line an
-     * ellipsis cuts, where the "…" decides what shows.
+     * ellipsis cuts, where the "…" decides what shows. [inner] and [outer] keep their lines apart, a "\n" between each
+     * line with a character, so the report counts the lines that may show (ParityGates.edgeLines, #3089).
      */
     internal fun edgeChars(shown: String, ellipsized: Boolean, inner: CharSequence, outer: CharSequence): Pair<String, String>? {
         if (ellipsized) return null
-        val i = readable(inner)
-        val o = readable(outer)
-        return if (i == shown && o == shown) null else i to o
+        fun lined(t: CharSequence) = t.split('\n').map(::readable).filter { it.isNotEmpty() }.joinToString("\n")
+        val i = lined(inner)
+        val o = lined(outer)
+        return if (readable(i) == shown && readable(o) == shown) null else i to o
     }
 
     /**

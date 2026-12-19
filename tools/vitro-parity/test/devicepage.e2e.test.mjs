@@ -137,6 +137,95 @@ test("visible text: a character within half a device px of the clip's edge, in `
   }
 });
 
+// #3089: the band's bounds are strict inside and inclusive outside, as ShownChars.Edges has them: a middle exactly half a
+// device px inside the edge is on it (not in `inner`), and one exactly half a px outside is on it too (in `outer`). On
+// the right edge and on the left. The letter is one whose middle sits on Chromium's 1/64 px grid, so the edges are exact.
+test("visible text: a middle exactly half a device px from the clip's edge is on it, either side (#3089)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c"></div><div class="c"></div><div class="c"></div>
+      <div class="c"></div></div></hui-card></masonry-layout>`);
+    // Each clip: the right edge half a px past the fourth letter's middle, then half a px short of it; the left edge
+    // half a px short of the first letter's middle (a negative text-indent), then half a px past it.
+    const found = await page.evaluate(() => {
+      const cs = [...document.querySelectorAll('.c')];
+      const mid = (el, i) => {
+        const r = document.createRange();
+        r.setStart(el.firstChild, i);
+        r.setEnd(el.firstChild, i + 1);
+        const b = r.getBoundingClientRect();
+        return (b.left + b.right) / 2 - el.getBoundingClientRect().left;
+      };
+      for (const ch of 'MWHNOmw0I') {
+        for (const c of cs) { c.textContent = ch.repeat(8); c.style.width = ''; c.style.textIndent = ''; }
+        const m3 = mid(cs[0], 3);
+        const m0 = mid(cs[0], 0);
+        cs[0].style.width = `${m3 + 0.5}px`;
+        cs[1].style.width = `${m3 - 0.5}px`;
+        cs[2].style.textIndent = `${0.5 - m0}px`;
+        cs[3].style.textIndent = `${-0.5 - m0}px`;
+        const exact = cs[0].getBoundingClientRect().width === m3 + 0.5 && cs[1].getBoundingClientRect().width === m3 - 0.5
+          && mid(cs[2], 0) === 0.5 && mid(cs[3], 0) === -0.5;
+        if (exact) return ch;
+      }
+      return null;
+    });
+    assert.ok(found, 'a letter whose middle is on the layout grid');
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [rightIn, rightOut, leftIn, leftOut] = r.texts.map((t) => [t.visible, t.inner, t.outer]);
+    const x = (n) => found.repeat(n);
+    assert.deepEqual(rightIn, [x(4), x(3), x(4)]);
+    assert.deepEqual(rightOut, [x(3), x(3), x(4)]);
+    assert.deepEqual(leftIn, [x(8), x(7), x(8)]);
+    assert.deepEqual(leftOut, [x(7), x(7), x(8)]);
+  } finally {
+    await browser.close();
+  }
+});
+
+// #3089: `inner` and `outer` keep each line apart, a "\n" between them, as Vitro's dump does: a wrapped line whose only
+// character is just past the edge shows nothing and may show that character, so the report counts it as a line that
+// may show. And each character is cased where it sits in the whole text: a capitalized "kitchen pendant" scrolled past
+// its "k" shows "itchen Pendant", not "Itchen Pendant", and its "k" on the edge may show as "K".
+test("visible text: edge chars keep their lines and the text's casing (#3089)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;width:200px}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c"><div id="w" style="text-align:right;white-space:pre-line">MMMM\nM</div></div><div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div>
+      <div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div></div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      // The lines' last "M" 0.25 px past the clip's right edge: its middle on the edge, outside.
+      const w = document.getElementById('w');
+      const r = document.createRange();
+      r.setStart(w.firstChild, 3);
+      r.setEnd(w.firstChild, 4);
+      const b = r.getBoundingClientRect();
+      w.style.width = `${200 + b.width / 2 + 0.25}px`;
+      // The names' "k": 0.25 px past the clip's left edge, then 2 px.
+      const [, near, far] = document.querySelectorAll('.c');
+      for (const [c, past] of [[near, 0.25], [far, 2]]) {
+        const k = document.createRange();
+        k.setStart(c.firstChild, 0);
+        k.setEnd(c.firstChild, 1);
+        const kb = k.getBoundingClientRect();
+        c.style.textIndent = `${-(kb.left + kb.right) / 2 + c.getBoundingClientRect().left - past}px`;
+      }
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [lines, near, far] = r.texts;
+    assert.deepEqual([lines.visible, lines.lines, lines.inner, lines.outer], ['MMM', 1, 'MMM', 'MMMM\nM']);
+    assert.deepEqual([near.text, near.visible, near.inner, near.outer], ['Kitchen Pendant', 'itchen Pendant', 'itchen Pendant', 'Kitchen Pendant']);
+    assert.deepEqual([far.visible, far.inner, far.outer], ['itchen Pendant', undefined, undefined]);
+  } finally {
+    await browser.close();
+  }
+});
+
 // #3035's device run (w150 tile-name-hebrew-full-width): in a left-to-right line, a Hebrew name's kept letters are its
 // visual left, so the last one kept is the leftmost. The "…" is still at the line's right, after the rightmost glyph,
 // and the run's box takes it in there, as Vitro's dump does.
@@ -329,13 +418,14 @@ test("visible text: a ::first-letter text-transform, as HA's logbook capitalizes
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     // HA's `.primary-text:first-letter { text-transform: capitalize }` on a span its flex row blockifies; an inline
     // span with the same rule (no first letter: not a block container); a block whose first letter is in an inline
-    // child, and the text after it (not its first).
-    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.f::first-letter{text-transform:capitalize}.row{display:flex}</style>
+    // child, and the text after it (not its first); and a lowercase first letter, the rest as it is.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.f::first-letter{text-transform:capitalize}.row{display:flex}
+      .l::first-letter{text-transform:lowercase}</style>
       <masonry-layout><hui-card><div><div class="row"><span class="f">off</span></div><div><span class="f">on</span></div>
-      <div class="f"><b>idle</b> then on</div></div></hui-card></masonry-layout>`);
+      <div class="f"><b>idle</b> then on</div><div class="l">ON air</div></div></hui-card></masonry-layout>`);
     const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
     const read = r.texts.map((t) => t.visible);
-    assert.deepEqual(read, ['Off', 'on', 'Idle', 'then on']);
+    assert.deepEqual(read, ['Off', 'on', 'Idle', 'then on', 'oN air']);
     assert.equal(r.texts[0].text, 'Off');
   } finally {
     await browser.close();
