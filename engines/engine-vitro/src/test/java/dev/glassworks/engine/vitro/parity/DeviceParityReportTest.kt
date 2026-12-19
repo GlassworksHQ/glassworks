@@ -487,17 +487,20 @@ class DeviceParityReportTest {
                         .map { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } +
                         NeighbourSpill.masks(vd, vi, intArrayOf(vr[0] - m, vr[1] - m, cw, ch), vitroCells, ::vitroPx, spillPad, vitroNeighbour)
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
+                    // The card answers for its own overflow past the margin, which no crop judges ([CardOverflow]).
+                    val webReach = if (si == null) null else CardOverflow.measure(wpx, wb.width, wb.height, webCells[wi], webCells.filterIndexed { j, _ -> j != wi })
+                    val vitroReach = if (si == null) null else CardOverflow.measure(vpx, vb.width, vb.height, vitroCells[vi], vitroCells.filterIndexed { j, _ -> j != vi })
+                    val overflow = if (webReach == null || vitroReach == null) null else CardOverflow.worst(webReach.extents, vitroReach.extents, m)
                     // On a packed screen, ink that crosses the crop's outer edge too, on either side: it comes from
                     // outside the card, and a neighbour's overflow with no text in the crop decided a card's shape (#3043).
-                    val entering = NeighbourSpill.entering(a, c, cw, ch, m, spillPad, (2 * density).roundToInt(), packed = si != null)
+                    // The card's own ink running out stays in: it's the card's, not another card's.
+                    val own = if (webReach == null || vitroReach == null) null else listOf<(Int, Int) -> Boolean>(
+                        { x, y -> webReach.owns(wr[0] - m + x, wr[1] - m + y) }, { x, y -> vitroReach.owns(vr[0] - m + x, vr[1] - m + y) },
+                    )
+                    val entering = NeighbourSpill.entering(a, c, cw, ch, m, spillPad, (2 * density).roundToInt(), packed = si != null, own = own)
                     val outside = NeighbourSpill.leftOut(spill, entering, cw, ch)
                     covered = maxOf(covered, outside.covered)
                     val masked = maskBoxes + outside.masks
-                    // The card answers for its own overflow past the margin, which no crop judges ([CardOverflow]).
-                    val overflow = if (si == null) null else CardOverflow.worst(
-                        CardOverflow.extents(wpx, wb.width, wb.height, webCells[wi], webCells.filterIndexed { j, _ -> j != wi }),
-                        CardOverflow.extents(vpx, vb.width, vb.height, vitroCells[vi], vitroCells.filterIndexed { j, _ -> j != vi }), m,
-                    )
                     val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
@@ -529,13 +532,13 @@ class DeviceParityReportTest {
                     val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
                     val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + masked)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
-                    // A run of this card that lies on another card's cell, or under a band of another card's spill on either
-                    // side, is weighed over that card's pixels too: not weighed (its text is still checked as text).
+                    // A run of this card that lies on another card's cell, or under another card's text band or incoming ink
+                    // on either side, is weighed over that card's pixels too: not weighed (its text is still checked as text).
                     fun webBox(r: ParityGates.Run) = (r.weighBox ?: r.box)?.let { intArrayOf(it[0] - (wr[0] - m), it[1] - (wr[1] - m), it[2], it[3]) }
                     fun vitroBox(r: ParityGates.Run) = (r.weighBox ?: r.box)?.let { intArrayOf(it[0] - (vr[0] - m), it[1] - (vr[1] - m), it[2], it[3]) }
                     val weighed = pairs.filter { p ->
                         !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
-                            !NeighbourSpill.underBand(webBox(p.web), spill) && !NeighbourSpill.underBand(p.vitro?.let(::vitroBox), spill)
+                            !outside.under(webBox(p.web)) && !outside.under(p.vitro?.let(::vitroBox))
                     }
                     val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
                     val leftOut = pairs.filter { it !in weighed }

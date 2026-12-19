@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import java.util.BitSet
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -24,6 +25,13 @@ import kotlin.math.min
 internal object CardOverflow {
     /** The sides, in [extents]' order. */
     val SIDES = listOf("left", "top", "right", "bottom")
+
+    /** What [measure] finds on one screen. Stub before the #3078 review fix: owns nothing. */
+    class Reach(val extents: DoubleArray, private val own: BitSet, private val w: Int, private val h: Int) {
+        fun owns(x: Int, y: Int): Boolean = x in 0 until w && y in 0 until h && own[y * w + x]
+    }
+
+    fun measure(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>): Reach = Reach(extents(px, w, h, cell, others), BitSet(), w, h)
 
     /**
      * How far the card's ink runs past each side of [cell] (screen px, x, y, w, h) on a [w] x [h] screen [px]: device

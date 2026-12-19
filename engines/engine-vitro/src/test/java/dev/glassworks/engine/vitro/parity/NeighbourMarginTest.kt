@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.parity
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -125,6 +126,16 @@ class NeighbourMarginTest {
         val masks = entering(web, vitro)
         assertEquals(listOf(listOf(0, 30 - grow, 50 + pad, 36 + 2 * grow)), masks.map { it.toList() })
         assertTrue(ParityGates.worstSsim(web, vitro, w, h, density, masks).ssim >= ParityGates.MIN_SSIM)
+    }
+
+    @Test
+    fun aLabelUnderIncomingInkIsNotWeighed() {
+        // The neighbour's pill comes in over a label of the card's, with no text of the neighbour's in the crop, so no
+        // text band covers it (CodeRabbit on #3078): the label's weight and width would read the pill's pixels.
+        val outside = NeighbourSpill.leftOut(emptyList(), entering(pixels(pillEnd = 6), pixels(pillEnd = 15)), w, h)
+        assertTrue(outside.under(intArrayOf(20, 34, 40, 14)))
+        // A label below the pill's rows is weighed.
+        assertFalse(outside.under(intArrayOf(20, 80, 40, 14)))
     }
 
     @Test

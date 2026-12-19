@@ -29,7 +29,8 @@ import kotlin.math.roundToInt
  *  - [entering]: ink that crosses the crop's outer edge comes from outside the card, and its rows are left out on both
  *    sides, to where it ends: a neighbour's overflow that brings no text into the crop decided a card's shape on
  *    #3035's run (#3043). The card that draws it answers for it ([CardOverflow]). The share it covers counts as
- *    [masks]' does ([leftOut]).
+ *    [masks]' does ([leftOut]), and a text run under it isn't weighed. The card's own ink running out across that edge
+ *    isn't another card's: it stays in the crop, judged, and the `overflow` gate judges how far it runs.
  *  - [onAnotherCard]: the card's own text that runs onto another slot's cell isn't weighed (its weight and width are read
  *    from the screen's pixels in its box, and there they hold the other card's too). Its text is still checked as text.
  *
@@ -141,15 +142,26 @@ internal object NeighbourSpill {
      * it ends, at least the margin, and [pad] px past it. Ink is off the background by more than [EDGE_INK] in a channel,
      * and the background along an edge runs between the edge's two ends, so a gradient behind the cards isn't ink. A
      * whole view or a More Info screen masks nothing: a spill there is the dashboard's own layout, to judge.
+     *
+     * [own], one per image, says which crop px ink of the card's own that runs out of its cell
+     * ([CardOverflow.Reach.owns]). Edge ink that is the card's own, there or a px along the edge, isn't another card's: it
+     * stays in, judged in the crop as the card's own pixels, and its share is no other card's cover.
      */
-    fun entering(a: IntArray, b: IntArray, w: Int, h: Int, m: Int, pad: Int, grow: Int, packed: Boolean): List<IntArray> {
+    fun entering(
+        a: IntArray, b: IntArray, w: Int, h: Int, m: Int, pad: Int, grow: Int, packed: Boolean, own: List<(Int, Int) -> Boolean>? = null,
+    ): List<IntArray> {
         if (!packed || m <= 0 || w <= 2 * m || h <= 2 * m) return emptyList()
         val images = listOf(Edges(a, w, h), Edges(b, w, h))
         val out = ArrayList<IntArray>()
         for (side in 0 until 4) {
             val along = if (side % 2 == 0) h else w
             val across = if (side % 2 == 0) w else h
-            val hit = BooleanArray(along) { p -> images.any { it.ink(side, p, 0) } }
+            fun mine(i: Int, p: Int): Boolean {
+                if (i >= 0) return false // Stub before the #3078 review fix: own is ignored.
+                val o = own?.getOrNull(i) ?: return false
+                return (maxOf(0, p - 1)..minOf(along - 1, p + 1)).any { q -> images[i].at(side, q, 0).let { o(it % w, it / w) } }
+            }
+            val hit = BooleanArray(along) { p -> images.indices.any { i -> images[i].ink(side, p, 0) && !mine(i, p) } }
             for ((from, until) in runs(hit, grow)) {
                 val reach = (from until until).maxOf { p -> images.maxOf { it.reach(side, p, across) } }
                 val depth = minOf(across, maxOf(m, reach) + pad)
@@ -165,11 +177,17 @@ internal object NeighbourSpill {
     }
 
     /** What other cards' content leaves out of a crop: [spill]'s bands and [entering]'s rows, and the share they cover. */
-    class LeftOut(val masks: List<IntArray>, val covered: Double)
+    class LeftOut(val masks: List<IntArray>, val covered: Double, private val spill: List<IntArray> = emptyList()) {
+        /**
+         * Whether a run's [box] (crop px) touches any of [masks], a text band or incoming ink alike: its weight and width
+         * would read the other card's pixels, so it isn't weighed ([underBand]).
+         */
+        fun under(box: IntArray?): Boolean = underBand(box, spill) // Stub before the #3078 review fix: text bands only.
+    }
 
     /** [spill] and [entering] together, and the share of the [w] x [h] crop they cover, each pixel once ([coveredShare]). */
     fun leftOut(spill: List<IntArray>, entering: List<IntArray>, w: Int, h: Int): LeftOut =
-        (spill + entering).let { LeftOut(it, coveredShare(it, w, h)) }
+        (spill + entering).let { LeftOut(it, coveredShare(it, w, h), spill) }
 
     /**
      * A crop's edges, side by side ([entering]'s: left, top, right, bottom): pixel [k] px in from [side] at [p] along it,
