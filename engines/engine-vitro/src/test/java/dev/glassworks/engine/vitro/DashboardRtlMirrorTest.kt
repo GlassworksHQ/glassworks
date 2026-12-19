@@ -154,4 +154,20 @@ class DashboardRtlMirrorTest {
         assertEquals("its clip ends at the box's right edge and runs past its left one", name.left + name.layout.width, name.clipLeft + name.clipWidth)
         assertTrue("no ellipsis", !name.layout.text.contains('\u2026'))
     }
+
+    /** A horizontal stack's cards run from the right inside its padding, which card-mod sets physically (left 10, right 30). */
+    @Test
+    fun aStackMirrorsInsideItsPadding() {
+        hebrew()
+        val row = dev.glassworks.engine.vitro.ui.HorizontalStackRow(activity, 8).apply {
+            setPadding(10, 0, 30, 0)
+            dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(8, 0) }
+            showDividers = android.widget.LinearLayout.SHOW_DIVIDER_MIDDLE
+        }
+        val cards = List(2) { View(activity).apply { minimumHeight = 40 } }
+        cards.forEach { row.addView(it, android.widget.LinearLayout.LayoutParams(0, 40, 1f)) }
+        show(row, 208)
+        assertEquals("the first card ends at the right padding", 208 - 30, cards[0].right)
+        assertEquals("the second card starts at the left padding", 10, cards[1].left)
+    }
 }
