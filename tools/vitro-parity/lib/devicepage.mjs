@@ -777,19 +777,34 @@ export async function pageProbe(opts, topLevelViewCards) {
       for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
       // Each character as drawn: its `text-transform` and its `::first-letter` one (`letter`), by where it sits in the
       // whole text, not in what shows of it. A "kitchen" that capitalize draws "Kitchen", scrolled past its "K", shows
-      // "itchen", where capitalizing what shows read "Itchen" (#3089). Upper and lower case come from the whole text,
-      // place by place where that keeps its length, so a Greek word's last sigma stays "ς"; a character alone otherwise
-      // ("ß" is "SS").
-      const firstAt = letter ? chars.findIndex((c) => /[\p{L}\p{N}]/u.test(c.ch)) : -1;
+      // "itchen", where capitalizing what shows read "Itchen" (#3089). By code point: a letter past U+FFFF is two of
+      // `chars`, the first drawing it and the second nothing. Upper and lower case come from the whole text, each code
+      // point taking as many of its characters as it takes alone (casing with no locale changes no code point's length
+      // by its context), so a Greek word's last sigma stays "ς" next to an "İ" that lowercases to two ("ß" to "SS").
       const tt = st.textTransform;
       const whole = chars.map((c) => c.ch).join('');
-      const cased = tt === 'uppercase' ? whole.toUpperCase() : tt === 'lowercase' ? whole.toLowerCase() : null;
-      chars.forEach((c, i) => {
-        if (i === firstAt) c.drawn = letter === 'lowercase' ? c.ch.toLowerCase() : c.ch.toUpperCase();
-        else if (cased !== null) c.drawn = cased.length === whole.length ? cased[i] : tt === 'uppercase' ? c.ch.toUpperCase() : c.ch.toLowerCase();
-        else if (tt === 'capitalize' && /\S/.test(c.ch) && (i === 0 || /\s/.test(chars[i - 1].ch))) c.drawn = c.ch.toUpperCase();
-        else c.drawn = c.ch;
-      });
+      const cps = [];
+      for (let i = 0; i < whole.length;) {
+        const cp = String.fromCodePoint(whole.codePointAt(i));
+        cps.push([i, cp]);
+        i += cp.length;
+      }
+      const drawn = chars.map(() => '');
+      const cases = tt === 'uppercase' ? (t) => t.toUpperCase() : tt === 'lowercase' ? (t) => t.toLowerCase() : null;
+      if (cases) {
+        const cased = cases(whole);
+        let j = 0;
+        for (const [i, cp] of cps) {
+          const n = cases(cp).length;
+          drawn[i] = cased.slice(j, j + n);
+          j += n;
+        }
+      } else {
+        for (const [i, cp] of cps) drawn[i] = tt === 'capitalize' && /\S/.test(cp) && (i === 0 || /\s/.test(whole[i - 1])) ? cp.toUpperCase() : cp;
+      }
+      const first = letter ? cps.find(([, cp]) => /[\p{L}\p{N}]/u.test(cp)) : null;
+      if (first) drawn[first[0]] = letter === 'lowercase' ? first[1].toLowerCase() : first[1].toUpperCase();
+      chars.forEach((c, i) => { c.drawn = drawn[i]; });
       const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       const rank = new Map(order.map((k, i) => [k, i]));
       for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);

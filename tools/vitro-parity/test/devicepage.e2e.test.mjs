@@ -199,6 +199,7 @@ test("visible text: edge chars keep their lines and the text's casing (#3089)", 
       <masonry-layout><hui-card id="a"><div><div class="c"><div id="w" style="text-align:right;white-space:pre-line">MMMM\nM</div></div><div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div>
       <div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div>
       <div class="c" style="white-space:nowrap;text-transform:lowercase">ΟΔΟΣ ΚΑΙ</div>
+      <div class="c" style="white-space:nowrap;text-transform:lowercase">İ ΟΣ</div>
       <div class="c" style="white-space:nowrap;text-transform:uppercase">straße</div></div></hui-card></masonry-layout>`);
     await page.evaluate(() => {
       // The lines' last "M" 0.25 px past the clip's right edge: its middle on the edge, outside.
@@ -219,12 +220,14 @@ test("visible text: edge chars keep their lines and the text's casing (#3089)", 
       }
     });
     const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
-    const [lines, near, far, greek, german] = r.texts;
+    const [lines, near, far, greek, dotted, german] = r.texts;
     assert.deepEqual([lines.visible, lines.lines, lines.inner, lines.outer], ['MMM', 1, 'MMM', 'MMMM\nM']);
     assert.deepEqual([near.text, near.visible, near.inner, near.outer], ['Kitchen Pendant', 'itchen Pendant', 'itchen Pendant', 'Kitchen Pendant']);
     assert.deepEqual([far.visible, far.inner, far.outer], ['itchen Pendant', undefined, undefined]);
     // Lower and upper case from the whole text: a word's last sigma is "ς" (Codacy's review), and "ß" is "SS".
     assert.deepEqual([greek.text, greek.visible], ['οδος και', 'οδος και']);
+    // An "İ" lowercases to two code points, and the sigma after it is still final (CodeRabbit's review).
+    assert.deepEqual([dotted.text, dotted.visible], ['i\u0307 ος', 'i\u0307 ος']);
     assert.deepEqual([german.text, german.visible], ['STRASSE', 'STRASSE']);
   } finally {
     await browser.close();
@@ -427,10 +430,11 @@ test("visible text: a ::first-letter text-transform, as HA's logbook capitalizes
     await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.f::first-letter{text-transform:capitalize}.row{display:flex}
       .l::first-letter{text-transform:lowercase}</style>
       <masonry-layout><hui-card><div><div class="row"><span class="f">off</span></div><div><span class="f">on</span></div>
-      <div class="f"><b>idle</b> then on</div><div class="l">ON air</div></div></hui-card></masonry-layout>`);
+      <div class="f"><b>idle</b> then on</div><div class="l">ON air</div><div class="l">\u{10400}ABC</div></div></hui-card></masonry-layout>`);
     const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
     const read = r.texts.map((t) => t.visible);
-    assert.deepEqual(read, ['Off', 'on', 'Idle', 'then on', 'oN air']);
+    // A first letter past U+FFFF (Deseret "𐐀", two UTF-16 units) is the one lowercased (CodeRabbit's review of #3089).
+    assert.deepEqual(read, ['Off', 'on', 'Idle', 'then on', 'oN air', '\u{10428}ABC']);
     assert.equal(r.texts[0].text, 'Off');
   } finally {
     await browser.close();
