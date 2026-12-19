@@ -1452,12 +1452,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val COVER_ACTION_BITS = mapOf("open_cover" to 1, "close_cover" to 2, "stop_cover" to 8)
         const val COVER_SET_POSITION = 4
 
-        fun alarmIcon(state: String): String = when (state) {
-            "disarmed" -> "mdi:shield-off"
-            "armed_home" -> "mdi:shield-home"
-            "triggered" -> "mdi:bell"
-            else -> if (state.startsWith("armed") || state == "arming" || state == "pending") "mdi:shield-lock" else "mdi:shield-home"
-        }
+        fun alarmIcon(state: String): String =
+            MdiIcons.resolveIconName(null, EntityState("alarm_control_panel.", state, emptyMap()))
 
         fun alarmColor(state: String): Int = when {
             state == "triggered" -> 0xFFF44336.toInt()

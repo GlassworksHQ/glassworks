@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -587,19 +588,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         fun chipColor(ctx: VitroCardContext, s: EntityState?): Int =
             s?.let { HaStateColor.of(ctx, it) } ?: HaStateColor.property(ctx, "state-inactive-color") ?: ctx.theme.stateInactiveColor
 
-        /** HA's alarm_control_panel state icons. */
-        fun stateIcon(state: String): String = when (state) {
-            "armed_home" -> "mdi:shield-home"
-            "armed_away" -> "mdi:shield-lock"
-            "armed_night" -> "mdi:shield-moon"
-            "armed_vacation" -> "mdi:shield-airplane"
-            "armed_custom_bypass" -> "mdi:security"
-            "pending", "arming" -> "mdi:shield-sync"
-            "disarming" -> "mdi:shield-sync"
-            "triggered" -> "mdi:bell-ring"
-            "disarmed" -> "mdi:shield-off"
-            else -> "mdi:shield"
-        }
+        /** HA's alarm_control_panel state icon, from HA's icon table ([MdiIcons.resolveIconName]). */
+        fun stateIcon(state: String): String =
+            MdiIcons.resolveIconName(null, EntityState("alarm_control_panel.", state, emptyMap()))
     }
 }
 
