@@ -125,9 +125,9 @@ class DashboardRtlMirrorTest {
         assertEquals("${state.text}: a right-to-left paragraph", Layout.DIR_RIGHT_TO_LEFT, state.layout.getParagraphDirection(0))
     }
 
-    private fun row(): EntityRowView {
+    private fun row(widthPx: Int = 480): EntityRowView {
         val parsed = LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["light.salon_lamp"]}"""))
-        val card = show(EntitiesCardView(ctx(store(lamp())), parsed), 480)
+        val card = show(EntitiesCardView(ctx(store(lamp())), parsed), widthPx)
         return all(card).filterIsInstance<EntityRowView>().single()
     }
 
@@ -141,5 +141,17 @@ class DashboardRtlMirrorTest {
         assertTrue("Hebrew: the icon right of the name", rtl.iconBounds().left >= name.left + name.clipWidth)
         val toggle = rtl.switch!!
         assertTrue("Hebrew: the toggle left of the name (${toggle.right} <= ${name.left})", toggle.right <= name.left)
+    }
+
+    /** A 150 CSS px card: GeckoView draws the name's first letters from the box's right edge, cut 8 px past its left. */
+    @Test
+    fun aSqueezedNameShowsItsFirstLettersFromTheRight() {
+        hebrew()
+        val r = row(225)
+        assertTrue("the name is squeezed, no ellipsis", r.nameSqueezed)
+        val name = r.drawnTexts().first()
+        assertEquals("its line ends at the box's right edge, by the icon", r.iconBounds().left - 36, name.left + name.layout.width)
+        assertEquals("its clip ends at the box's right edge and runs past its left one", name.left + name.layout.width, name.clipLeft + name.clipWidth)
+        assertTrue("no ellipsis", !name.layout.text.contains('\u2026'))
     }
 }
