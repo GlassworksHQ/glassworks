@@ -116,6 +116,34 @@ class BubbleMarqueeTest {
     }
 
     @Test
+    fun aRightToLeftNameReadsFromTheRight() {
+        val name = "\u05DE\u05E0\u05D5\u05E8\u05D4 \u05DE\u05E2\u05DC \u05D4\u05E9\u05D5\u05DC\u05D7\u05DF \u05D1\u05DE\u05D8\u05D1\u05D7"
+        val (_, line) = nameAt(150, name)
+        val n = name.length
+        val width = line.paint.measureText(name)
+        // Drawn from -0.5: its first char at the right end, its end at the port's start.
+        assertEquals(-0.5f, line.drawnX(n)!!, 0.01f)
+        assertEquals(width - 0.5f, line.drawnX(0)!!, 0.5f)
+        for (i in 0 until n) assertTrue("char $i", line.drawnX(i + 1)!! <= line.drawnX(i)!!)
+    }
+
+    @Test
+    fun aMixedNameKeepsEachRunsOrder() {
+        val latin = "Kitchen "
+        val hebrew = "\u05DE\u05E0\u05D5\u05E8\u05D4 \u05DE\u05E2\u05DC \u05D4\u05E9\u05D5\u05DC\u05D7\u05DF"
+        val name = latin + hebrew
+        val (_, line) = nameAt(150, name)
+        // A Latin first char sets the line left to right: the Latin run from the port's start, reading right.
+        assertEquals(-0.5f, line.drawnX(0)!!, 0.01f)
+        for (i in 0 until latin.length - 1) assertTrue("latin $i", line.drawnX(i + 1)!! > line.drawnX(i)!!)
+        // The Hebrew run sits right of it and reads right to left: its first char right of its last.
+        val first = latin.length
+        val last = name.length - 1
+        assertTrue(line.drawnX(first)!! > line.drawnX(last)!!)
+        assertTrue(line.drawnX(last)!! >= line.drawnX(latin.length - 1)!!)
+    }
+
+    @Test
     fun aNameThatFitsIsDrawnAsItsBoxSays() {
         val (_, line) = nameAt(498)
         assertEquals(0f, line.textShiftPx, 0f)

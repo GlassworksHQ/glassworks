@@ -11,6 +11,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
+import android.text.StaticLayout
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -46,6 +47,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -776,12 +778,18 @@ internal class BubbleTextLine(
 
     override val clipRightPx: Float? get() = if (overflows()) width - paddingRight - portShift else null
 
-    /** Where the marquee draws the char at [offset]: Android's advance up to it on the line, from the port (device dump). */
+    /**
+     * Where the marquee draws the char at [offset], from the port. A line as wide as the text, laid out as `drawText`
+     * orders it (first strong char sets the direction), so a right-to-left or mixed name reads where it's drawn. Only
+     * the device dump asks, never a draw.
+     */
     override fun drawnX(offset: Int): Float? {
         if (!overflows()) return null
         val t = text?.toString().orEmpty()
         if (offset !in 0..t.length) return null
-        return drawnShift - portShift + paint.getRunAdvance(t, 0, t.length, 0, t.length, false, offset)
+        val l = StaticLayout.Builder.obtain(t, 0, t.length, paint, ceil(widthPx).toInt() + 1)
+            .setIncludePad(false).setMaxLines(1).build()
+        return drawnShift - portShift + l.getPrimaryHorizontal(offset) - l.getLineLeft(0)
     }
 
     /** The marquee's offset at its last draw, device px (0 while held). */
