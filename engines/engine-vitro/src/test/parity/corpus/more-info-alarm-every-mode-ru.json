@@ -1,5 +1,5 @@
 {
- "title": "More Info of a disarmed alarm with every arming mode, in Russian: \"Пользовательский\" (Custom bypass) is wider than the vertical select's 118 px column and wraps there (#3134)",
+ "title": "More Info of a disarmed alarm with every arming mode, in Russian: \"Пользовательский\" (Custom bypass) is wider than the vertical select's 118 px column and stays on one line in HA (#3134)",
  "frames": [
   "s1",
   "tablet",

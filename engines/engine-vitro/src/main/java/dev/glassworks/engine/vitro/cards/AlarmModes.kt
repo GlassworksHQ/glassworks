@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
-import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /** HA's `ALARM_MODES` (data/alarm_control_panel.ts, frontend 20261125.1): the alarm's modes, as its More Info offers them. */
@@ -87,6 +86,7 @@ internal class AlarmModesSelect(
 
     init {
         orientation = VERTICAL
+        clipChildren = false
         background = fill
         val pad = ctx.px(4f)
         setPadding(pad, pad, pad, pad)
@@ -110,12 +110,15 @@ internal class AlarmModesSelect(
         options.clear()
         list.forEachIndexed { i, mode ->
             val icon = MdiIconView(ctx.context)
-            val label = TextView(ctx.context).apply {
+            val label = AlarmModeLabel(ctx.context).apply {
                 text = AlarmModes.label(mode)
                 textSize = ctx.scaledSp(14f)
                 cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
                 includeFontPadding = false
                 gravity = Gravity.CENTER
+                // `.content span { display: block }`: an overlong label wraps between its words onto as many lines as
+                // it needs, and the content grows with it (#3134).
+                cssWrap()
             }
             // The label's line: the vertical select sets no `line-height` and the dialog's is `normal`, GeckoView's
             // (Roboto's, 28 device px for 14 px at 1.5: [CssLineBoxSpan.normalLine]), not 22.4 px (#3098).
@@ -127,10 +130,13 @@ internal class AlarmModesSelect(
             val content = LinearLayout(ctx.context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
+                // A word wider than the column runs past it on both sides, as HA's does.
+                clipChildren = false
                 setPadding(ctx.px(2f), ctx.px(2f), ctx.px(2f), ctx.px(2f))
                 // `.content > *:not(:last-child) { margin-bottom: 4px }`: 4 px between the icon and its label.
                 addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { bottomMargin = ctx.px(4f) })
-                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, line.roundToInt()))
+                // Each of its lines on that `normal` line ([CssLineBoxSpan]); a fixed one-line height clipped the second.
+                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             }
             // `.option` centers `.content` (flex), and GeckoView draws it on the nearest device px, a half going down;
             // FrameLayout's CENTER drops the half (the label and icon a px high in a 113 px option, #3098).
@@ -141,6 +147,7 @@ internal class AlarmModesSelect(
                     content.offsetTopAndBottom(y - content.top)
                 }
             }.apply {
+                clipChildren = false
                 addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
                 tag = icon to label
                 applyHaRipple(this, 32f * ctx.dp, ctx.theme.dark)
@@ -182,5 +189,23 @@ internal class AlarmModesSelect(
             label.setTextColor(fg)
             option.isEnabled = !disabled
         }
+    }
+}
+
+/**
+ * A mode's label (`.content span`, a block): its lines break between words only, and a word wider than the column
+ * stays whole on its line, centered and running past the column on both sides, as HA's does
+ * ("Пользовательский" in Russian, #3134). Android would break the word between two letters.
+ */
+internal class AlarmModeLabel(context: android.content.Context) : TextView(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val avail = MeasureSpec.getSize(widthMeasureSpec)
+        val widest = text.toString().split(WORDS).maxOfOrNull { paint.measureText(it) } ?: 0f
+        val width = maxOf(avail, kotlin.math.ceil(widest).toInt() + totalPaddingLeft + totalPaddingRight)
+        super.onMeasure(if (width > avail) MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY) else widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private companion object {
+        val WORDS = Regex("\\s+")
     }
 }
