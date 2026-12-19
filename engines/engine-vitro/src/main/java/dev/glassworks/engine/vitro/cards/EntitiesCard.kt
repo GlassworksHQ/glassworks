@@ -178,6 +178,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setCssLetterSpacing(-0.012f)
+                // The `.name` line box is 28.8 px for any script: a Hebrew title made the header 2.8 px taller (#3033).
+                ownFontLineHeight()
             }, LinearLayout.LayoutParams(0, if (title != null) WRAP_CONTENT else 0, 1f))
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
