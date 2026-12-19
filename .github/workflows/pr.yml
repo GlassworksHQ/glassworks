@@ -1320,7 +1320,7 @@ jobs:
       fail-fast: false
       matrix:
         # Emergency full run only if the planner itself failed. Derive the denominator from the matrix too.
-        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
+        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]') }}
     name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})
     env:
       SHARDS: ${{ strategy.job-total }}

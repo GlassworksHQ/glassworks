@@ -1,0 +1,476 @@
+{
+ "case": "more-info-climate-rtl-select-light",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "44a8dc446788eb193082cfed9cbb6cf3b2e8b31882e5655cf7fe89c7c55dd4b6",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 342,
+  "y": 32,
+  "width": 596,
+  "height": 609
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 350,
+   "y": 40,
+   "w": 580,
+   "h": 592.8,
+   "type": "ha-more-info-dialog",
+   "mode": "dialog",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "סלון",
+   "x": 60,
+   "y": 18,
+   "w": 24.67,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מזגן",
+   "x": 485.8,
+   "y": 34,
+   "w": 34.2,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "טמפרטורה נוכחית",
+   "x": 233.53,
+   "y": 92,
+   "w": 112.95,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "26 °C",
+   "x": 265.81,
+   "y": 112.8,
+   "w": 48.38,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מקרר",
+   "x": 269.66,
+   "y": 275.08,
+   "w": 40.69,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(33, 150, 243)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "24",
+   "x": 248.63,
+   "y": 303.67,
+   "w": 63.52,
+   "h": 67,
+   "size": 57,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ".0",
+   "x": 312.14,
+   "y": 334.67,
+   "w": 19.25,
+   "h": 28,
+   "size": 23.94,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 312.14,
+   "y": 311.11,
+   "w": 18.77,
+   "h": 22,
+   "size": 18.81,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מצב",
+   "x": 392,
+   "y": 528.8,
+   "w": 23.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "קירור",
+   "x": 392,
+   "y": 544.8,
+   "w": 33.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מוגדר מראש",
+   "x": 240,
+   "y": 528.8,
+   "w": 68.11,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "Turbo 2 מהירות גבוהה",
+   "x": 192.06,
+   "y": 544.8,
+   "w": 137.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מצב מאורר",
+   "x": 88,
+   "y": 528.8,
+   "w": 61.78,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "מהירות גבוהה מאוד",
+   "x": 57.81,
+   "y": 544.8,
+   "w": 120.19,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "climate.salon": {
+   "s": "cool",
+   "a": {
+    "friendly_name": "סלון מזגן",
+    "min_temp": 7,
+    "max_temp": 35,
+    "target_temp_step": 0.5,
+    "current_temperature": 26,
+    "hvac_modes": [
+     "off",
+     "cool",
+     "heat"
+    ],
+    "temperature": 24,
+    "hvac_action": "cooling",
+    "fan_modes": [
+     "עוצמה Turbo 2 גבוהה",
+     "Turbo 2 מהירות גבוהה",
+     "מהירות גבוהה מאוד"
+    ],
+    "fan_mode": "מהירות גבוהה מאוד",
+    "preset_modes": [
+     "עוצמה Turbo 2 גבוהה",
+     "Turbo 2 מהירות גבוהה",
+     "מהירות גבוהה מאוד"
+    ],
+    "preset_mode": "Turbo 2 מהירות גבוהה",
+    "supported_features": 409
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "climate.salon",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "מזגן",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "סלון"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "climate"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "climate": {
+     "_": {
+      "default": "mdi:thermostat",
+      "state_attributes": {
+       "fan_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "auto": "mdi:fan-auto",
+         "diffuse": "mdi:weather-windy",
+         "focus": "mdi:target",
+         "high": "mdi:speedometer",
+         "low": "mdi:speedometer-slow",
+         "medium": "mdi:speedometer-medium",
+         "middle": "mdi:speedometer-medium",
+         "off": "mdi:fan-off",
+         "on": "mdi:fan"
+        }
+       },
+       "hvac_action": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "cooling": "mdi:snowflake",
+         "defrosting": "mdi:snowflake-melt",
+         "drying": "mdi:water-percent",
+         "fan": "mdi:fan",
+         "heating": "mdi:fire",
+         "idle": "mdi:clock-outline",
+         "off": "mdi:power",
+         "preheating": "mdi:heat-wave"
+        }
+       },
+       "preset_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "activity": "mdi:motion-sensor",
+         "away": "mdi:account-arrow-right",
+         "boost": "mdi:rocket-launch",
+         "comfort": "mdi:sofa",
+         "eco": "mdi:leaf",
+         "home": "mdi:home",
+         "sleep": "mdi:bed"
+        }
+       },
+       "swing_horizontal_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:arrow-oscillating-off",
+         "on": "mdi:arrow-expand-horizontal"
+        }
+       },
+       "swing_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "both": "mdi:arrow-all",
+         "horizontal": "mdi:arrow-left-right",
+         "off": "mdi:arrow-oscillating-off",
+         "on": "mdi:arrow-oscillating",
+         "vertical": "mdi:arrow-up-down"
+        }
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.climate.entity_component._.state.auto": "אוטומטי",
+    "component.climate.entity_component._.state.cool": "קירור",
+    "component.climate.entity_component._.state.dry": "יבש",
+    "component.climate.entity_component._.state.fan_only": "מאוורר בלבד",
+    "component.climate.entity_component._.state.heat": "חימום",
+    "component.climate.entity_component._.state.heat_cool": "חימום/קירור",
+    "component.climate.entity_component._.state.off": "כבוי",
+    "component.climate.entity_component._.state_attributes.current_humidity.name": "לחות נוכחית",
+    "component.climate.entity_component._.state_attributes.current_temperature.name": "טמפרטורה נוכחית",
+    "component.climate.entity_component._.state_attributes.fan_mode.name": "מצב מאורר",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.auto": "אוטומטי",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.diffuse": "פיזור",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.focus": "מיקוד",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.high": "גבוה",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.low": "נמוך",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.medium": "בינוני",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.middle": "אמצע",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.off": "כבוי",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.on": "מופעל",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.top": "למעלה",
+    "component.climate.entity_component._.state_attributes.fan_modes.name": "מצבי מאוורר",
+    "component.climate.entity_component._.state_attributes.humidity.name": "יעד לחות",
+    "component.climate.entity_component._.state_attributes.hvac_action.name": "פעולה נוכחית",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.cooling": "מקרר",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.defrosting": "הפשרה",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.drying": "ייבוש",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.fan": "מאוורר",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.heating": "מחמם",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.idle": "מצב סרק",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.off": "כבוי",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.preheating": "חימום מקדים",
+    "component.climate.entity_component._.state_attributes.hvac_modes.name": "מצבי HVAC",
+    "component.climate.entity_component._.state_attributes.max_humidity.name": "לחות יעד מקסימלית",
+    "component.climate.entity_component._.state_attributes.max_temp.name": "טמפרטורת יעד מקסימלית",
+    "component.climate.entity_component._.state_attributes.min_humidity.name": "לחות יעד מינימלית",
+    "component.climate.entity_component._.state_attributes.min_temp.name": "טמפרטורת יעד מינימלית",
+    "component.climate.entity_component._.state_attributes.preset_mode.name": "מוגדר מראש",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.activity": "פעילות",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.away": "בחוץ",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.boost": "מוגבר",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.comfort": "נוח",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.eco": "חסכוני",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.home": "בבית",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.none": "ללא",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.sleep": "שינה",
+    "component.climate.entity_component._.state_attributes.preset_modes.name": "קבועות מראש",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_mode.name": "מצב נדנדה אופקית",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_mode.state.off": "כבוי",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_mode.state.on": "מופעל",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_modes.name": "מצבי נדנדה אופקית",
+    "component.climate.entity_component._.state_attributes.swing_mode.name": "מצב נדנוד",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.both": "שניהם",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.horizontal": "אופקי",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.off": "כבוי",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.on": "מופעל",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.vertical": "אנכי",
+    "component.climate.entity_component._.state_attributes.swing_modes.name": "מצבי נדנוד",
+    "component.climate.entity_component._.state_attributes.target_temp_high.name": "טמפרטורת יעד גבוהה",
+    "component.climate.entity_component._.state_attributes.target_temp_low.name": "טמפרטורת יעד נמוכה",
+    "component.climate.entity_component._.state_attributes.target_temp_step.name": "שלב טמפרטורת היעד",
+    "component.climate.entity_component._.state_attributes.temperature.name": "טמפרטורת היעד"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "climate.salon"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-salon-ac",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "climate.salon",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-climate-salon",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "מזגן",
+    "platform": "demo",
+    "translation_key": null,
+    "unique_id": "climate.salon",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}
