@@ -35,4 +35,41 @@ class ShownCharsTest {
         // An exact edge past the whole-px clip doesn't widen it beyond the slack.
         assertEquals(143.5f, ShownChars.rightEdge(143, 150f))
     }
+
+    @Test
+    fun theEdgeBandIsHalfAPxEitherSideOfTheClipsOwnEdges() {
+        // A whole-px clip from 100 to 143 (#3089): what shows reaches the slack, 99.5 to 143.5, but the edge band is
+        // built on the clip's own edges, as the web probe's is. A middle shows for sure strictly inside 100.5 to 142.5,
+        // and may show from 99.5 to 143.5, both ends in.
+        val whole = ShownChars.Edges(100, 143, null)
+        fun at(f: (Float, Float) -> Boolean, mid: Float) = f(mid, mid)
+        assertTrue(at(whole::shows, 143.5f))
+        assertFalse(at(whole::shows, 143.6f))
+        assertTrue(at(whole::shows, 99.5f))
+        assertFalse(at(whole::shows, 99.4f))
+        assertTrue(at(whole::sure, 142.4f))
+        assertFalse(at(whole::sure, 142.5f))
+        assertTrue(at(whole::sure, 100.6f))
+        assertFalse(at(whole::sure, 100.5f))
+        assertTrue(at(whole::may, 143.5f))
+        assertFalse(at(whole::may, 143.6f))
+        assertTrue(at(whole::may, 99.5f))
+        assertFalse(at(whole::may, 99.4f))
+        // An exact edge at 142.75 is the band's right edge: sure under 142.25, may to 143.25. The left keeps its own.
+        val exact = ShownChars.Edges(100, 143, 142.75f)
+        assertTrue(at(exact::sure, 142.2f))
+        assertFalse(at(exact::sure, 142.25f))
+        assertTrue(at(exact::may, 143.25f))
+        assertFalse(at(exact::may, 143.3f))
+        assertFalse(at(exact::sure, 100.5f))
+        assertTrue(at(exact::may, 99.5f))
+        // An ancestor clips at 143, short of an exact edge at 150: the band is built on 143, not on the 143.5 of the
+        // slack (Codacy's review of #3089).
+        val clipped = ShownChars.Edges(100, 143, 150f)
+        assertTrue(at(clipped::shows, 143.5f))
+        assertTrue(at(clipped::sure, 142.4f))
+        assertFalse(at(clipped::sure, 142.5f))
+        assertTrue(at(clipped::may, 143.5f))
+        assertFalse(at(clipped::may, 143.6f))
+    }
 }
