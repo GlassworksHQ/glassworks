@@ -216,4 +216,20 @@ class ParityPositionTest {
         val m = measure(ha("\u05d4\u05d1\u05d9\u05ea", 20, left.toInt()))
         assertEquals(left - left.toInt(), m.texts.single().dx!!, 0.5)
     }
+
+    @Test
+    fun repeatedRightToLeftLabelsBehindADirectionMarkPairByPosition() {
+        // #3076 review: the mark GeckoCutText lays the text out behind isn't part of the text the reader compares, so
+        // two equal Hebrew labels in reverse view order still pair by where they are, as two English ones do.
+        for (top in listOf(8, 0)) {
+            slot.addView(dev.glassworks.engine.vitro.ui.GeckoCutText(slot.context).apply {
+                text = "\u05d4\u05d1\u05d9\u05ea"
+                textSize = 14f
+                includeFontPadding = false
+                gravity = Gravity.CENTER_VERTICAL
+            }, FrameLayout.LayoutParams(240, 40).apply { topMargin = top })
+        }
+        val m = measure(ha("\u05d4\u05d1\u05d9\u05ea", 20), ha("\u05d4\u05d1\u05d9\u05ea", 28))
+        assertEquals(0.0, m.texts.maxOf { kotlin.math.abs(it.dy ?: 0.0) }, 1.0)
+    }
 }
