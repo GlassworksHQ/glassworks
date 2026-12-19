@@ -553,7 +553,8 @@ internal abstract class RecorderPanelView(
             })
             gravity = Gravity.CENTER
         }
-        lineBox(ctx, description, 14f, 1.5f)
+        // `p` sets no `line-height`: HA's 1.6 (`--ha-line-height-normal`), its lines 22.4 px unrounded (#3099).
+        lineBox(ctx, description, 14f, 1.6f, cumulative = true)
         description.maxWidth = ctx.px(EMPTY_TEXT_MAX)
         col.addView(description, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
         val change = cssText(ctx, 14f, onPrimaryNormal(ctx), Inter.MEDIUM).apply {
@@ -566,7 +567,18 @@ internal abstract class RecorderPanelView(
         // HA's `ha-button appearance="plain"`: its label centered in the button's 40 px.
         change.gravity = Gravity.CENTER
         col.addView(change, LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { topMargin = ctx.px(16f) })
-        results.addView(FrameLayout(ctx.context).apply {
+        val descriptionLine = 1.6f * 14f * ctx.dp * theme.fontScale
+        results.addView(object : FrameLayout(ctx.context) {
+            // `:host` centers `.content` (flex) at its exact height, the description's lines unrounded, and GeckoView
+            // draws what's in it from that top, on the nearest device px. Centered at the whole-px height instead, the
+            // heading was 2 to 3 device px low and "Change sources" 1 to 2 px high (#3099).
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                val exact = col.measuredHeight - description.measuredHeight + description.lineCount * descriptionLine
+                val top = kotlin.math.floor((height - exact) / 2f + 0.5f).toInt()
+                col.offsetTopAndBottom(top - col.top)
+            }
+        }.apply {
             addView(col, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
         }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
