@@ -707,7 +707,10 @@ export async function pageProbe(opts, topLevelViewCards) {
         clamp = lc;
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
-        clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es), slack: 0 };
+        clampEll = {
+          right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), left: cr.left + px(es.borderLeftWidth) + px(es.paddingLeft),
+          width: ellipsisWidth(es), slack: 0, rtl: es.direction === 'rtl',
+        };
       }
       // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
       // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
@@ -724,7 +727,12 @@ export async function pageProbe(opts, topLevelViewCards) {
           // A box that can scroll sideways cuts only past one device pixel (TextOverflow.cpp's scroll snapping
           // allowance); `hidden` and `clip` can't scroll, so any overflow cuts there.
           const scrolls = es.overflowX === 'auto' || es.overflowX === 'scroll';
-          ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es), slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0 };
+          // The "…" goes at the line's end: its right edge, or its left in a right-to-left block (`direction: rtl`, as
+          // HA sets on a right-to-left language's page), where GeckoView cuts the leftmost characters (#3056).
+          ell = {
+            right: c.r - px(es.paddingRight), left: c.l + px(es.paddingLeft), width: ellipsisWidth(es),
+            slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0, rtl: es.direction === 'rtl',
+          };
         }
       }
       if ((sheet ? e === sheet : e.localName === 'ha-card') || topLayer(e) || es.position === 'fixed') break;
@@ -783,18 +791,23 @@ export async function pageProbe(opts, topLevelViewCards) {
         // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
         // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
         // right edge is at or before (edge - "…"), the clusters MeasureCharClippedText fits; the rest go, and the line
-        // shows an ellipsis even when every character it keeps already fit.
-        const edge = au(ell.right);
-        const limit = edge - au(ell.width);
+        // shows an ellipsis even when every character it keeps already fit. A right-to-left line ends at its left edge,
+        // and the same holds mirrored: each character whose left edge is at or after (edge + "…") stays. Read at the
+        // right edge, a right-to-left line was never cut: "Turbo 2 מהירות גבוהה" read "Turbo 2 מהירו", with no "…",
+        // the characters under GeckoView's "…" and none of it (#3056).
+        const edge = au(ell.rtl ? ell.left : ell.right);
+        const limit = ell.rtl ? edge + au(ell.width) : edge - au(ell.width);
+        const past = (r) => (ell.rtl ? au(r.left) < edge - ell.slack : au(r.right) > edge + ell.slack);
+        const fits = (r) => (ell.rtl ? au(r.left) >= limit : au(r.right) <= limit);
         for (const line of linesShown) {
           const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
-          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
+          const over = on.some(([c]) => c.r && past(c.r)) || line === cutLine;
           if (!over) continue;
           // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
           // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
           // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
-          if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
-          for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
+          if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && fits(c.r))) continue;
+          for (const [c, i] of on) if (keep[i] && c.r && !fits(c.r)) keep[i] = false;
           ellipsized = true;
           cutLines.add(line);
           chars[on[on.length - 1][1]].ellipsisAfter = true;
@@ -805,9 +818,9 @@ export async function pageProbe(opts, topLevelViewCards) {
         for (const line of linesAll) {
           if (linesShown.includes(line)) continue;
           const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
-          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
-          if (!over || !on.some(([c]) => c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
-          for (const [c, i] of on) if (c.r && au(c.r.right) > limit) unseen[i] = true;
+          const over = on.some(([c]) => c.r && past(c.r)) || line === cutLine;
+          if (!over || !on.some(([c]) => c.r && !/\s/.test(c.ch) && fits(c.r))) continue;
+          for (const [c, i] of on) if (c.r && !fits(c.r)) unseen[i] = true;
         }
       } else if (cutLine >= 0) {
         ellipsized = true;
@@ -859,8 +872,17 @@ export async function pageProbe(opts, topLevelViewCards) {
             // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
             // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
             const r = c.r;
-            const right = r.right + (ell ? ell.width : ellipsisWidth(st));
-            bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
+            const w = ell ? ell.width : ellipsisWidth(st);
+            if (ell && ell.rtl) {
+              // A right-to-left line's "…" is drawn left of the leftmost character it keeps, which needn't be its last:
+              // "עוצמה Turbo 2 גבוהה" keeps "עוצמה" and "rbo 2", and its "…" is drawn where "Tu" was.
+              const kept = chars.filter((x, j) => keep[j] === true && x.line === c.line && x.r && !/\s/.test(x.ch)).map((x) => x.r.left);
+              const left = (kept.length ? Math.min(...kept) : r.left) - w;
+              bx = bx ? { l: Math.min(bx.l, left), t: Math.min(bx.t, r.top), r: bx.r, b: Math.max(bx.b, r.bottom) } : { l: left, t: r.top, r: r.right, b: r.bottom };
+            } else {
+              const right = r.right + w;
+              bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
+            }
           }
         } else if (keep[i] === null && lastLine >= 0) {
           out += ' ';
