@@ -191,7 +191,7 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
         <div className="well">
           <span className="grow">
             <b className="fg">Android said “App not installed”?</b>
-            <span className="small">Some tablets only run 32-bit apps, and this browser doesn&apos;t say which kind this one is. Get the 32-bit build and install that instead.</span>
+            <span className="small">{`Some ${on.form}s only run 32-bit apps, and this browser doesn't say which kind this one is. Get the 32-bit build and install that instead.`}</span>
           </span>
           <a className="btn ghost" href={retry.href} download={retry.name}>Get the 32-bit build</a>
         </div>

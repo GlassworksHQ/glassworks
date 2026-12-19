@@ -219,6 +219,7 @@ describe('the screens', () => {
     expect(screen.getByText('Download').getAttribute('href')).toContain('glassworks-generic-android-arm64-v8a-1.0.0.apk');
     expect(embers()).toEqual(['Download']); // still one main button: the 32-bit build is the fallback, not a choice
     expect(screen.getByText('Android said “App not installed”?')).toBeTruthy();
+    expect(document.body.textContent).toContain('Some tablets only run 32-bit apps');
     const other = screen.getByRole('link', { name: 'Get the 32-bit build' });
     expect(other.className).toBe('btn ghost');
     expect(other.getAttribute('href')).toContain('glassworks-generic-android-armeabi-v7a-1.0.0.apk');
