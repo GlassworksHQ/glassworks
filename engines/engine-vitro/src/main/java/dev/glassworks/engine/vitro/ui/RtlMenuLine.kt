@@ -23,12 +23,14 @@ internal data class NormalLine(val line: Int, val above: Int, val ascent: Int, v
 /**
  * Whether a right-to-left menu's uncut text needs HA's RTL paragraph mark ([directionMark]): a fitting Latin-first
  * value like "Turbo 2 (מהירות)" or "Auto!" then orders its punctuation and mixed runs as Gecko does. So does a
- * number before any Latin letter (Gecko draws "2 Turbo" as "Turbo 2" in a right-to-left line) and any Arabic-Indic
- * digit ("Auto ١ ٢"). Plain alphanumeric left-to-right text that starts with a letter ("Auto", "Turbo 2") draws the
- * same either way.
+ * number before any left-to-right letter (Gecko draws "2 Turbo" as "Turbo 2" in a right-to-left line), any
+ * Arabic-Indic digit ("Auto ١ ٢"), and a letter whose bidi class isn't left to right: a modifier letter such as
+ * "ˆ" (U+02C6, class ON) goes to the line's other end in Gecko's right-to-left line (#3090). Plain alphanumeric
+ * left-to-right text that starts with a letter ("Auto", "Turbo 2", "Auto ۱۲" with Persian digits, class EN) draws
+ * the same either way.
  */
 internal fun needsRtlMark(t: CharSequence): Boolean {
-    var latin = false
+    var sawLtrLetter = false
     for (i in 0 until t.length) {
         val c = t[i]
         if (!c.isLetterOrDigit() && !c.isWhitespace()) return true
@@ -36,8 +38,10 @@ internal fun needsRtlMark(t: CharSequence): Boolean {
         if (d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return true
         // Arabic-Indic digits stay right to left after a Latin letter too (W7 only turns European ones).
         if (d == Character.DIRECTIONALITY_ARABIC_NUMBER) return true
-        if (c.isDigit() && !latin) return true
-        if (d == Character.DIRECTIONALITY_LEFT_TO_RIGHT) latin = true
+        // A letter of a neutral class (Lm's U+02C6–U+02CF are ON) is ordered by the paragraph's direction.
+        if (c.isLetter() && d != Character.DIRECTIONALITY_LEFT_TO_RIGHT) return true
+        if (c.isDigit() && !sawLtrLetter) return true
+        if (d == Character.DIRECTIONALITY_LEFT_TO_RIGHT) sawLtrLetter = true
     }
     return false
 }

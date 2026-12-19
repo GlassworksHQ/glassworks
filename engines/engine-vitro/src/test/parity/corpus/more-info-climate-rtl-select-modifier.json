@@ -1,0 +1,77 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): More Info of an AC whose fan and preset values carry a modifier letter (\"Autoˆ\", \"ˈEco\"). The letter's bidi class is neutral, so GeckoView draws it at the line's other end in the right-to-left menu (#3090)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "climate.salon",
+ "text_rows": true,
+ "expect": {
+  "climate.salon": "cool"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "climate.salon": {
+    "state": "cool",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "סלון מזגן",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "current_temperature": 26,
+     "hvac_modes": [
+      "off",
+      "cool",
+      "heat"
+     ],
+     "temperature": 24,
+     "hvac_action": "cooling",
+     "fan_modes": [
+      "Autoˆ",
+      "Low",
+      "High"
+     ],
+     "fan_mode": "Autoˆ",
+     "preset_modes": [
+      "ˈEco",
+      "Comfort"
+     ],
+     "preset_mode": "ˈEco",
+     "supported_features": 409
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.salon",
+    "pl": "demo",
+    "di": "dev-salon-ac",
+    "en": "מזגן",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-salon-ac",
+    "name": "סלון"
+   }
+  ]
+ },
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ]
+}
