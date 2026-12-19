@@ -1,7 +1,9 @@
 {
  "title": "HA 2026.12, Hebrew profile (right to left): More Info of an AC whose fan and preset values carry a modifier letter (\"Autoˆ\", \"ˈEco\"). The letter's bidi class is neutral, so GeckoView draws it at the line's other end in the right-to-left menu (#3090)",
  "frames": [
-  "s1"
+  "s1",
+  "tablet",
+  "mirror"
  ],
  "view_config": {
   "type": "sections",
