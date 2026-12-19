@@ -134,6 +134,19 @@ internal object NeighbourSpill {
     }
 
     /**
+     * Which of the web's [web] slots goes with which of Vitro's [vitro]: the same section's (a slot with no `section` is
+     * section 0, as the report's units read it), in order, as many as both sides have. The report measures each pair
+     * together ([CardOverflow.measurePair]).
+     */
+    fun pairSlots(web: List<JSONObject>, vitro: List<JSONObject>): Map<Int, Int> {
+        val out = LinkedHashMap<Int, Int>()
+        for (sec in web.map { it.optInt("section") }.distinct()) {
+            web.indices.filter { web[it].optInt("section") == sec }.zip(vitro.indices.filter { vitro[it].optInt("section") == sec }).forEach { (a, b) -> out[a] = b }
+        }
+        return out
+    }
+
+    /**
      * What the [reaches] of a screen's other cards hold, in a crop whose top-left is screen px ([x], [y]): the cards the
      * report passes are the packed neighbours ([packedNeighbours]), so the same case's other cards, and every card on a
      * whole view, never count as another card here.

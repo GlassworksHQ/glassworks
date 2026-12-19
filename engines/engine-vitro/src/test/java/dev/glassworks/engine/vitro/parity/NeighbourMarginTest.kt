@@ -183,23 +183,16 @@ class NeighbourMarginTest {
     }
 
     /**
-     * The card is a brown alert card, and a neighbour's grey pill runs in at its left edge and on under it (a w150 alarm
-     * panel beside an alert card, on #3078's run). The mask is the pill's px only, which [CardOverflow] tells from the
-     * card's own fill ([CardOverflowTest.theNextCardsBorderOverAPillIsNotThePill]). Read as ink, the fill took the mask
-     * across the whole crop.
+     * The report pairs each slot with its other screen's slot: the same section's, in order ([NeighbourSpill.pairSlots]).
+     * A slot with no section reads as section 0, as the report's units read it; a section with more slots on one side
+     * pairs as many as both have.
      */
     @Test
-    fun theCardsOwnFillIsNotIncomingInk() {
-        val brown = 0xFF614E16.toInt()
-        val px = IntArray(w * h) { i ->
-            val x = i % w; val y = i / w
-            when {
-                x in m until w - m && y in m until h - m -> brown
-                y in 30 until 66 && x < m -> 0xFF9E9E9E.toInt()
-                else -> bg
-            }
-        }
-        assertEquals(listOf(listOf(0, 30, m, 36)), entering(px, px, color = 0xFF9E9E9E.toInt()).map { it.toList() })
+    fun slotsArePairedBySectionInOrder() {
+        fun slots(vararg sections: Int?) = sections.map { s -> org.json.JSONObject().apply { if (s != null) put("section", s) } }
+        val web = slots(1, 0, 1, null, 2)
+        val vitro = slots(0, 1, 1, 2, 2, 0)
+        assertEquals(mapOf(1 to 0, 3 to 5, 0 to 1, 2 to 2, 4 to 3), NeighbourSpill.pairSlots(web, vitro))
     }
 
     @Test

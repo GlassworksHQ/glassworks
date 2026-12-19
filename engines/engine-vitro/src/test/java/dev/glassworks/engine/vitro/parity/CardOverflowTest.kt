@@ -282,6 +282,118 @@ class CardOverflowTest {
     }
 
     /**
+     * The in-house review of #3139: the victim's pill runs from x 270 into its cell, rows 60 to 70, stopping in the gap.
+     * The owner's badge, x 260 to 269, touches it only at a corner and hangs below it, rows 71 to 80 in HA and 71 to 85
+     * in Vitro. The badge's rows touch neither cell: no card holds them provably, so the owner's crop doesn't leave them
+     * out, and the badge's growth is judged there. Held by the victim with its pill, it was left out, and nothing failed.
+     */
+    @Test
+    fun aBadgeHangingOffTheNeighboursPillIsntTheNeighboursToMask() {
+        fun screen(last: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..70 && x in 270..330 -> 0xFF9E9E9E.toInt()
+                y in 71..last && x in 260..269 -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val masks = masksIn(screen(80), screen(85), owner, victim)
+        assertFalse(covers(masks, owner, 265, 75))
+        assertFalse(covers(masks, owner, 265, 83))
+    }
+
+    /**
+     * The owner is a dark card (#1c1c1c, 11 off the page's #111111), and the victim's pill runs 5 px into it. The owner's
+     * fill beside the pill isn't the pill's rim: its crop keeps it. Read as the rim, a px of the owner's fill was left out
+     * on each of the pill's rows (in-house review of #3139).
+     */
+    @Test
+    fun aDarkCardsFillBesideTheNeighboursPillIsntItsRim() {
+        val masks = masksIn(touching(barEnd = 250), touching(barEnd = 250), owner, victim)
+        assertTrue(covers(masks, owner, 252, 65))
+        assertFalse(covers(masks, owner, 249, 65))
+        assertFalse(covers(masks, owner, 252, 72))
+    }
+
+    /**
+     * The victim's orange pill runs 5 px into the owner, where the owner's own blue block sits flush against it (x 240 to
+     * 249). The pill's run into the owner stops at the block, which isn't the pill: it stays in the owner's crop. A block
+     * within 32 of the pill's color in every channel can't be told from it; a change of its length would still show as
+     * the victim's overflow (in-house review of #3139).
+     */
+    @Test
+    fun theCardsOwnBlockFlushAgainstTheNeighboursPillStaysIn() {
+        val blue = 0xFF03A9F4.toInt()
+        val px = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..70 && x in 250..330 -> pill
+                y in 60..70 && x in 240..249 -> blue
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val masks = masksIn(px, px, owner, victim)
+        assertTrue(covers(masks, owner, 252, 65))
+        assertFalse(covers(masks, owner, 245, 65))
+    }
+
+    /**
+     * The engines place the cells a px apart: the owner and the victim at y 40 in HA and 41 in Vitro, the bar on rows 60
+     * to 70 on both, 10 px into the owner and 21 px into the victim in HA, 22 in Vitro. The rows the screens disagree on
+     * are a px apart in each cell's own rows; read with the rows next to them, they are both cards' throughout, so the
+     * owner's crop leaves none of the bar out (in-house review of #3139).
+     */
+    @Test
+    fun cellsAPxApartStillAgreeOnEachRow() {
+        fun bar(into: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..70 && x in owner[0] + owner[2] - 10 until victim[0] + into -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val ownerV = intArrayOf(owner[0], owner[1] + 1, owner[2], owner[3])
+        val victimV = intArrayOf(victim[0], victim[1] + 1, victim[2], victim[3])
+        val (web, vitro) = bar(21) to bar(22)
+        fun pairOf(a: IntArray, b: IntArray, c: IntArray, d: IntArray) =
+            CardOverflow.measurePair(CardOverflow.Screen(web, w, h, a, listOf(b)), CardOverflow.Screen(vitro, w, h, c, listOf(d)))
+        val own = pairOf(owner, victim, ownerV, victimV).toList()
+        val theirs = pairOf(victim, owner, victimV, ownerV).toList()
+        val origins = listOf(owner, ownerV)
+        val masks = NeighbourSpill.entering(owner[2] + 2 * m, owner[3] + 2 * m, packed = true,
+            own = own.mapIndexed { i, r -> { x: Int, y: Int -> r.owns(origins[i][0] - m + x, origins[i][1] - m + y) } },
+            foreign = theirs.mapIndexed { i, r -> NeighbourSpill.foreign(listOf(r), origins[i][0] - m, origins[i][1] - m) })
+        assertEquals(emptyList<List<Int>>(), masks.map { it.toList() })
+    }
+
+    /**
+     * An alert card (the owner here: brown, its 1 px border #343434 on its right edge) over the victim's grey pill, which
+     * runs out of the victim, across the gap and on under the alert. The owner's crop leaves out the pill's px in the gap
+     * only: the alert's border and fill beside it aren't the pill, and stay in.
+     */
+    @Test
+    fun aCardsBorderAndFillOverTheNeighboursPillStayIn() {
+        val brown = 0xFF614E16.toInt()
+        val px = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                x == owner[0] + owner[2] - 1 && cells(owner)(x, y) -> 0xFF343434.toInt()
+                cells(owner)(x, y) -> brown
+                y in 60..70 && x in 240..330 -> 0xFF9E9E9E.toInt()
+                cells(victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val masks = masksIn(px, px, owner, victim)
+        assertTrue(covers(masks, owner, 260, 65))
+        assertFalse(covers(masks, owner, 254, 65))
+        assertFalse(covers(masks, owner, 250, 65))
+    }
+
+    /**
      * The owner draws an icon past its right side with background between it and the cell: rows 70 to 85, x 260 to 275
      * in HA and 270 to 285 in Vitro (in-house review of 8fc40d5). No card provably owns it, so neither crop leaves it
      * out: the owner's crop judges it in the margin, and Vitro's reaches into the victim's crop, where it is judged too.

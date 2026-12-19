@@ -338,10 +338,7 @@ class DeviceParityReportTest {
             // tell what in its crop another card provably owns ([NeighbourSpill.entering]). A slot is measured with its
             // other screen's slot (the same section's, in order), so both screens agree on whose ink is whose
             // ([CardOverflow.measurePair]); a slot with no partner alone.
-            val webToVitro = HashMap<Int, Int>()
-            for (sec in ws.map { it.optInt("section", -1) }.distinct()) {
-                ws.indices.filter { ws[it].optInt("section", -1) == sec }.zip(vs.indices.filter { vs[it].optInt("section", -1) == sec }).forEach { (a, b) -> webToVitro[a] = b }
-            }
+            val webToVitro = NeighbourSpill.pairSlots(ws, vs)
             val vitroToWeb = webToVitro.entries.associate { it.value to it.key }
             val reachPairs = HashMap<Int, Pair<CardOverflow.Reach, CardOverflow.Reach>>()
             val alone = HashMap<Pair<Boolean, Int>, CardOverflow.Reach>()
