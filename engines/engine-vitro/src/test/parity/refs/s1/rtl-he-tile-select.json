@@ -1,0 +1,152 @@
+{
+ "case": "rtl-he-tile-select",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1d9911fb8b01e0ba6320dd62e2ee8f904b45e6966124946ab9b1a85bced9a8f3",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 476,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 484,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מצב משאבת חום",
+   "x": 87.48,
+   "y": 17.61,
+   "w": 102.52,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Eco",
+   "x": 168.95,
+   "y": 37,
+   "w": 21.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Eco",
+   "x": 52,
+   "y": 79,
+   "w": 23.89,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "select.select_option": {
+   "s": "Eco",
+   "a": {
+    "options": [
+     "Comfort",
+     "Eco",
+     "Away"
+    ],
+    "friendly_name": "מצב משאבת חום"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "select.select_option",
+    "pl": "demo",
+    "en": "מצב משאבת חום"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "select"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "select": {
+     "_": {
+      "default": "mdi:format-list-bulleted"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.select.entity_component._.state_attributes.options.name": "אפשרויות"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

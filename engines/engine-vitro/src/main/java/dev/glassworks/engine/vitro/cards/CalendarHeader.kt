@@ -8,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
 
 /**
@@ -182,7 +181,7 @@ internal class CalendarHeader(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
-        val rtl = pageRtl(this)
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         fun place(v: View, x: Float, y: Float) {
             val left = (if (rtl) w - x - v.measuredWidth else x).roundToInt()
             val top = y.roundToInt()
