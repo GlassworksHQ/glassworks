@@ -744,10 +744,13 @@ export async function pageProbe(opts, topLevelViewCards) {
     const EDGE = 0.5;
     // A run's `inner` and `outer`, its characters read EDGE device px inside and outside the clip's edges, when one sits
     // that near an edge; nothing when none does, or when the probe's own read of the clip isn't the run's text.
-    const edgeRun = (e, out, tf) => {
-      if (!e || e.at !== out.replace(/\s+/g, ' ').trim() || (e.inner === e.at && e.outer === e.at)) return {};
-      return { inner: tf(e.inner), outer: tf(e.outer) };
+    const edgeRun = (e, out) => {
+      const one = (t) => t.replace(/\s+/g, ' ').trim();
+      if (!e || one(e.at) !== one(out) || (e.inner === e.at && e.outer === e.at)) return {};
+      return { inner: e.inner, outer: e.outer };
     };
+    // The `::first-letter` text-transform of this text's block, when its first letter is in this node (`firstLetter`).
+    const letter = firstLetter(n, box);
     // What the reader sees of [nodes], the text nodes of one line, as one run: every character's place and what Gecko's
     // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
     // later node takes that node's characters and puts its "…" after the last one kept, wherever it is.
@@ -772,6 +775,36 @@ export async function pageProbe(opts, topLevelViewCards) {
         return k;
       };
       for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
+      // Each character as drawn: its `text-transform` and its `::first-letter` one (`letter`), by where it sits in the
+      // whole text, not in what shows of it. A "kitchen" that capitalize draws "Kitchen", scrolled past its "K", shows
+      // "itchen", where capitalizing what shows read "Itchen" (#3089). By code point: a letter past U+FFFF is two of
+      // `chars`, the first drawing it and the second nothing. Upper and lower case come from the whole text, each code
+      // point taking as many of its characters as it takes alone (casing with no locale changes no code point's length
+      // by its context), so a Greek word's last sigma stays "ς" next to an "İ" that lowercases to two ("ß" to "SS").
+      const tt = st.textTransform;
+      const whole = chars.map((c) => c.ch).join('');
+      const cps = [];
+      for (let i = 0; i < whole.length;) {
+        const cp = String.fromCodePoint(whole.codePointAt(i));
+        cps.push([i, cp]);
+        i += cp.length;
+      }
+      const drawn = chars.map(() => '');
+      const cases = tt === 'uppercase' ? (t) => t.toUpperCase() : tt === 'lowercase' ? (t) => t.toLowerCase() : null;
+      if (cases) {
+        const cased = cases(whole);
+        let j = 0;
+        for (const [i, cp] of cps) {
+          const n = cases(cp).length;
+          drawn[i] = cased.slice(j, j + n);
+          j += n;
+        }
+      } else {
+        for (const [i, cp] of cps) drawn[i] = tt === 'capitalize' && /\S/.test(cp) && (i === 0 || /\s/.test(whole[i - 1])) ? cp.toUpperCase() : cp;
+      }
+      const first = letter ? cps.find(([, cp]) => /[\p{L}\p{N}]/u.test(cp)) : null;
+      if (first) drawn[first[0]] = letter === 'lowercase' ? first[1].toLowerCase() : first[1].toUpperCase();
+      chars.forEach((c, i) => { c.drawn = drawn[i]; });
       const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       const rank = new Map(order.map((k, i) => [k, i]));
       for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
@@ -870,7 +903,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         if (keep[i] === true) {
           if (c.line !== lastLine && lastLine >= 0) out += ' ';
           if (c.line !== lastLine) { lines++; lastLine = c.line; }
-          out += c.ch;
+          out += c.drawn;
           if (!/\s/.test(c.ch)) {
             const r = c.r;
             bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right + overhang), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right + overhang, b: r.bottom };
@@ -907,7 +940,9 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
       // The characters read with the clip's left and right edges moved out by `d` CSS px (in, when negative), as
       // `shown` reads them: what shows for sure and what may, half a device px either side (#3079, ShownChars.EDGE in
-      // Vitro's dump). Only on a line no ellipsis or clamp cuts, where the clip alone decides.
+      // Vitro's dump). Only on a line no ellipsis or clamp cuts, where the clip alone decides. Each line apart, a "\n"
+      // between them, as Vitro's dump has it: a line whose only character is on the edge is a line that may show, and
+      // the report counts it so (ParityGates.sameButEdge, #3089).
       const spell = (d) => {
         let s2 = '';
         let last = -1;
@@ -915,14 +950,14 @@ export async function pageProbe(opts, topLevelViewCards) {
           if (!c.r) { if (/\s/.test(c.ch) && last >= 0) s2 += ' '; continue; }
           const x = (c.r.left + c.r.right) / 2;
           const y = (c.r.top + c.r.bottom) / 2;
-          // Moved in, the edges themselves are left out, as in ShownChars.shows: the band is as wide inside as out.
+          // Moved in, the edges themselves are left out, as in ShownChars.Edges: the band is as wide inside as out.
           const inX = d < 0 ? x > clip.l - d && x < clip.r + d : x >= clip.l - d && x <= clip.r + d;
           if (!(inX && y >= clip.t && y <= clip.b)) continue;
-          if (c.line !== last && last >= 0) s2 += ' ';
+          if (c.line !== last && last >= 0) s2 += '\n';
           last = c.line;
-          s2 += c.ch;
+          s2 += c.drawn;
         }
-        return s2.replace(/\s+/g, ' ').trim();
+        return s2.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
       };
       const edge = EDGE / (window.devicePixelRatio || 1);
       const edgeChars = ellipsized || cutLine >= 0 ? null : { at: spell(0), inner: spell(-edge), outer: spell(edge) };
@@ -973,8 +1008,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     const { out, ellipsized, lines, bx, peek, edgeChars } = res;
     for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
-    const letter = firstLetter(n, box);
-    const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
+    const vis = out.replace(/\s+/g, ' ').trim();
     if (!vis) return;
     // A character's rect is the font's content area (Gecko: ceil(ascent) + ceil(descent) device px), which is taller
     // than the line box when `line-height` is well under the font's size (a line box shorter than the font's em:
@@ -1001,7 +1035,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slot, text: transformFirstLetter(transform(runText, st.textTransform), letter), visible: vis, lines, ellipsized,
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
-      ...edgeRun(edgeChars, out, (t) => transformFirstLetter(transform(t, st.textTransform), letter)),
+      ...edgeRun(edgeChars, out),
     });
     holders.push(box);
   };
