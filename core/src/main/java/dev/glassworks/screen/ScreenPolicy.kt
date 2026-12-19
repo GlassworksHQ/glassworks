@@ -40,8 +40,9 @@ import kotlin.math.log10
  *    screen doesn't go dark in the middle of a long answer; the countdown starts again when the run ends.
  *
  * Turning the screen off uses DevicePolicyManager.lockNow() when [admin] is an active device admin. On a frame whose
- * [sleepMode] is [SleepMode.BACKLIGHT_OFF] it never does: Android's display stays on, and sleep is a [blackout]
- * (brightness 0 and a black screen over the page) that any [wake] ends.
+ * [sleepMode] is [SleepMode.BACKLIGHT_OFF], or where someone picked a black screen ([ScreenSettings.blackSleep]), it
+ * never does: Android's display stays on, and sleep is a [blackout] (brightness 0 and a black screen over the page)
+ * that any [wake] ends, a tap included.
  *
  * A wake that comes without a touch ([wake]: Home Assistant, a timer, voice, Improv, a notification)
  * holds a screen wake lock until the kiosk's own idle timeout puts the screen to sleep (#257). After a
@@ -64,7 +65,14 @@ class ScreenPolicy(
     /** How the frame's screen sleeps ([dev.glassworks.frame.Frame.sleepMode]). */
     private val sleepMode: SleepMode = SleepMode.LOCK,
     private val screenButton: ScreenButtonSource? = null,
+    /**
+     * The frame's screen takes a tap ([dev.glassworks.frame.Frame.input]), read once at the first sleep that asks. Only
+     * then does [ScreenSettings.blackSleep] count: without touch nothing could end the black screen but a wake from
+     * elsewhere, so a value copied in or set over adb is ignored.
+     */
+    touch: () -> Boolean = { false },
 ) {
+    private val hasTouch by lazy(touch)
     internal companion object {
         const val TICK_MS = 1000L
         /**
@@ -191,7 +199,20 @@ class ScreenPolicy(
     private val windowBrightness: Float get() =
         if (blackout) BLACKOUT_BRIGHTNESS else awakeBrightness(brightness, if (visibleFloor != null) systemBrightness() else null, visibleFloor)
 
-    /** [VISIBLE_FLOOR] on a [SleepMode.BACKLIGHT_OFF] frame, where 0 is the backlight off; none elsewhere. */
+    /**
+     * Sleeps are a [blackout]: the frame's own [SleepMode.BACKLIGHT_OFF], or a black screen picked in the settings
+     * ([ScreenSettings.blackSleep]) on a touch frame that would turn the display off, where a tap ends it. The same
+     * frames the Screen page offers the choice on ([ScreenHardware.blackSleepChoice]).
+     */
+    val sleepsBlack: Boolean get() = when (sleepMode) {
+        SleepMode.BACKLIGHT_OFF -> true
+        SleepMode.LOCK -> ::prefs.isInitialized && prefs.blackSleep && hasTouch
+    }
+
+    /**
+     * [VISIBLE_FLOOR] on a [SleepMode.BACKLIGHT_OFF] frame, where 0 is the backlight off; none elsewhere, a picked
+     * [ScreenSettings.blackSleep] included: there 0 is only the lowest the screen goes.
+     */
     private val visibleFloor: Float? = if (sleepMode == SleepMode.BACKLIGHT_OFF) VISIBLE_FLOOR else null
 
     /** `Settings.System.SCREEN_BRIGHTNESS` as 0..1, or null before [start] or when it can't be read. */
@@ -339,7 +360,7 @@ class ScreenPolicy(
     }
 
     /**
-     * [SleepMode.BACKLIGHT_OFF]'s sleep: Android's display stays on (no lockNow, keep-screen-on stays, the wake lock
+     * A black screen's sleep ([sleepsBlack]): Android's display stays on (no lockNow, keep-screen-on stays, the wake lock
      * stays), and only the light goes. The tick keeps the wake lock while it lasts.
      */
     private fun startBlackout() {
@@ -548,7 +569,7 @@ class ScreenPolicy(
      * waits for the system timeout; after an idle sleep it keeps the screen on again if the mode changed to "always".
      */
     private fun sleep(reason: String, asked: Boolean) {
-        if (sleepMode == SleepMode.BACKLIGHT_OFF) {
+        if (sleepsBlack) {
             Log.i(logTag, "sleep ($reason) backlight off")
             startBlackout()
             return

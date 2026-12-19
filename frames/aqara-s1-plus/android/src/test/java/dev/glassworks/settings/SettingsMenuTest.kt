@@ -134,7 +134,7 @@ class SettingsMenuTest {
         assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${FactoryReset.TITLE}"), m["security"])
         assertEquals(
             listOf(
-                "Wake when someone's near", "Presence range", "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,
+                "Wake when someone's near", "Presence range", "Turn off when idle", CoreSettings.SCREEN_OFF_TITLE, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,
             ),
             m["screen"],
         )

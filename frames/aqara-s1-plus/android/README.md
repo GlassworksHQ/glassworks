@@ -182,6 +182,7 @@ $A --ez hide_header false  # show HA header/sidebar
 $A --es screen_mode presence # or always (default)
 $A --es screen_rotation default # default | auto (with accelerometer) | landscape | landscape_flipped | portrait | portrait_flipped
 $A --ei idle_off_sec 120    # screen off after 120 s idle (0 = never)
+$A --ez black_sleep true     # sleep as a black screen a tap wakes, Android's display left on (default false: display off)
 $A --ef presence_range_m 1.0   # VI5300 range (needs WRITE_SECURE_SETTINGS)
 $A --es screen off         # or on
 $A --ez test_hold true --ei test_hold_s 1800   # screen on past the idle timeout for 1800 s (at most 3600), brightness unchanged; no setting changes; outlives an app restart, not a reboot; test_hold false ends it (Clarity, #240)

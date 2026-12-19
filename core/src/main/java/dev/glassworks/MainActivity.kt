@@ -1136,6 +1136,7 @@ open class MainActivity : Activity() {
             }
         }
         if (intent.hasExtra("idle_off_sec")) prefs.idleOffSec = intent.getIntExtra("idle_off_sec", 120)
+        if (intent.hasExtra("black_sleep")) prefs.blackSleep = intent.getBooleanExtra("black_sleep", false)
         if (intent.hasExtra("presence_range_m")) {
             prefs.presenceRangeM = intent.getFloatExtra("presence_range_m", 0f)
             glassworks.screen.applyPresenceRange()
