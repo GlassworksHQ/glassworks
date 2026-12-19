@@ -656,4 +656,46 @@ class LogbookPanelViewTest {
         tap(v, "ui.common.menu")
         assertEquals(2, handedOff.size)
     }
+
+    /**
+     * #3044: the wide timeline's arrow between name and state takes HA's `--disabled-color` (`ha-logbook-entry.ts`
+     * `.arrow`: `color: var(--disabled-color)`), not the darker/brighter fallback text color.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aTimelineRowsArrowUsesTheThemesDisabledColor() {
+        val custom = dev.glassworks.engine.vitro.theme.ThemeCatalog(
+            defaultTheme = "custom",
+            themes = mapOf("custom" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                base = mapOf("disabled-color" to "#2266aa"),
+            )),
+        )
+        val cases = listOf(
+            Triple(testTheme(dark = false), "#bdbdbd", 189),
+            Triple(testTheme(dark = true), "#464646", 70),
+            Triple(testTheme(dark = false, catalog = custom, name = "custom"), "#2266aa", 0x22),
+        )
+        for ((theme, expectedHex, expectedRed) in cases) {
+            subs.clear()
+            val v = panel(wide = true, theme = theme)
+            subs.single().event(events(1), true)
+            settle(v)
+            val primary = all(list(v)).filterIsInstance<TextView>().first { it.text.toString().contains("\u2192") }
+            val bg = if (theme.dark) 0xFF111111.toInt() else 0xFFFAFAFA.toInt()
+            val bmp = android.graphics.Bitmap.createBitmap(primary.width.coerceAtLeast(1), primary.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            canvas.drawColor(bg)
+            primary.draw(canvas)
+            val arrowIdx = primary.text.toString().indexOf('\u2192')
+            val x0 = primary.layout.getPrimaryHorizontal(arrowIdx).toInt().coerceIn(0, bmp.width - 1)
+            val x1 = primary.layout.getPrimaryHorizontal(arrowIdx + 1).toInt().coerceIn(x0 + 1, bmp.width)
+            var peak = if (theme.dark) 0 else 255
+            for (y in 0 until bmp.height) for (x in x0 until x1) {
+                val r = android.graphics.Color.red(bmp.getPixel(x, y))
+                if (theme.dark) { if (r > peak) peak = r } else { if (r < peak) peak = r }
+            }
+            assertEquals("theme=${theme.name} dark=${theme.dark} disabled-color in theme.vars", expectedHex, theme.vars["disabled-color"])
+            assertEquals("theme=${theme.name} dark=${theme.dark} rendered arrow red channel", expectedRed, peak)
+        }
+    }
 }
