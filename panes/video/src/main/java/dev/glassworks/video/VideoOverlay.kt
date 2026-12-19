@@ -184,13 +184,10 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         visibility = if (mode == Mode.NONE) GONE else VISIBLE
         setBackgroundColor(if (mode == Mode.FULL) Color.BLACK else Color.TRANSPARENT)
         val shown = if (mode == Mode.FULL && s.phase != Phase.ERROR) VISIBLE else GONE
-        if (mode != Mode.NONE) {
-            val sv = surface ?: makeSurface()
-            sv.visibility = shown
-            attachSurface(sv)
-        } else {
-            surface?.visibility = shown
-        }
+        // Made only when a picture shows: an audio-only link (its halo) or a failed one never needs a surface.
+        val sv = surface ?: if (shown == VISIBLE) makeSurface() else null
+        sv?.visibility = shown
+        if (mode != Mode.NONE && sv != null) attachSurface(sv)
         relayout(force)
         controls.changed(before, s)
         controls.invalidate()

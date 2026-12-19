@@ -98,6 +98,34 @@ class VideoOverlayTest {
         assertEquals(null, hub.surface)
     }
 
+    /** #2800: an audio-only link (the halo) or one that fails before any picture shows makes no surface either. */
+    @Test fun noSurfaceForAudioOrAnEarlyError() {
+        val hub = VideoHub()
+        hub.attach(Controls())
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub).apply {
+            attachSurface = hub::surface
+            detachSurface = hub::detachSurface
+        })
+        fun surfaces() = (0 until o.childCount).map(o::getChildAt).filterIsInstance<SurfaceView>()
+        o.update(playing.copy(hasVideo = false))
+        Mockup.layout(o)
+        assertTrue("audio: no surface", surfaces().isEmpty())
+        assertEquals(null, hub.surface)
+
+        o.update(playing.copy(generation = 2, phase = Phase.ERROR, error = "x"))
+        Mockup.layout(o)
+        assertTrue("failed before a picture: no surface", surfaces().isEmpty())
+
+        o.update(playing.copy(generation = 3))
+        Mockup.layout(o)
+        val sv = surfaces().single()
+        assertTrue("a picture: the engine draws into it", hub.surface === sv && sv.visibility == View.VISIBLE)
+        o.update(playing.copy(generation = 4, hasVideo = false))
+        assertTrue("kept, hidden, for audio after a picture", surfaces().single() === sv && sv.visibility == View.GONE)
+        o.release()
+        assertEquals(null, hub.surface)
+    }
+
     @Test fun aPhoneHeldUprightGetsADockThatFits() {
         val hub = VideoHub()
         hub.attach(Controls())
