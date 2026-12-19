@@ -1,0 +1,43 @@
+{
+ "title": "More Info of a disarmed alarm with every arming mode, in Russian: \"Пользовательский\" (Custom bypass) is wider than the vertical select's 118 px column and wraps there (#3134)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "alarm_control_panel.house"
+ },
+ "more_info": "alarm_control_panel.house",
+ "text_rows": true,
+ "expect": {
+  "alarm_control_panel.house": "disarmed"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "alarm_control_panel.house": {
+    "state": "disarmed",
+    "last_changed": -2700,
+    "attributes": {
+     "supported_features": 55,
+     "code_format": "number",
+     "code_arm_required": true,
+     "friendly_name": "House alarm"
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "ru",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
+}

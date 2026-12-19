@@ -1,0 +1,262 @@
+{
+ "case": "more-info-alarm-every-mode-ru",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "bce58508bb913f827c684199174303692678eab93bcc1c3a2ae48c3c84f844aa",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 342,
+  "y": 32,
+  "width": 596,
+  "height": 733
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 350,
+   "y": 40,
+   "w": 580,
+   "h": 716.78,
+   "type": "ha-more-info-dialog",
+   "mode": "dialog",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "House alarm",
+   "x": 60,
+   "y": 22,
+   "w": 113.94,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Снято с охраны",
+   "x": 157.89,
+   "y": 92,
+   "w": 264.2,
+   "h": 42,
+   "size": 36,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "45 минут назад",
+   "x": 230.88,
+   "y": 142.19,
+   "w": 118.25,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Дома",
+   "x": 271.69,
+   "y": 234.44,
+   "w": 36.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Не дома",
+   "x": 262.14,
+   "y": 313.77,
+   "w": 55.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ночь",
+   "x": 273.33,
+   "y": 393.09,
+   "w": 33.33,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Отпуск",
+   "x": 266.78,
+   "y": 472.42,
+   "w": 46.44,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Пользовательский",
+   "x": 231,
+   "y": 551.75,
+   "w": 125.08,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Без охраны",
+   "x": 251.7,
+   "y": 631.08,
+   "w": 76.58,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "alarm_control_panel.house": {
+   "s": "disarmed",
+   "a": {
+    "supported_features": 55,
+    "code_format": "number",
+    "code_arm_required": true,
+    "friendly_name": "House alarm"
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "alarm_control_panel"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "alarm_control_panel": {
+     "_": {
+      "default": "mdi:shield",
+      "state": {
+       "armed_away": "mdi:shield-lock",
+       "armed_custom_bypass": "mdi:security",
+       "armed_home": "mdi:shield-home",
+       "armed_night": "mdi:shield-moon",
+       "armed_vacation": "mdi:shield-airplane",
+       "disarmed": "mdi:shield-off",
+       "pending": "mdi:shield-outline",
+       "triggered": "mdi:bell-ring"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.alarm_control_panel.entity_component._.state.armed": "Под охраной",
+    "component.alarm_control_panel.entity_component._.state.armed_away": "Охрана (не дома)",
+    "component.alarm_control_panel.entity_component._.state.armed_custom_bypass": "Охрана с исключениями",
+    "component.alarm_control_panel.entity_component._.state.armed_home": "Охрана (дома)",
+    "component.alarm_control_panel.entity_component._.state.armed_night": "Охрана (ночь)",
+    "component.alarm_control_panel.entity_component._.state.armed_vacation": "Охрана (отпуск)",
+    "component.alarm_control_panel.entity_component._.state.arming": "Постановка на охрану",
+    "component.alarm_control_panel.entity_component._.state.disarmed": "Снято с охраны",
+    "component.alarm_control_panel.entity_component._.state.disarming": "Снятие с охраны",
+    "component.alarm_control_panel.entity_component._.state.pending": "Ожидание",
+    "component.alarm_control_panel.entity_component._.state.triggered": "Тревога",
+    "component.alarm_control_panel.entity_component._.state_attributes.changed_by.name": "Кем изменено",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.name": "Код постановки на охрану",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.state.false": "Не требуется",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.state.true": "Обязательное поле",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.name": "Формат кода",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.number": "Число",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.text": "Текст"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "ru",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "alarm_control_panel.house"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Entity not found"
+   }
+  }
+ ]
+}
