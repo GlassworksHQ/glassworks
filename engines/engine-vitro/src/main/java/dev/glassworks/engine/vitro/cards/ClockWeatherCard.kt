@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.errorCardContent
@@ -509,7 +510,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         private val calendar = iconLine("mdi:calendar", 400)
         private fun row(gravity: Int) = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
         private val r2 = row(Gravity.CENTER_HORIZONTAL).apply { addView(timeView) }
-        private val r3 = row(Gravity.CENTER_HORIZONTAL)
+        // The date's flex row: its calendar icon on the right in a right-to-left page (#3104).
+        private val r3 = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL }
 
         init {
             clipChildren = false
@@ -631,8 +633,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
             }
             place(icon, 0)
-            place(value, icon.measuredWidth + tempGap)
-            place(unit, icon.measuredWidth + tempGap + value.measuredWidth)
+            // The number and its unit read "12°C" either way: right to left, the unit is the nearer the icon (#3104).
+            place(value, icon.measuredWidth + tempGap + if (rtl) unit.measuredWidth else 0)
+            place(unit, icon.measuredWidth + tempGap + if (rtl) 0 else value.measuredWidth)
             // The spacer takes what's left: the condition ends at the row's end.
             val tempEnd = icon.measuredWidth + tempGap + value.measuredWidth + unit.measuredWidth
             place(conditionView, max(tempEnd + condGap, w - conditionView.measuredWidth))

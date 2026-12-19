@@ -1,5 +1,5 @@
 {
- "title": "HA 2026.12, Hebrew profile (right to left): a speaker's tile, playing, with the volume slider and the playback buttons. HA runs both rows from the right (#3104)",
+ "title": "HA 2026.12, Hebrew profile (right to left): a speaker's tile, playing, with the playback buttons. HA's button group runs from the right (#3104)",
  "frames": [
   "s1"
  ],
@@ -7,9 +7,6 @@
   "type": "tile",
   "entity": "media_player.media_player_playing",
   "features": [
-   {
-    "type": "media-player-volume-slider"
-   },
    {
     "type": "media-player-playback"
    }

@@ -51,6 +51,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.PageParagraph
 
 /**
  * The entities-card rows whose control isn't a switch, as HA's frontend (20261028.5) draws them inside
@@ -748,7 +749,11 @@ internal object EntityRowControls {
         private val stateCardFlex: (() -> Float)? = null,
     ) : ViewGroup(ctx.context) {
         // `text-align: end`: the left of its box in a right-to-left page ([pageRtl]), which Android's END doesn't know.
-        val state = text(ctx, 14f, ctx.theme.primaryTextColor).apply { gravity = if (rtlByHand(this)) Gravity.LEFT else Gravity.END }
+        val state = text(ctx, 14f, ctx.theme.primaryTextColor).apply {
+            gravity = if (rtlByHand(this)) Gravity.LEFT else Gravity.END
+            // `.state` takes the page's paragraph: "C° 21.5" in a right-to-left page.
+            if (this is GeckoCutText) pageParagraph = true else transformationMethod = PageParagraph
+        }
         val slider = HaRowSlider(ctx) { v -> setValue(ctx, entityId, v) }
 
         init {

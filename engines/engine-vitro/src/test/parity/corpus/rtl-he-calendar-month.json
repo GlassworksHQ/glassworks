@@ -1,15 +1,13 @@
 {
- "title": "HA 2026.12, Hebrew profile (right to left): the calendar card's list view: the toolbar's buttons and the events mirrored (#3104)",
+ "title": "HA 2026.12, Hebrew profile (right to left): the calendar card's month view: the toolbar's buttons, the days and the events run from the right (#3104)",
  "frames": [
   "s1"
  ],
- "route": "frontend",
  "card": {
   "type": "calendar",
   "entities": [
    "calendar.family"
-  ],
-  "initial_view": "listWeek"
+  ]
  },
  "fixture": {
   "admin": false,

@@ -20,9 +20,11 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 
@@ -165,7 +167,8 @@ internal class LogbookRows(
         lineBox(ctx, time, 12f, 1f, gecko = true)
         val unbounded = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         time.measure(unbounded, unbounded)
-        val second = LinearLayout(ctx.context).apply {
+        // `.secondary` and the entry are flex rows: from the right in a right-to-left page (#3104).
+        val second = MirrorLinearLayout(ctx.context).apply {
             clipChildren = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -183,7 +186,7 @@ internal class LogbookRows(
             addView(second, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) })
             if (showCause && cause != null) addView(causeLine(cause), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) })
         }
-        return LinearLayout(ctx.context).apply {
+        return MirrorLinearLayout(ctx.context).apply {
             clipChildren = false
             orientation = LinearLayout.HORIZONTAL
             // .entry uses minmax(60px, auto). The chevron centers in the track while the
@@ -191,7 +194,7 @@ internal class LogbookRows(
             minimumHeight = ctx.px(60f)
             gravity = Gravity.CENTER_VERTICAL
             addView(content, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { gravity = Gravity.TOP })
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", ctx.theme.secondaryTextColor) },
+            addView(MdiIconView(ctx.context).apply { setIcon(nextChevron(this), ctx.theme.secondaryTextColor) },
                 LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f) })
         }
     }
@@ -217,7 +220,7 @@ internal class LogbookRows(
             logbookCauseBadge(ctx, c, users(), fallbackIcon = c.brandDomain?.let(::domainIcon))
         }
         val time = timeChip(e)
-        val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", ctx.theme.secondaryTextColor) }
+        val chevron = MdiIconView(ctx.context).apply { setIcon(nextChevron(this), ctx.theme.secondaryTextColor) }
         // `.body { border-bottom: 1px }` but a day's last row: inside the track `grid-auto-rows` sizes, under the content.
         val border = if (lastOfDay) 0 else ctx.px(1f).coerceAtLeast(1)
         return LogbookInlineLine(ctx.context, ctx.dp, primary, badge, time, chevron, DATE_LINE * ctx.dp * ctx.theme.fontScale, border)

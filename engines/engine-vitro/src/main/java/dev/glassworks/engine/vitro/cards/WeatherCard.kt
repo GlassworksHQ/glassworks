@@ -34,10 +34,12 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -139,18 +141,18 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     }
 
     /** `.info`: `.name-state` and `.temp-attribute` side by side, or stacked when `very-narrow`. */
-    private val info = LinearLayout(ctx.context).apply {
+    private val info = PageLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.TOP
         clipChildren = false
         clipToPadding = false
     }
-    private val nameState = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val nameState = PageLinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val name = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val nameLine: View
 
     /** `.temp-attribute`: the temperature over the line under it ([metricRow]). */
-    private val tempAttribute = LinearLayout(ctx.context).apply {
+    private val tempAttribute = PageLinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.END
         clipChildren = false
@@ -182,7 +184,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
         val metric = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { gravity = Gravity.END; maxLines = 1 }
         val metricIcon = MdiIconView(ctx.context)
-        fun line(view: View, heightDp: Float) = FrameLayout(ctx.context).apply {
+        fun line(view: View, heightDp: Float) = MirrorFrameLayout(ctx.context).apply {
             addView(view, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             minimumHeight = ctx.px(heightDp)
         }
@@ -565,7 +567,12 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            if (!stacked) return super.onLayout(changed, l, t, r, b)
+            if (!stacked) {
+                super.onLayout(changed, l, t, r, b)
+                // A flex row: the icon on the right in a right-to-left page (#3104).
+                mirrorChildren(this)
+                return
+            }
             val box = r - l - paddingLeft - paddingRight
             var line = box
             for (i in 0 until childCount) getChildAt(i).takeIf { it.visibility != GONE }?.let { line = maxOf(line, it.measuredWidth) }
@@ -581,6 +588,19 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
                 y += c.measuredHeight + lp.bottomMargin
             }
+        }
+    }
+
+    /**
+     * `.info`, `.name-state` and `.temp-attribute`: flex boxes whose items start at the inline start, row or column, so
+     * a right-to-left page has them on the right, and `.temp-attribute`'s `align-items: flex-end` on the left (#3104).
+     * Each child moves across the box's width ([mirrorChildren]); what's inside it stays as it is (`.temp` and
+     * `.attribute` are `direction: ltr`).
+     */
+    private class PageLinearLayout(context: Context) : LinearLayout(context) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
         }
     }
 

@@ -37,6 +37,8 @@ import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 
 /**
  * Native HA `alarm-panel` card (`hui-alarm-panel-card`), at HA's measured sizes: a 24 px title with the state chip
@@ -55,7 +57,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val chip = LinearLayout(ctx.context).apply {
+    // The chip's icon and label, and the code field's label, start on the right in a right-to-left page (#3104).
+    private val chip = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
@@ -68,7 +71,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val actionsRow = CenteredWrapRow(ctx.context, this)
     private val codeLabel = extLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply { text = HaText.ui("ui.card.alarm_control_panel.code") }
     private val codeView = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
-    private val codeField = FrameLayout(ctx.context).apply {
+    private val codeField = MirrorFrameLayout(ctx.context).apply {
         // ha-input: a filled field, 4 px top corners, a 1 px indicator line along the bottom.
         background = android.graphics.drawable.LayerDrawable(arrayOf(
             GradientDrawable().apply {

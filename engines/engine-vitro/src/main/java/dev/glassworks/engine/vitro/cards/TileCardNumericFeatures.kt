@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
@@ -226,6 +227,8 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
             gravity = Gravity.CENTER
             fontFeatureSettings = "tnum"
             maxLines = 1
+            // The page's paragraph: "C° 21.0" in a right-to-left page.
+            transformationMethod = PageParagraph
         }
         fun stepButton(iconName: String, sign: Int) = CssCenterBox(ctx.context).apply {
             isClickable = true
@@ -386,6 +389,8 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
         gravity = Gravity.CENTER
         fontFeatureSettings = "tnum"
         maxLines = 1
+        // The page's paragraph: the unit on the left in a right-to-left page.
+        transformationMethod = PageParagraph
     }
     var pending: Double? = null
     fun step(sign: Int) {

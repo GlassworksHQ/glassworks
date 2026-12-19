@@ -11,13 +11,16 @@ import android.graphics.Rect
 import android.text.SpannableString
 import android.text.Spanned
 import android.view.View
-import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.HaCheckbox
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import kotlin.math.roundToInt
 
-/** Both the section title and the item contents are centered before GeckoView snaps to pixels. */
-internal open class TodoRow(context: Context) : LinearLayout(context) {
+/**
+ * Both the section title and the item contents are centered before GeckoView snaps to pixels. The row is a flex row:
+ * the checkbox on the right in a right-to-left page ([MirrorLinearLayout], #3104).
+ */
+internal open class TodoRow(context: Context) : MirrorLinearLayout(context) {
     private var center = Float.NaN
     protected val middle: Float get() = if (center.isNaN()) height / 2f else center
 

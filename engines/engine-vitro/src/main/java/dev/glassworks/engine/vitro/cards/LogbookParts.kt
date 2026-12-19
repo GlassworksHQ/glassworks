@@ -25,6 +25,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 
 /**
  * The users `ha-logbook` names a row's cause from (`_updateUsers`, ha-logbook.ts 530-560, frontend 20261125.1): every
@@ -312,8 +314,11 @@ internal class LogbookList(context: Context) : FractionalColumn(context) {
     override fun exact(c: View): (() -> Float)? = if (c is LogbookRow && c.line == null) null else super.exact(c)
 }
 
-/** One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed. */
-internal class LogbookRow(context: Context) : android.widget.LinearLayout(context), FractionalHeight {
+/**
+ * One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed.
+ * A flex row: the glyph on the right in a right-to-left page ([MirrorLinearLayout], #3104).
+ */
+internal class LogbookRow(context: Context) : MirrorLinearLayout(context), FractionalHeight {
     var line: FractionalHeight? = null
 
     /**
@@ -460,6 +465,8 @@ internal class LogbookListPrimary(context: Context, private val subject: Clipped
         subject.layout(0, sTop, subject.measuredWidth, sTop + subject.measuredHeight)
         val vTop = base - value.baseline
         value.layout(r - l - value.measuredWidth, vTop, r - l, vTop + value.measuredHeight)
+        // A flex row: the subject on the right in a right-to-left page (#3104).
+        mirrorChildren(this)
     }
 }
 
