@@ -19,6 +19,13 @@ class RtlMenuLineTest {
     }
 
     @Test
+    fun arabicIndicDigitsGetTheMarkAfterALatinLetterToo() {
+        // W7 turns European numbers after a Latin letter left to right, but not Arabic-Indic ones.
+        assertTrue(needsRtlMark("Auto \u0661 \u0662"))
+        assertTrue(needsRtlMark("\u0663"))
+    }
+
+    @Test
     fun latinFirstAlphanumericTextDrawsTheSameWithoutIt() {
         assertFalse(needsRtlMark("Auto"))
         assertFalse(needsRtlMark("Turbo 2"))

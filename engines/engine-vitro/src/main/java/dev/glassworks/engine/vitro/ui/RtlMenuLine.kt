@@ -23,8 +23,9 @@ internal data class NormalLine(val line: Int, val above: Int, val ascent: Int, v
 /**
  * Whether a right-to-left menu's uncut text needs HA's RTL paragraph mark ([directionMark]): a fitting Latin-first
  * value like "Turbo 2 (מהירות)" or "Auto!" then orders its punctuation and mixed runs as Gecko does. So does a
- * number before any Latin letter: Gecko draws "2 Turbo" as "Turbo 2" in a right-to-left line. Plain alphanumeric
- * left-to-right text that starts with a letter ("Auto", "Turbo 2") draws the same either way.
+ * number before any Latin letter (Gecko draws "2 Turbo" as "Turbo 2" in a right-to-left line) and any Arabic-Indic
+ * digit ("Auto ١ ٢"). Plain alphanumeric left-to-right text that starts with a letter ("Auto", "Turbo 2") draws the
+ * same either way.
  */
 internal fun needsRtlMark(t: CharSequence): Boolean {
     var latin = false
@@ -33,6 +34,8 @@ internal fun needsRtlMark(t: CharSequence): Boolean {
         if (!c.isLetterOrDigit() && !c.isWhitespace()) return true
         val d = Character.getDirectionality(c)
         if (d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return true
+        // Arabic-Indic digits stay right to left after a Latin letter too (W7 only turns European ones).
+        if (d == Character.DIRECTIONALITY_ARABIC_NUMBER) return true
         if (c.isDigit() && !latin) return true
         if (d == Character.DIRECTIONALITY_LEFT_TO_RIGHT) latin = true
     }
