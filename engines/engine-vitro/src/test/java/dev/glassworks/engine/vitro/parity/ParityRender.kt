@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import android.app.Activity
@@ -187,6 +188,9 @@ class VitroRender(
         val map = ArrayList<Int>()
         var lastSpace = true
         raw.forEachIndexed { idx, ch ->
+            // A bidi control (the direction mark a layout holds, [ParityViews.laidOutText]) isn't text HA shows: it
+            // stays out of what the reader compares, and the offsets still index the layout (#3076 review).
+            if (ch.isBidiControl()) return@forEachIndexed
             val space = ch.isWhitespace() || ch == ' '
             if (space) {
                 if (!lastSpace) { sb.append(' '); map += idx }
