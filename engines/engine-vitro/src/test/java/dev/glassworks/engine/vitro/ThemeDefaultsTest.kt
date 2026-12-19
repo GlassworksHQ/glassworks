@@ -97,19 +97,39 @@ class ThemeDefaultsTest {
     fun vitrosOwnNamesAreOnesHasPageDoesntDeclare() {
         // A name HA declares takes HA's value ([HaRootVars]): one listed as Vitro's own would hide a wrong value (#3093).
         for (dark in listOf(false, true)) {
-            val declared = dev.glassworks.engine.vitro.theme.HaRootVars.of(dark).keys
+            val declared = HaRootVars.of(dark).keys
             for (name in ThemeDefaults.ownNames) assertTrue("--$name is Vitro's own (dark=$dark)", name !in declared)
         }
     }
 
+    private fun sources() = java.io.File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
+
+    @Test
+    fun everyIndirectColorReadHasAKnownSource() {
+        // Count by file and receiver so even another call through the same helper needs its names checked below.
+        val indirect = Regex("""(?:\b(\w+)\s*)?\.\s*color\s*\((?!\s*"[a-z0-9_-]+"\s*[,)])""")
+        val calls = sources().flatMap { file ->
+            indirect.findAll(file.readText()).map { file.name + "/" + it.groupValues[1] }
+        }.groupingBy { it }.eachCount()
+        val known = mapOf(
+            "CameraStreamInfo.kt/theme" to 1, "CardSurface.kt/theme" to 1, "ErrorCard.kt/theme" to 1,
+            "HaButton.kt/theme" to 1, "HaHistory.kt/theme" to 1, "HaSwitchView.kt/theme" to 1,
+            "HomeAdminCards.kt/theme" to 1, "ThemeResolver.kt/ThemeDefaults" to 2,
+            // The card CSS parser and the graph's series colors have the same method name.
+            "BarCard.kt/ButtonCardCss" to 2, "CustomButtonCard.kt/ButtonCardCss" to 1,
+            "MiniGraphCompat.kt/ButtonCardCss" to 2, "MiniGraphCard.kt/ButtonCardCss" to 1,
+            "MoreInfoScrim.kt/ButtonCardCss" to 1, "MiniGraphCard.kt/colors" to 6,
+        )
+        assertEquals("Cover new indirect reads in everyColorVitroReadsHasADefault", known, calls)
+    }
+
     @Test
     fun everyColorVitroReadsHasADefault() {
-        // A literal `theme.color("…")` (and CameraStreamInfo's and DashboardHeader's bare one), and the names that reach
+        // Literal calls, including activeColor's bare calls in ThemeResolver, and the names that reach
         // `color()` through a variable (#3093): HaSwitchView's `pick(var, token)`, HaButton's `v(name)`, the history
         // card's `ModeConfig` colors, the admin cards' `Kind` and the error card's `HaErrorSeverity` colors.
         val reads = listOf(
-            Regex("""\b(?:theme|t)\.color\("([a-z0-9_-]+)"\)"""),
-            Regex("""\bThemeDefaults\.color\("([a-z0-9_-]+)","""),
+            Regex("""\.\s*color\s*\(\s*"([a-z0-9_-]+)"\s*[,)]"""),
             Regex("""\bcolorOf\("([a-z0-9_-]+)"\)"""),
             Regex("""\bpick\("[a-z0-9_-]+",\s*"([a-z0-9_-]+)"\)"""),
             Regex("""\bModeConfig\("[^"]*",\s*"[^"]*",\s*"([a-z0-9_-]+)""""),
@@ -118,17 +138,17 @@ class ThemeDefaultsTest {
         )
         // A bare `color("…")` is the theme's only where these files define it so (BubbleCard's reads the card's own).
         val bare = Regex("""(?<![.\w])color\("([a-z0-9_-]+)"\)""")
-        val themeColorFiles = setOf("CameraStreamInfo.kt", "DashboardHeader.kt")
+        val themeColorFiles = setOf("CameraStreamInfo.kt", "DashboardHeader.kt", "ThemeResolver.kt")
         // HaButton's `v(name)` is the theme's color (VitroCardBuilder's `v` reads a card variable).
         val themeV = Regex("""\bv\("([a-z0-9_-]+)"\)""")
-        val names = java.io.File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
+        val names = sources()
             .flatMap { f ->
                 val text = f.readText()
                 val all = reads + (if (f.name in themeColorFiles) listOf(bare) else emptyList()) + (if (f.name == "HaButton.kt") listOf(themeV) else emptyList())
                 all.asSequence().flatMap { r -> r.findAll(text).map { it.groupValues[1] } }
             }
             .toSortedSet()
-        for (indirect in listOf("ha-color-fill-disabled-quiet-resting", "state-climate-heat-color", "info-color", "error-color", "card-background-color")) {
+        for (indirect in listOf("ha-color-fill-disabled-quiet-resting", "state-climate-heat-color", "info-color", "error-color", "card-background-color", "state-person-home-color")) {
             assertTrue("the scan finds $indirect", indirect in names)
         }
         assertTrue("the scan finds the reads", names.size > 40)
