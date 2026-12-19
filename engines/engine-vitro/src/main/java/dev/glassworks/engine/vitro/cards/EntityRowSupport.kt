@@ -26,7 +26,6 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -484,48 +483,6 @@ internal object EntityRowSupport {
                 ctx.showRelativeOr(valView, s, disp.text, ticker)
             }
         })
-    }
-
-    private class AttributeAffixBox(
-        ctx: VitroCardContext,
-        prefixText: String?,
-        valView: TextView,
-        suffixText: String?,
-        inputRow: Boolean,
-        spacePx: Int,
-    ) : LinearLayout(ctx.context) {
-        val views = ArrayList<TextView>(3)
-        private val mirrors = inputRow
-
-        init {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            // hui-generic-entity-row.ts:121-125, 221-223: non-input domains sit inside `.value { direction: ltr }`.
-            if (!inputRow) layoutDirection = LAYOUT_DIRECTION_LTR
-            prefixText?.let { p ->
-                val pv = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = p }
-                views += pv
-                addView(pv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    if (!inputRow && !p.last().isWhitespace()) marginEnd = spacePx
-                })
-            }
-            views += valView
-            addView(valView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            suffixText?.let { sf ->
-                val sv = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = sf }
-                views += sv
-                addView(sv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    if (!inputRow && !sf.first().isWhitespace()) marginStart = spacePx
-                })
-            }
-        }
-
-        // An input domain's prefix, value and suffix are flex items of the row's own direction: from the right in a
-        // right-to-left page ([mirrorChildren], #3104). The others sit in `.value { direction: ltr }`.
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            super.onLayout(changed, l, t, r, b)
-            if (mirrors) mirrorChildren(this)
-        }
     }
 
     /** HA's `DOMAINS_INPUT_ROW` (`common/const.ts:58`): domains whose `hui-generic-entity-row` slots directly in flex `.row`. */
