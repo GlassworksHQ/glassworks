@@ -19,10 +19,10 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.VacuumAreas
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -396,7 +396,7 @@ internal class AreaGrid(private val ctx: VitroCardContext) : ViewGroup(ctx.conte
             val rowH = row.maxOf { it.measuredHeight }
             row.forEachIndexed { k, c ->
                 val x = k * (colW + gap)
-                val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) (r - l) - x - colW else x
+                val left = if (pageRtl(this)) (r - l) - x - colW else x
                 // A grid item stretches to its row's height.
                 c.measure(MeasureSpec.makeMeasureSpec(colW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rowH, MeasureSpec.EXACTLY))
                 c.layout(left, y, left + colW, y + rowH)
@@ -423,7 +423,7 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
         gravity = Gravity.CENTER
         text = name
     }
-    private val badge = cssText(ctx, 10f, ThemeResolver.parseColor(theme.vars["text-primary-color"]) ?: Color.WHITE, Inter.MEDIUM).apply {
+    private val badge = cssText(ctx, 10f, theme.color("text-primary-color"), Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(theme.primaryColor) }
         visibility = GONE

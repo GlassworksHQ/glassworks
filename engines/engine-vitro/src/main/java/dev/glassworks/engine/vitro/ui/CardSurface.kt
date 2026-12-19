@@ -1183,8 +1183,4 @@ internal fun entityNotFoundWarning(ctx: VitroCardContext): View {
 }
 
 /** HA's `--warning-color` in [ctx]'s theme (#ffa600 by default): hui-warning's and hui-warning-element's. */
-internal fun haWarningColor(ctx: VitroCardContext): Int {
-    val vars = ctx.theme.vars
-    return vars[HaErrorSeverity.WARNING.colorVar]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
-        ?: HaErrorSeverity.WARNING.fallback
-}
+internal fun haWarningColor(ctx: VitroCardContext): Int = ctx.theme.color(HaErrorSeverity.WARNING.colorVar)

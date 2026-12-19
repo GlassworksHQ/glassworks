@@ -14,7 +14,6 @@ import dev.glassworks.engine.vitro.cards.TileCardView.Companion.MUSHROOM_TEMPLAT
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -377,5 +376,4 @@ internal fun steppedSliderValue(frac: Float, min: Double, max: Double, step: Dou
 
 /** HA's `--ha-color-border-neutral-quiet`: `--ha-color-neutral-40` (#5e5e5e) on dark, `--ha-color-neutral-90` (#e6e6e6) on light. */
 internal fun borderNeutralQuiet(ctx: VitroCardContext): Int =
-    ThemeResolver.parseColor(ctx.theme.vars["ha-color-border-neutral-quiet"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-        ?: if (ctx.theme.dark) 0xFF5E5E5E.toInt() else 0xFFE6E6E6.toInt()
+    ctx.theme.color("ha-color-border-neutral-quiet")

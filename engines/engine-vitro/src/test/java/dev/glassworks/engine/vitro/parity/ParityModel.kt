@@ -192,8 +192,9 @@ data class ParityCase(
     /** A whole view (`view_config`), for the view layouts: drawn as written, and compared slot by slot and as a page. */
     val viewConfig: JSONObject? = null,
     /**
-     * `more_info`: an entity whose More Info dialog opens over the card's view (#885). The one slot compared is the
-     * dialog's surface (HA's `<dialog>`, Vitro's sheet), and its texts are the dialog's own.
+     * `more_info`: an entity whose More Info dialog opens over the card's view (#885), or over the case's [viewConfig]
+     * when it has no card (an empty view keeps the dashboard out of the 8 px around the dialog, #3056). The one slot
+     * compared is the dialog's surface (HA's `<dialog>`, Vitro's sheet), and its texts are the dialog's own.
      */
     val moreInfo: String? = null,
     /**
@@ -320,8 +321,15 @@ data class ParityCase(
                 title = o.optString("title", id),
                 card = o.optJSONObject("card"),
                 dashboard = o.optString("dashboard").ifBlank { null },
-                viewConfig = o.optJSONObject("view_config"),
-                moreInfo = o.optString("more_info").ifBlank { null }?.also { require(o.has("card")) { "$id: `more_info` opens over a card's view: the case needs a `card`" } },
+                viewConfig = o.optJSONObject("view_config").also {
+                    // `"view_config": null` is no view: it would quietly make the case a card case.
+                    require(it != null || !o.has("view_config")) { "$id: `view_config` is a view object, not ${o.opt("view_config")}" }
+                },
+                moreInfo = o.optString("more_info").ifBlank { null }?.also {
+                    require(o.optJSONObject("card") != null || o.optJSONObject("view_config") != null) {
+                        "$id: `more_info` opens over a card's view or a `view_config`: the case needs one"
+                    }
+                },
                 moreInfoLightColor = o.optBoolean("more_info_light_color").also {
                     require(!it || o.optString("more_info").startsWith("light.")) { "$id: color mode needs a light dialog" }
                 },

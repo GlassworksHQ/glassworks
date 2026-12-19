@@ -165,6 +165,78 @@ test('visible text: the space before an ellipsis, and text straight in a shadow 
   }
 });
 
+test('visible text: a right-to-left block cuts at its left edge, where the "…" goes (#3056)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's select menu values on a Hebrew page: a Latin-first value and a Hebrew one with a Latin run in its middle, in
+    // `direction: rtl` boxes too narrow for them. The line ends at its left edge, so that's where the browser cuts.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 6px}</style>
+      <masonry-layout><hui-card><div dir="rtl"><div class="c" id="latin">Turbo 2 מהירות גבוהה</div><div class="c" id="mixed">עוצמה Turbo 2 גבוהה</div>
+      <div class="c" id="fits">מצב קירור</div></div></hui-card></masonry-layout>`);
+    const geometry = await page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '16px sans-serif';
+      document.getElementById('latin').style.width = `${Math.ceil(c.measureText('Turbo 2 מהי').width + c.measureText('…').width)}px`;
+      document.getElementById('mixed').style.width = `${Math.ceil(c.measureText('עוצמה rbo 2').width + c.measureText('…').width)}px`;
+      // Each box's content left.
+      return ['latin', 'mixed'].map((id) => ({ left: document.getElementById(id).getBoundingClientRect().left + 6 }));
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [latin, mixed, fits] = r.texts;
+    // Read at the right edge, neither line was cut: "Turbo 2 מהירו" with no "…", the characters under it counted.
+    assert.equal(latin.ellipsized, true, latin.visible);
+    assert.ok(latin.visible.startsWith('Turbo 2 ') && latin.visible.endsWith('…') && !latin.visible.includes('גבוהה'), latin.visible);
+    // The middle of a line goes when it is drawn leftmost: "Tu" of the Latin run, after the Hebrew word that's kept.
+    assert.equal(mixed.ellipsized, true, mixed.visible);
+    assert.ok(mixed.visible.startsWith('עוצמה ') && mixed.visible.endsWith('…') && !mixed.visible.includes('גבוהה'), mixed.visible);
+    assert.ok(!mixed.visible.includes('Turbo'), mixed.visible);
+    // The box takes the "…" in on the left, inside the content box: it starts within an em of the content's left.
+    for (const [run, g] of [[latin, geometry[0]], [mixed, geometry[1]]]) {
+      assert.ok(run.box.x >= g.left - 0.5 && run.box.x <= g.left + 16, `box from ${run.box.x}, content left ${g.left}`);
+    }
+    assert.equal(fits.visible, 'מצב קירור');
+    assert.equal(fits.ellipsized, false);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: a right-to-left cut after a space keeps the space, and its "…" goes left of it (#3056)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's "מצב קירור" in a `direction: rtl` box that fits "מצב " and the "…" but not the next letter: the space is kept,
+    // as GeckoView keeps every character that ends before the "…", and the "…" is drawn left of the space (CodeRabbit
+    // r4985861302), not beside the last letter.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0}</style>
+      <masonry-layout><hui-card><div dir="rtl"><div class="c" id="space">מצב קירור</div></div></hui-card></masonry-layout>`);
+    const g = await page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '16px sans-serif';
+      const ell = c.measureText('…').width;
+      const el = document.getElementById('space');
+      el.style.width = `${Math.ceil(c.measureText('מצב ').width + ell) + 1}px`;
+      const n = el.firstChild;
+      const r = document.createRange();
+      const rect = (i) => { r.setStart(n, i); r.setEnd(n, i + 1); return r.getBoundingClientRect(); };
+      return { ell, spaceLeft: rect(3).left, letterLeft: rect(2).left };
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [run] = r.texts;
+    assert.equal(run.visible, 'מצב …');
+    assert.equal(run.ellipsized, true);
+    assert.ok(g.letterLeft - g.spaceLeft > 1, `the space has a width (${g.letterLeft - g.spaceLeft})`);
+    // The "…" is left of the kept space: the box starts an ellipsis's width left of it, past the last letter's.
+    assert.ok(Math.abs(run.box.x - (g.spaceLeft - g.ell)) < 1.5, `box from ${run.box.x}, space at ${g.spaceLeft}, "…" ${g.ell}`);
+    assert.ok(run.box.x < g.letterLeft - g.ell - 1, `box from ${run.box.x}, not beside the letter at ${g.letterLeft}`);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("visible text: a text whose line-height is well under its font's height reads its line box, as Vitro's dump does", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

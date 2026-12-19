@@ -113,8 +113,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     /** The clear key ([renderClearKey]): its icon, its disabled and `.clear` fills, and the key once built. */
     private val clearIcon = MdiIconView(ctx.context)
     private val clearFill = TileCardView.featureFill(ctx).apply { cornerRadius = 28f * ctx.dp }
-    private val clearRed = ThemeResolver.parseColor(ctx.theme.vars["red-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-        ?: 0xFFF44336.toInt()
+    private val clearRed = ctx.theme.color("red-color")
     private val clearRedFill = GradientDrawable().apply { cornerRadius = 28f * ctx.dp; setColor(CardSurface.withAlpha(clearRed, 0.2f)) }
     private var clearKey: KeyFrame? = null
     private val armStates: List<String> = readStates(config.raw.optJSONArray("states"))

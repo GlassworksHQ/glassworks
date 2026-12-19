@@ -917,7 +917,11 @@ class HistoryPanelViewTest {
 
     @Test
     fun mixedTypeAnnouncesPartialSelectionAndUsesTheTheme() {
-        panelTheme = panelTheme.copy(primaryColor = android.graphics.Color.MAGENTA)
+        // HA's page has `--ha-color-fill-primary-loud-resting` with every theme: the checked box's fill follows it.
+        panelTheme = panelTheme.copy(
+            primaryColor = android.graphics.Color.MAGENTA,
+            vars = panelTheme.vars + ("ha-color-fill-primary-loud-resting" to "#ff00ff"),
+        )
         pickerAsked = arrayListOf()
         (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
             .put("attributes", JSONObject().put("device_class", "window")))

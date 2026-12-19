@@ -29,7 +29,6 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -166,7 +165,7 @@ internal class RecorderFilterView(
                 (field.background as GradientDrawable).setStroke(ctx.px(1f).coerceAtLeast(1),
                     if (focused) theme.primaryColor else borderNeutralQuiet(ctx))
             }
-            setHintTextColor(ThemeResolver.parseColor(theme.vars["ha-color-neutral-60"]) ?: 0xFF989898.toInt())
+            setHintTextColor(theme.color("ha-color-neutral-60"))
             setTextColor(theme.primaryTextColor)
             hint = HaText.ui("ui.common.search")
             setText(restored.search)
@@ -327,13 +326,7 @@ internal class RecorderFilterView(
         adapter.notifyDataSetChanged()
     }
 
-    private fun inputSecondaryColor(): Int {
-        val vars = theme.vars
-        val neutral = if (theme.dark) "ha-color-neutral-80" else "ha-color-neutral-40"
-        val value = vars["ha-color-text-secondary"] ?: vars[neutral]
-        return value?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
-            ?: if (theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
-    }
+    private fun inputSecondaryColor(): Int = theme.color("ha-color-text-secondary")
 
     private fun icon(name: String, color: Int = theme.primaryTextColor) = MdiIconView(context).apply { setIcon(name, color) }
 

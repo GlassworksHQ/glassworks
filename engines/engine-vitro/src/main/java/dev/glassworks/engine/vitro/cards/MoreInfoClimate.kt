@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -257,9 +258,12 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
+            layoutDirection = LAYOUT_DIRECTION_LTR
         }
-        for (sign in listOf(-1, 1)) {
+        val signs = if (pageRtl(row)) listOf(1, -1) else listOf(-1, 1)
+        signs.forEachIndexed { i, sign ->
             val button = FrameLayout(ctx.context).apply {
+                tag = sign
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(Color.TRANSPARENT)
@@ -274,7 +278,7 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
                 }
                 setOnGuardedClick { dial.nudge(sign) }
             }
-            row.addView(button, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { if (sign > 0) marginStart = ctx.px(24f) })
+            row.addView(button, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { if (i > 0) leftMargin = ctx.px(24f) })
         }
         return row
     }
@@ -398,8 +402,8 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         val colored = handle != null && s?.isActive == true
         val outline = if (colored) temperature.handleColor(handle!!) else ctx.theme.secondaryTextColor
         for (i in 0 until temperatureSteps.childCount) {
-            val up = i == 1
             val button = temperatureSteps.getChildAt(i)
+            val up = button.tag == 1
             button.contentDescription = HaText.ui("ui.components.climate-control." + when (handle) {
                 ClimateHandle.LOW -> if (up) "lower_temperature_up" else "lower_temperature_down"
                 ClimateHandle.HIGH -> if (up) "upper_temperature_up" else "upper_temperature_down"

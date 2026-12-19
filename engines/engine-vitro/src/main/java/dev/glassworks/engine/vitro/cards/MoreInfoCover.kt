@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -302,9 +303,11 @@ internal class MoreInfoCoverView(
         if (shown != buttonsShown) {
             buttonsShown = shown
             buttonRow.removeAllViews()
-            shown.forEachIndexed { i, action ->
+            buttonRow.layoutDirection = LAYOUT_DIRECTION_LTR
+            val order = if (pageRtl(buttonRow)) shown.asReversed() else shown
+            order.forEachIndexed { i, action ->
                 val b = when (action) { "open" -> openButton; "stop" -> stopButton; else -> closeButton }
-                buttonRow.addView(b, LayoutParams(0, ctx.px(64f), 1f).apply { if (i > 0) marginStart = ctx.px(12f) })
+                buttonRow.addView(b, LayoutParams(0, ctx.px(64f), 1f).apply { if (i > 0) leftMargin = ctx.px(12f) })
             }
         }
         openButton.bind(
@@ -479,7 +482,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     }
 
     private val shape: CoverShape get() = CoverShapes.of(s?.deviceClass, mode)
-    private val rtl: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
+    private val rtl: Boolean get() = pageRtl(this)
     private fun canSetValue() = CoverLogic.supportsSetValue(s, mode)
 
     private fun openCloseOnly(): Boolean {

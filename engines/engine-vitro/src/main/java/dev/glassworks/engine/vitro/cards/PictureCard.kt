@@ -109,8 +109,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val placeholder: FrameLayout? = cameraImage?.takeIf { HaRelease.has(HaChange.CAMERA_PLACEHOLDER, ctx.haConfig()) }?.let {
         FrameLayout(ctx.context).apply {
             visibility = GONE
-            setBackgroundColor(dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-neutral-normal-resting"])
-                ?: if (ctx.theme.dark) 0xff202020.toInt() else 0xffe6e6e6.toInt())
+            setBackgroundColor(ctx.theme.color("ha-color-fill-neutral-normal-resting"))
             addView(dev.glassworks.engine.vitro.ui.MdiIconView(ctx.context).apply { setIcon("mdi:video-off-outline", ctx.theme.secondaryTextColor) },
                 LayoutParams(ctx.px(40f), ctx.px(40f), android.view.Gravity.CENTER))
         }

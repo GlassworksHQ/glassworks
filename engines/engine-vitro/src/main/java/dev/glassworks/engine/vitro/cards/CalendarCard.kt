@@ -23,7 +23,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssLineHeight
@@ -116,15 +115,15 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val toggles = ArrayList<Pair<String, FrameLayout>>()
 
     private val divider = ctx.theme.dividerColor
-    private val accentText = theme("ha-color-on-primary-normal") ?: if (ctx.theme.dark) 0xFF37C8FD.toInt() else 0xFF006787.toInt()
-    private val toggleFill = theme("ha-color-fill-primary-normal-resting") ?: if (ctx.theme.dark) 0xFF002E3E.toInt() else 0xFFDFF3FC.toInt()
-    private val dimText = theme("disabled-text-color") ?: if (ctx.theme.dark) 0xFF6F6F6F.toInt() else 0xFFBDBDBD.toInt()
+    private val accentText = ctx.theme.color("ha-color-on-primary-normal")
+    private val toggleFill = ctx.theme.color("ha-color-fill-primary-normal-resting")
+    private val dimText = ctx.theme.color("disabled-text-color")
 
     /**
      * The weekday row's fill: HA's `.ha-fc-table-header` paints `--table-header-background-color` (`--input-fill-color`,
      * 5% white in dark, #f5f5f5 in light) over the card's color (`fullcalendar-theme.ts`, frontend 20261125.1).
      */
-    private val tableHeader = theme("table-header-background-color") ?: if (ctx.theme.dark) 0x0DFFFFFF else 0xFFF5F5F5.toInt()
+    private val tableHeader = ctx.theme.color("table-header-background-color")
 
     init {
         // ha-card: `padding: 0 8px 8px`; ha-full-calendar's header `padding: 0 8px 8px` inside it.
@@ -1077,7 +1076,6 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         setGuardedClickListener { onClick() }
     }
 
-    private fun theme(name: String): Int? = ThemeResolver.parseColor(ctx.theme.vars[name])
 
     private fun contrast(bg: Int): Int = if (HaGraphColors.luminosity(bg) > 0.179) Color.BLACK else Color.WHITE
 

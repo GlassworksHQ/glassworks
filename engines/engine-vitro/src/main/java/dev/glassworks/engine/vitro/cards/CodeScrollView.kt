@@ -12,7 +12,6 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.view.animation.PathInterpolator
 import android.widget.ScrollView
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /** HA's ScrollableFadeMixin paints over the scrollport, leaving the header, footer and hit targets alone. */
@@ -20,9 +19,7 @@ internal class CodeScrollView(ctx: VitroCardContext) : ScrollView(ctx.context) {
     private val threshold = 4f * ctx.dp
     private val depth = 8f * ctx.dp
     private val paint = Paint().apply {
-        val tint = ctx.theme.vars["ha-color-shadow-scrollable-fade"]?.let {
-            ThemeResolver.parseColor(ThemeResolver.resolveValue(it, ctx.theme.vars, 0))
-        } ?: 0x14000000
+        val tint = ctx.theme.color("ha-color-shadow-scrollable-fade")
         shader = LinearGradient(0f, 0f, 0f, depth, tint, Color.TRANSPARENT, Shader.TileMode.CLAMP)
     }
     private val upper = Fade()

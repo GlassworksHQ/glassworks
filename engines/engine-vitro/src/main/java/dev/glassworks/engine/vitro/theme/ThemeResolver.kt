@@ -165,9 +165,9 @@ data class ResolvedTheme(
      */
     val backgroundCss: String? = null,
     /** HA's `--state-icon-color`: the steel-blue of icons on plain `sensor` tiles and inactive rows. */
-    val stateIconColor: Int = 0xFF44739E.toInt(),
+    val stateIconColor: Int = ThemeDefaults.color("state-icon-color", dark)!!,
     /** HA's `--state-inactive-color`: the grey of an inactive toggleable tile. */
-    val stateInactiveColor: Int = 0xFF9E9E9E.toInt(),
+    val stateInactiveColor: Int = ThemeDefaults.color("state-inactive-color", dark)!!,
     /** Native elevation derived from HA's `--ha-card-box-shadow` (0 when the theme has none or says `none`). */
     val cardElevationDp: Float = 0f,
     /** Gap between cards: `--masonry-view-card-margin` or `--ha-view-sections-column-gap`, clamped to 4..24 dp. */
@@ -195,6 +195,32 @@ data class ResolvedTheme(
     private fun themeVar(key: String): String? =
         vars[key]?.takeIf { themeVarNames == null || key in themeVarNames }
 
+    private val colors = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /**
+     * The theme's `--<name>` as a color: the theme's own value, else HA's declaration of it ([HaRootVars]) through the
+     * theme's variables (`var(--ha-color-neutral-60)` takes the theme's neutral 60), else HA's value ([ThemeDefaults]),
+     * which a value that isn't a color takes too. Parsed once per theme. [name] must have a default.
+     */
+    fun color(name: String): Int = colors.getOrPut(name) {
+        val own = vars[name]
+        (if (own != null) ThemeResolver.parseColor(if ("var(" in own) ThemeResolver.resolveValue(own, vars, 0) else own) else haDeclared(name))
+            ?: requireNotNull(ThemeDefaults.color(name, dark)) { "No default for --$name" }
+    }
+
+    private fun haDeclared(name: String): Int? {
+        val ha = HaRootVars.of(dark)
+        val declared = ha[name] ?: return null
+        return ThemeResolver.parseColor(if ("var(" in declared) ThemeResolver.resolveValue(declared, Over(vars, ha), 0) else declared)
+    }
+
+    /** [top]'s names over [base]'s, without copying either: the scope a `var()` resolves in. */
+    private class Over(private val top: Map<String, String>, private val base: Map<String, String>) : AbstractMap<String, String>() {
+        override val entries: Set<Map.Entry<String, String>> get() = (base + top).entries
+        override fun get(key: String): String? = top[key] ?: base[key]
+        override fun containsKey(key: String): Boolean = key in top || key in base
+    }
+
     /**
      * Domain active color following HA's `stateColorCss`: `--state-<domain>-active-color` (or `-on-color`) from the
      * theme, then HA's base-theme color for the domains it defines (lights and switches amber, media players light
@@ -215,14 +241,14 @@ data class ResolvedTheme(
         }
         ThemeResolver.parseColor(vars["state-$d-active-color"])?.let { return it }
         return when (domain) {
-            "light" -> ThemeResolver.parseColor(vars["state-light-active-color"]) ?: 0xFFFFC107.toInt()
-            "switch", "input_boolean" -> ThemeResolver.parseColor(vars["state-switch-active-color"]) ?: 0xFFFFC107.toInt()
-            "climate" -> ThemeResolver.parseColor(vars["state-climate-heat-color"]) ?: 0xFFFF6F22.toInt()
-            "binary_sensor" -> ThemeResolver.parseColor(vars["state-binary_sensor-active-color"]) ?: 0xFFFFC107.toInt()
-            "sensor" -> ThemeResolver.parseColor(vars["state-sensor-active-color"]) ?: 0xFF2196F3.toInt()
-            "fan" -> ThemeResolver.parseColor(vars["state-fan-active-color"]) ?: 0xFF00BCD4.toInt()
-            "cover" -> ThemeResolver.parseColor(vars["state-cover-active-color"]) ?: 0xFF2196F3.toInt()
-            "person", "device_tracker" -> ThemeResolver.parseColor(vars["state-person-home-color"]) ?: 0xFF4CAF50.toInt()
+            "light" -> color("state-light-active-color")
+            "switch", "input_boolean" -> color("state-switch-active-color")
+            "climate" -> color("state-climate-heat-color")
+            "binary_sensor" -> color("state-binary_sensor-active-color")
+            "sensor" -> color("state-sensor-active-color")
+            "fan" -> color("state-fan-active-color")
+            "cover" -> color("state-cover-active-color")
+            "person", "device_tracker" -> color("state-person-home-color")
             else -> primaryColor
         }
     }
@@ -461,71 +487,6 @@ object ThemeResolver {
     private val SHADOW_COLOR = Regex("""(?:rgba?|hsla?)\([^)]*\)""", RegexOption.IGNORE_CASE)
     private val SHADOW_LENGTH = Regex("""(?<![\w#.])(-?[\d.]+)(?:px)?(?=\s|$)""", RegexOption.IGNORE_CASE)
 
-    // HA 2026's `--primary-color` is `--ha-color-primary-40` (#009ac7) in both modes, not the old #03a9f4.
-    private val DARK_DEFAULTS = mapOf(
-        "primary-color" to "#009ac7",
-        "accent-color" to "#ff9800",
-        "primary-background-color" to "#111111",
-        // HA's dark theme (frontend 20261125.1, `darkColorStyles`): #282828, not the neutral-10 #202020. Bubble Card's
-        // buttons draw on it (tablet Vitro run 3: #202020 here, #282828 in HA).
-        "secondary-background-color" to "#282828",
-        "card-background-color" to "#1c1c1c",
-        "ha-card-background" to "var(--card-background-color)",
-        "primary-text-color" to "#e1e1e1",
-        "secondary-text-color" to "#9b9b9b",
-        "disabled-text-color" to "#6f6f6f",
-        "disabled-color" to "#464646",
-        "divider-color" to "rgba(225, 225, 225, 0.12)",
-        "ha-card-border-width" to "1px",
-        "ha-card-border-radius" to "12px",
-        "rgb-primary-color" to "0, 154, 199",
-        "rgb-accent-color" to "255, 152, 0",
-        "rgb-primary-text-color" to "225, 225, 225",
-        "rgb-card-background-color" to "28, 28, 28",
-        "state-light-active-color" to "#ffc107",
-        "state-switch-active-color" to "#ffc107",
-        "state-climate-heat-color" to "#ff6f22",
-        "state-climate-cool-color" to "#2196f3",
-        "state-binary_sensor-active-color" to "#ffc107",
-        "state-sensor-active-color" to "#2196f3",
-        "state-fan-active-color" to "#00BCD4",
-        "state-cover-active-color" to "#2196f3",
-        "state-person-home-color" to "#4caf50",
-        "state-icon-color" to "#44739e",
-        "state-inactive-color" to "#9e9e9e",
-    )
-
-    private val LIGHT_DEFAULTS = mapOf(
-        "primary-color" to "#009ac7",
-        "accent-color" to "#ff9800",
-        "primary-background-color" to "#fafafa",
-        "secondary-background-color" to "#e5e5e5",
-        "card-background-color" to "#ffffff",
-        "ha-card-background" to "var(--card-background-color)",
-        "primary-text-color" to "#212121",
-        "secondary-text-color" to "#727272",
-        "disabled-text-color" to "#bdbdbd",
-        "disabled-color" to "#bdbdbd",
-        "divider-color" to "rgba(0, 0, 0, 0.12)",
-        "ha-card-border-width" to "1px",
-        "ha-card-border-radius" to "12px",
-        "rgb-primary-color" to "0, 154, 199",
-        "rgb-accent-color" to "255, 152, 0",
-        "rgb-primary-text-color" to "33, 33, 33",
-        "rgb-card-background-color" to "255, 255, 255",
-        "state-light-active-color" to "#ffc107",
-        "state-switch-active-color" to "#ffc107",
-        "state-climate-heat-color" to "#ff6f22",
-        "state-climate-cool-color" to "#2196f3",
-        "state-binary_sensor-active-color" to "#ffc107",
-        "state-sensor-active-color" to "#2196f3",
-        "state-fan-active-color" to "#00BCD4",
-        "state-cover-active-color" to "#2196f3",
-        "state-person-home-color" to "#4caf50",
-        "state-icon-color" to "#44739e",
-        "state-inactive-color" to "#9e9e9e",
-    )
-
     /**
      * The `rgb-<name>` variables HA's frontend derives when it applies a theme (`processTheme` in
      * apply_themes_on_element.ts, frontends 20261028.5 and 20261125.1): for each value that starts with `#` and parses
@@ -572,7 +533,7 @@ object ThemeResolver {
         val ha = HaRootVars.of(dark)
         // Vitro's defaults, except where HA's page declares the name: there HA's declaration, which may follow another
         // of HA's (`--primary-color: var(--ha-color-primary-40)`), so a theme that sets that one moves both, as in HA.
-        val defaults = if (dark) DARK_DEFAULTS else LIGHT_DEFAULTS
+        val defaults = ThemeDefaults.of(dark)
         val raw = LinkedHashMap<String, String>(defaults.size + 32)
         for ((k, v) in defaults) raw[k] = ha[k] ?: v
         // What the Home Assistant in use declares otherwise than the release [HaRootVars] was read from: in an island
@@ -629,12 +590,13 @@ object ThemeResolver {
             if (k !in invalid) resolved[k] = resolveValue(raw[k].orEmpty(), scope, 0)
         }
 
-        val bg = parseColor(resolved["primary-background-color"]) ?: if (dark) 0xFF111111.toInt() else 0xFFFAFAFA.toInt()
+        // A value that isn't a color takes HA's default ([ThemeDefaults]).
+        fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
+        val bg = colorOf("primary-background-color")
         val cardMod = parseCardMod(resolved)
         val cardBg = cardMod.backgroundColor
             ?: parseColor(resolved["ha-card-background"])
-            ?: parseColor(resolved["card-background-color"])
-            ?: if (dark) 0xFF1C1C1C.toInt() else 0xFFFFFFFF.toInt()
+            ?: colorOf("card-background-color")
         val borderRadius = cardMod.borderRadiusDp ?: parseDimensionDp(resolved["ha-card-border-radius"], 12f)
         val borderWidth = cardMod.borderWidthDp ?: parseDimensionDp(resolved["ha-card-border-width"], 1f)
         // ha-card.ts: `border-color: var(--ha-card-border-color, var(--divider-color, #e0e0e0))`. HA's frontend declares
@@ -642,8 +604,7 @@ object ThemeResolver {
         // text color over the card, unless the theme sets one: neither mode has a default of its own here.
         val borderColor = cardMod.borderColor
             ?: parseColor(resolved["ha-card-border-color"])
-            ?: parseColor(resolved["divider-color"])
-            ?: 0xFFE0E0E0.toInt()
+            ?: colorOf("divider-color")
 
         val bgSpec = viewBackground?.takeIf { it.isNotBlank() } ?: resolved["lovelace-background"]
         val background = parseBackground(bgSpec, bg)
@@ -657,14 +618,14 @@ object ThemeResolver {
             name = pickedName,
             dark = dark,
             vars = resolved,
-            primaryColor = parseColor(resolved["primary-color"]) ?: 0xFF009AC7.toInt(),
-            accentColor = parseColor(resolved["accent-color"]) ?: 0xFFFF9800.toInt(),
+            primaryColor = colorOf("primary-color"),
+            accentColor = colorOf("accent-color"),
             backgroundColor = bg,
             secondaryBackgroundColor = parseColor(resolved["secondary-background-color"]) ?: bg,
             cardBackgroundColor = cardBg,
-            primaryTextColor = parseColor(resolved["primary-text-color"]) ?: if (dark) 0xFFE1E1E1.toInt() else 0xFF212121.toInt(),
-            secondaryTextColor = parseColor(resolved["secondary-text-color"]) ?: if (dark) 0xFF9B9B9B.toInt() else 0xFF727272.toInt(),
-            disabledTextColor = parseColor(resolved["disabled-text-color"]) ?: 0xFF6F6F6F.toInt(),
+            primaryTextColor = colorOf("primary-text-color"),
+            secondaryTextColor = colorOf("secondary-text-color"),
+            disabledTextColor = colorOf("disabled-text-color"),
             dividerColor = parseColor(resolved["divider-color"]) ?: borderColor,
             cardBorderColor = borderColor,
             cardBorderWidthDp = borderWidth,
@@ -672,8 +633,8 @@ object ThemeResolver {
             background = background,
             backgroundCss = bgSpec?.takeIf { it.isNotBlank() },
             cardMod = cardMod,
-            stateIconColor = parseColor(resolved["state-icon-color"]) ?: 0xFF44739E.toInt(),
-            stateInactiveColor = parseColor(resolved["state-inactive-color"]) ?: 0xFF9E9E9E.toInt(),
+            stateIconColor = colorOf("state-icon-color"),
+            stateInactiveColor = colorOf("state-inactive-color"),
             cardElevationDp = parseBoxShadowElevationDp(resolved["ha-card-box-shadow"]),
             cardGapDp = cardGap,
             viewPaddingDp = viewPad,

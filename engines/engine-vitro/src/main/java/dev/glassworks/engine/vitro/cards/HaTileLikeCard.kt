@@ -158,8 +158,9 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     private val skeleton by lazy {
         val vars = ctx.theme.vars
         HaSkeletonTextDrawable(
-            fill = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(vars["ha-color-fill-neutral-normal-resting"]) ?: 0x1A000000,
-            sheen = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(vars["ha-color-fill-neutral-normal-hover"]) ?: 0x33000000,
+            // ha-skeleton.ts: `--ha-color-fill-neutral-normal-resting`, its sheen `--ha-color-fill-neutral-normal-hover`.
+            fill = ctx.theme.color("ha-color-fill-neutral-normal-resting"),
+            sheen = ctx.theme.color("ha-color-fill-neutral-normal-hover"),
             // `--ha-skeleton-border-radius`, `var(--ha-border-radius-sm)`.
             radius = (vars["ha-border-radius-sm"]?.trim()?.removeSuffix("px")?.toFloatOrNull() ?: 4f) * ctx.dp,
             maxWidth = 140f * ctx.dp,

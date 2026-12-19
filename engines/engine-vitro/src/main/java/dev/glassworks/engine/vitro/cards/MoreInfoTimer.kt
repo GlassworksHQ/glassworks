@@ -28,7 +28,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -291,7 +290,7 @@ internal class MoreInfoTimerView(
             android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
         if (still) return
-        val error = ThemeResolver.parseColor(ctx.theme.vars["error-color"]) ?: 0xFFDB4437.toInt()
+        val error = ctx.theme.color("error-color")
         val base = ctx.theme.primaryTextColor
         finishedPulse = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 500L
@@ -494,10 +493,9 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
         }
     }
 
-    private fun v(name: String) = ThemeResolver.parseColor(ctx.theme.vars[name])
-    private fun formBackground() = v("ha-color-form-background") ?: if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF3F3F3.toInt()
-    private val lineColor = v("ha-color-border-neutral-loud") ?: if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF5E5E5E.toInt()
-    private fun separatorColor() = v("ha-color-text-secondary") ?: if (ctx.theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
+    private fun formBackground() = ctx.theme.color("ha-color-form-background")
+    private val lineColor = ctx.theme.color("ha-color-border-neutral-loud")
+    private fun separatorColor() = ctx.theme.color("ha-color-text-secondary")
 
     /** The floating label's color, as HA's page draws it (155 dark, 94 light). */
     private fun labelColor() = if (ctx.theme.dark) 0xFF9B9B9B.toInt() else 0xFF5E5E5E.toInt()
