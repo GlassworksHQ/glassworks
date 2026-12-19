@@ -122,6 +122,10 @@ internal object NeighbourSpill {
     fun onAnotherCard(box: IntArray?, slot: Int, cells: List<IntArray>, neighbour: (Int) -> Boolean): Boolean =
         box != null && cells.indices.any { it != slot && neighbour(it) && overlaps(box, cells[it]) }
 
+    /** Where ink comes into a crop from outside it, on a packed screen (#3043). Not yet. */
+    @Suppress("UNUSED_PARAMETER")
+    fun entering(a: IntArray, b: IntArray, w: Int, h: Int, m: Int, pad: Int, grow: Int, packed: Boolean): List<IntArray> = emptyList()
+
     private fun edges(r: IntArray) = listOf(r[0], r[1], r[0] + r[2], r[1] + r[3])
 
     private fun overlaps(a: IntArray, b: IntArray): Boolean =
