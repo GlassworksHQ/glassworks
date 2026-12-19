@@ -63,5 +63,13 @@ class ShownCharsTest {
         assertFalse(at(exact::may, 143.3f))
         assertFalse(at(exact::sure, 100.5f))
         assertTrue(at(exact::may, 99.5f))
+        // An ancestor clips at 143, short of an exact edge at 150: the band is built on 143, not on the 143.5 of the
+        // slack (Codacy's review of #3089).
+        val clipped = ShownChars.Edges(100, 143, 150f)
+        assertTrue(at(clipped::shows, 143.5f))
+        assertTrue(at(clipped::sure, 142.4f))
+        assertFalse(at(clipped::sure, 142.5f))
+        assertTrue(at(clipped::may, 143.5f))
+        assertFalse(at(clipped::may, 143.6f))
     }
 }

@@ -777,14 +777,18 @@ export async function pageProbe(opts, topLevelViewCards) {
       for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
       // Each character as drawn: its `text-transform` and its `::first-letter` one (`letter`), by where it sits in the
       // whole text, not in what shows of it. A "kitchen" that capitalize draws "Kitchen", scrolled past its "K", shows
-      // "itchen", where capitalizing what shows read "Itchen" (#3089).
+      // "itchen", where capitalizing what shows read "Itchen" (#3089). Upper and lower case come from the whole text,
+      // place by place where that keeps its length, so a Greek word's last sigma stays "ς"; a character alone otherwise
+      // ("ß" is "SS").
       const firstAt = letter ? chars.findIndex((c) => /[\p{L}\p{N}]/u.test(c.ch)) : -1;
       const tt = st.textTransform;
+      const whole = chars.map((c) => c.ch).join('');
+      const cased = tt === 'uppercase' ? whole.toUpperCase() : tt === 'lowercase' ? whole.toLowerCase() : null;
       chars.forEach((c, i) => {
-        const up = i === firstAt ? letter !== 'lowercase'
-          : tt === 'uppercase' || (tt === 'capitalize' && /\S/.test(c.ch) && (i === 0 || /\s/.test(chars[i - 1].ch)));
-        const low = i === firstAt ? letter === 'lowercase' : tt === 'lowercase';
-        c.drawn = up ? c.ch.toUpperCase() : low ? c.ch.toLowerCase() : c.ch;
+        if (i === firstAt) c.drawn = letter === 'lowercase' ? c.ch.toLowerCase() : c.ch.toUpperCase();
+        else if (cased !== null) c.drawn = cased.length === whole.length ? cased[i] : tt === 'uppercase' ? c.ch.toUpperCase() : c.ch.toLowerCase();
+        else if (tt === 'capitalize' && /\S/.test(c.ch) && (i === 0 || /\s/.test(chars[i - 1].ch))) c.drawn = c.ch.toUpperCase();
+        else c.drawn = c.ch;
       });
       const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       const rank = new Map(order.map((k, i) => [k, i]));

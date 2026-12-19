@@ -218,6 +218,11 @@ class EdgeCharsTest {
         val temp = ParityGates.Run("21°", "21°", 1, null, 13.0, 600)
         val pairs = ParityGates.matchTexts(listOf(degree, web), listOf(vitro, temp))
         assertTrue(pairs.toString(), pairs.single { it.web === web }.problems.isEmpty())
+        // The "°" moves to the "21°" Vitro run, so one Vitro "°" doesn't stand for two web runs.
+        assertTrue(pairs.toString(), pairs.single { it.web === degree }.vitro === temp)
+        // With no other "°" in Vitro, there's one fewer than on the web: the name doesn't pass on the edge rule.
+        val alone = ParityGates.matchTexts(listOf(degree, web), listOf(vitro))
+        assertTrue(alone.toString(), alone.single { it.web === web }.problems.single().startsWith("shows other characters"))
     }
 
     @Test

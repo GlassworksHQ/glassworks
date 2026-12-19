@@ -94,8 +94,11 @@ internal object ShownChars {
     class Edges(private val clipLeft: Int, clipRight: Int, exactRight: Float?) {
         val right = rightEdge(clipRight, exactRight)
 
-        /** The band's right edge: the exact edge, or the whole-px clip's own. */
-        private val bandRight = if (exactRight != null) right else clipRight.toFloat()
+        /**
+         * The band's right edge: the nearer of the exact edge and the whole-px clip's own. An ancestor that clips the
+         * view short of its exact edge cuts it there, not at the slack [right] gives it.
+         */
+        private val bandRight = min(exactRight ?: Float.MAX_VALUE, clipRight.toFloat())
 
         fun shows(l: Float, r: Float): Boolean = shows(l, r, clipLeft, right)
 

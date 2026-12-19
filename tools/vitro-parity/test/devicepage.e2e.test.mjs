@@ -197,7 +197,9 @@ test("visible text: edge chars keep their lines and the text's casing (#3089)", 
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;width:200px}</style>
       <masonry-layout><hui-card id="a"><div><div class="c"><div id="w" style="text-align:right;white-space:pre-line">MMMM\nM</div></div><div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div>
-      <div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div></div></hui-card></masonry-layout>`);
+      <div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div>
+      <div class="c" style="white-space:nowrap;text-transform:lowercase">ΟΔΟΣ ΚΑΙ</div>
+      <div class="c" style="white-space:nowrap;text-transform:uppercase">straße</div></div></hui-card></masonry-layout>`);
     await page.evaluate(() => {
       // The lines' last "M" 0.25 px past the clip's right edge: its middle on the edge, outside.
       const w = document.getElementById('w');
@@ -217,10 +219,13 @@ test("visible text: edge chars keep their lines and the text's casing (#3089)", 
       }
     });
     const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
-    const [lines, near, far] = r.texts;
+    const [lines, near, far, greek, german] = r.texts;
     assert.deepEqual([lines.visible, lines.lines, lines.inner, lines.outer], ['MMM', 1, 'MMM', 'MMMM\nM']);
     assert.deepEqual([near.text, near.visible, near.inner, near.outer], ['Kitchen Pendant', 'itchen Pendant', 'itchen Pendant', 'Kitchen Pendant']);
     assert.deepEqual([far.visible, far.inner, far.outer], ['itchen Pendant', undefined, undefined]);
+    // Lower and upper case from the whole text: a word's last sigma is "ς" (Codacy's review), and "ß" is "SS".
+    assert.deepEqual([greek.text, greek.visible], ['οδος και', 'οδος και']);
+    assert.deepEqual([german.text, german.visible], ['STRASSE', 'STRASSE']);
   } finally {
     await browser.close();
   }
