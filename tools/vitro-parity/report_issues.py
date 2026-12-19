@@ -74,13 +74,13 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 HOST_THRESHOLD = {"bounds": 2.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
 DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
-                "chrome-pos": 2.0, "chrome-color": 0.05}
+                "chrome-pos": 2.0, "chrome-color": 0.05, "overflow": 1.0}
 CLEAR_MARGIN = 1.3  # matches DeviceParityReportTest.CLEAR_MARGIN: borderline ceiling for "level": "borderline" entries
 DEVICE_KNOWN_META = ("level",)
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
 SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
          "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "chrome-pos": 1.0, "chrome-color": 0.02,
-         "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text-wrap": 0.5, "text": 0.5}
+         "overflow": 1.0, "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text-wrap": 0.5, "text": 0.5}
 UNBOUNDED = 1e9  # an infinite bounds Δ (a card one side lacks), as JSON can hold it
 
 # The panel frames the device run drew at before it drew every card at a spread of widths: an issue's record of
@@ -107,7 +107,7 @@ CHECK_WORDS = {
     "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "texts": "texts found",
     "cards": "card count", "ink": "ink", "shape": "shape (SSIM)", "weight": "text weight", "width": "text width",
     "size": "text size", "chrome-pos": "chrome position", "chrome-color": "chrome color",
-    "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
+    "overflow": "overflow past the card", "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
     "text-chars": "text characters", "text-wrap": "line breaks", "text": "text",
 }
 
@@ -251,6 +251,11 @@ def device_checks(card, reasons):
         if g.get("chromeColor") is not None and g["chromeColor"] > DEVICE_GATES["chrome-color"]:
             checks["chrome-color"] = g["chromeColor"]
             shown["chrome-color"] = f"Δ{g['chromeColor']:.2f} ({g.get('chromeColorName') or 'chrome'}) > {DEVICE_GATES['chrome-color']:.2f}"
+        # The card's own overflow past its crop's margin, against HA's (CardOverflow.kt): device px, past 1 fails (one is
+        # two engines rounding the same half-pixel edge, #3082).
+        if g.get("overflow") is not None and g["overflow"] > DEVICE_GATES["overflow"]:
+            checks["overflow"] = g["overflow"]
+            shown["overflow"] = f"Δ{g['overflow']:.1f} device px ({g.get('overflowSide') or 'a side'}) > {DEVICE_GATES['overflow']:.0f}"
         problems = g.get("textProblems") or []
     else:
         # No numbers (an older report): the gates' names from the reasons, at the threshold.
