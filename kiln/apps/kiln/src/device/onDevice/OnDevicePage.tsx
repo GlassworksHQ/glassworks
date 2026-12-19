@@ -17,7 +17,7 @@ import { onDevicePrefill } from '../../report/prefill';
 import { readFacts } from './facts';
 import { onDeviceDemo } from './demo';
 import {
-  SETTINGS_LINKS, abiFor, buildFor, download, firstScreen, loadRelease, rail, type Abi, type Line, type Release, type TabletScreen,
+  SETTINGS_LINKS, abiFor, buildFor, download, firstScreen, loadRelease, rail, type Line, type Release, type TabletScreen,
 } from './model';
 import '../usb.css';
 import './onDevice.css';
@@ -143,14 +143,15 @@ function TooOld({ on }: { on: OnDevice }) {
 function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Release>>; load: (l: Line) => void }) {
   const { dev } = useWhere();
   const [legacy, setLegacy] = useState(buildFor(on) === 'legacy');
-  // Kiln picks the build from what the browser runs as (issue 700); the person never picks 32 or 64-bit
+  // Kiln picks the build from what the browser runs as (issue 700). Where the browser says nothing (Chrome on Android), the
+  // 32-bit build sits right under the Download, for when Android says "App not installed" (issue 3070)
   const guess = abiFor(on, FRAMES);
   const line = dev.onDevice.lines[legacy ? 'legacy' : 'generic'];
   const r = releases[line] ?? { state: 'loading' };
   const dl = download(r, guess.abi);
-  const other: Abi = guess.abi === 'arm64-v8a' ? 'armeabi-v7a' : 'arm64-v8a';
-  // only where the browser said nothing: the other build, should Android refuse this one
-  const retry = !guess.sure && download(r, other);
+  // unsure always means the 64-bit build first (abiFor), so the fallback is always the 32-bit one
+  const retry = !guess.sure && download(r, 'armeabi-v7a');
+  const report = <ReportButton prefill={onDevicePrefill(on, 'get', dl?.version)}>let us know</ReportButton>;
   const buildSwitch = on.app === 'either' && <button key="build" type="button" className="link" onClick={() => setLegacy(!legacy)}>{legacy ? 'Android 8 or newer? Get Glassworks' : 'Android 6 or 7? Get the legacy build'}</button>;
   const links = (...b: ReactNode[]) => b.filter(Boolean).map((x, i) => <Fragment key={i}><span aria-hidden="true">·</span>{x}</Fragment>);
 
@@ -186,6 +187,15 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
           <a className="btn ember" href={dl.href} download={dl.name}>Download</a>
         </div>
       )}
+      {dl && retry && (
+        <div className="well">
+          <span className="grow">
+            <b className="fg">Android said “App not installed”?</b>
+            <span className="small">Some tablets only run 32-bit apps, and this browser doesn&apos;t say which kind this one is. Get the 32-bit build and install that instead.</span>
+          </span>
+          <a className="btn ghost" href={retry.href} download={retry.name}>Get the 32-bit build</a>
+        </div>
+      )}
       <ol className="num">
         {legacy && (
           <li><b>First</b> <Path path={['Settings', 'Security', 'Unknown sources']} /> <a className="link" href={SETTINGS_LINKS.settings}>Open Settings</a>
@@ -194,9 +204,9 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
         )}
         <li><b>Open</b> the downloaded file when it finishes.<small>Tap it in your notifications or in your browser&apos;s Downloads list.</small></li>
         {!legacy && <li><b>Allow</b> this browser if Android asks.<small>Tap <b>Settings</b>, turn on <b>Allow from this source</b>, then go back.</small></li>}
-        <li><b>Install</b><small>If Android says “App not installed”, {retry
-          ? <a className="link" href={retry.href} download={retry.name}>download the other build</a>
-          : <ReportButton prefill={onDevicePrefill(on, 'get', dl?.version)}>let us know</ReportButton>}.</small></li>
+        <li><b>Install</b><small>{retry
+          ? <>If Android says “App not installed”, get the 32-bit build above. If that one won&apos;t install either, {report}.</>
+          : <>If Android says “App not installed”, {report}.</>}</small></li>
       </ol>
       <div className="foot">
         <span className="links">
