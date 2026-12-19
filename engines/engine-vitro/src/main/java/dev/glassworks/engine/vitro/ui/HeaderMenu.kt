@@ -130,7 +130,7 @@ internal class HaDropdown(
         layer.getLocationOnScreen(origin)
         anchor.getLocationOnScreen(trigger)
         val left = trigger[0] - origin[0]
-        val end = (if (layoutDirection == LAYOUT_DIRECTION_RTL) left else layer.width - left - anchor.width).coerceAtLeast(inset)
+        val end = (if (pageRtl(this)) left else layer.width - left - anchor.width).coerceAtLeast(inset)
         val bottom = trigger[1] - origin[1] + anchor.height
         if (end == endInset && bottom == menuTop) return false
         endInset = end
@@ -143,10 +143,11 @@ internal class HaDropdown(
         // The full-window layer's origin is final only at layout. Size the scrollable menu to the remaining space.
         fun atMost(size: Int) = MeasureSpec.makeMeasureSpec(size.coerceAtLeast(0), MeasureSpec.AT_MOST)
         surface.measure(atMost(width - endInset - inset), atMost(height - menuTop - inset))
-        val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) endInset else width - endInset - surface.measuredWidth
+        val rtl = pageRtl(this)
+        val x = if (rtl) endInset else width - endInset - surface.measuredWidth
         surface.layout(x, menuTop, x + surface.measuredWidth, menuTop + surface.measuredHeight)
         val shift = labelInset()
-        for (label in labels) label.translationX = if (layoutDirection == LAYOUT_DIRECTION_RTL) -shift else shift
+        for (label in labels) label.translationX = if (rtl) -shift else shift
     }
 
     // Web Awesome anchors the column to the popup's inline end. Android rounds wrap-content

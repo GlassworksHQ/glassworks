@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 
@@ -152,12 +153,16 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         // ha-control-button centers the icon, gap and unrounded label advance as one flex group.
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         val slot = icon.width + (icon.layoutParams as LayoutParams).marginEnd
         val advance = label.centerRunAt((width + if (rtl) -slot else slot) / 2f)
         val start = (width - slot - advance) / 2f
         val x = if (rtl) width - start - icon.width else start
         icon.offsetLeftAndRight(Math.round(x) - icon.left)
+        // A label Android's ellipsis cuts fills the room beside the icon's slot, where the row put it (centerRunAt leaves
+        // it there): right of the slot. In RTL the icon is at the right end, so the label moves left by the slot.
+        val l = label.layout
+        if (rtl && (l == null || l.lineCount != 1 || l.getEllipsisCount(0) != 0)) label.translationX = -slot.toFloat()
     }
 
     override fun dispatchDraw(canvas: Canvas) {

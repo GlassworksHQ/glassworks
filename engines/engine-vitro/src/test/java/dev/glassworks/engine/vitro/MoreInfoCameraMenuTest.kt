@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.TableIntlSource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -94,16 +95,21 @@ class MoreInfoCameraMenuTest {
         popup.dismiss()
     }
 
-    @Test @Config(qualifiers = "ldrtl-w720dp-h1280dp-port-hdpi")
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun rtlMenuShiftsInFromTheLeftEdge() {
-        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
-        val sheet = open(false, "streaming")
-        sheet.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        idleMainLooper()
-        val popup = menu(sheet)
-        val surface = popup.contentView.control("Download snapshot").menuSurface()
-        assertEquals(15, surface.xOnScreen())
-        popup.dismiss()
+        val previous = HaLocale.current
+        HaLocale.set(previous.copy(language = "he"), notify = false)
+        try {
+            val sheet = open(false, "streaming")
+            assertEquals(View.LAYOUT_DIRECTION_LTR, sheet.layoutDirection)
+            idleMainLooper()
+            val popup = menu(sheet)
+            val surface = popup.contentView.control("Download snapshot").menuSurface()
+            assertEquals(15, surface.xOnScreen())
+            popup.dismiss()
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test @Config(qualifiers = "w1200dp-h800dp-land-hdpi")
