@@ -332,6 +332,10 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
     var bodyContent: android.widget.LinearLayout? = null
     var bodyBorderCss: Float = 0f
 
+    // Reused across layout passes to collect visible TextView children and their line counts once.
+    private val contentTexts = ArrayList<android.widget.TextView>(3)
+    private var contentLines = IntArray(3)
+
     /**
      * How far below its whole px the row's exact top lies, px: where its column stacked it ([placeAt], a list item at a
      * fraction under a 57.6 px day header), 0 until then. GeckoView snaps [centered]'s baseline from there.
@@ -357,33 +361,36 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
     private fun center() {
         val dp = resources.displayMetrics.density
         val topAu = GeckoSnap.au(topFraction, dp)
-        val boxAu = GeckoSnap.au(height.toFloat(), dp)
         centered?.let { text ->
             val paint = text.paint
-            text.baselineAt(GeckoSnap.centeredBaseline(topAu, boxAu, GeckoSnap.lineAu(paint, dp), paint, dp))
+            text.baselineAt(GeckoSnap.centeredBaseline(topAu, GeckoSnap.au(height.toFloat(), dp), GeckoSnap.lineAu(paint, dp), paint, dp))
         }
         val content = bodyContent ?: return
         val borderAu = Math.round(bodyBorderCss * 60f)
         val padAu = 8 * 60
         val gapAu = 2 * 60
         var contentAu = 2 * padAu
-        var count = 0
+        contentTexts.clear()
+        if (contentLines.size < content.childCount) contentLines = IntArray(content.childCount)
         for (i in 0 until content.childCount) {
             val child = content.getChildAt(i)
             if (child.visibility == GONE || child !is android.widget.TextView) continue
             val lines = child.layout?.lineCount ?: return
-            if (count++ > 0) contentAu += gapAu
+            val idx = contentTexts.size
+            contentTexts += child
+            contentLines[idx] = lines
+            if (idx > 0) contentAu += gapAu
             contentAu += lines * GeckoSnap.lineAu(child.paint, dp)
         }
+        // HA's layout-timeline row is minmax(72px, auto); the 36 px glyph and 19.2 px time are shorter unless scaled.
+        val boxAu = maxOf(72 * 60, contentAu + borderAu)
         val contentTopAu = topAu + maxOf(0, (boxAu - borderAu - contentAu) / 2)
         val contentTop = GeckoSnap.topIn(content, this)
         var yAu = contentTopAu + padAu
-        count = 0
-        for (i in 0 until content.childCount) {
-            val child = content.getChildAt(i)
-            if (child.visibility == GONE || child !is android.widget.TextView) continue
-            val lines = child.layout?.lineCount ?: return
-            if (count++ > 0) yAu += gapAu
+        for (idx in contentTexts.indices) {
+            val child = contentTexts[idx]
+            val lines = contentLines[idx]
+            if (idx > 0) yAu += gapAu
             val lineAu = GeckoSnap.lineAu(child.paint, dp)
             if (lines == 1) {
                 child.baselineAt(GeckoSnap.snap(yAu + GeckoSnap.baselineInLine(child.paint, lineAu, dp), dp) - contentTop)

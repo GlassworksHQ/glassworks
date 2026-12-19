@@ -777,4 +777,69 @@ class LogbookPanelViewTest {
         assertFalse(primary0.paint.isFakeBoldText)
         assertFalse(primary0.paint.typeface?.isBold == true)
     }
+
+    /**
+     * #3024 (review): at a fractional density (420dpi: 2.625x, 23 au/px), `GeckoSnap.au(189f, 2.625f)` is 4347 au
+     * rather than CSS `72px` (4320 au), shifting both baselines of a two-line `!lastOfDay` row by a device px.
+     */
+    @Test
+    @Config(qualifiers = "w1280dp-h480dp-land-420dpi")
+    fun aTwoLineTimelineRowUsesExactCssRowHeightAtFractionalDensity() {
+        val store = EntityStore().apply {
+            putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen")))
+            putLocal(EntityState("binary_sensor.front_door", "off", mapOf("device_class" to "door", "friendly_name" to "Front Door")))
+        }
+        val v = panel(wide = true, store = store, theme = testTheme(dark = false))
+        val rows = JSONObject().put("events", JSONArray()
+            .put(JSONObject().put("when", now / 1000 - 7200).put("entity_id", "binary_sensor.front_door").put("state", "off"))
+            .put(JSONObject().put("when", now / 1000 - 2700).put("entity_id", "light.kitchen").put("state", "on")
+                .put("context_event_type", "automation_triggered")
+                .put("context_domain", "automation")
+                .put("context_name", "Morning lights")
+                .put("context_entity_id", "automation.morning_lights")))
+        subs.single().event(rows, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        // settle() hardcodes 1440 px (548 CSS px at 2.625x), too narrow for the wide pane + row without wrapping.
+        v.measure(View.MeasureSpec.makeMeasureSpec(2560, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, 2560, 1200)
+        val dp = list(v).resources.displayMetrics.density
+        assertEquals(2.625f, dp)
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        assertEquals(23, snap.perPx(dp))
+        val items = items(v)
+        val twoLineRow = all(items[0]).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single()
+        val twoLineTexts = all(twoLineRow).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }.toList()
+        val primary0 = twoLineTexts.single { it.text.toString().contains("Kitchen") }
+        val cause0 = twoLineTexts.single { it.text.toString().contains("Morning lights") }
+        assertEquals("primary stays on 1 line at 2560 px", 1, primary0.layout.lineCount)
+        assertEquals("cause stays on 1 line at 2560 px", 1, cause0.layout.lineCount)
+        assertEquals("72 CSS px row at 2.625x", 189, twoLineRow.height)
+        val header = items[0].getChildAt(0) as dev.glassworks.engine.vitro.cards.LogbookDate
+        val topFraction = header.fractionalHeight() - twoLineRow.top
+        val topAu = snap.au(topFraction, dp)
+        val borderAu = 60
+        val padAu = 8 * 60
+        val gapAu = 2 * 60
+        val line1Au = snap.lineAu(primary0.paint, dp)
+        val line2Au = snap.lineAu(cause0.paint, dp)
+        val contentAu = 2 * padAu + line1Au + gapAu + line2Au
+        val rowAu = maxOf(72 * 60, contentAu + borderAu)
+        val contentTopAu = topAu + maxOf(0, (rowAu - borderAu - contentAu) / 2)
+        val expectedK = snap.snap(contentTopAu + padAu + snap.baselineInLine(primary0.paint, line1Au, dp), dp)
+        val expectedB = snap.snap(contentTopAu + padAu + line1Au + gapAu + snap.baselineInLine(cause0.paint, line2Au, dp), dp)
+
+        fun baselineInRow(tv: TextView): Int {
+            var y = tv.baseline
+            var cur: View = tv
+            while (cur !== twoLineRow) { y += cur.top; cur = cur.parent as View }
+            return y
+        }
+        val actualK = baselineInRow(primary0)
+        val actualB = baselineInRow(cause0)
+        assertEquals(
+            "420dpi exact boxAu=$rowAu (vs rounded ${snap.au(twoLineRow.height.toFloat(), dp)}): expected K=$expectedK B=$expectedB; actual K=$actualK B=$actualB",
+            expectedK to expectedB,
+            actualK to actualB,
+        )
+    }
 }
