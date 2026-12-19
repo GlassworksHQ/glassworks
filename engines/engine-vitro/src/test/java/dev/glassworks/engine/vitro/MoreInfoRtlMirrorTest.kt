@@ -518,4 +518,32 @@ class MoreInfoRtlMirrorTest {
         val labelRight = label.left + label.translationX + l.getLineRight(0)
         assertTrue("run [$labelLeft, $labelRight] clear of icon [${icon.left}, ${icon.right}]", labelRight <= icon.left || labelLeft >= icon.right)
     }
+
+    /**
+     * Gecko's `line-height: normal` is the tallest of the faces a line uses (Revix r4986730258): a pure Hebrew value keeps
+     * Noto Sans Hebrew's `hhea` box (30 px, baseline 23 down at 14 CSS px), and a value with Hebrew and Arabic takes the
+     * Arabic fallback's box when that is taller.
+     */
+    @Test fun aHebrewValueKeepsItsHheaBoxAndAMixedOneTakesTheTallerFace() {
+        val c = ctx("he")
+        fun value(text: String): GeckoCutText {
+            val menu = HaControlSelectMenu(c, "mdi:fan", "מצב")
+            menu.setLabel("מצב")
+            menu.bind(listOf("v" to text), "v", true)
+            val host = FrameLayout(activity)
+            host.addView(menu, FrameLayout.LayoutParams(c.px(200f), c.px(48f)))
+            activity.setContentView(host)
+            layout(host, c.px(200f), c.px(48f))
+            return all(menu).filterIsInstance<GeckoCutText>()[1]
+        }
+        val pure = value("קירור")
+        assertEquals(30, pure.height)
+        val root = pure.parent.parent as View
+        assertEquals("the hhea baseline", 23, drawnBaseline(pure, root) - topIn(pure, root))
+        val text = "קירור مكيف"
+        val mixed = value(text)
+        val (fa, fd) = HaControlSelectMenu.fallbackLine(mixed.paint, text)
+        assertTrue("at least the fallback's box (${fa + fd}, got ${mixed.height})", mixed.height >= fa + fd)
+        assertTrue("at least the hhea box (got ${mixed.height})", mixed.height >= 30)
+    }
 }

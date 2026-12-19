@@ -319,8 +319,10 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
      * Hebrew takes Noto Sans Hebrew's exact FreeType-rounded `hhea` (2189, -600 of 2048: Noto's 1.069 and 0.293 em)
      * because Android rounds it a pixel low. That assumes Noto Sans Hebrew is the device's Hebrew fallback: AOSP's
      * fonts.xml maps `und-Hebr` to it on Android 8.1 (the NSPanel), 10 (the S1 Plus) and 11; the panels' vendor images
-     * weren't read. Arabic and other scripts take Android's fallback line spacing on the full uncut text, measured once
-     * per text, size and face ([fallbackLine]), never on every bind.
+     * weren't read. Every text also takes Android's fallback line spacing on the full uncut text, measured once per
+     * text, size and face ([fallbackLine]), never on every bind: Gecko's `line-height: normal` is the tallest of the faces
+     * a line uses, so a Hebrew value with Arabic in it gets the Arabic face's box when it's taller. A pure Hebrew line
+     * keeps its `hhea` box, which Android's fallback spacing, a px low, never exceeds.
      */
     private fun applyNormalLine(tv: GeckoCutText, fullText: CharSequence, sizeCss: Float): Int {
         val sizePx = sizeCss * ctx.dp * ctx.theme.fontScale
@@ -340,7 +342,8 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             }
             if (ha > ascent) ascent = ha
             if (hd > descent) descent = hd
-        } else if (fullText.isNotEmpty()) {
+        }
+        if (fullText.isNotEmpty()) {
             val (fa, fd) = fallbackLine(tv.paint, fullText)
             if (fa + fd > line) {
                 line = fa + fd
