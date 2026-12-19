@@ -1153,15 +1153,30 @@ internal class AlarmModesSelect(
                 includeFontPadding = false
                 gravity = Gravity.CENTER
             }
+            // The label's line: the vertical select sets no `line-height` and the dialog's is `normal`, GeckoView's
+            // (Roboto's, 28 device px for 14 px at 1.5: [CssLineBoxSpan.normalLine]), not 22.4 px (#3098).
+            val fm = label.paint.fontMetrics
+            val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, label.textSize)
+            label.text = android.text.SpannableString(label.text).apply {
+                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
             val content = LinearLayout(ctx.context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(ctx.px(2f), ctx.px(2f), ctx.px(2f), ctx.px(2f))
-                addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f)))
-                // The label's block line box: 14 px at `--ha-line-height-normal` (1.6).
-                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, lineBoxPx(ctx, 14f, 1.6f)))
+                // `.content > *:not(:last-child) { margin-bottom: 4px }`: 4 px between the icon and its label.
+                addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { bottomMargin = ctx.px(4f) })
+                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, line.roundToInt()))
             }
-            val option = FrameLayout(ctx.context).apply {
+            // `.option` centers `.content` (flex), and GeckoView draws it on the nearest device px, a half going down;
+            // FrameLayout's CENTER drops the half (the label and icon a px high in a 113 px option, #3098).
+            val option = object : FrameLayout(ctx.context) {
+                override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                    super.onLayout(changed, left, top, right, bottom)
+                    val y = (height - content.measuredHeight + 1) / 2
+                    content.offsetTopAndBottom(y - content.top)
+                }
+            }.apply {
                 addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
                 tag = icon to label
                 applyHaRipple(this, 32f * ctx.dp, ctx.theme.dark)
