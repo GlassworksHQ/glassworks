@@ -575,6 +575,9 @@ internal abstract class RecorderPanelView(
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
                 val exact = col.measuredHeight - description.measuredHeight + description.lineCount * descriptionLine
+                // A column that doesn't fit (a short screen, a big text size) keeps FrameLayout's place, from the top.
+                if (exact > height) return
+                // GeckoView draws at the nearest device px, a half going down the page (GeckoSnap).
                 val top = kotlin.math.floor((height - exact) / 2f + 0.5f).toInt()
                 col.offsetTopAndBottom(top - col.top)
             }
