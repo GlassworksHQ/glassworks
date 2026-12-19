@@ -11,6 +11,7 @@
   "entity": "scene.lights_on"
  },
  "more_info": "scene.lights_on",
+ "text_rows": true,
  "expect": {
   "scene.lights_on": "2026-11-12T15:30:00+00:00",
   "light.sofa_lamp": "on",
