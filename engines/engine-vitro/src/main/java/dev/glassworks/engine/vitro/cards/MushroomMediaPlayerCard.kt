@@ -12,7 +12,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
 
 /**
@@ -106,7 +105,7 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
         if (controls.visibility != VISIBLE) return
         val button = switchButtons.values.firstOrNull { it.visibility == VISIBLE } ?: return
         val row = button.parent as View
-        if (pageRtl(row) || row.width < button.width + actionsGap) return
+        if (row.layoutDirection == LAYOUT_DIRECTION_RTL || row.width < button.width + actionsGap) return
         val box = actionsTrackBox() ?: return
         val end = row.width + box[0] + box[1]
         button.offsetLeftAndRight(end.roundToInt() - button.right)

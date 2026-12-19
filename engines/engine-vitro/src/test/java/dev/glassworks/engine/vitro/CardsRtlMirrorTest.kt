@@ -115,6 +115,52 @@ class CardsRtlMirrorTest {
         assertTrue("Hebrew: the state left of the slider (${x(state)} < ${x(rSlider)})", x(state) + state.width <= x(rSlider) + 1)
     }
 
+    /** The slider's arrow keys follow its drawing: Right lowers the value in a right-to-left page, as Web Awesome's does. */
+    @Test
+    fun aSliderRowsArrowKeysRunFromTheRight() {
+        val json = """{"type": "entities", "entities": ["input_number.target"]}"""
+        fun slider(card: View) = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowControls.HaRowSlider>().single()
+        val right = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        val ltr = slider(entities(json, target()))
+        val from = ltr.value
+        ltr.onKeyDown(right.keyCode, right)
+        assertTrue("English: Right raises it (${ltr.value} > $from)", ltr.value > from)
+        hebrew()
+        val rtl = slider(entities(json, target()))
+        rtl.onKeyDown(right.keyCode, right)
+        assertTrue("Hebrew: Right lowers it (${rtl.value} < $from)", rtl.value < from)
+    }
+
+    /** A narrow weather card's forecast opens at its right end, where its first day is, and keeps its place there. */
+    @Test
+    fun aRightToLeftForecastOpensAtItsFirstDay() {
+        hebrew()
+        val store = store(EntityState("weather.home", "sunny", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "friendly_name" to "בית"), lastChanged = 0.0))
+        var push: ((List<dev.glassworks.engine.vitro.data.ForecastDay>) -> Unit)? = null
+        val c = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeForecast = { _, _, onForecast -> push = onForecast; {} },
+        ).apply { cardLayout = "grid" }
+        val card = dev.glassworks.engine.vitro.cards.WeatherCardView(c, LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "daily"}""")))
+        val day = 86_400_000L
+        push!!(List(9) { i ->
+            val iso = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + i * day).toString()
+            dev.glassworks.engine.vitro.data.ForecastDay(iso, "sunny", 15.0 + i, 8.0, null, null)
+        })
+        show(card, 300)
+        val scroll = all(card).filterIsInstance<dev.glassworks.engine.vitro.ui.PageHorizontalScrollView>().single()
+        val max = scroll.getChildAt(0).width - scroll.width
+        assertTrue("the forecast overflows ($max px)", max > 0)
+        assertEquals("it opens at its right end", max, scroll.scrollX)
+        scroll.scrollTo(max - 20, 0)
+        scroll.requestLayout()
+        repeat(2) { ShadowLooper.idleMainLooper() }
+        assertEquals("a layout keeps the reader's place", max - 20, scroll.scrollX)
+    }
+
     /** A row with a secondary line: both lines start on the right, a Latin one ("cover.office_blind") too. */
     @Test
     fun aSecondaryLineStartsOnTheRight() {
@@ -128,6 +174,7 @@ class CardsRtlMirrorTest {
         val l = secondary.layout
         assertEquals("the Latin line ends at its box's right edge", secondary.width - secondary.compoundPaddingRight, (secondary.compoundPaddingLeft + l.getLineRight(0)).toInt())
         assertEquals("the name reads from the right", Layout.DIR_RIGHT_TO_LEFT, name.layout.getParagraphDirection(0))
+        assertEquals("so does the Latin line, as `.secondary` takes the page's direction", Layout.DIR_RIGHT_TO_LEFT, l.getParagraphDirection(0))
     }
 
     private fun tile(json: String, state: EntityState): View = show(TileCardView(ctx(store(state)), CardConfig("tile", JSONObject(json))), 480)

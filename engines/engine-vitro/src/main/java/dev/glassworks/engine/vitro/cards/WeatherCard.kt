@@ -19,7 +19,6 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -35,13 +34,13 @@ import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import java.util.Locale
@@ -59,18 +58,9 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         clipChildren = false
         clipToPadding = false
     }
-    private val forecastScroll = object : HorizontalScrollView(ctx.context) {
-        private var placed = false
-
-        // A right-to-left page's `overflow-x: auto` box starts scrolled to its right end, where the first day is: what
-        // doesn't fit runs off on the left (#3104). Android scrolls from the left only, so it starts there by hand.
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            super.onLayout(changed, l, t, r, b)
-            val row = getChildAt(0)
-            if (row != null && (changed || !placed) && rtlByHand(this)) scrollTo(maxOf(0, row.width - width), 0)
-            placed = true
-        }
-    }.apply {
+    // `overflow-x: auto`: in a right-to-left page it opens at its right end, where the first day is, and keeps its
+    // place from there across layouts ([PageHorizontalScrollView], #3104).
+    private val forecastScroll = PageHorizontalScrollView(ctx.context).apply {
         isHorizontalScrollBarEnabled = false
         isFillViewport = true
         overScrollMode = View.OVER_SCROLL_NEVER

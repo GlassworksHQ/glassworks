@@ -941,6 +941,8 @@ internal object EntityRowControls {
             commit = { i -> if (at(i) != bound) onCommit(at(i)) },
             restore = { value = bound; invalidate() },
             valueText = { i -> HaFormat.formatNumber(at(i)) },
+            // Drawn from the right in a right-to-left page, so its arrow keys swap too, as Web Awesome's do there.
+            mirrored = { pageRtl(this) },
         )
 
         override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
