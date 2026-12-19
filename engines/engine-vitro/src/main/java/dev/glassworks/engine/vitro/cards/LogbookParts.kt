@@ -326,6 +326,13 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
     var centered: android.widget.TextView? = null
 
     /**
+     * The wide timeline's `.content` stack, centered in `.body` less its bottom border ([bodyBorderCss], 0 on a day's
+     * last row) with each single-line child snapped to GeckoView's baseline from the row's exact top (#3024).
+     */
+    var bodyContent: android.widget.LinearLayout? = null
+    var bodyBorderCss: Float = 0f
+
+    /**
      * How far below its whole px the row's exact top lies, px: where its column stacked it ([placeAt], a list item at a
      * fraction under a 57.6 px day header), 0 until then. GeckoView snaps [centered]'s baseline from there.
      */
@@ -346,13 +353,43 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
         center()
     }
 
-    /** [centered] on Gecko's baseline from the row's exact top. */
+    /** [centered] and [bodyContent]'s single-line texts on Gecko's baselines from the row's exact top. */
     private fun center() {
-        val text = centered ?: return
         val dp = resources.displayMetrics.density
-        val paint = text.paint
-        val top = GeckoSnap.au(topFraction, dp)
-        text.baselineAt(GeckoSnap.centeredBaseline(top, GeckoSnap.au(height.toFloat(), dp), GeckoSnap.lineAu(paint, dp), paint, dp))
+        val topAu = GeckoSnap.au(topFraction, dp)
+        val boxAu = GeckoSnap.au(height.toFloat(), dp)
+        centered?.let { text ->
+            val paint = text.paint
+            text.baselineAt(GeckoSnap.centeredBaseline(topAu, boxAu, GeckoSnap.lineAu(paint, dp), paint, dp))
+        }
+        val content = bodyContent ?: return
+        val borderAu = Math.round(bodyBorderCss * 60f)
+        val padAu = 8 * 60
+        val gapAu = 2 * 60
+        var contentAu = 2 * padAu
+        var count = 0
+        for (i in 0 until content.childCount) {
+            val child = content.getChildAt(i)
+            if (child.visibility == GONE || child !is android.widget.TextView) continue
+            val lines = child.layout?.lineCount ?: return
+            if (count++ > 0) contentAu += gapAu
+            contentAu += lines * GeckoSnap.lineAu(child.paint, dp)
+        }
+        val contentTopAu = topAu + maxOf(0, (boxAu - borderAu - contentAu) / 2)
+        val contentTop = GeckoSnap.topIn(content, this)
+        var yAu = contentTopAu + padAu
+        count = 0
+        for (i in 0 until content.childCount) {
+            val child = content.getChildAt(i)
+            if (child.visibility == GONE || child !is android.widget.TextView) continue
+            val lines = child.layout?.lineCount ?: return
+            if (count++ > 0) yAu += gapAu
+            val lineAu = GeckoSnap.lineAu(child.paint, dp)
+            if (lines == 1) {
+                child.baselineAt(GeckoSnap.snap(yAu + GeckoSnap.baselineInLine(child.paint, lineAu, dp), dp) - contentTop)
+            }
+            yAu += lines * lineAu
+        }
     }
 }
 
