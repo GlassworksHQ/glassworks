@@ -1,6 +1,9 @@
 """tools/vitro-parity/u2e31_fallback.py's download (#2907): https only, GitHub's release redirect followed by hand, at
-most five hops, each https. A fake connection stands in for the network."""
+most five hops, each https. A fake connection stands in for the network. And its Noto Sans Hebrew (#3086): pinned to
+an AOSP tag, base64 as Gitiles serves it, refused unless its sha256 is the pinned one."""
+import base64
 import os
+import tempfile
 import sys
 import unittest
 
@@ -93,6 +96,45 @@ class FetchTest(unittest.TestCase):
     def test_the_pinned_url_is_https(self):
         self.assertTrue(F.ROBOTO_URL.startswith('https://'))
         self.assertRegex(F.ROBOTO_SHA256, r'^[0-9a-f]{64}$')
+
+
+class HebrewTest(unittest.TestCase):
+    def test_the_pinned_faces_are_https_at_an_android_10_tag(self):
+        self.assertEqual(sorted(F.HEBREW_SHA256), ['Bold', 'Regular'])
+        for style, digest in F.HEBREW_SHA256.items():
+            url = F.HEBREW_URL.format(style=style)
+            self.assertTrue(url.startswith('https://android.googlesource.com/'), url)
+            self.assertIn('/refs/tags/android-10.0.0_', url)
+            self.assertTrue(url.endswith(f'NotoSansHebrew-{style}.ttf?format=TEXT'), url)
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+
+    def test_a_download_whose_sha256_differs_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as out:
+            os.makedirs(os.path.join(out, 'fonts'))
+            with self.assertRaises(SystemExit) as stop:
+                F.hebrew_face('Regular', out, get=lambda url: base64.b64encode(b'not the font'))
+            self.assertIn('sha256', str(stop.exception))
+            self.assertIn(F.HEBREW_SHA256['Regular'], str(stop.exception))
+
+    def test_an_answer_that_is_not_base64_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as out:
+            os.makedirs(os.path.join(out, 'fonts'))
+            with self.assertRaisesRegex(SystemExit, 'downloading Noto Sans Hebrew Bold'):
+                F.hebrew_face('Bold', out, get=lambda url: b'<html>not base64!</html>')
+
+    def test_a_cached_copy_that_differs_is_downloaded_again(self):
+        with tempfile.TemporaryDirectory() as out:
+            os.makedirs(os.path.join(out, 'fonts'))
+            with open(os.path.join(out, 'fonts', 'NotoSansHebrew-Regular.ttf'), 'wb') as f:
+                f.write(b'stale')
+            asked = []
+
+            def get(url):
+                asked.append(url)
+                return base64.b64encode(b'still wrong')
+            with self.assertRaises(SystemExit):
+                F.hebrew_face('Regular', out, get=get)
+            self.assertEqual(asked, [F.HEBREW_URL.format(style='Regular')])
 
 
 if __name__ == '__main__':

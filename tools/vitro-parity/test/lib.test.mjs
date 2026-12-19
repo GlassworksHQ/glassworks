@@ -783,6 +783,8 @@ function installedFonts(faces, captureEnv, island = false) {
       constructor(family, bytes, descriptors) {
         Object.assign(this, { family, path: Buffer.from(bytes).toString() }, descriptors);
       }
+
+      load() { return Promise.resolve(this); }
     },
   });
   return installed;
@@ -818,6 +820,32 @@ test('the serialized page installer registers each Roboto weight under all panel
   }
   // No folder (frontend_pin.py failed): no faces, and the island draws in the host's fonts.
   assert.deepEqual(islandFontFaces(null, read), []);
+});
+
+test('revision 5 adds Noto Sans Hebrew for the Hebrew code points under every Roboto name, and nothing else (#3086)', () => {
+  const faces = islandFontFaces('/fonts', (path) => Buffer.from(path));
+  const env4 = installedFonts(faces, 4);
+  assert.ok(env4.every((f) => f.unicodeRange === undefined), 'revision 4 has no Hebrew faces');
+  for (const island of [false, true]) {
+    const env5 = installedFonts(faces, 5, island);
+    // Revision 4's faces, as they were, then the Hebrew ones.
+    assert.deepEqual(env5.slice(0, env4.length), env4);
+    const hebrew = env5.slice(env4.length);
+    for (const f of hebrew) {
+      assert.equal(f.unicodeRange, 'U+0590-05FF, U+FB1D-FB4F');
+      assert.equal(f.lineGapOverride, undefined, 'Noto Sans Hebrew keeps its own box, as GeckoView uses it');
+      // Android's two faces: up to 500 the Regular (Gecko draws 500 Hebrew in it), above it the Bold.
+      assert.equal(f.path, Number(f.weight) <= 500 ? 'local("Noto Sans Hebrew"), local("NotoSansHebrew")'
+        : 'local("Noto Sans Hebrew Bold"), local("NotoSansHebrew-Bold")', `${f.family} ${f.weight}`);
+    }
+    // Only at the weights of the Roboto faces they join (Chromium matches weight first): the installed ones, and on
+    // HA's page also its own Thin and Black for Roboto.
+    const of = (family) => hebrew.filter((f) => f.family === family).map((f) => f.weight);
+    assert.deepEqual(of('Roboto'), island ? ['300', '400', '500', '700'] : ['100', '300', '400', '500', '700', '900']);
+    for (const family of ['Arial', 'Helvetica', 'Tahoma', 'Verdana', 'Helvetica Neue']) {
+      assert.deepEqual(of(family), ['300', '400', '500', '700'], family);
+    }
+  }
 });
 
 test('referencedEntities keeps the zones a person or device tracker is drawn against, and only then', () => {

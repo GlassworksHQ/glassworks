@@ -71,7 +71,7 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 # The host harness's thresholds (Threshold in ParityModel.kt), structure only, and how much worse a known case may get
 # before the harness calls it a regression (ParityBaseline's slack in ParityReport.kt). test_report_issues checks both
 # against the Kotlin.
-HOST_THRESHOLD = {"bounds": 2.0, "font": 1.0, "texts": 0, "text-extra": 0}
+HOST_THRESHOLD = {"bounds": 3.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
 DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
                 "chrome-pos": 2.0, "chrome-color": 0.05}

@@ -21,6 +21,7 @@
 #   tools/vitro-parity/run.sh --local [--refresh]      the local corpus of real dashboards
 #   options: --frames s1,tablet  --cases tile-light,clock  --update-baseline  --out <dir>
 #            --capture-env 4   with --refresh --cases: migrate selected references to fractional advances
+#            --capture-env 5   the same, with Hebrew in Android's Noto Sans Hebrew (#3086)
 #            --ha 2026.11   with --refresh: capture the cases that keep an older HA's references (`"ha": "2026.11"`)
 #                           with that release's pinned frontend (tools/vitro-parity/frontend_pin.py)
 #
@@ -63,8 +64,8 @@ if [ -n "$capture_env" ]; then
   if [ "$refresh" != 1 ]; then echo "--capture-env needs --refresh" >&2; exit 2; fi
   case "$capture_env" in
     2) ;;
-    3|4) if [ -z "$cases" ]; then echo "--capture-env $capture_env needs --cases" >&2; exit 2; fi ;;
-    *) echo "--capture-env needs 2, 3 or 4" >&2; exit 2 ;;
+    3|4|5) if [ -z "$cases" ]; then echo "--capture-env $capture_env needs --cases" >&2; exit 2; fi ;;
+    *) echo "--capture-env needs 2, 3, 4 or 5" >&2; exit 2 ;;
   esac
 fi
 [ -n "$ha" ] && node_args+=(--ha "$ha")

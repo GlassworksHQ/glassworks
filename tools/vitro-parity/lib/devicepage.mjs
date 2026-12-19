@@ -1510,6 +1510,10 @@ export function moreInfoDialog(opts) {
       }
       return null;
     }
+    // A single light (no `entity_id` list) has no members: its view is the wheel, once it has drawn (#3087).
+    if (!Array.isArray(light.stateObj?.attributes?.entity_id)) {
+      return light.shadowRoot.querySelector('light-color-rgb-picker') ? open : null;
+    }
     // The mode event reaches more-info-content after the toggle. Wait for a member to rebuild.
     const scrubber = find(mi.shadowRoot, 'ha-control-scrubber');
     if (!scrubber) return null;

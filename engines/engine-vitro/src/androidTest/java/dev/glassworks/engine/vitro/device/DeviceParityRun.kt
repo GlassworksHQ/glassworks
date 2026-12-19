@@ -651,8 +651,9 @@ class DeviceParityRun {
                         }
                         if (!selected) SystemClock.sleep(100)
                     }
-                    check(selected) { "$id: could not switch the light group to color" }
-                    var scrolled = false
+                    check(selected) { "$id: could not switch the light to color" }
+                    // A group's member at the bottom; a single light has none (#3087).
+                    var scrolled = onMain { VitroDump.vitroView(page.view)?.store?.get(moreInfo)?.attributes?.get("entity_id") !is List<*> }
                     while (!scrolled && SystemClock.elapsedRealtime() < deadline) {
                         scrolled = onMain {
                             val sheet = VitroDump.vitroView(page.view)?.openSheet ?: return@onMain false
