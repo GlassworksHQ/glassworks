@@ -151,6 +151,9 @@ internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: Stri
 /** `--ha-picture-border-radius` (`--ha-border-radius-lg`). */
 private const val USER_BADGE_RADIUS = 12f
 
+/** GeckoView's app units to a CSS px, at any density. */
+private const val AU_PER_CSS = 60
+
 /**
  * An inline `ha-logbook-entry`'s body (`layout-inline`, ha-logbook-entry.ts 382-760): `.content` (`flex: 1;
  * min-width: 0`) holding `.primary`, then the chevron 8 px after it. `.primary` is a centered flex row: the value
@@ -298,6 +301,99 @@ internal class LogbookValueText(context: Context) : TextView(context) {
  */
 internal class LogbookDate(context: Context, private val linePx: Float) : TextView(context), FractionalHeight {
     override fun fractionalHeight(): Float = compoundPaddingTop + compoundPaddingBottom + lineCount * linePx
+
+    /**
+     * A one-line header's baseline where GeckoView draws it: under its padding (`.date`'s 8 px margin and 8 px padding,
+     * whole CSS px) from its exact top, its line's leading split in app units, on the nearest device px. Its whole-px
+     * line put it a px low when the header starts 0.4 px over its px: the wide Activity panel's second day, whose item
+     * lit-virtualizer stacks at 273.6 px (HA 489, Vitro 490 at 1.5 in the device run's GeckoView dump, #3039).
+     */
+    override fun placeAt(exactTop: Float, top: Int) {
+        val dp = resources.displayMetrics.density
+        val padAu = Math.round(paddingTop / dp) * AU_PER_CSS
+        baselineAt(GeckoSnap.snap(GeckoSnap.au(exactTop, dp) + padAu + GeckoSnap.baselineInLine(paint, GeckoSnap.au(linePx, dp), dp), dp))
+    }
+}
+
+/**
+ * A narrow list row's lines (`_renderList`, `.entry.layout-list`) as GeckoView stacks them from the row's exact top:
+ * `.content`'s 8 px padding, `.primary` (the [subject] and the [value], baseline-aligned, 22.4 px a line), 4 px,
+ * `.secondary` (the [context] line, 19.2 px, if it has any text, and `.trailing`: the cause [badge], 20 px, and the
+ * [time] chip, `line-height: 1`, both centered in it), 4 px and the [cause] line (19.2 px) when it has its own, and 8
+ * px. The track is that and `.body`'s border ([border]: not on a day's last row), at least 60 px (`grid-auto-rows:
+ * minmax(60px, auto)`); the [chevron] is centered in `.body` above the border. Gecko draws the border a whole device px
+ * (1 at 1.5, where the dump's Kitchen row is 78.27 CSS px: 77.6 and 0.67) and each text's baseline on the device px
+ * nearest it. Whole-px rows put the second day's rows of the narrow panel a px low, and stacked from them its chevrons
+ * a px high (#3038).
+ */
+internal class LogbookListLines(
+    private val subject: TextView,
+    private val value: TextView,
+    private val context: TextView,
+    private val badge: View?,
+    private val time: TextView,
+    private val cause: TextView?,
+    private val chevron: View,
+    private val border: Boolean,
+) {
+    /** What [trackAu] last found, app units: each part's height, and the tops of `.secondary` and the cause's line from the row's top. */
+    private var secondaryTopAu = 0
+    private var secondaryAu = 0
+    private var contextAu = 0
+    private var trailingAu = 0
+    private var chipAu = 0
+    private var causeTopAu = 0
+
+    private fun lineAu(v: TextView, dp: Float) = GeckoSnap.lineAu(v.paint, dp)
+
+    /** The row's track, app units: its lines, padding and border, at least 60 CSS px. */
+    fun trackAu(dp: Float): Int {
+        val lines = if (value.text.isEmpty()) 1 else maxOf(1, value.layout?.lineCount ?: 1)
+        contextAu = if (context.text.isEmpty()) 0 else lineAu(context, dp)
+        // `.time-chip { line-height: 1 }`: a line as tall as its font size.
+        chipAu = Math.round(time.paint.textSize * GeckoSnap.perPx(dp))
+        trailingAu = maxOf(chipAu, if (badge != null) BADGE_CSS * AU_PER_CSS else 0)
+        secondaryAu = maxOf(contextAu, trailingAu)
+        secondaryTopAu = PAD_AU + lines * lineAu(subject, dp) + GAP_AU
+        causeTopAu = secondaryTopAu + secondaryAu + GAP_AU
+        val end = (if (cause != null) causeTopAu + lineAu(cause, dp) else secondaryTopAu + secondaryAu) + PAD_AU
+        return maxOf(MIN_CSS * AU_PER_CSS, end + borderAu(dp))
+    }
+
+    /** `.body`'s 1 px border as Gecko draws it: whole device px, at least one. */
+    private fun borderAu(dp: Float) = if (border) GeckoSnap.perPx(dp) * maxOf(1, dp.toInt()) else 0
+
+    /** Each line on Gecko's baseline and the chevron on Gecko's px, in [row] whose exact top is [topAu] under its px. */
+    fun place(row: View, topAu: Int, dp: Float) {
+        val track = trackAu(dp)
+        val primary = GeckoSnap.snap(topAu + PAD_AU + GeckoSnap.baselineInLine(subject.paint, lineAu(subject, dp), dp), dp)
+        subject.baselineIn(row, primary)
+        value.baselineIn(row, primary)
+        val secondaryTop = topAu + secondaryTopAu
+        if (contextAu > 0) {
+            context.baselineIn(row, GeckoSnap.snap(secondaryTop + (secondaryAu - contextAu) / 2 + GeckoSnap.baselineInLine(context.paint, contextAu, dp), dp))
+        }
+        val trailingTop = secondaryTop + (secondaryAu - trailingAu) / 2
+        time.baselineIn(row, GeckoSnap.snap(trailingTop + (trailingAu - chipAu) / 2 + GeckoSnap.baselineInLine(time.paint, chipAu, dp), dp))
+        badge?.let { b -> b.offsetTopAndBottom(GeckoSnap.centeredTop(trailingTop, trailingAu, b.height, dp) - GeckoSnap.topIn(b, row)) }
+        cause?.let { c -> c.baselineIn(row, GeckoSnap.snap(topAu + causeTopAu + GeckoSnap.baselineInLine(c.paint, lineAu(c, dp), dp), dp)) }
+        chevron.offsetTopAndBottom(GeckoSnap.centeredTop(topAu, track - borderAu(dp), chevron.height, dp) - GeckoSnap.topIn(chevron, row))
+    }
+
+    private companion object {
+        const val PAD_AU = 8 * AU_PER_CSS
+        const val GAP_AU = 4 * AU_PER_CSS
+        const val BADGE_CSS = 20
+        const val MIN_CSS = 60
+
+        /** Moves [this] so its (first) baseline is [baseline] px under [row]'s top, whatever lies between them. */
+        fun View.baselineIn(row: View, baseline: Int) {
+            val b = this.baseline
+            if (b < 0) return
+            val by = baseline - GeckoSnap.topIn(this, row) - b
+            if (by != 0) offsetTopAndBottom(by)
+        }
+    }
 }
 
 /**
@@ -329,6 +425,9 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
     var bodyContent: android.widget.LinearLayout? = null
     var bodyBorderCss: Float = 0f
 
+    /** A narrow list row's lines, when the row reports its exact height and puts them on Gecko's px from its exact top (#3038). */
+    var listLines: LogbookListLines? = null
+
     // Reused across layout passes to collect visible TextView children and their line counts once.
     private val contentTexts = ArrayList<android.widget.TextView>(3)
     private var contentLines = IntArray(3)
@@ -339,7 +438,12 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
      */
     private var topFraction = 0f
 
-    override fun fractionalHeight(): Float = line?.fractionalHeight() ?: measuredHeight.toFloat()
+    override fun fractionalHeight(): Float {
+        line?.let { return it.fractionalHeight() }
+        val lines = listLines ?: return measuredHeight.toFloat()
+        val dp = resources.displayMetrics.density
+        return lines.trackAu(dp) / GeckoSnap.perPx(dp).toFloat()
+    }
 
     override fun placeAt(exactTop: Float, top: Int) {
         line?.placeAt(exactTop, top)
@@ -354,10 +458,11 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
         center()
     }
 
-    /** [centered] and [bodyContent]'s single-line texts on Gecko's baselines from the row's exact top. */
+    /** [centered], [listLines] and [bodyContent]'s single-line texts on Gecko's baselines from the row's exact top. */
     private fun center() {
         val dp = resources.displayMetrics.density
         val topAu = GeckoSnap.au(topFraction, dp)
+        listLines?.place(this, topAu, dp)
         centered?.let { text ->
             val paint = text.paint
             text.baselineAt(GeckoSnap.centeredBaseline(topAu, GeckoSnap.au(height.toFloat(), dp), GeckoSnap.lineAu(paint, dp), paint, dp))
