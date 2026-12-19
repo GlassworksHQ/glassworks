@@ -131,7 +131,7 @@ earlier "before" (0.5.1, step 2) is the release from two days before the base, s
 ## How to reproduce
 
 From Git Bash on the computer the panel is plugged into, with a server on a port of its own:
-1. `adb -P <port> start-server`, `ANDROID_ADB_SERVER_PORT=<port>`, `ANDROID_SERIAL` from `adb devices` (never print it).
+1. `adb -P <port> start-server`, `export ANDROID_ADB_SERVER_PORT=<port>` and `export ANDROID_SERIAL=…` from `adb devices` (never print it), so the scripts the session runs inherit both.
 2. Record what to put back (read-only): `dumpsys package dev.glassworks.nspanel_pro_120` (version), `pm path` and
    `sha256sum` (APK), `dumpsys package dexopt` (compile filter), and as root, the `cube` and `mosquitto` runit
    `supervise/stat` and the radio supervisor's `/dev/glassworks/radio/*.paused`.
