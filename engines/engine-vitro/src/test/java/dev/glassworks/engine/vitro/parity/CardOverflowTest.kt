@@ -39,7 +39,28 @@ class CardOverflowTest {
     }
 
     /** [CardOverflowTest]'s screen with the in-house review's case on #3078 ([theOwnersBarTouchingTheNeighboursDeeperPillIsStillTheOwners]). */
-    private fun touching(barEnd: Int) = touching(w, h, owner, victim, barEnd)
+    private fun touching(barEnd: Int, barStart: Int = 250, barRows: IntRange = 71..100) = touching(w, h, owner, victim, barEnd, barStart, barRows)
+
+    private val pad = (NeighbourSpill.PAD_CSS * 1.5).toInt()
+
+    /** [cell]'s crop, its cell and [m] px round it. */
+    private fun cropOf(px: IntArray, cell: IntArray): IntArray {
+        val cw = cell[2] + 2 * m
+        return IntArray(cw * (cell[3] + 2 * m)) { i -> px[(cell[1] - m + i / cw) * w + cell[0] - m + i % cw] }
+    }
+
+    /**
+     * What [NeighbourSpill.entering] leaves out of [cell]'s crop on the two screens, beside [other]: the px [cell]'s own
+     * reach holds are its own, the px [other]'s holds are another card's.
+     */
+    private fun masksIn(web: IntArray, vitro: IntArray, cell: IntArray, other: IntArray): List<List<Int>> {
+        fun inCrop(r: CardOverflow.Reach) = { x: Int, y: Int -> r.owns(cell[0] - m + x, cell[1] - m + y) }
+        val screens = listOf(web, vitro)
+        val own = screens.map { inCrop(CardOverflow.measure(it, w, h, cell, listOf(other))) }
+        val foreign = screens.map { inCrop(CardOverflow.measure(it, w, h, other, listOf(cell))) }
+        return NeighbourSpill.entering(cropOf(web, cell), cropOf(vitro, cell), cell[2] + 2 * m, cell[3] + 2 * m, m, pad, 3, packed = true, own = own, foreign = foreign)
+            .map { it.toList() }
+    }
 
     private fun extents(px: IntArray, cell: IntArray) = CardOverflow.extents(px, w, h, cell, listOf(owner, victim).filter { it !== cell })
 
@@ -257,6 +278,188 @@ class CardOverflowTest {
     }
 
     /**
+     * The owner draws an icon past its right side with background between it and the cell: rows 70 to 85, x 260 to 275
+     * in HA and 270 to 285 in Vitro (in-house review of 8fc40d5). No card provably owns it, so neither crop leaves it
+     * out: the owner's crop judges it in the margin, and Vitro's reaches into the victim's crop, where it is judged too.
+     * Left out as another card's, a 10 px move passed everywhere.
+     */
+    @Test
+    fun aDetachedIconStaysInBothCrops() {
+        fun icon(from: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 70..85 && x in from..from + 15 -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val web = icon(260)
+        val vitro = icon(270)
+        assertEquals(emptyList<List<Int>>(), masksIn(web, vitro, owner, victim))
+        assertEquals(emptyList<List<Int>>(), masksIn(web, vitro, victim, owner))
+    }
+
+    /**
+     * The review's case with the owner's bar starting at x 30, across its whole cell (in-house review of 8fc40d5). The
+     * pill's rows are still the victim's: on them the pill runs 5 px into the owner and 40 into the victim. Decided over
+     * the whole shape, the bar's 225 px gave the owner the pill, which then decided the owner.
+     */
+    @Test
+    fun theNeighboursPillOverTheOwnersLongBarIsStillTheNeighbours() {
+        val web = touching(barEnd = 265, barStart = 30)
+        val vitro = touching(barEnd = 275, barStart = 30)
+        assertEquals(10.0, extents(web, owner)[2], 1e-9)
+        assertEquals(20.0, extents(vitro, owner)[2], 1e-9)
+        assertFalse(CardOverflow.measure(vitro, w, h, owner, listOf(victim)).owns(260, 65))
+        assertTrue(CardOverflow.measure(vitro, w, h, victim, listOf(owner)).owns(260, 65))
+    }
+
+    /**
+     * The owner's 1 px rule on row 71, right under the victim's pill, ending at 265 in HA and 275 in Vitro (in-house
+     * review of 8fc40d5). It touches only the owner: it is the owner's, and fails it. Given to the deeper card as the
+     * row next to a crossing one, it read 0 and 0 and was masked.
+     */
+    @Test
+    fun aOnePxRuleUnderTheNeighboursPillIsTheOwners() {
+        val web = touching(barEnd = 265, barRows = 71..71)
+        val vitro = touching(barEnd = 275, barRows = 71..71)
+        assertEquals(10.0, extents(web, owner)[2], 1e-9)
+        assertEquals(20.0, extents(vitro, owner)[2], 1e-9)
+    }
+
+    /**
+     * A bar from 3 px inside the owner across the gap, to 3 px into the victim in HA and 4 in Vitro (in-house review of
+     * 8fc40d5). Neither card leads clearly, so both own it: each measures it to the gap, and neither crop leaves it out.
+     * Given to whichever ran deeper, it flipped to the victim in Vitro, and the owner failed with "overflow Δ27".
+     */
+    @Test
+    fun aNearTieIsBothCardsAndNeitherCropLeavesItOut() {
+        fun bar(end: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..95 && x in 252 until end -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val web = bar(victim[0] + 3)
+        val vitro = bar(victim[0] + 4)
+        for (cell in listOf(owner, victim)) {
+            val side = if (cell === owner) 2 else 0
+            assertEquals(36.0, extents(web, cell)[side], 1e-9)
+            assertEquals(36.0, extents(vitro, cell)[side], 1e-9)
+        }
+        assertEquals(emptyList<List<Int>>(), masksIn(web, vitro, owner, victim))
+        assertEquals(emptyList<List<Int>>(), masksIn(web, vitro, victim, owner))
+    }
+
+    /**
+     * A clear lead is more than twice the other card's run and 2 px more. The victim's pill runs 5 px into the owner:
+     * 12 px into the victim is the victim's, 11 is both cards'.
+     */
+    @Test
+    fun aClearLeadIsTwiceTheOtherAndTwoPxMore() {
+        fun pill(into: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..70 && x in 250 until victim[0] + into -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        assertEquals(0.0, extents(pill(12), owner)[2], 1e-9)
+        assertEquals(36.0, extents(pill(11), owner)[2], 1e-9)
+    }
+
+    /**
+     * Two bars meet in the gap: the owner's runs 210 px into the owner, the victim's 225 px into the victim in HA and
+     * 175 in Vitro (in-house review of 8fc40d5). One shape, which neither card leads clearly: both own it, each measures
+     * it to the gap, and neither crop leaves it out. So the victim, whose bar changed, is judged on it in its crop. Given
+     * to whichever ran deeper, it went to the owner in Vitro only, and the owner failed with a Δ of about 200 px.
+     */
+    @Test
+    fun twoBarsMeetingInTheGapAreBothCards() {
+        fun bars(victimBar: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..95 && x in owner[0] + owner[2] - 210 until victim[0] + victimBar -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val web = bars(225)
+        val vitro = bars(175)
+        assertEquals(36.0, extents(web, owner)[2], 1e-9)
+        assertEquals(36.0, extents(vitro, owner)[2], 1e-9)
+        assertEquals(36.0, extents(web, victim)[0], 1e-9)
+        assertEquals(36.0, extents(vitro, victim)[0], 1e-9)
+        assertEquals(emptyList<List<Int>>(), masksIn(web, vitro, victim, owner))
+    }
+
+    /**
+     * A ring past the owner's right side, the same in both, but in Vitro its first column is antialiased to just under
+     * ink (31 off the background, in-house review of 8fc40d5). The search starts from ink in the first 2 px out, so the
+     * ring is followed in both. Started from the first px only, Vitro's ring wasn't followed at all.
+     */
+    @Test
+    fun aRingWithAFaintFirstColumnIsStillFollowed() {
+        fun ring(faint: Boolean) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            val k = x - (owner[0] + owner[2])
+            val stroke = k in 0..25 && y in 60..80 && (y <= 61 || y >= 79 || k <= 1 || k >= 24)
+            when {
+                stroke && faint && k == 0 -> 0xFF303030.toInt()
+                stroke -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        assertEquals(26.0, extents(ring(false), owner)[2], 1e-9)
+        assertEquals(26.0, extents(ring(true), owner)[2], 1e-9)
+    }
+
+    /**
+     * The victim's pill has a 1 px tail hanging under it in the gap, touching neither card's cell. It goes with the
+     * pill: the victim's, not the owner's.
+     */
+    @Test
+    fun aFloatingRowOfTheNeighboursPillIsTheNeighbours() {
+        val px = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..70 && x in 250..330 || y == 71 && x in 265..275 -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        assertEquals(0.0, extents(px, owner)[2], 1e-9)
+        assertFalse(CardOverflow.measure(px, w, h, owner, listOf(victim)).owns(270, 71))
+        assertTrue(CardOverflow.measure(px, w, h, victim, listOf(owner)).owns(270, 71))
+    }
+
+    /**
+     * The victim is filled with a gradient, from #0277bd at its left edge to #81d4fa at its right. The owner's pill runs
+     * 3 px into it in HA and 13 in Vitro. The gradient isn't the pill.
+     */
+    @Test
+    fun aGradientFilledNeighbourIsNotThePill() {
+        fun screen(into: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            val t = (x - victim[0]).toDouble() / (victim[2] - 1)
+            fun ch(a: Int, b: Int) = (a + (b - a) * t).toInt()
+            when {
+                y in 60 until 96 && x in 200 until victim[0] + into -> pill
+                cells(victim)(x, y) -> (0xFF shl 24) or (ch(0x02, 0x81) shl 16) or (ch(0x77, 0xD4) shl 8) or ch(0xBD, 0xFA)
+                cells(owner)(x, y) -> card
+                else -> bg
+            }
+        }
+        assertEquals(36.0 + 3, extents(screen(3), owner)[2], 1e-9)
+        assertEquals(36.0 + 13, extents(screen(13), owner)[2], 1e-9)
+        assertEquals(0.0, extents(screen(13), victim)[0], 1e-9)
+    }
+
+    /**
      * The owner's ink runs from its bottom edge to the bottom of a 7,200 px screen, 7,070 px, with no cell below it: the
      * whole length is measured, and what the search keeps is a bit per pixel it reaches, not an int (an int per pixel
      * came to more than 20 MB on one side).
@@ -304,13 +507,7 @@ class CardOverflowTest {
             assertEquals("down $down", 26.0, extents(web, owner)[2], 1e-9)
             assertEquals("down $down", 36.0, extents(vitro, owner)[2], 1e-9)
             assertTrue(CardOverflow.worst(extents(web, owner), extents(vitro, owner), m).first > ParityGates.MAX_OVERFLOW_PX)
-            val reach = listOf(web, vitro).map { CardOverflow.measure(it, w, h, owner, listOf(victim)) }
-            val cw = owner[2] + 2 * m; val ch = owner[3] + 2 * m
-            fun crop(px: IntArray) = IntArray(cw * ch) { i -> px[(owner[1] - m + i / cw) * w + owner[0] - m + i % cw] }
-            val own = reach.map { r -> { x: Int, y: Int -> r.owns(owner[0] - m + x, owner[1] - m + y) } }
-            val pad = (NeighbourSpill.PAD_CSS * 1.5).toInt()
-            val masks = NeighbourSpill.entering(crop(web), crop(vitro), cw, ch, m, pad, 3, packed = true, own = own)
-            assertEquals("down $down", emptyList<List<Int>>(), masks.map { it.toList() })
+            assertEquals("down $down", emptyList<List<Int>>(), masksIn(web, vitro, owner, victim))
         }
     }
 
@@ -337,9 +534,9 @@ class CardOverflowTest {
     }
 
     /**
-     * A bar across the gap between two wide cards, 440 px into the near one and 460 into the far one: the far card's,
-     * which it runs deeper into. Both depths are past 400 px, where a fixed cap read them as equal and gave it to the near
-     * card (CodeRabbit on #3078).
+     * A bar across the gap between two wide cards, 200 px into the near one and 460 into the far one: the far card's,
+     * which it runs into by a clear lead, more than twice as deep. A fixed 400 px cap on the run read 400 against 200,
+     * no clear lead, and gave it to both (CodeRabbit on #3078).
      */
     @Test
     fun aBarDeeperIntoTheNeighbourPast400PxIsTheNeighbours() {
@@ -349,13 +546,13 @@ class CardOverflowTest {
         val px = IntArray(sw * h) { i ->
             val x = i % sw; val y = i / sw
             when {
-                y in 60 until 96 && x in near[0] + near[2] - 440 until far[0] + 460 -> pill
+                y in 60 until 96 && x in near[0] + near[2] - 200 until far[0] + 460 -> pill
                 cells(near, far)(x, y) -> card
                 else -> bg
             }
         }
         assertEquals(0.0, CardOverflow.extents(px, sw, h, near, listOf(far))[2], 1e-9)
-        assertEquals(36.0 + 440, CardOverflow.extents(px, sw, h, far, listOf(near))[0], 1e-9)
+        assertEquals(36.0 + 200, CardOverflow.extents(px, sw, h, far, listOf(near))[0], 1e-9)
     }
 
     /**
@@ -385,7 +582,6 @@ class CardOverflowTest {
      */
     @Test
     fun theOwnersInkRunningOutIsNotAnotherCardsCover() {
-        val pad = (NeighbourSpill.PAD_CSS * 1.5).toInt()
         val grow = 3
         fun shape(reach: Int) = IntArray(w * h) { i ->
             val x = i % w; val y = i / w
@@ -402,28 +598,32 @@ class CardOverflowTest {
         val cw = owner[2] + 2 * m; val ch = owner[3] + 2 * m
         fun crop(px: IntArray) = IntArray(cw * ch) { i -> px[(owner[1] - m + i / cw) * w + owner[0] - m + i % cw] }
         val own = reach.map { r -> { x: Int, y: Int -> r.owns(owner[0] - m + x, owner[1] - m + y) } }
-        val entering = NeighbourSpill.entering(crop(web), crop(vitro), cw, ch, m, pad, grow, packed = true, own = own)
+        val entering = NeighbourSpill.entering(crop(web), crop(vitro), cw, ch, m, pad, grow, packed = true, own = own, foreign = ANYONE)
         assertEquals(emptyList<List<Int>>(), entering.map { it.toList() })
         assertEquals(null, NeighbourSpill.unjudged(NeighbourSpill.leftOut(emptyList(), entering, cw, ch).covered))
         // Without knowing whose it is, that edge ink was a neighbour's, over most of the crop.
-        val blind = NeighbourSpill.entering(crop(web), crop(vitro), cw, ch, m, pad, grow, packed = true)
+        val blind = NeighbourSpill.entering(crop(web), crop(vitro), cw, ch, m, pad, grow, packed = true, own = NOBODY, foreign = ANYONE)
         assertTrue(NeighbourSpill.leftOut(emptyList(), blind, cw, ch).covered > NeighbourSpill.MAX_COVERED)
     }
 
     internal companion object {
         /**
          * A [w] x [h] screen with [owner] and [victim] side by side, 36 px apart: the victim's grey pill on rows 60 to 70
-         * from x 250 to 330, 5 px into the owner and 40 into the victim, and right under it the owner's yellow bar on rows
-         * 71 to 100, from x 250 to [barEnd].
+         * from x 250 to 330, 5 px into the owner and 40 into the victim, and right under it the owner's yellow bar on
+         * [barRows], from x [barStart] to [barEnd].
          */
-        fun touching(w: Int, h: Int, owner: IntArray, victim: IntArray, barEnd: Int) = IntArray(w * h) { i ->
+        fun touching(w: Int, h: Int, owner: IntArray, victim: IntArray, barEnd: Int, barStart: Int = 250, barRows: IntRange = 71..100) = IntArray(w * h) { i ->
             val x = i % w; val y = i / w
             when {
                 y in 60..70 && x in 250..330 -> 0xFF9E9E9E.toInt()
-                y in 71..100 && x in 250 until barEnd -> 0xFFFFC107.toInt()
+                y in barRows && x in barStart until barEnd -> 0xFFFFC107.toInt()
                 listOf(owner, victim).any { c -> x in c[0] until c[0] + c[2] && y in c[1] until c[1] + c[3] } -> 0xFF1C1C1C.toInt()
                 else -> 0xFF111111.toInt()
             }
         }
+
+        /** For [NeighbourSpill.entering] on a crop alone, one per image: no px is the card's own, or every px is another card's. */
+        val NOBODY: List<(Int, Int) -> Boolean> = List(2) { { _: Int, _: Int -> false } }
+        val ANYONE: List<(Int, Int) -> Boolean> = List(2) { { _: Int, _: Int -> true } }
     }
 }

@@ -52,7 +52,9 @@ class NeighbourMarginTest {
     private fun ink(a: IntArray, b: IntArray, masks: List<IntArray>) =
         ParityGates.inkShare(a, b, differs(a, b), ParityGates.boxMask(masks, w, h, 1.0, 1.0)).share
 
-    private fun entering(a: IntArray, b: IntArray, packed: Boolean = true) = NeighbourSpill.entering(a, b, w, h, m, pad, grow, packed)
+    /** [NeighbourSpill.entering] on a crop alone: none of its px are the card's own, and edge ink is another card's. */
+    private fun entering(a: IntArray, b: IntArray, packed: Boolean = true) =
+        NeighbourSpill.entering(a, b, w, h, m, pad, grow, packed, own = CardOverflowTest.NOBODY, foreign = CardOverflowTest.ANYONE)
 
     @Test
     fun aNeighboursOverflowComingIntoTheCropDoesNotDecideTheCard() {
@@ -139,27 +141,47 @@ class NeighbourMarginTest {
     }
 
     /**
-     * The in-house review's case on #3078 ([CardOverflowTest.touching]), the owner's crop: the victim's pill comes in on
-     * its right edge (rows 60 to 70), and right under it the card's own bar runs out across that edge in Vitro (rows 71
-     * to 100). Only the pill's rows and the row that touches them are left out, out to where the ink ends and the pad
-     * past it. The bar's other rows are the card's own, and stay in.
+     * What [NeighbourSpill.entering] leaves out of the owner's crop on [CardOverflowTest.touching]'s screens, the
+     * owner's bar starting at [barStart]: px the owner's reach holds are its own, px the victim's holds are another
+     * card's.
      */
-    @Test
-    fun theCardsOwnBarUnderANeighboursPillStaysInTheCrop() {
+    private fun ownerMasks(barStart: Int): List<List<Int>> {
         val owner = intArrayOf(30, 40, 225, 90)
         val victim = intArrayOf(291, 40, 225, 90)
         val sw = 600
         val sh = 200
-        val screens = listOf(265, 275).map { CardOverflowTest.touching(sw, sh, owner, victim, it) }
-        val own = screens.map { px ->
-            CardOverflow.measure(px, sw, sh, owner, listOf(victim)).let { reach -> { x: Int, y: Int -> reach.owns(owner[0] - m + x, owner[1] - m + y) } }
+        val screens = listOf(265, 275).map { CardOverflowTest.touching(sw, sh, owner, victim, it, barStart) }
+        fun reaches(cell: IntArray, other: IntArray) = screens.map { px ->
+            CardOverflow.measure(px, sw, sh, cell, listOf(other)).let { reach -> { x: Int, y: Int -> reach.owns(owner[0] - m + x, owner[1] - m + y) } }
         }
         val (web, vitro) = screens.map { px -> IntArray(w * h) { i -> px[(owner[1] - m + i / w) * sw + owner[0] - m + i % w] } }
-        val masks = NeighbourSpill.entering(web, vitro, w, h, m, pad, grow, packed = true, own = own)
-        // Screen rows 60 to 71 are the crop's 32 to 43; the pill and the bar both reach 17 px in from the edge.
-        assertEquals(listOf(listOf(w - 17 - pad, 32 - grow, 17 + pad, 12 + 2 * grow)), masks.map { it.toList() })
+        return NeighbourSpill.entering(web, vitro, w, h, m, pad, grow, packed = true, own = reaches(owner, victim), foreign = reaches(victim, owner))
+            .map { it.toList() }
+    }
+
+    /**
+     * The in-house review's case on #3078 ([CardOverflowTest.touching]), the owner's crop: the victim's pill comes in on
+     * its right edge (rows 60 to 70), and right under it the card's own bar runs out across that edge in Vitro (rows 71
+     * to 100). Only the pill's rows are left out, out to where the pill ends and the pad past it. The bar's rows are the
+     * card's own, and stay in.
+     */
+    @Test
+    fun theCardsOwnBarUnderANeighboursPillStaysInTheCrop() {
+        val masks = ownerMasks(barStart = 250)
+        // Screen rows 60 to 70 are the crop's 32 to 42; the pill reaches 17 px in from the edge.
+        assertEquals(listOf(listOf(w - 17 - pad, 32 - grow, 17 + pad, 11 + 2 * grow)), masks)
         // A label on the bar's rows is weighed.
-        assertFalse(NeighbourSpill.leftOut(emptyList(), masks, w, h).under(intArrayOf(w - 40, 50, 30, 14)))
+        assertFalse(NeighbourSpill.leftOut(emptyList(), masks.map { it.toIntArray() }, w, h).under(intArrayOf(w - 40, 50, 30, 14)))
+    }
+
+    /**
+     * The same with the owner's bar starting at x 30, across its whole cell (in-house review of 8fc40d5). How deep the
+     * mask runs comes from the pill's rows only, and stops at the card's own px: the bar's rows in the grow window
+     * reached 237 px, and the mask ran across the whole crop, over the card's own icon there.
+     */
+    @Test
+    fun theCardsOwnRowsDontSetHowDeepTheMaskRuns() {
+        assertEquals(listOf(listOf(w - 17 - pad, 32 - grow, 17 + pad, 11 + 2 * grow)), ownerMasks(barStart = 30))
     }
 
     /**

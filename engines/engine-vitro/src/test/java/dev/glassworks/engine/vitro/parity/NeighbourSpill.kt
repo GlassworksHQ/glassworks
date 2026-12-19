@@ -149,6 +149,7 @@ internal object NeighbourSpill {
      */
     fun entering(
         a: IntArray, b: IntArray, w: Int, h: Int, m: Int, pad: Int, grow: Int, packed: Boolean, own: List<(Int, Int) -> Boolean>? = null,
+        foreign: List<(Int, Int) -> Boolean>? = null,
     ): List<IntArray> {
         if (!packed || m <= 0 || w <= 2 * m || h <= 2 * m) return emptyList()
         val images = listOf(Edges(a, w, h), Edges(b, w, h))
