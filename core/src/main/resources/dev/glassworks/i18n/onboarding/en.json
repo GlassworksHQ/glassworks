@@ -37,6 +37,7 @@
   "onboarding.dashboard.native": "Fully native",
   "onboarding.dashboard.cards": "{count, plural, one {# card in browser} other {# cards in browser}}",
   "onboarding.dashboard.browser_view": "Browser opens this dashboard in Home Assistant.",
+  "onboarding.dashboard.default_view": "Home Assistant chooses which dashboard opens for this account.",
   "onboarding.dashboard.unknown_view": "Compatibility is unknown. You can still choose this dashboard.",
   "onboarding.dashboard.frontend_view": "This view opens in Home Assistant. Other views can still use Vitro.",
   "onboarding.dashboard.native_view": "Vitro can draw the opening view without a browser.",

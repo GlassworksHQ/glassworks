@@ -1,7 +1,7 @@
 {
   "dashboards": ["Default", "Tablet", "Energy", "Climate", "Music", "Cameras"],
   "more": ["Living room", "Garage", "Upstairs", "Garden", "Bedroom", "Kitchen"],
-  "compatibility": { "Default": 0, "Tablet": 1, "Energy": -1, "Climate": 0, "Music": 0, "Garage": 2 },
+  "compatibility": { "Tablet": 1, "Energy": -1, "Climate": 0, "Music": 0, "Garage": 2 },
   "shards": [
     {
       "id": "photos",

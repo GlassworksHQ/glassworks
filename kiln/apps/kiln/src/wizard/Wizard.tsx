@@ -83,7 +83,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const unsupported = chip?.kind === 'bad';
   return (
     <Shell bench={bench} diagnostic={wizardDiagnostic(s)} steps={wizardNav(s, session)} lock={lock} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
-      href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
+      href={status(s) === 'idle' ? (r) => base + ROUTES[r] + (session.simulated && typeof location !== 'undefined' ? location.search : '') : undefined}>
       {unsupported ? <Browser />
         : s.screen === 'connect' ? <Connect {...p} />
         : s.screen === 'firing' ? <Firing {...p} />

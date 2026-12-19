@@ -5,7 +5,7 @@
 // through Session.click, like a button.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Entry } from './registry';
-import { ENTRIES, ROUTES, fromHash, onNavigate, onState, stepOf, type Step } from './routes';
+import { ENTRIES, ROUTES, SET_UP, fromHash, onNavigate, onState, stepOf, type Step } from './routes';
 import type { WizardState } from './state';
 
 export function useRouteSync(entry: Entry, path: string, nav: { replace(url: string): void; push(url: string): void }, renew: () => Entry): WizardState {
@@ -28,8 +28,9 @@ export function useRouteSync(entry: Entry, path: string, nav: { replace(url: str
       const old = fromHash(location.hash);
       if (old) { to(old); return; }
     }
+    const withinSetup = last.current !== undefined && s.screen === 'setup' && SET_UP.some((route) => route === step);
     last.current = path;
-    const d = entry.demo || !moved ? onState(s, step) : onNavigate(s, session.started, step);
+    const d = moved && (!entry.demo || withinSetup) ? onNavigate(s, session.started, step) : onState(s, step);
     if (d.kind === 'replace') to(d.step);
     if (d.kind === 'push' && pushing.current !== url(d.step)) { pushing.current = url(d.step); nav.push(url(d.step)); }
     if (d.kind === 'enter') {

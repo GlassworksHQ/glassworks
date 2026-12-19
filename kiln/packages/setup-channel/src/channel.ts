@@ -67,6 +67,7 @@ export interface WifiNetwork { ssid: string; rssi: number; secure: boolean }
 export interface PaneCard { id: string; title: string; detail: string; on: boolean }
 
 export type DashboardEngine = 'browser' | 'vitro';
+export const DEFAULT_DASHBOARD = 'Default';
 export interface ShardCard { id: string; name: string; description: string; uses: string[] }
 
 export interface SetupState {

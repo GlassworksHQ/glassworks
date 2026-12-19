@@ -27,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 internal class DashboardFixture {
     val initial = DashboardChoices(
         "vitro", listOf("Default", "Tablet", "Energy", "Climate", "Music", "Cameras"), "Default",
-        mapOf("Default" to 0, "Tablet" to 1, "Energy" to -1, "Climate" to 0, "Music" to 0),
+        mapOf("Tablet" to 1, "Energy" to -1, "Climate" to 0, "Music" to 0),
     )
     var options: DashboardChoices? = initial
     var error: String? = null
@@ -87,6 +87,7 @@ class DashboardStepTest {
         tap("Vitro")
         tap("Choose dashboard")
         assertTrue(button("Default").isSelected)
+        assertTrue(label("Home Assistant chooses which dashboard opens for this account.").isShown)
         error = "Try saving again."
         tap("Continue")
         assertTrue(label("Try saving again.").isShown)

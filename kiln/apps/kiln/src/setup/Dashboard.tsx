@@ -1,5 +1,5 @@
 import * as Radio from '@radix-ui/react-radio-group';
-import { validHaUrl, type DashboardEngine } from '@glassworks/setup-channel';
+import { DEFAULT_DASHBOARD, validHaUrl, type DashboardEngine } from '@glassworks/setup-channel';
 import { useState } from 'react';
 import { Foot } from '../components/Nav';
 import { useText } from '../i18n/I18n';
@@ -39,9 +39,9 @@ export function Dashboard({ busy, steps, setup, initial, current }: StepProps<'h
   const tx = useText();
   const { ha } = setup;
   const [engine, setEngine] = useState(initial);
-  const [chosen, setChosen] = useState(current);
+  const [chosen, setChosen] = useState<string>();
   const names = ha.dashboards?.length ? ha.dashboards : [current];
-  const picked = chosen && names.includes(chosen) ? chosen : names[0]!;
+  const picked = chosen && names.includes(chosen) ? chosen : names.includes(current) ? current : names[0]!;
   const disabled = setup.busy || busy;
   const url = ha.url || ha.discovered;
   const host = url && validHaUrl(url) ? new URL(url).hostname : undefined;
@@ -51,7 +51,7 @@ export function Dashboard({ busy, steps, setup, initial, current }: StepProps<'h
     if (count === 0) return { label: t('ha.native'), detail: t('ha.native.detail'), color: 'var(--green)' };
     if (count === -1) return { label: t('ha.frontend'), detail: t('ha.frontend.detail') };
     if (typeof count === 'number' && count > 0) return { label: t('ha.mixed', { count }), detail: t('ha.mixed.detail', { count }), color: 'var(--violet)' };
-    return { label: t('ha.unchecked'), detail: t('ha.unchecked.detail') };
+    return { label: t('ha.unchecked'), detail: name === DEFAULT_DASHBOARD ? t('ha.default.detail') : t('ha.unchecked.detail') };
   };
 
   return (

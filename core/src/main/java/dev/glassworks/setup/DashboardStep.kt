@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams as LP
 import android.widget.ScrollView
+import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
@@ -264,7 +265,7 @@ class DashboardStep(
                 browser.select(choices.engine == DisplayEngine.BROWSER.wire)
                 vitro.select(choices.engine == DisplayEngine.VITRO.wire)
                 tiles.forEachIndexed { i, tile ->
-                    val result = compatibility(choices.engine, choices.compatibility[tile.label])
+                    val result = compatibility(choices, tile.label)
                     val selected = tile.label == choices.dashboard
                     tile.update(selected, result)
                     if (selected) {
@@ -280,14 +281,17 @@ class DashboardStep(
 
 private data class Compatibility(val label: String, val detail: String, val color: Int?)
 
-private fun compatibility(engine: String, count: Int?) = when {
-    engine == DisplayEngine.BROWSER.wire -> Compatibility(T("onboarding.dashboard.frontend"), T("onboarding.dashboard.browser_view"), null)
-    count == null -> Compatibility(T("onboarding.dashboard.unchecked"), T("onboarding.dashboard.unknown_view"), Glass.MU)
-    count < 0 -> Compatibility(T("onboarding.dashboard.frontend"), T("onboarding.dashboard.frontend_view"), Glass.MU)
-    count == 0 -> Compatibility(T("onboarding.dashboard.native"), T("onboarding.dashboard.native_view"), Glass.GREEN)
-    else -> Compatibility(
-        T("onboarding.dashboard.cards", "count" to count),
-        T("onboarding.dashboard.mixed_view", "count" to count),
-        Glass.VIOLET,
-    )
+private fun compatibility(choices: DashboardChoices, label: String): Compatibility {
+    val count = choices.compatibility[label]
+    return when {
+        choices.engine == DisplayEngine.BROWSER.wire -> Compatibility(T("onboarding.dashboard.frontend"), T("onboarding.dashboard.browser_view"), null)
+        count == null -> Compatibility(T("onboarding.dashboard.unchecked"), if (label == DashboardOptions.DEFAULT) T("onboarding.dashboard.default_view") else T("onboarding.dashboard.unknown_view"), Glass.MU)
+        count < 0 -> Compatibility(T("onboarding.dashboard.frontend"), T("onboarding.dashboard.frontend_view"), Glass.MU)
+        count == 0 -> Compatibility(T("onboarding.dashboard.native"), T("onboarding.dashboard.native_view"), Glass.GREEN)
+        else -> Compatibility(
+            T("onboarding.dashboard.cards", "count" to count),
+            T("onboarding.dashboard.mixed_view", "count" to count),
+            Glass.VIOLET,
+        )
+    }
 }

@@ -17,7 +17,7 @@ it('shows compatibility, keeps the dashboard choice and installs selected shards
       return <SetUp session={session} frame={session.standard} s={s} />;
     }
     render(<Screen />);
-    expect(screen.getByRole('radio', { name: /Default Fully native/ }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: /Default Unchecked/ }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: /Cameras Unchecked/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /Energy HA frontend/ }));
     expect(screen.getByText(/needs the full Home Assistant/)).toBeTruthy();
@@ -41,3 +41,26 @@ it('shows compatibility, keeps the dashboard choice and installs selected shards
     session.close();
   }
 }, 10_000);
+
+it('follows a saved dashboard as its name resolves until the user picks another one', async () => {
+  const session = demoSession(demoFrame, 'dashboard');
+  try {
+    await enterDemo(session, demoFrame, 'dashboard');
+    const state = session.store.state;
+    if (state.setup.phase !== 'ha') throw new Error('Expected the dashboard picker');
+    const setup = state.setup;
+    const view = (dashboard: string, dashboards: string[]) => (
+      <SetUp session={session} frame={session.standard}
+        s={{ ...state, setup: { ...setup, ha: { ...setup.ha, dashboard, dashboards } } }} />
+    );
+    const { rerender } = render(view('Custom', ['Default', 'Custom']));
+    rerender(view('Tablet', ['Default', 'Tablet']));
+    expect(screen.getByRole('radio', { name: /^Tablet/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: /^Default/ }));
+    rerender(view('Tablet', ['Default', 'Tablet', 'Energy']));
+    expect(screen.getByRole('radio', { name: /^Default/ }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('status').textContent).toContain('Home Assistant chooses');
+  } finally {
+    session.close();
+  }
+});
