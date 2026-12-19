@@ -215,7 +215,7 @@ internal object CardOverflow {
             for (k0 in 0 until min(if (peer) PEER_BAND else BAND, caps[r0])) {
                 if (!ink(r0, k0)) continue
                 if (k0 < BAND) hints.seeded[side] += key
-                if (seen[r0 * depth + k0]) { if (peer) break else continue }
+                if (seen[r0 * depth + k0]) continue
                 seen.set(r0 * depth + k0)
                 queue[0] = r0 * depth + k0
                 var head = 0
@@ -280,7 +280,6 @@ internal object CardOverflow {
                 minK.fill(Int.MAX_VALUE, low, high + 1)
                 maxK.fill(-1, low, high + 1)
                 count.fill(0, low, high + 1)
-                if (peer) break
             }
         }
         var i = kept.nextSetBit(0)

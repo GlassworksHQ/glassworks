@@ -555,6 +555,64 @@ class CardOverflowTest {
     }
 
     /**
+     * HA's shape touches the owner's cell 1 px out; Vitro's starts 2 px out, with a 1 px mark of the owner's on its edge
+     * before it, rows 60 to 70 (Codacy on #3139). Every component in the band of a row followed on the other screen is
+     * followed: the mark, and the shape after it. Stopping at the first, the mark, read Vitro's shape as nothing.
+     */
+    @Test
+    fun everyComponentInTheOtherScreensBandIsFollowed() {
+        fun screen(from: Int, mark: Boolean) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            val k = x - (owner[0] + owner[2])
+            when {
+                y in 60..70 && (k in from until from + 20 || mark && k == 0) -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val (web, vitro) = pair(screen(1, false), screen(2, true), owner, victim)
+        assertEquals(21.0, web.extents[2], 1e-9)
+        assertEquals(22.0, vitro.extents[2], 1e-9)
+    }
+
+    /**
+     * A row that crosses on one screen only keeps that screen's owner; the other screen's row is decided on its own
+     * (Codacy on #3139 asked for "both cards'" there). The victim's pill crosses the gap into the owner on HA's screen
+     * (the victim's), and on Vitro's stops a px short of the owner, a column missing: the owner reads its rows as its
+     * own, 34 px, and fails, so the change isn't hidden. Made both cards' instead, #3043's case would come back: a
+     * neighbour's pill that crosses on one screen only would decide the card it runs into.
+     */
+    @Test
+    fun aRowCrossingOnOneScreenOnlyIsDecidedOnEach() {
+        fun screen(gap: Int?) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..70 && x in 250..330 && x != gap -> 0xFF9E9E9E.toInt()
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val (webOwner, vitroOwner) = pair(screen(null), screen(owner[0] + owner[2] + 34), owner, victim)
+        assertEquals(0.0, webOwner.extents[2], 1e-9)
+        assertEquals(34.0, vitroOwner.extents[2], 1e-9)
+        assertTrue(CardOverflow.worst(webOwner.extents, vitroOwner.extents, m).first > ParityGates.MAX_OVERFLOW_PX)
+        // #3043: HA's pill of the owner's stops in the gap, Vitro's crosses 3 px into the victim. The victim isn't
+        // decided by it on either screen; the owner fails.
+        fun owners(into: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60 until 96 && x in 200 until victim[0] + into -> pill
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val (webVictim, vitroVictim) = pair(owners(-16), owners(3), victim, owner)
+        assertEquals(0.0, webVictim.extents[0], 1e-9)
+        assertEquals(0.0, vitroVictim.extents[0], 1e-9)
+        assertTrue(masksIn(owners(-16), owners(3), victim, owner).isNotEmpty())
+    }
+
+    /**
      * The owner's icon hangs under the victim's pill in the gap, touching it, on rows 71 to 80 in HA and 71 to 85 in
      * Vitro, x 258 to 265 (#3118). Its rows touch neither cell: nobody owns them provably, so the owner keeps them, and
      * its crop judges them. Given to the pill's card with the rest of the shape, they were left out of the owner's crop.
