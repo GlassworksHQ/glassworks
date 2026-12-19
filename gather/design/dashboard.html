@@ -1,0 +1,3614 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Gather · Glassworks</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f2f7ff;
+      --dim: #96a6ba;
+      --fine: #202d3e;
+      --a: #65e5df;
+      --blue: #87baff;
+      --base: #070c15;
+      --panel: #0c131f;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font:
+        14px/1.45 -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      letter-spacing: -0.012em;
+    }
+    button,
+    select,
+    input,
+    a {
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+    }
+    button,
+    a,
+    select {
+      cursor: pointer;
+    }
+    button,
+    a {
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border: 0;
+      background: none;
+      padding: 0;
+      text-align: left;
+    }
+    button:hover,
+    a:hover {
+      color: var(--a);
+    }
+    button:focus-visible,
+    a:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--a);
+      outline-offset: 2px;
+    }
+    svg {
+      flex: none;
+    }
+    header,
+    .desk {
+      max-width: 1280px;
+      margin: auto;
+    }
+    header {
+      isolation: isolate;
+      position: relative;
+      background: #050810;
+      overflow: hidden;
+      padding: 20px 4% 28px;
+      border-bottom: 1px solid #284354;
+    }
+    header:before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse at 72% 61%, #0c3657, transparent 51%),
+        radial-gradient(ellipse at 34% 120%, #113945, transparent 45%);
+      z-index: -2;
+    }
+
+    nav,
+    .line,
+    .actions,
+    .row,
+    .tabs,
+    .inline,
+    .tag,
+    .metrics,
+    .headline,
+    .top,
+    .stat,
+    .foot,
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    nav,
+    .line,
+    .top,
+    .headline,
+    .foot {
+      justify-content: space-between;
+    }
+    nav {
+      font-size: 12px;
+      color: #c4d2e4;
+    }
+    nav a {
+      font-weight: 550;
+    }
+    nav .actions {
+      background: #070e1ed9;
+      border: 1px solid #a0bfff30;
+      padding: 5px 11px;
+      border-radius: 20px;
+      font-size: 11px;
+    }
+    .avatar {
+      height: 24px;
+      width: 24px;
+      border-radius: 50%;
+      background: linear-gradient(130deg, #80f4e7, #72a7ff);
+      color: #08212f;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 11px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-weight: 540;
+      font-size: clamp(46px, 6.2vw, 78px);
+      line-height: 1.05;
+      letter-spacing: -0.064em;
+      margin: 36px 0 23px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    h1 img {
+      width: 1.05em;
+      margin-left: -0.075em;
+    }
+    .metrics {
+      gap: 26px;
+    }
+    .stat {
+      gap: 7px;
+      font-size: 13px;
+      color: #bacbdd;
+    }
+    .stat b {
+      font-size: 21px;
+      color: var(--ink);
+      font-weight: 530;
+      letter-spacing: -0.04em;
+    }
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      flex: none;
+    }
+    .on {
+      color: #5df2c2;
+      box-shadow: 0 0 10px #43ffbd80;
+    }
+    .desk {
+      background: var(--base);
+      display: grid;
+      grid-template-columns: 26% 1fr;
+      min-height: 526px;
+    }
+    aside {
+      border-right: 1px solid var(--fine);
+      padding: 22px 13px;
+      min-width: 0;
+    }
+    main {
+      padding: 24px 4%;
+      min-width: 0;
+      background: radial-gradient(
+        ellipse at 65% 0%,
+        #101e2c61,
+        transparent 60%
+      );
+    }
+    h2 {
+      font-size: 23px;
+      line-height: 1.2;
+      letter-spacing: -0.045em;
+      font-weight: 590;
+    }
+    h3 {
+      font-size: 15px;
+      font-weight: 550;
+      letter-spacing: -0.025em;
+    }
+    .top {
+      padding: 0 7px 12px;
+    }
+    .top h3 {
+      font-size: 17px;
+    }
+    .muted,
+    small,
+    .foot,
+    .sub {
+      color: var(--dim);
+    }
+    small,
+    .sub,
+    .foot {
+      font-size: 12px;
+    }
+    .mono,
+    .group,
+    .stage,
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.045em;
+    }
+    .group,
+    .eyebrow {
+      text-transform: uppercase;
+    }
+    .group {
+      color: var(--dim);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 18px 8px 5px;
+    }
+    .group .dot {
+      width: 5px;
+      height: 5px;
+    }
+    .group span:last-child {
+      margin-left: auto;
+    }
+    .alpha {
+      color: #c2a1ff;
+    }
+    .beta {
+      color: #fac381;
+    }
+    .stable {
+      color: #5bd7af;
+    }
+    .planned,
+    .development {
+      color: var(--blue);
+    }
+    .infeasible {
+      color: #ec959d;
+    }
+    .field,
+    select,
+    input {
+      background: #0d1622;
+      border: 1px solid #253345;
+      border-radius: 8px;
+      min-width: 0;
+      padding: 8px 10px;
+      color: #c6d4e7;
+      font-size: 12px;
+    }
+    .field {
+      display: flex;
+      align-items: center;
+      color: var(--dim);
+      gap: 6px;
+    }
+    .field input {
+      padding: 0;
+      border: none;
+      background: none;
+      width: 100%;
+      outline: 0;
+    }
+    .field:focus-within {
+      border-color: var(--a);
+    }
+    input::placeholder {
+      color: #8696ab;
+    }
+    .frame {
+      display: flex;
+      width: 100%;
+      padding: 9px 8px;
+      gap: 10px;
+      border-radius: 8px;
+      color: #b5c4d9;
+      font-size: 13px;
+    }
+    .frame:hover,
+    .row.click:hover {
+      background: #13212e;
+    }
+    .frame.chosen {
+      color: #dbfffa;
+      background: linear-gradient(100deg, #13404590, #102333);
+      box-shadow: inset 0 0 0 1px #275059;
+    }
+    .frame .name {
+      flex: 1;
+      line-height: 1.32;
+      min-width: 0;
+    }
+    .device {
+      width: 25px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .device i {
+      border-radius: 3px;
+      border: 1px solid #697b90;
+      box-shadow: inset 0 0 0 1.8px #080f18;
+      background: linear-gradient(140deg, #38506b, #152236 70%);
+    }
+    .chosen .device i {
+      border-color: #82dfdf;
+      background: linear-gradient(150deg, #71dad8, #1b526d 65%, #273057);
+    }
+    .btn {
+      font-size: 12px;
+      font-weight: 540;
+      line-height: 1.3;
+      border-radius: 9px;
+      border: 1px solid #324052;
+      background: #121d2c;
+      padding: 9px 12px;
+      justify-content: center;
+      white-space: nowrap;
+    }
+    .primary {
+      background: linear-gradient(120deg, #86f0d7, #5bd6f2);
+      color: #04252e;
+      border-color: transparent;
+      font-weight: 650;
+    }
+    .primary:hover {
+      color: #001016;
+      filter: brightness(1.09);
+    }
+    .stage {
+      border: 1px solid color-mix(in srgb, currentColor 26%, transparent);
+      padding: 2px 6px;
+      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      text-transform: capitalize;
+    }
+    .headline {
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .sub {
+      margin-top: 6px;
+    }
+    .sub a {
+      font: 11px var(--mono);
+      gap: 4px;
+    }
+    .tabs {
+      margin-top: 22px;
+      border-bottom: 1px solid var(--fine);
+      gap: 24px;
+      overflow: auto;
+    }
+    .tabs button {
+      color: var(--dim);
+      position: relative;
+      font-size: 13px;
+      white-space: nowrap;
+      padding: 0 0 12px;
+    }
+    .tabs button.sel {
+      color: var(--ink);
+    }
+    .tabs .sel:after {
+      content: "";
+      background: var(--a);
+      height: 2px;
+      position: absolute;
+      inset: auto 0 0;
+    }
+    .count {
+      color: #b4c6db;
+      background: #172233;
+      border-radius: 6px;
+      padding: 1px 5px;
+      font: 11px var(--mono);
+    }
+    .card {
+      border-radius: 14px;
+      background: linear-gradient(120deg, #102531, #0c1724 64%);
+      border: 1px solid #25404c;
+      padding: 17px;
+      margin: 18px 0;
+    }
+    .eyebrow {
+      color: var(--a);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 550;
+      letter-spacing: 0.09em;
+    }
+    .card h3 {
+      font-size: 19px;
+      margin: 11px 0 4px;
+    }
+    .card .muted {
+      font-size: 12px;
+    }
+    .card .line {
+      gap: 8px;
+    }
+    .track {
+      height: 4px;
+      background: #233444;
+      border-radius: 8px;
+      margin: 12px 0 9px;
+      display: flex;
+      gap: 3px;
+    }
+    .track i {
+      background: linear-gradient(90deg, #45bfcf, #80f3cf);
+      border-radius: 6px;
+    }
+    .track i:last-child {
+      background: #233444;
+    }
+    .foot {
+      border-top: 1px solid #a6dafa1b;
+      margin-top: 15px;
+      padding-top: 13px;
+    }
+    .who {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .who .avatar {
+      height: 21px;
+      width: 21px;
+      font-size: 10px;
+      color: #dfd8ff;
+      background: #423561;
+    }
+    .who .avatar + .avatar {
+      margin-left: -12px;
+      background: #174754;
+      color: var(--a);
+      border: 1px solid #0b1521;
+    }
+    .link {
+      color: var(--a);
+      font-size: 12px;
+      font-weight: 540;
+    }
+    .row {
+      width: 100%;
+      border-bottom: 1px solid var(--fine);
+      padding: 13px 2px;
+      font-size: 13px;
+    }
+    .row div {
+      min-width: 0;
+      flex: 1;
+    }
+    .row strong {
+      font-weight: 510;
+      display: block;
+    }
+    .row small {
+      display: block;
+      margin-top: 3px;
+    }
+    .row > a {
+      flex: none;
+    }
+    .row > svg {
+      color: #9caec4;
+    }
+    .section {
+      margin: 21px 0 4px;
+    }
+    .section h3 {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+    }
+    .section button {
+      font-size: 12px;
+      color: var(--dim);
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--fine);
+      border-radius: 11px;
+      padding: 14px;
+      margin-top: 16px;
+    }
+    .panel p,
+    .empty {
+      font-size: 13px;
+      line-height: 1.6;
+      color: #aabace;
+      margin: 10px 0;
+    }
+    .panel .actions {
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+    .panel select {
+      width: 100%;
+      margin-top: 5px;
+    }
+    .messages {
+      max-height: 195px;
+      overflow: auto;
+      overflow-wrap: anywhere;
+    }
+    .messages b {
+      color: var(--a);
+      font-size: 12px;
+    }
+    .send {
+      display: flex;
+      gap: 6px;
+    }
+    .send input {
+      flex: 1;
+    }
+    .wrap {
+      overflow-wrap: anywhere;
+    }
+    .ghost {
+      font-size: 12px;
+      color: var(--dim);
+    }
+    .logoK {
+      width: 17px;
+    }
+    .label {
+      font-size: 11px;
+      color: var(--dim);
+      margin-top: 13px;
+      display: block;
+    }
+    .smallOnly {
+      display: none;
+    }
+    @media (min-width: 1000px) {
+      header {
+        padding-top: 26px;
+        padding-bottom: 40px;
+      }
+
+      aside {
+        padding: 27px 19px;
+      }
+      main {
+        padding: 30px 5%;
+      }
+      .frame {
+        padding: 10px;
+      }
+      h1 {
+        margin-top: 40px;
+      }
+      .card {
+        padding: 23px;
+      }
+      .metrics {
+        gap: 34px;
+      }
+    }
+    @media (max-width: 850px) {
+      .desk {
+        grid-template-columns: 29% 1fr;
+      }
+      .frame {
+        font-size: 12px;
+        gap: 7px;
+      }
+      .headline .actions {
+        width: 100%;
+      }
+      .headline .actions .btn {
+        flex: 1;
+      }
+      h2 {
+        font-size: 21px;
+      }
+      .tabs {
+        gap: 16px;
+      }
+      .tabs button {
+        font-size: 12px;
+      }
+      .metrics {
+        gap: 16px;
+      }
+      .stat {
+        font-size: 12px;
+      }
+      aside {
+        padding: 20px 9px;
+      }
+      .btn {
+        padding: 8px 10px;
+      }
+      .card {
+        padding: 14px;
+      }
+
+      .row {
+        font-size: 12px;
+      }
+      main {
+        padding: 21px 4%;
+      }
+    }
+    @media (max-width: 600px) {
+      .desk {
+        display: block;
+      }
+
+      header {
+        padding: 15px 16px 17px;
+      }
+      h1 {
+        font-size: 38px;
+        margin: 34px 0 28px;
+        gap: 6px;
+      }
+      nav {
+        font-size: 11px;
+      }
+      nav .actions {
+        font-size: 10px;
+        padding: 4px 8px;
+      }
+      .metrics {
+        justify-content: space-between;
+        gap: 5px;
+      }
+      .stat {
+        font-size: 11px;
+        gap: 5px;
+      }
+      .stat b {
+        font-size: 16px;
+      }
+      aside {
+        border: 0;
+        border-bottom: 1px solid var(--fine);
+        padding: 12px 15px;
+      }
+      .top {
+        padding: 0;
+      }
+      .top h3 {
+        font-size: 14px;
+      }
+      .smallOnly {
+        display: flex;
+      }
+      aside:not(.open) #frames,
+      aside:not(.open) .field {
+        display: none;
+      }
+      .field {
+        margin-top: 10px;
+      }
+      main {
+        padding: 20px 16px;
+      }
+      .tabs {
+        gap: 13px;
+      }
+      .tabs button {
+        gap: 4px;
+      }
+      .line,
+      .headline,
+      .foot {
+        flex-wrap: wrap;
+      }
+      .card h3 {
+        font-size: 17px;
+      }
+      .wide {
+        display: none;
+      }
+      .row small,
+      small,
+      .foot,
+      .sub {
+        font-size: 11px;
+      }
+      .inline {
+        gap: 6px;
+      }
+      .stage {
+        font-size: 9px;
+      }
+      .top select {
+        max-width: 118px;
+      }
+      .row {
+        gap: 8px;
+      }
+      .card .foot {
+        gap: 12px;
+      }
+    }
+
+    .preview {
+      border: 1px solid #89bac340;
+      font-size: 11px;
+      line-height: 1.7;
+      padding: 0 7px;
+      letter-spacing: 0.01em;
+      color: #b0c7d9;
+      border-radius: 6px;
+      margin-top: 6px;
+    }
+    @media (max-width: 600px) {
+      .preview {
+        font-size: 9px;
+        padding: 0 4px;
+      }
+
+      nav .actions {
+        font-size: 10px;
+      }
+    }
+    @media (min-width: 601px) and (max-width: 850px) {
+    }
+    @media (min-width: 851px) {
+    }
+    @media (max-width: 355px) {
+      .preview {
+        display: none;
+      }
+      nav {
+        font-size: 10px;
+      }
+      nav .actions {
+        padding: 3px;
+      }
+    }
+    body.focus header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 15px 3%;
+      max-width: 1280px;
+      margin: auto;
+    }
+    .focus nav {
+      order: 2;
+    }
+    .focus nav button,
+    .focus .metrics,
+    .focus aside {
+      display: none;
+    }
+    .focus h1 {
+      font-size: 26px;
+      margin: 0;
+      gap: 7px;
+    }
+    .focus .preview {
+      margin: 0;
+      font-size: 10px;
+    }
+
+    .focus .desk {
+      display: block;
+    }
+    .focus main {
+      padding: 20px 3% 30px;
+    }
+    .trail,
+    .chips,
+    .pair,
+    .person,
+    .line2,
+    .logline {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    .trail {
+      font-size: 12px;
+      color: var(--dim);
+      margin-bottom: 18px;
+    }
+    .trail button {
+      font-size: 12px;
+    }
+    .chips {
+      margin-top: 13px;
+      gap: 7px;
+    }
+    .chips > a,
+    .chips > button,
+    .pill {
+      padding: 5px 9px;
+      border: 1px solid #28384c;
+      background: #101b2b;
+      border-radius: 7px;
+      font-size: 12px;
+    }
+    .chips a:hover,
+    .chips button:hover {
+      border-color: var(--a);
+    }
+    .space {
+      display: grid;
+      grid-template-columns: 1.18fr 1fr;
+      gap: 14px;
+      margin: 18px 0 0;
+      align-items: start;
+    }
+    .stack {
+      display: grid;
+      gap: 14px;
+      min-width: 0;
+    }
+    .box {
+      min-width: 0;
+      border: 1px solid #243142;
+      background: #0d1522;
+      border-radius: 14px;
+      padding: 17px;
+    }
+    .box .line {
+      flex-wrap: wrap;
+    }
+    .box p {
+      color: #afc0d4;
+      line-height: 1.55;
+      font-size: 13px;
+      margin: 8px 0;
+    }
+    .box h3 {
+      font-size: 15px;
+    }
+    .box .row:last-child {
+      border: 0;
+      padding-bottom: 0;
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 15px;
+      background: linear-gradient(110deg, #13303a, #101a2b);
+      padding: 14px 17px;
+      border: 1px solid #234252;
+      border-radius: 12px;
+      margin: 17px 0 0;
+    }
+    .facts small {
+      display: block;
+      margin-bottom: 4px;
+    }
+    .facts b {
+      font-size: 13px;
+      font-weight: 550;
+    }
+    .warn {
+      color: #ffc582;
+    }
+    .pass {
+      color: #72edcb;
+    }
+    .dim {
+      color: var(--dim);
+    }
+    .avatar.ai {
+      background: #144346;
+      color: #75f6e2;
+    }
+    .avatar.own {
+      background: #392e58;
+      color: #d2bcff;
+    }
+    .talk {
+      padding: 13px 0;
+      display: grid;
+      grid-template-columns: 25px 1fr;
+      gap: 10px;
+    }
+    .talk b {
+      font-size: 13px;
+      font-weight: 550;
+    }
+    .talk p {
+      margin: 3px 0 0;
+      color: #d3dfed;
+      overflow-wrap: anywhere;
+    }
+    .talk small {
+      font-size: 11px;
+      margin-left: 5px;
+    }
+    .room {
+      max-height: 320px;
+      overflow: auto;
+      margin: 8px 0;
+    }
+    .send {
+      margin: 9px 0 0;
+    }
+    .send input {
+      width: 100%;
+    }
+    .box .actions {
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .logline {
+      display: grid;
+      grid-template-columns: auto 10px 1fr;
+      gap: 9px;
+      padding: 8px 0;
+      font-size: 12px;
+    }
+    .logline time,
+    .trace,
+    .diff {
+      font: 11px/1.6 var(--mono);
+    }
+    .logline time {
+      color: #90a1b8;
+    }
+    .trace {
+      background: #060c15;
+      border: 1px solid var(--fine);
+      color: #9ce4d8;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      padding: 12px;
+      margin: 10px 0 0;
+      border-radius: 8px;
+    }
+    .box summary {
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--a);
+      padding-top: 9px;
+    }
+    .box label {
+      display: block;
+      color: var(--dim);
+      font-size: 12px;
+      margin-top: 10px;
+    }
+    .box label input:not([type="checkbox"]),
+    .box select {
+      display: block;
+      margin: 6px 0;
+      width: 100%;
+    }
+    .choice {
+      display: flex !important;
+      gap: 8px;
+      align-items: center;
+      color: var(--ink) !important;
+    }
+    .choice input {
+      accent-color: var(--a);
+    }
+    .ticket {
+      margin-top: 16px;
+      display: block;
+      width: 100%;
+    }
+    .ticket h3 {
+      margin: 9px 0 3px;
+    }
+    .results {
+      margin-top: 14px;
+    }
+    .diff {
+      color: #aebfd4;
+      margin: 4px 0;
+    }
+    .focus .headline {
+      gap: 12px;
+    }
+    .focus .headline .actions {
+      width: auto;
+    }
+    .focus .headline .actions .btn {
+      flex: none;
+    }
+    .sm {
+      font-size: 11px;
+    }
+    .space .section {
+      margin: 0 0 9px;
+    }
+    .room .talk + .talk {
+      border-top: 1px solid var(--fine);
+    }
+    .banner {
+      font-size: 12px;
+      color: #aabaaf;
+      margin-top: 14px;
+    }
+    .box .eyebrow {
+      margin-bottom: 8px;
+    }
+    .focus h2 {
+      font-size: clamp(22px, 3vw, 32px);
+    }
+    .box textarea {
+      width: 100%;
+      font: inherit;
+      color: var(--ink);
+      border: 1px solid var(--fine);
+      background: var(--base);
+      padding: 12px;
+      border-radius: 8px;
+    }
+    @media (max-width: 850px) {
+      .space {
+        gap: 10px;
+        grid-template-columns: 1fr 1fr;
+      }
+      .box {
+        padding: 13px;
+      }
+      .focus main {
+        padding: 18px 16px;
+      }
+      .stack {
+        gap: 10px;
+      }
+      .tabs {
+        gap: 13px;
+      }
+    }
+    @media (max-width: 650px) {
+      .space {
+        grid-template-columns: 1fr;
+      }
+      .facts {
+        grid-template-columns: 1fr 1fr;
+      }
+      .focus nav {
+        display: none;
+      }
+
+      .focus header {
+        padding: 12px 16px;
+      }
+      .tabs {
+        gap: 12px;
+      }
+      .focus .headline .actions {
+        display: flex;
+      }
+      .tabs .count {
+        display: none;
+      }
+      .focus .headline {
+        align-items: flex-start;
+      }
+      .focus .chips {
+        gap: 6px;
+      }
+      .chips a,
+      .chips button {
+        font-size: 11px;
+      }
+    }
+    body header,
+    body.focus header {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      padding: 15px 2.6%;
+      background: #101720;
+      border-bottom: 1px solid var(--fine);
+    }
+    header:before {
+      display: none;
+    }
+    body header h1,
+    body.focus header h1 {
+      margin: 0;
+      font-size: 24px;
+      gap: 7px;
+      letter-spacing: -0.05em;
+      font-weight: 560;
+    }
+    header h1 img {
+      width: 33px;
+    }
+    body header .preview {
+      margin: 0;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    header nav {
+      order: 3;
+      margin-left: auto;
+      gap: 18px;
+    }
+    header .stat {
+      font-size: 12px;
+      gap: 5px;
+    }
+    header .stat b {
+      font-size: 13px;
+    }
+    header .metrics {
+      gap: 15px;
+    }
+    .desk {
+      background: #0b1017;
+    }
+    aside {
+      background: #101720;
+      border-color: #222d38;
+    }
+    main {
+      background: transparent;
+    }
+    .frame.chosen {
+      background: #183035;
+      box-shadow: none;
+      color: #b7f2e5;
+    }
+    .frame .device i {
+      background: #222e3c;
+    }
+    .frame.chosen .device i {
+      background: #245652;
+    }
+    .on {
+      box-shadow: none;
+    }
+    .card,
+    .facts,
+    .box,
+    .panel,
+    .chips button,
+    .chips a,
+    .btn:not(.primary) {
+      border: 1px solid #283442;
+      background: #111a25;
+      border-radius: 9px;
+      box-shadow: none;
+    }
+    .card {
+      background: linear-gradient(110deg, #13242b, #121c28);
+      border-color: #2a4247;
+    }
+    .primary {
+      background: #85e4cf;
+      color: #08241f;
+      font-weight: 600;
+      border-radius: 8px;
+    }
+    .card .track i {
+      background: #77d9c8;
+    }
+    .card .track i:last-child {
+      background: #263441;
+    }
+    .card .line .eyebrow,
+    .group {
+      letter-spacing: 0.04em;
+    }
+    .card .line .eyebrow {
+      font:
+        500 12px -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+      text-transform: none;
+    }
+    .card h3 {
+      font-size: 17px;
+    }
+    .stage {
+      border: 0;
+      background: #ffffff08;
+      font:
+        12px -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+    }
+    .stage,
+    .preview {
+      letter-spacing: 0;
+    }
+    .row,
+    .tabs {
+      border-color: #abcfff1c;
+    }
+    .tabs {
+      gap: clamp(10px, 1.7vw, 24px);
+    }
+    .tabs button.sel {
+      color: #94f3e5;
+    }
+
+    .tabs button[data-tab="2"] {
+      order: 6;
+    }
+    .panel label {
+      margin-top: 10px;
+      color: #b4c7dc;
+      font-size: 12px;
+      flex: 1;
+    }
+    .row small {
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 960px) {
+      header .stat:not(:first-child) {
+        display: none;
+      }
+      .tabs .count {
+        display: none;
+      }
+    }
+    @media (max-width: 670px) {
+      header .metrics,
+      header #repo {
+        display: none;
+      }
+      body.focus header nav {
+        display: none;
+      }
+      .tabs button {
+        font-size: 11px;
+        gap: 3px;
+      }
+      .tabs {
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .tabs svg {
+        display: none;
+      }
+      body header,
+      body.focus header {
+        padding: 12px 15px;
+      }
+      .panel .line {
+        gap: 6px;
+      }
+      .panel label {
+        min-width: 90px;
+      }
+      .card .foot {
+        flex-wrap: wrap;
+      }
+      .row .sm {
+        max-width: 85px;
+      }
+    }
+
+    @media (max-width: 850px) {
+      .tabs {
+        gap: 16px;
+      }
+      .tabs button {
+        font-size: 12px;
+      }
+    }
+    @media (max-width: 600px) {
+      .tabs {
+        gap: 6px;
+      }
+      .tabs button {
+        font-size: 11px;
+      }
+    }
+    .detected {
+      margin: 14px 0 0;
+      color: #a7c0d3;
+      font-size: 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .detected span {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .box input[type="file"] {
+      padding: 12px;
+      border: 1px dashed #508c96;
+    }
+    .box input::file-selector-button {
+      background: #204451;
+      color: #befff2;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 10px;
+      margin-right: 8px;
+      cursor: pointer;
+    }
+    .box input[type="checkbox"] {
+      accent-color: var(--a);
+    }
+    .box button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    .space.sessionGrid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    }
+    .roomtabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin: 15px 0 8px;
+    }
+    .roomtabs button {
+      padding: 7px 9px;
+      color: #afbdd2;
+      border: 1px solid transparent;
+      font-size: 12px;
+      border-radius: 8px;
+      gap: 5px;
+    }
+    .roomtabs .picked {
+      color: #affff0;
+      background: #16424c80;
+      border-color: #38858391;
+    }
+    .roomtabs .dot {
+      width: 5px;
+      height: 5px;
+    }
+    .audience {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: #98e6dd;
+      font-size: 12px;
+      padding: 8px 10px;
+      background: #15383f80;
+      border-radius: 7px;
+    }
+    .audience.direct,
+    .audience.notes {
+      color: #ddcaff;
+      background: #402d6080;
+    }
+    .box label.switcher {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-size: 11px;
+    }
+    .box label.switcher select {
+      margin: 0;
+      width: auto;
+      padding: 6px;
+      color: var(--ink);
+    }
+    .chatbox .room {
+      max-height: 385px;
+      min-height: 110px;
+    }
+    .talk > div {
+      min-width: 0;
+    }
+    .talk p {
+      white-space: pre-wrap;
+    }
+    .attachment,
+    .composer {
+      border-radius: 11px;
+      padding: 12px;
+      border: 1px solid #b2d7ff2b;
+      background: #080f1c87;
+      margin-top: 9px;
+    }
+    .attachment input[type="file"] {
+      width: 100%;
+      max-width: 100%;
+    }
+    .attachment img,
+    .shared {
+      display: block;
+      max-height: 190px;
+      max-width: 100%;
+      border-radius: 8px;
+      margin: 9px auto;
+    }
+    .composer textarea {
+      border: none;
+      padding: 0;
+      background: transparent;
+      resize: vertical;
+      font-size: 13px;
+    }
+    .composer:focus-within {
+      border-color: var(--a);
+    }
+    .composer textarea:focus-visible {
+      outline: 0;
+    }
+    .chatbox .send {
+      margin-top: 10px;
+    }
+    .chatbox .line {
+      gap: 6px;
+    }
+    @media (max-width: 850px) {
+      .roomtabs button {
+        font-size: 11px;
+        padding: 6px;
+      }
+      .roomtabs {
+        gap: 3px;
+      }
+    }
+    @media (max-width: 650px) {
+      .space.sessionGrid {
+        grid-template-columns: 1fr;
+      }
+      .sessionGrid > .stack:last-child {
+        grid-row: 1;
+      }
+    }
+  </style>
+  <header>
+    <nav>
+      <a
+        href="https://github.com/GlassworksHQ/glassworks"
+        target="_blank"
+        rel="noopener"
+        id="repo"
+      ></a
+      ><button
+        class="actions"
+        id="sync"
+        title="Refresh frames from GitHub main"
+        onclick="refreshCatalog()"
+      ></button>
+    </nav>
+    <h1>
+      <img src="../../branding/gather/gather.svg" alt="" />Gather<span
+        class="preview"
+        >Preview</span
+      >
+    </h1>
+    <div class="metrics" id="metrics"></div>
+  </header>
+  <div class="desk">
+    <aside id="side">
+      <div class="top">
+        <h3>Frames</h3>
+        <button class="smallOnly" onclick="side.classList.toggle('open')">
+          Browse ▾</button
+        ><button
+          id="filter"
+          aria-label="Filter by stage"
+          onclick="showFilter()"
+        ></button>
+      </div>
+      <div id="filters"></div>
+      <div class="field" id="find">
+        <input
+          id="search"
+          placeholder="Find a frame"
+          aria-label="Find a frame"
+          oninput="drawFrames()"
+        />
+      </div>
+      <div id="frames"></div>
+    </aside>
+    <main id="view"></main>
+  </div>
+  <script>
+    const catalog = {
+      sha: "d66b55cfda3254dc4fb57cdca9ca9671a4fad003",
+      frames: [
+        {
+          id: "aqara-s1-plus",
+          api: 29,
+          via: ["fel", "fastboot", "adb"],
+          name: "Aqara S1 Plus",
+          status: "stable",
+          kiln: "/aqara-s1-plus",
+          brand: "Aqara",
+          ratio: 2,
+          recent: [
+            "docs, frames: add glassworks.dev & Kiln funnel links and soften hero copy (#2430)",
+            "Vitro: fit the two-way camera above Start talking (#2417)",
+            "Vitro: match HA's camera stream details sheet and preserve fullscreen (#2411)",
+          ],
+        },
+        {
+          id: "generic-android",
+          api: null,
+          via: ["usb", "adb"],
+          name: "Generic Android",
+          status: "stable",
+          kiln: "/android",
+          brand: "Generic",
+          ratio: 1.6,
+          recent: [
+            "docs, frames: add glassworks.dev & Kiln funnel links and soften hero copy (#2430)",
+            "fix(vitro): apply ECharts 0.7 default area opacity to statistics chart bands (#2375) (#2390)",
+            "vitro: capture and judge More Info History/Activity tab switch (#2226) (#2339)",
+          ],
+        },
+        {
+          id: "google-pixel-tablet",
+          api: null,
+          via: [],
+          name: "Google Pixel Tablet",
+          status: "stable",
+          brand: "Google",
+          ratio: 1.53,
+          recent: [
+            "docs, frames: add glassworks.dev & Kiln funnel links and soften hero copy (#2430)",
+            "site, frames: clarify wall-panel install UX, Shelly XL buttons, and Vitro card support (#2329)",
+            "Vitro launch for 1.1: one changelog headline, docs fixes, libaom patent licence, published Vitro grades (#1614)",
+          ],
+        },
+        {
+          id: "lululemon-mirror-1.1",
+          api: 29,
+          via: ["serial", "adb"],
+          name: "lululemon Studio Mirror 1.1",
+          status: "alpha",
+          kiln: "/lululemon-mirror-1.1",
+          brand: "lululemon",
+          ratio: 0.4,
+          recent: [
+            "docs, frames: add glassworks.dev & Kiln funnel links and soften hero copy (#2430)",
+            "kiln: single Undo flow with boot-only rescue skip on non-wiping frames (#2361)",
+            "site, frames: clarify wall-panel install UX, Shelly XL buttons, and Vitro card support (#2329)",
+          ],
+        },
+        {
+          id: "lululemon-mirror",
+          api: 23,
+          via: ["fastboot", "adb"],
+          name: "lululemon Studio Mirror",
+          status: "stable",
+          kiln: "/lululemon-mirror",
+          brand: "lululemon",
+          ratio: 0.4,
+          recent: [
+            "docs, frames: add glassworks.dev & Kiln funnel links and soften hero copy (#2430)",
+            "site, frames: clarify wall-panel install UX, Shelly XL buttons, and Vitro card support (#2329)",
+            "lululemon Studio Mirror 1.1 foundation: bootpatch header v1, verified frame.json, and live RAM-only bring-up research (#2120)",
+          ],
+        },
+        {
+          id: "samsung-galaxy-tab-a-10-1-2016",
+          api: null,
+          via: [],
+          name: "Samsung Galaxy Tab A 10.1 (2016)",
+          status: "stable",
+          brand: "Samsung",
+          ratio: 1.64,
+          recent: [
+            "docs, frames: add glassworks.dev & Kiln funnel links and soften hero copy (#2430)",
+            "site, frames: clarify wall-panel install UX, Shelly XL buttons, and Vitro card support (#2329)",
+            "Clarity per engine (1/2): results in frames/<id>/clarity/<engine>/, frame.json engines, the S1's Vitro result (unpublished) (#1533)",
+          ],
+        },
+        {
+          id: "shelly-wall-display-xl",
+          api: 30,
+          via: ["rockusb", "adb"],
+          name: "Shelly Wall Display XL",
+          status: "beta",
+          kiln: "/shelly-wall-display-xl",
+          brand: "Shelly",
+          ratio: 1.75,
+          recent: [
+            "docs, frames: add glassworks.dev & Kiln funnel links and soften hero copy (#2430)",
+            "kiln: single Undo flow with boot-only rescue skip on non-wiping frames (#2361)",
+            "shelly-xl: fix Undo leaving Stargate disabled or boot-looping on 2.8.5/2.8.6 (#2353)",
+          ],
+        },
+        {
+          id: "sonoff-nspanel-pro-120",
+          api: 27,
+          via: ["rockusb", "adb"],
+          name: "SONOFF NSPanel Pro 120",
+          status: "alpha",
+          kiln: "/sonoff-nspanel-pro-120",
+          brand: "SONOFF",
+          ratio: 0.61,
+          recent: [
+            "Release NSPanel Pro 120 app 0.4.0: changelog section (#2453)",
+            "fix(nspanel-120): resolve stock eWeLink HOME activity dynamically for 4.5.3 (#2449)",
+            "feat(nspanel-120, kiln): stage glassworks_radio.sh and glassworks_serial_bridge in Kiln boot image (#2446)",
+          ],
+        },
+      ],
+    };
+    const $ = (id) => document.getElementById(id);
+    const paths = {
+      lock: "M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3",
+      group:
+        "M3 20v-2a6 5 0 0 1 12 0v2M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M16 5q6 3 0 6m1 3q4 0 4 6",
+      camera: "M3 7h4l2-3h6l2 3h4v13H3ZM8 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
+      artifact: "M4 7l8-4 8 4v10l-8 4-8-4ZM4 7l8 4 8-4m-8 4v10",
+      sync: "M21 10a9 9 0 0 0-16-4L3 9m0-6v6h6m-6 5a9 9 0 0 0 16 4l2-3m0 6v-6h-6",
+      git: "M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.87c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.64-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.03a9.56 9.56 0 0 1 5.01 0c1.91-1.3 2.75-1.03 2.75-1.03.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.84-2.34 4.68-4.56 4.93.36.31.68.92.68 1.86v2.76c0 .26.18.58.69.48A10 10 0 0 0 12 2Z",
+      filter: "M3 6h6m5 0h7M3 18h11m5 0h2M9 3v6m7 6v6",
+      search: "M17 17l5 5M18 10A8 8 0 1 1 2 10a8 8 0 0 1 16 0",
+      plus: "M12 4v16M4 12h16",
+      arrow: "M4 12h16m-6-6 6 6-6 6",
+      ext: "M6 18 18 6M6 6h12v12",
+      back: "M20 12H4m6-6-6 6 6 6",
+      check: "M4 12l5 5L20 6",
+      branch:
+        "M6 3v12m12-8q0 8-9 8M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+      pr: "M6 8v9M3 5a3 3 0 1 1 6 0 3 3 0 1 1-6 0M3 19a3 3 0 1 1 6 0 3 3 0 1 1-6 0M15 19a3 3 0 1 1 6 0 3 3 0 1 1-6 0M18 16V9q0-4-4-4h-2m3-3-3 3 3 3",
+      issue: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0M12 11v2",
+      clock: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0M12 6v6l4 2",
+      pulse: "M2 12h5l3-9 4 18 3-9h5",
+      play: "M6 4v16l14-8Z",
+    };
+    const icon = (key, size = 16, color = "currentColor") =>
+      '<svg aria-hidden="true" width="' +
+      size +
+      '" height="' +
+      size +
+      '" viewBox="0 0 24 24" fill="' +
+      (key === "git" ? color : "none") +
+      '" stroke="' +
+      (key === "git" ? "none" : color) +
+      '" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+      paths[key] +
+      '"/></svg>';
+    const esc = (s) =>
+      String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    const base = "https://github.com/GlassworksHQ/glassworks";
+    const external = (path, label, cls = "") =>
+      '<a class="' +
+      cls +
+      '" target="_blank" rel="noopener" href="' +
+      base +
+      path +
+      '">' +
+      label +
+      icon("ext", 13) +
+      "</a>";
+    const btn = (label, fn, cls = "btn") =>
+      '<button class="' + cls + '" onclick="' + fn + '">' + label + "</button>";
+    const stages = [
+      "alpha",
+      "beta",
+      "stable",
+      "development",
+      "planned",
+      "infeasible",
+    ];
+    const historySha = catalog.sha;
+    const son = "sonoff-nspanel-pro-120",
+      shelly = "shelly-wall-display-xl",
+      mirror = "lululemon-mirror-1.1";
+    let id = son,
+      tab = 0,
+      stage = "",
+      active = 0,
+      mode = "",
+      filterOpen = false;
+    const sessions = {
+      [son]: [
+        {
+          title: "Stock 4.5.3 · Layout check",
+          user: "Jamie",
+          state: "Live",
+          task: "Check stopped · No writes",
+          transport: "RockUSB",
+          progress: 36,
+          time: "12m",
+          issue: 2410,
+          pr: 2425,
+        },
+        {
+          title: "Radio handoff after setup",
+          state: "Ended",
+          user: "Sam",
+          pr: 2446,
+          time: "Yesterday",
+        },
+      ],
+      [mirror]: [
+        {
+          title: "First boot on Mirror 1.1",
+          state: "Live",
+          user: "Alex",
+          pr: 2181,
+          task: "Waiting for Android",
+          transport: "ADB",
+          time: "24m",
+          progress: 78,
+        },
+      ],
+      [shelly]: [
+        {
+          title: "Stargate at startup",
+          state: "Ended",
+          user: "Ren",
+          time: "Yesterday",
+          issue: 2291,
+          pr: 2293,
+        },
+      ],
+    };
+    const checks = [
+      {
+        frame: son,
+        name: "Storage layout compatibility",
+        via: "RockUSB",
+        issue: 2410,
+        what: "Compare the partition table with supported layouts without reading partition contents.",
+      },
+      {
+        frame: son,
+        name: "Bootloader comparison",
+        via: "RockUSB",
+        issue: 2410,
+        what: "Compare the bootloader header locally. Return only the match result.",
+      },
+      {
+        frame: shelly,
+        name: "Startup ownership",
+        via: "ADB",
+        issue: 2291,
+        what: "Check setup completion and the device owner during startup.",
+      },
+      {
+        name: "USB connection",
+        via: "USB",
+        what: "Check whether the browser can see the USB device.",
+      },
+      {
+        name: "Android startup status",
+        via: "ADB",
+        min: 23,
+        what: "Check whether Android finished starting on an already authorized connection.",
+      },
+      {
+        name: "WebView provider",
+        via: "ADB",
+        min: 26,
+        what: "Identify the active WebView provider and version for rendering issues.",
+      },
+      {
+        name: "Notification permission",
+        via: "ADB",
+        min: 33,
+        what: "Check notification permission on Android 13 and newer.",
+      },
+    ];
+    const issueLinks = new Map();
+    function applicable() {
+      return checks.filter((c) => !c.frame || c.frame === id);
+    }
+    function linkedIssues(c) {
+      const key = id + "/" + c.name;
+      if (!issueLinks.has(key))
+        issueLinks.set(key, new Set(c.issue ? [c.issue] : []));
+      return issueLinks.get(key);
+    }
+
+    function frameInfo() {
+      const f = get(),
+        rooms = current().filter((s) => s.state === "Live"),
+        room = rooms.length === 1 ? rooms[0] : undefined;
+      return {
+        api: room?.sdk ?? f.api,
+        measured: !!room?.sdk,
+        via: room?.transport,
+        transports: f.via || [],
+      };
+    }
+    function ready(c) {
+      const { api, measured, via } = frameInfo();
+      if (c.min && api && api < c.min)
+        return ["warn", "Needs API " + c.min + "+"];
+      if (c.via !== "USB" && via && via !== c.via)
+        return ["warn", "Needs " + c.via];
+      if (c.min && !measured)
+        return ["muted", api ? "Verify API" : "Check on device"];
+      if (!via) return ["muted", "Check on device"];
+      return ["pass", "Compatible"];
+    }
+    function compatibility() {
+      const { api, measured, via, transports } = frameInfo();
+      const names = {
+        rockusb: "RockUSB",
+        adb: "ADB",
+        usb: "USB",
+        serial: "Serial",
+        fastboot: "Fastboot",
+        fel: "FEL",
+      };
+      const fields = [
+        api ? (measured ? "Device" : "Frame") + " API " + api : "API unknown",
+        via
+          ? via + " connected"
+          : transports.length
+            ? "Recipe · " + transports.map((t) => names[t]).join(" / ")
+            : "No connection",
+      ];
+      return (
+        '<div class="line detected"><span>' +
+        icon("pulse", 15, "var(--a)") +
+        " " +
+        fields[0] +
+        "</span><span>" +
+        fields[1] +
+        "</span></div>"
+      );
+    }
+    function checksByIssue() {
+      const map = new Map();
+      applicable().forEach((c, i) => {
+        for (const n of linkedIssues(c)) {
+          if (!map.has(n)) map.set(n, []);
+          map
+            .get(n)
+            .push(
+              btn(
+                icon("pulse", 14) + c.name,
+                "active=" + i + ";go(1,'check')",
+                "link",
+              ),
+            );
+        }
+      });
+      return map.size
+        ? '<div class="section"><h3>Checks by issue</h3></div>' +
+            Array.from(
+              map,
+              ([n, rows]) =>
+                '<div class="row">' +
+                linkIssue(n) +
+                '<div class="stack">' +
+                rows.join("") +
+                "</div></div>",
+            ).join("")
+        : "";
+    }
+    function checkList() {
+      const section = (local) => {
+        const rows = applicable()
+          .map((c, i) => {
+            if (Boolean(c.frame) !== local) return "";
+            const [color, state] = ready(c);
+            const refs = [...linkedIssues(c)].map((n) => "#" + n).join(" · ");
+            return btn(
+              icon("pulse", 17, "var(--a)") +
+                "<div>" +
+                c.name +
+                "<small>" +
+                c.via +
+                (c.min ? " · API " + c.min + "+" : "") +
+                (refs ? " · " + refs : "") +
+                '</small></div><span class="sm ' +
+                color +
+                '">' +
+                state +
+                "</span>" +
+                icon("arrow", 14),
+              "active=" + i + ";go(1,'check')",
+              "row click",
+            );
+          })
+          .join("");
+        return rows
+          ? '<div class="section line"><h3>' +
+              (local ? "For this frame" : "General checks") +
+              "</h3><small>" +
+              (local ? "Frame recipe" : "Across frames") +
+              "</small></div>" +
+              rows
+          : "";
+      };
+      return (
+        compatibility() +
+        section(true) +
+        section(false) +
+        '<p class="empty">Preview recipes · Confirm the actual API level and connection before running a check.</p>'
+      );
+    }
+    function checkPage() {
+      const c = applicable()[active],
+        links = linkedIssues(c),
+        [color, state] = ready(c);
+      const refs = [...links]
+        .map(
+          (n) =>
+            '<div class="row">' +
+            linkIssue(n) +
+            "<div>" +
+            (issues[id]?.[0] === n ? issues[id][1] : "Local reference") +
+            "</div>" +
+            btn("Remove", "unlinkIssue(" + n + ")", "ghost") +
+            "</div>",
+        )
+        .join("");
+      focusPage(
+        c.name,
+        btn(icon("back", 14) + "Checks", "go(1)") +
+          btn("Artifacts", "go(4)") +
+          (id === son && active === 0
+            ? btn("Replay in Kiln", "go(1,'kiln')")
+            : ""),
+        '<div class="space"><div class="stack"><section class="box"><div class="eyebrow">' +
+          (c.frame ? "Frame" : "General") +
+          " · Revision 1 · Read only</div><h3>" +
+          c.name +
+          "</h3><p>" +
+          c.what +
+          "</p><p>" +
+          c.via +
+          (c.min
+            ? " · Android API " + c.min + "+"
+            : " · No Android version required") +
+          '</p><small>Browser or manual · Review results locally</small></section><section class="box"><div class="line"><h3>Device readiness</h3><span class="' +
+          color +
+          '">' +
+          state +
+          "</span></div>" +
+          compatibility() +
+          '<p>Version and transport are checked separately. Never enable debugging just for a check.</p></section></div><section class="box"><div class="eyebrow">' +
+          icon("git") +
+          " GlassworksHQ / glassworks</div><h3>Linked issues</h3>" +
+          (refs || "<p>No issues linked yet.</p>") +
+          '<form class="send" onsubmit="addIssue(event)"><input id="issueRef" aria-label="Issue number or URL" placeholder="#123 or issue URL" required><button class="btn primary">Link issue</button></form><p id="linkStatus" role="status">Links apply to this frame and check only. They stay in this preview and do not change GitHub.</p></section></div>',
+      );
+    }
+    function addIssue(e) {
+      e.preventDefault();
+      const match = $("issueRef")
+        .value.trim()
+        .match(
+          /^(?:#|https:\/\/github\.com\/GlassworksHQ\/glassworks\/issues\/)?([1-9]\d{0,8})\/?$/i,
+        );
+      if (!match) {
+        $("linkStatus").textContent =
+          "Enter a Glassworks issue number or its GitHub issue URL.";
+        return;
+      }
+      linkedIssues(applicable()[active]).add(Number(match[1]));
+      checkPage();
+    }
+    function unlinkIssue(n) {
+      linkedIssues(applicable()[active]).delete(n);
+      checkPage();
+    }
+    const artifacts = [
+      {
+        frame: son,
+        name: "Stock boot image",
+        group: "library",
+        kind: "Boot image",
+        via: "GitHub Release",
+        note: "Match the frame and firmware revision before comparing.",
+        check: 1,
+      },
+      {
+        frame: son,
+        name: "Layout comparison",
+        group: "report",
+        kind: "JSON",
+        via: "K–041",
+        note: "Partition sizes only. No contents or identifiers.",
+        check: 0,
+      },
+      {
+        frame: son,
+        name: "Filtered installer log",
+        group: "session",
+        kind: "Text",
+        via: "Stock 4.5.3 · Layout check",
+        note: "Approved diagnostic lines from the owner’s session.",
+        check: 0,
+      },
+      {
+        frame: shelly,
+        name: "Stock boot image",
+        group: "library",
+        kind: "Boot image",
+        via: "GitHub Release",
+        note: "Firmware reference for startup investigation.",
+        check: 0,
+      },
+      {
+        frame: shelly,
+        name: "Startup diagnostics",
+        group: "report",
+        kind: "Text",
+        via: "K–038",
+        note: "Filtered startup events during the short ADB window.",
+        check: 0,
+      },
+      {
+        frame: mirror,
+        name: "Startup trace",
+        group: "session",
+        kind: "Text",
+        via: "First boot on Mirror 1.1",
+        note: "Filtered ADB connection events.",
+        check: 1,
+      },
+    ];
+    const sources = {
+      library: "Private GitHub releases",
+      report: "Owner reports",
+      session: "Live sessions",
+    };
+    function items() {
+      return artifacts.filter((a) => a.frame === id);
+    }
+    function releaseForm(source) {
+      if (source && !source.grant) return;
+      const frame = get();
+      focusPage(
+        "New private release",
+        btn(icon("back", 14) + "Artifacts", "go(4)"),
+        '<div class="space"><form class="box" id="prep"><div class="eyebrow">' +
+          icon("artifact") +
+          " Stock firmware</div><h3>" +
+          esc(frame.name) +
+          '</h3><label>Firmware version<input id="firmware" type="text" placeholder="e.g. 4.5.3" autocomplete="off" required></label><label>Stock images<input id="images" type="file" accept=".img" multiple required></label><p>Select original images such as boot.img and recovery.img from the same folder. Never include personal backups, credentials or device-specific data.</p><label class="choice"><input id="review" type="checkbox" required>I reviewed the files for sensitive data and have permission to archive them.</label><div class="actions"><button class="btn primary">Preview draft</button></div><p role="status" id="feedback"></p></form><section class="box"><div class="eyebrow">' +
+          icon("git") +
+          ' Private GitHub release</div><h3>Glassworks firmware archive</h3><div class="row">Visibility<div></div>Draft</div><div class="row">Integrity<div></div>SHA256SUMS</div><div id="instructions"><p>The browser reads filenames and sizes only. This preview prepares a release summary locally. It cannot create a GitHub release or upload files.</p></div></section></div>',
+      );
+      if (source) {
+        const picked = new DataTransfer();
+        picked.items.add(source.file);
+        $("images").files = picked.files;
+        $("images").disabled = true;
+        $("images").insertAdjacentHTML(
+          "afterend",
+          "<p>Owner approved private archiving. A real upload must verify the approved image digest.</p>",
+        );
+      }
+      $("prep").oninput = () => {
+        $("instructions").textContent = "";
+        $("feedback").textContent = "";
+      };
+      $("prep").onsubmit = (e) => {
+        e.preventDefault();
+        const version = $("firmware").value.trim(),
+          files = [...$("images").files];
+        if (!/^\d+(?:\.\d+){1,3}$/.test(version))
+          return ($("feedback").textContent =
+            "Enter a numeric version such as 4.5.3.");
+        const names = files.map((f) => f.name);
+        if (
+          files.some(
+            (f) =>
+              !f.size ||
+              !/^(boot(?:_[ab])?|recovery|dtbo|uboot|system|vendor|odm|product|init_boot|vendor_boot)\.img$/.test(
+                f.name,
+              ),
+          ) ||
+          new Set(names).size !== names.length
+        )
+          return ($("feedback").textContent =
+            "Use distinct, nonempty stock images with standard partition names.");
+        $("instructions").innerHTML =
+          '<div class="row">Version<b>' +
+          esc(version) +
+          "</b></div>" +
+          files
+            .map(
+              (f) =>
+                '<div class="row">' +
+                esc(f.name) +
+                "<small>" +
+                (f.size / 1048576).toFixed(2) +
+                " MiB</small></div>",
+            )
+            .join("") +
+          "<p>Draft preview only. No files were sent to GitHub.</p>";
+      };
+    }
+    function artifactList() {
+      const a = items();
+      const groups = Object.entries(sources)
+        .map(([key, label]) => {
+          const rows = a
+            .map((v, i) =>
+              v.group !== key
+                ? ""
+                : btn(
+                    icon(
+                      key === "library" ? "git" : "artifact",
+                      18,
+                      key === "library" ? "#b9a2ff" : "var(--a)",
+                    ) +
+                      "<div>" +
+                      v.name +
+                      "<small>" +
+                      v.kind +
+                      " · " +
+                      v.via +
+                      '</small></div><span class="sm ' +
+                      (key === "library" ? "dim" : "pass") +
+                      '">' +
+                      (v.file
+                        ? v.grant
+                          ? "Approved"
+                          : "Private"
+                        : key === "library"
+                          ? "Restricted"
+                          : "7 days left") +
+                      "</span>" +
+                      icon("arrow", 14),
+                    "active=" + i + ";go(4,'artifact')",
+                    "row click",
+                  ),
+            )
+            .join("");
+          return rows
+            ? '<div class="section"><h3>' + label + "</h3></div>" + rows
+            : "";
+        })
+        .join("");
+      return (
+        '<div class="section line"><h3>Artifacts</h3>' +
+        btn(
+          icon("plus", 15) + "New release",
+          "go(4,'release')",
+          "btn primary",
+        ) +
+        "</div><small>Sample inventory</small>" +
+        (groups || '<p class="empty">No sample artifacts for this frame.</p>') +
+        '<div class="panel"><h3>Separate access</h3><p>Reference images stay in the private repository. Owner files expire in Gather and never become library assets automatically.</p></div>'
+      );
+    }
+    function artifactPage() {
+      const a = items()[active],
+        lib = a.group === "library",
+        r = reports[id];
+      if (a.file) return bootPage(a);
+      const linked =
+        btn("Open check", "active=" + a.check + ";go(1,'check')") +
+        (a.group === "report"
+          ? btn("Report " + r.ref, "go(3,'report')")
+          : a.group === "session"
+            ? btn(
+                "Open session",
+                "active=" +
+                  current().findIndex((s) => s.title === a.via) +
+                  ";go(0,'chat')",
+              )
+            : "");
+      focusPage(
+        a.name,
+        linked,
+        '<div class="space"><section class="box"><div class="eyebrow">' +
+          icon("artifact") +
+          " " +
+          a.kind +
+          "</div><h3>" +
+          sources[a.group] +
+          "</h3><p>" +
+          a.note +
+          '</p><div class="row">Source<div></div>' +
+          esc(a.via) +
+          '</div><div class="row">Retention<div></div>' +
+          (lib ? "Repository policy" : "7 days left") +
+          '</div></section><section class="box"><div class="eyebrow">Access · Preview</div><h3>' +
+          (lib
+            ? "Private repository access required"
+            : "Owner-approved evidence") +
+          "</h3><p>" +
+          (lib
+            ? "Verify access before showing repository metadata. Pin the release asset and verify its digest before use. No binary is copied to Gather."
+            : "Assigned maintainers and Gather AI can access this item. It stays out of public GitHub reports.") +
+          "</p>" +
+          (lib
+            ? "<small>Sample entry · No private repository connection</small>"
+            : '<pre class="trace">' +
+              esc(
+                a.kind === "JSON"
+                  ? JSON.stringify(
+                      { partition: "userdata", sectors: 6961119 },
+                      null,
+                      2,
+                    )
+                  : r?.trace || "ADB connected · Waiting for Android",
+              ) +
+              "</pre>") +
+          "</section></div>",
+      );
+    }
+
+    const issues = {
+      [son]: [2410, "Kiln refuses the storage layout on 4.5.3"],
+      [shelly]: [2291, "Stargate is device owner again at boot"],
+    };
+    const get = () => catalog.frames.find((f) => f.id === id);
+    const current = () => sessions[id] || [];
+    const live = (f) => sessions[f.id]?.some((s) => s.state === "Live");
+    const tag = (f) =>
+      '<span class="stage ' + f.status + '">' + f.status + "</span>";
+    const titles = ["Sessions", "Checks", "GitHub", "Reports", "Artifacts"];
+    $("sync").innerHTML = icon("sync", 13) + "Sync frames";
+    $("repo").innerHTML =
+      icon("git", 19) + 'GlassworksHQ <span class="muted">/</span> glassworks';
+    $("filter").innerHTML = icon("filter");
+    $("find").insertAdjacentHTML("afterbegin", icon("search", 15));
+    function showFilter() {
+      filterOpen = !filterOpen;
+      $("filters").innerHTML = filterOpen
+        ? '<select aria-label="Stage" style="width:100%;margin:0 0 8px" onchange="stage=this.value;side.classList.add(\'open\');drawFrames()"><option value="">All stages</option>' +
+          stages
+            .map(
+              (s) =>
+                "<option " +
+                (stage === s ? "selected" : "") +
+                ' value="' +
+                s +
+                '">' +
+                s[0].toUpperCase() +
+                s.slice(1) +
+                " (" +
+                catalog.frames.filter((f) => f.status === s).length +
+                ")</option>",
+            )
+            .join("") +
+          "</select>"
+        : "";
+      if (!filterOpen) {
+        stage = "";
+        drawFrames();
+      }
+    }
+    function drawFrames() {
+      const q = $("search").value.toLowerCase();
+      $("frames").innerHTML =
+        stages
+          .map((s) => {
+            const list = catalog.frames
+              .filter(
+                (f) =>
+                  f.status === s &&
+                  (!stage || stage === s) &&
+                  f.name.toLowerCase().includes(q),
+              )
+              .sort(
+                (a, b) =>
+                  Number(live(b) || false) - Number(live(a) || false) ||
+                  Number(b.id === son) - Number(a.id === son) ||
+                  a.name.localeCompare(b.name),
+              );
+            return !list.length
+              ? ""
+              : '<div class="group"><i class="dot ' +
+                  s +
+                  '"></i>' +
+                  s +
+                  "<span>" +
+                  list.length +
+                  "</span></div>" +
+                  list
+                    .map((f) =>
+                      btn(
+                        '<span class="device"><i style="width:' +
+                          Math.min(25, 25 * f.ratio) +
+                          "px;height:" +
+                          Math.min(25, 25 / f.ratio) +
+                          'px"></i></span><span class="name">' +
+                          esc(f.name) +
+                          "</span>" +
+                          (live(f) ? '<i class="dot on"></i>' : ""),
+                        "choose('" + f.id + "')",
+                        "frame " + (f.id === id ? "chosen" : ""),
+                      ),
+                    )
+                    .join("");
+          })
+          .join("") || '<p class="empty">No matching frames.</p>';
+    }
+    function choose(key) {
+      id = key;
+      active = 0;
+      $("side").classList.remove("open");
+      go(tab);
+    }
+    function go(i, m = "") {
+      tab = i;
+      mode = m;
+      draw();
+    }
+    function ghRows(all) {
+      const issue = issues[id];
+      let html = issue
+        ? external(
+            "/issues/" + issue[0],
+            icon("issue", 17, "#63daba") +
+              "<div>" +
+              issue[1] +
+              "<small>Issue #" +
+              issue[0] +
+              "</small></div>",
+            "row click",
+          )
+        : "";
+      for (const line of get().recent.slice(0, all ? 3 : 1)) {
+        const [, title, num] = line.match(/^(.*) \(#(\d+)\)$/);
+        html += external(
+          "/pull/" + num,
+          icon("pr", 17, "#bc9bff") +
+            "<div>" +
+            esc(
+              title
+                .replace(/^fix\(.*?\): /, "")
+                .replace(/^./, (x) => x.toUpperCase()),
+            ) +
+            "<small>PR #" +
+            num +
+            " · Merged</small></div>",
+          "row click",
+        );
+      }
+      return html;
+    }
+    function draw() {
+      document.body.classList.toggle(
+        "focus",
+        ["chat", "report", "kiln", "check", "artifact", "release"].includes(
+          mode,
+        ),
+      );
+      const f = get(),
+        list = current(),
+        recipes = applicable();
+      $("metrics").innerHTML =
+        '<div class="stat"><i class="dot on"></i><b>' +
+        catalog.frames.filter(live).length +
+        '</b> live sessions</div><div class="stat"><b>' +
+        catalog.frames.length +
+        '</b> frames</div><div class="stat"><b>' +
+        checks.length +
+        "</b> checks</div>";
+      drawFrames();
+      $("view").innerHTML =
+        '<div class="headline"><div><div class="inline"><h2>' +
+        esc(f.name) +
+        "</h2>" +
+        tag(f) +
+        '</div><div class="sub">' +
+        external(
+          "/tree/" + catalog.sha + "/frames/" + id,
+          icon("branch", 12) + " main · " + catalog.sha.slice(0, 7),
+        ) +
+        '</div></div><div class="actions">' +
+        (f.kiln
+          ? btn(
+              '<img class="logoK" src="../../site/public/brand/kiln-on-dark.svg" alt="">Test Kiln',
+              "go(0,'kiln')",
+            )
+          : "") +
+        btn(icon("plus", 15) + "New session", "go(0,'new')", "btn primary") +
+        '</div></div><div class="tabs">' +
+        titles
+          .map((t, i) =>
+            btn(
+              (i === 2 ? icon("git", 15) : "") +
+                t +
+                (i < 2
+                  ? '<span class="count">' +
+                    [list.length, recipes.length][i] +
+                    "</span>"
+                  : ""),
+              "go(" + i + ")",
+              "" + (tab === i ? "sel" : ""),
+            ),
+          )
+          .join("") +
+        '</div><div id="content"></div>';
+      document
+        .querySelectorAll(".tabs button")
+        .forEach((b, i) => (b.dataset.tab = i));
+      let html = "";
+      if (mode) {
+        drawDetail();
+        return;
+      }
+      if (tab === 3) {
+        html = ticketList();
+      } else if (tab === 0) {
+        if (!list.length)
+          html =
+            '<div class="panel"><h3>No sessions yet</h3><p>Start a session to invite an owner to share progress or review diagnostic requests.</p></div>';
+        list.forEach((s, i) => {
+          if (s.state !== "Live") {
+            html += btn(
+              icon("clock") +
+                "<div>" +
+                esc(s.title) +
+                "<small>" +
+                s.state +
+                " · " +
+                s.time +
+                "</small></div>" +
+                icon("arrow", 15),
+              "active=" + i + ";go(0,'chat')",
+              "row click",
+            );
+            return;
+          }
+          html +=
+            '<div class="card"><div class="line"><div class="eyebrow"><i class="dot on"></i>Live <span class="muted">/</span> ' +
+            s.transport +
+            "</div><small>" +
+            s.time +
+            " elapsed</small></div><h3>" +
+            s.title +
+            '</h3><div class="line muted"><span>Kiln · ' +
+            s.task +
+            (s.task.includes("stopped")
+              ? '</span></div><div class="foot"><div class="who"><span class="avatar">'
+              : '</span><span class="mono">' +
+                s.progress +
+                '%</span></div><div class="track"><i style="width:' +
+                s.progress +
+                '%"></i><i style="flex:1"></i></div><div class="foot"><div class="who"><span class="avatar">') +
+            s.user[0] +
+            '</span><span class="avatar">AI</span>' +
+            s.user +
+            " & Gather AI " +
+            (s.issue ? external("/issues/" + s.issue, "#" + s.issue) : "") +
+            (s.pr ? linkPr(s.pr) : "") +
+            "</div>" +
+            btn(
+              "Open session " + icon("arrow", 15),
+              "active=" + i + ";go(0,'chat')",
+              "link",
+            ) +
+            "</div></div>";
+        });
+        html +=
+          '<div class="section line"><h3>' +
+          icon("git", 17) +
+          " From GitHub</h3>" +
+          btn("View all " + icon("arrow", 14), "go(2)") +
+          "</div>" +
+          ghRows(false);
+      } else if (tab === 1) {
+        html = checkList();
+      } else if (tab === 4) {
+        html = artifactList();
+      } else {
+        html =
+          '<div class="section line"><h3>Related work</h3>' +
+          external(
+            "/issues?q=" + encodeURIComponent("is:issue " + f.name),
+            "Find issues",
+            "link",
+          ) +
+          "</div>" +
+          checksByIssue() +
+          ghRows(true) +
+          '<div class="section"><h3>Frame source</h3></div>' +
+          ["design/frame.json", ...(f.kiln ? ["design/installer.json"] : [])]
+            .map((p) =>
+              external(
+                "/blob/" + catalog.sha + "/frames/" + id + "/" + p,
+                '<div class="mono">' + p + "</div>",
+                "row click",
+              ),
+            )
+            .join("") +
+          '<p class="empty">Activity snapshot · ' +
+          historySha.slice(0, 10) +
+          "</p>";
+      }
+      $("content").innerHTML = html;
+    }
+    function drawDetail() {
+      if (mode === "release") {
+        releaseForm();
+        return;
+      }
+      const f = get(),
+        s = current()[active],
+        back = btn(
+          icon("back", 14) + "Back to " + titles[tab].toLowerCase(),
+          "go(tab)",
+          "ghost",
+        );
+      let body = "";
+      if (mode === "kiln") {
+        testPage();
+        return;
+      } else if (mode === "report") {
+        reportPage();
+        return;
+      } else if (mode === "new") {
+        body =
+          "<h3>New session</h3><p>" +
+          esc(f.name) +
+          ' · Local preview</p><form onsubmit="createSession(event)"><label class="label">Session name<input id="title" required maxlength="65" style="width:100%;display:block;margin-top:6px" placeholder="What are you investigating?"></label><label class="label">Owner invitation<select id="access"><option>Share progress only</option><option>Chat and review requests</option></select></label><div class="actions"><button class="btn primary">Create preview</button><small>No invitation will be sent.</small></div></form>';
+      } else if (mode === "chat") {
+        sessionPage();
+        return;
+      } else if (mode === "artifact") {
+        artifactPage();
+        return;
+      } else {
+        checkPage();
+        return;
+      }
+      $("content").innerHTML =
+        '<div style="margin-top:16px">' +
+        back +
+        '</div><div class="panel">' +
+        body +
+        "</div>";
+    }
+    // 385afe5b1b · installer/src/recipe.ts and the userdata entry in stock.ts
+    const snapshot0 = (() => {
+      const layout = {
+        parts: { userdata: { startLba: 7981056, sectors: 7288768 } },
+      };
+      return {
+        rev: "385afe5b1b",
+        async checkLayout(link) {
+          for (const [name, want] of Object.entries(layout.parts)) {
+            const size = await link.partitionSize(name);
+            if (size !== want.sectors * 512)
+              throw new Error(
+                `${name} is ${size} bytes, not ${want.sectors * 512}. Nothing was changed.`,
+              );
+          }
+          return "partition sizes OK (NSPanel Pro 120)";
+        },
+      };
+    })();
+    // 210b5134fc · installer/src/recipe.ts and the userdata entry in stock.ts
+    const snapshot1 = (() => {
+      const layout = {
+        parts: {
+          userdata: { startLba: 7981056, sectors: 4_000_000, minSectors: true },
+        },
+      };
+      return {
+        rev: "210b5134fc",
+        async checkLayout(link) {
+          for (const [name, want] of Object.entries(layout.parts)) {
+            const size = await link.partitionSize(name);
+            if (size !== want.sectors * 512)
+              throw new Error(
+                `${name} is ${size} bytes, not ${want.sectors * 512}. Nothing was changed.`,
+              );
+          }
+          return "partition sizes OK (NSPanel Pro 120)";
+        },
+      };
+    })();
+    // bdb704092e · installer/src/recipe.ts and the userdata entry in stock.ts
+    const snapshot2 = (() => {
+      const layout = {
+        parts: {
+          userdata: { startLba: 7981056, sectors: 4_000_000, minSectors: true },
+        },
+      };
+      return {
+        rev: "bdb704092e",
+        async checkLayout(link) {
+          for (const [name, want] of Object.entries(layout.parts)) {
+            const size = await link.partitionSize(name);
+            const wantBytes = want.sectors * 512;
+            if (want.minSectors ? size < wantBytes : size !== wantBytes) {
+              const exp = want.minSectors
+                ? `at least ${wantBytes}`
+                : `${wantBytes}`;
+              throw new Error(
+                `${name} is ${size} bytes, not ${exp}. Nothing was changed.`,
+              );
+            }
+          }
+          return "partition sizes OK (NSPanel Pro 120)";
+        },
+      };
+    })();
+    const prs = {
+      2425: "Support smaller 8 GB eMMC layouts",
+      2293: "Keep Stargate from reclaiming device ownership",
+      2181: "Add the Mirror 1.1 installer",
+      2446: "Stage the radio bridge in Kiln",
+    };
+    const reports = {
+      [son]: {
+        ref: "K–041",
+        subject: "Layout refused on stock 4.5.3",
+        stage: "Check layout",
+        description:
+          "Kiln stopped before writing. The last partition was smaller than expected.",
+        detail:
+          "Earlier partition sizes matched. The final partition has 6,961,119 sectors. The original recipe expected 7,288,768.",
+        trace:
+          "loader   RockUSB connected\nlayout   userdata start 0x79c800\nsize     6,961,119 sectors\nstop     No writes attempted",
+        pr: 2425,
+      },
+      [shelly]: {
+        ref: "K–038",
+        subject: "Setup returns to Stargate",
+        stage: "First boot",
+        description:
+          "After the panel restarted, the original home screen returned instead of Glassworks.",
+        detail:
+          "The debug connection lasted about five seconds. Setup was incomplete when the owner check ran.",
+        trace:
+          "boot     Debug connection available\nsetup    Incomplete\nowner    Stargate detected\nusb      Disconnected",
+        pr: 2293,
+      },
+    };
+    const linkPr = (n) =>
+      external("/pull/" + n, icon("pr", 14, "#c69bff") + "PR #" + n);
+    const linkIssue = (n) =>
+      external("/issues/" + n, icon("issue", 14, "#61e3b8") + "Issue #" + n);
+    const facts = (rows) =>
+      '<div class="facts">' +
+      rows
+        .map(([k, v]) => "<div><small>" + k + "</small><b>" + v + "</b></div>")
+        .join("") +
+      "</div>";
+    function ticketList() {
+      const r = reports[id];
+      return (
+        '<div class="section line"><h3>Kiln reports</h3><small>Maintainers only · Preview</small></div>' +
+        (r
+          ? btn(
+              '<div class="line"><span class="eyebrow">' +
+                r.ref +
+                " · " +
+                r.stage +
+                "</span>" +
+                icon("arrow") +
+                "</div><h3>" +
+                r.subject +
+                "</h3><p>" +
+                r.description +
+                "</p><small>Issue #" +
+                issues[id][0] +
+                " · PR #" +
+                r.pr +
+                " · Private diagnostics</small>",
+              "go(3,'report')",
+              "box ticket",
+            )
+          : '<p class="empty">No reports for this frame.</p>')
+      );
+    }
+    function focusPage(title, links, body, buttons = "") {
+      $("view").innerHTML =
+        '<div class="trail">' +
+        btn(icon("back", 14) + " " + esc(get().name), "go(tab)", "ghost") +
+        " / " +
+        titles[tab] +
+        '</div><div class="headline"><h2>' +
+        esc(title) +
+        '</h2><div class="actions">' +
+        buttons +
+        '</div></div><div class="chips">' +
+        links +
+        "</div>" +
+        body;
+    }
+    function reportPage(owner = false) {
+      const r = reports[id],
+        issue = issues[id][0];
+      const copy =
+        "### What happened\n" +
+        r.description +
+        "\n\n### Where in Kiln\n" +
+        get().name +
+        " · " +
+        r.stage +
+        "\n\n### Browser and OS\nChrome on Windows";
+      focusPage(
+        r.subject,
+        linkIssue(issue) +
+          linkPr(r.pr) +
+          btn("Open session", "openRelated()") +
+          btn("Artifacts", "go(4)") +
+          (id === son ? btn("Replay layout check", "go(3,'kiln')") : ""),
+        '<div class="space"><div class="stack"><section class="box"><div class="eyebrow">' +
+          icon("git") +
+          ' Public · GitHub</div><h3>Example issue preview</h3><p>Only this summary would be public. The owner can edit it or skip GitHub entirely.</p><textarea oninput="reports[id].draft=this.value" aria-label="Public Markdown" rows="10" id="publicCopy">' +
+          esc(r.draft ?? copy) +
+          '</textarea><div class="actions">' +
+          btn("Copy Markdown", "copyPublic(this)") +
+          '</div></section></div><div class="stack"><section class="box"><div class="eyebrow">' +
+          r.ref +
+          (owner
+            ? " · Private in Gather</div><h3>Choose what to share</h3><p>Assigned maintainers and Gather AI can see selected items. No live access.</p>"
+            : " · Private in Gather</div><h3>Owner-approved evidence</h3><p>" +
+              r.detail +
+              '</p><pre class="trace">' +
+              r.trace +
+              '</pre><p class="sm">Sample retention · 7 days left</p>') +
+          (owner
+            ? '<label class="choice"><input type="checkbox" onchange="previewConsent()"> Diagnostic summary</label><label class="choice"><input type="checkbox" onchange="previewConsent()"> Filtered installer log</label><pre class="trace" id="consent">No private data selected</pre>'
+            : "") +
+          '<div class="actions">' +
+          btn(
+            owner ? "Maintainer view" : "Preview owner consent",
+            "reportPage(" + !owner + ")",
+          ) +
+          '</div></section></div></div><p class="banner">Illustrative report and consent controls. Nothing is sent, stored, or posted.</p>',
+      );
+    }
+    function previewConsent() {
+      const r = reports[id],
+        choices = document.querySelectorAll(".choice input");
+      $("consent").textContent =
+        [choices[0].checked ? r.detail : "", choices[1].checked ? r.trace : ""]
+          .filter(Boolean)
+          .join("\n\n") || "No private data selected";
+    }
+    async function copyPublic(button) {
+      const field = $("publicCopy");
+      try {
+        await navigator.clipboard.writeText(field.value);
+        button.textContent = "Copied";
+      } catch {
+        field.select();
+        button.textContent = "Selected · Copy with ⌘/Ctrl+C";
+      }
+    }
+    function openRelated() {
+      active = current().findIndex((s) => s.issue === issues[id][0]);
+      go(0, "chat");
+    }
+    function testPage() {
+      if (id !== son) {
+        focusPage(
+          "Test Kiln",
+          external(
+            "/tree/" + catalog.sha + "/frames/" + id + "/installer",
+            "Installer source",
+          ),
+          '<div class="box results"><h3>No recorded test for this frame</h3><p>Try the SONOFF layout case to see a real check run against a reported failure.</p>' +
+            btn("Open SONOFF replay", "id=son;go(0,'kiln')") +
+            "</div>",
+        );
+        return;
+      }
+      focusPage(
+        "Replay the layout check",
+        linkIssue(2410) +
+          linkPr(2425) +
+          btn("View private report", "go(3,'report')") +
+          btn("Open session", "openRelated()"),
+        '<div class="space"><section class="box"><div class="eyebrow">Kiln · Local replay</div><h3>Partition size in sectors</h3><p>Feed one partition size into three historical versions of Kiln’s checkLayout function.</p><label>Input<select id="sample" onchange="replay()"><option value="6961119">Reported in #2410 · 6,961,119</option><option value="7288768">Reference device · 7,288,768</option><option value="3999999">Below minimum · 3,999,999</option></select></label><p>This isolates the userdata size check. It does not test the rest of the layout or run an install.</p></section><section class="box"><div class="eyebrow">Results · No device access</div><div id="outcomes"></div></section></div>',
+      );
+      replay();
+    }
+    async function replay() {
+      const out = $("outcomes"),
+        size = Number($("sample").value);
+      const inputs = [snapshot0, snapshot1, snapshot2],
+        names = [
+          "Before #2425",
+          "PR #2425 · Merged",
+          "Follow-up · Minimum enforced",
+        ],
+        rules = ["= 7,288,768", "= 4,000,000", "≥ 4,000,000"];
+      const rows = await Promise.all(
+        inputs.map(async (s, i) => {
+          let ok = true;
+          try {
+            await s.checkLayout({ partitionSize: async () => size * 512 });
+          } catch (e) {
+            if (!e.message.startsWith("userdata is ")) throw e;
+            ok = false;
+          }
+          return (
+            '<div class="row"><div><strong>' +
+            names[i] +
+            '</strong><div class="diff">' +
+            rules[i] +
+            " sectors</div>" +
+            external("/commit/" + s.rev, s.rev, "ghost") +
+            '</div><b class="' +
+            (ok ? "pass" : "warn") +
+            '">' +
+            (ok ? "Pass" : "Refused") +
+            "</b></div>"
+          );
+        }),
+      );
+      out.innerHTML =
+        rows.join("") +
+        "<p>The PR changed the minimum in the data. The follow-up taught the installer to interpret it as a minimum.</p>";
+    }
+    function sessionPage() {
+      const s = current()[active],
+        connected = s.state === "Live",
+        r = s.issue && reports[id],
+        isSon = id === son;
+      const links =
+        (s.issue ? linkIssue(s.issue) : "") +
+        linked(s).map(linkPr).join("") +
+        (r ? btn("Report " + r.ref, "go(3,'report')") : "") +
+        btn("Checks", "go(1)") +
+        btn("Artifacts", "go(4)") +
+        btn(icon("plus", 13) + "Link PR", "editPr()");
+      const meta = facts([
+        ["Session", s.state + " · " + s.time],
+        ["Transport", s.transport || "Offline"],
+        ["Owner", s.user || "Not joined"],
+        ["Permissions", connected ? "Review each request" : "No access"],
+      ]);
+      const logs = r
+        ? r.trace
+        : s.transport === "ADB"
+          ? "usb      Device attached\nadb      Connected\nstartup  Waiting for Android"
+          : "No recorded output.";
+      const events = (s.events ??=
+        s.state === "Draft"
+          ? []
+          : [
+              ["09:02", "Owner joined"],
+              [
+                "09:03",
+                s.transport ? s.transport + " connected" : "Progress shared",
+              ],
+              ["09:05", s.task || s.title],
+              ...(connected ? [] : [["09:14", "Session ended"]]),
+            ]);
+      initRoom(s, r);
+      const activity =
+        '<section class="box"><div class="line"><h3>Installer activity</h3><span class="eyebrow">' +
+        (connected ? "Live feed" : "History") +
+        "</span></div>" +
+        events
+          .map(
+            ([t, v]) =>
+              '<div class="logline"><time>' +
+              t +
+              '</time><i class="dot ' +
+              (v.includes("stopped") ? "warn" : "pass") +
+              '"></i><span>' +
+              esc(v) +
+              "</span></div>",
+          )
+          .join("") +
+        '<details open><summary>Filtered terminal</summary><pre class="trace">' +
+        logs +
+        "</pre></details></section>";
+      const context =
+        '<section class="box"><div class="line"><h3>' +
+        icon("git", 14) +
+        " Linked work</h3>" +
+        btn("Add PR", "editPr()", "link") +
+        "</div>" +
+        (s.issue
+          ? external(
+              "/issues/" + s.issue,
+              icon("issue", 16, "#75e8b9") +
+                "<div>" +
+                issues[id][1] +
+                "<small>Issue #" +
+                s.issue +
+                "</small></div>",
+              "row click",
+            )
+          : "") +
+        (linked(s).length
+          ? linked(s)
+              .map((n) =>
+                external(
+                  "/pull/" + n,
+                  icon("pr", 16, "#bba0ff") +
+                    "<div>" +
+                    esc(prs[n] || "Pull request") +
+                    "<small>PR #" +
+                    n +
+                    "</small></div>",
+                  "row click",
+                ),
+              )
+              .join("")
+          : "<p>No pull request linked.</p>") +
+        '<div id="editLink"></div></section>';
+      const chat = chatPanel(s);
+      if (s.room.role !== "maintainer") {
+        focusPage(
+          s.title,
+          btn("Return to maintainer preview", "changeRole('maintainer')"),
+          '<div style="max-width:700px;margin:16px auto" class="stack">' +
+            chat +
+            imagePanel(s) +
+            '</div><p class="banner">Role preview only · Nothing leaves this page.</p>',
+        );
+        return;
+      }
+      const request = connected
+        ? '<section class="box"><div class="eyebrow">Owner approval</div><h3>' +
+          (isSon ? "Review the partition table" : "Check Android startup") +
+          "</h3><p>" +
+          (s.request ||
+            "Read-only · The owner chooses whether to run this check.") +
+          "</p>" +
+          btn(
+            s.request ? "Cancel request" : "Request check",
+            "toggleRequest()",
+          ) +
+          "</section>"
+        : "";
+      focusPage(
+        s.title,
+        links,
+        meta +
+          '<div class="space sessionGrid"><div class="stack">' +
+          activity +
+          context +
+          imagePanel(s) +
+          '</div><div class="stack">' +
+          chat +
+          request +
+          '</div></div><p class="banner">Local role preview · No messages or files are sent. Access control is simulated.</p>',
+        (r && isSon
+          ? btn("Replay in Kiln", "go(0,'kiln')", "btn primary")
+          : "") + (connected ? btn("End session", "finishRoom(this)") : ""),
+      );
+    }
+    function linked(s) {
+      return [...new Set([s.pr, ...(s.more || [])].filter(Boolean))];
+    }
+    function editPr() {
+      const s = current()[active];
+      $("editLink").innerHTML =
+        '<form class="send" onsubmit="event.preventDefault();(current()[active].more??=[]).push(Number($(\'prNumber\').value));sessionPage()"><input type="number" min="1" max="99999999" required id="prNumber" aria-label="Glassworks PR number" placeholder="PR number" value="' +
+        "" +
+        '"><button class="btn">Link</button></form><p>GlassworksHQ/glassworks · Preview only</p>';
+      $("prNumber").focus();
+    }
+    function toggleRequest() {
+      const s = current()[active];
+      s.request = s.request ? "" : "Waiting for owner approval";
+      s.events.push(["Now", s.request || "Request canceled"]);
+      sessionPage();
+    }
+    function finishRoom(button) {
+      if (button.textContent !== "Confirm end") {
+        button.textContent = "Confirm end";
+        return;
+      }
+      const s = current()[active];
+      s.state = "Ended";
+      s.task = "Archive · Read only";
+      s.time = "Just now";
+      s.events.push(["Now", "Session ended"]);
+      s.request = "";
+      sessionPage();
+    }
+
+    function createSession(e) {
+      e.preventDefault();
+      if (!$("title").value.trim()) return;
+      (sessions[id] ??= []).unshift({
+        title: $("title").value,
+        state: "Draft",
+        time: "Awaiting invitation",
+        task: $("access").value,
+      });
+      go(0);
+    }
+    const audiences = {
+      all: {
+        label: "Everyone",
+        roles: ["maintainer", "owner", "ai"],
+        hint: "Owner, maintainer and Gather AI",
+      },
+      direct: {
+        label: "Private",
+        roles: ["maintainer", "owner"],
+        hint: "Private text only · No AI",
+      },
+      notes: {
+        label: "Team notes",
+        roles: ["maintainer"],
+        hint: "Maintainers only · No owner or AI",
+      },
+      engineering: {
+        label: "Engineering AI",
+        roles: ["maintainer", "ai"],
+        hint: "Maintainer and Gather AI · No owner",
+      },
+    };
+    function initRoom(s, r) {
+      if (s.room) return;
+      const messages = { all: [], direct: [], notes: [], engineering: [] };
+      if (s.user)
+        messages.all.push(
+          {
+            from: "owner",
+            text: r?.description || "The panel is connected. What can you see?",
+          },
+          {
+            from: "ai",
+            text:
+              id === son && r
+                ? "Kiln stopped before writing. I can compare the reported layout with the fix."
+                : s.task || "Session archived.",
+          },
+        );
+      if (s.state === "Live") {
+        messages.direct.push({
+          from: "owner",
+          text: "I’ll text you here when I’m back at the panel.",
+        });
+        messages.notes.push({
+          from: "maintainer",
+          text: "Ask before keeping a copy of any firmware beyond this session.",
+        });
+        messages.engineering.push({
+          from: "maintainer",
+          text: "Summarize the installer events for the engineering team.",
+        });
+      }
+      s.room = {
+        role: "maintainer",
+        channel: "all",
+        messages,
+        drafts: {},
+        reading: {},
+        requests: [],
+        files: [],
+      };
+    }
+    function roomState() {
+      return current()[active].room;
+    }
+    function unread(t, key, role = t.role) {
+      return t.messages[key]
+        .slice(t.reading[role + key] || 0)
+        .filter((m) => m.from !== role).length;
+    }
+    function selectRoom(role, key) {
+      const t = roomState();
+      if (!audiences[key]?.roles.includes(role)) return;
+      t.role = role;
+      t.channel = key;
+      t.ask = false;
+      sessionPage();
+      const box = $("history");
+      box.scrollTop = box.scrollHeight;
+    }
+    function changeRole(role) {
+      const t = roomState();
+      const key = audiences[t.channel].roles.includes(role) ? t.channel : "all";
+      selectRoom(role, key);
+    }
+    function sendMessage(e) {
+      e.preventDefault();
+      const s = current()[active],
+        t = s.room,
+        k = t.channel,
+        text = $("msg").value.trim();
+      if (!text || s.state !== "Live" || !audiences[k].roles.includes(t.role))
+        return;
+      t.messages[k].push({ from: t.role, text });
+      if (k === "all" || k === "engineering") {
+        t.busy ??= {};
+        clearTimeout(t.busy[k]);
+        t.busy[k] = setTimeout(() => {
+          delete t.busy[k];
+          if (s.state !== "Live") return;
+          const text =
+            k === "all"
+              ? "I’ll use the session details to help with the next check."
+              : "I’ll keep this discussion in the engineering thread.";
+          t.messages[k].push({ from: "ai", text });
+          if (
+            mode === "chat" &&
+            current()[active] === s &&
+            t.channel === k &&
+            $("agentStatus")
+          ) {
+            $("agentStatus").remove();
+            $("history").insertAdjacentHTML(
+              "beforeend",
+              '<div class="talk"><span class="avatar ai">AI</span><div><b>Gather AI</b><p>' +
+                esc(text) +
+                "</p></div></div>",
+            );
+            $("history").scrollTop = $("history").scrollHeight;
+          }
+        }, 2600);
+      }
+      t.drafts[t.role + k] = "";
+      selectRoom(t.role, k);
+      $("msg").focus();
+    }
+    function requestPhoto(e) {
+      e.preventDefault();
+      const t = roomState(),
+        key = t.channel;
+      if (t.role !== "maintainer" || key !== "all") return;
+      const question = $("question").value.trim();
+      if (!question) return;
+      const request = { key, question };
+      t.requests.push(request);
+      t.messages[key].push({
+        from: t.role,
+        request: t.requests.length - 1,
+        text: question,
+      });
+      selectRoom(t.role, key);
+    }
+    function requestCard(t, index, live) {
+      const q = t.requests[index];
+      if (!live) return "";
+      if (q.done)
+        return (
+          "<small>" +
+          (q.done === "sent"
+            ? "Shared with maintainer and Gather AI"
+            : "Declined") +
+          "</small>"
+        );
+      if (t.role !== "owner") return "<small>Waiting for owner</small>";
+      return (
+        '<div class="actions">' +
+        btn("Choose photo", "photoPicker(" + index + ")", "btn primary") +
+        btn("Decline", "declinePhoto(" + index + ")", "ghost") +
+        "</div>"
+      );
+    }
+    function declinePhoto(index) {
+      const t = roomState();
+      if (t.role !== "owner") return;
+      t.requests[index].done = "declined";
+      sessionPage();
+    }
+    function photoPicker(i) {
+      const t = roomState(),
+        q = t.requests[i];
+      if (t.role !== "owner" || q.done || q.key !== t.channel) return;
+      $("photoBox").innerHTML =
+        '<form class="attachment" id="photoForm"><h3>Review photo</h3><p>Check the background, reflections and any codes before sharing.</p><input aria-label="Photo" id="photo" type="file" accept="image/png,image/jpeg,image/webp" required><div id="photoPreview"></div><p>The maintainer and Gather AI will see this photo.</p><div class="actions"><button class="btn primary" disabled id="sharePhoto">Share photo</button>' +
+        btn("Cancel", "sessionPage()", "ghost").replace(
+          "<button",
+          '<button type="button"',
+        ) +
+        "</div></form>";
+      const picker = $("photo"),
+        preview = $("photoPreview"),
+        share = $("sharePhoto");
+      let url;
+      picker.onchange = async () => {
+        const file = picker.files[0];
+        url = null;
+        share.disabled = true;
+        preview.textContent = "";
+        if (!file) return;
+        if (
+          !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+          file.size > 10 * 1024 * 1024
+        ) {
+          preview.textContent = "Choose a JPEG, PNG or WebP up to 10 MB.";
+          return;
+        }
+        const img = new Image();
+        img.alt = "Selected photo preview";
+        const candidate = URL.createObjectURL(file);
+        img.src = candidate;
+        try {
+          await img.decode();
+          if (file !== picker.files[0]) {
+            URL.revokeObjectURL(candidate);
+            return;
+          }
+          preview.replaceChildren(img);
+          url = candidate;
+          share.disabled = false;
+        } catch {
+          URL.revokeObjectURL(candidate);
+          preview.textContent = "Could not read that image.";
+        }
+      };
+      $("photoForm").onsubmit = (e) => {
+        e.preventDefault();
+        const dest = "all";
+        if (!url || q.done || t.role !== "owner" || q.key !== "all") return;
+        t.messages[dest].push({
+          from: "owner",
+          text: "Photo · " + q.question,
+          photo: url,
+        });
+        q.done = "sent";
+        q.destination = dest;
+        selectRoom("owner", dest);
+      };
+      picker.click();
+    }
+    function chatPanel(s) {
+      const t = s.room,
+        k = t.channel,
+        role = t.role,
+        a = audiences[k],
+        live = s.state === "Live";
+      const names = {
+        owner: s.user || "Owner",
+        maintainer: "Maintainer",
+        ai: "Gather AI",
+      };
+      const rooms = Object.entries(audiences).filter(([, room]) =>
+        room.roles.includes(role),
+      );
+      t.reading[role + k] = t.messages[k].length;
+      const tabs = rooms
+        .map(([key, room]) =>
+          btn(
+            (key === "direct" ? "Private DM" : room.label) +
+              (unread(t, key) ? '<i class="dot on"></i>' : ""),
+            "selectRoom('" + role + "','" + key + "')",
+            key === k ? "picked" : "",
+          ),
+        )
+        .join("");
+      const history = t.messages[k]
+        .map(
+          (m) =>
+            '<div class="talk"><span class="avatar ' +
+            (m.from === "owner" ? "own" : m.from === "ai" ? "ai" : "") +
+            '">' +
+            (m.from === "ai" ? "AI" : esc(names[m.from][0])) +
+            "</span><div><b>" +
+            esc(names[m.from]) +
+            "</b><small>" +
+            (m.from === role ? "You" : m.from === "owner" ? "Owner" : "") +
+            "</small>" +
+            (m.request !== undefined
+              ? '<div class="attachment"><div class="eyebrow">Photo request</div><p>' +
+                esc(m.text) +
+                "</p>" +
+                requestCard(t, m.request, live) +
+                "</div>"
+              : "<p>" + esc(m.text) + "</p>") +
+            (m.photo
+              ? '<img class="shared" src="' + m.photo + '" alt="Shared photo">'
+              : "") +
+            "</div></div>",
+        )
+        .join("");
+      const allowed = live && role !== "ai";
+      const ask = role === "maintainer" && k === "all";
+      const compose = t.ask
+        ? '<form class="attachment" onsubmit="requestPhoto(event)"><label>What should the owner photograph?<textarea required id="question" rows="2">Could you show me what the panel displays now?</textarea></label><div class="actions"><button class="btn primary">Send request</button><button class="ghost" type="button" onclick="roomState().ask=false;sessionPage()">Cancel</button></div></form>'
+        : '<form class="composer" onsubmit="sendMessage(event)"><textarea rows="2" maxlength="3000" required id="msg" aria-label="Message" oninput="roomState().drafts[roomState().role+roomState().channel]=this.value" placeholder="' +
+          {
+            all: "Message everyone",
+            direct:
+              role === "owner"
+                ? "Message the maintainer privately"
+                : "Message the owner privately",
+            notes: "Write a team note",
+            engineering: "Ask Gather AI privately",
+          }[k] +
+          '">' +
+          esc(t.drafts[role + k] || "") +
+          '</textarea><div class="line">' +
+          (ask
+            ? btn(
+                icon("camera", 15) + "Request photo",
+                "roomState().ask=true;sessionPage()",
+                "ghost",
+              ).replace("<button", '<button type="button"')
+            : "<small>" +
+              (k === "direct" ? "No AI access" : a.label) +
+              "</small>") +
+          '<button class="btn primary">' +
+          (k === "notes"
+            ? "Save note"
+            : k === "direct"
+              ? "Send privately"
+              : "Send") +
+          " " +
+          icon("arrow", 14) +
+          "</button></div></form>";
+      return (
+        '<section class="box chatbox"><div class="line"><h3>Session chat</h3><label class="switcher">Preview as <select aria-label="Preview as" onchange="changeRole(this.value)">' +
+        ["maintainer", "owner", "ai"]
+          .map(
+            (r) =>
+              '<option value="' +
+              r +
+              '" ' +
+              (r === role ? "selected" : "") +
+              ">" +
+              { owner: "Owner", maintainer: "Maintainer", ai: "Gather AI" }[r] +
+              "</option>",
+          )
+          .join("") +
+        '</select></label></div><div class="roomtabs">' +
+        tabs +
+        '</div><div class="audience ' +
+        k +
+        '">' +
+        icon(k === "all" ? "group" : "lock", 14) +
+        a.hint +
+        '</div><div id="history" class="room messages">' +
+        (history || "<p>No messages yet.</p>") +
+        "</div>" +
+        (live && t.busy?.[k]
+          ? '<p id="agentStatus" role="status">Gather AI is thinking…</p>'
+          : "") +
+        '<div id="photoBox"></div>' +
+        (allowed
+          ? compose
+          : "<small>" +
+            (role === "ai"
+              ? "Read-only preview of the AI conversation context."
+              : "Read only") +
+            "</small>") +
+        "</section>"
+      );
+    }
+    function imagePanel(s) {
+      const t = s.room;
+      if (!s.user || t.channel !== "all") return "";
+      if (t.image) {
+        const a = t.image;
+        return (
+          '<section class="box"><div class="eyebrow">' +
+          icon("lock") +
+          " Owner file · Maintainer and AI</div><h3>boot.img</h3><p>" +
+          esc(a.via) +
+          " · " +
+          (a.grant ? "Private archive approved" : "Diagnosis only") +
+          "</p>" +
+          (t.role === "maintainer"
+            ? btn(
+                "Review artifact",
+                "active=items().indexOf(roomState().image);go(4,'artifact')",
+                "link",
+              )
+            : t.role === "owner" &&
+                !a.grant &&
+                a.requested &&
+                s.state === "Live"
+              ? '<p>The maintainer requests permission to keep this image in the private Glassworks GitHub repository beyond the session. Repository members can download it.</p><div class="actions">' +
+                btn(
+                  "Allow archiving",
+                  "roomState().image.grant=true;sessionPage()",
+                  "btn primary",
+                ) +
+                btn(
+                  "Decline",
+                  "roomState().image.requested=false;sessionPage()",
+                ) +
+                "</div>"
+              : "") +
+          "</section>"
+        );
+      }
+      if (s.state !== "Live") return "";
+      if (t.role === "maintainer")
+        return (
+          '<section class="box"><div class="eyebrow">File request · Engineer and AI</div><h3>Stock boot image</h3><p>For firmware analysis. The owner chooses whether to allow archiving.</p>' +
+          btn(
+            t.askBoot ? "Cancel file request" : "Request boot.img",
+            "roomState().askBoot=!roomState().askBoot;sessionPage()",
+          ) +
+          "</section>"
+        );
+      if (t.role !== "owner" || !t.askBoot) return "";
+      return '<form class="box" id="bootForm" onsubmit="shareBoot(event)"><div class="eyebrow">Maintainer and Gather AI</div><h3>Share boot.img for analysis?</h3><p>Only choose a stock boot image you’re allowed to share. Keep your recovery copy.</p><input type="file" id="bootFile" aria-label="Stock boot image" accept=".img" required><label class="choice"><input type="checkbox" id="keepBoot">Also allow Glassworks to keep this file in its private GitHub releases after the session. Repository members can download it.</label><p id="bootStatus">Local preview. No data leaves this page.</p><div class="actions"><button class="btn primary">Share with maintainer and AI</button><button class="ghost" type="button" onclick="roomState().askBoot=false;sessionPage()">Decline</button></div></form>';
+    }
+    async function shareBoot(e) {
+      e.preventDefault();
+      const s = current()[active],
+        t = s.room,
+        file = $("bootFile").files[0],
+        status = $("bootStatus"),
+        grant = $("keepBoot").checked,
+        frame = id;
+      if (t.role !== "owner" || !t.askBoot || !file) return;
+      if (
+        file.name !== "boot.img" ||
+        file.size < 8 ||
+        file.size > 128 * 1024 * 1024
+      ) {
+        status.textContent = "Choose boot.img up to 128 MiB.";
+        return;
+      }
+      status.textContent = "Checking locally…";
+      try {
+        const bytes = await file.arrayBuffer();
+        if (new TextDecoder().decode(bytes.slice(0, 8)) !== "ANDROID!")
+          throw Error("Expected an Android boot image. Check your selection.");
+        const hash = await crypto.subtle.digest("SHA-256", bytes);
+        if (!status.isConnected || t.image || s.state !== "Live") return;
+        t.image = {
+          frame,
+          name: "boot.img",
+          kind: "Boot image",
+          via: (file.size / 1048576).toFixed(1) + " MiB",
+          group: "session",
+          file,
+          grant,
+          hash: Array.from(new Uint8Array(hash), (v) =>
+            v.toString(16).padStart(2, "0"),
+          ).join(""),
+        };
+        artifacts.push(t.image);
+        sessionPage();
+      } catch (error) {
+        status.textContent =
+          "Could not verify this file locally. " + error.message;
+      }
+    }
+    function bootPage(a) {
+      const index = current().findIndex((s) => s.room?.image === a);
+      focusPage(
+        "boot.img",
+        btn("Open session", "active=" + index + ";go(0,'chat')"),
+        '<div class="space"><section class="box"><div class="eyebrow">Owner artifact · Private</div><h3>' +
+          esc(get().name) +
+          "</h3><p>" +
+          a.via +
+          ' · Android header found · SHA-256 calculated</p><p>Confirm that this is an unmodified stock image with no private data. A header check alone cannot establish that.</p></section><section class="box"><h3>' +
+          (a.grant ? "Private archive approved" : "Diagnosis only") +
+          "</h3><p>Glassworks firmware archive · Private GitHub release</p>" +
+          (a.grant
+            ? btn(
+                "Prepare private draft",
+                "releaseForm(items()[active])",
+                "btn primary",
+              )
+            : a.requested
+              ? "<p>Waiting for permission. Open the session and preview as the owner to review.</p>"
+              : btn(
+                  "Ask to archive",
+                  "items()[active].requested=true;artifactPage()",
+                )) +
+          "</section></div>",
+      );
+    }
+    async function refreshCatalog() {
+      const action = $("sync");
+      action.disabled = true;
+      action.textContent = "Checking GitHub…";
+      try {
+        async function read(url) {
+          const response = await fetch(url, {
+            credentials: "omit",
+            signal: AbortSignal.timeout(12000),
+          });
+          if (!response.ok) throw Error("GitHub unavailable");
+          return response.json();
+        }
+        const repo = "GlassworksHQ/glassworks";
+        const { sha, tree, truncated } = await read(
+          "https://api.github.com/repos/" +
+            repo +
+            "/git/trees/main?recursive=1",
+        );
+        if (truncated || !/^[a-f0-9]{40}$/.test(sha))
+          throw Error("Incomplete snapshot");
+        if (sha !== catalog.sha) {
+          const paths = tree.filter(
+            (entry) =>
+              entry.type === "blob" &&
+              /^frames\/[a-z0-9][a-z0-9.-]*\/design\/frame\.json$/.test(
+                entry.path,
+              ),
+          );
+          if (!paths.length) throw Error("No frames");
+          const updated = await Promise.all(
+            paths.map(async ({ path }) => {
+              const f = await read(
+                "https://raw.githubusercontent.com/" +
+                  repo +
+                  "/" +
+                  sha +
+                  "/" +
+                  path,
+              );
+              if (
+                f.id !== path.split("/")[1] ||
+                typeof f.name !== "string" ||
+                !stages.includes(f.status) ||
+                Object.hasOwn(Object.prototype, f.id)
+              )
+                throw Error("Invalid frame");
+              const body = f.model?.body;
+              const installerPath = path.replace(
+                "/frame.json",
+                "/installer.json",
+              );
+              const installer = tree.some((e) => e.path === installerPath)
+                ? await read(
+                    "https://raw.githubusercontent.com/" +
+                      repo +
+                      "/" +
+                      sha +
+                      "/" +
+                      installerPath,
+                  )
+                : {};
+              const via = [
+                ...new Set(
+                  Object.values(installer.flows || {})
+                    .flatMap((flow) => flow.steps.map((s) => s.transport))
+                    .filter((t) =>
+                      [
+                        "usb",
+                        "fel",
+                        "rockusb",
+                        "serial",
+                        "adb",
+                        "fastboot",
+                      ].includes(t),
+                    ),
+                ),
+              ];
+              return {
+                id: f.id,
+                via,
+                api: Number.isSafeInteger(f.boot?.androidApi)
+                  ? f.boot.androidApi
+                  : null,
+                name: f.name,
+                status: f.status,
+                kiln: typeof f.kiln === "string" && f.kiln.startsWith("/"),
+                ratio: Number(body?.width / body?.height) || 1,
+                recent:
+                  catalog.frames.find((old) => old.id === f.id)?.recent || [],
+              };
+            }),
+          );
+          catalog.frames = updated;
+          catalog.sha = sha;
+          if (!updated.some((f) => f.id === id)) {
+            id = updated[0].id;
+            mode = "";
+            tab = 0;
+          }
+          if (filterOpen) {
+            showFilter();
+            showFilter();
+          }
+          draw();
+        }
+        action.innerHTML = icon("check", 14) + " Synced " + sha.slice(0, 7);
+      } catch {
+        action.textContent = "Offline · Retry sync";
+      } finally {
+        action.disabled = false;
+      }
+    }
+
+    if (location.hash === "#checks") tab = 1;
+    if (location.hash === "#artifacts") tab = 4;
+    if (location.hash === "#session") {
+      mode = "chat";
+    }
+    draw();
+  </script>
+</html>
