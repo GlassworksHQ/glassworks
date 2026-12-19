@@ -17,8 +17,13 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.ceil
+import kotlin.math.floor
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -88,5 +93,90 @@ class AlarmPillEdgesTest {
         assertEquals("w324", listOf(103 to 239, 251 to 383), pillEdges(2))
         assertEquals("w498", listOf(234 to 370, 382 to 513), pillEdges(3))
         assertEquals("w672", listOf(364 to 500, 512 to 644), pillEdges(4))
+    }
+
+    private fun layoutCardAtWidth(cardWidth: Int): AlarmPanelCardView {
+        store.putLocal(EntityState("alarm_control_panel.house", "disarmed", mapOf(
+            "friendly_name" to "House Alarm", "code_format" to "number", "code_arm_required" to false, "supported_features" to 63,
+        )))
+        val root = FrameLayout(activity).apply { clipChildren = false }
+        activity.setContentView(root)
+        val card = AlarmPanelCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house"}""")))
+        root.addView(card, FrameLayout.LayoutParams(cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
+        repeat(3) { idle() }
+        return card
+    }
+
+    private fun geckoPill(tv: TextView, per: Int, density: Float): Double {
+        val side = 720.0 / per + CardSurface.borderPx(1f, density)
+        return side + GeckoTextCut.cachedAdvances(tv.text, tv.paint, per).sum().toDouble() / per + side
+    }
+
+    private fun edgesIn(card: View, labels: List<String>): List<Pair<Int, Int>> = labels.map { label ->
+        val tv = all(card).filterIsInstance<TextView>().single { it.text.toString() == label }
+        var x = 0
+        var v: View = tv
+        while (v !== card) { x += v.left; v = v.parent as View }
+        x to x + tv.width
+    }
+
+    private fun topsIn(card: View, labels: List<String>): List<Int> = labels.map { label ->
+        val tv = all(card).filterIsInstance<TextView>().single { it.text.toString() == label }
+        var y = 0
+        var v: View = tv
+        while (v !== card) { y += v.top; v = v.parent as View }
+        y
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-420dpi")
+    fun armPillsMatchGeckoEdgesAtFractionalDensity() {
+        assertEquals(2.625f, dp)
+        val per = GeckoTextCut.appUnitsPerDevPx(dp)
+        assertEquals(23, per)
+        val labels = listOf("Arm home", "Arm away")
+        val cardW = 600
+        val card = layoutCardAtWidth(cardW)
+        val pills = labels.map { label -> all(card).filterIsInstance<TextView>().single { it.text.toString() == label } }
+        val row = pills[0].parent as View
+        val border = CardSurface.borderPx(1f, dp)
+        val innerW = (cardW - 2 * border).toDouble()
+        val origin = ExactOrigin.of(row)
+        val margin = 240.0 / per
+        val widths = pills.map { geckoPill(it, per, dp) }
+        val lineW = widths.sumOf { it + 2.0 * margin }
+        var x = (innerW - lineW) / 2.0
+        val expected = widths.map { w ->
+            val from = x + margin
+            val left = ExactOrigin.snap(origin, from)
+            val right = ExactOrigin.snap(origin, from + w)
+            x += w + 2.0 * margin
+            (border + left) to (border + right)
+        }
+        assertEquals("420dpi Gecko pill edges", expected, edgesIn(card, labels))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-420dpi")
+    fun wrapBoundaryUsesExactWidths() {
+        assertEquals(2.625f, dp)
+        val per = GeckoTextCut.appUnitsPerDevPx(dp)
+        assertEquals(23, per)
+        val labels = listOf("Arm home", "Arm away")
+        val probe = layoutCardAtWidth(600)
+        val pills = labels.map { label -> all(probe).filterIsInstance<TextView>().single { it.text.toString() == label } }
+        val margin = 240.0 / per
+        val exactSum = pills.sumOf { geckoPill(it, per, dp) + 2.0 * margin }
+        val border = CardSurface.borderPx(1f, dp)
+
+        val tooNarrow = floor(exactSum).toInt()
+        val justFits = ceil(exactSum).toInt()
+        val narrowCard = layoutCardAtWidth(tooNarrow + 2 * border)
+        val narrowTops = topsIn(narrowCard, labels)
+        val fitCard = layoutCardAtWidth(justFits + 2 * border)
+        val fitTops = topsIn(fitCard, labels)
+
+        assertEquals("inner=$tooNarrow (< exactSum=$exactSum) must wrap onto 2 lines", true, narrowTops[1] > narrowTops[0])
+        assertEquals("inner=$justFits (> exactSum=$exactSum) must stay on 1 line", fitTops[0], fitTops[1])
     }
 }

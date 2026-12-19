@@ -304,40 +304,59 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         private val card: View,
     ) : android.view.ViewGroup(context) {
         private val lineOf = ArrayList<Int>()
-        private val lineWidths = ArrayList<Int>()
+        private val lineWidths = ArrayList<Double>()
         private val lineHeights = ArrayList<Int>()
+        private var exactWidths = DoubleArray(0)
 
         override fun generateDefaultLayoutParams() = MarginLayoutParams(WRAP_CONTENT, WRAP_CONTENT)
         override fun checkLayoutParams(p: android.view.ViewGroup.LayoutParams?) = p is MarginLayoutParams
         override fun generateLayoutParams(p: android.view.ViewGroup.LayoutParams?) = MarginLayoutParams(p)
 
+        /** Gecko-exact width of a pill (`12 CSS px` padding + floored `1 CSS px` border per side) or other child. */
+        private fun exactChildPillWidth(c: View, per: Int, density: Float): Double =
+            if (c is TextView) {
+                val side = 720.0 / per + CardSurface.borderPx(1f, density)
+                side + GeckoTextCut.cachedAdvances(c.text, c.paint, per).sum().toDouble() / per + side
+            } else {
+                c.measuredWidth.toDouble()
+            }
+
+        /** Gecko-exact `4 CSS px` margin per side on a pill, else its integer layout margin. */
+        private fun exactSideMargin(c: View, lpMargin: Int, per: Int): Double =
+            if (c is TextView) 240.0 / per else lpMargin.toDouble()
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val bounded = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED
-            val avail = if (bounded) width - paddingLeft - paddingRight else Int.MAX_VALUE
+            val density = resources.displayMetrics.density
+            val per = GeckoTextCut.appUnitsPerDevPx(density)
+            val avail = if (bounded) exactChildWidth(card, width) - paddingLeft - paddingRight else Double.POSITIVE_INFINITY
             lineOf.clear(); lineWidths.clear(); lineHeights.clear()
-            var lineW = 0
+            if (exactWidths.size != childCount) exactWidths = DoubleArray(childCount)
+            var lineW = 0.0
             var lineH = 0
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
-                if (c.visibility == GONE) { lineOf += -1; continue }
+                if (c.visibility == GONE) { lineOf += -1; exactWidths[i] = 0.0; continue }
                 val lp = c.layoutParams as MarginLayoutParams
                 c.measure(
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
                     if (lp.height >= 0) MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
                 )
-                val cw = c.measuredWidth + lp.leftMargin + lp.rightMargin
+                val cw = exactChildPillWidth(c, per, density)
+                exactWidths[i] = cw
+                val outerW = cw + exactSideMargin(c, lp.leftMargin, per) + exactSideMargin(c, lp.rightMargin, per)
                 val ch = c.measuredHeight + lp.topMargin + lp.bottomMargin
-                if (lineW > 0 && lineW + cw > avail) {
+                if (lineW > 0.0 && lineW + outerW > avail) {
                     lineWidths += lineW; lineHeights += lineH
-                    lineW = 0; lineH = 0
+                    lineW = 0.0; lineH = 0
                 }
                 lineOf += lineWidths.size
-                lineW += cw
+                lineW += outerW
                 lineH = maxOf(lineH, ch)
             }
-            if (lineW > 0) { lineWidths += lineW; lineHeights += lineH }
-            val contentW = (lineWidths.maxOrNull() ?: 0) + paddingLeft + paddingRight
+            if (lineW > 0.0) { lineWidths += lineW; lineHeights += lineH }
+            val contentW = kotlin.math.ceil(lineWidths.maxOrNull() ?: 0.0).toInt() + paddingLeft + paddingRight
             val w = when (MeasureSpec.getMode(widthMeasureSpec)) {
                 MeasureSpec.EXACTLY -> width
                 MeasureSpec.AT_MOST -> minOf(width, contentW)
@@ -353,20 +372,6 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
             val per = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
             val origin = ExactOrigin.of(this)
-            fun pillWidth(c: View): Double =
-                if (c is TextView) c.paddingLeft + GeckoTextCut.cachedAdvances(c.text, c.paint, per).sum().toDouble() / per + c.paddingRight
-                else c.measuredWidth.toDouble()
-            val exactWidths = DoubleArray(childCount) { i ->
-                val c = getChildAt(i)
-                if (c.visibility == GONE || lineOf.getOrElse(i) { -1 } < 0) 0.0 else pillWidth(c)
-            }
-            val exactLineWidths = DoubleArray(lineWidths.size)
-            for (i in 0 until childCount) {
-                val at = lineOf.getOrElse(i) { -1 }
-                if (at < 0) continue
-                val lp = getChildAt(i).layoutParams as MarginLayoutParams
-                exactLineWidths[at] += exactWidths[i] + lp.leftMargin + lp.rightMargin
-            }
             var line = -1
             var x = 0.0
             var y = paddingTop
@@ -377,17 +382,19 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 if (at != line) {
                     if (line >= 0) y += lineHeights[line]
                     line = at
-                    x = paddingLeft + (inner - exactLineWidths[at]) / 2.0
+                    x = paddingLeft + (inner - lineWidths[at]) / 2.0
                 }
                 val lp = c.layoutParams as MarginLayoutParams
                 val top = y + (lineHeights[at] - c.measuredHeight - lp.topMargin - lp.bottomMargin) / 2 + lp.topMargin
                 val cw = exactWidths[i]
-                val start = x + lp.leftMargin
+                val startM = exactSideMargin(c, lp.leftMargin, per)
+                val endM = exactSideMargin(c, lp.rightMargin, per)
+                val start = x + startM
                 val from = if (rtl) exactW - start - cw else start
                 val left = ExactOrigin.snap(origin, from)
                 c.layout(left, top, ExactOrigin.snap(origin, from + cw), top + c.measuredHeight)
                 (c as? GeckoCutText)?.textOriginPx = if (rtl) 0f else (origin + from - left).toFloat()
-                x += cw + lp.leftMargin + lp.rightMargin
+                x += cw + startM + endM
             }
         }
     }
@@ -538,7 +545,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
          */
         private fun exactChildWidth(card: View, w: Int): Double {
             val cardExact = ExactOrigin.exactWidthOf(card) ?: return w.toDouble()
-            return (cardExact - (card.width - w)).toDouble()
+            // On the first measure (or during a resize) card.width is 0 or stale; card padding holds the exact border inset.
+            val inset = card.paddingLeft + card.paddingRight
+            return (cardExact - inset).toDouble()
         }
 
         private const val KEY_CLEAR = "Clear"
