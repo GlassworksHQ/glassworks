@@ -131,6 +131,37 @@ class MoreInfoCoverTest {
         }
     }
 
+    /**
+     * A closed curtain's knob on the S1's dialog (1.5x, a 450 px drawing): its centre is 190 of 200, 427.5 px in. HA's
+     * disc has a `drop-shadow` filter, and GeckoView draws an unturned filtered disc on the nearest whole device px, so
+     * its left edge is at 428 - 27 px, not 427.5 - 27 (#3032).
+     */
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aClosedCurtainsKnobStartsOnAWholeDevicePixel() {
+        val s = sheet(cover("closed", 15, "device_class" to "curtain", "current_position" to 0))
+        val v = s.view()!!
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        s.measure(exact(1620), exact(1080))
+        s.layout(0, 0, 1620, 1080)
+        val control = all(v).filterIsInstance<CoverControlView>().single()
+        var left = control.inset
+        var top = control.inset
+        var at: View = control
+        while (at !== v) { left += at.left - at.scrollX; top += at.top - at.scrollY; at = at.parent as View }
+        assertEquals(450, control.drawingSize)
+        val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bmp))
+        // The row through the knob's centre (100 of 200), clear of the chevrons at its left edge.
+        val y = top + 225
+        val fill = android.graphics.Color.red(bmp.getPixel(left + 427 - 20, y))
+        val first = (left + 380..left + 427).first { android.graphics.Color.red(bmp.getPixel(it, y)) >= fill - 4 }
+        // The pixel before the first whole one is the disc's share of it, over what the knob's shadow leaves there.
+        val under = android.graphics.Color.red(bmp.getPixel(first - 3, y))
+        val share = (android.graphics.Color.red(bmp.getPixel(first - 1, y)) - under).toDouble() / (fill - under)
+        val edge = first - share.coerceIn(0.0, 1.0) - left
+        assertEquals("the knob's left edge, px into the drawing", 428.0 - 27.0, edge, 0.1)
+    }
+
     @Test
     fun aShadeShowsItsValueItsButtonsAndTheDefaultFavorites() {
         val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))

@@ -441,6 +441,14 @@ internal object CoverShapes {
     /** `knobHandle`'s turn: its chevrons point along the way the cover moves. */
     fun knobRotation(shape: CoverShape): Float = if (shape.horizontal) 0f else 90f
 
+    /**
+     * [units] along an axis of a drawing that starts [origin] px in at [scale] px a unit, moved to the nearest whole px
+     * (a half goes up). HA's knob disc has a `drop-shadow` filter, and GeckoView draws a filtered disc that isn't turned
+     * on whole device pixels; the chevrons and a turned knob stay where the drawing puts them (#3032).
+     */
+    fun onWholePixel(units: Double, origin: Double, scale: Double): Double =
+        if (scale > 0) (floor(origin + units * scale + 0.5) - origin) / scale else units
+
     /** `_renderMovingHint`: the arrows sit halfway across the open part, from the [anchor] value (HA #56435). */
     fun movingHintValue(anchor: Double): Double = if (anchor >= 50) anchor / 2 else (anchor + 100) / 2
 

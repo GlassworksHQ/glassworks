@@ -944,14 +944,25 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     private fun drawHandle(canvas: Canvas, p: CoverPainter, shape: CoverShape, value: Double) {
         val (cx, cy) = shape.handleAt(value)
         if (!shape.gauge) {
+            // The disc on whole device pixels when the knob isn't turned, as GeckoView draws HA's filtered one.
+            var discX = cx
+            var discY = cy
+            if (CoverShapes.knobRotation(shape) == 0f) {
+                val k = drawingSize / CoverShapes.VIEWBOX
+                val o = inset.toDouble()
+                val box = CoverShapes.VIEWBOX
+                discX = if (rtl) box - CoverShapes.onWholePixel(box - cx, o, k) else CoverShapes.onWholePixel(cx, o, k)
+                discY = CoverShapes.onWholePixel(cy, o, k)
+            }
             canvas.save()
-            canvas.translate(cx.toFloat(), cy.toFloat())
-            canvas.rotate(CoverShapes.knobRotation(shape))
+            canvas.translate(discX.toFloat(), discY.toFloat())
             val r = CoverShapes.KNOB_RADIUS.toFloat()
             p.withShadow(1.0, 2.0, palette.handleShadow, { paint -> canvas.drawCircle(0f, 0f, r, paint) }) {
                 style = Paint.Style.FILL
                 color = palette.handle
             }
+            canvas.translate((cx - discX).toFloat(), (cy - discY).toFloat())
+            canvas.rotate(CoverShapes.knobRotation(shape))
             knobPaint.color = palette.handleIcon
             canvas.drawPath(KNOB_CHEVRON_PATH, knobPaint)
             canvas.restore()
