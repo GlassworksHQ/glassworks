@@ -611,7 +611,7 @@ class ScreenPolicy(
                 // lockNow can be retried until SCREEN_OFF arrives, including after an explicit off.
                 if (idleHandledFor != lastActivity) {
                     idleHandledFor = lastActivity
-                    if (!sleepAsked) onIdle?.invoke()
+                    if (!sleepAsked && pm.isInteractive) onIdle?.invoke()
                 }
                 sleep("idle ${timeoutSec}s", asked = false)
             }

@@ -503,11 +503,11 @@ object FrontendUrls {
     fun shouldReturnOnIdle(url: String?, dashboard: String, firstView: String? = null): Boolean {
         val origin = url?.let(::originOf) ?: return false
         if (origin != originOf(dashboard)) return false
-        val view = segments(url)
-        val start = segments(dashboard)
+        val view = viewPath(url)
+        val start = viewPath(dashboard)
         if (view.firstOrNull() == "auth" || view == start) return false
         if (start.size < 2 && firstView != null && originOf(firstView) == origin) {
-            val first = segments(firstView)
+            val first = viewPath(firstView)
             if (first != start && (start.isEmpty() || first.firstOrNull() == start.first())) return view != first
         }
         return when (start.size) {
@@ -516,6 +516,8 @@ object FrontendUrls {
             else -> true
         }
     }
+
+    private fun viewPath(url: String) = segments(url).map { android.net.Uri.decode(it) }
 
     /** [url]'s path, as its segments: after the authority, before any query or fragment. */
     private fun segments(url: String): List<String> {

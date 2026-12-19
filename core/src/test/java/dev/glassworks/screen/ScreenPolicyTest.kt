@@ -978,6 +978,20 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
+    @Test fun powerKeyJustBeforeTheTimeoutDoesNotSignalIdleWhileScreenOffIsQueued() {
+        val screen = policy(settings = Settings().apply { idleOffSec = 10 })
+        var idle = 0
+        screen.onIdle = { idle++ }
+        screen.start(context)
+        advance(9_990)
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(false)
+        advance(20)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        advance(1_000)
+        assertEquals(0, idle)
+        screen.stop()
+    }
+
     @Test fun manualOffAndDisabledTimeoutsNeverSignalIdle() {
         activeAdmin()
         val settings = Settings(screenMode = "always").apply { idleOffSec = 10 }

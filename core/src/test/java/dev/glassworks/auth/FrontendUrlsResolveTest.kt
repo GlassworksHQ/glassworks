@@ -166,6 +166,8 @@ class FrontendUrlsResolveTest {
         assertTrue(FrontendUrls.shouldReturnOnIdle("$wall/0", "$wall/kitchen"))
         assertTrue(FrontendUrls.shouldReturnOnIdle("$base/lovelace/lights", "$base/"))
         assertFalse(FrontendUrls.shouldReturnOnIdle("$wall/kitchen/?external_auth=1", "$wall/kitchen"))
+        assertFalse(FrontendUrls.shouldReturnOnIdle("$wall/k%C3%BCche", "$wall/küche"))
+        assertTrue(FrontendUrls.shouldReturnOnIdle("$wall/kitchen%2Flights", "$wall/kitchen/lights"))
         assertFalse(FrontendUrls.shouldReturnOnIdle("$wall/0", wall))
         assertFalse(FrontendUrls.shouldReturnOnIdle("$base/home", "$base/"))
         assertFalse(FrontendUrls.shouldReturnOnIdle("$base/lovelace/0", "$base/"))
