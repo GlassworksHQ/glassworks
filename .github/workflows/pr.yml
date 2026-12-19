@@ -465,7 +465,7 @@ jobs:
           packages: fonts-noto-cjk
       # And "⸱" (U+2E31, Mushroom's joiner) by weight, as a panel's GeckoView draws it from Android's Roboto (#2907):
       # the fallback a capture host builds, from the same script (Roboto 2.138 by sha256, cut down to that glyph,
-      # family Noto), for the next step only.
+      # family Noto), for the next step only. It also installs Android 10's Noto Sans Hebrew (#3086), by sha256.
       - name: U+2E31 fallback for the capture's browser check
         if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
         run: |

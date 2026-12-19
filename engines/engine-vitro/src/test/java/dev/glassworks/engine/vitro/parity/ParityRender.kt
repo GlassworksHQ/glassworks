@@ -929,9 +929,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.LightModeButton>()
                             .single { it.isShown && it.contentDescription == label }.performClick()
                         settle(view, ref, w, h)
-                        check(ParityViews.all(sheet).any { it.isShown && it.tag == "tile-feature:light-color" })
-                        ParityViews.all(sheet).filterIsInstance<ScrollView>().single { it.isShown }.apply { scrollTo(0, getChildAt(0).height) }
-                        settle(view, ref, w, h)
+                        // A group's member at the bottom; a single light has none (#3087).
+                        if (store[id]?.attributes?.get("entity_id") is List<*>) {
+                            check(ParityViews.all(sheet).any { it.isShown && it.tag == "tile-feature:light-color" })
+                            ParityViews.all(sheet).filterIsInstance<ScrollView>().single { it.isShown }.apply { scrollTo(0, getChildAt(0).height) }
+                            settle(view, ref, w, h)
+                        }
                     }
                     if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
                     // A Talk case (#2880): the sheet's microphone row in the case's state, as HA's dialog is told it.

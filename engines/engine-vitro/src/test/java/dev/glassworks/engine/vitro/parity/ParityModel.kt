@@ -130,8 +130,12 @@ data class ParityFrame(
  * How far a case may drift before it counts. The host harness judges structure only: the card's bounds, its texts'
  * sizes and the texts it shows. How the card looks is the device run's to judge (DeviceParityReportTest), on Android:
  * desktop Chromium against Robolectric can't tell a Vitro bug from how two hosts rasterize.
+ *
+ * [bounds] is 3 CSS px (2 before #3086): the host's references are Chromium's, and a dialog of many lines drifts by
+ * Chromium's per-line rounding, which isn't GeckoView's (Chromium rounds a line's descent to the nearest pixel,
+ * GeckoView rounds it up). The device run judges what a panel draws, with its own limits.
  */
-data class Threshold(val bounds: Double = 2.0, val font: Double = 1.0, val missingText: Int = 0, val extraText: Int = 0) {
+data class Threshold(val bounds: Double = 3.0, val font: Double = 1.0, val missingText: Int = 0, val extraText: Int = 0) {
     companion object {
         fun parse(o: JSONObject?): Threshold {
             val d = Threshold()
