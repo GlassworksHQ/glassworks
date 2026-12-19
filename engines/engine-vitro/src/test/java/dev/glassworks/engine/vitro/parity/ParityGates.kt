@@ -405,11 +405,15 @@ object ParityGates {
                 }.maxByOrNull { k -> minOf(a.length, stem(vitro[k].visible).length) }
             if (sameText != null) {
                 val v = vitro[sameText]
+                // The edge rule reads the Vitro run whole, so it holds only while no other web run has claimed any of it:
+                // a web "Desk" inside Vitro's "Desk Lam" mustn't let a web "Desk Lamp" pass on the same "Desk" (#3081
+                // review). And on as many lines: an edge char never moves a word to another line.
+                val whole = left[sameText] == shown[sameText]
                 takeAll(sameText)
                 val why = when {
                     wv.contains('…') || v.visible.contains('…') ->
                         if (cutWithinSlack(wr, v)) null else "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
-                    sameButEdge(wr, v) -> null
+                    whole && wr.lines == v.lines && sameButEdge(wr, v) -> null
                     else -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
                 }
                 return TextPair(wr, v, listOfNotNull(why))

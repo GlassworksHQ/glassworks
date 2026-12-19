@@ -79,11 +79,14 @@ internal object ShownChars {
     /**
      * Whether a character from [l] to [r] is shown between [clipLeft] and [rightEdge] ([rightEdge]'s answer). [reach]
      * moves both edges out (or in, when negative): [EDGE] out and in read the characters on the edge ([VitroDump]'s
-     * `outer` and `inner`).
+     * `outer` and `inner`). Moved in, the edges themselves are left out: a middle exactly [EDGE] inside is on the edge,
+     * as one exactly [EDGE] outside is, so the band is the same width both ways (#3081 review).
      */
     fun shows(l: Float, r: Float, clipLeft: Int, rightEdge: Float, reach: Float = 0f): Boolean {
         val mid = (l + r) / 2f
-        return mid >= clipLeft - SLACK - reach && mid <= rightEdge + reach
+        val lo = clipLeft - SLACK - reach
+        val hi = rightEdge + reach
+        return if (reach < 0f) mid > lo && mid < hi else mid >= lo && mid <= hi
     }
 
     /**

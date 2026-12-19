@@ -915,7 +915,9 @@ export async function pageProbe(opts, topLevelViewCards) {
           if (!c.r) { if (/\s/.test(c.ch) && last >= 0) s2 += ' '; continue; }
           const x = (c.r.left + c.r.right) / 2;
           const y = (c.r.top + c.r.bottom) / 2;
-          if (!(x >= clip.l - d && x <= clip.r + d && y >= clip.t && y <= clip.b)) continue;
+          // Moved in, the edges themselves are left out, as in ShownChars.shows: the band is as wide inside as out.
+          const inX = d < 0 ? x > clip.l - d && x < clip.r + d : x >= clip.l - d && x <= clip.r + d;
+          if (!(inX && y >= clip.t && y <= clip.b)) continue;
           if (c.line !== last && last >= 0) s2 += ' ';
           last = c.line;
           s2 += c.ch;
