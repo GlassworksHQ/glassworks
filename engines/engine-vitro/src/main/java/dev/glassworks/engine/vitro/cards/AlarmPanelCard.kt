@@ -75,11 +75,25 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 setColor(if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF5F5F5.toInt())
             },
             GradientDrawable().apply { setColor(if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF6B6B6B.toInt()) },
-        )).apply { setLayerInsetTop(1, ctx.px(55f)) }
+        // GeckoView snaps the 1 px line to whole device px, at least one: one row at 1.5x, where 55 px rounded to two (#3075).
+        )).apply { setLayerInsetTop(1, ctx.px(56f) - maxOf(1, kotlin.math.floor(ctx.dp).toInt())) }
         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-        addView(codeLabel, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+        addView(codeLabel, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP).apply { topMargin = restingLabelTop(codeLabel) })
         addView(codeView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = ctx.px(10f) })
     }
+    /**
+     * The resting label's top in the field, px: ha-input's label sits 20 px down the field on a 1.2 line (wa-input-mixin,
+     * as [HaCodeDialog]'s), its baseline where GeckoView puts it. Centered in the field, it drew a px higher (#3075).
+     */
+    private val restingLabelTop = restingLabelTop(codeLabel)
+
+    private fun restingLabelTop(label: TextView): Int {
+        val p = label.paint
+        val fm = p.fontMetrics
+        val baseline = kotlin.math.floor(20f * ctx.dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, p.textSize, 1.2f * p.textSize) + 0.5f).toInt()
+        return baseline + p.fontMetricsInt.ascent
+    }
+
     private val keypad = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(ctx.px(12f), ctx.px(12f), ctx.px(12f), ctx.px(12f))
@@ -252,7 +266,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             fun top(v: View) = paddingTop + (inner - v.measuredHeight) / 2
             if (title.visibility != GONE) {
                 val left = if (rtl) w - paddingLeft - title.measuredWidth else paddingLeft
-                title.layout(left, top(title), left + title.measuredWidth, top(title) + title.measuredHeight)
+                // One line: its baseline where GeckoView puts it in the header's line (#3075).
+                val titleTop = if (title.lineCount <= 1) paddingTop + geckoBaselineIn(title, inner) - title.baseline else top(title)
+                title.layout(left, titleTop, left + title.measuredWidth, titleTop + title.measuredHeight)
             }
             if (chip.visibility == GONE) return
             // The chip as GeckoView lays it out, px from the header's left, unrounded: its padding and icon, and its
@@ -270,6 +286,10 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val left = ExactOrigin.snap(origin, from)
             val chipTop = top(chip)
             chip.layout(left, chipTop, ExactOrigin.snap(origin, from + chipW), chipTop + chip.measuredHeight)
+            // The label's baseline where GeckoView puts it in the chip (#3075).
+            if (label.visibility != GONE && label.lineCount <= 1) {
+                label.offsetTopAndBottom(geckoBaselineIn(label, chip.height) - label.baseline - label.top)
+            }
             // GeckoView draws the label's glyphs from the chip's exact left, not from the px it rounds the chip's box to.
             (label as? GeckoCutText)?.textOriginPx = if (rtl) 0f else (origin + from - left).toFloat()
         }
@@ -406,6 +426,13 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
      * the foreground, still draws over both.
      */
     private class KeyFrame(context: android.content.Context, var fill: android.graphics.drawable.Drawable) : FrameLayout(context) {
+        /** A digit's baseline where GeckoView puts it in its 56 px button (#3075). */
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            super.onLayout(changed, left, top, right, bottom)
+            val digit = getChildAt(0) as? TextView ?: return
+            digit.offsetTopAndBottom(geckoBaselineIn(digit, height) - digit.baseline - digit.top)
+        }
+
         override fun dispatchDraw(canvas: Canvas) {
             super.dispatchDraw(canvas)
             fill.setBounds(0, 0, width, height)
@@ -443,8 +470,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         codeView.visibility = if (empty) GONE else VISIBLE
         codeLabel.textSize = if (empty) 14f else 12f
         (codeLabel.layoutParams as FrameLayout.LayoutParams).apply {
-            gravity = if (empty) Gravity.CENTER_VERTICAL else Gravity.TOP
-            topMargin = if (empty) 0 else ctx.px(8f)
+            gravity = Gravity.TOP
+            topMargin = if (empty) restingLabelTop else ctx.px(8f)
             codeLabel.layoutParams = this
         }
     }
@@ -648,3 +675,16 @@ internal object AlarmPanelCardSpec : CardSpec(
     fullHeight = true,
     configError = { inDomain("alarm_control_panel", message = "Invalid configuration") },
 )
+
+/**
+ * Where GeckoView puts the baseline of a one-line [tv] centered in a box [box] px tall, px from the box's top (#3075):
+ * the font's content area (its ascent and descent rounded out to whole px, [CssLineBoxSpan.geckoAscentDescent])
+ * centered, and the baseline on the nearest px, a half px down. Android floors the half px and takes the ascent a px
+ * short, so the alarm panel's 24 px title drew 2 px higher than HA's, and its chip label and digits a px higher.
+ * A line box round the text centers the same way, so this holds for the title's 1.2 line too. Layout only.
+ */
+private fun geckoBaselineIn(tv: TextView, box: Int): Int {
+    val fm = tv.paint.fontMetrics
+    val (a, d) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, tv.textSize)
+    return kotlin.math.floor((box - a - d) / 2f + a + 0.5f).toInt()
+}
