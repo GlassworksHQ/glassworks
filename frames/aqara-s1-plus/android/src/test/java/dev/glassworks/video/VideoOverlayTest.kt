@@ -72,7 +72,10 @@ class VideoOverlayTest {
     @Test fun noSurfaceUntilSomethingPlays() {
         val hub = VideoHub()
         hub.attach(Controls())
-        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub))
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub).apply {
+            attachSurface = hub::surface // as VideoWiring wires it
+            detachSurface = hub::detachSurface
+        })
         fun surfaces() = (0 until o.childCount).map(o::getChildAt).filterIsInstance<SurfaceView>()
         o.update(VideoState(generation = 1))
         Mockup.layout(o)
