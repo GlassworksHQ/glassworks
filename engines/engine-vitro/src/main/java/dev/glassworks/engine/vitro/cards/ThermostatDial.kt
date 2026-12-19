@@ -451,6 +451,14 @@ internal class ThermostatDialView(
     private var boxSize = 0f
     private var boxTop = 0f
 
+    /** More Info's exact dial top minus its laid-out top, in px. Cards already supply the fraction in [setGeckoBox]. */
+    var numberTopOffset = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     /** The middle of the box across, unsnapped: what the info's texts center on. */
     private var infoCx = 0f
 
@@ -925,8 +933,8 @@ internal class ThermostatDialView(
      * the leading split over them ([CssLineBoxSpan.geckoAbove]), so 16 px Roboto on its 38.4 px line is 27.7 px down,
      * where Blink's split gives 27.4 and the glyphs land a device px higher in a text drawn at whole px (the label and
      * the current temperature, #1314), and the big number's whole part and decimals: a device px high on the device run
-     * with Blink's split (#2235), and its unit (a device px high in More Info's dial, #2235). The state keeps
-     * [lineBaseline]: it matches.
+     * with Blink's split (#2235), and its unit (a device px high in More Info's dial, #2235). The state and the humidifier's
+     * bottom unit keep [lineBaseline].
      */
     private fun geckoLineBaseline(top: Float, lineH: Float, p: Paint): Float {
         p.getFontMetrics(fmBuf)
@@ -1173,7 +1181,8 @@ internal class ThermostatDialView(
      * decimals (0.42 em on a 1.33 line) under the unit (0.33 em on a 1.2 line), both at the bottom of a box
      * [numberHeight] tall.
      */
-    private fun drawNumber(canvas: Canvas, whole: String, dec: String, x: Float, top: Float, alpha: Float, hit: RectF) {
+    private fun drawNumber(canvas: Canvas, whole: String, dec: String, x: Float, rowTop: Float, alpha: Float, hit: RectF) {
+        val top = rowTop + numberTopOffset
         val color = CardSurface.withAlpha(ctx.theme.primaryTextColor, alpha)
         bigPaint.color = color
         unitPaint.color = color
