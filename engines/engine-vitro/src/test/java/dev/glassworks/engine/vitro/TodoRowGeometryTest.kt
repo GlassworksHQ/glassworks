@@ -302,6 +302,8 @@ class TodoRowGeometryTest {
     @Test fun theStrikeCoversTheVisiblePartOfAClippedHebrewSummary() {
         hebrewSummary(TodoItem("a", "לנקות את מסנן המייבש", true)) { row ->
             val summary = row.summary
+            // Manual layout skips the pre-draw pass where TextView scrolls to the start of the RTL line.
+            summary.onPreDraw()
             assertTrue("the line scrolls to its right end", summary.scrollX != 0)
             val image = bitmap(row)
             val y = summary.top + summary.baseline - 5
