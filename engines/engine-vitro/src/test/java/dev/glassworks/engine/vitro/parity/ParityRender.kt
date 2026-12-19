@@ -414,12 +414,25 @@ object ParityViews {
         .filter { (it is TextView || it is EntityRowView) && it.width > 0 && it.height > 0 && shown(it, slot) }
         .flatMap { v ->
             when (v) {
-                is TextView -> if (v.text.isBlank()) emptyList() else listOf(v to Drawn(v.text, v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
+                is TextView -> if (v.text.isBlank()) emptyList() else listOf(v to Drawn(laidOutText(v), v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
                     .map { v to Drawn(it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint) }
                 else -> emptyList()
             }
         }.toList()
+
+    /**
+     * [v]'s text as its layout holds it, when that's the text behind a direction mark
+     * ([dev.glassworks.engine.vitro.ui.GeckoCutText]'s, which its getText() leaves out); else its text. A reader's
+     * offsets then index the layout: a Hebrew title in a left-to-right page was matched a char early, without its last
+     * letter, the leftmost one, and read 15.7 px right (#3033).
+     */
+    fun laidOutText(v: TextView): CharSequence {
+        val shown = v.layout?.text ?: return v.text
+        val text = v.text
+        return if (shown.length == text.length + 1 && (shown[0] == '\u200e' || shown[0] == '\u200f') &&
+            shown.subSequence(1, shown.length).toString() == text.toString()) shown else text
+    }
 
     /** The views that draw their own text, described for screen readers: shown leaves that aren't TextViews. */
     fun describedViews(slot: View): List<View> = all(slot)
