@@ -69,6 +69,17 @@ internal object ShownChars {
         return min(x0, x1) to max(x0, x1)
     }
 
+    /**
+     * How many of [text]'s UTF-16 units from [offset] (before [end]) are one char: two for a surrogate pair, a char past
+     * U+FFFF (an emoji), which is drawn whole and so is read whole, shown or not as one. Read unit by unit, an emoji on
+     * the edge could show its high half alone, where the web probe reads the pair whole or not at all (#3113).
+     */
+    fun units(text: CharSequence, offset: Int, end: Int): Int =
+        if (offset + 1 < end && Character.isHighSurrogate(text[offset]) && Character.isLowSurrogate(text[offset + 1])) 2 else 1
+
+    /** [a] and [b] as one span: a surrogate pair's two halves ([units]). */
+    fun union(a: Pair<Float, Float>, b: Pair<Float, Float>): Pair<Float, Float> = min(a.first, b.first) to max(a.second, b.second)
+
     /** Whether [line] of [layout] is laid out right to left, or holds a right-to-left char ([span]). */
     fun bidi(layout: Layout, line: Int): Boolean {
         if (layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT) return true
@@ -95,10 +106,11 @@ internal object ShownChars {
         val right = rightEdge(clipRight, exactRight)
 
         /**
-         * The band's right edge: the nearer of the exact edge and the whole-px clip's own. An ancestor that clips the
-         * view short of its exact edge cuts it there, not at the slack [right] gives it.
+         * The band's right edge: the exact edge, while the whole-px clip is that edge rounded (within [SLACK] of it: a
+         * name's box at 143.3 is clipped at 143, and its band stays on 143.3, #3113). An ancestor that clips the view
+         * further in cuts it at the clip's own edge, not at the slack [right] gives it.
          */
-        private val bandRight = min(exactRight ?: Float.MAX_VALUE, clipRight.toFloat())
+        private val bandRight = exactRight?.takeIf { it <= clipRight + SLACK } ?: clipRight.toFloat()
 
         fun shows(l: Float, r: Float): Boolean = shows(l, r, clipLeft, right)
 

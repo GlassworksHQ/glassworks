@@ -277,15 +277,19 @@ object VitroDump {
                     continue
                 }
                 val ch = text[o]
+                // A surrogate pair is one char, read whole (ShownChars.units).
+                val n = ShownChars.units(text, o, if (es != null && es > o) min(end, es) else end)
+                val chars = text.subSequence(o, o + n)
                 // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
-                val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi)
+                val first = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi)
+                val (l, r) = if (n == 1) first else ShownChars.union(first, ShownChars.span(layout, line, o + 1, ox, at[0].toFloat(), d.exact, bidi))
                 if (edges.shows(l, r)) {
-                    sb.append(ch)
+                    sb.append(chars)
                     if (!ch.isWhitespace() && ch != '\u00A0') { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
-                if (edges.sure(l, r)) sbIn.append(ch)
-                if (edges.may(l, r)) sbOut.append(ch)
-                o++
+                if (edges.sure(l, r)) sbIn.append(chars)
+                if (edges.may(l, r)) sbOut.append(chars)
+                o += n
             }
             if (!read.add(sb, sbIn, sbOut)) continue
             if (lineRight > lineLeft) {

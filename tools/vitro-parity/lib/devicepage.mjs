@@ -637,6 +637,31 @@ export async function pageProbe(opts, topLevelViewCards) {
   };
   const transform = (t, how) => how === 'uppercase' ? t.toUpperCase() : how === 'lowercase' ? t.toLowerCase()
     : how === 'capitalize' ? t.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t;
+  // A char past U+FFFF (an emoji) is two of a run's `chars`, a surrogate pair, each with its own range rect. GeckoView
+  // draws it whole, so it shows or not as one: the pair's high half takes the box both halves have, and the low half
+  // none, so it's never kept alone (its drawn text is '' anyway). Read half by half, an emoji on the edge could show
+  // on one side and not the other, where Vitro's dump reads the pair as one (ShownChars.units, #3113).
+  const pairSurrogates = (chars) => {
+    for (let i = 0; i + 1 < chars.length; i++) {
+      const a = chars[i];
+      const b = chars[i + 1];
+      const hi = a.ch.charCodeAt(0);
+      const lo = b.ch.charCodeAt(0);
+      if (hi < 0xd800 || hi > 0xdbff || lo < 0xdc00 || lo > 0xdfff) continue;
+      if (a.r && b.r) {
+        const l = Math.min(a.r.left, b.r.left);
+        const r = Math.max(a.r.right, b.r.right);
+        const t = Math.min(a.r.top, b.r.top);
+        const bt = Math.max(a.r.bottom, b.r.bottom);
+        a.r = { left: l, right: r, top: t, bottom: bt, width: r - l, height: bt - t };
+      } else {
+        a.r = a.r || b.r;
+      }
+      b.r = null;
+      i++;
+    }
+    return chars;
+  };
   // A `::first-letter` text-transform (HA's logbook: `.primary-text:first-letter { text-transform: capitalize }` draws
   // a raw state "off" as "Off"): the letter as drawn. It belongs to the text's block container (its first ancestor
   // that isn't inline; a flex item such as that span is blockified) and reaches only the text its first letter is in.
@@ -768,6 +793,7 @@ export async function pageProbe(opts, topLevelViewCards) {
           chars.push({ ch: rawNd[i], r: r && r.width + r.height > 0 ? r : null });
         }
       }
+      pairSurrogates(chars);
       const lineTops = [];
       const lineOf = (r) => {
         let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
@@ -955,7 +981,9 @@ export async function pageProbe(opts, topLevelViewCards) {
           if (!(inX && y >= clip.t && y <= clip.b)) continue;
           if (c.line !== last && last >= 0) s2 += '\n';
           last = c.line;
-          s2 += c.drawn;
+          // A collapsed "\n" (or tab) in `white-space: normal` text is drawn as a space, on the line it sits on: only a
+          // new line of boxes starts a line here (#3113).
+          s2 += /\s/.test(c.ch) ? ' ' : c.drawn;
         }
         return s2.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
       };
