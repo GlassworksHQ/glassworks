@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.hebrewLine
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import java.util.TimeZone
@@ -332,10 +333,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         var above = primary[1].toInt()
         var ascent = above
         var descent = line - above
-        if (fullText.any { it in '\u0590'..'\u05FF' }) {
-            // Noto Sans Hebrew: hhea (2189, -600) / 2048, rounded out by FreeType.
-            val ha = kotlin.math.ceil(2189f / 2048f * sizePx - 1f / 64f).toInt()
-            val hd = kotlin.math.ceil(600f / 2048f * sizePx - 1f / 64f).toInt()
+        hebrewLine(fullText, sizePx)?.let { (ha, hd) ->
             if (ha + hd > line) {
                 line = ha + hd
                 above = ha

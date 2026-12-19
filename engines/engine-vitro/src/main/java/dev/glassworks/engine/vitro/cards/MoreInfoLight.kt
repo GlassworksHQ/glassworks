@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -46,6 +47,10 @@ internal object MoreInfoLightPresenter : MoreInfoPresenter {
  * tall within 200–320 px), the `ha-icon-button-group` (power, then the brightness, color and color temperature
  * toggles after a separator, and white after another), and the favorite colors (an entity with a registry entry: its
  * own, else HA's defaults for its color modes). Under them, the effect menu in the select container.
+ *
+ * In a right-to-left language (#3087) the button group's flex row starts at the right (power at the right end), the
+ * color picker's eyedropper sits at its `inset-inline-end`, the top left, and each row of favorites runs from the right.
+ * Android lays every view out left to right on a panel, so these read the page's direction ([pageRtl]).
  */
 internal class MoreInfoLightView(private val host: MoreInfoHost, private val entityId: String) : LinearLayout(host.ctx.context) {
     private val ctx: VitroCardContext = host.ctx
@@ -85,13 +90,17 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
     private val picker = FrameLayout(ctx.context).apply {
         addView(wheel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(eyedropper, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or Gravity.END))
+        // `.native-color-picker`: `top: 0; inset-inline-end: 0` of the picker's `.color-container`.
+        val end = if (pageRtl(this)) Gravity.LEFT else Gravity.RIGHT
+        addView(eyedropper, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or end))
     }
     private var temp: ColorTempSliderView? = null
     private var tempRange: Pair<Int, Int>? = null
     private val bar = LinearLayout(ctx.context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        // [build] orders it from the page's start; Android's row stays left to right.
+        layoutDirection = LAYOUT_DIRECTION_LTR
         background = GradientDrawable().apply {
             cornerRadius = 28f * ctx.dp
             setColor(0x1A8B9197)
@@ -243,18 +252,22 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             }
             add(main, LayoutParams(MATCH_PARENT, h))
             val b = ctx.px(48f)
-            fun sep() = bar.addView(separator(), LayoutParams(ctx.px(1f).coerceAtLeast(1), ctx.px(40f)).apply { setMargins(ctx.px(1f), 0, ctx.px(1f), 0) })
-            if (caps.brightness) bar.addView(power, LayoutParams(b, b))
+            // `ha-icon-button-group`'s flex row, in HA's order from the start: the right end in RTL.
+            val buttons = ArrayList<Pair<View, LayoutParams>>()
+            fun sep() = buttons.add(separator() to LayoutParams(ctx.px(1f).coerceAtLeast(1), ctx.px(40f)).apply { setMargins(ctx.px(1f), 0, ctx.px(1f), 0) })
+            fun button(v: View) = buttons.add(v to LayoutParams(b, b))
+            if (caps.brightness) button(power)
             if (caps.color || caps.colorTemp) {
                 sep()
-                bar.addView(modeButtons.getValue(LightMode.BRIGHTNESS), LayoutParams(b, b))
+                button(modeButtons.getValue(LightMode.BRIGHTNESS))
             }
-            if (caps.color) bar.addView(modeButtons.getValue(LightMode.COLOR), LayoutParams(b, b))
-            if (caps.colorTemp) bar.addView(modeButtons.getValue(LightMode.TEMP), LayoutParams(b, b))
+            if (caps.color) button(modeButtons.getValue(LightMode.COLOR))
+            if (caps.colorTemp) button(modeButtons.getValue(LightMode.TEMP))
             if (caps.white) {
                 sep()
-                bar.addView(white, LayoutParams(b, b))
+                button(white)
             }
+            for ((v, lp) in if (pageRtl(bar)) buttons.asReversed() else buttons) bar.addView(v, lp)
             add(bar, LayoutParams(WRAP_CONTENT, b).apply { gravity = Gravity.CENTER_HORIZONTAL })
             add(favorites, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
         }
@@ -468,7 +481,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
 /**
  * `ha-more-info-favorites` of `ha-more-info-light-favorite-colors`: `ha-favorite-color-button`s, 40 px circles 16 px
  * apart, wrapped and centred within 250 px; a light color (luminosity over 0.8) gets a 1 px `--divider-color` border.
- * A tap turns the light on in that color (`_apply`: the favorite's own keys).
+ * A tap turns the light on in that color (`_apply`: the favorite's own keys). In RTL each row runs from the right.
  */
 internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
     var onPick: ((JSONObject) -> Unit)? = null
@@ -518,12 +531,14 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val perRow = ((ctx.px(250f) + gap) / (size + gap)).coerceAtLeast(1)
         val n = childCount
+        // `.container` is a flex row: in RTL its first item is at the right of each line.
+        val rtl = pageRtl(this)
         for (i in 0 until n) {
             val row = i / perRow
             val inRow = minOf(perRow, n - row * perRow)
             val rowW = inRow * size + (inRow - 1) * gap
             val x0 = (width - rowW) / 2
-            val col = i % perRow
+            val col = if (rtl) inRow - 1 - i % perRow else i % perRow
             val x = x0 + col * (size + gap)
             val y = row * (size + gap)
             getChildAt(i).layout(x, y, x + size, y + size)

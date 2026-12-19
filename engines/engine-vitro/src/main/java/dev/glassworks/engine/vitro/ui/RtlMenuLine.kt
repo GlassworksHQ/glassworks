@@ -63,3 +63,14 @@ internal class KeepLineMetricsSpan(private val ascent: Int, private val descent:
         if (fm.descent > fm.bottom) fm.bottom = fm.descent
     }
 }
+
+/**
+ * GeckoView's `line-height: normal` box for a line with Hebrew in it: Noto Sans Hebrew's `hhea` ascent and descent
+ * (2189 and -600 of 2048) at [sizePx], rounded out as FreeType rounds them. Gecko's box for such a line is the tallest
+ * of the faces it uses, and Android rounds this face a pixel low (#2292). It assumes Noto Sans Hebrew is the device's
+ * Hebrew fallback, as AOSP's fonts.xml maps `und-Hebr` on Android 8.1, 10 and 11. Null for a text with no Hebrew.
+ */
+internal fun hebrewLine(text: CharSequence, sizePx: Float): IntArray? {
+    if (text.none { it in '\u0590'..'\u05FF' }) return null
+    return intArrayOf(kotlin.math.ceil(2189f / 2048f * sizePx - 1f / 64f).toInt(), kotlin.math.ceil(600f / 2048f * sizePx - 1f / 64f).toInt())
+}
