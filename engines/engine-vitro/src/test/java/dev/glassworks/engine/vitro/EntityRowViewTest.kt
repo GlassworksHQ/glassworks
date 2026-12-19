@@ -920,6 +920,26 @@ class EntityRowViewTest {
         }
     }
 
+    /**
+     * #3035's device run (w150 `entities-name-hebrew-full-width`): a Hebrew name cut bare at its box shows its visual
+     * left, the end of its text, as GeckoView does. The dump reads those letters: each char at Gecko's advances in
+     * visual order ([GeckoBareCut][dev.glassworks.engine.vitro.cards.GeckoBareCut]), not its first letters.
+     */
+    @Test
+    fun aHebrewNameCutBareIsReadFromItsVisualLeft() {
+        val less = nameBoxLess()
+        // Not even the "…" and a letter fit: the name is clipped bare.
+        val box = kotlin.math.ceil(EntityRowView.paint(ctx()).measureText("\u2026")).toInt()
+        val name = "מנורת המטבח"
+        put("light.kitchen", "on", "friendly_name" to name)
+        val (card, _) = render("""{"type": "entities", "entities": ["light.kitchen"]}""", widthPx = less + box)
+        val row = all(card).filterIsInstance<EntityRowView>().single()
+        assertTrue("clipped bare", row.nameSqueezed)
+        val shown = shownLetters(row.drawnTexts().first())
+        assertTrue("some letters show", shown.isNotEmpty())
+        assertTrue("the end of the name, at its left: $shown", name.endsWith(shown))
+    }
+
     private companion object {
         const val NOW = 1_794_500_000_000L
     }
