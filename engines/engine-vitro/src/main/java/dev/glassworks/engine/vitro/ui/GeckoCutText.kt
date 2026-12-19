@@ -68,6 +68,9 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         normalAscentPx = ascentPx
         normalDescentPx = descentPx
         shiftLayout = null
+        // A cut keeps the metrics it was made with ([KeepLineMetricsSpan]): the next measure makes it again.
+        memoValid = false
+        requestLayout()
         invalidate()
     }
 

@@ -32,20 +32,20 @@ import kotlin.math.min
 class ShownCharsBidiTest {
     private val width = 400
 
-    private fun layout(text: String): Layout =
-        StaticLayout.Builder.obtain(text, 0, text.length, TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 21f }, width)
+    private fun layout(text: String, w: Int = width): Layout =
+        StaticLayout.Builder.obtain(text, 0, text.length, TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 21f }, w)
             .setIncludePad(false).build()
 
-    /** Each char's span on line 0, as VitroDump reads it. */
-    private fun spans(l: Layout): List<Pair<Float, Float>> =
-        (l.getLineStart(0) until l.getLineEnd(0)).map { ShownChars.span(l, 0, it, 0f, 0f, null) }
+    /** Each char's span on [line], as VitroDump reads it. */
+    private fun spans(l: Layout, line: Int = 0): List<Pair<Float, Float>> =
+        (l.getLineStart(line) until l.getLineEnd(line)).map { ShownChars.span(l, line, it, 0f, 0f, null) }
 
-    /** The run's box across line 0 as VitroDump makes it: the union of its non-space chars' spans. */
-    private fun box(l: Layout): Pair<Float, Float> {
+    /** The run's box across [line] as VitroDump makes it: the union of its non-space chars' spans. */
+    private fun box(l: Layout, line: Int = 0): Pair<Float, Float> {
         var left = Float.MAX_VALUE
         var right = -Float.MAX_VALUE
-        for ((i, s) in spans(l).withIndex()) {
-            val ch = l.text[l.getLineStart(0) + i]
+        for ((i, s) in spans(l, line).withIndex()) {
+            val ch = l.text[l.getLineStart(line) + i]
             if (ch.isWhitespace() || ch == '\u00A0') continue
             left = min(left, s.first)
             right = max(right, s.second)
@@ -78,6 +78,26 @@ class ShownCharsBidiTest {
             assertEquals(text, l.getLineMax(0), s.sumOf { (it.second - it.first).toDouble() }.toFloat(), 0.5f)
             for (k in 1 until s.size) assertTrue("$text: ${s[k - 1]} and ${s[k]} overlap", s[k].first >= s[k - 1].second - 0.5f)
         }
+    }
+
+    @Test
+    fun aWrappedRightToLeftWordsLineKeepsItsCharsOnTheLine() {
+        // A Hebrew word too long for its box wraps inside the word: the line's last char ends where the next line starts.
+        // Its box is its own line's glyphs, never the paragraph's edge a two-line highlight fills out to (CodeRabbit
+        // r4985861286). Only lines that leave room before that edge can tell the two apart.
+        val word = "טמפרטורהנוכחיתבסלוןהגדולוהמרווח"
+        var checked = 0
+        for (w in 80..260 step 9) {
+            val l = layout(word, w)
+            for (line in 0 until l.lineCount - 1) {
+                if (l.getLineEnd(line) <= l.getLineStart(line) || w - l.getLineMax(line) < 2f) continue
+                val (left, right) = box(l, line)
+                assertEquals("w=$w line $line: box left", l.getLineLeft(line), left, 0.5f)
+                assertEquals("w=$w line $line: box right", l.getLineRight(line), right, 0.5f)
+                checked++
+            }
+        }
+        assertTrue("some wrapped line leaves room before the paragraph's edge ($checked)", checked > 0)
     }
 
     @Test

@@ -47,6 +47,13 @@ internal object ShownChars {
         val gx0 = exact?.drawnX(offset)
         val gx1 = exact?.drawnX(offset + 1)
         if (bidi && gx0 == null) {
+            // A wrapped line's last char: a highlight to the next line's start is one of two lines, which Android fills
+            // out to the paragraph's edge. It is read from its own caret and advance instead, on its own line.
+            if (offset + 1 >= end && line < layout.lineCount - 1) {
+                val x = originX + layout.getPrimaryHorizontal(offset)
+                val w = Layout.getDesiredWidth(layout.text, offset, offset + 1, layout.paint)
+                return if (layout.isRtlCharAt(offset)) x - w to x else x to x + w
+            }
             val path = Path()
             layout.getSelectionPath(offset, offset + 1, path)
             val r = RectF()

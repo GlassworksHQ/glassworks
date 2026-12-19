@@ -301,6 +301,11 @@ internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
+            // A row that fits starts at the right in RTL (`.controls-scroll` is a flex row whose start is the right),
+            // where the scroller's own gravity would leave it at the left.
+            if (pageRtl(this) && row.width > 0 && row.width <= width - paddingLeft - paddingRight) {
+                row.offsetLeftAndRight(width - paddingRight - row.width - row.left)
+            }
             // In RTL, SelectFlow puts the primary menu (Mode) at the far right. Open scrolled to the right end once,
             // then keep whatever scroll position the user moves to across later state updates.
             if (!initialRtlScrollDone && pageRtl(this) && row.width > 0 && width > 0) {

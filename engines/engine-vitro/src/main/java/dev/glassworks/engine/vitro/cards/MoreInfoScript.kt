@@ -159,6 +159,10 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
         val start = (width - slot - advance) / 2f
         val x = if (rtl) width - start - icon.width else start
         icon.offsetLeftAndRight(Math.round(x) - icon.left)
+        // A label Android's ellipsis cuts fills the room beside the icon's slot, where the row put it (centerRunAt leaves
+        // it there): right of the slot. In RTL the icon is at the right end, so the label moves left by the slot.
+        val l = label.layout
+        if (rtl && (l == null || l.lineCount != 1 || l.getEllipsisCount(0) != 0)) label.translationX = -slot.toFloat()
     }
 
     override fun dispatchDraw(canvas: Canvas) {

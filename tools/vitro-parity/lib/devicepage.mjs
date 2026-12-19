@@ -877,8 +877,9 @@ export async function pageProbe(opts, topLevelViewCards) {
             const w = ell ? ell.width : ellipsisWidth(st);
             if (ell && ell.rtl) {
               // A right-to-left line's "…" is drawn left of the leftmost character it keeps, which needn't be its last:
-              // "עוצמה Turbo 2 גבוהה" keeps "עוצמה" and "rbo 2", and its "…" is drawn where "Tu" was.
-              const kept = chars.filter((x, j) => keep[j] === true && x.line === c.line && x.r && !/\s/.test(x.ch)).map((x) => x.r.left);
+              // "עוצמה Turbo 2 גבוהה" keeps "עוצמה" and "rbo 2", and its "…" is drawn where "Tu" was. A space it keeps
+              // counts ("מצב " cut after its space): a collapsed one has no width, so it doesn't.
+              const kept = chars.filter((x, j) => keep[j] === true && x.line === c.line && x.r && x.r.width > 0).map((x) => x.r.left);
               const left = (kept.length ? Math.min(...kept) : r.left) - w;
               bx = bx ? { l: Math.min(bx.l, left), t: Math.min(bx.t, r.top), r: bx.r, b: Math.max(bx.b, r.bottom) } : { l: left, t: r.top, r: r.right, b: r.bottom };
             } else {

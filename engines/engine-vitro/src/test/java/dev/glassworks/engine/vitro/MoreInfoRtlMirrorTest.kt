@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.MoreInfoClimateView
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoVacuumView
 import dev.glassworks.engine.vitro.cards.SelectFlow
@@ -366,5 +367,82 @@ class MoreInfoRtlMirrorTest {
         val (labelText, valueText) = all(menu).filterIsInstance<GeckoCutText>()
         assertTrue("Arabic label height should be >= Roboto 24 px (got ${labelText.height})", labelText.height >= 24)
         assertEquals("Latin-only value in Arabic should stay at Roboto 28 px, not Hebrew 30 px", 28, valueText.height)
+    }
+
+    /**
+     * A menu bound again with a value whose cut needs other line metrics (CodeRabbit r4985861298): its cut is made
+     * again with the new text's Hebrew metrics, as a new menu's is, not kept from the last measure with "Auto"'s.
+     */
+    @Test fun reboundRtlMenuCutTakesTheNewValuesHebrewMetrics() {
+        val c = ctx("he")
+        val options = listOf("a" to "Auto", "t" to "Turbo 2 מהירות גבוהה")
+        val menu = HaControlSelectMenu(c, "mdi:fan", "מצב מאורר")
+        menu.setLabel("מצב מאורר")
+        menu.bind(options, "a", true)
+        val host = FrameLayout(activity)
+        host.addView(menu, FrameLayout.LayoutParams(c.px(120f), c.px(48f)))
+        activity.setContentView(host)
+        layout(host, c.px(120f), c.px(48f))
+        repeat(2) { menu.viewTreeObserver.dispatchOnPreDraw() }
+        menu.bind(options, "t", true)
+        layout(host, c.px(120f), c.px(48f))
+        repeat(2) { menu.viewTreeObserver.dispatchOnPreDraw() }
+        val value = all(menu).filterIsInstance<GeckoCutText>()[1]
+        assertEquals(30, value.height)
+        assertTrue("the cut keeps the Hebrew text's height (>=29, got ${value.layout.height})", value.layout.height >= 29)
+        assertEquals("as a new menu's cut value", 57, drawnBaseline(value, value.parent.parent as View))
+    }
+
+    /**
+     * One menu in the touch layout's scroller fits: in RTL it starts at the right (CodeRabbit r4985861294), as HA's
+     * `.controls-scroll` flex row starts there, and in LTR at the left, as before.
+     */
+    @Test @Config(qualifiers = "w360dp-h480dp-port-hdpi")
+    fun aFittingRtlSelectRowStartsAtTheRight() {
+        val s = EntityState(
+            "climate.living_room", "cool",
+            mapOf(
+                "friendly_name" to "Living Room", "hvac_modes" to listOf("off", "cool"),
+                "min_temp" to 16.0, "max_temp" to 30.0, "temperature" to 24.0, "current_temperature" to 26.0,
+                "supported_features" to 1,
+            ),
+        )
+        store.putLocal(s)
+        for (lang in listOf("he", "en")) {
+            val view = MoreInfoClimateView(ctx(lang, touch = true), s.entityId).apply { bind(s) }
+            layout(view, 540, 720)
+            val scroll = all(view).filterIsInstance<HorizontalScrollView>().first()
+            val flow = all(scroll).filterIsInstance<SelectFlow>().first()
+            assertTrue("$lang: the row fits (${flow.width} in ${scroll.width})", flow.width < scroll.width - scroll.paddingLeft - scroll.paddingRight)
+            assertEquals("$lang: not scrolled", 0, scroll.scrollX)
+            if (lang == "he") assertEquals("he: the row ends at the right padding", scroll.width - scroll.paddingRight, flow.right)
+            else assertEquals("en: the row starts at the left padding", scroll.paddingLeft, flow.left)
+        }
+    }
+
+    /**
+     * A script button whose label Android cuts with its ellipsis (a narrow sheet): in RTL its icon at the right end and
+     * the label beside it, never over it (CodeRabbit r4985861292).
+     */
+    @Test @Config(qualifiers = "w200dp-h640dp-port-hdpi")
+    fun anEllipsizedRtlScriptLabelLeavesItsIconAlone() {
+        val id = "script.goodnight"
+        store.putLocal(EntityState(id, "on", mapOf("friendly_name" to "Goodnight", "current" to 2, "mode" to "queued")))
+        val sheet = MoreInfoSheet(ctx("he")) {}
+        sheet.show(id)
+        val dm = activity.resources.displayMetrics
+        layout(sheet, dm.widthPixels, dm.heightPixels)
+        val labels = all(sheet.surface).filterIsInstance<TextView>().filter { it.text.toString() == "Cancel all" }
+        assertEquals(1, labels.size)
+        val label = labels.single()
+        val l = label.layout
+        assertTrue("the label is cut by Android's ellipsis at this width", l.lineCount != 1 || l.getEllipsisCount(0) != 0)
+        val button = label.parent as ViewGroup
+        val icon = button.getChildAt(0)
+        val labelLeft = label.left + label.translationX
+        val labelRight = label.right + label.translationX
+        assertTrue("label [$labelLeft, $labelRight] and icon [${icon.left}, ${icon.right}] in a ${button.width} px button",
+            labelRight <= icon.left || labelLeft >= icon.right)
+        assertTrue("RTL: the icon at the right end", icon.left > button.width / 2)
     }
 }

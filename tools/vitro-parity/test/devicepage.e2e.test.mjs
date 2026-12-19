@@ -203,6 +203,40 @@ test('visible text: a right-to-left block cuts at its left edge, where the "…"
   }
 });
 
+test('visible text: a right-to-left cut after a space keeps the space, and its "…" goes left of it (#3056)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's "מצב קירור" in a `direction: rtl` box that fits "מצב " and the "…" but not the next letter: the space is kept,
+    // as GeckoView keeps every character that ends before the "…", and the "…" is drawn left of the space (CodeRabbit
+    // r4985861302), not beside the last letter.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0}</style>
+      <masonry-layout><hui-card><div dir="rtl"><div class="c" id="space">מצב קירור</div></div></hui-card></masonry-layout>`);
+    const g = await page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '16px sans-serif';
+      const ell = c.measureText('…').width;
+      const el = document.getElementById('space');
+      el.style.width = `${Math.ceil(c.measureText('מצב ').width + ell) + 1}px`;
+      const n = el.firstChild;
+      const r = document.createRange();
+      const rect = (i) => { r.setStart(n, i); r.setEnd(n, i + 1); return r.getBoundingClientRect(); };
+      return { ell, spaceLeft: rect(3).left, letterLeft: rect(2).left };
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [run] = r.texts;
+    assert.equal(run.visible, 'מצב …');
+    assert.equal(run.ellipsized, true);
+    assert.ok(g.letterLeft - g.spaceLeft > 1, `the space has a width (${g.letterLeft - g.spaceLeft})`);
+    // The "…" is left of the kept space: the box starts an ellipsis's width left of it, past the last letter's.
+    assert.ok(Math.abs(run.box.x - (g.spaceLeft - g.ell)) < 1.5, `box from ${run.box.x}, space at ${g.spaceLeft}, "…" ${g.ell}`);
+    assert.ok(run.box.x < g.letterLeft - g.ell - 1, `box from ${run.box.x}, not beside the letter at ${g.letterLeft}`);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("visible text: a text whose line-height is well under its font's height reads its line box, as Vitro's dump does", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
