@@ -1,0 +1,50 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a light's tile with the brightness feature. HA mirrors it: the icon on the right, the name and state to its left, the slider filling from the right (#3065)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.salon_lamp",
+  "features": [
+   {
+    "type": "light-brightness"
+   }
+  ]
+ },
+ "expect": {
+  "light.salon_lamp": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.salon_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 77,
+     "friendly_name": "מנורה",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.salon_lamp",
+    "pl": "template",
+    "en": "מנורה"
+   }
+  ]
+ }
+}
