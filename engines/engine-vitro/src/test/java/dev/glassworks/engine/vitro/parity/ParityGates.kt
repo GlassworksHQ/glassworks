@@ -239,9 +239,10 @@ object ParityGates {
 
     /**
      * A text run's ink inside its box: [mass] (Σ contrast, 0..1 per px), its ink [width] and [height] (px), and its top
-     * ink row in the image (px; -1 with no ink).
+     * ink row in the image (px; -1 with no ink). [columns] holds each column's share of the mass from first ink
+     * to last when [rowProblems] asks for the distribution.
      */
-    data class Profile(val mass: Double, val width: Int, val height: Int, val top: Int = -1) {
+    data class Profile(val mass: Double, val width: Int, val height: Int, val top: Int = -1, val columns: List<Double> = emptyList()) {
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
         val weight: Double get() = if (width == 0) 0.0 else mass / width
     }
@@ -286,7 +287,7 @@ object ParityGates {
      * peak is at most the color's own contrast, so whatever else the box holds (an image under the text) is neither
      * ink nor the peak the ink is measured against.
      */
-    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null): Profile? {
+    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
         if (x1 <= x0 || y1 <= y0) return null
@@ -312,6 +313,7 @@ object ParityGates {
             contrast.maxOrNull() ?: 0.0
         }
         if (peak < NO_INK) return Profile(0.0, 0, 0)
+        val columns = if (withColumns) DoubleArray(x1 - x0) else null
         var mass = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
         k = 0
@@ -319,16 +321,39 @@ object ParityGates {
             val c = min(1.0, contrast[k++] / peak)
             if (c < INK_CUT) continue
             mass += c
+            if (columns != null) columns[x - x0] += c
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
         if (maxX < 0) return Profile(0.0, 0, 0)
-        return Profile(mass, maxX - minX + 1, maxY - minY + 1, minY)
+        val shares = if (columns == null) emptyList() else (minX..maxX).map { columns[it - x0] / mass }
+        return Profile(mass, maxX - minX + 1, maxY - minY + 1, minY, shares)
+    }
+
+    /**
+     * Mean distance in device px that ink would have to move along a line to match the other line (#3141).
+     * At each column boundary the difference in cumulative shares must cross that boundary (1D earth mover's
+     * distance). Center the ink extents first so padding or moving a whole run doesn't count. A different
+     * weight alone doesn't count either. A modifier changing ends moves the rest of the word by several px
+     * even when the reader reports the same string and both runs have the same width, weight and height.
+     */
+    private fun horizontalDistance(a: Profile, b: Profile): Double {
+        val width = max(a.width, b.width)
+        val leftA = (width - a.width) / 2
+        val leftB = (width - b.width) / 2
+        var balance = 0.0
+        var distance = 0.0
+        for (x in 0 until width) {
+            balance += a.columns.getOrElse(x - leftA) { 0.0 } - b.columns.getOrElse(x - leftB) { 0.0 }
+            distance += abs(balance)
+        }
+        return distance
     }
 
     /**
      * For a case that gates its texts' rows (its `text_rows`, #3072): each pair of one-line runs with the same visible
      * text whose ink top or bottom, from its slot's top ([webTop], [vitroTop]: px in each image), lies more than
-     * [MAX_TEXT_ROWS_CSS] from the web's. The text gates match text, and the ink and shape gates leave every text box
+     * [MAX_TEXT_ROWS_CSS] from the web's. Apply the same tolerance to [horizontalDistance] within the run.
+     * The text gates match text, and the ink and shape gates leave every text box
      * out, so a run drawn a few px lower in its own box passed them all: More Info's Hebrew title, 4 device px low.
      * A pair whose box has no ink on a side (nothing to read its rows from) isn't measured, and says so in [notes] (#3102).
      */
@@ -338,8 +363,8 @@ object ParityGates {
     ): List<String> = pairs.mapNotNull { p ->
         val v = p.vitro ?: return@mapNotNull null
         if (p.problems.isNotEmpty() || p.web.lines != 1 || v.lines != 1 || norm(p.web.visible) != norm(v.visible)) return@mapNotNull null
-        val pw = inkProfile(web, ww, wh, p.web.weighBox ?: p.web.box ?: return@mapNotNull null, p.web.color)
-        val pv = inkProfile(vitro, vw, vh, v.weighBox ?: v.box ?: return@mapNotNull null, v.color)
+        val pw = inkProfile(web, ww, wh, p.web.weighBox ?: p.web.box ?: return@mapNotNull null, p.web.color, withColumns = true)
+        val pv = inkProfile(vitro, vw, vh, v.weighBox ?: v.box ?: return@mapNotNull null, v.color, withColumns = true)
         val inkless = listOfNotNull("the web's".takeIf { pw == null || pw.height == 0 }, "Vitro's".takeIf { pv == null || pv.height == 0 })
         if (inkless.isNotEmpty()) {
             notes?.add("rows not measured: “${norm(p.web.visible).take(40)}” has no ink in ${inkless.joinToString(" or ")} box")
@@ -348,7 +373,11 @@ object ParityGates {
         if (pw == null || pv == null) return@mapNotNull null
         val top = (pv.top - vitroTop) - (pw.top - webTop)
         val bottom = (pv.top + pv.height - vitroTop) - (pw.top + pw.height - webTop)
-        if (max(abs(top), abs(bottom)) <= MAX_TEXT_ROWS_CSS * density) return@mapNotNull null
+        if (max(abs(top), abs(bottom)) <= MAX_TEXT_ROWS_CSS * density) {
+            val distance = horizontalDistance(pw, pv)
+            if (distance <= MAX_TEXT_ROWS_CSS * density) return@mapNotNull null
+            return@mapNotNull "different horizontal ink distribution: “${norm(p.web.visible).take(40)}” mean shift ${(distance * 10).roundToInt() / 10.0} device px"
+        }
         fun signed(n: Int) = if (n > 0) "+$n" else "$n"
         "drawn on other rows: “${norm(p.web.visible).take(40)}” ink top ${signed(top)}, bottom ${signed(bottom)} device px against the web's"
     }
