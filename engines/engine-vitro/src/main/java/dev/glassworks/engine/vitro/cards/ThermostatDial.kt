@@ -925,7 +925,8 @@ internal class ThermostatDialView(
      * the leading split over them ([CssLineBoxSpan.geckoAbove]), so 16 px Roboto on its 38.4 px line is 27.7 px down,
      * where Blink's split gives 27.4 and the glyphs land a device px higher in a text drawn at whole px (the label and
      * the current temperature, #1314), and the big number's whole part and decimals: a device px high on the device run
-     * with Blink's split (#2235). Its unit and the state keep [lineBaseline]: they match.
+     * with Blink's split (#2235), and its unit (a device px high in More Info's dial, #2235). The state keeps
+     * [lineBaseline]: it matches.
      */
     private fun geckoLineBaseline(top: Float, lineH: Float, p: Paint): Float {
         p.getFontMetrics(fmBuf)
@@ -1197,7 +1198,9 @@ internal class ThermostatDialView(
             val unitX = sideX + (if (dec.isEmpty()) 0f else decPaint.measureText(dec)) + 2f * dp
             canvas.drawText(unit, unitX, baseline, unitPaint)
         } else {
-            canvas.drawText(unit, sideX, lineBaseline(decTop - unitLine, unitLine, unitPaint), unitPaint)
+            // The unit's line ends where the decimals' starts; GeckoView puts its baseline as it does theirs. Blink's
+            // split and an unsnapped float drew it a device px high in More Info's dial (#2235).
+            canvas.drawText(unit, sideX, geckoSnappedBaseline(decTop - unitLine, unitLine, unitPaint), unitPaint)
         }
         hit.set(x - 4f * dp, top, x + numberWidth(whole, dec) + 4f * dp, top + boxH)
     }
