@@ -56,6 +56,15 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Cards in a horizontal stack and Glance cards line up with Home Assistant.** Stacked cards no longer sit a pixel off at some widths, Glance icons are no longer clipped in narrow columns, and Glance names and states start and are cut off where Home Assistant puts them. (#2841, #2950)
 - **A vacuum’s “No areas mapped” view in Vitro is laid out like Home Assistant’s.** (#2916)
 - **Vitro’s To-do list on Home Assistant before 2026.12 cuts long items and due times at the card edge,** as Home Assistant does, instead of adding “…” or wrapping. (#2942)
+- **Vitro keeps a button’s width when it switches between an icon and a spinner,** such as a camera’s Talk button while it connects. (#2930)
+- **Vitro gets its window drawing again when Android 10 or later stops showing it after a resize.** A dashboard that froze on its last picture redraws within a few seconds. (#2954)
+- **On edge-to-edge screens, Vitro’s sidebar, dashboard header and cards, and History and Logbook panels stay clear of the status bar, display cutouts and the navigation bar,** as Home Assistant’s do. (#2960, #2973, #2975)
+- **Vitro’s tile names and states start where Home Assistant draws them on 1.5× screens.** (#2965)
+- **Vitro’s weather card shows a 0° high or low on Home Assistant 2026.11 and later.** A forecast whose high or low is exactly 0° keeps it, as Home Assistant shows it. (#2966)
+- **On a slow panel, the first More Info opened from a web-drawn card no longer fills a large screen as a bottom sheet.** It opens as Home Assistant’s centered dialog, at the window’s size. (#2970)
+- **Vitro draws Home Assistant 2026.12.2’s updated cover, camera and media details.** That covers the cover dialog’s handle and arrows, a camera’s More Info filling the phone sheet with its picture, the camera placeholder and Live badge, and the narrow media card’s Pause button at full size. (#3015)
+- **Vitro’s Activity panel matches Home Assistant more closely.** On the wide layout, event times and later days’ rows no longer sit a pixel above or below Home Assistant’s, and the arrow between a name and its state is dimmed instead of as dark as the text. (#3022, #3048)
+- **Vitro draws the alarm panel’s state chip at Home Assistant’s width.** In narrow cards the chip no longer runs a pixel further past the card. (#3054)
 
 ## [1.1.8] - 2026-12-15
 

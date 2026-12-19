@@ -70,9 +70,10 @@ interface ExactHeight {
          * at whole-px heights, moved to where GeckoView draws them: each at its laid-out top plus the fractions of the
          * [ExactHeight]s above it, rounded half up, while every child above it reports one. From the first that doesn't,
          * the children are where main puts them: their laid-out tops less what the children above measured past main's
-         * heights ([mainOf]). Right after the stack's own layout: moves only, no layout, no allocation.
+         * heights ([mainOf]). [fy] is the stack's own exact-top fraction ([ExactOrigin.ofY]): a stack card in a section
+         * at 74.4 px rounds from 0.4 (#2475). Right after the stack's own layout: moves only, no layout, no allocation.
          */
-        fun stack(group: ViewGroup) {
+        fun stack(group: ViewGroup, fy: Float = 0f) {
             var extra = 0.0
             var pastMain = 0
             var exactRun = true
@@ -82,7 +83,7 @@ interface ExactHeight {
                 val top = c.top
                 val exact = if (exactRun) of(c, c.measuredHeight) else Double.NaN
                 if (exact.isNaN()) exactRun = false
-                val by = if (exactRun) ExactOrigin.roundHalfUp(top + extra) - top else -pastMain
+                val by = if (exactRun) ExactOrigin.snap(fy, top + extra) - top else -pastMain
                 if (by != 0) c.offsetTopAndBottom(by)
                 if (exactRun) extra += exact - c.measuredHeight
                 pastMain += c.measuredHeight - mainOf(c, c.measuredHeight)
@@ -93,10 +94,12 @@ interface ExactHeight {
          * Gives a vertical stack's children ([stack]) their exact-top fractions ([ExactOrigin.CarrierY]), which a grid in
          * one rounds its own rows from, as [HaGridLayout] gives its cells theirs (#3009): the fraction of its exact top
          * as [stack] places it, its whole-px top plus the fractions of the [ExactHeight]s above it, while every child up
-         * to it reports one; 0 from the first that doesn't (main's whole px). Whether any changed: a new one lays the
-         * child out again, and the stack measures again. Right after the stack's own measure, no allocation.
+         * to it reports one; 0 from the first that doesn't (main's whole px). [fy] is the stack's own fraction, added to
+         * each: a stack card's cards at 74.4 px round from 0.4 (#2475), and past the exact run they keep it, as they'd
+         * read it from the cell over them. Whether any changed: a new one lays the child out again, and the stack measures
+         * again. Right after the stack's own measure, no allocation.
          */
-        fun giveFractionsY(group: ViewGroup): Boolean {
+        fun giveFractionsY(group: ViewGroup, fy: Float = 0f): Boolean {
             var extra = 0.0
             var exactRun = true
             var changed = false
@@ -105,7 +108,7 @@ interface ExactHeight {
                 if (c.visibility == View.GONE) continue
                 val exact = if (exactRun) of(c, c.measuredHeight) else Double.NaN
                 if (exact.isNaN()) exactRun = false
-                val f = if (exactRun) ExactOrigin.fraction(extra) else 0f
+                val f = ExactOrigin.fraction(fy + if (exactRun) extra else 0.0)
                 val p = c.layoutParams as? ExactOrigin.CarrierY
                 if (p != null && p.originFractionY != f) {
                     p.originFractionY = f
@@ -121,9 +124,9 @@ interface ExactHeight {
          * How many px a vertical stack of [ExactHeight] children ([stack]) grows by, after its own measure: its exact
          * bottom rounded half up, never above where [stack] moves its last child, so no child is past its bottom
          * (#3007 review). Under a child that reports no exact height, main's height: less what its children measured past
-         * main's ([mainOf]), as [stack] moves them. Measure only, no allocation.
+         * main's ([mainOf]), as [stack] moves them. [fy] as for [stack]. Measure only, no allocation.
          */
-        fun grownBy(group: ViewGroup): Int {
+        fun grownBy(group: ViewGroup, fy: Float = 0f): Int {
             var extra = 0.0
             var lastShift = 0
             var pastMain = 0
@@ -138,10 +141,36 @@ interface ExactHeight {
                     broken = true
                     continue
                 }
-                lastShift = ExactOrigin.roundHalfUp(extra)
+                lastShift = ExactOrigin.snap(fy, extra)
                 extra += exact - c.measuredHeight
             }
-            return if (broken) -pastMain else maxOf(ExactOrigin.roundHalfUp(extra), lastShift)
+            return if (broken) -pastMain else maxOf(ExactOrigin.snap(fy, extra), lastShift)
+        }
+
+        /**
+         * What a vertical stack's shown children add to its whole-px height, device px, from their exact heights ([of]):
+         * NaN when one of them reports none. Right after the stack's own measure, before it grows ([grownBy]).
+         */
+        fun fractions(group: ViewGroup): Double {
+            var extra = 0.0
+            for (i in 0 until group.childCount) {
+                val c = group.getChildAt(i)
+                if (c.visibility == View.GONE) continue
+                val exact = of(c, c.measuredHeight)
+                if (exact.isNaN()) return Double.NaN
+                extra += exact - c.measuredHeight
+            }
+            return extra
+        }
+
+        /** What a vertical stack's shown children measured past main's heights ([mainOf]), device px. */
+        fun pastMain(group: ViewGroup): Int {
+            var past = 0
+            for (i in 0 until group.childCount) {
+                val c = group.getChildAt(i)
+                if (c.visibility != View.GONE) past += c.measuredHeight - mainOf(c, c.measuredHeight)
+            }
+            return past
         }
     }
 }

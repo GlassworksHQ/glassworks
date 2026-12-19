@@ -11,13 +11,13 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.BaseAdapter
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.ListView
 import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookEntry
+import dev.glassworks.engine.vitro.cards.LogbookItem
 import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.LogbookUsersFeed
 import dev.glassworks.engine.vitro.cards.cssText
@@ -80,6 +80,7 @@ internal class LogbookPanelView(
         users.stop()
         filterInput = null
         entries = emptyList()
+        fractions = FloatArray(0)
         adapter.notifyDataSetChanged()
         results.removeAllViews()
     }
@@ -165,6 +166,7 @@ internal class LogbookPanelView(
     private fun render(next: List<LogbookEntry>) {
         if (next === entries && timeline.parent != null) return
         entries = next
+        fractions = FloatArray(next.size) { Float.NaN }
         if (next.isEmpty()) {
             if (query.targetCount > 0 || query.filters.active) showEmpty(hasTargets = true)
             else message(HaText.ui("ui.components.logbook.entries_not_found"))
@@ -198,6 +200,33 @@ internal class LogbookPanelView(
         if (floating.text != label) rows.setDate(floating, label)
     }
 
+    /**
+     * Each shown item's exact-top fraction ([LogbookItem.fraction]) by position, for the entries shown now. lit-virtualizer
+     * puts an item at the sum of the measured heights above it, so the fraction is carried down from the item laid out
+     * just above, which the ListView has measured when it asks for the next one. An item scrolled back into view keeps
+     * the fraction it had; one never shown under a measured item starts at 0. Nothing off screen is measured. NaN is
+     * "not known yet", so a known 0 stays one. Sized to the entries when they're rendered.
+     */
+    private var fractions = FloatArray(0)
+
+    /**
+     * Whether the items stack from their fractions: the wide timeline, whose rows are whole px (72 CSS px at least,
+     * 108 device px). A narrow list row is a stack of 22.4 and 19.2 CSS px lines, unrounded in HA, which its row
+     * doesn't report yet; stacked from whole-px rows, its second day's rows moved up and their chevrons a px past HA's
+     * (logbook-panel-light-narrow), so the list keeps whole px until its rows report their exact heights.
+     */
+    private val stacked = wide
+
+    private fun fractionAt(position: Int): Float {
+        if (position == 0 || !stacked) return 0f
+        val above = list.getChildAt(position - 1 - list.firstVisiblePosition) as? LogbookItem
+        val cached = if (position < fractions.size) fractions[position] else Float.NaN
+        val f = if (above != null && above.position == position - 1 && !above.isLayoutRequested) above.nextFraction
+        else if (cached.isNaN()) 0f else cached
+        if (position < fractions.size) fractions[position] = f
+        return f
+    }
+
     /** Like lit-virtualizer, each visible item owns its day's header if it starts the day. */
     private inner class Entries : BaseAdapter() {
         override fun getCount() = entries.size
@@ -219,8 +248,10 @@ internal class LogbookPanelView(
                 }
                 ctx.watchEntity(id)
             }
-            val box = convertView as? LinearLayout ?: LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            val box = convertView as? LogbookItem ?: LogbookItem(context)
             box.removeAllViews()
+            box.position = position
+            box.fraction = fractionAt(position)
             if (first) box.addView(rows.dateView(date(e)), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val row = rows.row(e, first, last, HaLogbook.NameDetail.AREA)
             row.isClickable = false

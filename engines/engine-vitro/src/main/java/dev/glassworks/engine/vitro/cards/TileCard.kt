@@ -58,13 +58,12 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.runGuarded
 
 /**
- * Native HA `tile` card + Tier 2 HACS fast-path for `custom:mushroom-entity-card`,
- * `custom:mushroom-light-card`, `custom:mushroom-fan-card`, `custom:mushroom-cover-card`,
- * and `custom:mushroom-template-card`.
+ * Native HA `tile` card + Tier 2 HACS fast-path for `custom:mushroom-entity-card`, `custom:mushroom-light-card`,
+ * `custom:mushroom-fan-card`, `custom:mushroom-cover-card` and `custom:mushroom-template-card`.
  *
  * [config] is internal for the features (TileCardFeatures.kt) and the Mushroom template layout (MushroomTileLayout.kt).
  */
-class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : CardSurface(ctx), CssMinContent {
+class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : CardSurface(ctx), CssMinContent, dev.glassworks.engine.vitro.ui.ExactHeight {
     // HA's tile and Mushroom's cards lay their content out from the card's outer edge.
     override val contentInsideBorder: Boolean get() = false
     /**
@@ -192,9 +191,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
     private var mushroomColumn: View? = null
 
-    /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. */
-    // Internal for TileCardFeatures.kt.
+    /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. Internal for TileCardFeatures.kt. */
     internal var inlineFeatures: View? = null
+
+    /** The tile's exact height at its own height ([tileExactHeightPx], #2475). */
+    override val exactHeightPx: Float get() = tileExactHeightPx(tileContainer, verticalInfo, fixedInfoTitle, titleView, stateView)
 
     private var minContentPx = -1
 

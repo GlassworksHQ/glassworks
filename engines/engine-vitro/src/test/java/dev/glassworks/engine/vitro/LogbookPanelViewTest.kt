@@ -313,6 +313,132 @@ class LogbookPanelViewTest {
         assertTrue(handedOff.isEmpty())
     }
 
+    /**
+     * #2285: the wide panel's time (`.time`, a flex column centering its one 19.2 px line) sits on the baseline GeckoView
+     * centers it on, halving in app units and drawing it on the nearest device px, not on Android's floored center: a
+     * device px above HA's at 1.5 (logbook-panel-stored-integrations-dark, wide: ink 323.2 against 324.2).
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aTimelineRowsTimeSitsOnGeckosCenteredBaseline() {
+        val v = panel(wide = true)
+        subs.single().event(events(1), true)
+        settle(v)
+        val row = all(list(v)).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().first()
+        val time = row.getChildAt(0) as TextView
+        val dp = row.resources.displayMetrics.density
+        assertEquals(1.5f, dp)
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        val expected = snap.centeredBaseline(0, snap.au(row.height.toFloat(), dp), snap.lineAu(time.paint, dp), time.paint, dp)
+        assertEquals("the time's baseline in its ${row.height} px row", expected, time.top + time.baseline)
+        assertEquals("a 72 CSS px row", 108, row.height)
+        assertEquals("Gecko's baseline in it, as the device strips have it", 60, time.top + time.baseline)
+    }
+
+    /** Events [secondsAgo] before now, oldest first, as HA streams them. */
+    private fun eventsAgo(vararg secondsAgo: Long) = JSONObject().put("events", JSONArray().apply {
+        secondsAgo.sortedDescending().forEach { put(JSONObject().put("when", now / 1000 - it).put("entity_id", "light.kitchen").put("state", "on")) }
+    })
+
+    private fun items(v: View) = list(v).let { l -> (0 until l.childCount).map { l.getChildAt(it) as dev.glassworks.engine.vitro.cards.LogbookItem } }
+
+    /**
+     * #2285: each item of the wide list starts where the exact heights above it end, as lit-virtualizer stacks them, not
+     * at the whole px the ListView sums. A day's 38.4 CSS px header is 57.6 device px at 1.5, so the first day's two
+     * items end 0.4 px above the whole px the list puts the second day at, and that day's header is 57 px where whole px
+     * made it 58: its row a px higher, where HA has it (logbook-panel-light, wide: the second day a px low).
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aSecondDaysItemStartsWhereTheExactHeightsAboveItEnd() {
+        val v = panel(wide = true)
+        subs.single().event(eventsAgo(100, 200, 86_400 + 100), true)
+        settle(v)
+        val items = items(v)
+        assertEquals(3, items.size)
+        val header = items[0].getChildAt(0) as dev.glassworks.engine.vitro.cards.LogbookDate
+        assertEquals("a day header, 38.4 CSS px", 57.6f, header.fractionalHeight(), 0.001f)
+        var exact = 0f
+        for ((i, item) in items.withIndex()) {
+            assertEquals("item $i's fraction: the exact heights above it, less its whole px", exact - (item.top - items[0].top), item.fraction, 0.001f)
+            exact += (0 until item.childCount).sumOf { c ->
+                val child = item.getChildAt(c)
+                ((child as? dev.glassworks.engine.vitro.cards.FractionalHeight)?.fractionalHeight() ?: child.height.toFloat()).toDouble()
+            }.toFloat()
+        }
+        assertEquals("the second day's item, 0.4 px over its whole px", -0.4f, items[2].fraction, 0.001f)
+        assertEquals("the first day's header", 58, items[0].getChildAt(0).height)
+        assertEquals("the second day's header, from 0.4 px up", 57, items[2].getChildAt(0).height)
+        assertEquals("its row right under it", 57, items[2].getChildAt(1).top)
+        assertTrue("stacked in the pass that bound it, none asked for again", items.none { it.isLayoutRequested } && !list(v).isLayoutRequested)
+    }
+
+    /**
+     * #2285: the narrow list keeps whole px: its rows' exact heights aren't reported yet, and stacked from whole-px rows
+     * its second day's chevrons went a px past HA's (logbook-panel-light-narrow). Every item at its px, each day's
+     * header 58 px as before.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun theNarrowListKeepsWholePx() {
+        val v = panel(wide = false)
+        subs.single().event(eventsAgo(100, 200, 86_400 + 100), true)
+        settle(v)
+        val items = items(v)
+        assertEquals(3, items.size)
+        assertEquals("no fractions", listOf(0f, 0f, 0f), items.map { it.fraction })
+        assertEquals("each day's header", listOf(58, 58), items.filter { it.childCount > 1 }.map { it.getChildAt(0).height })
+    }
+
+    /**
+     * #2285: an item stacks from the fraction the list gives it in the very measure that follows, so a list that binds
+     * an item as it scrolls lays it out once: 57.6 px from 0.4 px over its px is 57.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun anItemStacksFromItsFractionInTheMeasureAfterIt() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        class Exact(private val h: Float) : View(activity), dev.glassworks.engine.vitro.cards.FractionalHeight {
+            override fun fractionalHeight() = h
+        }
+        val item = dev.glassworks.engine.vitro.cards.LogbookItem(activity)
+        item.addView(Exact(57.6f), android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        item.addView(Exact(108f), android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        item.fraction = -0.4f
+        item.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertEquals("the header from 0.4 px over the item's px", 57, item.getChildAt(0).measuredHeight)
+        assertEquals(165, item.measuredHeight)
+        assertEquals("the next item's fraction", 0.2f, item.nextFraction, 0.001f)
+    }
+
+    /**
+     * #2285: a row whose exact top is a fraction under its px centers its time from there, as GeckoView snaps it on the
+     * page; nothing else in the row or its item moves. In a row of an odd px count, 109 here, any part of a px above its
+     * top puts Gecko's baseline a px higher.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aRowAtAFractionalTopCentersItsTimeFromIt() {
+        val v = panel(wide = true)
+        subs.single().event(events(1), true)
+        settle(v)
+        val item = items(v).single()
+        val row = all(item).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single()
+        val time = row.getChildAt(0) as TextView
+        val dp = row.resources.displayMetrics.density
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        row.layout(row.left, row.top, row.right, row.top + 109)
+        fun others() = all(item).filter { it !== time && (it.parent === row || it.parent === item) }.map { it.top }.toList()
+        row.placeAt(row.top.toFloat(), row.top)
+        val whole = time.top + time.baseline
+        val kept = others()
+        row.placeAt(row.top - 0.4f, row.top)
+        val expected = snap.centeredBaseline(snap.au(-0.4f, dp), snap.au(109f, dp), snap.lineAu(time.paint, dp), time.paint, dp)
+        assertEquals("the time from 0.4 px above the row's px", expected, time.top + time.baseline)
+        assertEquals("a px higher than from the px itself", whole - 1, time.top + time.baseline)
+        assertEquals("the header, the node and the body keep their tops", kept, others())
+    }
+
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun focusingTheVisibleIntegrationSearchKeepsTheSourcesScrollPosition() {
@@ -529,5 +655,47 @@ class LogbookPanelViewTest {
         assertEquals(listOf(v.shown.path()), handedOff)
         tap(v, "ui.common.menu")
         assertEquals(2, handedOff.size)
+    }
+
+    /**
+     * #3044: the wide timeline's arrow between name and state takes HA's `--disabled-color` (`ha-logbook-entry.ts`
+     * `.arrow`: `color: var(--disabled-color)`), not the darker/brighter fallback text color.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aTimelineRowsArrowUsesTheThemesDisabledColor() {
+        val custom = dev.glassworks.engine.vitro.theme.ThemeCatalog(
+            defaultTheme = "custom",
+            themes = mapOf("custom" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                base = mapOf("disabled-color" to "#2266aa"),
+            )),
+        )
+        val cases = listOf(
+            Triple(testTheme(dark = false), "#bdbdbd", 189),
+            Triple(testTheme(dark = true), "#464646", 70),
+            Triple(testTheme(dark = false, catalog = custom, name = "custom"), "#2266aa", 0x22),
+        )
+        for ((theme, expectedHex, expectedRed) in cases) {
+            subs.clear()
+            val v = panel(wide = true, theme = theme)
+            subs.single().event(events(1), true)
+            settle(v)
+            val primary = all(list(v)).filterIsInstance<TextView>().first { it.text.toString().contains("\u2192") }
+            val bg = if (theme.dark) 0xFF111111.toInt() else 0xFFFAFAFA.toInt()
+            val bmp = android.graphics.Bitmap.createBitmap(primary.width.coerceAtLeast(1), primary.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            canvas.drawColor(bg)
+            primary.draw(canvas)
+            val arrowIdx = primary.text.toString().indexOf('\u2192')
+            val x0 = primary.layout.getPrimaryHorizontal(arrowIdx).toInt().coerceIn(0, bmp.width - 1)
+            val x1 = primary.layout.getPrimaryHorizontal(arrowIdx + 1).toInt().coerceIn(x0 + 1, bmp.width)
+            var peak = if (theme.dark) 0 else 255
+            for (y in 0 until bmp.height) for (x in x0 until x1) {
+                val r = android.graphics.Color.red(bmp.getPixel(x, y))
+                if (theme.dark) { if (r > peak) peak = r } else { if (r < peak) peak = r }
+            }
+            assertEquals("theme=${theme.name} dark=${theme.dark} disabled-color in theme.vars", expectedHex, theme.vars["disabled-color"])
+            assertEquals("theme=${theme.name} dark=${theme.dark} rendered arrow red channel", expectedRed, peak)
+        }
     }
 }

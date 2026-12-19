@@ -313,6 +313,7 @@ internal class LogbookRows(
         }
         lineBox(ctx, time, 12f, 1.6f, cumulative = true)
         row.addView(time, LinearLayout.LayoutParams(ctx.px(72f), MATCH_PARENT))
+        row.centered = time
         row.addView(timelineNode(e, s, missing, firstOfDay, lastOfDay), LinearLayout.LayoutParams(ctx.px(36f), MATCH_PARENT).apply {
             marginStart = ctx.px(12f)
             marginEnd = ctx.px(12f)

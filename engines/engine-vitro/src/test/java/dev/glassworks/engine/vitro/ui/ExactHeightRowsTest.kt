@@ -30,7 +30,7 @@ class ExactHeightRowsTest {
      * A view [whole] px tall (or the exact height a parent gives it) whose exact height is [exactHeightPx], and main's
      * [mainHeightPx] (-1: the measured one).
      */
-    private class Block(context: Context, private val whole: Int, override val exactHeightPx: Float, override val mainHeightPx: Int = -1) :
+    private class Block(context: Context, private val whole: Int, override var exactHeightPx: Float, override val mainHeightPx: Int = -1) :
         View(context), ExactHeight {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec),
             if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else whole)
@@ -183,6 +183,55 @@ class ExactHeightRowsTest {
             assertEquals(0.4f, (g.layoutParams as SidebarColumn.SectionParams).originFractionY, 1e-4f)
             assertEquals(listOf(0, 51, 101), tops(g))
             assertEquals(140, g.measuredHeight)
+        }
+    }
+
+    @Test fun aStackGivesItsCardsTheirExactTops_inOnePass() {
+        // A vertical stack card (#2475): a 38.4 px card, then a grid of three 38.4 px rows 12 px apart, at 38.4 px. The
+        // grid's rows round from that 0.4, so its bottom, 139.2 past its top, is drawn at 140 (139 from 0). One measure
+        // and layout: the stack measures the grid again at its new fraction, so its height is right in the same pass.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val s = ExactStackColumn(activity.get())
+            s.addView(Block(activity.get(), 38, 38.4f), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val g = HaGridLayout(activity.get(), 1, 0, 12, stretch = false)
+            repeat(3) { g.addView(Block(activity.get(), 38, 38.4f)) }
+            s.addView(g, LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            s.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            s.layout(0, 0, 100, s.measuredHeight)
+            assertEquals(0.4f, (g.layoutParams as ExactStackColumn.CardParams).originFractionY, 1e-4f)
+            assertEquals(listOf(0, 51, 101), tops(g))
+            assertEquals(140, g.measuredHeight)
+        }
+    }
+
+    @Test fun aStackMeasuredAtItsHeightReadsItsCardsAgain() {
+        // A card's exact height changes (38.4 to 38.2), then its parent measures the stack at the height it had (a titled
+        // stack, a grid's stretch): it reports its cards' exact heights now, not the ones it last measured.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val s = ExactStackColumn(activity.get())
+            val b = Block(activity.get(), 38, 38.4f)
+            s.addView(b, LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            s.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            assertEquals(38.4f, s.exactHeightPx, 1e-4f)
+            b.exactHeightPx = 38.2f
+            s.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(38, MeasureSpec.EXACTLY))
+            assertEquals(38.2f, s.exactHeightPx, 1e-4f)
+        }
+    }
+
+    @Test fun aStretchedStackKeepsItsExactHeight() {
+        // A sections cell stretches a stack to its row (60 px), then reads its exact height against the height it had on
+        // its own (38): its cards are the same, so it's still 38.4. Reporting none ended the exact sections there.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val s = ExactStackColumn(activity.get())
+            s.addView(Block(activity.get(), 38, 38.4f), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
+            s.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            s.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(60, MeasureSpec.EXACTLY))
+            assertEquals(60, s.measuredHeight)
+            assertEquals(38.4, ExactHeight.of(s, 38), 1e-4)
+            // Back at its own height, it's still 38.4: a stretch doesn't lose it until a measure without a height.
+            s.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(38, MeasureSpec.EXACTLY))
+            assertEquals(38.4f, s.exactHeightPx, 1e-4f)
         }
     }
 

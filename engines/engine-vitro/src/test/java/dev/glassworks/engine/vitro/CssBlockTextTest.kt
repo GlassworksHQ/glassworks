@@ -19,6 +19,8 @@ import android.util.TypedValue
 import android.view.View
 import dev.glassworks.engine.vitro.cards.CssBlockText
 import dev.glassworks.engine.vitro.cards.isBidiControl
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.device.VitroDump
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -225,8 +227,38 @@ class CssBlockTextTest {
             val he = block("התאורה בקומה").apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
             measureExactly(he, 400)
             assertEquals("התאורה בקומה", he.text.toString())
+            // No strong letter: the view's direction already makes it a right-to-left paragraph, so no mark.
+            val time = block("12:30").apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            measureExactly(time, 400)
+            assertEquals("12:30", time.text.toString())
         } finally {
             info.flags = flags
+        }
+    }
+
+    /**
+     * #2828: on a panel, Android lays every view out left to right (no `supportsRtl`), and the page's direction comes
+     * from HA's language. In a Hebrew dashboard a title in English is a right-to-left paragraph there too, as HA's.
+     */
+    @Test
+    fun inARightToLeftLanguageALeftToRightTitleIsARightToLeftParagraph() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            val v = block("Living room")
+            measureExactly(v, 400)
+            assertEquals(View.LAYOUT_DIRECTION_LTR, v.layoutDirection)
+            assertEquals("\u200FLiving room", v.text.toString())
+            assertEquals(Layout.DIR_RIGHT_TO_LEFT, v.layout.getParagraphDirection(0))
+            assertEquals("TalkBack reads it without the mark", "Living room", v.contentDescription?.toString())
+            val he = block("התאורה בקומה")
+            measureExactly(he, 400)
+            assertEquals("התאורה בקומה", he.text.toString())
+            // A word too wide for the box: in a right-to-left page the title stays on Android's lines, not GeckoView's.
+            val wide = block("Downstairs lights")
+            measureExactly(wide, 40)
+            assertTrue("one paragraph: ${wide.text}", '\n' !in wide.text)
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
         }
     }
 

@@ -29,6 +29,7 @@ internal object ShownChars {
      * view draws it ([viewLeft] + its x), else where the layout places it from [originX].
      */
     fun span(layout: Layout, line: Int, offset: Int, originX: Float, viewLeft: Float, exact: ExactTextClip?): Pair<Float, Float> {
+        exact?.drawnSpan(offset)?.let { (l, r) -> return viewLeft + l to viewLeft + r }
         val end = layout.getLineEnd(line)
         val gx0 = exact?.drawnX(offset)
         val gx1 = exact?.drawnX(offset + 1)

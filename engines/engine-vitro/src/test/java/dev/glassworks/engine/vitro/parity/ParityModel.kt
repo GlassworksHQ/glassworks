@@ -468,6 +468,13 @@ data class RefText(
      * revision before [ParityReference.TEXT_REV_SHOWN], where it isn't known.
      */
     val shown: Int? = null,
+    /**
+     * Where a line clamp's ellipsis cuts HA's last line that shows, with [shown] (#2997): an offset into its
+     * whitespace-collapsed text, in UTF-16 units, after the last character the ellipsis leaves showing. Null where no
+     * ellipsis cuts it (a max-height draws none), and in a reference at a text revision before
+     * [ParityReference.TEXT_REV_CUT], where it isn't known.
+     */
+    val cut: Int? = null,
 )
 
 /** What capture.mjs recorded for one case on one frame. */
@@ -529,7 +536,8 @@ class ParityReference(val png: File, val json: JSONObject) {
                     if (it.has("clipped")) it.optBoolean("clipped") else null,
                     it.optJSONArray("breaks")?.let { b -> (0 until b.length()).map(b::getInt) },
                     it.optDouble("lh").takeIf { lh -> lh.isFinite() && lh > 0 },
-                    it.optInt("shown").takeIf { n -> n > 0 })
+                    it.optInt("shown").takeIf { n -> n > 0 },
+                    if (it.has("cut")) it.getInt("cut") else null)
             }.filter { t -> slotRects.getOrNull(t.slot)?.let { s -> touchesOnly(t.box, s) } != true }
         }.orEmpty()
     }
@@ -552,6 +560,12 @@ class ParityReference(val png: File, val json: JSONObject) {
          * ([RefText.shown]), so one without the count shows its last line (#2987).
          */
         const val TEXT_REV_SHOWN = 3
+
+        /**
+         * The text revision from which a text with [RefText.shown] records where a line clamp's ellipsis cuts its last
+         * line that shows ([RefText.cut]), so one with the count and no cut has no ellipsis (#2997).
+         */
+        const val TEXT_REV_CUT = 4
 
         /** Whether [box] (relative to [slot]) overlaps the slot by no more than 1 CSS px on either axis. */
         internal fun touchesOnly(box: CssRect, slot: CssRect): Boolean =
