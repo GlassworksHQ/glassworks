@@ -322,15 +322,22 @@ object ParityGates {
      * text whose ink top or bottom, from its slot's top ([webTop], [vitroTop]: px in each image), lies more than
      * [MAX_TEXT_ROWS_CSS] from the web's. The text gates match text, and the ink and shape gates leave every text box
      * out, so a run drawn a few px lower in its own box passed them all: More Info's Hebrew title, 4 device px low.
+     * A pair whose box has no ink on a side (nothing to read its rows from) isn't measured, and says so in [notes] (#3102).
      */
     fun rowProblems(
         pairs: List<TextPair>, web: IntArray, ww: Int, wh: Int, webTop: Int, vitro: IntArray, vw: Int, vh: Int, vitroTop: Int, density: Float,
+        notes: MutableList<String>? = null,
     ): List<String> = pairs.mapNotNull { p ->
         val v = p.vitro ?: return@mapNotNull null
         if (p.problems.isNotEmpty() || p.web.lines != 1 || v.lines != 1 || norm(p.web.visible) != norm(v.visible)) return@mapNotNull null
         val pw = inkProfile(web, ww, wh, p.web.weighBox ?: p.web.box ?: return@mapNotNull null, p.web.color)
         val pv = inkProfile(vitro, vw, vh, v.weighBox ?: v.box ?: return@mapNotNull null, v.color)
-        if (pw == null || pv == null || pw.height == 0 || pv.height == 0) return@mapNotNull null
+        val inkless = listOfNotNull("the web's".takeIf { pw == null || pw.height == 0 }, "Vitro's".takeIf { pv == null || pv.height == 0 })
+        if (inkless.isNotEmpty()) {
+            notes?.add("rows not measured: “${norm(p.web.visible).take(40)}” has no ink in ${inkless.joinToString(" or ")} box")
+            return@mapNotNull null
+        }
+        if (pw == null || pv == null) return@mapNotNull null
         val top = (pv.top - vitroTop) - (pw.top - webTop)
         val bottom = (pv.top + pv.height - vitroTop) - (pw.top + pw.height - webTop)
         if (max(abs(top), abs(bottom)) <= MAX_TEXT_ROWS_CSS * density) return@mapNotNull null
