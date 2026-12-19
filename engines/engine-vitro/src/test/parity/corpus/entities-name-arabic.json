@@ -1,0 +1,38 @@
+{
+  "title": "An Arabic name on a left-to-right entities card. GeckoView draws Noto Naskh Arabic lower on the baseline than the compact face (#3133).",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "entities",
+    "entities": [
+      "sensor.salon_temperature"
+    ]
+  },
+  "text_rows": true,
+  "expect": {
+    "sensor.salon_temperature": "21.5"
+  },
+  "fixture": {
+    "states": {
+      "sensor.salon_temperature": {
+        "state": "21.5",
+        "last_changed": "-12m",
+        "attributes": {
+          "state_class": "measurement",
+          "unit_of_measurement": "°C",
+          "device_class": "temperature",
+          "friendly_name": "درجة الحرارة"
+        }
+      }
+    },
+    "entities": [
+      {
+        "ei": "sensor.salon_temperature",
+        "pl": "template",
+        "dp": 1,
+        "en": "درجة الحرارة"
+      }
+    ]
+  }
+}
