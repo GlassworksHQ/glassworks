@@ -20,9 +20,12 @@ import kotlin.math.ceil
  * When none with ink fits, Gecko clips the line bare, and so does the row (its name [squeezes]).
  */
 internal object RowTextCut {
-    /** Whether a cut ([keep] chars of [text], not [GeckoTextCut.WHOLE]) of a [dir] paragraph is such a line. */
-    fun applies(text: CharSequence, keep: Int, dir: TextDirectionHeuristic): Boolean =
-        keep != GeckoTextCut.WHOLE && !dir.isRtl(text, 0, text.length) && GeckoTextCut.hasRtl(text)
+    /**
+     * Whether a cut ([keep] chars of [text], not [GeckoTextCut.WHOLE]) of a [dir] paragraph is such a line. Not in a
+     * right-to-left page ([pageRtl]), whose names keep their logical cut (#3027 tracks those pages).
+     */
+    fun applies(text: CharSequence, keep: Int, dir: TextDirectionHeuristic, pageRtl: Boolean): Boolean =
+        !pageRtl && keep != GeckoTextCut.WHOLE && !dir.isRtl(text, 0, text.length) && GeckoTextCut.hasRtl(text)
 
     /** The clusters Gecko keeps before the "…" in [width] px, or null when it clips the line bare. */
     fun prefix(text: CharSequence, paint: TextPaint, width: Int, density: Float, keep: Int): String? =

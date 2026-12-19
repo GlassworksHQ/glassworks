@@ -345,8 +345,9 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         }
         val android = androidKeep()
         val shown = transformationMethod?.getTransformation(text, this) ?: text
-        // A left-to-right line with right-to-left text that Android cuts keeps other characters than Gecko (#3045).
-        val visualCut = !rtlEllipsis && android != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(shown)
+        // A left-to-right line with right-to-left text that Android cuts keeps other characters than Gecko (#3045). A
+        // right-to-left page keeps its logical cut (#3027 tracks those pages).
+        val visualCut = !rtlEllipsis && android != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(shown) && !pageRtl(this)
         if ((!rtlEllipsis || android == GeckoTextCut.WHOLE) && !visualCut &&
             keepFor(shown, box, android, l.width, l.getLineWidth(0)) == android && !ellipsisKerns(shown, android)) {
             remember(widthMeasureSpec, -1)
@@ -598,7 +599,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         if (rtlEllipsis) gravity = Gravity.CENTER_VERTICAL or (if (rtl == null) Gravity.LEFT else Gravity.RIGHT)
         // A left-to-right line with right-to-left text (#3045): Gecko's ellipsis hides what is at the line's right
         // edge, so it keeps the clusters that fit from the left, for a Hebrew name its last letters.
-        val ltr = if (rtl == null && !rtlEllipsis && box != null && keep != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(shown)) {
+        val ltr = if (rtl == null && !rtlEllipsis && box != null && keep != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(shown) && !pageRtl(this)) {
             val bareKeep = if (afterInline) inlineKeep(shown, box) else GeckoTextCut.CLIP
             val cut = GeckoTextCut.ltrCut(own(inner)?.getTransformation(text, this) ?: text, paint, box, resources.displayMetrics.density, keep, bareKeep)
             keep = cut.first
@@ -647,7 +648,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).
             val prefix = when {
                 rtl != null -> SpannableStringBuilder("\u200f$rtl")
-                ltr != null -> SpannableStringBuilder("\u200e$ltr")
+                ltr != null -> SpannableStringBuilder("\u200e$ltr").also { wholeSpans(t, it) }
                 else -> SpannableStringBuilder(t, 0, keep)
             }
             return prefix.append(GeckoTextCut.ELLIPSIS).apply {
@@ -657,6 +658,14 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
 
         override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
             inner?.onFocusChanged(view, sourceText, focused, direction, previouslyFocusedRect)
+        }
+
+        /** [t]'s spans over all of it (a chart legend's line box), over all of [cut], which keeps letters from its runs. */
+        private fun wholeSpans(t: CharSequence, cut: SpannableStringBuilder) {
+            if (t !is Spanned) return
+            for (s in t.getSpans(0, t.length, Any::class.java)) {
+                if (t.getSpanStart(s) == 0 && t.getSpanEnd(s) == t.length) cut.setSpan(s, 0, cut.length, t.getSpanFlags(s))
+            }
         }
     }
 

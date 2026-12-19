@@ -215,7 +215,7 @@ internal object GeckoTextCut {
             if (left < 0) break
             kept[index] = true
         }
-        if (clusters.indices.none { kept[it] && !text[clusters[it]].isWhitespace() }) return ""
+        if (clusters.indices.none { kept[it] && inks(text[clusters[it]]) }) return ""
         // The level of the paragraph's other direction: a run of it the cut starts in keeps that direction.
         val other = if (rtl) 0 else 1
         return buildString {
@@ -228,10 +228,19 @@ internal object GeckoTextCut {
         }
     }
 
-    /** Whether [text] holds a right-to-left letter (Hebrew, Arabic and the like). */
-    fun hasRtl(text: CharSequence): Boolean = text.any {
-        val d = Character.getDirectionality(it)
-        d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+    /** Whether [c] shows: not a space, nor a zero-width format character (a direction mark), which fit but show nothing. */
+    private fun inks(c: Char): Boolean = !c.isWhitespace() && Character.getType(c) != Character.FORMAT.toInt()
+
+    /** Whether [text] holds a right-to-left letter (Hebrew, Arabic and the like, Adlam's outside the BMP too). */
+    fun hasRtl(text: CharSequence): Boolean {
+        var i = 0
+        while (i < text.length) {
+            val cp = Character.codePointAt(text, i)
+            val d = Character.getDirectionality(cp)
+            if (d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return true
+            i += Character.charCount(cp)
+        }
+        return false
     }
 
     /** [keep] on advances already in app units ([adv], one per char of [text]), the box and the marker too. */
