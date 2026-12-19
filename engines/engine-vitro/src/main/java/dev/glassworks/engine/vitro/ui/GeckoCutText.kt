@@ -47,6 +47,26 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     internal var exactEllipsis = false
     /** HA's paragraph direction for an exact menu cut, independent of its first strong character. */
     internal var rtlEllipsis = false
+        set(value) {
+            if (field == value) return
+            field = value
+            direct()
+        }
+
+    /** Gecko's `line-height: normal` box and baseline for a menu line ([setNormalLineBox]); line 0 uses Android's. */
+    private var normal = NormalLine.NONE
+
+    /** Sets Gecko's `line-height: normal` box ([linePx] tall, baseline [abovePx] down) and fallback metrics for [Cut]. */
+    internal fun setNormalLineBox(linePx: Int, abovePx: Int, ascentPx: Int = abovePx, descentPx: Int = linePx - abovePx) {
+        val next = NormalLine(linePx, abovePx, ascentPx, descentPx)
+        if (next == normal) return
+        normal = next
+        shiftLayout = null
+        // A cut keeps the metrics it was made with ([KeepLineMetricsSpan]): the next measure makes it again.
+        memoValid = false
+        requestLayout()
+        invalidate()
+    }
 
     /** The content box's exact width in device px, when the layout knows it better than whole px; else null. */
     var exactBox: Float? = null
@@ -179,11 +199,15 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
 
     /**
      * The mark the text shows behind: a left-to-right one for a text whose first strong letter is right to left, in a
-     * left-to-right page. None in a right-to-left page, which is also where a menu sets its own direction ([rtlEllipsis]).
+     * left-to-right page. A menu that reads right to left ([rtlEllipsis]) takes HA's right-to-left paragraph, marked only
+     * where Android's first strong letter would order it otherwise ([needsRtlMark], #2292). Any other text in a
+     * right-to-left page has none.
      */
     private fun wantedMark(): Char? {
         val t = text
-        if (t.isNullOrEmpty() || pageRtl(this)) return null
+        if (t.isNullOrEmpty()) return null
+        if (rtlEllipsis) return if (needsRtlMark(t)) directionMark(this, rtl = true, text = t) else null
+        if (pageRtl(this)) return null
         return directionMark(this, rtl = false, text = t)
     }
 
@@ -221,6 +245,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         lastWidthSpec = measuredWidthSpec
         lastHeightSpec = measuredHeightSpec
         super.onLayout(changed, left, top, right, bottom)
+        updateRtlLeftOrigin()
     }
 
     /**
@@ -433,11 +458,28 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             val l = layout ?: return 0
             if (l.lineCount != 1 || gravity and Gravity.VERTICAL_GRAVITY_MASK != Gravity.CENTER_VERTICAL) return 0
             val box = height - extendedPaddingTop - extendedPaddingBottom
-            if (box <= 0 || l.height <= box) return 0
+            if (box <= 0) return 0
+            val baseline = l.getLineBaseline(0)
+            if (normal.line > 0) {
+                if (shiftLayout === l && shiftBaseline == baseline && shiftHeight == l.height && shiftBox == box &&
+                    shiftSize == paint.textSize && shiftFace === paint.typeface &&
+                    shiftPadLeft == compoundPaddingLeft && shiftPadRight == compoundPaddingRight) return shift
+                // Match Gecko's `line-height: normal` baseline inside the content box instead of TextView's int centering.
+                shift = normal.above - baseline
+                shiftLayout = l
+                shiftBaseline = baseline
+                shiftHeight = l.height
+                shiftBox = box
+                shiftSize = paint.textSize
+                shiftFace = paint.typeface
+                shiftPadLeft = compoundPaddingLeft
+                shiftPadRight = compoundPaddingRight
+                return shift
+            }
+            if (l.height <= box) return 0
             // Drawn every frame: the answer is kept for this layout, box and font.
             // TextView reuses one BoringLayout across texts, so the layout's own baseline and height are in the key:
             // includeFontPadding, or (Android 13 and later) a taller fallback glyph in the new text, moves them.
-            val baseline = l.getLineBaseline(0)
             if (shiftLayout === l && shiftBaseline == baseline && shiftHeight == l.height && shiftBox == box &&
                 shiftSize == paint.textSize && shiftFace === paint.typeface &&
                 shiftPadLeft == compoundPaddingLeft && shiftPadRight == compoundPaddingRight) return shift
@@ -531,7 +573,8 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      */
     private fun fitsAgain(box: Float?): Boolean {
         val cut = transformationMethod as? Cut ?: return false
-        val whole = cut.inner?.getTransformation(text, this) ?: text
+        // A right-to-left menu's cut is measured without its mark ([needsRtlMark], #2292); any other text's counts it.
+        val whole = (if (rtlEllipsis) own(cut.inner) else cut.inner)?.getTransformation(text, this) ?: text
         if (box != null) {
             val w = Layout.getDesiredWidth(whole, paint)
             // Within a px of the box, whether it fits is NativeCut's (Gecko's) call, as [keepFor] makes it.
@@ -555,6 +598,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
 
     /** The caller's transformation under [method]: [method] without the mark [Directed] put over it. */
     private fun own(method: TransformationMethod?): TransformationMethod? = if (method is Directed) method.inner else method
+
+    /** A right-to-left menu's line drawn from where Gecko draws it ([rtlLeftOrigin], #2292). */
+    private fun updateRtlLeftOrigin() {
+        if (rtlEllipsis) layout?.let { textOriginPx = rtlLeftOrigin(it, gravity, paint.letterSpacing * textSize) }
+    }
 
     private fun oneLine() = maxLines == 1 && (ellipsize == TextUtils.TruncateAt.END || transformationMethod is Cut)
 
@@ -582,7 +630,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     private fun apply(box: Float?) {
         val current = transformationMethod
         val inner = if (current is Cut) current.inner else current
-        val shown = inner?.getTransformation(text, this) ?: text
+        val shown = (if (rtlEllipsis) own(inner) else inner)?.getTransformation(text, this) ?: text
         var keep = when {
             box == null -> GeckoTextCut.WHOLE
             exactEllipsis -> GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density)
@@ -605,8 +653,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             keep = cut.first
             cut.second
         } else null
-        if (current !is Cut || current.keep != keep || current.inner !== inner || current.rtl != rtl || current.ltr != ltr) {
-            transformationMethod = Cut(inner, keep, rtl, ltr)
+        val keepA = if (rtl != null) normal.ascent else 0
+        val keepD = if (rtl != null) normal.descent else 0
+        if (current !is Cut || current.keep != keep || current.inner !== inner || current.rtl != rtl || current.ltr != ltr ||
+            current.keepAscent != keepA || current.keepDescent != keepD) {
+            transformationMethod = Cut(inner, keep, rtl, ltr, keepA, keepD)
         }
         if (ellipsize != null) ellipsize = null
         setHorizontallyScrolling(true)
@@ -635,9 +686,13 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     /**
      * The text cut after [keep] chars with "…" ([NativeCut.keep]'s answer), over [inner]'s transformation; or, in a menu
      * that reads right to left ([rtl]) or a left-to-right line with right-to-left text ([ltr]), the clusters Gecko keeps
-     * from the visual start ([GeckoTextCut.rtlPrefix], [GeckoTextCut.ltrPrefix]).
+     * from the visual start ([GeckoTextCut.rtlPrefix], [GeckoTextCut.ltrPrefix]). A right-to-left cut keeps the full text's
+     * fallback ascent and descent ([keepAscent], [keepDescent]) when it leaves only Latin glyphs (#2292).
      */
-    private class Cut(val inner: TransformationMethod?, val keep: Int, val rtl: String?, val ltr: String? = null) : TransformationMethod {
+    private class Cut(
+        val inner: TransformationMethod?, val keep: Int, val rtl: String?, val ltr: String? = null,
+        val keepAscent: Int = 0, val keepDescent: Int = 0,
+    ) : TransformationMethod {
         override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
             val t = inner?.getTransformation(source, view) ?: source ?: return null
             // No visual cluster fits with a marker. Clip the original line on
@@ -653,6 +708,10 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             }
             return prefix.append(GeckoTextCut.ELLIPSIS).apply {
                 setSpan(GeckoMarkerRun(), length - 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                // Keep the hidden fallback font's ascent/descent when an RTL cut leaves only Latin glyphs (#2292).
+                if (keepAscent > 0 || keepDescent > 0) {
+                    setSpan(KeepLineMetricsSpan(keepAscent, keepDescent), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                }
             }
         }
 

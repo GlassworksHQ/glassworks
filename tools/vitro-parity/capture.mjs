@@ -1355,7 +1355,9 @@ async function capture() {
               if (c.more_info_camera_talk) {
                 await page.waitForFunction(moreInfoDialog, { moreInfo: c.more_info, moreInfoCameraTalk: c.more_info_camera_talk }, { timeout: 15000, polling: 100 });
               }
-              ({ stable } = await settle(page, cardElement(c.card), 15000, true, false, false, c.panel));
+              // Over a case's own view with no card (`view_config`, #3056) there is no card to wait for: the dialog is
+              // the page, as the first settle found it.
+              ({ stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, true, false, false, c.panel));
             }
             // A graph waits on one-shot answers (the statistics card asks for statistics after its metadata): a call
             // still unanswered means the card isn't drawn yet. Wait for them (10 s at most), then settle again.
@@ -1403,7 +1405,7 @@ async function capture() {
             }
             const hidden = !info.slots.length && c.card && statesBefore && clipBefore;
             if (!info.slots.length && c.card && !hidden) throw new Error('no card on the page');
-            if (!info.slots.length && !c.card) log(`${frame.id}/${c.id}: HA shows no card (all hidden?): comparing the whole page`);
+            if (!info.slots.length && !c.card && !c.more_info) log(`${frame.id}/${c.id}: HA shows no card (all hidden?): comparing the whole page`);
             if (hidden) {
               // HA hid the card after the change: no card slot, and the crop is where the card was, so Vitro must
               // leave that place empty too.

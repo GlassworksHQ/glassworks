@@ -270,6 +270,7 @@ object VitroDump {
             var o = start
             var lineLeft = Float.MAX_VALUE
             var lineRight = -Float.MAX_VALUE
+            val bidi = ShownChars.bidi(layout, line)
             while (o < end) {
                 if (es != null && o == es) {
                     sb.append('…')
@@ -281,7 +282,7 @@ object VitroDump {
                 }
                 val ch = text[o]
                 // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
-                val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact)
+                val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi)
                 if (ShownChars.shows(l, r, clip.left, rightEdge)) {
                     sb.append(ch)
                     if (!ch.isWhitespace() && ch != '\u00A0') { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }

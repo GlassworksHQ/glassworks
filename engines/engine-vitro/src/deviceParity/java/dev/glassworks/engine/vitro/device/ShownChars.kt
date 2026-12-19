@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.device
 
+import android.graphics.Path
+import android.graphics.RectF
 import android.text.Layout
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import kotlin.math.max
@@ -26,17 +28,52 @@ internal object ShownChars {
 
     /**
      * Where the char at [offset] of [layout]'s [line] starts and ends on screen, left to right: where [exact] says the
-     * view draws it ([viewLeft] + its x), else where the layout places it from [originX].
+     * view draws it ([viewLeft] + its x; its visual span first, ExactTextClip.drawnSpan), else where the layout places
+     * it from [originX].
+     *
+     * On a [bidi] line (a right-to-left paragraph, or right-to-left letters in it) a char's edges aren't the carets of
+     * its offset and the next: a right-to-left char's next caret is its left edge, the line's last char is its leftmost
+     * in a right-to-left paragraph, and a caret where two runs meet sits on one of them only. There the layout's own
+     * highlight of that one char says where it is drawn. Reading the line's last char to the line's right edge left
+     * every right-to-left run's leftmost glyph out of its box ("קירור" 38 device px wide where GeckoView's is 48), and
+     * the weight and width gates read the glyph it cut (#3056).
      */
-    fun span(layout: Layout, line: Int, offset: Int, originX: Float, viewLeft: Float, exact: ExactTextClip?): Pair<Float, Float> {
+    fun span(
+        layout: Layout, line: Int, offset: Int, originX: Float, viewLeft: Float, exact: ExactTextClip?,
+        bidi: Boolean = bidi(layout, line),
+    ): Pair<Float, Float> {
         exact?.drawnSpan(offset)?.let { (l, r) -> return viewLeft + l to viewLeft + r }
         val end = layout.getLineEnd(line)
         val gx0 = exact?.drawnX(offset)
         val gx1 = exact?.drawnX(offset + 1)
+        if (bidi && gx0 == null) {
+            // A wrapped line's last char: a highlight to the next line's start is one of two lines, which Android fills
+            // out to the paragraph's edge. It is read from its own caret and advance instead, on its own line.
+            if (offset + 1 >= end && line < layout.lineCount - 1) {
+                val x = originX + layout.getPrimaryHorizontal(offset)
+                val w = Layout.getDesiredWidth(layout.text, offset, offset + 1, layout.paint)
+                return if (layout.isRtlCharAt(offset)) x - w to x else x to x + w
+            }
+            val path = Path()
+            layout.getSelectionPath(offset, offset + 1, path)
+            val r = RectF()
+            path.computeBounds(r, true)
+            if (r.right > r.left) return originX + r.left to originX + r.right
+            // A zero-width char (a direction mark) is where its caret is.
+            val x = originX + layout.getPrimaryHorizontal(offset)
+            return x to x
+        }
         val x0 = if (gx0 != null) viewLeft + gx0 else originX + layout.getPrimaryHorizontal(offset)
         val x1 = if (gx0 != null && gx1 != null) viewLeft + gx1
             else if (offset + 1 < end) originX + layout.getPrimaryHorizontal(offset + 1) else originX + layout.getLineRight(line)
         return min(x0, x1) to max(x0, x1)
+    }
+
+    /** Whether [line] of [layout] is laid out right to left, or holds a right-to-left char ([span]). */
+    fun bidi(layout: Layout, line: Int): Boolean {
+        if (layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT) return true
+        for (o in layout.getLineStart(line) until layout.getLineEnd(line)) if (layout.isRtlCharAt(o)) return true
+        return false
     }
 
     /**
