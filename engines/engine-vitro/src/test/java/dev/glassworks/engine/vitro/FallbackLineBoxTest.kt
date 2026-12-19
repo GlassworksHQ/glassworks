@@ -93,6 +93,29 @@ class FallbackLineBoxTest {
         assertEquals(28, drawnBaseline(title("en", "מזגן")))
     }
 
+    /** A one-line Hebrew text 20 CSS px on a 24 px box at 1.5x, centered, as [title] lays it out; [span] over its first letter. */
+    private fun line(span: Any?): GeckoCutText = GeckoCutText(activity).apply {
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 20f)
+        includeFontPadding = false
+        maxLines = 1
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        text = android.text.SpannableString("מזגן").apply { span?.let { setSpan(it, 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) } }
+        measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(36, MeasureSpec.EXACTLY))
+        layout(0, 0, 600, 36)
+    }
+
+    /**
+     * A span that may size its line (a larger size, an image) isn't fallback growth (#3102): GeckoView sizes that line
+     * from the span's own inline box, so it isn't put back on the view's font. The ellipsis's own run changes no metric.
+     */
+    @Test fun aLineASpanSizesIsntCenteredOnTheViewsFont() {
+        ctx("he")
+        assertTrue("the plain Hebrew line shifts onto Roboto's box", line(null).lineBoxShiftPx != 0)
+        assertEquals("a larger letter sizes the line itself", 0, line(android.text.style.RelativeSizeSpan(1.5f)).lineBoxShiftPx)
+        assertEquals("so does an image", 0, line(android.text.style.ImageSpan(android.graphics.drawable.ColorDrawable(0).apply { setBounds(0, 0, 10, 60) })).lineBoxShiftPx)
+        assertTrue("the ellipsis's run doesn't", line(dev.glassworks.engine.vitro.ui.GeckoMarkerRun()).lineBoxShiftPx != 0)
+    }
+
     @Test fun aLatinTitleStaysWhereAndroidPutsIt() {
         // Its own font fits the line: no fallback grew it, and nothing moves.
         assertEquals(0, title("en", "Air conditioner").lineBoxShiftPx)
