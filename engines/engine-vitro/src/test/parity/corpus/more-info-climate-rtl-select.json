@@ -10,6 +10,7 @@
   "sections": []
  },
  "more_info": "climate.salon",
+ "text_rows": true,
  "expect": {
   "climate.salon": "cool"
  },

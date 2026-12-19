@@ -102,6 +102,41 @@ test('visible text: ellipsis, clamp and clip as the browser draws them', { skip:
   }
 });
 
+// #3079: a character whose middle is within half a device px of the clip's edge, inside or out, reads either way. The
+// run says so in `inner` (what shows for sure) and `outer` (what may); a run with no character that near the edge has
+// neither. Wide letters, so only the fourth is near the edge.
+test("visible text: a character within half a device px of the clip's edge, in `inner` and `outer` (#3079)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c">MMMMMMMM</div><div class="c">MMMMMMMM</div>
+      <div class="c">MMMMMMMM</div></div></hui-card></masonry-layout>`);
+    // The fourth letter's middle, then each clip's right edge 0.2 px past it, 0.2 px short of it, and 1 px past it.
+    const dpr = await page.evaluate(() => {
+      const [a, b, c] = document.querySelectorAll('.c');
+      const r = document.createRange();
+      r.setStart(a.firstChild, 3);
+      r.setEnd(a.firstChild, 4);
+      const box = r.getBoundingClientRect();
+      const mid = (box.left + box.right) / 2 - a.getBoundingClientRect().left;
+      a.style.width = `${mid + 0.2}px`;
+      b.style.width = `${mid - 0.2}px`;
+      c.style.width = `${mid + 1}px`;
+      return window.devicePixelRatio;
+    });
+    assert.equal(dpr, 1);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [inside, outside, far] = r.texts;
+    assert.deepEqual([inside.visible, inside.inner, inside.outer], ['MMMM', 'MMM', 'MMMM']);
+    assert.deepEqual([outside.visible, outside.inner, outside.outer], ['MMM', 'MMM', 'MMMM']);
+    assert.deepEqual([far.visible, far.inner, far.outer], ['MMMM', undefined, undefined]);
+  } finally {
+    await browser.close();
+  }
+});
+
 // #3035's device run (w150 tile-name-hebrew-full-width): in a left-to-right line, a Hebrew name's kept letters are its
 // visual left, so the last one kept is the leftmost. The "…" is still at the line's right, after the rightmost glyph,
 // and the run's box takes it in there, as Vitro's dump does.

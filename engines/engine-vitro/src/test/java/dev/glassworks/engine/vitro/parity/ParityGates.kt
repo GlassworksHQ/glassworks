@@ -68,6 +68,9 @@ object ParityGates {
      *   region (such as a bottom-sheet drag handle, which is too thin for the 16x16 whole-image region tile).
      */
     const val MAX_CHROME_POS = 2.0
+
+    /** How far a run's ink top or bottom may lie from the web's, CSS px, in a case that gates its rows ([rowProblems]). */
+    const val MAX_TEXT_ROWS_CSS = 1.0
     const val MAX_CHROME_COLOR = 0.05
 
     /** One named chrome region reported by either engine, in screen px. */
@@ -226,8 +229,11 @@ object ParityGates {
         return m
     }
 
-    /** A text run's ink inside its box: [mass] (Σ contrast, 0..1 per px), its ink [width] and [height] (px). */
-    data class Profile(val mass: Double, val width: Int, val height: Int) {
+    /**
+     * A text run's ink inside its box: [mass] (Σ contrast, 0..1 per px), its ink [width] and [height] (px), and its top
+     * ink row in the image (px; -1 with no ink).
+     */
+    data class Profile(val mass: Double, val width: Int, val height: Int, val top: Int = -1) {
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
         val weight: Double get() = if (width == 0) 0.0 else mass / width
     }
@@ -308,7 +314,28 @@ object ParityGates {
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
         if (maxX < 0) return Profile(0.0, 0, 0)
-        return Profile(mass, maxX - minX + 1, maxY - minY + 1)
+        return Profile(mass, maxX - minX + 1, maxY - minY + 1, minY)
+    }
+
+    /**
+     * For a case that gates its texts' rows (its `text_rows`, #3072): each pair of one-line runs with the same visible
+     * text whose ink top or bottom, from its slot's top ([webTop], [vitroTop]: px in each image), lies more than
+     * [MAX_TEXT_ROWS_CSS] from the web's. The text gates match text, and the ink and shape gates leave every text box
+     * out, so a run drawn a few px lower in its own box passed them all: More Info's Hebrew title, 4 device px low.
+     */
+    fun rowProblems(
+        pairs: List<TextPair>, web: IntArray, ww: Int, wh: Int, webTop: Int, vitro: IntArray, vw: Int, vh: Int, vitroTop: Int, density: Float,
+    ): List<String> = pairs.mapNotNull { p ->
+        val v = p.vitro ?: return@mapNotNull null
+        if (p.problems.isNotEmpty() || p.web.lines != 1 || v.lines != 1 || norm(p.web.visible) != norm(v.visible)) return@mapNotNull null
+        val pw = inkProfile(web, ww, wh, p.web.weighBox ?: p.web.box ?: return@mapNotNull null, p.web.color)
+        val pv = inkProfile(vitro, vw, vh, v.weighBox ?: v.box ?: return@mapNotNull null, v.color)
+        if (pw == null || pv == null || pw.height == 0 || pv.height == 0) return@mapNotNull null
+        val top = (pv.top - vitroTop) - (pw.top - webTop)
+        val bottom = (pv.top + pv.height - vitroTop) - (pw.top + pw.height - webTop)
+        if (max(abs(top), abs(bottom)) <= MAX_TEXT_ROWS_CSS * density) return@mapNotNull null
+        fun signed(n: Int) = if (n > 0) "+$n" else "$n"
+        "drawn on other rows: “${norm(p.web.visible).take(40)}” ink top ${signed(top)}, bottom ${signed(bottom)} device px against the web's"
     }
 
     /**
@@ -316,9 +343,13 @@ object ParityGates {
      * text [color] (ARGB) when the dump gives one ([inkProfile]). [weighBox] is where its weight and width are read when
      * that isn't [box]: Vitro's one-line run on a line well under its glyphs (a clock's digits) is weighed in its line
      * box, as the web probe cuts its own box, while [box] keeps the glyphs whole for the ink and shape gates to leave out
-     * (VitroDump, RunBox).
+     * (VitroDump, RunBox). [inner] and [outer]: what shows read half a device px inside and outside the clip's edges,
+     * when a character sits that near one (null: [visible] both ways), for [sameButEdge].
      */
-    data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int, val color: Int? = null, val weighBox: IntArray? = null)
+    data class Run(
+        val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int,
+        val color: Int? = null, val weighBox: IntArray? = null, val inner: String? = null, val outer: String? = null,
+    )
 
     /**
      * A web run against Vitro's: [vitro] null when no Vitro run shows those words; [problems] in words. On a Vitro run
@@ -328,6 +359,25 @@ object ParityGates {
     data class TextPair(val web: Run, val vitro: Run?, val problems: List<String>, val extra: List<IntRange> = emptyList())
 
     private fun norm(s: String) = s.replace(Regex("[\\s\\u00A0]+"), " ").trim()
+
+    /**
+     * Whether [web] and [vitro] show the same characters but for ones on the clip's edge on both engines (#3079). A char
+     * whose middle is within half a device px of the edge it's read against, inside or out, may show or not
+     * ([Run.inner], [Run.outer]: ShownChars.EDGE, and the same in the web probe). The engines place a glyph a few
+     * hundredths of a px apart: Bubble's "Kitchen Pendant" has its "d" at 111.024 device px on HA's page and 110.963 in
+     * Vitro, against a scroll port's edge at 111.0, and its pixels are the same. That's sub-px rounding, which the
+     * parity bar doesn't chase. The rule is the same for every case: what one side shows for sure, the other shows, and
+     * what one side shows, the other could.
+     */
+    fun sameButEdge(web: Run, vitro: Run): Boolean {
+        val ws = norm(web.visible)
+        val vs = norm(vitro.visible)
+        val wi = norm(web.inner ?: web.visible)
+        val wo = norm(web.outer ?: web.visible)
+        val vi = norm(vitro.inner ?: vitro.visible)
+        val vo = norm(vitro.outer ?: vitro.visible)
+        return ws.contains(vi) && vs.contains(wi) && wo.contains(vs) && vo.contains(ws)
+    }
 
     /**
      * Pairs every web run with the Vitro run that shows it. Exact first (the same visible string), for every web run
@@ -382,10 +432,15 @@ object ParityGates {
                 }.maxByOrNull { k -> minOf(a.length, stem(vitro[k].visible).length) }
             if (sameText != null) {
                 val v = vitro[sameText]
+                // The edge rule reads the Vitro run whole, so it holds only while no other web run has claimed any of it:
+                // a web "Desk" inside Vitro's "Desk Lam" mustn't let a web "Desk Lamp" pass on the same "Desk" (#3081
+                // review). And on as many lines: an edge char never moves a word to another line.
+                val whole = left[sameText] == shown[sameText]
                 takeAll(sameText)
                 val why = when {
                     wv.contains('…') || v.visible.contains('…') ->
                         if (cutWithinSlack(wr, v)) null else "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
+                    whole && wr.lines == v.lines && sameButEdge(wr, v) -> null
                     else -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
                 }
                 return TextPair(wr, v, listOfNotNull(why))
