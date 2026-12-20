@@ -348,7 +348,7 @@ class ElegantFacesTest {
         val session = dashboard.useTestSession(accessToken = { FakeHaServer.TOKEN })
         // A raw title, before normalization can replace it with a heading card.
         val section = SectionConfig("grid", "Kitchen", 1, emptyList(), emptyList())
-        val grid = dashboard.buildSection(section, testContext(activity, session = session), 1)
+        val grid = dashboard.buildSection(section, testContext(activity, session = session), 1, cardOffset = 0)
         val title = grid.getChildAt(0) as TextView
         title.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val reference = TextView(activity).apply {
