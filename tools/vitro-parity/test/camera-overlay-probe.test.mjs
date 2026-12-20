@@ -129,3 +129,29 @@ test("a capture's probe answers only once HA has drawn the hidden overlay: it wa
   await probe;
   assert.deepEqual([p.rendered, answered], [false, true]);
 });
+
+for (const timerFired of [false, true]) {
+  const when = timerFired ? 'while HA is already hiding the overlay' : 'while the overlay is visible';
+  test(`the first frozen Talk probe finishes both fades ${when} (#3195)`, async () => {
+    const p = player();
+    page([p]);
+    // The timer can clear the flag before Lit has removed .visible from the rendered overlay.
+    if (timerFired) p._hideControls();
+    // Only after Lit renders do the badge and fullscreen button start fading out.
+    const opacity = { badge: 1, fullscreen: 1 };
+    p.shadowRoot = new Node([]);
+    p.shadowRoot.getAnimations = () => p.rendered ? [] : Object.keys(opacity).map((key) => ({
+      effect: { getComputedTiming: () => ({ iterations: 1 }) },
+      finish() { opacity[key] = 0; },
+    }));
+    await pageProbe({ freeze: true }, () => []);
+    assert.deepEqual(opacity, { badge: 0, fullscreen: 0 });
+    p.statusChanged({ type: 'web_rtc', connecting: false });
+    await p.updateComplete;
+    assert.equal(p.rendered, false, 'the overlay stays hidden on connection until the screenshot');
+    await pageProbe({}, () => []);
+    p.statusChanged({ type: 'hls', connecting: false });
+    await p.updateComplete;
+    assert.equal(p.rendered, true, 'HA can show the overlay after capture');
+  });
+}

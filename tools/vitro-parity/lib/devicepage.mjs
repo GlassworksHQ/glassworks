@@ -83,19 +83,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       };
     };
     if (traceLock) lockPulse = { before: readPulse() };
-    const seen = new Set();
-    for (const root of roots) {
-      for (const a of root.getAnimations ? root.getAnimations() : []) {
-        if (seen.has(a)) continue;
-        seen.add(a);
-        try {
-          const t = a.effect && a.effect.getComputedTiming();
-          if (t && t.iterations === Infinity) a.cancel(); else a.finish();
-        } catch (e) { /* not ours to stop */ }
-      }
-    }
-    if (lockPulse) lockPulse.after = readPulse();
-    // HA's camera player overlay (`ha-camera-player`, frontend 20261125.1: the stream badge, the mute, picture-in-picture
+    // HA's camera player overlay (`ha-camera-player`, frontend 20261125.5: the stream badge, the mute, picture-in-picture
     // and fullscreen buttons) shows for 3 s after the player starts and after every stream status change
     // (`_statusChanged` calls `_showControls`), then hides; the fake's MJPEG still changes status every 13 s (#2864). Two
     // sides captured at different points of that cycle drew it on one side only (#2934). The capture settles it where
@@ -113,12 +101,25 @@ export async function pageProbe(opts, topLevelViewCards) {
           p._showControls = () => {};
           heldPlayers.push(p);
         }
-        if (p._controlsVisible) {
-          p._hideControls();
-          await p.updateComplete;
-        }
+        if (p._controlsVisible) p._hideControls();
+        // HA's timer may already have cleared the flag while Lit still has the old class on screen.
+        await p.updateComplete;
       } catch (e) { /* not HA's player */ }
     }
+    // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
+    // after Lit renders that change, or the first frozen probe can still return two opaque controls (#3195).
+    const seen = new Set();
+    for (const root of roots) {
+      for (const a of root.getAnimations ? root.getAnimations() : []) {
+        if (seen.has(a)) continue;
+        seen.add(a);
+        try {
+          const t = a.effect && a.effect.getComputedTiming();
+          if (t && t.iterations === Infinity) a.cancel(); else a.finish();
+        } catch (e) { /* not ours to stop */ }
+      }
+    }
+    if (lockPulse) lockPulse.after = readPulse();
     // HA's own marquee, `ha-marquee-text` (the clock card's date, frontend 20261125.1), isn't a CSS animation: `_animate`
     // moves its text a step each `requestAnimationFrame`, with a `setTimeout` pause at either end, so the cancel above
     // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
