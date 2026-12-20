@@ -13,8 +13,7 @@
     "entity": "switch.coffee_maker",
     "secondary_info": "entity-id"
    }
-  ],
-  "show_header_toggle": true
+  ]
  },
  "expect": {
   "light.kitchen_ceiling": "on"
