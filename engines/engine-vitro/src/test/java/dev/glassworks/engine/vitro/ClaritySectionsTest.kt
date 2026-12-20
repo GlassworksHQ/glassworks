@@ -6,14 +6,19 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.View
+import android.view.ViewGroup
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.ErrorCardView
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -78,7 +83,34 @@ class ClaritySectionsTest {
         assertTrue(report.getInt("cards_rendered") in 10 until 120)
     }
 
-    private fun open(heavy: JSONObject, head: Int, sliced: Boolean = false, holdChunks: Boolean = false): JSONObject {
+    @Test
+    fun anErrorCardReplacesTheFailedHeadCardInTheSecondSection() {
+        val heavy = JSONObject().put("path", "heavy").put("type", "sections")
+            .put("sections", JSONArray().put(section("first", 2)).put(section("second", 1)))
+        fun secondGrid(v: View): HaGridLayout? {
+            if (v is HaGridLayout && v.cullsChildren && v.childCount == 1) return v
+            if (v !is ViewGroup) return null
+            return (0 until v.childCount).firstNotNullOfOrNull { secondGrid(v.getChildAt(it)) }
+        }
+        val report = open(heavy, head = 3) { view ->
+            val grid = checkNotNull(secondGrid(view))
+            val original = grid.getChildAt(0)
+            // Throw outside the card's own onLayout guard. The grid posts its swap after the build ends.
+            original.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> error("layout failure") }
+            ShadowLooper.idleMainLooper(32, TimeUnit.MILLISECONDS)
+            assertNull(original.parent)
+            assertTrue(grid.getChildAt(0) is ErrorCardView)
+        }
+        assertEquals(3, report.getInt("cards_rendered"))
+    }
+
+    private fun open(
+        heavy: JSONObject,
+        head: Int,
+        sliced: Boolean = false,
+        holdChunks: Boolean = false,
+        beforeStart: (VitroView) -> Unit = {},
+    ): JSONObject {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore()
         val view = VitroView(activity, store, 0xFF000000.toInt())
@@ -104,6 +136,7 @@ class ClaritySectionsTest {
             view.attachClarity(harness)
             view.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(heavy))), null)
             if (sliced) assertTrue(view.buildInProgress)
+            beforeStart(view)
             harness.start()
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
             while (harness.workerAlive && System.nanoTime() < deadline) {

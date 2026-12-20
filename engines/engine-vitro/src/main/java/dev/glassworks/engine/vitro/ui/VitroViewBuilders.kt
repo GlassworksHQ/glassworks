@@ -464,16 +464,21 @@ internal fun VitroView.buildSection(
     val grid = HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true).apply { cullsChildren = true }
     // A card that throws past its own guards (CardSurface's, or the ContainedCard round every other card) still
     // becomes HA's error card in its slot: the grid is the last line.
-    val slotCards = java.util.IdentityHashMap<View, CardConfig>()
+    // The swap runs after the build, when the scheduler no longer holds this view's index.
+    val viewIndex = scheduler.buildingIndex
+    val slotIndices = java.util.IdentityHashMap<View, Int>()
     grid.onChildFailed = { child ->
-        val card = slotCards.remove(child)
+        val k = slotIndices.remove(child)
         val i = grid.indexOfChild(child)
-        if (card != null && i >= 0) {
+        if (k != null && i >= 0) {
+            val card = section.cards[k]
             val lp = child.layoutParams
             grid.removeViewAt(i)
             releaseBuildListeners(child)
             // Its visibility conditions still hold: a hidden card stays hidden as the error card.
-            grid.addView(wrapVisibility(card, errorCard(card, ctx), ctx), i, lp)
+            val replacement = wrapVisibility(card, errorCard(card, ctx), ctx)
+            grid.addView(replacement, i, lp)
+            clarity?.cardBuilt(viewIndex, cardOffset + k, card, replacement)
             grid.childVisibilityChanged()
         }
     }
@@ -518,8 +523,8 @@ internal fun VitroView.buildSection(
             else -> planned
         }
         val cardView = wrapVisibility(card, built, ctx)
-        clarity?.cardBuilt(scheduler.buildingIndex, cardOffset + k, card, cardView)
-        slotCards[cardView] = card
+        clarity?.cardBuilt(viewIndex, cardOffset + k, card, cardView)
+        slotIndices[cardView] = k
         cacheCardAsLayer(cardView, card, ctx)
         startCamerasEarly(cardView)
         val lp = slotParams(size)
