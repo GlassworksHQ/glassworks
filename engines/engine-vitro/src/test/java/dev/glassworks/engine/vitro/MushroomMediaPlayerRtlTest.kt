@@ -10,7 +10,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GapRow
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.MushroomMediaPlayerCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -127,5 +129,32 @@ class MushroomMediaPlayerRtlTest {
         assertTrue("card icon sits left of name in English (${x(icon)} vs ${x(name)})", x(icon) < x(name))
         assertTrue("controls sit right of name in English (${x(slider)} vs ${x(name)})", x(slider) > x(name))
         assertTrue("mute button sits right of volume slider in English (${x(mute)} vs ${x(slider)})", x(mute) > x(slider))
+    }
+
+    @Test
+    fun hebrewPutsHorizontalControlsGapOnLeftSide() {
+        hebrew()
+        val card = show(mediaCard()) as MushroomMediaPlayerCardView
+        val slider = all(card).filterIsInstance<HaHorizontalSliderView>().single()
+        // slider -> volumeGroup -> row -> controls (direct child of header).
+        val controls = ((slider.parent as View).parent as View).parent as View
+        val lp = controls.layoutParams as ViewGroup.MarginLayoutParams
+        assertTrue("horizontal controls gap sits on leftMargin in Hebrew (left=${lp.leftMargin})", lp.leftMargin > 0)
+        assertEquals("horizontal controls rightMargin is 0 in Hebrew", 0, lp.rightMargin)
+    }
+
+    @Test
+    fun hebrewGapRowReflectsFractionalEdgesBeforeSnapping() {
+        hebrew()
+        val row = GapRow(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            geckoBox = { doubleArrayOf(0.0, 0.0, 9.0) }
+            addView(View(activity), LinearLayout.LayoutParams(0, 40, 1f))
+            addView(View(activity), LinearLayout.LayoutParams(0, 40, 1f))
+        }
+        show(row, widthPx = 100)
+        // room = 100 - 9 = 91; cell 0 raw edges are [0.0, 45.5]. Reflecting before snapping gives [54.5, 100.0] -> [55, 100].
+        assertEquals("cell 0 reflected fractional edge snaps half up (54.5 -> 55)", 55, row.getChildAt(0).left)
+        assertEquals("cell 0 width matches snapped edge", 45, row.getChildAt(0).width)
     }
 }

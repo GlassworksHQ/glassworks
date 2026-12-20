@@ -691,21 +691,20 @@ internal class GapRow(context: Context) : MirrorLinearLayout(context) {
     private data class Cell(val view: View, val left: Int, val right: Int, val center: Double)
 
     /** Snap the button edges once, retaining the unsnapped center for the glyph. */
-    private fun snappedCells(): List<Cell>? {
+    private fun snappedCells(w: Int = measuredWidth): List<Cell>? {
         val box = geckoBox?.invoke() ?: return null
         val cells = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
         if (cells.isEmpty()) return null
         val weights = cells.map { (it.layoutParams as LayoutParams).let { lp -> if (lp.width == 0) lp.weight else 0f } }
         if (weights.any { it <= 0f } || weights.any { it != weights[0] }) return null
-        val origin = box[0]
-        val exactWidth = measuredWidth - paddingLeft - paddingRight + box[1]
-        val gap = box[2]
-        val room = (exactWidth - gap * (cells.size - 1)).coerceAtLeast(0.0)
+        val origin = box[0]; val gap = box[2]; val rtl = rtlByHand(this)
+        val room = (w - paddingLeft - paddingRight + box[1] - gap * (cells.size - 1)).coerceAtLeast(0.0)
         return cells.mapIndexed { i, c ->
-            // Adding repeated thirds loses the half-pixel tie on the last edge at 324 CSS px.
+            // Adding repeated thirds loses the half-pixel tie at 324 CSS px; mirror fractional edges before snapping.
             val start = origin + i * gap
-            val left = start + room * i / cells.size
-            val right = start + room * (i + 1) / cells.size
+            val rawL = start + room * i / cells.size; val rawR = start + room * (i + 1) / cells.size
+            val left = if (rtl) w - paddingLeft - rawR else rawL
+            val right = if (rtl) w - paddingLeft - rawL else rawR
             Cell(c, floor(left + 0.5).toInt(), floor(right + 0.5).toInt(), (left + right) / 2)
         }
     }
@@ -735,11 +734,11 @@ internal class GapRow(context: Context) : MirrorLinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        val rtl = rtlByHand(this); val w = r - l
-        snappedCells()?.forEach { (c, left, right, center) ->
-            val lx = if (rtl) w - paddingLeft - right else paddingLeft + left
+        val rtl = rtlByHand(this)
+        snappedCells(r - l)?.forEach { (c, left, right, center) ->
+            val lx = if (rtl) left else paddingLeft + left
             c.layout(lx, c.top, lx + right - left, c.bottom)
-            c.snapMushroomButtonGlyph(if (rtl) w - center else center, if (rtl) lx else left)
+            c.snapMushroomButtonGlyph(center, if (rtl) lx else left)
         }
     }
 
