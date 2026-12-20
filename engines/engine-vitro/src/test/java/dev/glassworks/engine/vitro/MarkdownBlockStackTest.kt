@@ -685,6 +685,10 @@ class MarkdownBlockStackTest {
         val middle = baselines(card).toMap()
         assertTrue("$top vs $middle", (middle.getValue("Living Room") - top.getValue("Living Room")) in 2..3)
         assertEquals(middle.getValue("21.4°"), top.getValue("21.4°"))
+        // `vertical-align: bottom`: the whole 4.8 px of room above the line, 2 or 3 px under the middle's baseline.
+        val bottom = baselines(roomTable("vertical-align: bottom; ")).toMap()
+        assertTrue("$bottom vs $middle", (bottom.getValue("Living Room") - middle.getValue("Living Room")) in 2..3)
+        assertEquals(middle.getValue("21.4°"), bottom.getValue("21.4°"))
     }
 
     private fun View.forceLayoutTree() {
