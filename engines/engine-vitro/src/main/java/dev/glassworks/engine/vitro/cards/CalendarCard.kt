@@ -677,6 +677,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             text = e.summary
             maxLines = 1
             setHorizontallyScrolling(true)
+            (this as? GeckoCutText)?.pageParagraph = true
             gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
             contentDescription = e.summary
         }

@@ -20,8 +20,10 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -166,8 +168,24 @@ class CalendarMonthRtlTest {
         val bar = all(view).filterIsInstance<TextView>().first { it.text.toString() == "Boiler service and seasonal checkup" }
         assertEquals("event bar is visible", View.VISIBLE, bar.visibility)
         assertEquals("RTL event bar aligns title to physical right", Gravity.RIGHT, bar.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+        assertTrue("RTL event bar applies pageParagraph so English titles take RTL direction", (bar as GeckoCutText).pageParagraph)
+        val shown = bar.transformationMethod?.getTransformation(bar.text, bar)?.toString().orEmpty()
+        assertTrue("English title on Hebrew page starts with RLM (got '$shown')", shown.startsWith("\u200F"))
         assertTrue("RTL event bar puts start border+text padding on the right (L=${bar.paddingLeft}, R=${bar.paddingRight})",
             bar.paddingRight > bar.paddingLeft)
         assertTrue("event bar is clipped (shorter than its full text width)", bar.width < bar.paint.measureText(bar.text.toString()))
+        // Verify measured width and placed x match the mirrored fractional edges for Tue-Wed (cols 2..3) at 1.5x.
+        val dp = 1.5f
+        val weeks = bar.parent as View
+        val wPx = weeks.width
+        val lineCss = 1f / dp
+        val cell = CalendarCardView.cellCss(wPx, dp, 7)
+        val cw = cell * dp
+        val barMargin = 1f
+        val barCss = 2 * (cell + 1f) - 1f - 2 * barMargin
+        val expectedLeft = wPx - dp * (lineCss + 3 * (cell + lineCss)) - cw + barMargin * dp
+        val expectedRight = expectedLeft + barCss * dp
+        assertEquals("placed x matches mirrored fractional edge", expectedLeft.roundToInt(), bar.left)
+        assertEquals("measured width matches mirrored fractional edges", expectedRight.roundToInt() - expectedLeft.roundToInt(), bar.width)
     }
 }

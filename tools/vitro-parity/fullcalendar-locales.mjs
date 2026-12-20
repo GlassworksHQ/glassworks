@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// FullCalendar's own words in HA's calendar card ("All-day", "No events to display"), as the pinned frontend ships
-// them, for Vitro's CalendarCard (cards/FullCalendarLocale.kt).
+// FullCalendar's own words in HA's calendar card ("All-day", "No events to display", "more"), as the pinned frontend
+// ships them, for Vitro's CalendarCard (cards/FullCalendarLocale.kt).
 //
 // HA's ha-full-calendar.ts imports every FullCalendar locale (`import allLocales from "fullcalendar/locales-all"`,
-// `locales: allLocales`) and sets `locale: this.hass.language`. FullCalendar (7.1.5 in frontend 20261125.1) builds a
+// `locales: allLocales`) and sets `locale: this.hass.language`. FullCalendar (7.1.5 in frontend 20261125.5) builds a
 // map from each locale's `code`, a later locale replacing an earlier one with the same code (es-us and fr-ca carry
 // "es" and "fr", and the plain es and fr come after them), and picks a locale by lowercase prefix at run time. This
-// script records that map: for every code, the locale's `allDayText` and `noEventsText`, or nothing when the locale
-// leaves one to English. FullCalendar's English base (`MINIMAL_RAW_EN_LOCALE`) is recorded as "en". The prefix match
-// itself is ported in FullCalendarLocale.kt.
+// script records that map: for every code, the locale's `allDayText`, `noEventsText`, and plain-string `moreLinkText`,
+// or nothing when the locale leaves one to English (or uses a function for `moreLinkText`). FullCalendar's English base
+// (`MINIMAL_RAW_EN_LOCALE`) is recorded as "en". The prefix match itself is ported in FullCalendarLocale.kt.
 //
 // The words are FullCalendar's locale data (MIT, Copyright (c) 2026 Adam Shaw), read from HA's build of it; they ship
-// in the APKs, so THIRD-PARTY-NOTICES.md names them. Locales whose text is code rather than a string (moreLinkText in
-// 35 of them) aren't read.
+// in the APKs, so THIRD-PARTY-NOTICES.md names them. Locales whose `moreLinkText` is code rather than a string (35 of
+// them) aren't read here (#3191).
 //
 // Touches: reads the harness's pinned frontend (tools/vitro-parity/frontend_pin.py fetches it into
 // ~/.cache/glassworks-perf on first use) as text, without running it, and writes
