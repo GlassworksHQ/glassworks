@@ -24,17 +24,18 @@ internal class CrossingInk(
 
     /** Remove only proven neighbours and normalize to the strongest retained target ink. */
     fun filter(on: BooleanArray, owners: List<Neighbour>, peak: Double, crossings: MutableList<Crossing>?): Double {
-        var separated = false
+        val removed = mutableListOf<IntArray>()
         for (owner in owners) {
             val direction = separateBright(on, owner) ?: continue
             crossings?.add(Crossing(owner.text, direction))
-            separated = true
+            removed.add(owner.box)
         }
-        if (!dropForeignComponents(on, owners, crossings) && !separated) return peak
+        dropForeignComponents(on, owners, crossings, removed)
+        if (removed.isEmpty()) return peak
         var retained = 0.0
         for (i in on.indices) if (on[i]) retained = max(retained, contrast[i])
         val measured = min(peak, retained)
-        restoreEdges(on, peak, measured)
+        restoreEdges(on, peak, measured, removed)
         return measured
     }
 
@@ -46,8 +47,15 @@ internal class CrossingInk(
         }
     }
 
-    /** A lower cut recovers the target's faint edges. Never recover a fringe connected to discarded ink. */
-    private fun restoreEdges(on: BooleanArray, oldPeak: Double, peak: Double) {
+    // The dump rounds horizontal bounds independently from the rasterizer. A stroke
+    // touching the edge of the reported box can spill into the next column.
+    private fun inkColumns(box: IntArray) = box[0] - 1..box[0] + box[2]
+
+    private fun inside(box: IntArray, i: Int) =
+        x0 + i % width in inkColumns(box) && y0 + i / width in box[1] until box[1] + box[3]
+
+    /** Recover the target's faint edges. A neighbour's halo cannot extend beyond its own rows. */
+    private fun restoreEdges(on: BooleanArray, oldPeak: Double, peak: Double, removed: List<IntArray>) {
         if (peak >= oldPeak || peak < NO_INK) return
         val fringe = BooleanArray(on.size) { !on[it] && contrast[it] / oldPeak < INK_CUT && contrast[it] / peak >= INK_CUT }
         // First reject whole fringe components touching discarded ink. Then recover those
@@ -56,8 +64,9 @@ internal class CrossingInk(
             val queue = ArrayDeque<Int>()
             for (i in on.indices) if (on[i] == keep && contrast[i] / oldPeak >= INK_CUT) queue.addLast(i)
             while (queue.isNotEmpty()) {
-                neighbours(queue.removeFirst()) { i ->
-                    if (fringe[i]) {
+                val source = queue.removeFirst()
+                neighbours(source) { i ->
+                    if (fringe[i] && (keep || removed.any { inside(it, source) && inside(it, i) })) {
                         fringe[i] = false
                         on[i] = keep
                         queue.addLast(i)
@@ -84,7 +93,7 @@ internal class CrossingInk(
         }
         val edge = if (step > 0) height - 1 else 0
         var target = 0.0
-        for (i in on.indices) if (on[i] && (y0 + i / width !in ys || x0 + i % width !in xs)) {
+        for (i in on.indices) if (on[i] && !inside(b, i)) {
             target = max(target, contrast[i])
         }
         if (target < NO_INK || reported < target * INK_OVER) return null
@@ -113,7 +122,9 @@ internal class CrossingInk(
         if (furthest !in depth - 1 until height / 2 || peak < max(target * INK_OVER, reported / INK_OVER)) return null
         for (i in connected.indices) if (connected[i]) {
             neighbours(i) { j ->
-                if (x0 + j % width in xs && abs(edge - j / width) <= furthest) on[j] = false
+                // The core stays in the reported box. Only its immediate neighbours can
+                // reach the extra column, and never a row beyond the owner's bounds.
+                if (y0 + j / width in ys && abs(edge - j / width) <= furthest) on[j] = false
             }
         }
         return step
@@ -136,10 +147,9 @@ internal class CrossingInk(
         return columns.flatMapTo(mutableSetOf()) { (it - 1..it + 1).filter { x -> x in xs } }
     }
 
-    /** Returns whether brighter ink was removed. */
     private fun dropForeignComponents(
-        on: BooleanArray, otherBoxes: List<Neighbour>, crossings: MutableList<Crossing>?,
-    ): Boolean {
+        on: BooleanArray, otherBoxes: List<Neighbour>, crossings: MutableList<Crossing>?, removed: MutableList<IntArray>,
+    ) {
         val seen = BooleanArray(on.size)
         val stack = IntArray(on.size)
         class Comp(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int, val pixels: IntArray)
@@ -176,14 +186,13 @@ internal class CrossingInk(
             val comp = Comp(minX, maxX, minY, maxY, pixels.toIntArray())
             if (whollyInside) inside += comp else outside += comp
         }
-        if (outside.isEmpty() || inside.isEmpty()) return false
+        if (outside.isEmpty() || inside.isEmpty()) return
         // Ignore tiny unowned specks (e.g. a neighbouring icon tip at y=0..3) when measuring vertical gap and column span.
         val maxOutside = outside.maxOf { it.pixels.size }
         val anchors = outside.filter { it.pixels.size * 20 >= maxOutside }
         val anchorMinX = anchors.minOf { it.minX }
         val anchorMaxX = anchors.maxOf { it.maxX }
         val anchorPeak = anchors.maxOf { anchor -> anchor.pixels.maxOf { contrast[it] } }
-        var removedBrightInk = false
         fun continues(cand: Comp, edge: Int, step: Int): Boolean {
             // Restrict this to ink between the target strokes. Leave a detached mark on its own
             // rows to the usual gap test, even if its box clips a pixel from another line.
@@ -218,7 +227,7 @@ internal class CrossingInk(
                 }
                 if (cand.pixels.none { it / width == edge && x0 + it % width in boundary }) return@any false
                 crossings?.add(Crossing(text, step))
-                if (bright) removedBrightInk = true
+                if (bright) removed.add(ob)
                 true
             }
         }
@@ -242,6 +251,5 @@ internal class CrossingInk(
                 for (idx in cand.pixels) on[idx] = false
             }
         }
-        return removedBrightInk
     }
 }

@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.parity
 import dev.glassworks.engine.vitro.parity.ParityGates.Run
 import javax.imageio.ImageIO
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Device run 50594485692, b004 w150 locale-de-calendar-month. Crops at x=959, y=978 (13) and 1141 (4). */
@@ -29,16 +28,23 @@ class CalendarOverlapTest {
     }
 
     @Test fun theBrightThirteenTouchingBothFadedGlyphsDoesNotSetTheLinksHeight() {
-        val profiles = measured("13", 225, intArrayOf(0, 8, 20, 22), intArrayOf(-1, 8, 21, 22))
-        for (p in profiles) {
-            assertEquals(4, p.top)
-            assertTrue("height=${p.height}, mass=${p.mass}", p.height in 10..12)
-            assertTrue("both link strokes remain", p.width >= 15)
+        // Actual dump coordinates relative to the crop, then the same widths shifted so
+        // both readers miss one antialiased column of the day on the same side.
+        for (right in listOf(20, 18, 22)) {
+            val profiles = measured("13", 225, intArrayOf(right - 20, 8, 20, 22), intArrayOf(right - 21, 8, 21, 22))
+            for ((i, p) in profiles.withIndex()) {
+                assertEquals(4, p.top)
+                assertEquals("right=$right side=$i", 12, p.height)
+                assertEquals(15, p.width)
+                assertEquals(if (i == 0) 36.938776 else 36.234694, p.mass, 1e-6)
+            }
         }
     }
 
     @Test fun bothReadersDropTheDimFourWhenTheLinkBoxesMatch() {
         val (web, vitro) = measured("4", 111, intArrayOf(5, 8, 10, 22), intArrayOf(4, 8, 11, 22))
+        assertEquals(47.873096, web.mass, 1e-6)
+        assertEquals(47.868020, vitro.mass, 1e-6)
         // On the device the entire line is one row lower in Vitro.
         assertEquals(15, web.top + web.height)
         assertEquals(16, vitro.top + vitro.height)
@@ -63,5 +69,30 @@ class CalendarOverlapTest {
         val mismatch = pair(day(11).copy(text = "7", visible = "7"))
         assertEquals(26, mismatch.first!!.let { it.top + it.height })
         assertEquals(22, mismatch.second!!.let { it.top + it.height })
+    }
+
+    @Test fun keepTheLinksFaintEdgeJustOutsideTheDayBox() = touchingDay(48)
+
+    @Test fun aBrightDayTouchingTheLinkFromAboveOrBelowLeavesItsMassIntact() = touchingDay(112)
+
+    private fun touchingDay(lastPixel: Int) {
+        val w = 19
+        val h = 30
+        for (above in listOf(false, true)) {
+            fun row(y: Int) = if (above) h - 1 - y else y
+            val link = intArrayOf(0, row(if (above) 20 else 0), w, 21)
+            val day = intArrayOf(5, row(if (above) 29 else 12), 10, 18)
+            val image = IntArray(w * h) { grey(28) }
+            fun profile() = ParityGates.inkProfile(
+                image, w, h, link, grey(225), withColumns = true,
+                otherBoxes = listOf(ParityGates.Neighbour(day, grey(225))), minGapPx = 3.0,
+            )!!
+            for (y in 5..10) for (x in listOf(2, 11)) image[row(y) * w + x] = grey(126)
+            // At 48 the last pixel clears only the link's own cut. At 112 both masks touch.
+            image[row(11) * w + 11] = grey(lastPixel)
+            val clean = profile()
+            for (y in 12..25) image[row(y) * w + 11] = grey(225)
+            assertEquals("day above=$above", clean, profile())
+        }
     }
 }
