@@ -62,7 +62,7 @@ object FullCalendarLocale {
         fun word(key: String, fallback: String): String =
             (raw?.optString(key)?.takeIf { it.isNotEmpty() } ?: en?.optString(key)?.takeIf { it.isNotEmpty() } ?: fallback)
                 .replace(WHITESPACE, " ")
-        val more = if (resolved == "he") "נוספים" else word("moreLink", "more")
+        val more = word("moreLink", "more")
         return Words(word("allDay", "All-day"), word("noEvents", "No events to display"), more)
     }
 

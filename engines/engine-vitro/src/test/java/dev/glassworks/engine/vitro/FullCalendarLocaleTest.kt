@@ -24,7 +24,9 @@ class FullCalendarLocaleTest {
     fun germanAndFrenchAreTranslated() {
         assertEquals(FullCalendarLocale.Words("Ganztägig", "Keine Ereignisse anzuzeigen"), FullCalendarLocale.of("de"))
         // French's "Toute la\njournée" is two lines in the week grid; the list's time cell runs it on one.
-        assertEquals(FullCalendarLocale.Words("Toute la journée", "Aucun évènement à afficher"), FullCalendarLocale.of("fr"))
+        assertEquals(FullCalendarLocale.Words("Toute la journée", "Aucun évènement à afficher", "en plus"), FullCalendarLocale.of("fr"))
+        assertEquals("נוספים", FullCalendarLocale.of("he").moreLink)
+        assertEquals("أخرى", FullCalendarLocale.of("ar").moreLink)
     }
 
     @Test

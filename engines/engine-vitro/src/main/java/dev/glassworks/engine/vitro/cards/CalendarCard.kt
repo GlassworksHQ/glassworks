@@ -442,7 +442,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = line.measuredWidth
-            val left = if (pageRtl(this)) r - l - paddingRight - w else paddingLeft
+            val left = if (pageRtl(this)) r - l - paddingStart - w else paddingLeft
             line.layout(left, paddingTop, left + w, paddingTop + line.measuredHeight)
         }
     }
@@ -677,7 +677,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             text = e.summary
             maxLines = 1
             setHorizontallyScrolling(true)
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
             contentDescription = e.summary
         }
 
@@ -755,12 +755,20 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     // The box's edges where GeckoView snaps them, and the title on HA's x rounded once (where the box and
                     // its padding rounded on their own put it half a px left, and a 62 px bar showed "Boiler se" where
                     // HA's clip shows "Boiler s": `calendar-month-bars` at 324 px).
-                    val left = cellLeft(run[0], cell) + (if (run[2] == 1) barMargin else 0f) * dp
+                    val rtl = pageRtl(this)
+                    val wPx = MeasureSpec.getSize(widthMeasureSpec).toFloat()
+                    val cw = cell * dp
+                    val left = if (rtl) wPx - cellLeft(run[1], cell) - cw + (if (run[3] == 1) barMargin else 0f) * dp
+                        else cellLeft(run[0], cell) + (if (run[2] == 1) barMargin else 0f) * dp
                     val right = left + barWidth(run, cell) * dp
-                    val textX = left + (if (run[2] == 1) border else 0f) + dp
-                    val startPad = textX.roundToInt() - left.roundToInt()
-                    val endPad = if (run[3] == 1) border.toInt() else 0
-                    if (pageRtl(this)) p.setPadding(endPad, 0, startPad, 0) else p.setPadding(startPad, 0, endPad, 0)
+                    val (leftPad, rightPad) = if (rtl) {
+                        val textRight = right - (if (run[2] == 1) border else 0f) - dp
+                        (if (run[3] == 1) border.toInt() else 0) to (right.roundToInt() - textRight.roundToInt())
+                    } else {
+                        val textX = left + (if (run[2] == 1) border else 0f) + dp
+                        (textX.roundToInt() - left.roundToInt()) to (if (run[3] == 1) border.toInt() else 0)
+                    }
+                    p.setPadding(leftPad, 0, rightPad, 0)
                     p.measure(MeasureSpec.makeMeasureSpec(right.roundToInt() - left.roundToInt(), MeasureSpec.EXACTLY), exact(barCss))
                 }
             }

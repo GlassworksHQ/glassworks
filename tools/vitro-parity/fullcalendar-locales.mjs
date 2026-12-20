@@ -45,24 +45,27 @@ const js = chunks[0];
 
 // One object literal per locale, from `{code:"…"` to the next one; the words are plain double-quoted strings there.
 const starts = [...js.matchAll(/\{code:"([a-z]+(?:-[a-z]+)*)",/g)].map((m) => ({ code: m[1], at: m.index }));
-const word = (seg, key) => {
+const word = (seg, key, allowFunction = false) => {
   const m = seg.match(new RegExp(`[{,]${key}:"((?:\\\\.|[^"\\\\])*)"`));
   if (m) return JSON.parse(`"${m[1]}"`);
-  if (new RegExp(`[{,]${key}[:(]`).test(seg)) throw new Error(`${key} isn't a plain string in ${seg.slice(0, 40)}…`);
+  if (!allowFunction && new RegExp(`[{,]${key}[:(]`).test(seg)) throw new Error(`${key} isn't a plain string in ${seg.slice(0, 40)}…`);
   return undefined;
 };
 const locales = {};
 for (let i = 0; i < starts.length; i++) {
   const seg = js.slice(starts[i].at, starts[i + 1]?.at ?? js.length);
   const entry = {};
-  for (const [key, name] of [['allDayText', 'allDay'], ['noEventsText', 'noEvents']]) {
-    const v = word(seg, key);
+  for (const [key, name, allowFunction] of [['allDayText', 'allDay', false], ['noEventsText', 'noEvents', false], ['moreLinkText', 'moreLink', true]]) {
+    const v = word(seg, key, allowFunction);
     if (v !== undefined) entry[name] = v;
   }
   locales[starts[i].code] = entry; // a later locale with the same code wins, as in FullCalendar's map
 }
 const en = locales.en;
-if (en?.allDay !== 'All-day' || en?.noEvents !== 'No events to display') throw new Error(`FullCalendar's English base: ${JSON.stringify(en)}`);
+if (en?.allDay !== 'All-day' || en?.noEvents !== 'No events to display' || en?.moreLink !== 'more') {
+  throw new Error(`FullCalendar's English base: ${JSON.stringify(en)}`);
+}
+if (locales.he?.moreLink !== 'נוספים') throw new Error(`Hebrew: ${JSON.stringify(locales.he)}`);
 if (locales.de?.noEvents !== 'Keine Ereignisse anzuzeigen') throw new Error(`German: ${JSON.stringify(locales.de)}`);
 
 const sorted = Object.fromEntries(Object.keys(locales).sort().map((k) => [k, locales[k]]));

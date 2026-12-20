@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -119,5 +120,54 @@ class CalendarMonthRtlTest {
         val day15 = views.filterIsInstance<TextView>().first { it.text.toString() == "15" }
         val day21 = views.filterIsInstance<TextView>().first { it.text.toString() == "21" }
         assertTrue("Sunday (15) sits left of Saturday (21) in English (${x(day15)} vs ${x(day21)})", x(day15) < x(day21))
+    }
+
+    @Test
+    fun hebrewTitleKeepsLogicalStartInset() {
+        hebrew()
+        val store = EntityStore().apply {
+            putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
+        }
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", JSONArray())); ({}) },
+            now = { 1794499680000L },
+        )
+        val raw = JSONObject("""{"type":"calendar","title":"Family","entities":["calendar.family"]}""")
+        val view = show(CalendarCardView(ctx, CardConfig("calendar", raw)), widthPx = 486, heightPx = 556)
+        val title = all(view).filterIsInstance<TextView>().first { it.text.toString() == "Family" }
+        val wrapper = title.parent as View
+        val inset = wrapper.width - title.right
+        assertEquals("Hebrew title keeps its 8 CSS px (12 px at 1.5x) inset from the right edge", 12, inset)
+    }
+
+    @Test
+    fun hebrewEventBarAlignsRightAndUsesFractionalEdgePadding() {
+        hebrew()
+        val store = EntityStore().apply {
+            putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
+        }
+        val events = JSONArray()
+            .put(JSONObject().put("summary", "Boiler service and seasonal checkup").put("start", "2026-11-17").put("end", "2026-11-19"))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", events)); ({}) },
+            now = { 1794499680000L },
+        )
+        val raw = JSONObject("""{"type":"calendar","entities":["calendar.family"]}""")
+        // 324 CSS px at hdpi (1.5x) = 486 px, giving fractional day-cell widths; tall enough that the bar fits.
+        val view = show(CalendarCardView(ctx, CardConfig("calendar", raw)), widthPx = 486, heightPx = 900)
+        val bar = all(view).filterIsInstance<TextView>().first { it.text.toString() == "Boiler service and seasonal checkup" }
+        assertEquals("event bar is visible", View.VISIBLE, bar.visibility)
+        assertEquals("RTL event bar aligns title to physical right", Gravity.RIGHT, bar.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+        assertTrue("RTL event bar puts start border+text padding on the right (L=${bar.paddingLeft}, R=${bar.paddingRight})",
+            bar.paddingRight > bar.paddingLeft)
+        assertTrue("event bar is clipped (shorter than its full text width)", bar.width < bar.paint.measureText(bar.text.toString()))
     }
 }
