@@ -640,6 +640,33 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Like ShownChars.Graphemes, read one box per grapheme. The browser can give each UTF-16 unit a separate
   // range, repeat the whole glyph or leave a zero-width caret at its edge (#3135).
   const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  // Unicode 15.1's conjunct rule (GB9c), as ShownChars.Conjuncts applies it on the device, whose ICU breaks a conjunct
+  // after its virama: no break between a consonant, a virama (with marks around it) and the next consonant, in the six
+  // scripts whose virama links them. A browser on an older ICU breaks it too; joined here, both read one glyph (#3157).
+  const LINKERS = new Set([0x094d, 0x09cd, 0x0acd, 0x0b4d, 0x0c4d, 0x0d4d]);
+  const CONSONANTS = [[0x0915, 0x0939], [0x0958, 0x095f], [0x0978, 0x097f], [0x0995, 0x09b9], [0x09dc, 0x09df], [0x09f0, 0x09f1],
+    [0x0a95, 0x0ab9], [0x0af9, 0x0af9], [0x0b15, 0x0b39], [0x0b5c, 0x0b5f], [0x0b71, 0x0b71], [0x0c15, 0x0c39], [0x0c58, 0x0c5a],
+    [0x0d15, 0x0d3a]];
+  const consonant = (c) => CONSONANTS.some(([lo, hi]) => c >= lo && c <= hi);
+  const joinsConjunct = (t, at) => {
+    if (at < 1 || at >= t.length || !consonant(t.charCodeAt(at))) return false;
+    let linked = false;
+    for (let i = at - 1; i >= 0; i--) {
+      const c = t.charCodeAt(i);
+      if (LINKERS.has(c)) linked = true;
+      else if (c !== 0x200d && !/\p{Mn}/u.test(t[i])) return linked && consonant(c);
+    }
+    return false;
+  };
+  const segments = (t) => {
+    const out = [];
+    for (const { segment, index } of graphemes.segment(t)) {
+      const last = out[out.length - 1];
+      if (last && joinsConjunct(t, index)) last.segment += segment;
+      else out.push({ segment, index });
+    }
+    return out;
+  };
   const clusterBox = (rects, start, end) => {
     let box = rects[start];
     for (let i = start + 1; i < end; i++) {
@@ -820,7 +847,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         return k;
       };
       const chars = [];
-      for (const { segment, index } of graphemes.segment(whole)) {
+      for (const { segment, index } of segments(whole)) {
         const end = index + segment.length;
         const r = clusterBox(rects, index, end);
         chars.push({ ch: segment, drawn: segment.length === 1 ? drawn[index] : drawn.slice(index, end).join(''), r, line: r ? lineOf(r) : -1 });

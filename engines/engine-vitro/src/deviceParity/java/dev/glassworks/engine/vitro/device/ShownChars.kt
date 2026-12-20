@@ -82,12 +82,18 @@ internal object ShownChars {
     }
 
     /**
-     * One iterator per run. A clip keeps or drops the entire flag, joined emoji or accented letter (#3135). [following]:
-     * the break after an offset, the platform's own unless a test stands in for an older ICU.
+     * One iterator per run. A clip keeps or drops the entire flag, joined emoji or accented letter (#3135), and the
+     * entire conjunct ([Conjuncts], #3157). [following]: the break after an offset, the platform's own unless a test
+     * stands in for an older ICU.
      */
     class Graphemes(private val text: CharSequence, private val following: (Int) -> Int = platform(text)) {
         /** Never read through an ellipsis or into the next line. */
-        fun units(offset: Int, end: Int): Int = min(following(offset), end) - offset
+        fun units(offset: Int, end: Int): Int {
+            var next = following(offset)
+            // Past [end] is clamped below; BreakIterator.DONE (-1) at the text's end stops it.
+            while (next > offset && Conjuncts.joins(text, next)) next = following(next)
+            return min(next, end) - offset
+        }
 
         private companion object {
             fun platform(text: CharSequence): (Int) -> Int = if (Build.VERSION.SDK_INT >= 24) {
@@ -95,6 +101,45 @@ internal object ShownChars {
             } else {
                 java.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
             }
+        }
+    }
+
+    /**
+     * Unicode 15.1's conjunct rule (GB9c): no grapheme break between a consonant, then a virama (with marks around it),
+     * and the next consonant, in the six scripts whose virama links them (Devanagari, Bengali, Gujarati, Oriya, Telugu,
+     * Malayalam; Tamil's doesn't). The web's Intl.Segmenter follows it; the device image's ICU (63 on API 29, 72 on API
+     * 34) breaks after the virama, so a clip through `क्ष` read two characters here and one on the web. The probe
+     * applies the same rule (lib/devicepage.mjs `joinsConjunct`), so both read one glyph whatever their ICU.
+     */
+    object Conjuncts {
+        private val LINKERS = intArrayOf(0x094D, 0x09CD, 0x0ACD, 0x0B4D, 0x0C4D, 0x0D4D)
+
+        /** InCB=Consonant, as ranges: the scripts' consonants, their nukta forms and later additions. */
+        private val CONSONANTS = intArrayOf(
+            0x0915, 0x0939, 0x0958, 0x095F, 0x0978, 0x097F,
+            0x0995, 0x09B9, 0x09DC, 0x09DF, 0x09F0, 0x09F1,
+            0x0A95, 0x0AB9, 0x0AF9, 0x0AF9,
+            0x0B15, 0x0B39, 0x0B5C, 0x0B5F, 0x0B71, 0x0B71,
+            0x0C15, 0x0C39, 0x0C58, 0x0C5A,
+            0x0D15, 0x0D3A,
+        )
+        private const val ZWJ = 0x200D
+
+        private fun consonant(c: Int) = (CONSONANTS.indices step 2).any { c in CONSONANTS[it]..CONSONANTS[it + 1] }
+
+        /** Whether the break before [at] in [text] is inside a conjunct. */
+        fun joins(text: CharSequence, at: Int): Boolean {
+            if (at !in 1 until text.length || !consonant(text[at].code)) return false
+            var linked = false
+            for (i in at - 1 downTo 0) {
+                val c = text[i].code
+                when {
+                    c in LINKERS -> linked = true
+                    c == ZWJ || Character.getType(text[i]) == Character.NON_SPACING_MARK.toInt() -> Unit
+                    else -> return linked && consonant(c)
+                }
+            }
+            return false
         }
     }
 
