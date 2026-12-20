@@ -8,12 +8,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import org.json.JSONObject
+
+private val T = Catalog("update")
 
 /**
  * Setup's Silent updates step (#422's approved design): shown whenever updates ask for a tap and there is a way to
@@ -36,7 +39,7 @@ class SilentUpdatesStep(
     private val touch: () -> Boolean = { true },
 ) : SetupStep {
     override val id = ID
-    override val title = "Silent updates"
+    override val title: String get() = T("update.silent.step")
     override val reason = "updates ask for a tap, and the person can change that"
 
     /**
@@ -80,7 +83,7 @@ class SilentUpdatesStep(
                     card.title(ALLOW_TITLE)
                     card.body(ALLOW_BODY)
                     card.status(ON, SetupCard.Tone.GREEN)
-                    card.primary("Continue") { done() }
+                    card.primary(T("update.silent.continue")) { done() }
                 }
                 s is SilentUpdates.OldAndroid || s is SilentUpdates.TargetTooLow || s == SilentUpdates.NoRootService -> {
                     card.title(OWNER_TITLE)
@@ -91,7 +94,7 @@ class SilentUpdatesStep(
                     })
                     card.qr(KILN)
                     card.status(OPTIONAL)
-                    card.primary("Continue") { done() }
+                    card.primary(T("update.silent.continue")) { done() }
                 }
                 else -> {
                     card.title(ALLOW_TITLE)
@@ -101,7 +104,7 @@ class SilentUpdatesStep(
                         if (!host.preview) noSettings = !openSettings()
                         host.redraw()
                     }
-                    card.secondary("Not now") { done() }
+                    card.secondary(T("update.silent.not_now")) { done() }
                 }
             }
         }
@@ -125,31 +128,28 @@ class SilentUpdatesStep(
 
     companion object {
         const val ID = "silent_updates"
-        const val ALLOW_TITLE = "Allow automatic updates?"
-        const val ALLOW_BODY = "Allow “Install unknown apps” for Glassworks so updates from Home Assistant install automatically. " +
-            "Glassworks only installs its own signed updates."
-        const val OFF = "Currently off — each update will ask for confirmation on this screen."
-        const val ON = "Enabled — updates from Home Assistant will install automatically."
-        const val NO_SETTINGS = "Couldn't open that page automatically. Enable it in Android Settings → Apps → Glassworks → Install unknown apps."
-        const val OPEN_SETTINGS = "Open Android settings"
-        const val OWNER_TITLE = "Updates need a tap"
-        const val OPTIONAL = "Optional"
-        const val CHECKING_TITLE = "Checking updates"
-        const val CHECKING_BODY = "Checking if updates can install automatically on this device…"
+        val ALLOW_TITLE: String get() = T("update.silent.allow.title")
+        val ALLOW_BODY: String get() = T("update.silent.allow.body")
+        val OFF: String get() = T("update.silent.off")
+        val ON: String get() = T("update.silent.on")
+        val NO_SETTINGS: String get() = T("update.silent.no_settings")
+        val OPEN_SETTINGS: String get() = T("update.silent.open_settings")
+        val OWNER_TITLE: String get() = T("update.silent.owner.title")
+        val OPTIONAL: String get() = T("update.silent.optional")
+        val CHECKING_TITLE: String get() = T("update.silent.checking.title")
+        val CHECKING_BODY: String get() = T("update.silent.checking.body")
         /** The setup channel's answer while [answer] isn't known yet. */
         const val NOT_READ = "Silent updates isn't read yet. Try again in a moment."
         const val KILN = "https://kiln.glassworks.dev"
 
-        fun ownerBody(android: String) =
-            "On Android $android, only a device owner can install updates without a tap. Kiln can set that up on a factory-reset device with no accounts, and undo it anytime."
+        fun ownerBody(android: String) = T("update.silent.owner.body", "android" to android)
 
         /** The S1 with a boot image from before the root update service. */
-        const val BOOT_IMAGE_BODY = "This panel's system software doesn't include automatic updates yet. Update it once with Kiln on a computer — your settings stay safe."
+        val BOOT_IMAGE_BODY: String get() = T("update.silent.boot_image.body")
 
         fun targetBody(s: SilentUpdates.TargetTooLow) =
-            "Android ${s.android} only allows automatic updates for apps targeting API ${s.needed} or higher (this build targets ${s.has}). " +
-                (if (s.unknownApps) "" else "That release will also need “Install unknown apps” allowed for Glassworks. ") +
-                "Until then, only a device owner can skip the tap — Kiln can set that up."
+            if (s.unknownApps) T("update.silent.target.body", "android" to s.android, "needed" to s.needed, "has" to s.has)
+            else T("update.silent.target.body_unknown_apps", "android" to s.android, "needed" to s.needed, "has" to s.has)
 
         /** What the step offers for [s], or null when there's nothing to do on this device. */
         fun offer(s: SilentUpdates?): Offer? = when (s) {

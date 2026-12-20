@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.text.Layout
 import android.view.View
 import android.view.ViewGroup
@@ -23,6 +26,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.ViewHeaderLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -76,9 +80,9 @@ class CardsRtlMirrorTest {
 
     private fun store(vararg states: EntityState) = EntityStore().also { s -> states.forEach { s.putLocal(it) } }
 
-    private fun blind() = EntityState(
+    private fun blind(features: Int = 15) = EntityState(
         "cover.office_blind", "open",
-        mapOf("friendly_name" to "תריס", "current_position" to 40, "supported_features" to 15), lastChanged = 0.0,
+        mapOf("friendly_name" to "תריס", "current_position" to 40, "supported_features" to features), lastChanged = 0.0,
     )
 
     private fun entities(json: String, vararg states: EntityState): View =
@@ -179,6 +183,16 @@ class CardsRtlMirrorTest {
 
     private fun tile(json: String, state: EntityState): View = show(TileCardView(ctx(store(state)), CardConfig("tile", JSONObject(json))), 480)
 
+    @Test fun coverRowButtonsFollowThePageDirection() {
+        val json = """{"type":"entities","entities":["cover.office_blind"]}"""
+        fun order() = entities(json, blind()).let {
+            x(described(it, HaText.ui("ui.card.cover.open_cover"))) < x(described(it, HaText.ui("ui.card.cover.close_cover")))
+        }
+        assertTrue(order())
+        hebrew()
+        assertTrue(!order())
+    }
+
     /** The cover's open, stop and close feature: `ha-control-button-group` runs from the right. */
     @Test
     fun aTileCoverFeatureRunsFromTheRight() {
@@ -190,6 +204,123 @@ class CardsRtlMirrorTest {
         val open = described(card, HaText.ui("ui.card.cover.open_cover"))
         val close = described(card, HaText.ui("ui.card.cover.close_cover"))
         assertTrue("Hebrew: open right of close (${x(open)} > ${x(close)})", x(open) > x(close))
+    }
+
+    @Test
+    fun hebrewCoverInAFullThreeSectionGridSnapsTheStopSquareInsideItsSvg() {
+        hebrew()
+        val json = """{"type":"tile","entity":"cover.office_blind","features":[{"type":"cover-open-close"}],"grid_options":{"columns":"full"}}"""
+        val card = TileCardView(ctx(store(blind())), CardConfig("tile", JSONObject(json)))
+        val grid = HaGridLayout(activity, 36, 12, 12, stretch = true)
+        grid.setPadding(3, 0, 3, 0)
+        grid.addView(card, HaGridLayout.LayoutParams(span = 36, fixedHeight = 180, full = true))
+        fun stopLeft(origin: Float): Int {
+            grid.layoutParams = HaGridLayout.LayoutParams(span = 3).apply { originFraction = origin }
+            grid.measure(View.MeasureSpec.makeMeasureSpec(753, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            val stop = described(card, HaText.ui("ui.card.cover.stop_cover")) as ViewGroup
+            val bounds = Rect()
+            grid.offsetDescendantRectToMyCoords(stop.getChildAt(0), bounds)
+            return bounds.left - grid.paddingLeft
+        }
+        // At w498 the 36 tracks occupy 746.7 device px. The 30 px SVG starts at 358.35, the square 8 px inside.
+        assertEquals(366, stopLeft(0f))
+        // Keep the parent grid's own fraction even when the cell snaps to the next whole pixel.
+        assertEquals(367, stopLeft(0.25f))
+    }
+
+    @Test
+    fun coverButtonsSnapTheirEdgesAndIconsSeparatelyInBothDirections() {
+        // The device run's w498 track is 497.8 CSS px. The other three widths have whole device px.
+        for (rtl in listOf(false, true)) {
+            if (rtl) hebrew()
+            checkCoverRow(747, 497.8f, listOf(18, 243, 261, 486, 504, 729), listOf(115, 366, 602))
+            checkCoverRow(225, 150f, listOf(18, 69, 87, 138, 156, 208), listOf(28, 106, 167))
+            checkCoverRow(486, 324f, listOf(18, 156, 174, 312, 330, 469), listOf(72, 236, 384))
+            checkCoverRow(1008, 672f, listOf(18, 330, 348, 660, 678, 991), listOf(159, 497, 819))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "216dpi")
+    fun coverStopSnapsBothEdgesInsideItsSvg() {
+        // The middle half of a 27 px viewport runs from 6.75 to 20.25, giving 13 solid px.
+        // A tile starts at its outer edge. Its 12 px inset less the border overhang is 15.85 device px.
+        checkCoverRow(437, 324f, listOf(16, 140, 156, 281, 297, 422), listOf(65, 212, 346), stopSize = 13)
+    }
+
+    @Test
+    @Config(qualifiers = "216dpi")
+    fun coverRowUsesTheFinalContainerPosition() {
+        // The tile content shifts right by one, while the feature's own left edge still rounds to 16.
+        checkCoverRow(438, 324f, listOf(16, 141, 157, 281, 298, 422), listOf(65, 213, 346), origin = 0.4f, stopSize = 13)
+    }
+
+    @Test
+    fun coverStopStartsInsideTheCenteredSvgViewport() {
+        fun check(inline: Boolean, height: Int, top: Int) {
+            val json = JSONObject("""{"type":"tile","entity":"cover.office_blind","features":[{"type":"cover-open-close"}]}""")
+            if (inline) json.put("features_position", "inline")
+            val card = TileCardView(ctx(store(blind())), CardConfig("tile", json))
+            card.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            val stop = described(card, HaText.ui("ui.card.cover.stop_cover")) as ViewGroup
+            assertEquals(height, stop.height)
+            assertEquals("stop top in a $height px button", top, stop.getChildAt(0).top)
+        }
+        // Center the 30 px SVG, then add its snapped 8 px inset.
+        check(inline = false, height = 63, top = 24)
+        check(inline = true, height = 54, top = 20)
+    }
+
+    @Test
+    fun verticalCoverPaintsTheFirstButtonFromItsSnappedLeftEdge() {
+        val json = """{"type":"tile","vertical":true,"entity":"cover.office_blind","features":[{"type":"cover-open-close"}]}"""
+        val card = TileCardView(ctx(store(blind())), CardConfig("tile", JSONObject(json)))
+        card.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = 324f; originFraction = -0.25f }
+        card.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(375, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val open = described(card, HaText.ui("ui.card.cover.open_cover"))
+        val box = Rect(0, 0, open.width, open.height)
+        card.offsetDescendantRectToMyCoords(open, box)
+        // 12 CSS px at hdpi, less the 0.5 px border overhang and 0.25 px origin shift, gives 17.25.
+        assertEquals(17, box.left)
+        val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+        card.draw(Canvas(bitmap))
+        val y = box.centerY()
+        val fill = bitmap.getPixel(20, y)
+        assertTrue("button fill differs from the tile", fill != bitmap.getPixel(16, y))
+        assertEquals("the row must not clip the button at x=17", fill, bitmap.getPixel(17, y))
+    }
+
+    @Test
+    fun coverWithoutStopSplitsTheTrackFromItsFractionalOrigin() {
+        hebrew()
+        checkCoverRow(747, 497.8f, listOf(17, 364, 382, 729), listOf(176, 541), stop = false, origin = -0.25f)
+    }
+
+    private fun checkCoverRow(
+        widthPx: Int, track: Float, edges: List<Int>, icons: List<Int>, stop: Boolean = true, origin: Float = 0f,
+        stopSize: Int = 15,
+    ) {
+        val json = """{"type":"tile","entity":"cover.office_blind","features":[{"type":"cover-open-close"}]}"""
+        val card = TileCardView(ctx(store(blind(if (stop) 15 else 3))), CardConfig("tile", JSONObject(json)))
+        card.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = track; originFraction = origin }
+        card.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, widthPx, 180)
+        fun left(v: View): Int = Rect().also { card.offsetDescendantRectToMyCoords(v, it) }.left
+        val actions = if (stop) listOf("open", "stop", "close") else listOf("open", "close")
+        val leftToRight = if (HaLocale.current.language == "he") actions.reversed() else actions
+        val buttons = leftToRight.map {
+            described(card, HaText.ui("ui.card.cover.${it}_cover")) as ViewGroup
+        }
+        assertEquals("button edges at $track", edges, buttons.flatMap { listOf(left(it), left(it) + it.width) })
+        if (stop) {
+            val square = buttons[1].getChildAt(0)
+            assertEquals("stop width", stopSize, square.width)
+            assertEquals("stop height", stopSize, square.height)
+        }
+        assertEquals("icon origins at $track", icons, buttons.map { left(it.getChildAt(0)) })
     }
 
     /** The toggle feature: ha-control-switch's off half on the right, on on the left (`:dir(rtl)`). */
@@ -221,6 +352,51 @@ class CardsRtlMirrorTest {
         val v = value(tile(json, heat))
         assertEquals("Hebrew: right to left", Layout.DIR_RIGHT_TO_LEFT, v.layout.getParagraphDirection(0))
         assertTrue("the text itself is unchanged", v.text.toString().startsWith("21"))
+    }
+
+    /**
+     * A heading's badges take the page's paragraph (#3027): HA's `hui-entity-heading-badge` and
+     * `hui-button-heading-badge` set no `direction`, so a badge's "21.4 °C" reads "C° 21.4" on a Hebrew page, as the
+     * tile feature's value does. The title already does ([CutNameText]).
+     */
+    @Test
+    fun aHeadingBadgeTakesThePageParagraph() {
+        val json = """{"type": "heading", "heading": "Living Room", "badges": [{"type": "entity", "entity": "sensor.hall_temperature"},
+            {"type": "button", "text": "All off", "icon": "mdi:power"}]}"""
+        val temp = EntityState("sensor.hall_temperature", "21.4", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C",
+            "device_class" to "temperature", "state_class" to "measurement"), lastChanged = 0.0)
+        fun card() = show(dev.glassworks.engine.vitro.cards.HeadingCardView(ctx(store(temp)), CardConfig("heading", JSONObject(json))), 480)
+        fun line(card: View, start: String) = all(card).filterIsInstance<TextView>().first { it.text.toString().trim('\u200e', '\u200f').startsWith(start) }
+        fun dir(card: View, start: String) = line(card, start).layout.getParagraphDirection(0)
+        val ltr = card()
+        assertEquals("English: the state left to right", Layout.DIR_LEFT_TO_RIGHT, dir(ltr, "21.4"))
+        assertEquals("English: the button left to right", Layout.DIR_LEFT_TO_RIGHT, dir(ltr, "All off"))
+        hebrew()
+        val rtl = card()
+        assertEquals("Hebrew: the state right to left", Layout.DIR_RIGHT_TO_LEFT, dir(rtl, "21.4"))
+        assertEquals("Hebrew: the button right to left", Layout.DIR_RIGHT_TO_LEFT, dir(rtl, "All off"))
+        assertEquals("the title, as before", Layout.DIR_RIGHT_TO_LEFT, dir(rtl, "Living Room"))
+        assertTrue("the text itself is unchanged", line(rtl, "21.4").text.toString().startsWith("21.4"))
+    }
+
+    /** A heading badge is a flex row: its icon at the inline start, on the right of its text on a Hebrew page (#3027). */
+    @Test
+    fun aHeadingBadgeRunsFromTheRight() {
+        val json = """{"type": "heading", "heading": "Living Room", "badges": [{"type": "entity", "entity": "sensor.hall_temperature"},
+            {"type": "button", "text": "All off", "icon": "mdi:power"}]}"""
+        val temp = EntityState("sensor.hall_temperature", "21.4", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C",
+            "device_class" to "temperature", "state_class" to "measurement"), lastChanged = 0.0)
+        fun card() = show(dev.glassworks.engine.vitro.cards.HeadingCardView(ctx(store(temp)), CardConfig("heading", JSONObject(json))), 480)
+        fun line(card: View, start: String) = all(card).filterIsInstance<TextView>().first { it.text.toString().trim('\u200e', '\u200f').startsWith(start) }
+        fun icon(text: View) = all(text.parent as View).filterIsInstance<MdiIconView>().single()
+        val ltr = card()
+        for (s in listOf("21.4", "All off")) assertTrue("English: $s's icon on its left", x(icon(line(ltr, s))) < x(line(ltr, s)))
+        hebrew()
+        val rtl = card()
+        for (s in listOf("21.4", "All off")) {
+            val t = line(rtl, s)
+            assertTrue("Hebrew: $s's icon on its right (${x(icon(t))} > ${x(t)})", x(icon(t)) > x(t))
+        }
     }
 
     private fun header(widthPx: Int): Pair<TextView, MdiIconView> {

@@ -417,8 +417,10 @@ class VitroDrawingTest {
             }]}"""))
             return configRoute(view, IslandScripts.ANY, 3, "https://homeassistant.local")
         }
-        assertEquals("frontend rule=card-options card 1 type=entities", route("cover.garage", "light.porch"))
-        assertEquals("native islands=0", route("light.porch", "cover.garage"))
+        // The explicit card's own rows decide: a valve row (HA draws its own control; cover rows are native since #3208)
+        // sends it to the frontend, the filter's light doesn't, and the other way round it stays native.
+        assertEquals("frontend rule=card-options card 1 type=entities", route("valve.garden", "light.porch"))
+        assertEquals("native islands=0", route("light.porch", "valve.garden"))
     }
 
     @Test fun debugPlanHandlesOriginAndBudgetAndNeverPrintsArbitraryConfig() {

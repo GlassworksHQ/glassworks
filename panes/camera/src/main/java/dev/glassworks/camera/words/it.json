@@ -1,0 +1,14 @@
+{
+  "name": "Camera",
+  "does": "Riattiva lo schermo quando rileva un movimento, ignorando le variazioni di luce. Se lo consenti, offre anche istantanee e un flusso ONVIF.",
+  "blueprints": [
+    {
+      "file": "blueprints/panel-presence-lights.yaml",
+      "summary": "Quando qualcuno si muove davanti al pannello, le luci si accendono e dopo un po’ si spengono."
+    },
+    {
+      "file": "blueprints/panel-motion-snapshot.yaml",
+      "summary": "Se il pannello rileva un movimento quando non c’è nessuno in casa, invia una foto al telefono."
+    }
+  ]
+}

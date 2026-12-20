@@ -11,6 +11,8 @@ Ldev/glassworks/*;
 # Setup state the shell reads at every start, and the setup channel the panel serves
 HSPLdev/glassworks/setup/Setup*;->**(**)**
 Ldev/glassworks/setup/Setup*;
+Ldev/glassworks/setup/DashboardStep;
+HSPLdev/glassworks/setup/DashboardStep;->**(**)**
 
 # Every start's services: the screen policy, Manage and the web server, HA sign-in and discovery, updates, secrets, the UI kit
 HSPLdev/glassworks/engine/*;->**(**)**

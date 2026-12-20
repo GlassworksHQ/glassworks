@@ -120,7 +120,8 @@ class SetupFootTest {
             val b = box(views(s).filterIsInstance<TextView>().single { it.isShown && it.text == label })
             assertTrue("$label $b on the card", b.top >= 0 && b.bottom <= bottom)
         }
-        val rows = views(s).filterIsInstance<android.widget.ScrollView>().single { it.isShown && it.getChildAt(0).height > 0 && it.parent !== s }
+        // The step's own rows, inside the card's scroll (#2130): the innermost scroll that holds something.
+        val rows = views(s).filterIsInstance<android.widget.ScrollView>().last { it.isShown && it.getChildAt(0).height > 0 && it.parent !== s }
         assertTrue("the rows have room to show: ${rows.height}px", rows.height > 40 * dp)
         assertTrue("the rows scroll: ${rows.getChildAt(0).height} in ${rows.height}", rows.getChildAt(0).height > rows.height)
         // Scrolled to the end, the screen row's last line (how to undo it) is in view.
@@ -142,7 +143,8 @@ class SetupFootTest {
             haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = "192.0.2.10", signedIn = true)
         s.render(m)
         Mockup.idle()
-        val rows = views(s).filterIsInstance<android.widget.ScrollView>().single { it.isShown && it.parent !== s }
+        // The step's own rows, inside the card's scroll (#2130): the innermost one.
+        val rows = views(s).filterIsInstance<android.widget.ScrollView>().last { it.isShown && it.parent !== s }
         var detached = 0
         rows.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}

@@ -31,9 +31,16 @@ export async function pageProbe(opts, topLevelViewCards) {
   // its capture into a later readiness wait or case on the same page (#2863).
   // HA's camera players a capture held with their overlay hidden (below) get their own `_showControls` back on any probe
   // that isn't a capture's, so the next stream status change shows the overlay again, as on any page (#2940 review).
+  // The class-wide overlay hold below ends with it, and each held player renders again: Lit's `@focusin` then binds
+  // HA's own function, not the held one a render during the capture bound.
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldPlayers) {
+    window.__gwOverlayHeld = false;
     for (const p of window.__gwHeldPlayers.splice(0)) {
-      try { p._showControls = p.__gwShowControls; delete p.__gwShowControls; } catch (e) { /* not HA's player */ }
+      try {
+        p._showControls = p.__gwShowControls;
+        delete p.__gwShowControls;
+        p.requestUpdate?.();
+      } catch (e) { /* not HA's player */ }
     }
   }
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
@@ -83,6 +90,53 @@ export async function pageProbe(opts, topLevelViewCards) {
       };
     };
     if (traceLock) lockPulse = { before: readPulse() };
+    // HA's camera player overlay (`ha-camera-player`, frontend 20261125.5: the stream badge, the mute, picture-in-picture
+    // and fullscreen buttons) shows for 3 s after the player starts and after every stream status change
+    // (`_statusChanged` calls `_showControls`), then hides; the fake's MJPEG still changes status every 13 s (#2864). Two
+    // sides captured at different points of that cycle drew it on one side only (#2934). The capture settles it where
+    // HA's timer would, hidden (`_hideControls`), and waits for it to be drawn so before the screenshot. It stays hidden
+    // until the capture is over: a status change between the capture's probes and its screenshot would show it again
+    // (#2940 review), so HA's own `_showControls` (an instance arrow function, set in its constructor) is held aside,
+    // and given back by the next probe that isn't a capture's (above).
+    //
+    // Holding `_showControls` on the players there are now doesn't stop everything (#3195, the HLS Talk case): Lit's
+    // `@focusin=${this._showControls}` keeps the function it bound at the player's last render, which is HA's own when
+    // the player was already hidden and didn't render again; and a player made after the probe starts with its overlay
+    // up. So for the capture the class's `_controlsVisible` (Lit's accessor on its prototype) reads false on every
+    // `ha-camera-player`, whatever sets it.
+    const players = [];
+    for (const root of roots) for (const p of root.querySelectorAll('ha-camera-player')) players.push(p);
+    const heldPlayers = window.__gwHeldPlayers || (window.__gwHeldPlayers = []);
+    const playerClass = typeof customElements !== 'undefined' && customElements.get ? customElements.get('ha-camera-player') : null;
+    for (let proto = playerClass && playerClass.prototype; proto && !proto.__gwOverlayHold; proto = Object.getPrototypeOf(proto)) {
+      const d = Object.getOwnPropertyDescriptor(proto, '_controlsVisible');
+      if (!d) continue;
+      if (typeof d.get === 'function' && d.configurable) {
+        Object.defineProperty(proto, '_controlsVisible', {
+          ...d,
+          get() { return window.__gwOverlayHeld ? false : d.get.call(this); },
+        });
+        Object.defineProperty(proto, '__gwOverlayHold', { value: true });
+      }
+      break;
+    }
+    for (const p of players) {
+      try {
+        if (!heldPlayers.includes(p) && typeof p._showControls === 'function') {
+          p.__gwShowControls = p._showControls;
+          p._showControls = () => {};
+          heldPlayers.push(p);
+        }
+        if (p._controlsVisible) p._hideControls();
+      } catch (e) { /* not HA's player */ }
+    }
+    if (heldPlayers.length) window.__gwOverlayHeld = true;
+    for (const p of players) {
+      // HA's timer may already have cleared the flag while Lit still has the old class on screen.
+      try { await p.updateComplete; } catch (e) { /* not HA's player */ }
+    }
+    // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
+    // after Lit renders that change, or the first frozen probe can still return two opaque controls (#3195).
     const seen = new Set();
     for (const root of roots) {
       for (const a of root.getAnimations ? root.getAnimations() : []) {
@@ -95,30 +149,6 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     }
     if (lockPulse) lockPulse.after = readPulse();
-    // HA's camera player overlay (`ha-camera-player`, frontend 20261125.1: the stream badge, the mute, picture-in-picture
-    // and fullscreen buttons) shows for 3 s after the player starts and after every stream status change
-    // (`_statusChanged` calls `_showControls`), then hides; the fake's MJPEG still changes status every 13 s (#2864). Two
-    // sides captured at different points of that cycle drew it on one side only (#2934). The capture settles it where
-    // HA's timer would, hidden (`_hideControls`), and waits for it to be drawn so before the screenshot. It stays hidden
-    // until the capture is over: a status change between the capture's probes and its screenshot would show it again
-    // (#2940 review), so HA's own `_showControls` (an instance arrow function, set in its constructor) is held aside,
-    // and given back by the next probe that isn't a capture's (above).
-    const players = [];
-    for (const root of roots) for (const p of root.querySelectorAll('ha-camera-player')) players.push(p);
-    const heldPlayers = window.__gwHeldPlayers || (window.__gwHeldPlayers = []);
-    for (const p of players) {
-      try {
-        if (!heldPlayers.includes(p) && typeof p._showControls === 'function') {
-          p.__gwShowControls = p._showControls;
-          p._showControls = () => {};
-          heldPlayers.push(p);
-        }
-        if (p._controlsVisible) {
-          p._hideControls();
-          await p.updateComplete;
-        }
-      } catch (e) { /* not HA's player */ }
-    }
     // HA's own marquee, `ha-marquee-text` (the clock card's date, frontend 20261125.1), isn't a CSS animation: `_animate`
     // moves its text a step each `requestAnimationFrame`, with a `setTimeout` pause at either end, so the cancel above
     // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
@@ -208,7 +238,83 @@ export async function pageProbe(opts, topLevelViewCards) {
   // yet: one with a state object and neither an `ha-icon` nor its fallback `ha-svg-icon` drawn is waiting too.
   const iconsPending = all.filter((e) => (e.localName === 'ha-icon' && e.icon && !(e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon')?.path))
     || (e.localName === 'ha-state-icon' && e.stateObj && e.hasUpdated && !(e.shadowRoot && e.shadowRoot.querySelector('ha-icon, ha-svg-icon')))).length;
-  const updating = all.filter((e) => e.isUpdatePending === true).length;
+  // An `ha-button` whose default-slot label hasn't rendered yet (GeckoView b674, #3219: every `t-row-button-*` pill
+  // captured empty and collapsed while light DOM held "Run", `hasUpdated`/`isUpdatePending` stayed settled). Counted in
+  // `updating` too so DeviceParityRun's existing `webFlagsPending` gate waits for it without Kotlin changes.
+  const defaultSlot = (root) => (root ? [...root.querySelectorAll('slot')].find((s) => !s.getAttribute?.('name')) || null : null);
+  const isHiddenInTree = (el) => {
+    for (let n = el; n; n = ((typeof ShadowRoot !== 'undefined' && n instanceof ShadowRoot) || n.nodeType === 11) ? n.host : n.parentNode) {
+      if (n.nodeType !== 1) continue;
+      if (n.hidden === true || (typeof n.hasAttribute === 'function' && n.hasAttribute('hidden'))) return true;
+      const ns = getComputedStyle(n);
+      if (ns.display === 'none' || ns.visibility === 'hidden' || ns.opacity === '0') return true;
+    }
+    return false;
+  };
+  const buttonPending = (e) => {
+    if (e.localName !== 'ha-button' || e.isConnected === false) return false;
+    if (e.loading === true || (typeof e.hasAttribute === 'function' && e.hasAttribute('loading'))) return false;
+    if (isHiddenInTree(e)) return false;
+    const defaultLight = [...(e.childNodes || [])].filter((n) => {
+      if (n.nodeType === 3) return (n.textContent || '').trim() !== '';
+      if (n.nodeType !== 1 || n.getAttribute?.('slot') || (n.textContent || '').trim() === '') return false;
+      const ns = getComputedStyle(n);
+      return ns.display !== 'none' && ns.visibility !== 'hidden';
+    });
+    if (!defaultLight.length) return false;
+    if (e.hasUpdated === false) return true;
+    const rect = typeof e.getBoundingClientRect === 'function' ? e.getBoundingClientRect() : null;
+    if (rect && (rect.width <= 0 || rect.height <= 0)) return true;
+    const sr = e.shadowRoot;
+    if (!sr) return true;
+    // HA 20261125.5 `ha-button` extends Web Awesome's button: its shadow tree is `button.button` with `<slot name="start">`,
+    // the unnamed `<slot class="label" part="label">` (inline-block), and `<slot name="end">`.
+    const slot = defaultSlot(sr);
+    if (!slot) return true;
+    let maxLabelWidth = 0;
+    if (typeof slot.assignedNodes === 'function') {
+      const nodes = slot.assignedNodes({ flatten: true }).filter((n) => (
+        n.nodeType === 3 ? (n.textContent || '').trim() !== ''
+          : n.nodeType === 1 && (n.textContent || '').trim() !== ''
+      ));
+      let drawn = false;
+      for (const n of nodes) {
+        if (n.nodeType === 1) {
+          const ns = getComputedStyle(n);
+          if (ns.display === 'none' || ns.visibility === 'hidden') continue;
+          const nr = typeof n.getBoundingClientRect === 'function' ? n.getBoundingClientRect() : null;
+          if (!nr) { drawn = true; continue; }
+          if (nr.width >= 1 && nr.height >= 1) {
+            if (nr.width > maxLabelWidth) maxLabelWidth = nr.width;
+            drawn = true;
+          }
+          continue;
+        }
+        if (typeof document.createRange !== 'function') { drawn = true; continue; }
+        try {
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          const nr = r.getBoundingClientRect();
+          if (nr.width >= 1 && nr.height >= 1) {
+            if (nr.width > maxLabelWidth) maxLabelWidth = nr.width;
+            drawn = true;
+          }
+        } catch (err) {
+          drawn = true;
+        }
+      }
+      if (!drawn) return true;
+    }
+    if (typeof slot.getBoundingClientRect === 'function') {
+      const lr = slot.getBoundingClientRect();
+      if (lr.width < 1 || lr.height < 1) return true;
+      if (lr.width > maxLabelWidth) maxLabelWidth = lr.width;
+    }
+    if (rect && maxLabelWidth > 0 && rect.width < maxLabelWidth - 1) return true;
+    return false;
+  };
+  const buttonsPending = all.filter(buttonPending).length;
+  const updating = all.filter((e) => e.isUpdatePending === true).length + buttonsPending;
   // A card or element whose code is still a lazy chunk on its way (a custom element not defined yet), and a chart whose
   // ECharts hasn't drawn (no canvas or svg in it yet): the page isn't finished either (CI caught graphs and shortcut
   // cards still blank on a screen that held still).
@@ -637,30 +743,58 @@ export async function pageProbe(opts, topLevelViewCards) {
   };
   const transform = (t, how) => how === 'uppercase' ? t.toUpperCase() : how === 'lowercase' ? t.toLowerCase()
     : how === 'capitalize' ? t.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t;
-  // A char past U+FFFF (an emoji) is two of a run's `chars`, a surrogate pair, each with its own range rect. GeckoView
-  // draws it whole, so it shows or not as one: the pair's high half takes the box both halves have, and the low half
-  // none, so it's never kept alone (its drawn text is '' anyway). Read half by half, an emoji on the edge could show
-  // on one side and not the other, where Vitro's dump reads the pair as one (ShownChars.units, #3113).
-  const pairSurrogates = (chars) => {
-    for (let i = 0; i + 1 < chars.length; i++) {
-      const a = chars[i];
-      const b = chars[i + 1];
-      const hi = a.ch.charCodeAt(0);
-      const lo = b.ch.charCodeAt(0);
-      if (hi < 0xd800 || hi > 0xdbff || lo < 0xdc00 || lo > 0xdfff) continue;
-      if (a.r && b.r) {
-        const l = Math.min(a.r.left, b.r.left);
-        const r = Math.max(a.r.right, b.r.right);
-        const t = Math.min(a.r.top, b.r.top);
-        const bt = Math.max(a.r.bottom, b.r.bottom);
-        a.r = { left: l, right: r, top: t, bottom: bt, width: r - l, height: bt - t };
-      } else {
-        a.r = a.r || b.r;
-      }
-      b.r = null;
-      i++;
+  // Like ShownChars.Graphemes, read one box per grapheme. The browser can give each UTF-16 unit a separate
+  // range, repeat the whole glyph or leave a zero-width caret at its edge (#3135).
+  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  // Unicode 15.1's conjunct rule (GB9c), as ShownChars.Conjuncts applies it on the device, whose ICU 63 (API 29) breaks
+  // a conjunct after its virama: no break between a consonant, a virama (with InCB=Extend marks around it) and the next
+  // consonant, in the six scripts whose virama links them, nor before an Extend mark. A browser on an older ICU breaks
+  // it too; joined here, both read one glyph (#3157). The tables are ShownChars.Conjuncts', code point for code point.
+  const EXTEND = [[0x0300, 0x034e], [0x0350, 0x036f], [0x093c, 0x093c], [0x0951, 0x0954], [0x09bc, 0x09bc], [0x09fe, 0x09fe],
+    [0x0abc, 0x0abc], [0x0b3c, 0x0b3c], [0x0c3c, 0x0c3c], [0x0c55, 0x0c56], [0x0d3b, 0x0d3c], [0x1cd0, 0x1cd2], [0x1cd4, 0x1ce0],
+    [0x1ce2, 0x1ce8], [0x1ced, 0x1ced], [0x1cf4, 0x1cf4], [0x1cf8, 0x1cf9], [0x200d, 0x200d], [0xa8e0, 0xa8f1]];
+  const LINKERS = new Set([0x094d, 0x09cd, 0x0acd, 0x0b4d, 0x0c4d, 0x0d4d]);
+  const CONSONANTS = [[0x0915, 0x0939], [0x0958, 0x095f], [0x0978, 0x097f], [0x0995, 0x09b9], [0x09dc, 0x09df], [0x09f0, 0x09f1],
+    [0x0a95, 0x0ab9], [0x0af9, 0x0af9], [0x0b15, 0x0b39], [0x0b5c, 0x0b5f], [0x0b71, 0x0b71], [0x0c15, 0x0c39], [0x0c58, 0x0c5a],
+    [0x0d15, 0x0d3a]];
+  const holds = (table, c) => table.some(([lo, hi]) => c >= lo && c <= hi);
+  const joinsConjunct = (t, at) => {
+    if (at < 1 || at >= t.length) return false;
+    const next = t.codePointAt(at);
+    if (holds(EXTEND, next)) return true;
+    if (!holds(CONSONANTS, next)) return false;
+    let linked = false;
+    for (let i = at; i > 0;) {
+      // The code point before i: a surrogate pair is one.
+      i -= i > 1 && /[\udc00-\udfff]/.test(t[i - 1]) && /[\ud800-\udbff]/.test(t[i - 2]) ? 2 : 1;
+      const c = t.codePointAt(i);
+      if (LINKERS.has(c)) linked = true;
+      else if (!holds(EXTEND, c)) return linked && holds(CONSONANTS, c);
     }
-    return chars;
+    return false;
+  };
+  const segments = (t) => {
+    const out = [];
+    for (const { segment, index } of graphemes.segment(t)) {
+      const last = out[out.length - 1];
+      if (last && joinsConjunct(t, index)) last.segment += segment;
+      else out.push({ segment, index });
+    }
+    return out;
+  };
+  const clusterBox = (rects, start, end) => {
+    let box = rects[start];
+    for (let i = start + 1; i < end; i++) {
+      const r = rects[i];
+      if (!r) continue;
+      if (!box) { box = r; continue; }
+      const left = Math.min(box.left, r.left);
+      const right = Math.max(box.right, r.right);
+      const top = Math.min(box.top, r.top);
+      const bottom = Math.max(box.bottom, r.bottom);
+      box = { left, right, top, bottom, width: right - left, height: bottom - top };
+    }
+    return box;
   };
   // A `::first-letter` text-transform (HA's logbook: `.primary-text:first-letter { text-transform: capitalize }` draws
   // a raw state "off" as "Off"): the letter as drawn. It belongs to the text's block container (its first ancestor
@@ -780,8 +914,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
     // later node takes that node's characters and puts its "…" after the last one kept, wherever it is.
     const read = (nodes) => {
-      // Character by character, with the line each sits on.
-      const chars = [];
+      const whole = nodes.map((nd) => nd.textContent).join('');
+      const rects = [];
       const range = document.createRange();
       for (const nd of nodes) {
         const rawNd = nd.textContent;
@@ -790,32 +924,23 @@ export async function pageProbe(opts, topLevelViewCards) {
           range.setEnd(nd, i + 1);
           const rs = range.getClientRects();
           const r = rs.length ? rs[0] : null;
-          chars.push({ ch: rawNd[i], r: r && r.width + r.height > 0 ? r : null });
+          rects.push(r && r.width + r.height > 0 ? r : null);
         }
       }
-      pairSurrogates(chars);
-      const lineTops = [];
-      const lineOf = (r) => {
-        let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
-        if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
-        return k;
-      };
-      for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
       // Each character as drawn: its `text-transform` and its `::first-letter` one (`letter`), by where it sits in the
       // whole text, not in what shows of it. A "kitchen" that capitalize draws "Kitchen", scrolled past its "K", shows
-      // "itchen", where capitalizing what shows read "Itchen" (#3089). By code point: a letter past U+FFFF is two of
-      // `chars`, the first drawing it and the second nothing. Upper and lower case come from the whole text, each code
+      // "itchen", where capitalizing what shows read "Itchen" (#3089). By code point: a letter past U+FFFF takes two
+      // UTF-16 units, the first drawing it and the second nothing. Upper and lower case come from the whole text, each code
       // point taking as many of its characters as it takes alone (casing with no locale changes no code point's length
       // by its context), so a Greek word's last sigma stays "ς" next to an "İ" that lowercases to two ("ß" to "SS").
       const tt = st.textTransform;
-      const whole = chars.map((c) => c.ch).join('');
       const cps = [];
       for (let i = 0; i < whole.length;) {
         const cp = String.fromCodePoint(whole.codePointAt(i));
         cps.push([i, cp]);
         i += cp.length;
       }
-      const drawn = chars.map(() => '');
+      const drawn = rects.map(() => '');
       const cases = tt === 'uppercase' ? (t) => t.toUpperCase() : tt === 'lowercase' ? (t) => t.toLowerCase() : null;
       if (cases) {
         const cased = cases(whole);
@@ -830,7 +955,18 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       const first = letter ? cps.find(([, cp]) => /[\p{L}\p{N}]/u.test(cp)) : null;
       if (first) drawn[first[0]] = letter === 'lowercase' ? first[1].toLowerCase() : first[1].toUpperCase();
-      chars.forEach((c, i) => { c.drawn = drawn[i]; });
+      const lineTops = [];
+      const lineOf = (r) => {
+        let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
+        if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
+        return k;
+      };
+      const chars = [];
+      for (const { segment, index } of segments(whole)) {
+        const end = index + segment.length;
+        const r = clusterBox(rects, index, end);
+        chars.push({ ch: segment, drawn: segment.length === 1 ? drawn[index] : drawn.slice(index, end).join(''), r, line: r ? lineOf(r) : -1 });
+      }
       const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       const rank = new Map(order.map((k, i) => [k, i]));
       for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
@@ -1396,7 +1532,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, mjpegBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, mjpegBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],

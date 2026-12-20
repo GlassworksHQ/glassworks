@@ -83,7 +83,7 @@ describe('the tablet after its install', () => {
 
   it('reads the frame from the catalog: the standard steps less Radio, touch on', () => {
     const f = androidStandard(GENERIC);
-    expect(f.steps).toEqual(['set-up', 'wifi', 'home-assistant', 'panes']);
+    expect(f.steps).toEqual(['set-up', 'wifi', 'home-assistant', 'shards', 'panes']);
     expect(f.touch).toBe(true);
   });
 });

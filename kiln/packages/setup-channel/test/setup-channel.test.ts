@@ -82,6 +82,25 @@ describe('setup channel', () => {
     expect(validHaUrl("http://x'; reboot")).toBe(false);
   });
 
+  it('allows three minutes for one install request with every selected id', async () => {
+    vi.useFakeTimers();
+    try {
+      const app = fakeApp();
+      const channel = new SetupChannel({ ...app, write: async (d) => { app.sent.push(JSON.parse(new TextDecoder().decode(d))); } });
+      const result = channel.installShards(['photos', 'intercom']);
+      expect(app.sent).toEqual([{ id: 1, op: 'shards.install', ids: ['photos', 'intercom'] }]);
+      const settled = vi.fn();
+      const checked = result.catch(settled);
+      await vi.advanceTimersByTimeAsync(179_999);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await checked;
+      expect(settled).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('shards.install') }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ha.set_dashboard sends the chosen dashboard label and updates state', async () => {
     const app = fakeApp();
     const c = new SetupChannel(app);

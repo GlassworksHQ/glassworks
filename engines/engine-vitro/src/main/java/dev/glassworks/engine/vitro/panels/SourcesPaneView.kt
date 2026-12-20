@@ -137,6 +137,8 @@ internal class SourcesPaneView(
                 ctx.main.post { if (id in follows && rowKey(id) != shown[id]) build() }
             }
         }
+        // What landed while it wasn't attached, and no follow heard: HA's icons for a battery's level (#3179), a name.
+        if (query.entityIds.any { rowKey(it) != shown[it] }) build()
     }
 
     /** Navigation can stop the page while its view stays attached under the hand-off curtain. */

@@ -4,6 +4,8 @@ import appIcon from '@glassworks/brand/app-icon-kiln.svg';
 import favicon from '@glassworks/brand/favicon-kiln.svg';
 import { LeaveGuard } from '../components/LeaveGuard';
 import { MarkDefs } from '../components/Mark';
+import { earlyScript } from '../i18n/early';
+import { KilnI18n } from '../i18n/KilnI18n';
 import { Bench } from '../report/Bench';
 import './globals.css';
 
@@ -31,12 +33,18 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${mono.variable}`}>
+    // the browser's language may replace `lang` before React runs (i18n/early.ts, I18n.tsx)
+    <html lang="en" className={`${inter.variable} ${mono.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: earlyScript() }} />
+      </head>
       <body>
         <MarkDefs />
         <LeaveGuard />
-        {process.env.NEXT_PUBLIC_KILN_BENCH === '1' && <Bench />}
-        {children}
+        <KilnI18n>
+          {process.env.NEXT_PUBLIC_KILN_BENCH === '1' && <Bench />}
+          {children}
+        </KilnI18n>
       </body>
     </html>
   );

@@ -103,11 +103,19 @@ class MasterVolume(
 
     fun mute(on: Boolean) = write { store.muted = on }
 
-    /** One step of the stream up or down (a tenth where the volume is fixed), as Home Assistant's volume buttons. */
+    /**
+     * One step up or down, as Home Assistant's volume buttons and a shard's − and +: the same share of the range on
+     * every device, about a fifteenth ([STEPS]). On a stream that's whole stream steps, at least one, so a 15-step
+     * stream moves one and a 100-step one (the Shelly Wall Display XL) seven, not one. Where the volume is fixed,
+     * a fifteenth of the level.
+     */
     fun step(up: Boolean) = write {
         val l = store.level.coerceIn(0f, 1f)
-        store.level = if (fixed()) (l + if (up) 0.1f else -0.1f).coerceIn(0f, 1f)
-        else ((index(l) + if (up) 1 else -1).coerceIn(0, stream.max)) / stream.max.toFloat()
+        store.level = if (fixed()) (l + if (up) 1f / STEPS else -1f / STEPS).coerceIn(0f, 1f)
+        else {
+            val by = (stream.max / STEPS.toFloat()).roundToInt().coerceAtLeast(1)
+            ((index(l) + if (up) by else -by).coerceIn(0, stream.max)) / stream.max.toFloat()
+        }
     }
 
     /**
@@ -201,6 +209,9 @@ class MasterVolume(
 
     companion object {
         private const val TAG = "Glassworks.Volume"
+
+        /** [step] moves a fifteenth of the range: one step of the usual 15-step media stream. */
+        const val STEPS = 15
 
         /** The master volume of this app: Android's media stream, with what it can't hold kept in [KioskPrefs]. */
         fun of(context: Context): MasterVolume {

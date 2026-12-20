@@ -60,7 +60,9 @@ internal class SlicedBuild(
     var longestMs = 0L
     /** [VitroView.onFirstScreenDrawn] has been told for this build. */
     var firstScreenTold = false
-    val run = Runnable { scheduler.runSlice(this, budgetMs = scheduler.restBudget()) }
+    /** Whether the preceding chunk's frame used all of the frame target before that chunk began. */
+    var previousFrameOverBudget = false
+    val run = Runnable { scheduler.runSlice(this) }
     private var scheduled: (() -> Unit)? = null
 
     /** The next chunk; the first waits for the first screen to be drawn twice ([BuildScheduler.postSlice]). */
@@ -377,21 +379,27 @@ internal class BuildScheduler(private val view: VitroView) {
         VitroThreads.assertMain("BuildScheduler.startSliced")
         val b = SlicedBuild(this, index, viewCfg, startedAt, steps, layers)
         building = b
-        runSlice(b, start = firstSliceFrom, budgetMs = SLICE_BUDGET_MS)
+        runSlice(b, start = firstSliceFrom)
     }
 
     /**
-     * The next chunk's budget: what's left of [FRAME_TARGET_MS] once the frame before it is counted, between
-     * [MIN_REST_SLICE_MS] and [REST_SLICE_BUDGET_MS]. Clarity, like a user, sees the time from one frame to the next,
-     * which holds a chunk and the frame that lays out and draws the cards it placed, about as costly as the last one
-     * (Shelly XL heavy, 2026-12-03: a chunk made and placed its cards in 31 ms, and the next frame measured, laid out
-     * and drew them in about 24 more, past 50 ms nearly every time).
+     * The next chunk gets what remains of [FRAME_TARGET_MS] after layout and draw, up to [REST_SLICE_BUDGET_MS].
+     * A chunk and the next frame's layout and draw share one frame interval. On the Shelly XL heavy view
+     * (2026-12-03), placing the cards took 31 ms and drawing them took about 24 ms more, so nearly every
+     * interval exceeded 50 ms. The preceding frame estimates that layout and draw cost.
+     *
+     * The usual floor is [MIN_REST_SLICE_MS] (8 ms). When two consecutive frames on [b] each use the whole
+     * target before the chunk starts, the floor rises to [SLICE_BUDGET_MS] (16 ms) to avoid a traversal per card.
+     * One frame under the target restores the usual floor.
      */
-    fun restBudget(): Long {
+    fun restBudget(b: SlicedBuild): Long {
         val began = frameWorkStartedAt
         frameWorkStartedAt = -1L
-        if (began < 0) return REST_SLICE_BUDGET_MS
-        return (FRAME_TARGET_MS - (sliceClock() - began)).coerceIn(MIN_REST_SLICE_MS, REST_SLICE_BUDGET_MS)
+        val frameMs = if (began < 0) 0L else sliceClock() - began
+        val over = frameMs >= FRAME_TARGET_MS
+        val floor = if (over && b.previousFrameOverBudget) SLICE_BUDGET_MS else MIN_REST_SLICE_MS
+        b.previousFrameOverBudget = over
+        return (FRAME_TARGET_MS - frameMs).coerceIn(floor, REST_SLICE_BUDGET_MS)
     }
 
     /**
@@ -408,14 +416,15 @@ internal class BuildScheduler(private val view: VitroView) {
     }
 
     /**
-     * One chunk of [b]: cards made in config order until [budgetMs] has passed since [start] (at least one), off the
+     * One chunk of [b]: cards made in config order until the budget runs out (at least one), off the
      * tree, then attached together, so the next frame lays out only them. The last chunk finishes the view. The first
      * chunk runs in the build's own pass ([startSliced]), with HA's [SLICE_BUDGET_MS] counted from the build's start:
      * a first screen that took longer than that is drawn before any card below it is made.
      */
-    fun runSlice(b: SlicedBuild, start: Long? = null, budgetMs: Long = REST_SLICE_BUDGET_MS) {
+    fun runSlice(b: SlicedBuild, start: Long? = null) {
         VitroThreads.assertMain("BuildScheduler.runSlice")
         if (building !== b) return
+        val budgetMs = if (start == null) restBudget(b) else SLICE_BUDGET_MS
         // Every chunk after the build's own first one runs once the first screen has been drawn ([postSlice]).
         if (b.slices > 0 && !b.firstScreenTold) {
             b.firstScreenTold = true
@@ -522,7 +531,7 @@ internal class BuildScheduler(private val view: VitroView) {
          */
         const val JOINED_OVERRUN = 2
 
-        /** The least a chunk gets however long its frame was ([restBudget]): one card or a few, not a frame each. */
+        /** Usual floor for [restBudget]. Consecutive overruns raise it to [SLICE_BUDGET_MS] (16 ms). */
         const val MIN_REST_SLICE_MS = 8L
 
         /**

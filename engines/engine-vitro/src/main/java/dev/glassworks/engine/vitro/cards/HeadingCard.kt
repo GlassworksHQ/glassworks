@@ -295,7 +295,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             VisibilityCondition.evaluateAt(c, ctx.now(), { id -> ctx.store[id] }, ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024,
                 ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns)
         }
-        val textColor = if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
+        // `.title` and its icon read `--primary-text-color`, a subtitle `--secondary-text-color`: a card_mod's on this
+        // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
+        val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
+        val textColor = (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
+            ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
+            ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
         val row = HeadingRow(ctx)
@@ -434,8 +439,14 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(cfg)
         val icon = MdiIconView(ctx.context)
-        val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; setCssLetterSpacing(0.1f / 14f) }
-        val item = LinearLayout(ctx.context).apply {
+        // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
+        val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+            maxLines = 1
+            setCssLetterSpacing(0.1f / 14f)
+            transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
+        }
+        // A flex row: from the right in a right-to-left page (#3027).
+        val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = ctx.px(20f)
@@ -510,7 +521,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
         val disabled = disabledColor(ctx)
         val size = ctx.px(26f)
-        val item = LinearLayout(ctx.context).apply {
+        // A flex row: from the right in a right-to-left page (#3027).
+        val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
             minimumWidth = size
@@ -529,6 +541,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         }
         text?.let {
             item.addView(cssText(ctx, 12f, color ?: ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                // The button badge's text takes the page's direction too (#3027).
+                (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 this.text = it
                 maxLines = 1
                 setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
@@ -615,3 +629,35 @@ internal object HeadingCardSpec : CardSpec(
     masonry = MasonrySize.Static { 1 },
     gridDefaults = { HaGridSize(null, null) },
 )
+
+/**
+ * The custom property [name] a card_mod sets on the card's own `ha-card`, else on its `:host`, as the CSS cascade picks
+ * it (#3231 review): of one element's declarations `!important` beats normal, then the later one wins. A `:host` value
+ * only reaches `ha-card` by inheritance, so any `ha-card` declaration of its own beats it, whatever its importance. The
+ * winner's `!important` is dropped; null when neither sets it.
+ */
+internal fun cardModVar(raw: org.json.JSONObject, vars: Map<String, String>, name: String): String? {
+    val css = ThemeResolver.cardStyle(raw, vars) ?: return null
+    // Per element (0: ha-card, 1: :host): the winning value so far and whether it was !important.
+    val value = arrayOfNulls<String>(2)
+    val important = BooleanArray(2)
+    val bang = Regex("!\\s*important\\s*$", RegexOption.IGNORE_CASE)
+    ThemeResolver.forEachRule(css) { selector, text, from, until ->
+        val selectors = ThemeResolver.selectorList(selector).map { it.trim() }
+        val element = when {
+            "ha-card" in selectors -> 0
+            ":host" in selectors -> 1
+            else -> return@forEachRule
+        }
+        for (d in ThemeResolver.splitDeclarations(text.substring(from, until))) {
+            val colon = d.indexOf(':')
+            if (colon <= 0 || d.substring(0, colon).trim() != "--$name") continue
+            val declared = d.substring(colon + 1).trim()
+            val isImportant = bang.containsMatchIn(declared)
+            if (important[element] && !isImportant) continue
+            value[element] = bang.replace(declared, "").trim()
+            important[element] = isImportant
+        }
+    }
+    return (value[0] ?: value[1])?.takeIf { it.isNotEmpty() }
+}

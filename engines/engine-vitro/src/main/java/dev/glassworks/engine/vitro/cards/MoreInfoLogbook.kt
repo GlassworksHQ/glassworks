@@ -282,7 +282,7 @@ internal class MoreInfoLogbookView(
             text = time
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             // .time-chip: at least 4.5em (6em with AM/PM), tabular figures.
-            minWidth = px(12f * if (HaFormat.useAmPm()) 6f else 4.5f)
+            minWidth = px(12f * theme.fontScale * if (HaFormat.useAmPm()) 6f else 4.5f)
             maxLines = 1
             fontFeatureSettings = "tnum"
         }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(8f) })

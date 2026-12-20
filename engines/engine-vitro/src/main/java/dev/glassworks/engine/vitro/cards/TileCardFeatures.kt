@@ -15,8 +15,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
-import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
-import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.LOCKED_GREEN
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.MUSHROOM_TEMPLATE
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.UNLOCKED_RED
@@ -31,10 +29,15 @@ import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,6 +48,9 @@ import kotlin.math.roundToInt
 // TileCardNumericFeatures.kt; shared controls & tables in TileFeatureControls.kt and TileFeatures.kt.
 
 private val TileCardView.ctx: VitroCardContext get() = cardContext
+
+private const val FEATURE_SIDE_PAD_CSS = 12f
+private const val COVER_BUTTON_GAP_CSS = 12f
 
 /** `CoverEntityFeature` bits read by `cover-open-close`. */
 private const val COVER_OPEN = 1
@@ -97,8 +103,8 @@ internal fun TileCardView.buildFeatures(
     }
 
     fun featureLp() = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(42f)).apply {
-        leftMargin = ctx.px(12f)
-        rightMargin = ctx.px(12f)
+        leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
+        rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
         bottomMargin = ctx.px(12f)
     }
 
@@ -202,6 +208,81 @@ internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityStat
     }
 }
 
+/** Full-width rows need the container's final left after the tile aligns its content. */
+internal fun LinearLayout.layoutCoverRows() {
+    for (i in 1 until childCount) {
+        val row = getChildAt(i)
+        if (row is CoverRow && row.visibility != GONE) row.layoutTrack(this)
+    }
+}
+
+/**
+ * HA shares the space left after the gaps equally. At hdpi the 497.8 CSS px tile is 746.7 device px wide.
+ * Its container extends 0.5 px past each edge (the painted border less the CSS border). Snap each button
+ * edge and each icon from that same track, before rounding any of the shares (#3121).
+ */
+private class CoverRow(private val tile: TileCardView) : LinearLayout(tile.context) {
+    // Gecko snaps the SVG viewport first, then each edge of the square inside it.
+    val iconViewport = ExactOrigin.roundHalfUp(20.0 * tile.cardContext.dp)
+    private val stopInset = ExactOrigin.roundHalfUp(5.0 * tile.cardContext.dp)
+    val stopSize = ExactOrigin.roundHalfUp(15.0 * tile.cardContext.dp) - stopInset
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // Inline and paired controls have their own slot.
+        if (!tile.isTile || parent.parent !== tile) layoutButtons(0.0, width.toDouble())
+    }
+
+    // GeckoView keeps a full row at the grid's left edge even in RTL. The rounded tracks can
+    // fall short of the grid (746.7 of 747 px), so the right-aligned cell's fraction differs.
+    private fun trackOrigin(): Float {
+        val grid = tile.parent as? HaGridLayout ?: return ExactOrigin.of(tile)
+        val cell = tile.layoutParams as? HaGridLayout.LayoutParams
+        if (cell == null || (!cell.full && cell.span < grid.columns) || !pageRtl(tile)) return ExactOrigin.of(tile)
+        return ExactOrigin.of(grid) + (grid.paddingLeft - tile.left)
+    }
+
+    fun layoutTrack(container: LinearLayout) {
+        val margin = FEATURE_SIDE_PAD_CSS.toDouble() * tile.cardContext.dp + tile.containerMarginPx
+        val cardWidth = ExactOrigin.exactWidthOf(tile) ?: tile.width.toFloat()
+        val inset = tile.paddingLeft + margin
+        val start = trackOrigin() + inset - container.left
+        val track = (cardWidth - tile.paddingRight - margin - inset).coerceAtLeast(0.0)
+        // The column clips the row itself. Give it the same outer edges as the first and last buttons.
+        val near = ExactOrigin.roundHalfUp(start)
+        val far = ExactOrigin.roundHalfUp(start + track)
+        if (left != near || right != far) layout(near, top, far, bottom)
+        layoutButtons(start - near, track)
+    }
+
+    private fun layoutButtons(start: Double, track: Double) {
+        val count = (0 until childCount).count { getChildAt(it).visibility != GONE }
+        if (count == 0) return
+        val dp = tile.cardContext.dp
+        val gap = COVER_BUTTON_GAP_CSS.toDouble() * dp
+        val share = ((track - gap * (count - 1)) / count).coerceAtLeast(0.0)
+        val rtl = pageRtl(this)
+        var shown = 0
+        for (i in 0 until childCount) {
+            val button = getChildAt(i) as LinearLayout
+            if (button.visibility == GONE) continue
+            val column = if (rtl) count - 1 - shown else shown
+            shown++
+            val x = start + column * (share + gap)
+            val left = ExactOrigin.roundHalfUp(x)
+            button.layout(left, 0, ExactOrigin.roundHalfUp(x + share), height)
+            val icon = button.getChildAt(0)
+            var iconLeft = ExactOrigin.roundHalfUp(x + share / 2 - 10.0 * dp)
+            if (icon !is MdiIconView) {
+                // Centering the square alone puts it a pixel high in the inline row.
+                iconLeft += stopInset
+                val top = (button.height - iconViewport) / 2 + stopInset
+                icon.offsetTopAndBottom(top - icon.top)
+            }
+            icon.offsetLeftAndRight(iconLeft - left - icon.left)
+        }
+    }
+}
+
 private fun TileCardView.buildFeatureView(
     type: String,
     cfg: JSONObject,
@@ -278,20 +359,24 @@ private fun TileCardView.buildFeatureView(
             // hui-cover-open-close-card-feature: an ha-control-button-group of the open, stop and close buttons the
             // cover supports, 12 px apart, each disabled while it can't act (canOpen, canStop, canClose).
             // `ha-control-button-group` is a flex row: open on the right in a right-to-left page (#3104).
-            val coverRow = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
-            class CoverButton(val bit: Int, val view: LinearLayout, val icon: MdiIconView)
+            val coverRow = CoverRow(this)
+            class CoverButton(val bit: Int, val view: LinearLayout, val icon: View)
             val buttons = listOf(
                 Triple(COVER_OPEN, "open_cover", "ui.card.cover.open_cover"),
                 Triple(COVER_STOP, "stop_cover", "ui.card.cover.stop_cover"),
                 Triple(COVER_CLOSE, "close_cover", "ui.card.cover.close_cover"),
             ).map { (bit, service, label) ->
-                val icon = MdiIconView(ctx.context).apply { alpha = 0.95f }
+                // mdi:stop fills the middle half of the 20 px SVG. Gecko snaps its straight edges
+                // to whole pixels, so the square has 15 solid pixels across at hdpi.
+                val icon = if (bit == COVER_STOP) View(ctx.context) else MdiIconView(ctx.context)
+                icon.alpha = 0.95f
+                val size = if (bit == COVER_STOP) coverRow.stopSize else coverRow.iconViewport
                 val btn = LinearLayout(ctx.context).apply {
                     gravity = Gravity.CENTER
                     background = featureFill(ctx)
                     applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
                     contentDescription = HaText.ui(label)
-                    addView(icon, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
+                    addView(icon, LinearLayout.LayoutParams(size, size))
                     setGuardedClickListener { v -> if (v.isEnabled) ctx.callService("cover", service, data(), null) }
                 }
                 coverRow.addView(btn, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
@@ -301,27 +386,31 @@ private fun TileCardView.buildFeatureView(
                 val features = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
                 val supported = s != null && s.domain == "cover" && (features and (COVER_OPEN or COVER_CLOSE)) != 0
                 coverRow.visibility = if (supported) VISIBLE else GONE
+                val modern = HaRelease.has(HaChange.COVER_BUTTONS, ctx.haConfig())
                 var first = true
                 for (b in buttons) {
                     val shown = supported && (features and b.bit) != 0
                     b.view.visibility = if (shown) VISIBLE else GONE
                     if (!shown) continue
                     val state = s
-                    b.view.layoutParams = (b.view.layoutParams as LinearLayout.LayoutParams).apply { marginStart = if (first) 0 else ctx.px(12f) }
+                    b.view.layoutParams = (b.view.layoutParams as LinearLayout.LayoutParams).apply {
+                        marginStart = if (first) 0 else ctx.px(COVER_BUTTON_GAP_CSS)
+                    }
                     first = false
                     val enabled = when (b.bit) {
-                        COVER_OPEN -> CoverState.canOpen(state, HaRelease.has(HaChange.COVER_BUTTONS, ctx.haConfig()))
+                        COVER_OPEN -> CoverState.canOpen(state, modern)
                         COVER_CLOSE -> CoverState.canClose(state)
                         else -> state.state != "unavailable"
                     }
                     b.view.isEnabled = enabled
                     b.view.isClickable = enabled
-                    val iconName = when (b.bit) {
-                        COVER_OPEN -> CoverState.openIcon(state, HaRelease.has(HaChange.COVER_BUTTONS, ctx.haConfig()))
-                        COVER_CLOSE -> CoverState.closeIcon(state, HaRelease.has(HaChange.COVER_BUTTONS, ctx.haConfig()))
-                        else -> "mdi:stop"
+                    val color = if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
+                    if (b.icon is MdiIconView) {
+                        val name = if (b.bit == COVER_OPEN) CoverState.openIcon(state, modern) else CoverState.closeIcon(state, modern)
+                        b.icon.setIcon(name, color)
+                    } else {
+                        b.icon.setBackgroundColor(color)
                     }
-                    b.icon.setIcon(iconName, if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor)
                 }
                 coverRow.requestLayout()
             }

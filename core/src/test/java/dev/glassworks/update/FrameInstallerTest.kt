@@ -194,7 +194,7 @@ class FrameInstallerTest {
         assertFalse(last().inProgress)
         loader.running = true
         val svc = model.begin(clock, installer.busy(false)) as FrameUpdateModel.Begin.Refused
-        assertEquals(FrameInstaller.SERVICE_BUSY, svc.reason)
+        assertEquals(FrameInstaller.SERVICE_BUSY.ha, svc.reason)
         loader.running = false
         loader.state = null
         assertEquals(FrameInstaller.NO_LOADER, installer.busy(false))
@@ -248,7 +248,7 @@ class FrameInstallerTest {
         model.onChecked(FrameOffer.newest(listOf(release()), "aqara-s1-plus"))
         assertTrue(model.begin(clock, null) is FrameUpdateModel.Begin.Started)
         assertTrue(model.busy)
-        assertEquals(FrameUpdateModel.ALREADY, (model.begin(clock, null) as FrameUpdateModel.Begin.Refused).reason)
+        assertEquals(FrameUpdateModel.ALREADY.ha, (model.begin(clock, null) as FrameUpdateModel.Begin.Refused).reason)
     }
 
     @Test fun aStuckDownloadTimesOut() {

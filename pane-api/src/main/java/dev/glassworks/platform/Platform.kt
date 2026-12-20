@@ -31,6 +31,7 @@ import android.os.Process
 import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
+import android.text.StaticLayout
 import android.view.View
 import android.view.Window
 import android.view.WindowInsets
@@ -151,8 +152,12 @@ open class PlatformApi(
      */
     val hasHardwareShapeShadows: Boolean get() = apiLevel >= 28
 
-    /** `TextView.setFallbackLineSpacing` exists, so text can keep CSS line boxes exact (Android 9). */
+    /** TextView and StaticLayout can account for fallback fonts when spacing lines (Android 9). */
     val hasFallbackLineSpacing: Boolean get() = apiLevel >= 28
+
+    /** Match TextView's fallback spacing. Earlier releases use the builder's original line metrics. */
+    fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
+        if (hasFallbackLineSpacing) Api28.withFallbackSpacing(builder) else builder
 
     /**
      * A TextView lays out even its "boring" one-line text with fallback fonts' line heights (`BoringLayout.isBoring`
@@ -451,6 +456,19 @@ open class PlatformApi(
         return runCatching { Api30.processExit(context, pid) }.getOrNull()
     }
 
+    /** Android keeps a native crash's tombstone with its exit record (`ApplicationExitInfo.getTraceInputStream`): Android 12. */
+    val hasNativeCrashTombstones: Boolean get() = apiLevel >= 31
+
+    /**
+     * The tombstone of process [pid]'s native crash, at most [maxBytes] of it: null when the platform keeps none
+     * ([hasNativeCrashTombstones]), the process didn't end in a native crash, or it can't be read. Never throws. A
+     * shard crash is traced to the shard whose library it names (#940).
+     */
+    fun nativeCrashTrace(context: Context, pid: Int, maxBytes: Int): ByteArray? {
+        if (!hasNativeCrashTombstones) return null
+        return runCatching { Api30.nativeCrashTrace(context, pid, maxBytes) }.getOrNull()
+    }
+
     /** How many times this device has booted ([hasBootCount]); null below Android 7, or where the device doesn't say. */
     fun bootCount(context: Context): Int? =
         if (!hasBootCount) null
@@ -530,6 +548,9 @@ open class PlatformApi(
     // Their arguments and results are types Android 10 has.
 
     private object Api28 {
+        fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
+            if (Build.VERSION.SDK_INT >= 28) builder.setUseLineSpacingFromFallbacks(true) else builder
+
         fun cutout(insets: WindowInsets): IntArray? {
             if (Build.VERSION.SDK_INT < 28) return null
             val c = insets.displayCutout ?: return null
@@ -579,6 +600,23 @@ open class PlatformApi(
             context.getSystemService(ActivityManager::class.java)
                 ?.getHistoricalProcessExitReasons(context.packageName, pid, 1)?.firstOrNull { it.pid == pid }
                 ?.let { ProcessExit(it.reason, it.description, it.timestamp) }
+
+        // getTraceInputStream is Android 11's; a native crash's trace (the tombstone) is there from Android 12.
+        fun nativeCrashTrace(context: Context, pid: Int, maxBytes: Int): ByteArray? {
+            val exit = context.getSystemService(ActivityManager::class.java)
+                ?.getHistoricalProcessExitReasons(context.packageName, pid, 1)?.firstOrNull { it.pid == pid }
+                ?.takeIf { it.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE } ?: return null
+            return exit.traceInputStream?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                while (out.size() < maxBytes) {
+                    val n = input.read(buf, 0, minOf(buf.size, maxBytes - out.size()))
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+        }
     }
 
     private object Api33 {
@@ -617,6 +655,13 @@ object Platform : PlatformApi(Build.VERSION.SDK_INT) {
      * gives `armeabi-v7a, armeabi`; an arm64 device gives `arm64-v8a` first.
      */
     val supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList()
+
+    /**
+     * The ABI this app's process runs as: native code it loads, a shard's among them (#940), must be built for it. Not
+     * always [supportedAbis]'s first: a 64-bit device runs an APK with only 32-bit libraries as a 32-bit process.
+     */
+    val processAbi: String
+        get() = (if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS).firstOrNull() ?: supportedAbis.first()
 
     /** The device's model as its maker names it (`Build.MODEL`): "Pixel Tablet". The S1 says "QUAD-CORE R818 EVB2". */
     val model: String get() = Build.MODEL.orEmpty()

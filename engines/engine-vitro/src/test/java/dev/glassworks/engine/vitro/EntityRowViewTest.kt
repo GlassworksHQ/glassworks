@@ -188,6 +188,19 @@ class EntityRowViewTest {
     }
 
     @Test
+    fun anArabicNameShapesWithItsOwnFallbackWithoutChangingTheStateOrNextRow() {
+        put("sensor.first", "21", "friendly_name" to "درجة الحرارة")
+        put("sensor.second", "18", "friendly_name" to "Kitchen")
+        val (card, _) = render("""{"type":"entities","entities":["sensor.first","sensor.second"]}""", widthPx = 672)
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        val name = rows.first().drawnTexts().first()
+        assertTrue(name.paint.isElegantTextHeight)
+        assertEquals(android.text.Layout.getDesiredWidth(name.layout.text, name.paint), name.layout.getLineWidth(0), 0.5f)
+        assertFalse(rows.first().drawnTexts().last().paint.isElegantTextHeight)
+        assertFalse(rows.last().drawnTexts().first().paint.isElegantTextHeight)
+    }
+
+    @Test
     fun plainRowsDrawAsTheirViewsDid() {
         plainHome()
         for (d in listOf(true, false)) {

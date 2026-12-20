@@ -1,6 +1,6 @@
 # Clarity report: shelly-wall-display-xl
 
-Shelly Blake, Android 11 (API 30), arm64-v8a, 4 cores, 1957 MB RAM, app 0.2.0-33a683a, measured on Vitro (Settings → Labs).
+Shelly Blake, Android 11 (API 30), arm64-v8a, 4 cores, 1957 MB RAM, app 0.2.0-33a683a, measured on Vitro (Settings → Home Assistant & dashboard).
 
 Graded compiled: speed-profile (unknown, arm64, arm64-v8a). Clarity compiled the app before the runs, as an update does, from speed-profile (unknown).
 

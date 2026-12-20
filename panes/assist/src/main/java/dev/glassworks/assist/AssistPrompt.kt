@@ -4,6 +4,7 @@
 
 package dev.glassworks.assist
 
+import dev.glassworks.assist.VoiceTexts.assistText
 import android.app.Activity
 import android.app.AlertDialog
 
@@ -31,12 +32,12 @@ internal class AssistPrompt {
             return true
         }
         dialog = AlertDialog.Builder(activity)
-            .setTitle("Assist")
+            .setTitle(assistText("assist.dialog.title"))
             .setIcon(android.R.drawable.ic_btn_speak_now)
-            .setPositiveButton("Start listening") { source, _ ->
+            .setPositiveButton(assistText("assist.dialog.listen")) { source, _ ->
                 if (source === dialog && (!ready() || !listen())) typeInstead()
             }
-            .setNeutralButton("Type instead") { source, _ -> if (source === dialog) typeInstead() }
+            .setNeutralButton(assistText("assist.dialog.type")) { source, _ -> if (source === dialog) typeInstead() }
             .setNegativeButton(android.R.string.cancel, null)
             .setOnDismissListener { if (dialog === it) dialog = null }
             .show()

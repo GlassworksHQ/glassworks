@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Settings → Labs while Vitro draws (maintainer, 2026-11-28): the view on screen, its islands and why, and each view. */
+/** Settings → Vitro details while Vitro draws (maintainer, 2026-11-28): the view on screen, its islands and why, and each view. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class VitroDrawingRowsTest {
@@ -40,7 +40,6 @@ class VitroDrawingRowsTest {
         val group = items.single() as SettingsItem.Group
         assertEquals(VitroDrawingRows.SHOWN_TITLE, group.title)
         assertEquals(VitroDrawingRows.NOTHING_YET to VitroDrawingRows.NOTHING_YET_DETAIL, info(group.items.single()))
-        assertTrue("the Manage page follows it", VitroDrawingRows.shownIn(items))
     }
 
     @Test fun theViewOnScreenListsEachIslandWithWhereAndWhy() {
@@ -82,14 +81,14 @@ class VitroDrawingRowsTest {
         assertFalse(items.any { it is SettingsItem.States })
     }
 
-    @Test fun theEngineTileSaysHowTheViewOnScreenIsDrawnAndOpensLabs() {
-        val name = "Vitro 0.0.1 (experimental)"
-        assertEquals(Tile("Engine", "Vitro 0", "2 browser views", Tile.Tone.OK, href = "/${CoreSettings.LABS}"),
+    @Test fun theEngineTileSaysHowTheViewOnScreenIsDrawnAndOpensDetails() {
+        val name = "Vitro 0.0.1 (Beta)"
+        assertEquals(Tile("Engine", "Vitro 0", "2 browser views", Tile.Tone.OK, href = "/vitro"),
             AppManage.engineTile(name, drawing = Drawing(home)))
         assertEquals("HA's frontend", AppManage.engineTile(name, drawing = Drawing(energy)).detail)
         assertEquals("All native", AppManage.engineTile(name, drawing = Drawing(rooms)).detail)
-        // Nothing on screen yet, or Vitro off: the tile as it was.
-        assertEquals(Tile("Engine", "Vitro 0", "Version 0.0.1", Tile.Tone.OK), AppManage.engineTile(name, drawing = Drawing(null)))
+        // A running renderer has a details page even before the first view appears.
+        assertEquals(Tile("Engine", "Vitro 0", "Version 0.0.1", Tile.Tone.OK, href = "/vitro"), AppManage.engineTile(name, drawing = Drawing(null)))
         assertNull(AppManage.engineTile("GeckoView 159.0").href)
         // Turned off after crashes wins.
         assertEquals(AppManage.VITRO_OFF_TILE, AppManage.engineTile(name, vitroTurnedOff = true, drawing = Drawing(home)).detail)

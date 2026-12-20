@@ -1,0 +1,56 @@
+{
+ "title": "Hebrew cover rows place Open on the right and keep the space for an unsupported Stop (#2644).",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "cover.shade",
+   "cover.slats"
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "cover.shade": {
+    "state": "open",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "תריס",
+     "supported_features": 3,
+     "current_position": 100,
+     "assumed_state": true
+    }
+   },
+   "cover.slats": {
+    "state": "open",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "שלבים",
+     "supported_features": 112,
+     "current_tilt_position": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.shade",
+    "pl": "template",
+    "en": "תריס"
+   },
+   {
+    "ei": "cover.slats",
+    "pl": "template",
+    "en": "שלבים"
+   }
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

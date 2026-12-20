@@ -346,13 +346,14 @@ class EdgeCharsTest {
 
     @Test
     fun aSurrogatePairIsOneChar() {
-        // ShownChars.units (#3113): an emoji is two UTF-16 units read as one, but not across the end it's read to.
+        // Grapheme boundaries (#3113): an emoji is two UTF-16 units read as one, but not across the end it's read to.
         val t = "Hall \uD83D\uDCA1 Lamp"
         val at = t.indexOf('\uD83D')
-        assertEquals(2, ShownChars.units(t, at, t.length))
-        assertEquals(1, ShownChars.units(t, at, at + 1))
-        assertEquals(1, ShownChars.units(t, at + 1, t.length))
-        assertEquals(1, ShownChars.units(t, 0, t.length))
+        val graphemes = ShownChars.Graphemes(t)
+        assertEquals(2, graphemes.units(at, t.length))
+        assertEquals(1, graphemes.units(at, at + 1))
+        assertEquals(1, graphemes.units(at + 1, t.length))
+        assertEquals(1, graphemes.units(0, t.length))
     }
 
     @Test

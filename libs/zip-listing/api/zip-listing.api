@@ -1,0 +1,38 @@
+public final class dev/glassworks/archive/ZipListing {
+	public static final field INSTANCE Ldev/glassworks/archive/ZipListing;
+	public final fun read (Ljava/io/File;JI)Ljava/util/List;
+}
+
+public final class dev/glassworks/archive/ZipListing$Entry {
+	public fun <init> (Ljava/lang/String;IIJLjava/lang/Integer;I)V
+	public final fun getDosAttributes ()I
+	public final fun getFlags ()I
+	public final fun getMethod ()I
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSize ()J
+	public final fun getUnixMode ()Ljava/lang/Integer;
+	public final fun isDirectory ()Z
+	public final fun isEncrypted ()Z
+	public final fun isLink ()Z
+	public final fun isRegularFile ()Z
+	public final fun isStoredOrDeflated ()Z
+}
+
+public final class dev/glassworks/archive/ZipListing$Reason : java/lang/Enum {
+	public static final field BAD_DIRECTORY Ldev/glassworks/archive/ZipListing$Reason;
+	public static final field NAME_NOT_ASCII Ldev/glassworks/archive/ZipListing$Reason;
+	public static final field NOT_A_ZIP Ldev/glassworks/archive/ZipListing$Reason;
+	public static final field SPLIT Ldev/glassworks/archive/ZipListing$Reason;
+	public static final field TOO_LARGE Ldev/glassworks/archive/ZipListing$Reason;
+	public static final field TOO_MANY_ENTRIES Ldev/glassworks/archive/ZipListing$Reason;
+	public static final field ZIP64 Ldev/glassworks/archive/ZipListing$Reason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/archive/ZipListing$Reason;
+	public static fun values ()[Ldev/glassworks/archive/ZipListing$Reason;
+}
+
+public final class dev/glassworks/archive/ZipListing$Refused : java/io/IOException {
+	public fun <init> (Ldev/glassworks/archive/ZipListing$Reason;Ljava/lang/String;)V
+	public final fun getReason ()Ldev/glassworks/archive/ZipListing$Reason;
+}
+

@@ -542,6 +542,7 @@ object MdCascade {
         "ha-font-size-5xl" to "40px", "ha-font-weight-light" to "300", "ha-font-weight-normal" to "400",
         "ha-font-weight-medium" to "500", "ha-font-weight-bold" to "700", "ha-line-height-condensed" to "1.2",
         "ha-line-height-normal" to "1.6", "ha-line-height-expanded" to "2", "ha-font-family-code" to "monospace",
+        "markdown-code-background-color" to "var(--primary-background-color)",
         "ha-border-radius-sm" to "4px", "ha-border-radius-md" to "8px", "ha-border-radius-lg" to "12px",
         "ha-border-radius-xl" to "16px", "ha-space-1" to "4px", "ha-space-2" to "8px", "ha-space-3" to "12px",
         "ha-space-4" to "16px", "ha-space-5" to "20px", "ha-space-6" to "24px", "ha-space-8" to "32px",
@@ -1007,8 +1008,11 @@ object MdCascade {
                 cycle += visiting.subList(at, visiting.size)
                 return null
             }
-            val found = if (name in custom) custom[name] else themeVars[name] ?: HA_DEFAULT_VARS[name]
-            val resolved = found?.let { resolveVars(it, custom, themeVars, depth + 1, visiting + name, cycle) }
+            // Root variables compute before a card can override their dependencies. An explicit
+            // --markdown-code-background-color on the card still wins over the inherited value.
+            val local = name in custom
+            val found = if (local) custom[name] else themeVars[name] ?: HA_DEFAULT_VARS[name]
+            val resolved = found?.let { resolveVars(it, if (local) custom else emptyMap(), themeVars, depth + 1, visiting + name, cycle) }
             // Inside a cycle member's own value nothing rescues it: no fallback there.
             if (resolved == null && visiting.lastOrNull()?.let { it in cycle } == true) return null
             // A property that exists but is invalid (it needs one defined nowhere, or sits in a cycle) is as good as
