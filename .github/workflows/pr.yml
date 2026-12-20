@@ -831,6 +831,11 @@ jobs:
           packages: platform-tools
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
+      # The legacy lint graph compiles release Kotlin while lint analyzes debug libraries.
+      # Limit concurrent tasks and give the Kotlin daemon its own heap for both invocations (#3170).
+      - name: Bound API 23 build concurrency and size the Kotlin compiler heap
+        run: |
+          printf '\n%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx5g' >> gradle.properties
       - name: No new call above API 23
         run: |
           python3 tools/legacy/api23-report.py --check tools/legacy/api23-baseline.txt
