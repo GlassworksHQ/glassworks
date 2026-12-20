@@ -497,7 +497,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.labels = labels
             } else {
-                row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
+                // Fallback glyphs can extend below the primary line box. Let them draw into the row's spare height.
+                nameView.gravity = Gravity.CENTER_VERTICAL
+                row.addView(nameView, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.name = nameView
             }
             when {

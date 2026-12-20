@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.View
@@ -13,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.FractionalColumn
 import dev.glassworks.engine.vitro.cards.GeckoSnap
@@ -79,6 +82,36 @@ class EntitiesColumnTest {
         var p = row.parent as View
         while (p !== col) { y += p.top; p = p.parent as View }
         return y
+    }
+
+    @Config(sdk = [29, 34])
+    @Test fun anArabicScriptNameKeepsTheDotsBelowItsBaseline() {
+        fun script(label: String, width: Int): View {
+            put("script.goodnight", "off", "friendly_name" to label, "mode" to "single", "current" to 0)
+            return card("""{"type":"entities","entities":["script.goodnight"]}""").also { layout(it, width) }
+        }
+        fun name(c: View) = all(c).filterIsInstance<EntityRowLayout>().single().name!!
+        val missing = listOf(150, 324, 498, 672).associateWith { width ->
+            val latin = script("Daily", width)
+            val arabic = script("يومي", width)
+            val text = name(arabic)
+            assertEquals(stack(latin), stack(arabic))
+            assertEquals(baselineIn(column(latin), name(latin)), baselineIn(column(arabic), text))
+
+            fun descent(height: Int, baseline: Int, draw: (Canvas) -> Unit): Int {
+                val bitmap = Bitmap.createBitmap(text.width, height, Bitmap.Config.ARGB_8888)
+                draw(Canvas(bitmap))
+                val last = (height - 1 downTo 0).first { y ->
+                    (0 until text.width).any { x -> bitmap.getPixel(x, y) ushr 24 > 32 }
+                }
+                return last - baseline
+            }
+            // Draw the same shaped line with room below the primary font box, then through the real view.
+            val full = descent(arabic.height, text.layout.getLineBaseline(0)) { text.layout.draw(it) }
+            val shown = descent(text.height, text.baseline) { text.draw(it) }
+            full - shown
+        }
+        assertTrue("clipped descender pixels by width: $missing", missing.values.all { it == 0 })
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())

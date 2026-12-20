@@ -1,17 +1,19 @@
 {
-  "title": "An Arabic name on a left-to-right entities card. GeckoView draws Noto Naskh Arabic lower on the baseline than the compact face (#3133).",
+  "title": "Arabic and Thai names on a left-to-right entities card. GeckoView uses Android’s elegant faces for both scripts (#3133, #3144).",
   "frames": [
     "s1"
   ],
   "card": {
     "type": "entities",
     "entities": [
-      "sensor.salon_temperature"
+      "sensor.salon_temperature",
+      "light.kitchen_lamp"
     ]
   },
   "text_rows": true,
   "expect": {
-    "sensor.salon_temperature": "21.5"
+    "sensor.salon_temperature": "21.5",
+    "light.kitchen_lamp": "on"
   },
   "fixture": {
     "states": {
@@ -24,6 +26,18 @@
           "device_class": "temperature",
           "friendly_name": "درجة الحرارة"
         }
+      },
+      "light.kitchen_lamp": {
+        "state": "on",
+        "last_changed": "-35m",
+        "attributes": {
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "friendly_name": "ไฟห้องครัว",
+          "supported_features": 0
+        }
       }
     },
     "entities": [
@@ -32,6 +46,11 @@
         "pl": "template",
         "dp": 1,
         "en": "درجة الحرارة"
+      },
+      {
+        "ei": "light.kitchen_lamp",
+        "pl": "template",
+        "en": "ไฟห้องครัว"
       }
     ]
   }
