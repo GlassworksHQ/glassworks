@@ -96,7 +96,7 @@ class CustomManifestTest {
         assertNull(CustomWord.fromJson(null))
         assertNull(CustomWord.fromJson("{}"))
         // A manifest's bounds hold for a stored word too: a damaged window would size the detector's buffer.
-        for (bad in listOf(w.model.copy(window = 51), w.model.copy(window = 2_000_000_000), w.model.copy(cutoff = 0f), w.model.copy(cutoff = 1.5f))) {
+        for (bad in listOf(w.model.copy(window = 0), w.model.copy(window = 51), w.model.copy(window = 2_000_000_000), w.model.copy(cutoff = -0.1f), w.model.copy(cutoff = 0f), w.model.copy(cutoff = 1.5f))) {
             assertNull(bad.toString(), CustomWord.fromJson(w.copy(model = bad).toJson()))
         }
         // The id names the model file: only the one its phrase makes is taken, so a damaged one can't leave custom/.
@@ -122,6 +122,9 @@ class CustomWordsTest {
     private val loaded = CopyOnWriteArrayList<String>()
     private var notAModel = false
 
+    /** A rename the file system refuses: of a model moved aside back into place, while set. */
+    @Volatile private var putBackFails = false
+
     private fun words() = CustomWords(
         dir, prefs,
         fetch = { asked: URL, _: Attempt ->
@@ -137,6 +140,7 @@ class CustomWordsTest {
             Fetch(stream, says(body), url)
         },
         validate = { f, m -> loaded += m.id; if (notAModel) throw IllegalArgumentException("input [1, 3]") },
+        rename = { from, to -> !(putBackFails && from.name.endsWith(".old")) && from.renameTo(to) },
     ).also { w -> w.onChanged = { changes += it } }
 
     private val changes = CopyOnWriteArrayList<Boolean>()
@@ -459,6 +463,49 @@ class CustomWordsTest {
         assertEquals(CustomFailure.Download(ModelFailure.Storage), w.problem!!.failure)
     }
 
+    @Test fun aModelMovedAsideIsStillTheWordsUntilAnotherIsSaved() {
+        // Killed between moving the model aside and saving the new record: the record still names the first model, and its
+        // only copy is the .old, as old as the model itself. The next add puts it back, even one that fails (offline).
+        serve()
+        val w = words()
+        w.add(url)
+        idle(w)
+        val word = w.word!!
+        val aside = File(dir, "killed.old")
+        assertTrue(w.modelFile(word).renameTo(aside))
+        aside.setLastModified(System.currentTimeMillis() - 3_600_000)
+        w.add("http://homeassistant.local:8123/local/words/offline.json")
+        idle(w)
+        assertEquals(word, w.word)
+        assertTrue("the word's model is back", w.modelFile(word).readBytes().contentEquals(model))
+        assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
+    }
+
+    @Test fun aModelThatCantBePutBackStaysAsideUntilItCanBe() {
+        serve()
+        val w = words()
+        w.add(url)
+        idle(w)
+        val before = w.word!!
+        serve(bytes = ByteArray(50_000) { 7 })
+        prefs.failing = true
+        putBackFails = true
+        w.add(url)
+        idle(w)
+        assertEquals(CustomFailure.Download(ModelFailure.Storage), w.problem!!.failure)
+        assertEquals("the record still names the first model", before, w.word)
+        assertFalse("its file couldn't be put back", w.modelFile(before).exists())
+        val kept = dir.listFiles { f -> f.name.endsWith(".old") }!!.single()
+        assertTrue("the first model is kept aside", kept.readBytes().contentEquals(model))
+        // Once the file system lets it, the next add puts it back.
+        prefs.failing = false
+        putBackFails = false
+        w.add("http://homeassistant.local:8123/local/words/offline.json")
+        idle(w)
+        assertTrue(w.modelFile(before).readBytes().contentEquals(model))
+        assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
+    }
+
     @Test fun anAddSweepsWhatAKilledOneLeft() {
         val old = File(dir, "x.old").apply { writeText("model"); setLastModified(System.currentTimeMillis() - 3_600_000) }
         val part = File(dir, "y.part").apply { writeText("half"); setLastModified(System.currentTimeMillis() - 3_600_000) }
@@ -642,6 +689,29 @@ class CustomFetchTest {
         answers["https://homeassistant.local/local/w.json"] = Triple(302, mapOf("Location" to "moved/w.json"), ByteArray(0))
         answers["https://homeassistant.local/local/moved/w.json"] = Triple(200, emptyMap(), "abc".toByteArray())
         assertEquals("https://homeassistant.local/local/moved/w.json", fetch("http://homeassistant.local:8123/local/w.json").url.toString())
+    }
+
+    @Test fun stoppingLetsGoOfAConnectionWhileItConnects() {
+        // A server that never answers: the connection is held before it connects, so stopping the try disconnects it there.
+        val released = CountDownLatch(1)
+        val conn = object : HttpURLConnection(URL("https://example.org/w.json")) {
+            override fun connect() {}
+            override fun usingProxy() = false
+            override fun disconnect() { released.countDown() }
+            override fun getResponseCode(): Int =
+                throw IOException(if (released.await(10, TimeUnit.SECONDS)) "Socket closed" else "connect timed out")
+        }
+        val attempt = Attempt()
+        val ended = CountDownLatch(1)
+        val opening = CountDownLatch(1)
+        Thread {
+            runCatching { CustomWords.httpFetch(URL("https://example.org/w.json"), attempt) { opening.countDown(); conn } }
+            ended.countDown()
+        }.apply { isDaemon = true; start() }
+        assertTrue(opening.await(2, TimeUnit.SECONDS))
+        Thread.sleep(50)
+        attempt.stop()
+        assertTrue("the connect ends at once, not at its timeout", ended.await(2, TimeUnit.SECONDS))
     }
 
     @Test fun aStoppedTryOpensNothingMore() {

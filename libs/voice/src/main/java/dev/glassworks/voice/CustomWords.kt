@@ -202,6 +202,7 @@ public class CustomWords internal constructor(
     private val prefs: SharedPreferences,
     private val fetch: (URL, Attempt) -> Fetch,
     private val validate: (File, MicroModel) -> Unit,
+    private val rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) },
 ) {
     /** The word's record in [prefs] and its model in [dir] (`custom/` in the models directory). */
     public constructor(dir: File, prefs: SharedPreferences) : this(dir, prefs, { url, attempt -> httpFetch(url, attempt) }, { file, model -> loadOnce(file, model) })
@@ -288,6 +289,7 @@ public class CustomWords internal constructor(
 
     private fun run(mine: Int, a: Attempt, text: String) {
         ModelFetcher.sweep(dir)
+        recover()
         val part = File(dir, "${UUID.randomUUID()}.part")
         var problem: CustomProblem? = null
         try {
@@ -416,8 +418,8 @@ public class CustomWords internal constructor(
             before = word
             val target = modelFile(w)
             val aside = if (target.exists()) File(dir, "${UUID.randomUUID()}.old") else null
-            if (aside != null && !target.renameTo(aside)) throw ModelDownloadException("cannot move ${target.name} aside", ModelFailure.Storage)
-            if (!part.renameTo(target)) {
+            if (aside != null && !rename(target, aside)) throw ModelDownloadException("cannot move ${target.name} aside", ModelFailure.Storage)
+            if (!rename(part, target)) {
                 putBack(aside, target)
                 throw ModelDownloadException("cannot rename ${part.name}", ModelFailure.Storage)
             }
@@ -437,12 +439,35 @@ public class CustomWords internal constructor(
     }
 
     /**
+     * Tidies the models moved aside (`.old`) that an add killed or failed mid-[commit] left: the one the record still names
+     * (its hash) goes back in place when its file is missing or isn't it, so the word runs again; any other goes. Never by
+     * age: a model moved aside keeps its own, and it can be the only copy of the confirmed word. At each add, and before
+     * the engine loads the word ([VoiceEngine]).
+     */
+    internal fun recover(): Unit = synchronized(lock) {
+        val asides = dir.listFiles { f -> f.name.endsWith(".old") } ?: return
+        if (asides.isEmpty()) return
+        val w = word
+        val target = w?.let { modelFile(it) }
+        for (old in asides) {
+            val needed = w != null && target != null && runCatching { ModelFetcher.sha256(old) }.getOrNull() == w.model.sha256 &&
+                (!target.isFile || runCatching { ModelFetcher.sha256(target) }.getOrNull() != w.model.sha256)
+            when {
+                !needed -> if (!old.delete()) VoiceLog.w("Custom wake word: ${old.name} couldn't be deleted")
+                target != null && (!target.exists() || target.delete()) && rename(old, target) -> VoiceLog.w("Custom wake word: put its model back from ${old.name}")
+                // Kept: it's still the word's only good copy.
+                else -> VoiceLog.w("Custom wake word: its model is ${old.name} and couldn't be put back yet")
+            }
+        }
+    }
+
+    /**
      * Puts the model moved [aside] back as [target], after a step of [commit] failed. If it can't be, the record still
      * names the old model, whose file is now missing or another's: the engine refuses it (its hash, [VoiceEngine]) and
-     * says the model is missing, so nothing unchecked runs, and the log says what was left.
+     * says the model is missing, so nothing unchecked runs, and the log says what was left. [recover] puts it back later.
      */
     private fun putBack(aside: File?, target: File) {
-        if (aside == null || aside.renameTo(target)) return
+        if (aside == null || rename(aside, target)) return
         VoiceLog.w("Custom wake word: the previous model couldn't be put back; it is ${aside.name}, and ${target.name} " +
             (if (target.exists()) "is the new download" else "is missing") + ", so the engine won't load the word until it is added again")
     }

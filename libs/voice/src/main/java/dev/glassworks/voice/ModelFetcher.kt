@@ -56,14 +56,14 @@ internal class ModelFetcher(
 
         /**
          * Deletes the `.part` files in [dir] older than 10 minutes: what a killed download left. A live download's
-         * part is younger. A custom word's `.old` too: a replaced model a killed add left aside ([CustomWords]), which
-         * keeps the model's own age, so it goes at the next add. The age comes from the wall clock, and the S1 has no RTC battery: if NTP moves the clock
+         * part is younger. A custom word's `.old` isn't swept: it can be the confirmed model's only copy, so
+         * [CustomWords] tidies it by its hash instead. The age comes from the wall clock, and the S1 has no RTC battery: if NTP moves the clock
          * forward at boot while a download runs, its part can look old and go. That download then fails, and the
          * engine retries it.
          */
         fun sweep(dir: File) {
             val stale = System.currentTimeMillis() - STALE_PART_MS
-            dir.listFiles { f -> (f.name.endsWith(".part") || f.name.endsWith(".old")) && f.lastModified() < stale }?.forEach { it.delete() }
+            dir.listFiles { f -> f.name.endsWith(".part") && f.lastModified() < stale }?.forEach { it.delete() }
         }
 
         fun sha256(f: File): String = f.inputStream().use { input ->
