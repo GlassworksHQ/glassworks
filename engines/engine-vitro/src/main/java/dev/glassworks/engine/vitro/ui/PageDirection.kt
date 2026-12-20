@@ -15,13 +15,14 @@ import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaLocale
 
 /**
- * Whether HA's page reads right to left where [view] is. HA gives its text the page's direction (CSS's inherited
- * `direction`, which `computeRTLDirection` sets from the language), never the text's first strong letter (#2828). The
- * page is right to left in a right-to-left HA language, or in a view laid out right to left. On a panel no app declares
+ * Whether HA's page reads right to left at [view], or by language alone for a chart scene without a view.
+ * HA sets the page's CSS `direction` from the language (`computeRTLDirection`), so text inherits the page's
+ * direction even when its first strong letter reads the other way (#2828). A view laid out right to left also
+ * selects that direction. On a panel no app declares
  * `supportsRtl`, so Android lays every view out left to right: there only the language tells.
  */
-internal fun pageRtl(view: View): Boolean =
-    view.layoutDirection == View.LAYOUT_DIRECTION_RTL || HaFrontend.isRtl(HaLocale.current.language)
+internal fun pageRtl(view: View? = null): Boolean =
+    view?.layoutDirection == View.LAYOUT_DIRECTION_RTL || HaFrontend.isRtl(HaLocale.current.language)
 
 /**
  * The left edge, px, of a child [childWidth] px wide that starts [start] px from the inline start of a box [width] px
