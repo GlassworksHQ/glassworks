@@ -100,10 +100,38 @@ class ThemeDefaultsTest {
 
     @Test
     fun aColorFunctionOutsideTheParserKeepsTheDarkPageDefault() {
-        for (value in listOf("rgb(225 225 225)", "rgb(225 225 225 / .87)", "hsl(0 0% 88%)", "light-dark(white, black)")) {
+        for (value in listOf("rgb(50 90 170)", "rgb(225 225 225 / .87)", "hsl(0 0% 88%)", "light-dark(white, black)")) {
             val t = theme("""{"primary-text-color":"$value"}""", dark = true)
             assertEquals(value, 0xFFE1E1E1.toInt(), t.primaryTextColor)
             assertEquals(value, t.primaryTextColor, t.color("primary-text-color"))
+        }
+    }
+
+    @Test
+    fun rejectedPageDeclarationsLeaveTheStockColorInPlace() {
+        for (value in listOf("", "#e1e1e1 !important", "red; blue", "red]", "rgb(1,2,3")) {
+            for (dark in listOf(false, true)) {
+                val t = theme("""{"primary-text-color":"$value"}""", dark)
+                assertEquals(value, haDefault(dark).primaryTextColor, t.primaryTextColor)
+                assertTrue(value, "primary-text-color" !in t.themeDeclared)
+            }
+        }
+    }
+
+    @Test
+    fun aRejectedVariableIsMissingDuringSubstitution() {
+        for (value in listOf("", "#e1e1e1 !important")) {
+            val t = theme("""{"x":"$value","primary-text-color":"var(--x)"}""", dark = true)
+            assertEquals(value, 0xFFE1E1E1.toInt(), t.primaryTextColor)
+            val fallback = theme("""{"x":"$value","primary-text-color":"var(--x, #123456)"}""", dark = true)
+            assertEquals(value, 0xFF123456.toInt(), fallback.primaryTextColor)
+        }
+    }
+
+    @Test
+    fun nestedAndQuotedPunctuationStillBelongsToTheTheme() {
+        for (value in listOf("url(data:image/png;base64,AA)", "'!;]'", "[a;b]", "{a: b !important;}", "red /* ! */")) {
+            assertEquals(value, theme("""{"x":"$value"}""").themeDeclared["x"])
         }
     }
 
