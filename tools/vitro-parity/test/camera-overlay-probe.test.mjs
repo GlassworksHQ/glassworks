@@ -244,3 +244,15 @@ test('a frozen probe clears an already rendered overlay even when the held gette
   assert.equal(p.rendered, false);
   assert.equal(behind.rendered, true);
 });
+
+test('a dashboard capture redraws a stale visible overlay under the held getter', async () => {
+  const Player = litPlayerClass();
+  const p = new Player();
+  litPage(Player, [p]);
+  await pageProbe({ freeze: true }, () => []);
+  p.rendered = true;
+  p.shadowRoot = new Node([]);
+  p.shadowRoot.querySelector = (sel) => sel === '.overlay.visible' && p.rendered ? {} : null;
+  await pageProbe({ freeze: true }, () => []);
+  assert.equal(p.rendered, false);
+});

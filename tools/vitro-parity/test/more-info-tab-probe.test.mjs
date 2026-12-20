@@ -453,7 +453,8 @@ test('camera More Info waits for its HLS frame and settled player around the scr
       globalThis.getComputedStyle = (el) => el === controls ? { ...style(el), opacity: '0' } : style(el);
       assert.equal((await probe(true)).cameraPending, false);
       const pinned = makeEl('ha-icon-button');
-      root.querySelectorAll = (sel) => sel.includes('.control') && !sel.includes(':not(.pinned)') ? [pinned] : query(sel);
+      pinned.classList = { contains: (name) => name === 'pinned' || name === 'control' };
+      root.querySelectorAll = (sel) => sel.includes('.control') ? [pinned] : query(sel);
       assert.equal((await probe(true)).cameraPending, false, 'pinned mute buttons stay visible');
       video.readyState = 0;
       assert.equal((await probe(true)).cameraPending, true, 'the stream restarted after the screenshot');
@@ -462,6 +463,89 @@ test('camera More Info waits for its HLS frame and settled player around the scr
     });
   }
 });
+
+function streamFixture(dialog, type, children) {
+  const entity = 'camera.porch';
+  const attributes = { supported_features: 2, access_token: 'fixture' };
+  const hass = { states: { [entity]: { state: 'streaming', attributes } }, hassUrl: (path) => 'https://homeassistant.local' + path };
+  document.querySelector = (sel) => sel === 'home-assistant' ? { hass } : null;
+  const player = makeEl('ha-camera-player', { props: { _status: { connecting: false, type } }, shadow: makeShadow(children) });
+  dialog.children.push(player);
+  player.parentNode = dialog;
+  return (freeze = false) => pageProbe({ moreInfo: entity, freeze, dialog: { el: dialog } });
+}
+
+test('a STREAM camera that fell back to MJPEG waits for its current image', () =>
+  withDialogProbe(async (dialog) => {
+    const src = 'https://homeassistant.local/api/camera_proxy_stream/camera.porch?token=fixture';
+    const img = makeEl('img', { props: { naturalWidth: 480, naturalHeight: 270, src, currentSrc: '' } });
+    const shadow = makeShadow([img]);
+    shadow.querySelector = (sel) => sel === 'img#stream' ? img : null;
+    const mjpeg = makeEl('ha-mjpeg-player', { props: { src }, shadow });
+    const probe = streamFixture(dialog, 'mjpeg', [mjpeg]);
+    assert.equal((await probe()).cameraPending, true);
+    img.currentSrc = src;
+    assert.equal((await probe(true)).cameraPending, false);
+    mjpeg.src = src + '-rotated';
+    assert.equal((await probe(true)).cameraPending, true);
+  }));
+
+function playingVideo() {
+  const video = makeEl('video', { props: {
+    videoWidth: 480, videoHeight: 270, readyState: 2, paused: false,
+    pause() { this.paused = true; },
+    requestVideoFrameCallback(cb) { this.present = cb; return 7; },
+  } });
+  const root = makeShadow([video]);
+  root.addEventListener = () => {};
+  const stream = makeEl('ha-hls-player', { props: { entityid: 'camera.porch' }, shadow: root });
+  return { stream, video };
+}
+
+test('a frame presented after the hold pass needs one more frozen probe to pause playback', () =>
+  withDialogProbe(async (dialog) => {
+    const { stream, video } = playingVideo();
+    const probe = streamFixture(dialog, 'hls', [stream]);
+    assert.equal((await probe()).cameraPending, true);
+    document.fonts = { get ready() { video.present(); return Promise.resolve(); } };
+    assert.equal((await probe(true)).cameraPending, true);
+    assert.equal(video.paused, false);
+    assert.equal((await probe(true)).cameraPending, false);
+    assert.equal(video.paused, true);
+  }));
+
+test('the active WebRTC player wins during handoff even before HLS is hidden', () =>
+  withDialogProbe(async (dialog) => {
+    const hls = playingVideo();
+    const rtc = playingVideo();
+    rtc.stream.localName = 'ha-web-rtc-player';
+    const probe = streamFixture(dialog, 'web_rtc', [hls.stream, rtc.stream]);
+    assert.equal((await probe()).cameraPending, true);
+    rtc.video.present();
+    assert.equal((await probe()).cameraPending, false);
+    hls.stream.classList.contains = (name) => name === 'hidden';
+    assert.equal((await probe()).cameraPending, false);
+  }));
+
+test('a second reload also drops the pending frame callback for the old resource', () =>
+  withDialogProbe(async (dialog) => {
+    const { stream, video } = playingVideo();
+    const events = new EventTarget();
+    video.addEventListener = events.addEventListener.bind(events);
+    const cancelled = [];
+    video.cancelVideoFrameCallback = (id) => cancelled.push(id);
+    const probe = streamFixture(dialog, 'hls', [stream]);
+    for (let i = 0; i < 2; i++) {
+      assert.equal((await probe()).cameraPending, true);
+      const late = video.present;
+      events.dispatchEvent(new Event('emptied'));
+      late();
+    }
+    assert.deepEqual(cancelled, [7, 7]);
+    assert.equal((await probe()).cameraPending, true);
+    video.present();
+    assert.equal((await probe()).cameraPending, false);
+  }));
 
 test("camera More Info hands the run its stream's box, for the screenshot to show it painted (#2846)", async () => {
   // CI's narrow/more-info-camera-still: GeckoView had the frame decoded (naturalWidth, no `loading`, this src) and
