@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Keep the boot's part2 frame at its trim offset even if the user changes Android's density. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/night" android:width="750px" android:height="1334px" />
-    <item android:left="209px" android:top="496px">
-        <bitmap android:src="@drawable/nspanel_boot_rest" android:gravity="top|left" android:filter="false" />
-    </item>
-</layer-list>
