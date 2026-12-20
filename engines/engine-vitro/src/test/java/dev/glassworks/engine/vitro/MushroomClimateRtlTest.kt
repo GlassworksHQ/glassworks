@@ -128,6 +128,61 @@ class MushroomClimateRtlTest {
         assertTrue("high range input sits left of low range input in Hebrew (${x(high)} vs ${x(low)})", x(high) < x(low))
     }
 
+    private fun modesOnlyCard(): MushroomClimateCardView {
+        val store = EntityStore().apply {
+            putLocal(
+                EntityState(
+                    "climate.heat_pump", "heat",
+                    mapOf(
+                        "hvac_modes" to listOf("off", "heat", "cool"),
+                        "min_temp" to 4.5, "max_temp" to 28.0, "target_temp_step" to 0.5,
+                        "current_temperature" to 19.5, "temperature" to 22.0,
+                        "hvac_action" to "heating", "friendly_name" to "Heat Pump",
+                        "supported_features" to 395,
+                    ),
+                ),
+            )
+        }
+        val raw = JSONObject("""{"type":"custom:mushroom-climate-card","entity":"climate.heat_pump","show_temperature_control":false,"hvac_modes":["heat","cool","off"]}""")
+        return MushroomClimateCardView(ctx(store), CardConfig("custom:mushroom-climate-card", raw))
+    }
+
+    @Test
+    fun hebrewMirrorsHvacModeRowFromRight() {
+        hebrew()
+        val views = all(show(modesOnlyCard()))
+        val heat = views.first { it.contentDescription == "heat" }
+        val cool = views.first { it.contentDescription == "cool" }
+        val off = views.first { it.contentDescription == "off" }
+        assertTrue("off sits left of cool in Hebrew (${x(off)} vs ${x(cool)})", x(off) < x(cool))
+        assertTrue("cool sits left of heat in Hebrew (${x(cool)} vs ${x(heat)})", x(cool) < x(heat))
+
+        english()
+        val enViews = all(show(modesOnlyCard()))
+        val enHeat = enViews.first { it.contentDescription == "heat" }
+        val enCool = enViews.first { it.contentDescription == "cool" }
+        val enOff = enViews.first { it.contentDescription == "off" }
+        assertTrue("heat sits left of cool in English (${x(enHeat)} vs ${x(enCool)})", x(enHeat) < x(enCool))
+        assertTrue("cool sits left of off in English (${x(enCool)} vs ${x(enOff)})", x(enCool) < x(enOff))
+    }
+
+    @Test
+    fun nativeRtlMirrorsInputNumberOnce() {
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        val card = climateCard().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(card, FrameLayout.LayoutParams(516, ViewGroup.LayoutParams.WRAP_CONTENT))
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        val views = all(card)
+        val minus = views.first { it.contentDescription == "Decrease" }
+        val plus = views.first { it.contentDescription == "Increase" }
+        val value = views.filterIsInstance<TextView>().first { it.text.toString() == "22.0" }
+        assertEquals("native RTL resolves on the input layout", View.LAYOUT_DIRECTION_RTL, (minus.parent as View).layoutDirection)
+        assertTrue("plus sits left of value under native RTL (${x(plus)} vs ${x(value)})", x(plus) < x(value))
+        assertTrue("value sits left of minus under native RTL (${x(value)} vs ${x(minus)})", x(value) < x(minus))
+    }
+
     @Test
     fun englishKeepsInputNumberAndRangeLeftToRight() {
         val views = all(show(climateCard()))

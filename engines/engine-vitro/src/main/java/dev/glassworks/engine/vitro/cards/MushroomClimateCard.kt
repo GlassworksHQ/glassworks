@@ -21,7 +21,8 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.util.Locale
@@ -70,8 +71,8 @@ internal class MushroomInputNumberLayout(context: Context, private val valueBasi
         value.layout(tx, ty, tx + value.measuredWidth, ty + value.measuredHeight)
         x += box
         plus.layout(x, paddingTop, x + plus.measuredWidth, paddingTop + plus.measuredHeight)
-        // mushroom-input-number is a flex row; mirror − value + to + value − in RTL (#3164).
-        mirrorChildren(this)
+        // This ViewGroup places children left-to-right itself; mirror unconditionally on RTL pages (#3164).
+        if (pageRtl(this)) mirrorChildrenNow(this)
     }
 }
 
