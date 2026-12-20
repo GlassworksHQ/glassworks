@@ -300,8 +300,11 @@ object ParityGates {
      *     `weighBox ?: box` identically on both sides);
      * (b) it does not connect to any of the target's ink outside that box (guaranteed by (a) on an 8-connected
      *     component of the thresholded ink mask);
-     * (c) it is separated from the target's remaining ink by a vertical gap of at least [minGapPx]
-     *     ([NEIGHBOUR_GAP_EM] × target font px).
+     * (c) it is separated from the target's anchor ink (outside components at least 5% of the largest outside
+     *     component, ignoring tiny unowned edge specks) by a vertical gap of at least [minGapPx]
+     *     (`size × density × `[NEIGHBOUR_GAP_EM]);
+     * (d) it does not overlap horizontally (with 1 px of slack) the column span of that anchor ink, keeping a
+     *     run's own colons, i/j dots, accents, ÷ dots, underlines, and split digit tops even inside a neighbour's box.
      */
     fun inkProfile(
         px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
@@ -400,10 +403,14 @@ object ParityGates {
             if (whollyInside) inside += comp else outside += comp
         }
         if (outside.isEmpty() || inside.isEmpty()) return
-        // Ignore tiny unowned specks (e.g. a neighbouring icon tip at y=0..3) when measuring vertical gap to the run's own glyphs.
+        // Ignore tiny unowned specks (e.g. a neighbouring icon tip at y=0..3) when measuring vertical gap and column span.
         val maxOutside = outside.maxOf { it.pixels.size }
         val anchors = outside.filter { it.pixels.size * 20 >= maxOutside }
+        val anchorMinX = anchors.minOf { it.minX }
+        val anchorMaxX = anchors.maxOf { it.maxX }
         for (cand in inside) {
+            // Condition (d): keep components overlapping the anchor ink's column span (with 1 px slack).
+            if (cand.maxX >= anchorMinX - 1 && cand.minX <= anchorMaxX + 1) continue
             val gap = anchors.minOf { o ->
                 when {
                     cand.maxY < o.minY -> o.minY - cand.maxY - 1
