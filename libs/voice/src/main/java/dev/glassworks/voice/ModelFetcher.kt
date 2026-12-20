@@ -42,7 +42,7 @@ internal class ModelFetcher(
             "alexa_v0.1.tflite" to "7333a317a790070a7f3432b81d9439c779481cc4ebd67c73da7174ea3cf48397",
             "hey_mycroft_v0.1.tflite" to "bf9e43136afd3ca323698820a6e32a47f885ef4c30a3b8b577ec71688a9d64d8",
         )
-        private const val MAX_BYTES = 8L * 1024 * 1024
+        internal const val MAX_BYTES = 8L * 1024 * 1024
         private const val STALE_PART_MS = 10 * 60_000L
 
         fun httpGet(url: URL): InputStream {

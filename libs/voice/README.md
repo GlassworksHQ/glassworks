@@ -81,6 +81,7 @@ from esphome/micro-wake-word-models at a pinned commit, each checked against its
 | `VoiceAssistantController` | The Assist client: Home Assistant's `VoiceAssistantRequest`, `Audio`, `Event`, `Announce` and `Timer` messages, as esphome's `voice_assistant.cpp` handles them for a device with a media player. Watchdogs end a run that stalls. Pure JVM. |
 | `VoiceEngine`, `VoiceInput`, `VoiceConfig` | The microphone (16 kHz mono, 80 ms frames) and the wake word, feeding the controller. Loads a new word while the old one still listens, and retries a model that fails to load. |
 | `WakeWords`, `WakeWord`, `MicroModel`, `WakeWordCatalog` | The official microWakeWord models with their default cutoffs, and how a stored word id reads. |
+| `CustomWords`, `CustomWord`, `CustomProgress`, `CustomProblem` | One more word from a microWakeWord manifest URL (the `.json` ESPHome's `micro_wake_word` takes): `add(url)` downloads and checks the model in the background, reports its progress and why a try failed, and pins its SHA-256. Pass it as `VoiceConfig.customWords` and the engine offers the word and loads it. |
 | `UrlPlayer`, `VoiceEvent` | What the app supplies and what it hears. |
 | internal | The microWakeWord frontend (a port of TFLite Micro's) and detector, openWakeWord's feature pipeline, the TFLite glue and the model fetcher. |
 

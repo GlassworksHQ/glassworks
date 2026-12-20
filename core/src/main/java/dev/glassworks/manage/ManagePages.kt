@@ -189,6 +189,7 @@ ${foot(viewer)}"""
             sec == null -> null
             DockRow.shownIn(sec.items) -> LIVE_DOCK
             sec.id == CoreSettings.VITRO_DETAILS -> LIVE_DASHBOARD
+            liveTiles(sec.items) -> LIVE_DOWNLOAD
             else -> null
         }
         val live = follows != null
@@ -662,6 +663,11 @@ label.row.cp{cursor:pointer}.row.cp input{width:20px;height:20px;accent-color:va
         const val LIVE_PARAM = "live"
         val LIVE_DOCK: String get() = manageText("manage.live.dock")
         val LIVE_DASHBOARD: String get() = manageText("manage.live.dashboard")
+        val LIVE_DOWNLOAD: String get() = manageText("manage.live.download")
+
+        /** Whether [items], or a group in them, show tiles of a job in progress ([SettingsItem.Tiles.live]). */
+        fun liveTiles(items: List<SettingsItem>): Boolean =
+            items.any { (it is SettingsItem.Tiles && it.live) || (it is SettingsItem.Group && liveTiles(it.items)) }
         fun liveOn(follows: String) = manageText("manage.live.on", "LIVE_RELOAD_S" to LIVE_RELOAD_S, "follows" to follows)
         fun livePaused(follows: String) = manageText("manage.live.paused", "follows" to follows)
         val SIGNED_IN_WITH_CODE: String get() = manageText("manage.nav.code")
