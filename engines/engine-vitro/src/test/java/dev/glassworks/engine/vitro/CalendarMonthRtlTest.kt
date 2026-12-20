@@ -188,4 +188,36 @@ class CalendarMonthRtlTest {
         assertEquals("placed x matches mirrored fractional edge", expectedLeft.roundToInt(), bar.left)
         assertEquals("measured width matches mirrored fractional edges", expectedRight.roundToInt() - expectedLeft.roundToInt(), bar.width)
     }
+
+    @Test
+    fun toggleGroupSnapsCumulativeCssEdgesInBothDirections() {
+        for (rtl in listOf(false, true)) {
+            if (rtl) hebrew() else english()
+            val views = all(show(card(), widthPx = 225, heightPx = 564))
+            val month = views.first { it.tag == "mdi:view-module" }
+            val day = views.first { it.tag == "mdi:view-day" }
+            val list = views.first { it.tag == "mdi:view-agenda" }
+            val group = month.parent as ViewGroup
+            assertEquals("group width matches 138 CSS px (1 px border floor) at 1.5x", 207, group.width)
+            if (!rtl) {
+                assertEquals(0, month.left); assertEquals(68, month.right)
+                assertEquals(70, day.left); assertEquals(138, day.right)
+                assertEquals(139, list.left); assertEquals(207, list.right)
+            } else {
+                assertEquals(0, list.left); assertEquals(68, list.right)
+                assertEquals(70, day.left); assertEquals(138, day.right)
+                assertEquals(139, month.left); assertEquals(207, month.right)
+            }
+        }
+        // At 2x (tablet), the 1 CSS px border is 2 device px, so each button is 46 CSS px (92 | 2 | 92 | 2 | 92 = 280 px).
+        english()
+        val tablet = dev.glassworks.engine.vitro.cards.CalendarToggleGroup(activity, 2f)
+        repeat(3) { tablet.addView(View(activity)) }
+        tablet.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        tablet.layout(0, 0, tablet.measuredWidth, tablet.measuredHeight)
+        assertEquals(280, tablet.measuredWidth)
+        assertEquals(0, tablet.getChildAt(0).left); assertEquals(92, tablet.getChildAt(0).right)
+        assertEquals(94, tablet.getChildAt(1).left); assertEquals(186, tablet.getChildAt(1).right)
+        assertEquals(188, tablet.getChildAt(2).left); assertEquals(280, tablet.getChildAt(2).right)
+    }
 }

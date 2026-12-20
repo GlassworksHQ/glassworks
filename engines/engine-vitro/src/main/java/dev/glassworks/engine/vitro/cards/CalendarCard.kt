@@ -28,7 +28,6 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -166,7 +165,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             setGuardedClickListener { anchor = ctx.now(); refresh() }
         }
         todayButton = today
-        val group = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+        val group = CalendarToggleGroup(ctx.context, ctx.dp)
         listOf(
             MONTH to ("mdi:view-module" to HaText.ui("ui.components.calendar.views.dayGridMonth")),
             DAY to ("mdi:view-day" to HaText.ui("ui.components.calendar.views.dayGridDay")),
@@ -183,7 +182,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 // HA's view buttons: the one showing stays pressed.
                 VitroAccess.role(b, A11yRole.TOGGLE_BUTTON) { view == v }
                 toggles += v to b
-                group.addView(b, LinearLayout.LayoutParams(ctx.px(46f), ctx.px(32f)).apply { if (i > 0) marginStart = ctx.px(1f) })
+                group.addView(b)
             }
         val bar = CalendarHeader(ctx, titleView, iconButton(if (pageRtl(this)) "mdi:chevron-right" else "mdi:chevron-left", "Previous") { step(-1) },
             iconButton(nextChevron(this), "Next") { step(1) }, today, group)
