@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 import java.util.Locale
 
@@ -67,7 +68,7 @@ object FullCalendarLocale {
             (raw?.optString(key)?.takeIf { it.isNotEmpty() } ?: en?.optString(key)?.takeIf { it.isNotEmpty() } ?: fallback)
                 .replace(WHITESPACE, " ")
         val more = word("moreLink", "more")
-        val moreTemplate = raw?.optString("moreLinkTemplate")?.takeIf { it.isNotEmpty() }
+        val moreTemplate = raw?.text("moreLinkTemplate")
         return Words(word("allDay", "All-day"), word("noEvents", "No events to display"), more, moreTemplate)
     }
 
