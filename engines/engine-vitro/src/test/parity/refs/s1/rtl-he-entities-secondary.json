@@ -1,0 +1,245 @@
+{
+ "case": "rtl-he-entities-secondary",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "324766c00a7ceb6243966266f65d894086bcba2ed9b4f7977fd083bb1c3b9d53",
+ "captureEnv": 5,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 148
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 131.56,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מרפסת בערב",
+   "x": 347.22,
+   "y": 20,
+   "w": 79.78,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לפני 3 שעות",
+   "x": 355.45,
+   "y": 42.39,
+   "w": 71.55,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מנורת שולחן",
+   "x": 353.55,
+   "y": 72.78,
+   "w": 73.45,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "65%",
+   "x": 401.02,
+   "y": 95.17,
+   "w": 25.98,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "automation.porch_at_dusk": {
+   "s": "on",
+   "a": {
+    "id": "1700000000001",
+    "last_triggered": "2026-11-12T13:03:00+00:00",
+    "mode": "single",
+    "current": 0,
+    "friendly_name": "מרפסת בערב"
+   },
+   "lc": 1794319680,
+   "lu": 1794319680
+  },
+  "light.desk_lamp": {
+   "s": "on",
+   "a": {
+    "brightness": 166,
+    "color_mode": "brightness",
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "supported_features": 0,
+    "friendly_name": "מנורת שולחן"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "automation.porch_at_dusk",
+    "pl": "automation",
+    "en": "מרפסת בערב"
+   },
+   {
+    "ei": "light.desk_lamp",
+    "pl": "demo",
+    "en": "מנורת שולחן"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "automation",
+    "light"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "automation": {
+     "_": {
+      "default": "mdi:robot",
+      "state": {
+       "off": "mdi:robot-off",
+       "unavailable": "mdi:robot-confused"
+      }
+     }
+    },
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.automation.entity_component._.state.off": "כבוי",
+    "component.automation.entity_component._.state.on": "מופעל",
+    "component.automation.entity_component._.state_attributes.current.name": "הפעלת אוטומציות",
+    "component.automation.entity_component._.state_attributes.id.name": "ID",
+    "component.automation.entity_component._.state_attributes.last_triggered.name": "גורם הפעיל לאחרונה",
+    "component.automation.entity_component._.state_attributes.max.name": "מקסימום אוטומציות רצות",
+    "component.automation.entity_component._.state_attributes.mode.name": "מצב ריצה",
+    "component.automation.entity_component._.state_attributes.mode.state.parallel": "מקביל",
+    "component.automation.entity_component._.state_attributes.mode.state.queued": "בתור",
+    "component.automation.entity_component._.state_attributes.mode.state.restart": "הפעלה מחדש",
+    "component.automation.entity_component._.state_attributes.mode.state.single": "יחיד",
+    "component.light.entity_component._.state.off": "כבוי",
+    "component.light.entity_component._.state.on": "מופעל",
+    "component.light.entity_component._.state_attributes.brightness.name": "בהירות",
+    "component.light.entity_component._.state_attributes.color_mode.name": "מצב צבע",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "בהירות בלבד",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "טמפרטורת צבע",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "הפעלה/כיבוי",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "לא ידוע",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "לבן",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "טמפרטורת צבע (קלווין)",
+    "component.light.entity_component._.state_attributes.effect.name": "אפקט",
+    "component.light.entity_component._.state_attributes.effect.state.off": "כבוי",
+    "component.light.entity_component._.state_attributes.effect_list.name": "אפקטים זמינים",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "טמפרטורת צבע מקסימלית (קלווין)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "טמפרטורת צבע מינימלית (קלווין)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "מצבי צבע זמינים",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "בהירות בלבד",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "טמפרטורת צבע",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "הפעלה/כיבוי",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "לא ידוע",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "לבן",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

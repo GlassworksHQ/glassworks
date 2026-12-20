@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,6 +92,47 @@ class FallbackLineBoxTest {
     @Test fun aHebrewTitleOnALeftToRightPageSitsThereToo() {
         // The page's direction moves the title across, never down: an English page's Hebrew name draws on the same rows.
         assertEquals(28, drawnBaseline(title("en", "מזגן")))
+    }
+
+    /** A one-line Hebrew text 20 CSS px on a 24 px box at 1.5x, centered, as [title] lays it out; [span] over its first letter. */
+    private fun line(span: Any?): GeckoCutText = GeckoCutText(activity).apply {
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 20f)
+        includeFontPadding = false
+        maxLines = 1
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        text = android.text.SpannableString("מזגן").apply { span?.let { setSpan(it, 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) } }
+        measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(36, MeasureSpec.EXACTLY))
+        layout(0, 0, 600, 36)
+    }
+
+    /**
+     * A span that may size its line (a larger size, an image) isn't fallback growth (#3102): GeckoView sizes that line
+     * from the span's own inline box, so it isn't put back on the view's font. The ellipsis's own run changes no metric.
+     */
+    @Test fun aLineASpanSizesIsntCenteredOnTheViewsFont() {
+        ctx("he")
+        assertTrue("the plain Hebrew line shifts onto Roboto's box", line(null).lineBoxShiftPx != 0)
+        assertEquals("a larger letter sizes the line itself", 0, line(android.text.style.RelativeSizeSpan(1.5f)).lineBoxShiftPx)
+        assertEquals("so does an image", 0, line(android.text.style.ImageSpan(android.graphics.drawable.ColorDrawable(0).apply { setBounds(0, 0, 10, 60) })).lineBoxShiftPx)
+        assertTrue("the ellipsis's run doesn't", line(dev.glassworks.engine.vitro.ui.GeckoMarkerRun()).lineBoxShiftPx != 0)
+    }
+
+    /** Only the first line's spans count: a larger letter on a later line, or a horizontal scale, leaves line 0 grown. */
+    @Test fun aSpanOffTheFirstLineOrOnlyWideningItLeavesTheFallbackGrowth() {
+        ctx("he")
+        val view = line(null)
+        fun grew(text: CharSequence): Boolean {
+            val l = android.text.StaticLayout.Builder.obtain(text, 0, text.length, view.paint, 600).setIncludePad(false).setUseLineSpacingFromFallbacks(true).build()
+            return dev.glassworks.engine.vitro.ui.fallbackGrew(l, view)
+        }
+        val two = "מזגן\nמזגן"
+        assertTrue("two plain Hebrew lines: the first grew", grew(two))
+        val later = android.text.SpannableString(two).apply { setSpan(android.text.style.RelativeSizeSpan(1.5f), 5, 6, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        assertTrue("a larger letter on the second line", grew(later))
+        val scaled = android.text.SpannableString("מזגן").apply { setSpan(android.text.style.ScaleXSpan(1.2f), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        assertTrue("a horizontal scale", grew(scaled))
+        val first = android.text.SpannableString(two).apply { setSpan(android.text.style.RelativeSizeSpan(1.5f), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        assertFalse("a larger letter on the first line sizes it itself", grew(first))
     }
 
     @Test fun aLatinTitleStaysWhereAndroidPutsIt() {

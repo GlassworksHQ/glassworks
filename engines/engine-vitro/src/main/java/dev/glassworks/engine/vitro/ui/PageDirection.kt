@@ -93,3 +93,6 @@ internal object PageParagraph : TransformationMethod {
 
     override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) = Unit
 }
+
+/** `ha-icon-next`'s icon where [view] is: it points to the inline end, a left chevron in a right-to-left page (#3104). */
+internal fun nextChevron(view: View): String = if (pageRtl(view)) "mdi:chevron-left" else "mdi:chevron-right"

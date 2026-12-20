@@ -1,0 +1,131 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): an entities card whose rows HA draws as controls: a slider, a dropdown, and Run, Activate, Press and Unlock buttons. HA mirrors each row: the icon on the right, the control on the left, the slider filling from the right (#3104)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "ערב",
+  "entities": [
+   "input_number.target_temperature",
+   "input_select.house_mode",
+   "script.goodnight",
+   "scene.movie_night",
+   "button.restart_router",
+   "lock.garden_gate"
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "input_number.target_temperature": {
+    "state": "21.5",
+    "last_changed": "-40m",
+    "attributes": {
+     "initial": null,
+     "editable": true,
+     "min": 15,
+     "max": 25,
+     "step": 0.5,
+     "mode": "slider",
+     "unit_of_measurement": "°C",
+     "icon": "mdi:thermometer",
+     "friendly_name": "טמפרטורת יעד"
+    }
+   },
+   "input_select.house_mode": {
+    "state": "Evening",
+    "last_changed": "-90m",
+    "attributes": {
+     "options": [
+      "Day",
+      "Evening",
+      "Night",
+      "Away"
+     ],
+     "editable": true,
+     "icon": "mdi:home",
+     "friendly_name": "מצב הבית"
+    }
+   },
+   "script.goodnight": {
+    "state": "off",
+    "last_changed": "-600m",
+    "attributes": {
+     "last_triggered": null,
+     "mode": "single",
+     "current": 0,
+     "icon": "mdi:weather-night",
+     "friendly_name": "לילה טוב"
+    }
+   },
+   "scene.movie_night": {
+    "state": "unknown",
+    "last_changed": "-700m",
+    "attributes": {
+     "entity_id": [
+      "light.hallway_ceiling_ring"
+     ],
+     "id": "movie_night",
+     "icon": "mdi:movie",
+     "friendly_name": "ערב סרט"
+    }
+   },
+   "button.restart_router": {
+    "state": "unknown",
+    "last_changed": "-800m",
+    "attributes": {
+     "device_class": "restart",
+     "friendly_name": "הפעלה מחדש"
+    }
+   },
+   "lock.garden_gate": {
+    "state": "locked",
+    "last_changed": "-120m",
+    "attributes": {
+     "friendly_name": "שער הגינה",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_number.target_temperature",
+    "pl": "input_number",
+    "en": "טמפרטורת יעד"
+   },
+   {
+    "ei": "input_select.house_mode",
+    "pl": "input_select",
+    "en": "מצב הבית"
+   },
+   {
+    "ei": "script.goodnight",
+    "pl": "script",
+    "en": "לילה טוב"
+   },
+   {
+    "ei": "scene.movie_night",
+    "pl": "homeassistant",
+    "en": "ערב סרט"
+   },
+   {
+    "ei": "button.restart_router",
+    "pl": "demo",
+    "en": "הפעלה מחדש"
+   },
+   {
+    "ei": "lock.garden_gate",
+    "pl": "demo",
+    "en": "שער הגינה"
+   }
+  ]
+ }
+}

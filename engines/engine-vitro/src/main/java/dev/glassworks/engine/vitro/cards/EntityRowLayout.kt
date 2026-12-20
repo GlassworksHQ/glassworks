@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.graphics.Canvas
 import android.text.TextUtils
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -16,6 +17,9 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import kotlin.math.roundToInt
 
 /**
@@ -35,6 +39,9 @@ internal class TwoLineLabels(
     init {
         addView(first)
         addView(second)
+        // `.secondary` takes the page's direction: in a right-to-left page a Latin or numeric line ("65 %") starts on the
+        // right too. The name is a card line that takes it itself ([GeckoCutText.pageParagraph]).
+        if (rtlByHand(this)) second.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
     }
 
     private val line: Float get() = 16f * ctx.theme.fontScale
@@ -89,10 +96,11 @@ internal class TwoLineLabels(
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // From the start edge: the end padding is on the left of a right-to-left row, as in a right-to-left page ([pageRtl]).
+        val rtl = pageRtl(this)
         fun place(v: View, centerCss: Float) {
             val top = (centerCss * ctx.dp - v.measuredHeight / 2f).roundToInt()
-            // From the start edge: the end padding is on the left of a right-to-left row.
-            val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) (r - l) - v.measuredWidth else 0
+            val left = if (rtl) (r - l) - v.measuredWidth else 0
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
         place(first, 3f + line / 2f)
@@ -157,6 +165,16 @@ internal class EntityRowLayout(
                 c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
             }
             for (tv in EntityRowSupport.affixTextViews(c)) if (tv.visibility == VISIBLE && tv.layout != null) tv.baselineAt(centered(tv) - c.top)
+        }
+        // hui-event-entity-row's `.when` over `.what`: their 1.6 lines stacked and centered in the row together, each
+        // baseline snapped as GeckoView snaps it. Laid out from their own boxes' tops, both drew 4-5 device px low (#3101).
+        (wrapEnd as? EventEndBox)?.shownLines?.takeIf { lines -> lines.all { it.layout?.lineCount == 1 } }?.let { lines ->
+            val lineAu = GeckoSnap.lineAu(lines.first().paint, dp)
+            var lineTop = e + (box - lineAu * lines.size) / 2
+            for (tv in lines) {
+                tv.baselineAt(GeckoSnap.snap(lineTop + GeckoSnap.baselineInLine(tv.paint, lineAu, dp), dp) - GeckoSnap.topIn(tv.parent as View, this))
+                lineTop += lineAu
+            }
         }
         labels?.let { if (it.visibility == VISIBLE) it.snap(e - it.top * GeckoSnap.perPx(dp), box) }
         fun walk(v: View) {
@@ -223,7 +241,7 @@ internal class EntityRowLayout(
         }
         if (!clipsEnd) { super.dispatchDraw(canvas); drawPic(); return }
         canvas.save()
-        if (layoutDirection == LAYOUT_DIRECTION_RTL) {
+        if (pageRtl(this)) {
             canvas.clipRect(paddingLeft.toFloat(), -1e5f, 1e5f, 1e5f)
         } else {
             canvas.clipRect(-1e5f, -1e5f, (width - paddingRight).toFloat(), 1e5f)
@@ -277,6 +295,9 @@ internal class EntityRowLayout(
                 lb.layout(if (rtl) lb.left - endPadPx else lb.left, lb.top, if (rtl) lb.right else lb.right + endPadPx, lb.bottom)
             }
         }
+        // The flex row runs from the right in a right-to-left page (#3104): Android laid it out left to right, the name's
+        // box and its end padding included, so the whole row turns over at once.
+        mirrorChildren(this)
         // Laid out alone or by the column: the texts go back on Gecko's baselines from the last exact top.
         snapTexts()
     }
