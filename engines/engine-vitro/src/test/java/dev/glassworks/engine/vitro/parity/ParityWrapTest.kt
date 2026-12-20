@@ -65,13 +65,13 @@ class ParityWrapTest {
         .apply { if (textRev > 1) put("textRev", textRev) })
 
     /** [textRev]: the reference's text revision; 1 is one taken before #2589 (no `textRev`). [density]: device px per CSS px. */
-    private fun measure(textRev: Int, vararg texts: JSONObject, density: Float = 1f): ParityMeasure {
+    private fun measure(textRev: Int, vararg texts: JSONObject, density: Float = 1f, view: View = slot): ParityMeasure {
         layout()
         val ref = reference(textRev, texts.toList())
         val case = ParityCase.parse("wrap", JSONObject("""{"card":{"type":"tile"}}"""))
         val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         try {
-            val render = VitroRender(bitmap, density, listOf(CssRect(0.0, 0.0, 480.0, 600.0)), listOf(slot), slot, emptyList(), emptyList(), emptyList())
+            val render = VitroRender(bitmap, density, listOf(CssRect(0.0, 0.0, 480.0, 600.0)), listOf(view), slot, emptyList(), emptyList(), emptyList())
             return ParityCompare.measureStructure(case, ref, render)
         } finally {
             bitmap.recycle()
@@ -627,6 +627,72 @@ class ParityWrapTest {
         assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
         val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))).single()
         assertTrue(reason, "(3 line(s) vs 2)" in reason)
+    }
+
+    /**
+     * [SENSOR] in three lines, in a box two of them tall that doesn't clip its children itself, under [outer] in the
+     * slot: whether the third line shows is up to the views above the box.
+     */
+    private fun threeLinesInATwoLineBox(outer: android.view.ViewGroup = slot): Pair<TextView, FrameLayout> {
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        val box = FrameLayout(slot.context).apply { clipChildren = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        outer.addView(box, FrameLayout.LayoutParams(190, 300).apply { topMargin = 40 })
+        if (outer !== slot) slot.addView(outer, FrameLayout.LayoutParams(480, 400))
+        layout()
+        tv.layoutParams = FrameLayout.LayoutParams(190, tv.layout.getLineBottom(2))
+        box.layoutParams = FrameLayout.LayoutParams(190, tv.layout.getLineBottom(1)).apply { topMargin = 40 }
+        layout()
+        assertEquals("the setup: three lines", 3, tv.lineCount)
+        return tv to box
+    }
+
+    @Test
+    fun aLineANestedAncestorCutsDoesntShow() {
+        // The box doesn't clip the text; its parent clips the box at the box's own bounds, which hide the third line.
+        val whole = wholeBreaks(SENSOR, 190)
+        val outer = FrameLayout(slot.context)
+        val (tv, _) = threeLinesInATwoLineBox(outer)
+        assertTrue("the setup: the outer view clips its children", outer.clipChildren)
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+        // Nothing above the box clips: all three lines show, past the box.
+        outer.clipChildren = false
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))))
+        val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))).single()
+        assertTrue(reason, "(2 line(s) vs 3)" in reason)
+    }
+
+    @Test
+    fun theSlotsViewIsCutAtItsOwnBoundsWhereItsParentClips() {
+        // #3171 review: the box is the slot's own view, and the screen around it clips it at its bounds, as a grid clips
+        // a card that overflows its cell: the third line, past the card, doesn't show.
+        val whole = wholeBreaks(SENSOR, 190)
+        val (tv, box) = threeLinesInATwoLineBox()
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2), view = box)))
+        // A screen that doesn't clip it shows the third line.
+        slot.clipChildren = false
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight), view = box)))
+    }
+
+    @Test
+    fun aLineAPaddedParentCutsDoesntShowThoughNothingAboveItClips() {
+        // #3171 (Codacy): a parent with padding clips its children at its padded content box (clipToPadding, on by
+        // default), though it doesn't clip them at their own bounds and the view above it lets their overflow through.
+        // The box is the text's three lines tall, a line of it padding: the third line is in the padding, and hidden.
+        val whole = wholeBreaks(SENSOR, 190)
+        val outer = FrameLayout(slot.context).apply { clipChildren = false }
+        val (tv, box) = threeLinesInATwoLineBox(outer)
+        box.setPadding(0, 0, 0, tv.layout.getLineBottom(2) - tv.layout.getLineBottom(1))
+        box.layoutParams = FrameLayout.LayoutParams(190, tv.layout.getLineBottom(2)).apply { topMargin = 40 }
+        layout()
+        assertTrue("the setup: the box clips to its padding", box.clipToPadding && !box.clipChildren)
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+        // A box that doesn't clip to its padding shows the third line.
+        box.clipToPadding = false
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))))
     }
 
     /** Where Vitro's layout of [tv] cuts line [line] with an ellipsis, an offset into its own text; null where it doesn't. */
