@@ -296,7 +296,13 @@ class VitroClarity internal constructor(
         requestFrame()
     }
 
-    private fun stopTicks() = onMain { ticking = false }
+    private fun stopTicks() = onMain {
+        ticking = false
+        if (steps.isEmpty() && frameCallbackPosted) {
+            choreographer.removeFrameCallback(frameCallback)
+            frameCallbackPosted = false
+        }
+    }
 
     private fun framesIn(from: Double, to: Double): List<Double> = onMain { frames.filter { it in from..to } }
 
@@ -522,6 +528,9 @@ class VitroClarity internal constructor(
         line(clockFields(JSONObject().put("t", "drawn").put("tier", tier).put("protocol", c.getInt("PROTOCOL"))
             .put("clarity", c.getInt("CLARITY")).put("nav_ms", ClarityStats.round1(nav)).put("usable", drawn)))
         val (freeAt, busy) = freeFrom()
+        // Blocking needs every frame through freeAt. Clock sync and the wait for camera startup
+        // (up to 20 s) read no frames, even if cards below the first screen are still building.
+        stopTicks()
         val drawnAt = drawn.getDouble("rendered_tick_ms")
         // Frames dropped inside the span (a wait past MAX_FRAMES) would read as one long gap: then the blocking isn't
         // measured (null), never a number made of what was dropped.
@@ -1074,19 +1083,20 @@ class VitroClarity internal constructor(
         val head = watch(ids)
         val cam = cameraPlan(nav)
         val watched = positionLive(head, toggleCard())
+        startTicks()
         fun interact() {
             updatesWindow(head, watched)
             if (v.taps > 0) input(head)
         }
         if (cam == null) interact() else cameraWindow(cam, ::interact)
         for (i in 0 until v.swipes) swipe(i)
+        stopTicks() // Dialogs request their own frames through awaitFrames.
         val fired = dialogs(v.dialogs, v.tier)
         try {
             stream(false)
         } catch (_: Exception) {
         }
         unwatch()
-        stopTicks()
         val settle: Any = if (fired > 0) settleDialogs(c.getJSONObject("DIALOG").getDouble("settleMs")) else JSONObject.NULL
         line(JSONObject().put("t", "done").put("stage", v.tier).put("settle", settle))
     }
@@ -1223,15 +1233,12 @@ class VitroClarity internal constructor(
         // The landing view (the restart's end, or an idle sample's page): when it was usable.
         startTicks()
         reportUsable(0.0, true, null)
-        stopTicks()
         line(JSONObject().put("t", "done").put("stage", "restart"))
         // After a restart, each dialog once, not graded: the sheet's first build pays for what it loads, as HA's does.
         if (landing == c.getJSONArray("VIEWS").optString(0, "start")) {
             followDialogs()
             sleep(FOLLOW_MS)
-            startTicks()
             dialogs(c.getJSONObject("DIALOG").getJSONArray("entities").length(), "warmup")
-            stopTicks()
             settleDialogs(c.getJSONObject("DIALOG").getDouble("settleMs"))
         }
         var last = ""
