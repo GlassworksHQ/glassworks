@@ -590,13 +590,18 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 }.also { addView(it) }
             }
             addView(weeks)
+            // FullCalendar formats Persian dates in Solar Hijri, but the grid, events and
+            // out-of-month dimming still follow the Gregorian month (#3199).
+            val persianDay = HaIntl.of(HaLocale.current.language).takeIf { it.calendar == "persian" }?.dateFormat("dayNumeric")
+            val date = Calendar.getInstance(tz)
             for (i in 0 until cols * rows) {
                 val day = addDays(start, i, tz)
                 days += day
-                val inMonth = cols == 1 || Calendar.getInstance(tz).apply { timeInMillis = day }.get(Calendar.MONTH) == month
+                date.timeInMillis = day
+                val inMonth = cols == 1 || date.get(Calendar.MONTH) == month
                 val isToday = day == today
                 numbers += label(12f, if (isToday) Color.WHITE else if (inMonth) ctx.theme.primaryTextColor else dimText).apply {
-                    text = Calendar.getInstance(tz).apply { timeInMillis = day }.get(Calendar.DAY_OF_MONTH).toString()
+                    text = persianDay?.format(day, tz) ?: date.get(Calendar.DAY_OF_MONTH).toString()
                     // Today's centered on its disc; the others are placed at their exact x by [textAt], from the start.
                     gravity = if (isToday) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
                     if (isToday) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ctx.theme.primaryColor) }

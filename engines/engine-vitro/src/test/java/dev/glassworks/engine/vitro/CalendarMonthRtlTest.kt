@@ -264,4 +264,30 @@ class CalendarMonthRtlTest {
         assertEquals(94, tablet.getChildAt(1).left); assertEquals(186, tablet.getChildAt(1).right)
         assertEquals(188, tablet.getChildAt(2).left); assertEquals(280, tablet.getChildAt(2).right)
     }
+
+    @Test
+    fun persianShowsSolarHijriDayNumbersOnGregorianMonthGrid() {
+        HaLocale.set(FrontendLocale(language = "fa"), notify = false)
+        val theme = ThemeResolver.resolve(ThemeCatalog(), true)
+        val views = all(show(card()))
+        val texts = views.filterIsInstance<TextView>()
+        assertTrue("month title is ۱۴۰۵ آبان", texts.any { it.text.toString() == "۱۴۰۵ آبان" })
+
+        val todayView = texts.singleOrNull { it.background != null && it.text.toString() == "۲۱" }
+        assertTrue(
+            "expected today disc to show Persian ۲۱, saw ${texts.firstOrNull { it.background != null && it.text.isNotEmpty() }?.text}",
+            todayView != null,
+        )
+        // Row 0 starts Sat Oct 31 (۹, dimmed) then Sun Nov 1 (۱۰, bright); Nov 22 is ۱ Azar (still bright).
+        val firstNine = texts.first { it.text.toString() == "۹" }
+        val firstTen = texts.first { it.text.toString() == "۱۰" }
+        val fifteen = texts.first { it.text.toString() == "۱۵" }
+        val azarOne = texts.first { it.text.toString() == "۱" }
+        assertTrue("Saturday (۹) sits right of Friday (۱۵) in Persian RTL", x(firstNine) > x(fifteen))
+        assertTrue("Oct 31 (۹) stays dimmed outside Gregorian November", firstNine.currentTextColor != theme.primaryTextColor)
+        assertEquals("Nov 1 (۱۰) stays bright inside Gregorian November", theme.primaryTextColor, firstTen.currentTextColor)
+        assertEquals("Nov 22 (۱ Azar) stays bright inside Gregorian November", theme.primaryTextColor, azarOne.currentTextColor)
+        assertTrue("grid has no Gregorian 31 day cell", texts.none { it.text.toString() == "31" })
+        assertTrue("grid has Persian ۲۰ (Dec 11)", texts.any { it.text.toString() == "۲۰" })
+    }
 }

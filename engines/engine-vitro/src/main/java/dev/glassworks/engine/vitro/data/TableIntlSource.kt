@@ -74,7 +74,7 @@ object TableIntlSource : HaIntl.Source {
         private val names: List<List<String>> = json.optJSONArray("names")?.let { a -> List(a.length()) { a.optJSONArray(it).strings() } }.orEmpty()
         override val amPm: Boolean = json.optBoolean("amPm", false)
         override val firstDay: Int = json.optInt("firstDay", 1)
-        private val calendarName = json.optString("calendar")
+        override val calendar: String = json.optString("calendar", "gregory").ifEmpty { "gregory" }
         private val dateZero: Int = json.optString("dateZero", "0").ifEmpty { "0" }.codePointAt(0)
 
         override fun formatNumber(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean, negative: Boolean): String {
@@ -157,7 +157,7 @@ object TableIntlSource : HaIntl.Source {
             val t = templates.getOrPut(name) {
                 date.optJSONObject(name)?.let { o ->
                     fun list(key: String) = if (o.has(key)) names.getOrElse(o.optInt(key, -1)) { emptyList() } else emptyList()
-                    Template(parse(o.optString("t")), list("months"), list("weekdays"), list("dayPeriods"), dateZero, calendarName)
+                    Template(parse(o.optString("t")), list("months"), list("weekdays"), list("dayPeriods"), dateZero, calendar)
                 } ?: NONE
             }
             return t as? HaIntl.DateTemplate
