@@ -76,11 +76,12 @@ export const moreLinkTemplate = (seg) => {
   const parts = [];
   let cursor = 0;
   let seenParam = false;
+  let closed = false;
   const ident = /[a-zA-Z_$][\w$]*/y;
   const skipWs = () => { while (cursor < body.length && (body[cursor] === ' ' || body[cursor] === '\t' || body[cursor] === '\n' || body[cursor] === '\r')) cursor++; };
-  while (true) {
+  while (cursor < body.length) {
     skipWs();
-    if (cursor >= body.length) throw new Error(`unterminated moreLinkText expression in ${seg.slice(0, 60)}…`);
+    if (cursor >= body.length) break;
     if (body[cursor] === '"') {
       const end = scanDoubleQuoted(body, cursor);
       if (end === -1) throw new Error(`unterminated string in ${seg.slice(0, 60)}…`);
@@ -97,9 +98,10 @@ export const moreLinkTemplate = (seg) => {
     }
     skipWs();
     if (body[cursor] === '+') { cursor++; continue; }
-    if (isDelim(body[cursor])) break;
+    if (isDelim(body[cursor])) { closed = true; break; }
     throw new Error(`expected '+', ',' or '}' at ${body.slice(cursor, cursor + 20)} in ${seg.slice(0, 60)}…`);
   }
+  if (!closed) throw new Error(`unterminated moreLinkText expression in ${seg.slice(0, 60)}…`);
   if (!seenParam) throw new Error(`missing count param ${param} in ${seg.slice(0, 60)}…`);
   return parts.join('');
 };
