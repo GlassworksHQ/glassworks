@@ -40,6 +40,7 @@ class WebFontUnicodeRangeTest {
     private val comicFile = File(fonts, "comic-neue-400.ttf")
     private val base = "http://homeassistant.local:8123"
     private val served = HashMap<String, ByteArray>()
+    private val fetched = ArrayList<String>()
     private val queued = ArrayList<Runnable>()
     private val posted = ArrayList<Runnable>()
     private lateinit var cache: File
@@ -52,8 +53,10 @@ class WebFontUnicodeRangeTest {
     @Before
     fun setUp() {
         cache = Files.createTempDirectory("vitro-fonts-ur").toFile()
+        fetched.clear()
         WebFonts.reset()
         WebFonts.fetcher = WebFonts.Fetcher { url, max, _ ->
+            fetched += url
             served[url]?.takeIf { it.size <= max }?.let { WebFonts.Fetched(it, url) }
         }
         WebFonts.executor = Executor { queued += it }
@@ -201,5 +204,61 @@ class WebFontUnicodeRangeTest {
         assertEquals(width(pacifico, "A"), width(mixed, "A"), 0f)
         assertEquals(width(inter, "Ω"), width(mixed, "Ω"), 0f)
         assertEquals(width(Typeface.SERIF, "Ж"), width(mixed, "Ж"), 0f)
+    }
+
+    @Test
+    fun disjointRangesOnSameFileKeepBothRulesAndDownloadOnce() {
+        configure("""
+            @font-face {font-family: SameFile;src:url(inter.ttf);font-weight:400;unicode-range:U+0041}
+            @font-face {font-family: SameFile;src:url(comic.ttf);font-weight:400;unicode-range:U+0042}
+            @font-face {font-family: SameFile;src:url(inter.ttf);font-weight:400;unicode-range:U+0370-03FF}
+        """.trimIndent())
+        val inter = inter400()
+        val comic = Typeface.createFromFile(comicFile)
+        val tf = resolve("SameFile", "ui-serif")
+        assertEquals("'A' must still match earlier inter rule", width(inter, "A"), width(tf, "A"), 0f)
+        assertEquals("'B' must match middle comic rule", width(comic, "B"), width(tf, "B"), 0f)
+        assertEquals("'Ω' must match later inter rule", width(inter, "Ω"), width(tf, "Ω"), 0f)
+        assertEquals("'Z' must fall back to serif", width(Typeface.SERIF, "Z"), width(tf, "Z"), 0f)
+        assertEquals("inter.ttf must be downloaded only once", 1, fetched.count { it.endsWith("/inter.ttf") })
+    }
+
+    @Test
+    fun unsupportedCollectionWithUnicodeRangeFailsSafeInsteadOfLeaking() {
+        val realTtc = wrapAsTtc(pacificoFile.readBytes())
+        configure("""
+            @font-face {font-family: BadColl;src:url(bad.ttc);font-weight:400;unicode-range:U+0041}
+            @font-face {font-family: MixedColl;src:url(bad.ttc);font-weight:400;unicode-range:U+0041}
+            @font-face {font-family: MixedColl;src:url(inter.ttf);font-weight:400;unicode-range:U+0370-03FF}
+        """.trimIndent())
+        served["$base/local/bad.ttc"] = realTtc
+        val pacifico = Typeface.createFromFile(pacificoFile)
+        val inter = inter400()
+        assertNotEquals(width(Typeface.SERIF, "A"), width(pacifico, "A"))
+
+        val badTf = resolve("BadColl", "ui-serif")
+        // Rejected collection must stay absent instead of falling through to load unrestricted.
+        assertEquals(WebFonts.Lookup.Absent, WebFonts.lookup("BadColl", 400, false, "serif", 40f))
+        assertEquals(width(Typeface.SERIF, "A"), width(badTf, "A"), 0f)
+
+        val mixedTf = resolve("MixedColl", "ui-serif")
+        assertEquals(width(Typeface.SERIF, "A"), width(mixedTf, "A"), 0f)
+        assertEquals(width(inter, "Ω"), width(mixedTf, "Ω"), 0f)
+    }
+
+    /** Wraps a single SFNT as a valid TTC v1.0 collection so Android's Typeface.createFromFile accepts it. */
+    private fun wrapAsTtc(sfnt: ByteArray): ByteArray {
+        val shift = 16
+        val out = ByteArray(shift + sfnt.size)
+        val buf = java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.BIG_ENDIAN)
+        buf.put('t'.code.toByte()); buf.put('t'.code.toByte()); buf.put('c'.code.toByte()); buf.put('f'.code.toByte())
+        buf.putShort(1); buf.putShort(0); buf.putInt(1); buf.putInt(shift)
+        sfnt.copyInto(out, shift)
+        val numTables = buf.getShort(shift + 4).toInt() and 0xFFFF
+        for (i in 0 until numTables) {
+            val offPos = shift + 12 + i * 16 + 8
+            buf.putInt(offPos, buf.getInt(offPos) + shift)
+        }
+        return out
     }
 }

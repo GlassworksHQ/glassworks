@@ -26,17 +26,22 @@ internal fun subsetTypeface(
     size: Float,
 ): Typeface? {
     if (Build.VERSION.SDK_INT < 29) return null
-    val families = faces.map { source ->
+    val rawFiles = HashMap<File, ByteArray>()
+    val families = faces.mapNotNull { source ->
         val face = source.face
         val effective = if (source.axes.weight && face.autoWeight) weight.coerceIn(1, 1000)
             else weight.coerceIn(face.weightMin, face.weightMax)
         // Restrict cmap in memory so the cached file on disk stays untouched and Android skips extra glyphs.
+        // Malformed or unsupported restricted faces (e.g. ttcf) are dropped rather than loaded unrestricted.
         val font = if (face.unicodeRanges.isEmpty()) {
             Font.Builder(source.file)
         } else {
-            val bytes = SfntUnicodeRange.restrict(source.file.readBytes(), face.unicodeRanges)
-            val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
-            Font.Builder(buffer)
+            val raw = rawFiles.getOrPut(source.file) { source.file.readBytes() }
+            val bytes = SfntUnicodeRange.restrict(raw, face.unicodeRanges) ?: return@mapNotNull null
+            if (bytes === raw) Font.Builder(source.file) else {
+                val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
+                Font.Builder(buffer)
+            }
         }
         font.setWeight(effective)
             .setSlant(if (face.italic) FontStyle.FONT_SLANT_ITALIC else FontStyle.FONT_SLANT_UPRIGHT)
@@ -45,8 +50,9 @@ internal fun subsetTypeface(
             if (source.axes.opticalSize) add("'opsz' $size")
         }
         if (settings.isNotEmpty()) font.setFontVariationSettings(settings.joinToString(", "))
-        FontFamily.Builder(font.build()).build()
+        runCatching { FontFamily.Builder(font.build()).build() }.getOrNull()
     }
+    if (families.isEmpty()) return null
     val builder = Typeface.CustomFallbackBuilder(families.first())
     for (family in families.drop(1)) builder.addCustomFallback(family)
     val slant = if (italic) FontStyle.FONT_SLANT_ITALIC else FontStyle.FONT_SLANT_UPRIGHT

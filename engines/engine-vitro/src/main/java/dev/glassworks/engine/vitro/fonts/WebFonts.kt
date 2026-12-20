@@ -136,9 +136,10 @@ object WebFonts {
     private val primaryFaces = HashSet<String>()
     private data class Request(val family: String, val weight: Int, val italic: Boolean, val generic: String, val size: Float)
     private val waiting = HashMap<String, MutableSet<Request>>()
-    private class Subsets(val sources: Map<String, FontFace>) {
+    private class Subsets(val sources: Map<String, FontFace>, val rules: List<Pair<String, FontFace>>) {
         // Null until every file is ready, Loading while the worker builds the family.
         var result: Lookup? = null
+        var rejected = false
     }
     private val subsets = HashMap<Request, Subsets>()
     private val listeners = LinkedHashSet<() -> Unit>()
@@ -267,7 +268,7 @@ object WebFonts {
             if (group.result is Lookup.Ready) {
                 for (id in group.sources.keys) (loads[id] as? Face.Ready)?.let(::checkCached)
             }
-            if (group.result !== Lookup.Absent) return group.result ?: Lookup.Loading
+            if (group.rejected || group.result !== Lookup.Absent) return group.result ?: Lookup.Loading
         }
         val declared = faces[key]?.filter { it.source != null }.orEmpty()
         if (declared.isEmpty()) {
@@ -310,18 +311,20 @@ object WebFonts {
     /** CSS searches matching @font-face rules last first. Reserve the entire set or use the ordinary face. */
     private fun splitFace(request: Request, selected: FontFace, declared: List<FontFace>): Lookup? {
         val sources = linkedMapOf<String, FontFace>()
+        val rules = ArrayList<Pair<String, FontFace>>()
         for (face in declared.asReversed()) {
             if (face.italic != selected.italic || face.weightMin != selected.weightMin ||
                 face.weightMax != selected.weightMax) continue
             val id = faceKey(face) ?: continue
+            rules += id to face
             if (id !in sources) sources[id] = face
-            if (sources.size > MAX_FACES) return null
+            if (sources.size > MAX_FACES || rules.size > MAX_FACES * 2) return null
         }
-        if (sources.isEmpty() || (sources.size == 1 && sources.values.first().unicodeRanges.isEmpty())) return null
+        if (rules.isEmpty() || (rules.size == 1 && rules[0].second.unicodeRanges.isEmpty())) return null
         if (loads.size + sources.keys.count { it !in loads } > MAX_FACES) return null
         val primary = faceKey(selected) ?: return null
         primaryFaces += primary
-        val group = Subsets(sources)
+        val group = Subsets(sources, rules)
         subsets[request] = group
         // The ordinary face gets disk space first if a later subset exceeds the byte budget.
         if (primary !in loads) startFace(primary, selected.supportedUrls)
@@ -334,7 +337,7 @@ object WebFonts {
     private fun assemble(request: Request, group: Subsets) {
         // Wait for all reservations to settle so a late download can't leave a file pinned after failure.
         if (group.result != null || group.sources.keys.any { loads[it] === Face.Loading }) return
-        val files = group.sources.map { (id, face) ->
+        val files = group.rules.map { (id, face) ->
             val state = loads[id] as? Face.Ready ?: return abandon(group)
             checkCached(state)
             SubsetFont(face, state.file, state.axes)
@@ -349,7 +352,7 @@ object WebFonts {
         group.result = Lookup.Loading
         fun finish(typeface: Typeface?) {
             if (subsets[key] !== group) return
-            if (typeface == null) abandon(group) else group.result = Lookup.Ready(typeface)
+            if (typeface == null) { group.rejected = true; abandon(group) } else group.result = Lookup.Ready(typeface)
             notifyChanged()
         }
         submit({

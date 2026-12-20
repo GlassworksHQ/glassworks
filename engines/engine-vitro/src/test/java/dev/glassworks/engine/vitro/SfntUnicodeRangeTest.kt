@@ -12,6 +12,8 @@ import java.nio.ByteOrder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,7 +42,6 @@ class SfntUnicodeRangeTest {
         val buf = ByteBuffer.wrap(sfnt).order(ByteOrder.BIG_ENDIAN)
         assertEquals(0xB1B0AFBA.toInt(), SfntUnicodeRange.tableChecksum(sfnt, 0, sfnt.size))
         val tables = readTables(sfnt)
-        // Tags remain sorted ascending, 4-byte aligned, non-overlapping.
         assertEquals(tables.map { it.tag }.sorted(), tables.map { it.tag })
         val byOffset = tables.sortedBy { it.offset }
         for (i in byOffset.indices) {
@@ -58,7 +59,6 @@ class SfntUnicodeRangeTest {
             }
             assertEquals("checksum for ${t.tag}", expectedChecksum, t.checksum)
         }
-        // Only Unicode cmap subtables remain (platform 0 or platform 3 encoding 1/10).
         val cmap = tables.single { it.tag == "cmap" }
         val subCount = buf.getShort(cmap.offset + 2).toInt() and 0xFFFF
         for (i in 0 until subCount) {
@@ -124,11 +124,154 @@ class SfntUnicodeRangeTest {
         return out
     }
 
+    private fun readUint24(buf: ByteBuffer, pos: Int): Int =
+        ((buf.get(pos).toInt() and 0xFF) shl 16) or
+            ((buf.get(pos + 1).toInt() and 0xFF) shl 8) or
+            (buf.get(pos + 2).toInt() and 0xFF)
+
+    private fun putUint24(buf: ByteBuffer, v: Int) {
+        buf.put((v ushr 16).toByte())
+        buf.put((v ushr 8).toByte())
+        buf.put(v.toByte())
+    }
+
+    private fun packSfnt(tables: List<Pair<String, ByteArray>>): ByteArray {
+        val sorted = tables.sortedBy { it.first }
+        val dirEnd = 12 + sorted.size * 16
+        val total = dirEnd + sorted.sumOf { (it.second.size + 3) and 3.inv() }
+        val out = ByteArray(total)
+        val buf = ByteBuffer.wrap(out).order(ByteOrder.BIG_ENDIAN)
+        val maxPow2 = Integer.highestOneBit(sorted.size)
+        val searchRange = maxPow2 * 16
+        buf.putInt(0x00010000)
+        buf.putShort(sorted.size.toShort())
+        buf.putShort(searchRange.toShort())
+        buf.putShort(Integer.numberOfTrailingZeros(maxPow2).toShort())
+        buf.putShort((sorted.size * 16 - searchRange).toShort())
+        var off = dirEnd
+        for ((i, pair) in sorted.withIndex()) {
+            val (tag, data) = pair
+            data.copyInto(out, off)
+            val rec = 12 + i * 16
+            tag.toByteArray(Charsets.US_ASCII).copyInto(out, rec)
+            buf.putInt(rec + 4, SfntUnicodeRange.tableChecksum(out, off, data.size))
+            buf.putInt(rec + 8, off)
+            buf.putInt(rec + 12, data.size)
+            off += (data.size + 3) and 3.inv()
+        }
+        return out
+    }
+
+    private fun format12Subtable(groups: List<Triple<Int, Int, Int>>, numGroupsOverride: Int? = null): ByteArray {
+        val len = 16 + groups.size * 12
+        return ByteBuffer.allocate(len).order(ByteOrder.BIG_ENDIAN).apply {
+            putShort(12); putShort(0); putInt(len); putInt(0); putInt(numGroupsOverride ?: groups.size)
+            for ((st, en, gid) in groups) { putInt(st); putInt(en); putInt(gid) }
+        }.array()
+    }
+
+    private fun singleCmapSfnt(platform: Int, encoding: Int, subtable: ByteArray): ByteArray {
+        val cmap = ByteBuffer.allocate(4 + 8 + subtable.size).order(ByteOrder.BIG_ENDIAN).apply {
+            putShort(0); putShort(1)
+            putShort(platform.toShort()); putShort(encoding.toShort()); putInt(12)
+            put(subtable)
+        }.array()
+        return packSfnt(listOf("cmap" to cmap, "head" to ByteArray(54)))
+    }
+
     @Test
-    fun emptyRangesAndCollectionsReturnInputUnchanged() {
+    fun emptyRangesReturnsInputUnchangedAndCollectionsFailSafe() {
         assertSame(interBytes, SfntUnicodeRange.restrict(interBytes, emptyList()))
-        val ttcf = byteArrayOf('t'.code.toByte(), 't'.code.toByte(), 'c'.code.toByte(), 'f'.code.toByte()) + ByteArray(16)
-        assertSame(ttcf, SfntUnicodeRange.restrict(ttcf, listOf(0..0xFF)))
+        val ttcf = byteArrayOf('t'.code.toByte(), 't'.code.toByte(), 'c'.code.toByte(), 'f'.code.toByte()) + ByteArray(64)
+        assertNull(SfntUnicodeRange.restrict(ttcf, listOf(0..0xFF)))
+    }
+
+    @Test
+    fun malformedDirectoriesAndUnsupportedCmapsFailSafe() {
+        // Overlapping tables: make head point inside cmap.
+        val valid = singleCmapSfnt(3, 10, format12Subtable(listOf(Triple(0x0041, 0x0041, 3))))
+        val overlapping = valid.copyOf()
+        val ob = ByteBuffer.wrap(overlapping).order(ByteOrder.BIG_ENDIAN)
+        val cmapOff = ob.getInt(12 + 8)
+        ob.putInt(12 + 16 + 8, cmapOff)
+        assertNull(SfntUnicodeRange.restrict(overlapping, listOf(0..0xFF)))
+
+        // Duplicate tags.
+        val dupTag = valid.copyOf()
+        "cmap".toByteArray(Charsets.US_ASCII).copyInto(dupTag, 12 + 16)
+        assertNull(SfntUnicodeRange.restrict(dupTag, listOf(0..0xFF)))
+
+        // Table offset past EOF.
+        val pastEof = valid.copyOf()
+        ByteBuffer.wrap(pastEof).order(ByteOrder.BIG_ENDIAN).putInt(12 + 8, pastEof.size + 4)
+        assertNull(SfntUnicodeRange.restrict(pastEof, listOf(0..0xFF)))
+
+        // Huge format 12 numGroups.
+        val hugeGroups = singleCmapSfnt(3, 10, format12Subtable(listOf(Triple(0x41, 0x41, 3)), numGroupsOverride = 0x7FFFFFFF))
+        assertNull(SfntUnicodeRange.restrict(hugeGroups, listOf(0..0xFF)))
+
+        // startCharCode > endCharCode in format 12.
+        val inverted = singleCmapSfnt(3, 10, format12Subtable(listOf(Triple(0x0050, 0x0041, 3))))
+        assertNull(SfntUnicodeRange.restrict(inverted, listOf(0..0xFF)))
+
+        // Unsupported cmap format (only Mac Roman format 0, no Unicode subtable).
+        val macOnly = ByteArray(262).also { it[1] = 0; it[6 + 0x41] = 3 }
+        assertNull(SfntUnicodeRange.restrict(singleCmapSfnt(1, 0, macOnly), listOf(0..0xFF)))
+
+        // Unsupported Unicode cmap format (format 2).
+        val fmt2 = ByteArray(16).also { it[1] = 2 }
+        assertNull(SfntUnicodeRange.restrict(singleCmapSfnt(3, 1, fmt2), listOf(0..0xFF)))
+
+        // Symbol (3, 0) only cmap fails safe instead of ignoring unicode-range.
+        val symbol = ByteArray(24).also { it[1] = 4; it[3] = 24; it[7] = 2 }
+        assertNull(SfntUnicodeRange.restrict(singleCmapSfnt(3, 0, symbol), listOf(0..0xFF)))
+
+        // Overlapping / unsorted format 12 groups fail safe.
+        val f12Overlap = singleCmapSfnt(3, 10, format12Subtable(listOf(Triple(0x41, 0x45, 3), Triple(0x44, 0x48, 8))))
+        assertNull(SfntUnicodeRange.restrict(f12Overlap, listOf(0..0xFF)))
+
+        // Overlapping / unsorted format 4 segments fail safe.
+        val f4Overlap = ByteBuffer.allocate(32).order(ByteOrder.BIG_ENDIAN).apply {
+            putShort(4); putShort(32); putShort(0); putShort(4); putShort(4); putShort(1); putShort(0)
+            putShort(0x45); putShort(0x46); putShort(0) // endCodes (overlapping 0x44..0x45)
+            putShort(0x41); putShort(0x44)              // startCodes
+            putShort(1); putShort(1)                    // idDeltas
+            putShort(0); putShort(0)                    // idRangeOffsets
+        }.array()
+        assertNull(SfntUnicodeRange.restrict(singleCmapSfnt(3, 1, f4Overlap), listOf(0..0xFF)))
+    }
+
+    @Test
+    fun alreadySubsettedFontReturnsOriginalArrayAndWrappedFormat4LengthIsBounded() {
+        val subset = singleCmapSfnt(3, 10, format12Subtable(listOf(Triple(0x41, 0x43, 3))))
+        assertSame(subset, SfntUnicodeRange.restrict(subset, listOf(0x0000..0x00FF)))
+
+        // Format 4 with wrapped 16-bit length (0) still parses safely bounded to cmapEnd.
+        val f4Wrapped = ByteBuffer.allocate(32).order(ByteOrder.BIG_ENDIAN).apply {
+            putShort(4); putShort(0); putShort(0); putShort(4); putShort(4); putShort(1); putShort(0)
+            putShort(0x43); putShort(0xFFFF.toShort()); putShort(0)
+            putShort(0x41); putShort(0xFFFF.toShort())
+            putShort((3 - 0x41).toShort()); putShort(1)
+            putShort(0); putShort(0)
+        }.array()
+        val wrappedSfnt = singleCmapSfnt(3, 1, f4Wrapped)
+        val restricted = SfntUnicodeRange.restrict(wrappedSfnt, listOf(0x41..0x42))!!
+        assertValidSfnt(restricted)
+        assertEquals(mapOf(0x41 to 3, 0x42 to 4), readMappedCodePoints(restricted))
+    }
+
+    @Test
+    fun hugeFullUnicodeFormat12RunRestrictsWithoutExpandingEveryCodePoint() {
+        // Maps 65,535 consecutive code points in one format 12 group without per-cp allocation.
+        val sfnt = singleCmapSfnt(3, 10, format12Subtable(listOf(Triple(0x00000, 0x0FFFE, 1))))
+        val restricted = SfntUnicodeRange.restrict(sfnt, listOf(0x00000..0x01000))
+        assertNotNull(restricted)
+        assertTrue(restricted !== sfnt)
+        assertValidSfnt(restricted!!)
+        val buf = ByteBuffer.wrap(restricted).order(ByteOrder.BIG_ENDIAN)
+        val cmap = readTables(restricted).single { it.tag == "cmap" }
+        assertTrue("restricted huge run must stay compact", cmap.length < 256)
+        assertTrue(buf.getShort(cmap.offset + 2).toInt() >= 2)
     }
 
     @Test
@@ -138,14 +281,11 @@ class SfntUnicodeRangeTest {
         assertTrue('Ω'.code in originalMap)
         assertTrue('Ж'.code in originalMap)
 
-        val restricted = SfntUnicodeRange.restrict(interBytes, listOf(0x0370..0x03FF))
+        val restricted = SfntUnicodeRange.restrict(interBytes, listOf(0x0370..0x03FF))!!
         assertValidSfnt(restricted)
 
         val newMap = readMappedCodePoints(restricted)
-        assertFalse('A'.code in newMap)
-        assertFalse('Ж'.code in newMap)
-        assertEquals(originalMap['Ω'.code], newMap['Ω'.code])
-        assertTrue(newMap.keys.all { it in 0x0370..0x03FF })
+        assertEquals(originalMap.filterKeys { it in 0x0370..0x03FF }, newMap)
 
         val origTables = readTables(interBytes).associateBy { it.tag }
         val newTables = readTables(restricted).associateBy { it.tag }
@@ -163,7 +303,7 @@ class SfntUnicodeRangeTest {
 
     @Test
     fun emptyIntersectionProducesValidSentinelCmap() {
-        val restricted = SfntUnicodeRange.restrict(pacificoBytes, listOf(0x10000..0x10010))
+        val restricted = SfntUnicodeRange.restrict(pacificoBytes, listOf(0x10000..0x10010))!!
         assertValidSfnt(restricted)
         assertTrue(readMappedCodePoints(restricted).isEmpty())
     }
@@ -173,7 +313,7 @@ class SfntUnicodeRangeTest {
         val restricted = SfntUnicodeRange.restrict(
             pacificoBytes,
             listOf(0x0041..0x0045, 0x0043..0x0048, 0x0049..0x004A),
-        )
+        )!!
         assertValidSfnt(restricted)
         val mapped = readMappedCodePoints(restricted)
         assertTrue(mapped.isNotEmpty())
@@ -182,44 +322,69 @@ class SfntUnicodeRangeTest {
     }
 
     @Test
-    fun syntheticFormat12CmapPreservesSupplementaryPlaneCodePoints() {
-        val sfnt = buildSyntheticSfntWithFormat12(
-            mapOf(0x0041 to 3, 0x03A9 to 4, 0x1F600 to 5, 0x1F601 to 6),
-        )
-        val restricted = SfntUnicodeRange.restrict(sfnt, listOf(0x0370..0x03FF, 0x1F600..0x1F600))
+    fun preservesFormat14VariationSequencesForKeptCodePoints() {
+        val f12 = format12Subtable(listOf(Triple(0x4E00, 0x4E05, 10), Triple(0x9999, 0x9999, 20)))
+        val vs = 0xFE01
+        val defOff = 10 + 11
+        val nonDefOff = defOff + 4 + 4
+        val f14Len = nonDefOff + 4 + 2 * 5
+        val f14 = ByteBuffer.allocate(f14Len).order(ByteOrder.BIG_ENDIAN).apply {
+            putShort(14); putInt(f14Len); putInt(1)
+            putUint24(this, vs); putInt(defOff); putInt(nonDefOff)
+            // Default UVS: U+4E00..U+4E05 (additionalCount = 5)
+            putInt(1); putUint24(this, 0x4E00); put(5)
+            // Non-default UVS: U+4E02 -> gid 77, U+9999 -> gid 88
+            putInt(2)
+            putUint24(this, 0x4E02); putShort(77)
+            putUint24(this, 0x9999); putShort(88)
+        }.array()
+        val f12Off = 4 + 2 * 8
+        val f14Off = f12Off + f12.size
+        val cmap = ByteBuffer.allocate(f14Off + f14.size).order(ByteOrder.BIG_ENDIAN).apply {
+            putShort(0); putShort(2)
+            putShort(0); putShort(5); putInt(f14Off)
+            putShort(3); putShort(10); putInt(f12Off)
+            put(f12); put(f14)
+        }.array()
+        val sfnt = packSfnt(listOf("cmap" to cmap, "head" to ByteArray(54)))
+
+        val restricted = SfntUnicodeRange.restrict(sfnt, listOf(0x4E02..0x4E03))!!
         assertValidSfnt(restricted)
-        assertEquals(mapOf(0x03A9 to 4, 0x1F600 to 5), readMappedCodePoints(restricted))
+        assertEquals(mapOf(0x4E02 to 12, 0x4E03 to 13), readMappedCodePoints(restricted))
+
+        val buf = ByteBuffer.wrap(restricted).order(ByteOrder.BIG_ENDIAN)
+        val outCmap = readTables(restricted).single { it.tag == "cmap" }
+        val subCount = buf.getShort(outCmap.offset + 2).toInt() and 0xFFFF
+        var outF14 = -1
+        for (i in 0 until subCount) {
+            val rec = outCmap.offset + 4 + i * 8
+            if ((buf.getShort(rec).toInt() and 0xFFFF) == 0 && (buf.getShort(rec + 2).toInt() and 0xFFFF) == 5) {
+                outF14 = outCmap.offset + buf.getInt(rec + 4)
+            }
+        }
+        assertTrue("expected format 14 subtable to be preserved", outF14 >= 0)
+        assertEquals(14, buf.getShort(outF14).toInt() and 0xFFFF)
+        assertEquals(1, buf.getInt(outF14 + 6))
+        assertEquals(vs, readUint24(buf, outF14 + 10))
+        val outDef = outF14 + buf.getInt(outF14 + 13)
+        assertEquals(1, buf.getInt(outDef))
+        assertEquals(0x4E02, readUint24(buf, outDef + 4))
+        assertEquals(1, buf.get(outDef + 7).toInt() and 0xFF) // U+4E02..U+4E03
+        val outNonDef = outF14 + buf.getInt(outF14 + 17)
+        assertEquals(1, buf.getInt(outNonDef))
+        assertEquals(0x4E02, readUint24(buf, outNonDef + 4))
+        assertEquals(77, buf.getShort(outNonDef + 7).toInt() and 0xFFFF)
     }
 
-    private fun buildSyntheticSfntWithFormat12(entries: Map<Int, Int>): ByteArray {
-        val sorted = entries.entries.sortedBy { it.key }
-        val f12Len = 16 + sorted.size * 12
-        val cmap = ByteBuffer.allocate(4 + 8 + f12Len).order(ByteOrder.BIG_ENDIAN).apply {
-            putShort(0); putShort(1)
-            putShort(3); putShort(10); putInt(12)
-            putShort(12); putShort(0); putInt(f12Len); putInt(0); putInt(sorted.size)
-            for ((cp, gid) in sorted) {
-                putInt(cp); putInt(cp); putInt(gid)
-            }
-        }.array()
-        val head = ByteArray(54)
-        val tables = listOf("cmap" to cmap, "head" to head).sortedBy { it.first }
-        val dirEnd = 12 + tables.size * 16
-        val total = dirEnd + tables.sumOf { (it.second.size + 3) and 3.inv() }
-        val out = ByteArray(total)
-        val buf = ByteBuffer.wrap(out).order(ByteOrder.BIG_ENDIAN)
-        buf.putInt(0x00010000); buf.putShort(2); buf.putShort(32); buf.putShort(1); buf.putShort(0)
-        var off = dirEnd
-        for ((i, pair) in tables.withIndex()) {
-            val (tag, data) = pair
-            data.copyInto(out, off)
-            val rec = 12 + i * 16
-            tag.toByteArray(Charsets.US_ASCII).copyInto(out, rec)
-            buf.putInt(rec + 4, SfntUnicodeRange.tableChecksum(out, off, data.size))
-            buf.putInt(rec + 8, off)
-            buf.putInt(rec + 12, data.size)
-            off += (data.size + 3) and 3.inv()
-        }
-        return out
+    @Test
+    fun syntheticFormat12CmapPreservesSupplementaryPlaneCodePoints() {
+        val sfnt = singleCmapSfnt(
+            3,
+            10,
+            format12Subtable(listOf(Triple(0x0041, 0x0041, 3), Triple(0x03A9, 0x03A9, 4), Triple(0x1F600, 0x1F601, 5))),
+        )
+        val restricted = SfntUnicodeRange.restrict(sfnt, listOf(0x0370..0x03FF, 0x1F600..0x1F600))!!
+        assertValidSfnt(restricted)
+        assertEquals(mapOf(0x03A9 to 4, 0x1F600 to 5), readMappedCodePoints(restricted))
     }
 }
