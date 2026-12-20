@@ -256,6 +256,55 @@ class MarkdownBlockStackTest {
         }
     }
 
+    /** [md] as a Markdown card, and its first baseline from its root column's top, after [host] lays it out in 486 px. */
+    private fun cardIn(md: String, host: (MarkdownCardView) -> ViewGroup): Int {
+        val config = JSONObject().put("type", "markdown").put("content", md)
+        val card = MarkdownCardView(testContext(activity, theme = testTheme(true)), LovelaceParser.parseCard(config))
+        val root = host(card)
+        root.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        return baselines(card).first().second - top(card, all(card).filterIsInstance<MdColumn>().single())
+    }
+
+    @Test fun aCardInANestedGridOrAStackOfTwoGetsItsCellsFraction() {
+        // Under a 0.6 px row, a section's grid of its own, or a stack of two cards, holds the card: each hands the
+        // fraction on as it measures (MeasuresFromOriginY), so the card's first baseline is 23, as GeckoView's (Grok, #3235).
+        // An outer grid that doesn't stretch its rows measures its cells once, so only the marker re-measures them. Each
+        // holds two views, so it's the grid's or the stack's own marker, not the card's through a wrapper, that counts.
+        for (stretch in listOf(true, false)) {
+            fun underFractionalRow(inner: ViewGroup) = HaGridLayout(activity, 1, 0, 0, stretch).apply {
+                addView(Above(activity, 0.6f), HaGridLayout.LayoutParams(1))
+                addView(inner, HaGridLayout.LayoutParams(1))
+            }
+            val inGrid = cardIn("Kitchen") { card ->
+                underFractionalRow(HaGridLayout(activity, 1, 0, 0, true).apply {
+                    addView(Above(activity, 30f), HaGridLayout.LayoutParams(1))
+                    addView(card, HaGridLayout.LayoutParams(1))
+                })
+            }
+            assertEquals("stretch $stretch: second in a nested grid", 23, inGrid)
+            val inStack = cardIn("Kitchen") { card ->
+                underFractionalRow(ExactStackColumn(activity).apply {
+                    addView(Above(activity, 30f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                })
+            }
+            assertEquals("stretch $stretch: second in a stack of two", 23, inStack)
+        }
+    }
+
+    @Test fun aMasonryColumnGivesACardNoFractionYet() {
+        // A masonry or sidebar column moves its cards to their exact tops but gives them no fraction (#3245): under a 0.6
+        // px card the Markdown card's lines snap from its drawn top, 24, a px under GeckoView's 23, as on main.
+        val inColumn = cardIn("Kitchen") { card ->
+            dev.glassworks.engine.vitro.ui.CardColumn(activity, 0, 0).apply {
+                addView(Above(activity, 0.6f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        }
+        assertEquals(24, inColumn)
+    }
+
     @Test fun aRuleIsItsSnappedBorderTallAndTheTextUnderItStartsThere() {
         // HA's hr is a 1 CSS px top border, 1 device px at 1.5x as GeckoView snaps borders: the paragraph under a 33.6 px
         // one and the rule starts at 34.6, drawn at 35, its baseline 58, 34 under the first's (Grok, #3235).
@@ -267,14 +316,33 @@ class MarkdownBlockStackTest {
         assertTrue("the rule above Hall's line", top(card, rule) + rule.height <= top(card, all(card).filterIsInstance<TextView>().single { it.text.toString() == "Hall" }))
     }
 
+    /** The rule's height in [card] and whether the paragraph under it starts at or under its bottom. */
+    private fun ruleUnder(): Pair<Int, Boolean> {
+        val card = card("Kitchen\n\n---\n\nHall", "ha-markdown-element p { margin: 0 } ha-markdown-element hr { margin: 0 }")
+        val rule = all(card).single { it.tag == MarkdownRenderer.RULE_TAG }
+        val hall = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Hall" }
+        return rule.measuredHeight to (top(card, rule) + rule.height <= top(card, hall))
+    }
+
+    // GeckoView floors a border to whole device px, never under 1 (CardSurface.borderPx): HA's 1 CSS px rule is 2 px at 2x
+    // and at 2.625x, as at 1.5x it's 1 (Grok, #3235).
+    @Test @Config(qualifiers = "xhdpi") fun aRuleIsTwoDevicePxAt2x() = assertEquals(2 to true, ruleUnder())
+
+    @Test @Config(qualifiers = "420dpi") fun aRuleIsTwoDevicePxAt2625x() = assertEquals(2 to true, ruleUnder())
+
     @Test fun aTableHandsOnItsExactHeight() {
-        // A table's rows and their padding are a fraction of a px tall: the paragraph under it starts at that exact
-        // height, its baseline 23.8 px under it, rounded (Grok, #3235).
-        val card = card("| a |\n|---|\n| b |\n\nHall", "ha-markdown-element p { margin: 0 } ha-markdown-element table { margin: 0 }")
+        // Cells padded 0.4 CSS px over and under: the table is 72.6 device px, laid out at 73. The paragraph under it
+        // starts at 72.6, its baseline at 72.6 + 23.8 = 96.4, 96 px under the table's top; from the table's whole 73 px
+        // it would be 97 (Grok, #3235).
+        val card = card(
+            "| a |\n|---|\n| b |\n\nHall",
+            "ha-markdown-element p { margin: 0 } ha-markdown-element table { margin: 0 } ha-markdown-element td, ha-markdown-element th { padding-block: 0.4px }",
+        )
         val table = all(card).filterIsInstance<MdTableView>().single()
-        assertNotEquals("a fractional height", Math.round(table.exactHeightPx).toFloat(), table.exactHeightPx)
+        val exact = Math.floor(table.exactHeightPx + 23.8 + 0.5).toInt()
+        assertNotEquals("the exact and the whole height put the line on different px", Math.floor(table.measuredHeight + 23.8 + 0.5).toInt(), exact)
         val hall = baselines(card).single { it.first == "Hall" }.second
-        assertEquals(Math.floor(table.exactHeightPx + 23.8 + 0.5).toInt(), hall - top(card, table))
+        assertEquals(exact, hall - top(card, table))
     }
 
     @Test fun aSingleBlocksFractionalTopMarginReachesItsBaseline() {
