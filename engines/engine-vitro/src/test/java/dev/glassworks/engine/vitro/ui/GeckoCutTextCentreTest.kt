@@ -18,6 +18,7 @@ import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ParagraphStyle
 import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
@@ -266,6 +267,66 @@ class GeckoCutTextCentreTest {
             val geckoLeft = (boxW - adv) / 2f
             val firstGlyph = drawnPen(line) + spacing / 2f
             assertEquals("Spanned BoringLayout matches exact Gecko center", geckoLeft, firstGlyph, 0.01f)
+            assertTrue("precondition: spanned layout is BoringLayout", line.layout is BoringLayout)
+        }
+    }
+
+    @android.annotation.SuppressLint("NewApi")
+    @Config(sdk = [35])
+    @Test fun letterSpacedBoringLayoutMatchesTextLineNotGetRunAdvance() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val ctx = activity.get()
+            val au = GeckoTextCut.appUnitsPerDevPx(ctx.resources.displayMetrics.density)
+            val boxW = 436
+            val line = GeckoCutText(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(boxW, 40)
+                centreExactly = true
+                gravity = Gravity.CENTER
+                maxLines = Int.MAX_VALUE
+                ellipsize = null
+                setHorizontallyScrolling(false)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 21f)
+                cssTypeface = VitroFonts.typeface(ctx, 400, 21f)
+                setCssLetterSpacing(0.4f / 12f)
+                useBoundsForWidth = false
+            }
+            // TEXT_RUN_FLAG_LEFT_EDGE | RIGHT_EDGE was added in Android 15 (SDK 35, FLAG_LETTER_SPACING_JUSTIFICATION).
+            // With useBoundsForWidth=false, pick a letter-spaced word where Paint.getRunAdvance and TextLine's
+            // edge-flagged extent cross an even boundary so reverting StaticLayout back to getRunAdvance fails.
+            val candidates = listOf("Off", "Play", "On", "Heat", "Cool", "Idle", "Open", "Away", "Auto", "Home", "Warm", "Fan", "Dry", "Eco", "Low", "High", "Stop", "Next", "Prev", "Mute", "Close")
+            val sizes = listOf(14f, 16f, 18f, 21f, 24f)
+            var chosen: String? = null
+            var chosenSize = 0f
+            outer@ for (sz in sizes) {
+                line.setTextSize(TypedValue.COMPLEX_UNIT_PX, sz)
+                line.cssTypeface = VitroFonts.typeface(ctx, 400, sz)
+                for (ls in listOf(0.4f / 12f, 0.8f / 12f, 0.1f)) {
+                    line.setCssLetterSpacing(ls)
+                    for (word in candidates) {
+                        line.text = word
+                        line.measure(MeasureSpec.makeMeasureSpec(boxW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(40, MeasureSpec.EXACTLY))
+                        line.layout(0, 0, boxW, 40)
+                        val l = line.layout
+                        if (l !is BoringLayout || l.useBoundsForWidth) continue
+                        val start = l.getLineStart(0)
+                        val end = l.getLineVisibleEnd(0)
+                        val runAdv = line.paint.getRunAdvance(word, start, end, start, end, false, end)
+                        val textLineExt = android.text.StaticLayout.Builder.obtain(word, start, end, line.paint, boxW)
+                            .setMaxLines(1).setIncludePad(false).setUseBoundsForWidth(false).build().getLineMax(0)
+                        if ((runAdv.toInt() and 1.inv()) != (textLineExt.toInt() and 1.inv())) {
+                            chosen = word
+                            chosenSize = sz
+                            break@outer
+                        }
+                    }
+                }
+            }
+            assertTrue("found letter-spaced BoringLayout word where getRunAdvance and TextLine cross an even boundary on SDK 35", chosen != null)
+            val adv = GeckoTextCut.advances(chosen!!, line.paint, au).sum().toFloat() / au
+            val spacing = line.paint.letterSpacing * line.textSize
+            val geckoLeft = (boxW - adv) / 2f
+            val firstGlyph = drawnPen(line) + spacing / 2f
+            assertEquals("TextLine extent matches exact Gecko center ($chosen @ $chosenSize)", geckoLeft, firstGlyph, 0.01f)
         }
     }
 
@@ -289,11 +350,15 @@ class GeckoCutTextCentreTest {
             line.measure(MeasureSpec.makeMeasureSpec(boxW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(40, MeasureSpec.EXACTLY))
             line.layout(0, 0, boxW, 40)
             val firstOffset = line.textOriginPx
-            line.text = SpannableStringBuilder("Off")
+            val para = (line.text as Spanned).getSpans(0, line.text.length, ParagraphStyle::class.java).first()
+            line.text = SpannableStringBuilder("Off").apply {
+                setSpan(para, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
             val adv = GeckoTextCut.advances("Off", line.paint, au).sum().toFloat() / au
             val spacing = line.paint.letterSpacing * line.textSize
             val geckoLeft = (boxW - adv) / 2f
             val firstGlyph = drawnPen(line) + spacing / 2f
+            assertTrue("precondition: cssLine with ParagraphStyle is not BoringLayout (${line.layout.javaClass.simpleName})", line.layout !is BoringLayout)
             assertEquals("cssLine Spannable draws at exact center after swap without layout", geckoLeft, firstGlyph, 0.01f)
             assertNotEquals("cssLine textOriginPx updated during draw", firstOffset, line.textOriginPx)
         }

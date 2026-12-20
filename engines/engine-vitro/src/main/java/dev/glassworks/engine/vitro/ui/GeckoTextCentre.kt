@@ -4,14 +4,13 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import android.annotation.TargetApi
 import android.graphics.Typeface
-import android.os.Build
 import android.text.BoringLayout
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.Gravity
+import dev.glassworks.platform.LayoutExtentCompat
 
 /**
  * Exact horizontal centering offset for a single line laid out in a box wider than its text (#2235, #3002, #3003).
@@ -23,7 +22,7 @@ import android.view.Gravity
  * spacing split half before and half after each glyph. In a box much wider than a short line that shifts Android's
  * draw up to 1 device px right of GeckoView's.
  *
- * Cached per `(layout, text, box, textSize, letterSpacing, typeface, textScaleX, flags, fontFeatureSettings,
+ * Cached per `(layout, text, box, textSize, letterSpacing, typeface, textScaleX, fontFeatureSettings,
  * appUnitsPerDevPx, direction)` so repeated layout passes cost nothing without returning stale offsets after paint,
  * density, or bidi changes. Returns `0f` for empty, multi-line, overflowing or ellipsized lines (Gecko starts an
  * overflowing line at its box's start).
@@ -36,26 +35,25 @@ internal class GeckoTextCentre {
     private var centredSpacing = 0f
     private var centredTypeface: Typeface? = null
     private var centredScaleX = 1f
-    private var centredFlags = 0
     private var centredFeatures: String? = null
     private var centredAu = 0
     private var centredDir = 0
     private var cachedOffset = 0f
+    private var cachedAndroidLeft = 0f
 
-    fun offset(line: Layout?, text: CharSequence, box: Int, paint: TextPaint, dp: Float): Float {
+    private fun refresh(line: Layout?, text: CharSequence, box: Int, paint: TextPaint, dp: Float) {
         val size = paint.textSize
         val spacing = paint.letterSpacing
         val typeface = paint.typeface
         val scaleX = paint.textScaleX
-        val flags = paint.flags
         val features = paint.fontFeatureSettings
         val au = GeckoTextCut.appUnitsPerDevPx(dp)
         val dir = if (line != null && line.lineCount > 0) line.getParagraphDirection(0) else 0
         if (line === centredLayout && text === centredText && box == centredBox &&
             size == centredSize && spacing == centredSpacing && typeface === centredTypeface &&
-            scaleX == centredScaleX && flags == centredFlags && features == centredFeatures &&
+            scaleX == centredScaleX && features == centredFeatures &&
             au == centredAu && dir == centredDir
-        ) return cachedOffset
+        ) return
         centredLayout = line
         centredText = text
         centredBox = box
@@ -63,29 +61,32 @@ internal class GeckoTextCentre {
         centredSpacing = spacing
         centredTypeface = typeface
         centredScaleX = scaleX
-        centredFlags = flags
         centredFeatures = features
         centredAu = au
         centredDir = dir
-        cachedOffset = if (line != null && line.lineCount == 1 && text.isNotEmpty() && box > 0 && line.getEllipsisCount(0) == 0) {
-            geckoCentreOffset(line, text, box, paint, dp)
-        } else 0f
+        if (line != null && line.lineCount == 1 && text.isNotEmpty() && box > 0 && line.getEllipsisCount(0) == 0) {
+            val left = androidCentredLeft(line, box, paint)
+            cachedAndroidLeft = left
+            cachedOffset = geckoCentreOffset(line, text, box, paint, dp, left)
+        } else {
+            cachedAndroidLeft = 0f
+            cachedOffset = 0f
+        }
+    }
+
+    fun offset(line: Layout?, text: CharSequence, box: Int, paint: TextPaint, dp: Float): Float {
+        refresh(line, text, box, paint, dp)
         return cachedOffset
+    }
+
+    fun androidCentredLeft(line: Layout, text: CharSequence, box: Int, paint: TextPaint, dp: Float): Float {
+        refresh(line, text, box, paint, dp)
+        return cachedAndroidLeft
     }
 
     companion object {
         fun isHorizontallyCentred(gravity: Int, layoutDirection: Int): Boolean =
             (Gravity.getAbsoluteGravity(gravity, layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL
-
-        private object Api35 {
-            @TargetApi(35)
-            fun useBoundsForWidth(line: Layout): Boolean = line.useBoundsForWidth
-            @TargetApi(35)
-            fun disableBoundsForWidth(builder: StaticLayout.Builder) { builder.setUseBoundsForWidth(false) }
-        }
-
-        private fun useBoundsForWidth(line: Layout): Boolean =
-            Build.VERSION.SDK_INT >= 35 && Api35.useBoundsForWidth(line)
 
         /** Where Android starts drawing a single horizontally centered line inside a [box]-px content area. */
         fun androidCentredLeft(line: Layout, box: Int, paint: TextPaint): Float {
@@ -97,7 +98,7 @@ internal class GeckoTextCentre {
             // identically to Layout.drawText. When useBoundsForWidth is on (SDK 35+ default), BoringLayout.getLineMax
             // already calls super.getLineMax(0) and matches draw.
             val extent = if (line is BoringLayout && line.getEllipsisCount(0) == 0 && !line.getLineContainsTab(0) &&
-                !useBoundsForWidth(line)
+                !LayoutExtentCompat.useBoundsForWidth(line)
             ) {
                 val text = line.text
                 val start = line.getLineStart(0)
@@ -107,7 +108,8 @@ internal class GeckoTextCentre {
                     val builder = StaticLayout.Builder.obtain(text, start, end, paint, w)
                         .setMaxLines(1)
                         .setIncludePad(false)
-                    if (Build.VERSION.SDK_INT >= 35) Api35.disableBoundsForWidth(builder)
+                    LayoutExtentCompat.matchFallbackSpacing(builder, line)
+                    LayoutExtentCompat.disableBoundsForWidth(builder)
                     builder.build().getLineMax(0)
                 }
             } else {
@@ -118,14 +120,17 @@ internal class GeckoTextCentre {
             return androidLeft + spacing / 2f
         }
 
-        fun geckoCentreOffset(line: Layout, text: CharSequence, box: Int, paint: TextPaint, dp: Float): Float {
+        fun geckoCentreOffset(
+            line: Layout, text: CharSequence, box: Int, paint: TextPaint, dp: Float,
+            androidLeft: Float = androidCentredLeft(line, box, paint),
+        ): Float {
             val au = GeckoTextCut.appUnitsPerDevPx(dp)
             val advance = GeckoTextCut.advances(text, paint, au).sum().toFloat() / au
             if (advance > box) return 0f
             val spacing = paint.letterSpacing * paint.textSize
             val rtl = line.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
             val gecko = (box - advance) / 2f + if (rtl) spacing else 0f
-            return gecko - androidCentredLeft(line, box, paint)
+            return gecko - androidLeft
         }
     }
 }

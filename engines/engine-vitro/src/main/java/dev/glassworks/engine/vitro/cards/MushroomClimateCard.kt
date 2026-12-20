@@ -33,6 +33,8 @@ import java.util.Locale
  * buttons are as tall as the content box.
  */
 internal class MushroomInputNumberLayout(context: Context, private val valueBasis: Int) : ViewGroup(context) {
+    private val exactCentre = dev.glassworks.engine.vitro.ui.GeckoTextCentre()
+
     // `overflow: hidden` clips at the box's edge, not inside its 6 px padding: an overflowing − and + show to the edge
     // (device run: m-mushroom-climate-climate-heat-cool at 150 px, the glyphs cut at the box as GeckoView cuts them).
     init { clipToPadding = false }
@@ -79,7 +81,7 @@ internal class MushroomInputNumberLayout(context: Context, private val valueBasi
                 val androidStart = tv.compoundPaddingLeft + if (l != null && l.lineCount == 1 &&
                     dev.glassworks.engine.vitro.ui.GeckoTextCentre.isHorizontallyCentred(tv.gravity, tv.layoutDirection)
                 ) {
-                    dev.glassworks.engine.vitro.ui.GeckoTextCentre.androidCentredLeft(l, tv.width - tv.compoundPaddingLeft - tv.compoundPaddingRight, tv.paint)
+                    exactCentre.androidCentredLeft(l, tv.text, tv.width - tv.compoundPaddingLeft - tv.compoundPaddingRight, tv.paint, resources.displayMetrics.density)
                 } else {
                     spacing / 2f
                 }
