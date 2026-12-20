@@ -15,8 +15,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
-import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
-import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.LOCKED_GREEN
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.MUSHROOM_TEMPLATE
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.UNLOCKED_RED
@@ -33,10 +31,12 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridSize
-import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,6 +47,9 @@ import kotlin.math.roundToInt
 // TileCardNumericFeatures.kt; shared controls & tables in TileFeatureControls.kt and TileFeatures.kt.
 
 private val TileCardView.ctx: VitroCardContext get() = cardContext
+
+private const val FEATURE_SIDE_PAD_CSS = 12f
+private const val COVER_BUTTON_GAP_CSS = 12f
 
 /** `CoverEntityFeature` bits read by `cover-open-close`. */
 private const val COVER_OPEN = 1
@@ -99,8 +102,8 @@ internal fun TileCardView.buildFeatures(
     }
 
     fun featureLp() = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(42f)).apply {
-        leftMargin = ctx.px(12f)
-        rightMargin = ctx.px(12f)
+        leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
+        rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
         bottomMargin = ctx.px(12f)
     }
 
@@ -235,11 +238,11 @@ private class CoverRow(private val tile: TileCardView) : LinearLayout(tile.conte
         val count = (0 until childCount).count { getChildAt(it).visibility != GONE }
         if (count == 0) return
         val dp = tile.cardContext.dp
-        val gap = 12.0 * dp
+        val gap = COVER_BUTTON_GAP_CSS.toDouble() * dp
         var start = 0.0
         var track = width.toDouble()
         if (container != null) {
-            val margin = gap + tile.containerMarginPx
+            val margin = FEATURE_SIDE_PAD_CSS.toDouble() * dp + tile.containerMarginPx
             val origin = ExactOrigin.of(tile)
             val cardWidth = ExactOrigin.exactWidthOf(tile) ?: tile.width.toFloat()
             val inset = tile.paddingLeft + margin
@@ -375,7 +378,9 @@ private fun TileCardView.buildFeatureView(
                     b.view.visibility = if (shown) VISIBLE else GONE
                     if (!shown) continue
                     val state = s
-                    b.view.layoutParams = (b.view.layoutParams as LinearLayout.LayoutParams).apply { marginStart = if (first) 0 else ctx.px(12f) }
+                    b.view.layoutParams = (b.view.layoutParams as LinearLayout.LayoutParams).apply {
+                        marginStart = if (first) 0 else ctx.px(COVER_BUTTON_GAP_CSS)
+                    }
                     first = false
                     val enabled = when (b.bit) {
                         COVER_OPEN -> CoverState.canOpen(state, modern)

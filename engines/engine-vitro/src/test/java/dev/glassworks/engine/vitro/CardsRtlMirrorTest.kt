@@ -237,9 +237,10 @@ class CardsRtlMirrorTest {
         card.layout(0, 0, widthPx, 180)
         fun left(v: View): Int = android.graphics.Rect().also { card.offsetDescendantRectToMyCoords(v, it) }.left
         val actions = if (stop) listOf("open", "stop", "close") else listOf("open", "close")
-        val buttons = actions.map {
+        val leftToRight = if (HaLocale.current.language == "he") actions.reversed() else actions
+        val buttons = leftToRight.map {
             described(card, HaText.ui("ui.card.cover.${it}_cover")) as ViewGroup
-        }.sortedBy { left(it) }
+        }
         assertEquals("button edges at $track", edges, buttons.flatMap { listOf(left(it), left(it) + it.width) })
         if (stop) {
             val square = buttons[1].getChildAt(0)
