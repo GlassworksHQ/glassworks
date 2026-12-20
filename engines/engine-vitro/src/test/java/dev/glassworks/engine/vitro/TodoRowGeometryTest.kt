@@ -312,6 +312,15 @@ class TodoRowGeometryTest {
         }
     }
 
+    @Test fun theEmptyParagraphLeavesRoomAboveTheCompletedList() {
+        val list = card(true)
+        list.setItemsForTest(listOf(TodoItem("a", "Done", true)))
+        relayout(list)
+        val row = descendants(list).filterIsInstance<TodoItemRow>().single()
+        // The empty paragraph (82.4), divider with margins (21) and completed header (45.64).
+        assertEquals(149.04f * 1.5f, top(row).toFloat(), 2f)
+    }
+
     @Test fun aHebrewSummaryKeepsEveryWordThatFitsOnTheFirstLine() {
         hebrewSummary(TodoItem("a", "לנקות את מסנן המייבש", true, due = "2030-01-15")) { row ->
             val layout = row.summary.layout

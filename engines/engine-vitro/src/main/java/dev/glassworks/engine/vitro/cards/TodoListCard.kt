@@ -491,7 +491,16 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         if (active.isEmpty()) {
             activeBox.addView(todoLabel(14f, ctx.theme.primaryTextColor).apply {
                 text = HaText.ui("ui.panel.lovelace.cards.todo-list.no_unchecked_items")
-                setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
+                if (modern) {
+                    // HA's p.empty has a 1em margin above and below, and 16px 32px padding. The list
+                    // already supplies the first 8px. Its height sets the completed rows' origin.
+                    val inset = 16f + 14f * ctx.theme.fontScale
+                    setPadding(ctx.px(32f), ctx.px(inset - 8f), ctx.px(32f), ctx.px(inset))
+                    cssWrap()
+                    lineBox(ctx, this, 14f, 1.6f, cumulative = true, gecko = true)
+                } else {
+                    setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
+                }
             })
         }
         val showCompleted = done.isNotEmpty() && !hideCompleted
