@@ -20,4 +20,14 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager --install "platforms;android-37.2"
       - run: ./gradlew :generic-android:assembleDebug -Ps1Abi=arm64-v8a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slimpanel-debug-arm64
+          path: frames/generic-android/android/build/outputs/apk/debug/*.apk
+          retention-days: 7
+          if-no-files-found: error
