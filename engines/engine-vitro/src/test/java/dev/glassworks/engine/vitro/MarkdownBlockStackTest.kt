@@ -25,8 +25,10 @@ import dev.glassworks.engine.vitro.cards.MdSheet
 import dev.glassworks.engine.vitro.cards.MdTableView
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.SidebarColumn
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -335,7 +337,7 @@ class MarkdownBlockStackTest {
         val root = column(sections)
         root.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-        val given = sections.drop(1).map { (it.layoutParams as dev.glassworks.engine.vitro.ui.ExactOrigin.CarrierY).originFractionY }
+        val given = sections.drop(1).map { (it.layoutParams as ExactOrigin.CarrierY).originFractionY }
         return cards.map { it.measures } to given
     }
 
@@ -354,7 +356,7 @@ class MarkdownBlockStackTest {
 
     @Test fun aSidebarsNewFractionMeasuresOnlyWhatReadsIt() {
         // The same in a sections sidebar, which gives its sections their fractions itself (#3235 review).
-        fun sidebar(sections: List<View>) = dev.glassworks.engine.vitro.ui.SidebarColumn(activity, 0).apply { sections.forEach { addView(it) } }
+        fun sidebar(sections: List<View>) = SidebarColumn(activity, 0).apply { sections.forEach { addView(it) } }
         val (whole, _) = sectionMeasures(40f, ::sidebar)
         val (fractional, given) = sectionMeasures(40.6f, ::sidebar)
         assertTrue("the later sections got a new fraction: $given", given.all { it != 0f })
@@ -411,8 +413,8 @@ class MarkdownBlockStackTest {
                 layout(0, 0, measuredWidth, measuredHeight)
             }
             val exactTop = 0.6 + first.exactHeightPx
-            assertNotEquals("the second card's exact top is a fraction of a px", 0f, dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(exactTop), 0.001f)
-            assertEquals("stretch $stretch: the second card's fraction", dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(exactTop),
+            assertNotEquals("the second card's exact top is a fraction of a px", 0f, ExactOrigin.fraction(exactTop), 0.001f)
+            assertEquals("stretch $stretch: the second card's fraction", ExactOrigin.fraction(exactTop),
                 (second.layoutParams as HaGridLayout.LayoutParams).originFractionY, 0.001f)
             assertEquals("stretch $stretch: at the first's bottom", first.bottom, second.top)
             assertEquals("stretch $stretch: the grid ends at the second card's bottom", second.bottom, grid.measuredHeight)
@@ -424,7 +426,7 @@ class MarkdownBlockStackTest {
         override var exactHeightPx = 40.6f
             private set
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            exactHeightPx = 40.6f - dev.glassworks.engine.vitro.ui.ExactOrigin.ofY(this)
+            exactHeightPx = 40.6f - ExactOrigin.ofY(this)
             setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(exactHeightPx))
         }
     }
@@ -442,7 +444,7 @@ class MarkdownBlockStackTest {
             }
             var top = 0.6
             for ((n, c) in cards.withIndex()) {
-                assertEquals("stretch $stretch: card ${n + 1}'s fraction", dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(top),
+                assertEquals("stretch $stretch: card ${n + 1}'s fraction", ExactOrigin.fraction(top),
                     (c.layoutParams as HaGridLayout.LayoutParams).originFractionY, 0.001f)
                 top += c.exactHeightPx
             }
@@ -458,8 +460,8 @@ class MarkdownBlockStackTest {
         column.layout(0, 0, column.measuredWidth, column.measuredHeight)
         var top = 0.6
         for ((n, c) in cards.withIndex()) {
-            assertEquals("${column.javaClass.simpleName}: card ${n + 1}'s fraction", dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(top),
-                (c.layoutParams as dev.glassworks.engine.vitro.ui.ExactOrigin.CarrierY).originFractionY, 0.001f)
+            assertEquals("${column.javaClass.simpleName}: card ${n + 1}'s fraction", ExactOrigin.fraction(top),
+                (c.layoutParams as ExactOrigin.CarrierY).originFractionY, 0.001f)
             top += c.exactHeightPx
         }
     }
@@ -471,7 +473,7 @@ class MarkdownBlockStackTest {
 
     @Test fun aChainOfSectionsInASidebarSettlesInOneMeasure() {
         // And so does a sections sidebar (#3235 review).
-        chainIn(dev.glassworks.engine.vitro.ui.SidebarColumn(activity, 0), List(5) { FractionTall(activity) })
+        chainIn(SidebarColumn(activity, 0), List(5) { FractionTall(activity) })
     }
 
     /**
@@ -500,7 +502,7 @@ class MarkdownBlockStackTest {
             assertNotEquals("stretch $stretch: the first card measured to another height for its fraction", alone(1f).height, cards[0].height)
             val lastTop = 0.6 + cards.dropLast(1).sumOf { it.exactHeightPx.toDouble() }
             val last = cards.last()
-            assertEquals("stretch $stretch: the last card's fraction", dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(lastTop),
+            assertEquals("stretch $stretch: the last card's fraction", ExactOrigin.fraction(lastTop),
                 (last.layoutParams as HaGridLayout.LayoutParams).originFractionY, 0.001f)
             fun firstBaseline(card: MarkdownCardView) = baselines(card).first().second - top(card, all(card).filterIsInstance<MdColumn>().single())
             assertEquals("stretch $stretch: the last card's lines", firstBaseline(alone(lastTop.toFloat())), firstBaseline(last))
