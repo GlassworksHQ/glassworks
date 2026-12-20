@@ -366,8 +366,8 @@ object ThemeResolver {
     private val LINEAR_GRADIENT_PATTERN = Regex("""linear-gradient\(\s*(?:([\d.]+)deg\s*,)?\s*(.+)\)""", RegexOption.IGNORE_CASE)
     private val RADIAL_GRADIENT_PATTERN = Regex("""radial-gradient\(\s*(.+)\)""", RegexOption.IGNORE_CASE)
     // HA's var(--primary-text-color, …) fallback on the root differs from the light theme's own color.
-    private val PAGE_TEXT_LIGHT = 0xFF212121.toInt()
-    private val PAGE_TEXT_DARK = 0xFFE1E1E1.toInt()
+    private const val PAGE_TEXT_LIGHT = 0xFF212121.toInt()
+    private const val PAGE_TEXT_DARK = 0xFFE1E1E1.toInt()
     private const val HA_DEFAULT_FONT_SIZE_PX = 14f
     private const val MIN_FONT_SCALE = 0.7f
     private const val MAX_FONT_SCALE = 2.2f
@@ -466,6 +466,26 @@ object ThemeResolver {
         return quoted
     }
 
+    /** Reject a value before substitution when style.setProperty would leave the theme variable unset. */
+    private fun acceptsThemeValue(value: String): Boolean {
+        if (value.isEmpty()) return false
+        if (value.none { it in "!;()[]{}" }) return true
+        val css = stripCssComments(value)
+        val quoted = quotedChars(css)
+        val closing = ArrayDeque<Char>()
+        for (i in css.indices) {
+            if (quoted[i]) continue
+            when (val c = css[i]) {
+                '!', ';' -> if (closing.isEmpty()) return false
+                '(' -> closing.addLast(')')
+                '[' -> closing.addLast(']')
+                '{' -> closing.addLast('}')
+                ')', ']', '}' -> if (closing.removeLastOrNull() != c) return false
+            }
+        }
+        return closing.isEmpty()
+    }
+
     /** A rule body split into declarations at each `;` outside quoted text and parentheses (`url(data:…;base64,…)`). */
     internal fun splitDeclarations(body: String): List<String> {
         val quoted = quotedChars(body)
@@ -553,28 +573,22 @@ object ThemeResolver {
         // apply_themes_on_element.ts:64-69 reserves "default" for the stock theme.
         val definition = if (pickedName == "default") null else catalog.themes[pickedName]
         val themeVars = definition?.let { it.base + if (dark) it.dark else it.light }.orEmpty()
+            .filter { (name, value) -> name.startsWith("card-mod-") || acceptsThemeValue(value) }
         if (pickedName == "default" || definition != null) {
             catalog.profile?.let { declared.putAll(HaPalette.userRules(it, themeVars, dark, pickedName == "default")) }
         }
-        definition?.let { def ->
+        if (definition != null) {
             // HA 2026.12: a custom theme that sets primary-color and no palette gets its own primary palette
             // (HaPalette), set with the theme as HA's applyThemesOnElement sets it; its own keys, applied next, still win.
             if (HaRelease.has(HaChange.THEME_PRIMARY_PALETTE, catalog.haVersion)) {
                 declared.putAll(HaPalette.rulesFor(themeVars, dark, ::parseColor))
             }
-            declared.putAll(def.base)
-            declared.putAll(if (dark) def.dark else def.light)
+            declared.putAll(themeVars)
         }
         val derived = derivedRgb(declared)
         raw.putAll(declared)
         raw.putAll(derived)
         val themeDeclared: Map<String, String> = release + declared + derived
-
-        val themeVarNames = LinkedHashSet<String>()
-        definition?.let { def ->
-            themeVarNames += def.base.keys
-            themeVarNames += if (dark) def.dark.keys else def.light.keys
-        }
 
         // Names in a reference cycle are invalid, as in CSS, and so is a name whose value needs an invalid or missing
         // one with no fallback (`b: var(--a)` with `a` in a cycle): left out of the scope, so a `var()` of one takes
@@ -601,7 +615,7 @@ object ThemeResolver {
         val value = resolved["primary-text-color"]?.trim()?.lowercase(Locale.ROOT)
         val primaryText = when {
             value == null || value in CSS_WIDE_KEYWORDS -> pageFallback
-            // A function outside Vitro’s parser can still be a valid color in HA.
+            // A function outside Vitro's parser can still be a valid color in HA.
             else -> CssColors.parse(value) ?: if (COLOR_FUNCTION.containsMatchIn(value) || value == "currentcolor") {
                 ThemeDefaults.color("primary-text-color", dark)!!
             } else {
@@ -656,7 +670,7 @@ object ThemeResolver {
             cardElevationDp = parseBoxShadowElevationDp(resolved["ha-card-box-shadow"]),
             cardGapDp = cardGap,
             viewPaddingDp = viewPad,
-            themeVarNames = themeVarNames,
+            themeVarNames = themeVars.keys,
             themeDeclared = themeDeclared,
             fontScale = parseFontScale(resolved),
         )
