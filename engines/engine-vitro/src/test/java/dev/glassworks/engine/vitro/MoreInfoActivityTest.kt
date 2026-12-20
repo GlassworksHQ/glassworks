@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -33,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -61,8 +63,11 @@ class MoreInfoActivityTest {
 
     @After fun tearDown() = HaDisplay.reset()
 
-    private fun context(store: EntityStore, admin: Boolean = false, components: List<String>? = null) = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+    private fun context(
+        store: EntityStore, admin: Boolean = false, components: List<String>? = null, fontScale: Float = 1f,
+    ) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale),
         resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = { navigated += it }, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         haConfig = { if (components == null) JSONObject() else JSONObject().put("components", JSONArray(components)) },
@@ -90,8 +95,10 @@ class MoreInfoActivityTest {
 
     private fun door(state: String = "off") = EntityState(DOOR, state, mapOf("device_class" to "door", "friendly_name" to "Front Door"))
 
-    private fun open(store: EntityStore, id: String, admin: Boolean = false, components: List<String>? = null): MoreInfoSheet {
-        val sheet = MoreInfoSheet(context(store, admin, components)) {}
+    private fun open(
+        store: EntityStore, id: String, admin: Boolean = false, components: List<String>? = null, fontScale: Float = 1f,
+    ): MoreInfoSheet {
+        val sheet = MoreInfoSheet(context(store, admin, components, fontScale)) {}
         sheet.inFrontend = { entity, view, reason -> handedOff += Triple(entity, view, reason) }
         activity.setContentView(sheet)
         sheet.show(id)
@@ -477,6 +484,32 @@ class MoreInfoActivityTest {
         idle()
         assertEquals(DOOR to "info", handedOff.single().first to handedOff.single().second)
         assertTrue(sheet.activityView().rows.isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun timeChipMinimumTracksALargerTheme() = checkTimeChip("24", 1.25f, 4.5f)
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun timeChipMinimumTracksASmallerTheme() = checkTimeChip("12", 0.75f, 6f)
+
+    private fun checkTimeChip(format: String, scale: Float, em: Float) {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(timeFormat = format), notify = false)
+            val sheet = open(store(door()), DOOR, fontScale = scale)
+            logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
+            idle()
+            val entry = sheet.activityView().rows.single().first
+            val time = LogbookCardView.timeText(now - 60_000)
+            val chip = all(entry).filterIsInstance<TextView>().single { it.text.toString() == time }
+            assertEquals("minimum time width", Math.round(em * 12f * scale * 1.5f), chip.minWidth)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     // ---- Taps ----

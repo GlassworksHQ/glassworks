@@ -223,6 +223,51 @@ class CardsRtlMirrorTest {
         assertTrue("the text itself is unchanged", v.text.toString().startsWith("21"))
     }
 
+    /**
+     * A heading's badges take the page's paragraph (#3027): HA's `hui-entity-heading-badge` and
+     * `hui-button-heading-badge` set no `direction`, so a badge's "21.4 °C" reads "C° 21.4" on a Hebrew page, as the
+     * tile feature's value does. The title already does ([CutNameText]).
+     */
+    @Test
+    fun aHeadingBadgeTakesThePageParagraph() {
+        val json = """{"type": "heading", "heading": "Living Room", "badges": [{"type": "entity", "entity": "sensor.hall_temperature"},
+            {"type": "button", "text": "All off", "icon": "mdi:power"}]}"""
+        val temp = EntityState("sensor.hall_temperature", "21.4", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C",
+            "device_class" to "temperature", "state_class" to "measurement"), lastChanged = 0.0)
+        fun card() = show(dev.glassworks.engine.vitro.cards.HeadingCardView(ctx(store(temp)), CardConfig("heading", JSONObject(json))), 480)
+        fun line(card: View, start: String) = all(card).filterIsInstance<TextView>().first { it.text.toString().trim('\u200e', '\u200f').startsWith(start) }
+        fun dir(card: View, start: String) = line(card, start).layout.getParagraphDirection(0)
+        val ltr = card()
+        assertEquals("English: the state left to right", Layout.DIR_LEFT_TO_RIGHT, dir(ltr, "21.4"))
+        assertEquals("English: the button left to right", Layout.DIR_LEFT_TO_RIGHT, dir(ltr, "All off"))
+        hebrew()
+        val rtl = card()
+        assertEquals("Hebrew: the state right to left", Layout.DIR_RIGHT_TO_LEFT, dir(rtl, "21.4"))
+        assertEquals("Hebrew: the button right to left", Layout.DIR_RIGHT_TO_LEFT, dir(rtl, "All off"))
+        assertEquals("the title, as before", Layout.DIR_RIGHT_TO_LEFT, dir(rtl, "Living Room"))
+        assertTrue("the text itself is unchanged", line(rtl, "21.4").text.toString().startsWith("21.4"))
+    }
+
+    /** A heading badge is a flex row: its icon at the inline start, on the right of its text on a Hebrew page (#3027). */
+    @Test
+    fun aHeadingBadgeRunsFromTheRight() {
+        val json = """{"type": "heading", "heading": "Living Room", "badges": [{"type": "entity", "entity": "sensor.hall_temperature"},
+            {"type": "button", "text": "All off", "icon": "mdi:power"}]}"""
+        val temp = EntityState("sensor.hall_temperature", "21.4", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C",
+            "device_class" to "temperature", "state_class" to "measurement"), lastChanged = 0.0)
+        fun card() = show(dev.glassworks.engine.vitro.cards.HeadingCardView(ctx(store(temp)), CardConfig("heading", JSONObject(json))), 480)
+        fun line(card: View, start: String) = all(card).filterIsInstance<TextView>().first { it.text.toString().trim('\u200e', '\u200f').startsWith(start) }
+        fun icon(text: View) = all(text.parent as View).filterIsInstance<MdiIconView>().single()
+        val ltr = card()
+        for (s in listOf("21.4", "All off")) assertTrue("English: $s's icon on its left", x(icon(line(ltr, s))) < x(line(ltr, s)))
+        hebrew()
+        val rtl = card()
+        for (s in listOf("21.4", "All off")) {
+            val t = line(rtl, s)
+            assertTrue("Hebrew: $s's icon on its right (${x(icon(t))} > ${x(t)})", x(icon(t)) > x(t))
+        }
+    }
+
     private fun header(widthPx: Int): Pair<TextView, MdiIconView> {
         val row = cardHeader(ctx(store()), "Kitchen temperature history") {}
         show(row, widthPx)

@@ -2,7 +2,7 @@
  "case": "rtl-he-entities-secondary",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "324766c00a7ceb6243966266f65d894086bcba2ed9b4f7977fd083bb1c3b9d53",
+ "pngSha256": "d71f39172c531546358f62a8e5c8d5f1f518af7af840b8d75f7267980b0cb5f7",
  "captureEnv": 5,
  "textRev": 4,
  "haVersion": "2026.12.2",
@@ -50,10 +50,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "לפני 3 שעות",
-   "x": 355.45,
+   "text": "לפני שעתיים",
+   "x": 354.23,
    "y": 42.39,
-   "w": 71.55,
+   "w": 72.77,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -92,7 +92,7 @@
    "s": "on",
    "a": {
     "id": "1700000000001",
-    "last_triggered": "2026-11-12T13:03:00+00:00",
+    "last_triggered": "2026-11-12T14:08:00+00:00",
     "mode": "single",
     "current": 0,
     "friendly_name": "מרפסת בערב"

@@ -15,7 +15,8 @@ const tile = (x, name, cut = true) => `<ha-card style="position:absolute;left:${
   <div style="position:absolute;left:56px;right:10px;top:12px;font:500 14px sans-serif;white-space:nowrap;${cut ? 'overflow:hidden;text-overflow:ellipsis' : ''}">${name}</div></ha-card>`;
 const LONG = 'Living Room Temperature Sensor Long Name';
 
-async function texts(html, slots) {
+// [also]: a function evaluated in the same page after the slots, its result last.
+async function texts(html, slots, also) {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   try {
@@ -23,6 +24,7 @@ async function texts(html, slots) {
     await page.setContent(`<style>body{margin:0}</style>${html}`);
     const out = [];
     for (const s of slots) out.push(await page.evaluate(slotTexts, s));
+    if (also) out.push(await page.evaluate(also));
     return out;
   } finally {
     await browser.close();
@@ -40,6 +42,71 @@ test('texts: a name its tile cuts counts in its own slot only, though its range 
   // Its range is the whole text: past the tile's right edge and into the next tile's slot.
   assert.ok(name.x + name.w > B.x - A.x, `range ends at ${name.x + name.w}`);
   assert.deepEqual(b.map((t) => t.text), ['Fan']);
+});
+
+test("texts: a one-line name an ellipsis cuts records where (#3013)", { skip }, async () => {
+  // Chromium lays an ellipsized line out whole and again cut where the ellipsis takes over, as it does a clamped one:
+  // the glyphs left showing have a box in both. `cut` is after the last of them, in the collapsed text.
+  // Where it should cut, from the line as this Chromium lays it out, whatever its fonts: after the last character whose
+  // right edge, in the whole line, leaves room before the box's content edge for the "…" in the same font. Never after a
+  // space: one left before the "…" draws nothing, and Chromium gives it no box of its own there. (The capture's fonts
+  // cut after "Living Room Te", 14; CI's runner after "Living Room Tem", 15.)
+  const fits = () => {
+    const div = document.querySelector('ha-card > div');
+    const n = div.firstChild;
+    const s = getComputedStyle(div);
+    const edge = div.getBoundingClientRect().right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
+    const probe = document.createElement('span');
+    probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${s.font}`;
+    probe.textContent = '\u2026';
+    document.body.append(probe);
+    const ellipsis = probe.getBoundingClientRect().width;
+    probe.remove();
+    const one = document.createRange();
+    let k = 0;
+    for (let i = 0; i < n.length; i++) {
+      one.setStart(n, i); one.setEnd(n, i + 1);
+      const right = Math.max(...[...one.getClientRects()].map((b) => b.right));
+      if (right <= edge - ellipsis + 0.01 && /\S/.test(n.data[i])) k = i + 1;
+    }
+    return k;
+  };
+  const [a, expected] = await texts(tile(0, LONG), [A], fits);
+  const name = a.find((t) => t.text === LONG);
+  assert.equal(name.clipped, true);
+  assert.ok(expected > 0 && expected < LONG.length, `the setup: the "…" cuts the name, after ${expected}`);
+  assert.equal(name.cut, expected, `cut after “${LONG.slice(0, name.cut)}”, expected after “${LONG.slice(0, expected)}”`);
+  assert.equal(name.breaks, undefined);
+  // Cut bare, with no ellipsis, a name records none.
+  const [b] = await texts(tile(0, LONG).replace('text-overflow:ellipsis', 'text-overflow:clip'), [A]);
+  const bare = b.find((t) => t.text === LONG);
+  assert.equal(bare.clipped, true);
+  assert.equal(bare.cut, undefined);
+});
+
+test('texts: a name whose own element overflows visibly records no cut, though it asks for an ellipsis (#3013)', { skip }, async () => {
+  // `text-overflow: ellipsis` with `overflow: visible`: the card clips the name, but Chromium draws no ellipsis, as
+  // text-overflow isn't inherited by the card that clips. Nothing records where an ellipsis takes over.
+  const [a] = await texts(tile(0, LONG).replace('overflow:hidden;text-overflow:ellipsis', 'text-overflow:ellipsis'), [A]);
+  const name = a.find((t) => t.text === LONG);
+  assert.equal(name.clipped, true);
+  assert.equal(name.cut, undefined);
+});
+
+test('texts: a name in a block or flex box inside the ellipsized element records no cut (#3013)', { skip }, async () => {
+  // `text-overflow` applies to the clipping block's own lines: a block inside it, or the anonymous item of a flex
+  // container, lays the name out in lines of its own, which Chromium cuts bare.
+  const nested = tile(0, `<div style="width:400px">${LONG}</div>`);
+  const flex = tile(0, LONG).replace('overflow:hidden;text-overflow:ellipsis', 'display:flex;overflow:hidden;text-overflow:ellipsis');
+  // An inline span is on the block's own lines, so the ellipsis cuts it.
+  const span = tile(0, `<span>${LONG}</span>`);
+  const read = async (html) => (await texts(html, [A]))[0].find((t) => t.text === LONG);
+  const a = await read(nested), b = await read(flex), c = await read(span);
+  assert.equal(a.clipped, true);
+  assert.equal(a.cut, undefined);
+  assert.equal(b.clipped, true);
+  assert.equal(b.cut, undefined);
+  assert.ok(Number.isInteger(c.cut) && c.cut > 0, `span cut ${c.cut}`);
 });
 
 test('texts: a popover in the top layer shows past the pane it sits in, whole (#1736)', { skip }, async () => {

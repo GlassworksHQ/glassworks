@@ -637,30 +637,58 @@ export async function pageProbe(opts, topLevelViewCards) {
   };
   const transform = (t, how) => how === 'uppercase' ? t.toUpperCase() : how === 'lowercase' ? t.toLowerCase()
     : how === 'capitalize' ? t.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t;
-  // A char past U+FFFF (an emoji) is two of a run's `chars`, a surrogate pair, each with its own range rect. GeckoView
-  // draws it whole, so it shows or not as one: the pair's high half takes the box both halves have, and the low half
-  // none, so it's never kept alone (its drawn text is '' anyway). Read half by half, an emoji on the edge could show
-  // on one side and not the other, where Vitro's dump reads the pair as one (ShownChars.units, #3113).
-  const pairSurrogates = (chars) => {
-    for (let i = 0; i + 1 < chars.length; i++) {
-      const a = chars[i];
-      const b = chars[i + 1];
-      const hi = a.ch.charCodeAt(0);
-      const lo = b.ch.charCodeAt(0);
-      if (hi < 0xd800 || hi > 0xdbff || lo < 0xdc00 || lo > 0xdfff) continue;
-      if (a.r && b.r) {
-        const l = Math.min(a.r.left, b.r.left);
-        const r = Math.max(a.r.right, b.r.right);
-        const t = Math.min(a.r.top, b.r.top);
-        const bt = Math.max(a.r.bottom, b.r.bottom);
-        a.r = { left: l, right: r, top: t, bottom: bt, width: r - l, height: bt - t };
-      } else {
-        a.r = a.r || b.r;
-      }
-      b.r = null;
-      i++;
+  // Like ShownChars.Graphemes, read one box per grapheme. The browser can give each UTF-16 unit a separate
+  // range, repeat the whole glyph or leave a zero-width caret at its edge (#3135).
+  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  // Unicode 15.1's conjunct rule (GB9c), as ShownChars.Conjuncts applies it on the device, whose ICU 63 (API 29) breaks
+  // a conjunct after its virama: no break between a consonant, a virama (with InCB=Extend marks around it) and the next
+  // consonant, in the six scripts whose virama links them, nor before an Extend mark. A browser on an older ICU breaks
+  // it too; joined here, both read one glyph (#3157). The tables are ShownChars.Conjuncts', code point for code point.
+  const EXTEND = [[0x0300, 0x034e], [0x0350, 0x036f], [0x093c, 0x093c], [0x0951, 0x0954], [0x09bc, 0x09bc], [0x09fe, 0x09fe],
+    [0x0abc, 0x0abc], [0x0b3c, 0x0b3c], [0x0c3c, 0x0c3c], [0x0c55, 0x0c56], [0x0d3b, 0x0d3c], [0x1cd0, 0x1cd2], [0x1cd4, 0x1ce0],
+    [0x1ce2, 0x1ce8], [0x1ced, 0x1ced], [0x1cf4, 0x1cf4], [0x1cf8, 0x1cf9], [0x200d, 0x200d], [0xa8e0, 0xa8f1]];
+  const LINKERS = new Set([0x094d, 0x09cd, 0x0acd, 0x0b4d, 0x0c4d, 0x0d4d]);
+  const CONSONANTS = [[0x0915, 0x0939], [0x0958, 0x095f], [0x0978, 0x097f], [0x0995, 0x09b9], [0x09dc, 0x09df], [0x09f0, 0x09f1],
+    [0x0a95, 0x0ab9], [0x0af9, 0x0af9], [0x0b15, 0x0b39], [0x0b5c, 0x0b5f], [0x0b71, 0x0b71], [0x0c15, 0x0c39], [0x0c58, 0x0c5a],
+    [0x0d15, 0x0d3a]];
+  const holds = (table, c) => table.some(([lo, hi]) => c >= lo && c <= hi);
+  const joinsConjunct = (t, at) => {
+    if (at < 1 || at >= t.length) return false;
+    const next = t.codePointAt(at);
+    if (holds(EXTEND, next)) return true;
+    if (!holds(CONSONANTS, next)) return false;
+    let linked = false;
+    for (let i = at; i > 0;) {
+      // The code point before i: a surrogate pair is one.
+      i -= i > 1 && /[\udc00-\udfff]/.test(t[i - 1]) && /[\ud800-\udbff]/.test(t[i - 2]) ? 2 : 1;
+      const c = t.codePointAt(i);
+      if (LINKERS.has(c)) linked = true;
+      else if (!holds(EXTEND, c)) return linked && holds(CONSONANTS, c);
     }
-    return chars;
+    return false;
+  };
+  const segments = (t) => {
+    const out = [];
+    for (const { segment, index } of graphemes.segment(t)) {
+      const last = out[out.length - 1];
+      if (last && joinsConjunct(t, index)) last.segment += segment;
+      else out.push({ segment, index });
+    }
+    return out;
+  };
+  const clusterBox = (rects, start, end) => {
+    let box = rects[start];
+    for (let i = start + 1; i < end; i++) {
+      const r = rects[i];
+      if (!r) continue;
+      if (!box) { box = r; continue; }
+      const left = Math.min(box.left, r.left);
+      const right = Math.max(box.right, r.right);
+      const top = Math.min(box.top, r.top);
+      const bottom = Math.max(box.bottom, r.bottom);
+      box = { left, right, top, bottom, width: right - left, height: bottom - top };
+    }
+    return box;
   };
   // A `::first-letter` text-transform (HA's logbook: `.primary-text:first-letter { text-transform: capitalize }` draws
   // a raw state "off" as "Off"): the letter as drawn. It belongs to the text's block container (its first ancestor
@@ -780,8 +808,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
     // later node takes that node's characters and puts its "…" after the last one kept, wherever it is.
     const read = (nodes) => {
-      // Character by character, with the line each sits on.
-      const chars = [];
+      const whole = nodes.map((nd) => nd.textContent).join('');
+      const rects = [];
       const range = document.createRange();
       for (const nd of nodes) {
         const rawNd = nd.textContent;
@@ -790,32 +818,23 @@ export async function pageProbe(opts, topLevelViewCards) {
           range.setEnd(nd, i + 1);
           const rs = range.getClientRects();
           const r = rs.length ? rs[0] : null;
-          chars.push({ ch: rawNd[i], r: r && r.width + r.height > 0 ? r : null });
+          rects.push(r && r.width + r.height > 0 ? r : null);
         }
       }
-      pairSurrogates(chars);
-      const lineTops = [];
-      const lineOf = (r) => {
-        let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
-        if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
-        return k;
-      };
-      for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
       // Each character as drawn: its `text-transform` and its `::first-letter` one (`letter`), by where it sits in the
       // whole text, not in what shows of it. A "kitchen" that capitalize draws "Kitchen", scrolled past its "K", shows
-      // "itchen", where capitalizing what shows read "Itchen" (#3089). By code point: a letter past U+FFFF is two of
-      // `chars`, the first drawing it and the second nothing. Upper and lower case come from the whole text, each code
+      // "itchen", where capitalizing what shows read "Itchen" (#3089). By code point: a letter past U+FFFF takes two
+      // UTF-16 units, the first drawing it and the second nothing. Upper and lower case come from the whole text, each code
       // point taking as many of its characters as it takes alone (casing with no locale changes no code point's length
       // by its context), so a Greek word's last sigma stays "ς" next to an "İ" that lowercases to two ("ß" to "SS").
       const tt = st.textTransform;
-      const whole = chars.map((c) => c.ch).join('');
       const cps = [];
       for (let i = 0; i < whole.length;) {
         const cp = String.fromCodePoint(whole.codePointAt(i));
         cps.push([i, cp]);
         i += cp.length;
       }
-      const drawn = chars.map(() => '');
+      const drawn = rects.map(() => '');
       const cases = tt === 'uppercase' ? (t) => t.toUpperCase() : tt === 'lowercase' ? (t) => t.toLowerCase() : null;
       if (cases) {
         const cased = cases(whole);
@@ -830,7 +849,18 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       const first = letter ? cps.find(([, cp]) => /[\p{L}\p{N}]/u.test(cp)) : null;
       if (first) drawn[first[0]] = letter === 'lowercase' ? first[1].toLowerCase() : first[1].toUpperCase();
-      chars.forEach((c, i) => { c.drawn = drawn[i]; });
+      const lineTops = [];
+      const lineOf = (r) => {
+        let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
+        if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
+        return k;
+      };
+      const chars = [];
+      for (const { segment, index } of segments(whole)) {
+        const end = index + segment.length;
+        const r = clusterBox(rects, index, end);
+        chars.push({ ch: segment, drawn: segment.length === 1 ? drawn[index] : drawn.slice(index, end).join(''), r, line: r ? lineOf(r) : -1 });
+      }
       const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       const rank = new Map(order.map((k, i) => [k, i]));
       for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
