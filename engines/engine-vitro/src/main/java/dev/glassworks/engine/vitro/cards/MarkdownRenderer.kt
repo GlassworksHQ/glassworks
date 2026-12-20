@@ -348,7 +348,7 @@ class CssLineBoxSpan(
 ) : LineHeightSpan {
     /** One inline box: chars [start, end), extending [above] px over the baseline and [below] px under it. */
     /** One inline box on a line. [above] and [topAligned] change once for an image that learns its natural size. */
-    class Run(val start: Int, val end: Int, var above: Float, val below: Float, var topAligned: Float = 0f)
+    class Run(var start: Int, var end: Int, var above: Float, val below: Float, var topAligned: Float = 0f)
 
     // With [cumulative]: the lines laid out so far in this pass, and where they end, in whole px and unrounded (a layout
     // pass is the lines in order from the first, whose start is never past the last pass's last line's).
@@ -1475,6 +1475,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isNotEmpty() && sb[sb.length - 1] == '\n') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty() || (sb.isBlank() && runs.isEmpty() && images.isEmpty() && sb.none { it == ' ' })) return null
+        tv.markdownParagraphs(sb, runs, block.textAlign)
         val strut = lineBox(block, 0, 0)
         // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
         // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
@@ -1482,16 +1483,6 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         state.backgrounds.attach(sb)
         tv.text = sb
-        tv.gravity = when (block.textAlign) {
-            "center" -> Gravity.CENTER_HORIZONTAL
-            "right", "end" -> Gravity.END
-            else -> Gravity.START
-        }
-        tv.textAlignment = when (block.textAlign) {
-            "center" -> View.TEXT_ALIGNMENT_CENTER
-            "right", "end" -> View.TEXT_ALIGNMENT_VIEW_END
-            else -> View.TEXT_ALIGNMENT_VIEW_START
-        }
         images.forEach { span ->
             if (!span.picture.ready) load(span.src, span.picture, tv) {
                 if (span.natural && span.applyNaturalSize(dp, tv.width - tv.paddingLeft - tv.paddingRight)) {

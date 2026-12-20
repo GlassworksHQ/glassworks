@@ -15,6 +15,8 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -130,7 +132,16 @@ class MarkdownInlineCodeTest {
     }
 
     @Test fun wrappedRtlCodeStartsOnTheRightAndEndsOnTheLeft() {
-        val view = render(150, "<code>שלום עולם שלום עולם שלום</code>")
+        val content = "<code>שלום עולם שלום עולם שלום</code>"
+        val original = HaLocale.current
+        val view = try {
+            HaLocale.set(FrontendLocale(language = "en"), notify = false)
+            assertEquals(android.text.Layout.DIR_LEFT_TO_RIGHT, render(150, content).layout.getParagraphDirection(0))
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            render(150, content)
+        } finally {
+            HaLocale.set(original, notify = false)
+        }
         val layout = view.layout
         assertEquals(android.text.Layout.DIR_RIGHT_TO_LEFT, layout.getParagraphDirection(0))
         assertTrue(layout.lineCount >= 2)

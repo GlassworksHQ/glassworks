@@ -19,6 +19,8 @@ import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MdSizeSpan
 import dev.glassworks.engine.vitro.cards.ownFontLineHeight
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.VitroFontContext
@@ -87,14 +89,56 @@ class PaddedArabicTest {
         assertEquals(label("Kitchen", 1.8f).metrics(), tall.metrics())
     }
 
-    @Test fun markdownUnitRespectsItsCssHeightAndFitsThePaddedFontWithoutIt() {
+    private fun markdownLines(width: Int, content: String? = null): List<TextView> {
         val file = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/corpus/markdown-inter-arabic-unit.json")
-        val config = LovelaceParser.parseCard(JSONObject(file.readText()).getJSONObject("card"))
+        val json = JSONObject(file.readText()).getJSONObject("card")
+        if (content != null) json.put("content", content)
+        val config = LovelaceParser.parseCard(json)
         val card = MarkdownCardView(testContext(VitroFontContext(activity, "Inter")), config)
         card.applyCardMod(config)
-        card.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
-        val lines = ParityViews.textViews(card).filter { it.text.endsWith("°C") }
+        return ParityViews.textViews(card).filter { it.text.endsWith("°C") }.toList()
+    }
+
+    @Test fun markdownUsesThePageDirectionEvenWhenTheFirstStrongLetterIsArabic() {
+        for (width in listOf(150, 324, 498, 672)) {
+            val lines = markdownLines(width * 3 / 2)
+            assertEquals(2, lines.size)
+            val layout = lines.last().layout
+            assertEquals("w$width", Layout.DIR_LEFT_TO_RIGHT, layout.getParagraphDirection(0))
+            assertEquals(lines.first().layout.getLineLeft(0), layout.getLineLeft(0), 0.5f)
+            val unit = layout.text.toString().indexOf("°C")
+            assertTrue(layout.getPrimaryHorizontal(unit) < layout.getPrimaryHorizontal(unit + 1))
+            assertTrue(layout.getPrimaryHorizontal(unit) > layout.getLineLeft(0) + layout.getLineWidth(0) / 2)
+        }
+    }
+
+    @Test fun markdownBreaksKeepThePageDirectionAndTheUnitSpan() {
+        val content = "Kitchen<br>المطبخ <small>°C</small>"
+        val original = HaLocale.current
+        try {
+            for (language in listOf("en", "he")) {
+                HaLocale.set(FrontendLocale(language = language), notify = false)
+                val layout = markdownLines(600, content).single().layout
+                assertEquals(2, layout.lineCount)
+                val direction = if (language == "he") Layout.DIR_RIGHT_TO_LEFT else Layout.DIR_LEFT_TO_RIGHT
+                for (i in 0..1) {
+                    assertEquals(direction, layout.getParagraphDirection(i))
+                    if (language == "he") assertEquals(layout.width.toFloat(), layout.getLineRight(i), 1f)
+                    else assertEquals(0f, layout.getLineLeft(i), 1f)
+                }
+                val text = layout.text as Spanned
+                val span = text.getSpans(0, text.length, MdSizeSpan::class.java).single { text.getSpanEnd(it) == text.length }
+                assertEquals("°C", text.subSequence(text.getSpanStart(span), text.getSpanEnd(span)).toString())
+            }
+        } finally {
+            HaLocale.set(original, notify = false)
+        }
+    }
+
+    @Test fun markdownUnitRespectsItsCssHeightAndFitsThePaddedFontWithoutIt() {
+        val lines = markdownLines(600)
         assertEquals(2, lines.size)
         for (line in lines) {
             assertEquals(54, line.height) // 24 CSS px at 1.5 line height and hdpi.
