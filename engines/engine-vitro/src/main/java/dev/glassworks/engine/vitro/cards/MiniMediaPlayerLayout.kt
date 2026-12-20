@@ -251,7 +251,7 @@ internal class MmpLayout(
      * Lays out a `mmp-media-controls` [w] wide at [x], [y]: its groups in one row (or wrapped, [wrap]), each 48 px tall,
      * into [out]; the height it takes.
      */
-    private fun controls(c: Controls, x: Float, y: Float, w: Float, wrap: Boolean, justify: String, out: MutableList<Pair<MmpControl, MmpBox>>): Float {
+    private fun controls(c: Controls, x: Float, y: Float, w: Float, wrap: Boolean, justify: String, rtl: Boolean, out: MutableList<Pair<MmpControl, MmpBox>>): Float {
         // mediaControls.js styles: `.flex { flex: 1; justify-content: space-between }`, the volume group `flex: 100`,
         // shuffle and repeat `flex: 3; flex-shrink: 200`, the media group `margin-left: auto`.
         class G(val kind: String, val item: CssFlexRow.Item)
@@ -281,7 +281,7 @@ internal class MmpLayout(
                 val gx = x + pos[i]
                 val gw = sizes[i]
                 when (g.kind) {
-                    "volume" -> volume(c, gx, top, gw, out)
+                    "volume" -> volume(c, gx, top, gw, rtl, out)
                     "shuffle" -> out += MmpControl.SHUFFLE to MmpBox(gx + (gw - button) / 2f, top, button, button)
                     "repeat" -> out += MmpControl.REPEAT to MmpBox(gx + (gw - button) / 2f, top, button, button)
                     "media" -> {
@@ -298,7 +298,7 @@ internal class MmpLayout(
         return top - y
     }
 
-    private fun volume(c: Controls, x: Float, y: Float, w: Float, out: MutableList<Pair<MmpControl, MmpBox>>) {
+    private fun volume(c: Controls, x: Float, y: Float, w: Float, rtl: Boolean, out: MutableList<Pair<MmpControl, MmpBox>>) {
         // `.mmp-media-controls__volume > ha-icon-button { flex-shrink: 0 }`; `ha-slider { width: 100%; min-width: 100px }`.
         val items = c.volume.map { k ->
             when (k) {
@@ -308,7 +308,9 @@ internal class MmpLayout(
             }
         }
         val sizes = CssFlexRow.sizes(w, items)
-        val pos = CssFlexRow.positions(w, items, sizes, if (c.stateless) "flex-start" else "space-between")
+        // mediaControls.js:305-307: `.--buttons { justify-content: left }` is physical; `.flip()` maps flex-end to left.
+        val volJustify = if (!c.stateless) "space-between" else if (rtl) "flex-end" else "flex-start"
+        val pos = CssFlexRow.positions(w, items, sizes, volJustify)
         c.volume.forEachIndexed { i, k ->
             val h = when (k) {
                 MmpControl.SLIDER -> 4f
@@ -378,7 +380,7 @@ internal class MmpLayout(
                 val sc = i.stripControls
                 if (s == MmpStrip.CONTROLS && sc != null) {
                     // In the powerstrip: `max-width: calc(var(--mmp-unit) * 5); justify-content: flex-end`, no wrap.
-                    controls(sc, box.x, top + (coreH - button) / 2f, box.w, wrap = false, justify = "flex-end", out = controls)
+                    controls(sc, box.x, top + (coreH - button) / 2f, box.w, wrap = false, justify = "flex-end", rtl = i.rtl, out = controls)
                 }
             }
         }
@@ -386,7 +388,7 @@ internal class MmpLayout(
         // ---- the adds: the controls under the header, indented by 1.2 units unless the card is narrow.
         val addsX = left + if (i.responsive) 0f else unit * 1.2f
         val addsW = innerW - if (i.responsive) 0f else unit * 1.2f
-        val addsH = i.adds?.let { controls(it, addsX, top + coreH, addsW, wrap = true, justify = "space-between", out = controls) } ?: 0f
+        val addsH = i.adds?.let { controls(it, addsX, top + coreH, addsW, wrap = true, justify = "space-between", rtl = i.rtl, out = controls) } ?: 0f
 
         val playerH = pad[0] + coreH + addsH + pad[2]
         val coverH = contentW * i.coverRatio

@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -128,6 +129,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         mediaView.cssWrap()
         // Its line boxes start at its top; a short one is cut at half a unit (`max-height`), under its 22.4 px line.
         mediaView.gravity = Gravity.TOP or if (pageRtl(this)) Gravity.RIGHT else Gravity.START
+        mediaView.transformationMethod = PageParagraph
+        // progress.js:71-73: in RTL, "-01:33 | " takes the page's paragraph direction so it reads " | 01:33-".
+        remainingView.transformationMethod = PageParagraph
         addView(slider)
         sourceButton.isClickable = true
         sourceButton.addView(sourceLabel)
@@ -150,6 +154,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         includeFontPadding = false
         // A one-line text sits in the middle of its CSS line box, as the browser splits the leading.
         gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this@MiniMediaPlayerCardView)) Gravity.RIGHT else Gravity.START
+        if (this is GeckoCutText) pageParagraph = true
         if (cut) {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
