@@ -1,6 +1,0 @@
-{
-  "play.shards.description.intercom": "Gör panelen till en porttelefon: paneler ringer varandra utan någon server att sätta upp, och en SIP-dörrstation kan också ringa den.",
-  "play.shards.description.photos": "En helskärmsklocka över bilder från Mina medier i Home Assistant eller ett Immich-album, som panelens skärmsläckare.",
-  "play.shards.from": "Från Glassworks · inbyggd i den här appen",
-  "play.shards.intro": "De här shards följer med den här versionen av Glassworks från Google Play och uppdateras med den. Slå på en för att starta den."
-}

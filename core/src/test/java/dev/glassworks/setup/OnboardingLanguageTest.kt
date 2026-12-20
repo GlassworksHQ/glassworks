@@ -27,16 +27,6 @@ class OnboardingLanguageTest {
     }
 
     @Test
-    fun germanThenEnglishAgain() {
-        Language.setProfile("de")
-        assertEquals("Das WLAN ist aus", OfflineText.WIFI_OFF_TITLE)
-        assertEquals("Als Startbildschirm festlegen", ThisDeviceStep.MAKE_HOME)
-
-        Language.setProfile(null)
-        assertEquals("Wi-Fi is off", OfflineText.WIFI_OFF_TITLE)
-    }
-
-    @Test
     fun anUnsupportedProfileUsesAndroidEnglish() {
         Language.setProfile("qaa") // Reserved for private use, so adding a translation cannot change this test.
         assertEquals("Set as home screen", ThisDeviceStep.MAKE_HOME)

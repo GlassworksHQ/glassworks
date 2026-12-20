@@ -155,21 +155,18 @@ class ThreadJoinTest {
      * the reason stays English for the Thread join sensor ([ThreadJoin.describe]) and the log. One the radio gave has no words of the panel's.
      */
     @Test
-    fun aNoNetworkFailureIsGermanOnTheOverlayAndEnglishForTheSensor() {
+    fun aNoNetworkFailureIsEnglishForTheSensor() {
         dev.glassworks.i18n.Language.android = { java.util.Locale.US }
         dev.glassworks.i18n.Language.reset()
         try {
-            dev.glassworks.i18n.Language.setProfile("de")
             val noNet = join({ FakeHa(token = "PANEL", datasets = "[]") }, panelToken = "PANEL")
             noNet.start()
             val failed = noNet.state as ThreadJoin.State.Failed
             assertTrue(failed.reason, failed.reason.startsWith("Home Assistant has no Thread network yet"))
             assertTrue(ThreadJoin.describe(failed), ThreadJoin.describe(failed).startsWith("Couldn't join: Home Assistant has no Thread network yet"))
-            assertEquals("Home Assistant hat noch kein Thread-Netzwerk (Einstellungen → Geräte & Dienste → Thread)", failed.shown?.invoke())
 
             val noHa = join({ FakeHa() }, haBase = null).apply { start() }.state as ThreadJoin.State.Failed
             assertEquals("Home Assistant's address isn't known yet", noHa.reason)
-            assertEquals("Die Adresse von Home Assistant ist noch nicht bekannt", noHa.shown?.invoke())
 
             val refused = join({ FakeHa(token = "PANEL") }, panelToken = "PANEL", deliverError = "Thread router needs a newer root helper")
             refused.start()

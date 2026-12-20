@@ -30,67 +30,6 @@ import org.robolectric.annotation.Config
 class SettingsLanguageTest {
     @After fun reset() = Language.reset()
 
-    @Test fun openMenuKeepsTheSelectedPageAndUpdatesRetainedControls() {
-        Language.setProfile("en")
-        val menu = KioskSettingsOverlay(RuntimeEnvironment.getApplication())
-        val master = SettingsItem.Switch("", "", { true }) { _, done -> done(null) }
-        fun model() = KioskSettingsOverlay.Model(listOf(
-            SettingsSection("screen", settingsText("settings.screen.title"), emptyList()),
-            SettingsSection("sound", CoreSettings.SOUND_TITLE, listOf(SettingsItem.Note { CoreSettings.MUTE_DETAIL }), master = master),
-        ), "1.2")
-        fun has(text: String) = ArrayList<View>().also {
-            menu.findViewsWithText(it, text, View.FIND_VIEWS_WITH_TEXT)
-        }.isNotEmpty()
-
-        menu.reload = ::model
-        menu.show(model())
-        menu.previewSection("sound")
-        assertTrue(has("Done"))
-        val toggle = requireNotNull(menu.findViewWithTag<View>(master))
-        assertEquals("Sound on", toggle.contentDescription)
-        val redraw = menu::languageChanged
-        Language.addListener(redraw)
-        try {
-            Language.setProfile("de")
-            assertTrue(has("Fertig"))
-            assertTrue(has("Einstellungen"))
-            assertTrue(has("Kritische Benachrichtigungen"))
-            assertEquals("Ton ein", toggle.contentDescription)
-            assertFalse(has("Done"))
-            Language.setProfile("en")
-            assertTrue(has("Done"))
-            assertEquals("Sound on", toggle.contentDescription)
-            assertFalse(has("Fertig"))
-        } finally {
-            Language.removeListener(redraw)
-        }
-    }
-
-    @Test fun rebuildingSectionsChangesLabelsButKeepsCopyKeysAndValues() {
-        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
-        prefs.screenMode = "always"
-        val core = settings(prefs)
-        fun keys() = core.sections().mapValues { (_, section) -> ManageApi.copyItems(section).filterNot { it.item is SettingsItem.Action }.map { it.key } }
-
-        Language.setProfile("en")
-        val english = keys()
-        assertEquals("After 1 minute", CoreSettings.afterIdle(60))
-        Language.setProfile("de-CH")
-        assertEquals(english, keys())
-        val screen = core.sections().getValue(SettingsPlace.SCREEN)
-        assertEquals("Bildschirm", screen.title)
-        val row = ManageApi.copyItems(screen).single { it.key == "Turn off when idle" }
-        assertEquals("Bei Inaktivität ausschalten", row.path)
-        val idle = row.item as SettingsItem.Duration
-        assertEquals("Nie", idle.shown(idle.value()))
-        assertEquals("Nach 1 Minute", idle.shown(60))
-        assertEquals("Nach 2 Minuten", idle.shown(120))
-        assertEquals("2 Browseransichten", VitroDrawingRows.browserViews(2))
-        Language.setProfile("en")
-        assertEquals("Screen", core.sections().getValue(SettingsPlace.SCREEN).title)
-        assertEquals("After 2 minutes", idle.shown(120))
-    }
-
     @Test fun screensaverIsOptInAndManageUsesTheSameIdAndDurationAsThePanel() {
         val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
         val core = settings(prefs) { listOf("photos" to "Photos") }
@@ -100,8 +39,6 @@ class SettingsLanguageTest {
         assertEquals("", selected())
         assertFalse("screensaver_after" in requests.items("screen"))
         assertEquals(404, requests.post("screen", "screensaver_after", "30").status)
-        Language.setProfile("de")
-        assertEquals("Bildschirmschoner", requests.items("screen").getValue("screensaver").getString("path"))
         assertEquals(200, requests.post("screen", "screensaver", "photos").status)
         assertEquals("photos", selected())
         assertEquals("shorter than the idle timeout's default (#2929)", 60, prefs.screensaverSec)
@@ -161,27 +98,6 @@ class SettingsLanguageTest {
         return rows.objects().associateBy { it.getString("key") }
     }
 
-    @Test fun postUsesTheKeyReadBeforeTheLanguageChanged() {
-        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
-        prefs.screenMode = "always"
-        val core = settings(prefs)
-        val requests = SettingsRequests { listOf(core.sections().getValue(SettingsPlace.SCREEN)) }
-        Language.setProfile("en")
-        val key = requests.items("screen").getValue("Turn off when idle").getString("key")
-        Language.setProfile("de")
-        assertEquals("Bei Inaktivität ausschalten", requests.items("screen").getValue(key).getString("path"))
-        val result = requests.post("screen", key, "120")
-        assertEquals(200, result.status)
-        assertTrue(JSONObject(result.body.decodeToString()).getBoolean("ok"))
-        assertEquals(120, prefs.idleOffSec)
-        assertEquals("presence", prefs.screenMode)
-        val german = requests.items("screen").getValue(key)
-        assertEquals("Nach 2 Minuten", german.getString("shown"))
-        Language.setProfile("en")
-        assertEquals(200, requests.post("screen", german.getString("key"), "60").status)
-        assertEquals(60, prefs.idleOffSec)
-    }
-
     @Test fun vitroKeepsItsV1CopyAddressAcrossLanguagesAndMovesItsNoticeToDashboard() {
         val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
         val core = settings(prefs)
@@ -192,41 +108,10 @@ class SettingsLanguageTest {
         assertEquals("off", row.getString("value"))
         assertTrue(row.getBoolean("restarts"))
         assertFalse("listed once", "Vitro renderer" in requests.items("dashboard"))
-        Language.setProfile("de")
-        assertTrue(CoreSettings.VITRO_OFF_NOTICE.contains("Einstellungen → Home Assistant & Dashboard"))
         assertEquals(200, requests.post("labs", row.getString("key"), "on").status)
         assertTrue(prefs.vitroEnabled)
         assertEquals("on", requests.items("labs").getValue("Vitro renderer").getString("value"))
         assertEquals(404, requests.post("labs", "Full screen", "off").status)
     }
 
-    @Test fun dashboardOptionsAndMachineValuesStayStableWhileLabelsChange() {
-        val prefs = KioskPrefs(RuntimeEnvironment.getApplication()).apply {
-            urlSetting = "http://homeassistant.local:8123/house-panel"
-            screenRotation = ScreenRotation.LANDSCAPE
-            presenceRangeM = 1.5f
-        }
-        val core = settings(prefs)
-        val requests = SettingsRequests { core.sections().values.toList() }
-        fun ids(row: JSONObject): List<String> {
-            val options = row.getJSONArray("options")
-            return (0 until options.length()).map { options.getJSONArray(it).getString(0) }
-        }
-        Language.setProfile("en")
-        val english = requests.items("screen")
-        val dashboard = requests.items("dashboard").getValue("Dashboard")
-        assertEquals(listOf("Default", "House"), ids(dashboard))
-        assertEquals("House", dashboard.getString("value"))
-        assertEquals("landscape", english.getValue("Rotation").getString("value"))
-        assertEquals("1.5", english.getValue("Presence range").getString("value"))
-        Language.setProfile("de")
-        val german = requests.items("screen")
-        val translated = requests.items("dashboard").getValue("Dashboard")
-        assertEquals(ids(dashboard), ids(translated))
-        assertEquals("House", translated.getString("value"))
-        assertEquals(english.mapValues { it.value.getString("value") }, german.mapValues { it.value.getString("value") })
-        assertEquals(ids(english.getValue("Rotation")), ids(german.getValue("Rotation")))
-        assertEquals("Querformat", german.getValue("Rotation").getString("shown"))
-        assertEquals("Bis zu 1,5 m", german.getValue("Presence range").getString("shown"))
-    }
 }

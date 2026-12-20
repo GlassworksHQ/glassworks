@@ -1,6 +1,0 @@
-{
-  "play.shards.description.intercom": "Convierte el panel en un intercomunicador: los paneles se llaman entre sí sin configurar ningún servidor, y un portero SIP también puede llamarlo.",
-  "play.shards.description.photos": "Un reloj a pantalla completa sobre fotos de «Mis medios» de Home Assistant o de un álbum de Immich, como salvapantallas del panel.",
-  "play.shards.from": "De Glassworks · integrado en esta app",
-  "play.shards.intro": "Estos shards vienen con esta versión de Glassworks de Google Play y se actualizan con ella. Activa uno para iniciarlo."
-}
