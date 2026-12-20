@@ -221,6 +221,33 @@ internal object CardOverflow {
                 n++
             }
         }
+        // Whether the run's far end at row [r], [k] px out (in the next cell) is part of a surface there that runs on past it,
+        // deeper into that cell than [k] on a row more than [BAND] past [low] to [high], the rows of the shape that crosses
+        // the gap: the other card's own (a tile's border round its corner into the tile's fill, on down its cell). The
+        // surface is what's off the background past [RIM] and within [NeighbourSpill.EDGE_INK] of the far end's color,
+        // 8-connected, in the next cell: a 1 px #343434 border and the #1c1c1c fill it bounds are one, under the ink
+        // threshold both. A pill of this card's ends within the rows it crosses on, a card's fill under it isn't its color,
+        // and an outline of this card's that crosses twice turns back within the depth it reached.
+        fun runsOnPast(r: Int, k: Int, low: Int, high: Int): Boolean {
+            val end = at(w, h, cell, side, lo + r, k).takeIf { it >= 0 }?.let { px[it] } ?: return false
+            val visited = HashSet<Long>()
+            val todo = ArrayDeque<Long>()
+            fun push(rr: Int, kk: Int) {
+                if (rr !in 0 until rows || gaps[rr] == Int.MAX_VALUE || kk < gaps[rr] || diff(rr, kk) <= RIM) return
+                val i = at(w, h, cell, side, lo + rr, kk)
+                if (i < 0 || NeighbourSpill.channelDiff(px[i], end) > NeighbourSpill.EDGE_INK) return
+                val key = rr.toLong() shl 32 or kk.toLong()
+                if (visited.add(key)) todo.addLast(key)
+            }
+            push(r, k)
+            while (todo.isNotEmpty() && visited.size <= RUN_ON_LIMIT) {
+                val key = todo.removeFirst()
+                val rr = (key shr 32).toInt(); val kk = key.toInt()
+                if ((rr < low - BAND || rr > high + BAND) && kk > k) return true
+                for (dr in -1..1) for (dk in -1..1) if (dr != 0 || dk != 0) push(rr + dr, kk + dk)
+            }
+            return false
+        }
         val seen = BitSet()
         val shape = BitSet()
         val kept = BitSet()
@@ -279,6 +306,10 @@ internal object CardOverflow {
                     // ink across the gap: it can be a badge touching a neighbour's pill. Both cards own it.
                     val whole = count[r] == maxK[r] - minK[r] + 1
                     whose[r] = rowOwner(near, far, ours, theirs, whole)
+                    // Its far end in the next cell is that card's shape, which runs on down (or along) its cell past the rows
+                    // this one crosses the gap on: a neighbour's tile edge run into the card's border of the same color. Both
+                    // cards own the row then, each to the gap (#3205).
+                    if (whose[r] == OURS && far && theirs > 0 && runsOnPast(r, gaps[r] + theirs - 1, low, high)) whose[r] = BOTH
                     if (near && far) {
                         val rowKey = lo + r - from
                         hints.lead[side][rowKey] = whose[r]
@@ -366,6 +397,9 @@ internal object CardOverflow {
      * such a row reached a layout-card's tile 14 px further out on one screen only (#3118's replay).
      */
     private const val PEER_BAND = BAND + 2
+
+    /** How many px of the next cell's ink [side]'s `runsOnPast` follows from a crossing row's far end before it stops. */
+    private const val RUN_ON_LIMIT = 4096
 
     /** How far out from [cell]'s [side] the screen's edge lies, px. */
     private fun room(w: Int, h: Int, cell: IntArray, side: Int): Int = when (side) {
