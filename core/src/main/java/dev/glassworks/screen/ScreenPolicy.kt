@@ -143,6 +143,7 @@ class ScreenPolicy(
      */
     var blackout = false; private set
     private var lastActivity = SystemClock.elapsedRealtime()
+    private var idleHandledFor = -1L
     /** Why the screen is held ([hold]). Main thread. */
     private val holds = HashSet<String>()
 
@@ -179,6 +180,9 @@ class ScreenPolicy(
         set(v) { field = v; v?.invoke(keepOn) }
     var onBrightness: ((Float) -> Unit)? = null
         set(v) { field = v; if (v != null) sendBrightness() }
+
+    /** Called once per idle period before the timeout puts the screen to sleep. Main thread. */
+    var onIdle: (() -> Unit)? = null
 
     /** Activity hook: draw black over everything, and wake on a tap, while true ([blackout]). */
     var onBlackout: ((Boolean) -> Unit)? = null
@@ -604,6 +608,11 @@ class ScreenPolicy(
             if (near || holds.isNotEmpty() || stays.isNotEmpty() || testHeld) lastActivity = now
             val timeoutSec = prefs.idleOffSec
             if (timeoutSec > 0 && keepOn && now - lastActivity >= timeoutSec * 1000L) {
+                // lockNow can be retried until SCREEN_OFF arrives, including after an explicit off.
+                if (idleHandledFor != lastActivity) {
+                    idleHandledFor = lastActivity
+                    if (!sleepAsked && pm.isInteractive) onIdle?.invoke()
+                }
                 sleep("idle ${timeoutSec}s", asked = false)
             }
         }

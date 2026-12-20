@@ -374,6 +374,7 @@ open class MainActivity : Activity() {
             overlays.forEach { it.screenChanged() }
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
+        glassworks.screen.onIdle = ::returnAfterIdle
         glassworks.screen.onBlackout = ::showBlackout
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         startSession()
@@ -402,6 +403,8 @@ open class MainActivity : Activity() {
      * ([dev.glassworks.engine.Page.loadHome]).
      */
     private fun loadDashboard(home: Boolean = false) {
+        if (!home) firstDashboardView = null
+        awaitingDashboardView = false
         fun go(url: String) = if (home) page?.loadHome(url) else page?.load(url)
         glassworks.screen.testDashboard?.let { test ->
             Log.i(TAG, "Showing the test's dashboard (its hold); the saved dashboard and the sign-in stay as they are")
@@ -427,10 +430,13 @@ open class MainActivity : Activity() {
         }
         dashboardLoadAt = SystemClock.elapsedRealtime()
         authRedirectGuard.onDashboardLoad()
+        awaitingDashboardView = true
         go(externalize(url))
     }
 
     private var dashboardLoadAt = 0L
+    private var awaitingDashboardView = false
+    private var firstDashboardView: String? = null
 
     /** What the web engine should start with now: the test's dashboard while it has one (KioskPrefs.engineStart). */
     private fun engineStartWanted(): List<String> =
@@ -475,6 +481,7 @@ open class MainActivity : Activity() {
 
     /** A notification's view, on the panel's own HA: in place when the frontend is already up, else loaded. */
     private fun openInPage(url: String) {
+        awaitingDashboardView = false
         if (beforeNotificationPage == null) beforeNotificationPage = currentUrl
         Log.i(TAG, "Notification: opening a view")
         if (FrontendUrls.sameOrigin(currentUrl, url)) page?.post(navigate(url))
@@ -1066,16 +1073,20 @@ open class MainActivity : Activity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME)) goHome()
     }
 
-    /**
-     * Home (the panel is the home app): back to the dashboard the panel is set to, from any page Home Assistant's
-     * frontend shows (`/history`, a page HA's router sent to its own Home panel), with Vitro on or off, as a new start
-     * (Back doesn't return to the page Home left). Not during setup or with the settings menu open, and no reload when
-     * the page is the dashboard already. A pane's layer over the page (a notification's view) stays as it is.
-     */
+    private fun homeTarget(): String? {
+        if (page == null || setupPreview || (::setupOverlay.isInitialized && setupOverlay.isShowing)) return null
+        if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) return null
+        return glassworks.screen.testDashboard ?: prefs.url.ifEmpty { null }
+    }
+
+    private fun returnAfterIdle() {
+        if (!prefs.returnToDashboardOnIdle || !pageShown || usePanelLogin || beforeNotificationPage != null || threadJoinOverlay.isShowing) return
+        val dashboard = homeTarget() ?: return
+        if (FrontendUrls.shouldReturnOnIdle(currentUrl, dashboard, firstDashboardView)) loadDashboard(home = true)
+    }
+
     private fun goHome() {
-        if (page == null || setupPreview || (::setupOverlay.isInitialized && setupOverlay.isShowing)) return
-        if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) return
-        val dashboard = glassworks.screen.testDashboard ?: prefs.url.ifEmpty { return }
+        val dashboard = homeTarget() ?: return
         if (currentUrl?.let { FrontendUrls.onDashboard(it, dashboard) } == true) return
         Log.i(TAG, "Home: back to the dashboard")
         loadDashboard(home = true)
@@ -1192,6 +1203,7 @@ open class MainActivity : Activity() {
             Log.w(TAG, "open: not a URL, nor a path on a known Home Assistant; nothing opens")
             return
         }
+        awaitingDashboardView = false
         page?.load(url)
     }
 
@@ -1272,6 +1284,7 @@ open class MainActivity : Activity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (pageShown) awaitingDashboardView = false
             glassworks.screen.userActivity()
             val corner = SettingsMenu.CORNER_DP * resources.displayMetrics.density
             if (ev.x < corner && ev.y < corner) {
@@ -1726,6 +1739,10 @@ open class MainActivity : Activity() {
         if (!FrontendUrls.isAuthorizePage(sender.url, HaAuth.signedInBase)) authRedirectGuard.reset()
         // Home Assistant's sign-in page is no page to keep: the dashboard after it gets the full loading screen.
         val shown = !FrontendUrls.isAuthorizePage(sender.url, prefs.haBase)
+        if (awaitingDashboardView && shown) {
+            awaitingDashboardView = false
+            firstDashboardView = currentUrl
+        }
         handler.post {
             frontendLoading = false
             handler.removeCallbacks(hideLoading)
@@ -1847,6 +1864,7 @@ open class MainActivity : Activity() {
         glassworks.screen.onBrightness = null
         glassworks.screen.onStateChanged = null
         glassworks.screen.onTestDashboard = null
+        glassworks.screen.onIdle = null
         glassworks.screen.onBlackout = null
         glassworks.screen.stayOn(NOT_READY, false)
         glassworks.screen.stayOn(SETUP_NO_TOUCH, false)

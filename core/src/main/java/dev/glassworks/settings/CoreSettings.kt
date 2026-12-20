@@ -126,6 +126,9 @@ class CoreSettings(
         )),
         SettingsPlace.SCREEN to SettingsSection(SCREEN, "Screen", listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
             idle(),
+            switch(RETURN_TO_DASHBOARD, "Open the starting view only if an idle timeout is set", { prefs.returnToDashboardOnIdle }) {
+                prefs.returnToDashboardOnIdle = it
+            },
             lock(),
         ) + brightness() + listOfNotNull(
             rotation(),
@@ -491,6 +494,7 @@ class CoreSettings(
         const val HA_ADDRESS_ERROR = "Enter a Home Assistant address like http://homeassistant.local:8123 or 192.0.2.10:8123, or leave blank to find it automatically."
         /** The Screen page's id, and its blueprints' `pane` in the app's blueprint list (core/src/main/java/dev/glassworks/screen/page.json). */
         const val SCREEN = "screen"
+        const val RETURN_TO_DASHBOARD = "Return to dashboard when idle"
         const val ACCOUNT_TITLE = "Dashboard sign-in"
         /** The Sound page's id: the master volume. */
         const val SOUND = "sound"

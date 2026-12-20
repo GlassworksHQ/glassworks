@@ -134,7 +134,7 @@ class SettingsMenuTest {
         assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${FactoryReset.TITLE}"), m["security"])
         assertEquals(
             listOf(
-                "Wake when someone's near", "Presence range", "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,
+                "Wake when someone's near", "Presence range", "Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,
             ),
             m["screen"],
         )
@@ -185,7 +185,7 @@ class SettingsMenuTest {
     fun aqaraSettingsOnlyWhenItResolves() {
         val sections = menu(deviceSettings = false)
         assertTrue(sections.none { AqaraS1Plus.SETTINGS_TITLE in titles(it.items) })
-        assertEquals(5, sections.first { it.id == "screen" }.items.size) // Screen keeps all its rows
+        assertEquals(menu().first { it.id == "screen" }.items.size, sections.first { it.id == "screen" }.items.size)
     }
 
     @Test
@@ -214,13 +214,14 @@ class SettingsMenuTest {
             is SettingsItem.Duration -> i.save(300) { problems += it }
             else -> {}
         }
-        assertEquals(List(8) { null }, problems)
+        assertEquals(List(9) { null }, problems)
         assertEquals(KioskPrefs.AUTO, prefs.urlSetting) // blank = auto
         assertEquals(1.5f, prefs.zoom)
         assertEquals("ha.local", prefs.extraSecureHosts)
         assertFalse(prefs.hideHeader); assertFalse(prefs.hideSidebar) // one switch for both
         assertEquals("presence", prefs.screenMode) // the wake switch said always, then the picked time put presence back (#522)
         assertEquals(300, prefs.idleOffSec)
+        assertFalse(prefs.returnToDashboardOnIdle)
         assertEquals(2.1f, prefs.presenceRangeM)
         assertTrue(prefs.autoBrightness)
     }
