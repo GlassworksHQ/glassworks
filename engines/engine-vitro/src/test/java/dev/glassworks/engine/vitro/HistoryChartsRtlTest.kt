@@ -5,9 +5,12 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PathMeasure
+import android.graphics.RectF
 import dev.glassworks.engine.vitro.cards.ChartLine
 import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.ChartView
@@ -18,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.TimelineRow
 import dev.glassworks.engine.vitro.cards.TimelineState
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -56,6 +60,50 @@ class HistoryChartsRtlTest {
     }
 
     private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
+
+    // The canvas fills its rounded CSS width, clipped at its snapped edges. Read back the painted
+    // columns, including the column past the container that a left-aligned canvas can occupy.
+    private fun canvasInk(widthPx: Int, boxCss: Float = widthPx / 1.5f, insetCss: Float = 0f): IntRange {
+        val ctx = chartTestContext(end)
+        val chart = ChartView(ctx.context, 1.5f)
+        val grid = HaGridLayout(ctx.context, 12, 12, 12, stretch = true)
+        grid.addView(chart, HaGridLayout.LayoutParams(12).apply { exactWidthCss = boxCss })
+        chart.setScene { w -> ChartScene().apply { rect(ChartScene.Rect(RectF(0f, 0f, w - insetCss, 8f), Color.WHITE)) } }
+        chart.layout(0, 0, widthPx, 12)
+        val bitmap = Bitmap.createBitmap(widthPx + 2, 12, Bitmap.Config.ARGB_8888)
+        chart.draw(Canvas(bitmap))
+        val ink = (0 until bitmap.width).filter { Color.alpha(bitmap.getPixel(it, 4)) > 0 }
+        return ink.first()..ink.last()
+    }
+
+    @Test
+    fun rtlCanvasSnapsItsHalfPixelLeftEdgeTowardTheRight() {
+        // w150, w324, w672 at hdpi. At w672 a 639 CSS px canvas starts at -0.5 and ends at 958.
+        hebrew()
+        for (width in listOf(175, 436, 958)) assertEquals(0 until width, canvasInk(width))
+    }
+
+    @Test
+    fun rtlPlotKeepsItsScaleInsideTheClip() {
+        hebrew()
+        // A point 11 CSS px from the end of the 639 px canvas lands at (639 - 11) * 1.5 = 942.
+        assertEquals(0 until 942, canvasInk(958, insetCss = 11f))
+    }
+
+    @Test
+    fun rtlCanvasLeavesTheExtraColumnAtTheLeftOfAFractionalCell() {
+        // w498: the grid cell is 497.8 CSS px. After padding and border, its 464 px canvas is
+        // 696 device px wide in a 697 px box. The split lines and series start one column later.
+        hebrew()
+        assertEquals(1..696, canvasInk(697, 497.8f - 50f / 1.5f))
+    }
+
+    @Test
+    fun ltrCanvasStillStartsAtTheLeftAndRoundsItsRightEdgeUp() {
+        HaLocale.set(FrontendLocale(), notify = false)
+        assertEquals(0..958, canvasInk(958))
+        assertEquals(0..695, canvasInk(697, 497.8f - 50f / 1.5f))
+    }
 
     private fun lineSpec(containLabel: Boolean = false): LineChartSpec {
         val line = ChartLine(
