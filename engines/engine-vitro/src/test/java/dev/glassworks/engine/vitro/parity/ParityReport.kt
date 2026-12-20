@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.parity
 
 import android.graphics.Bitmap
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.text.InputType
@@ -281,7 +282,11 @@ object ParityCompare {
             for (k in idx until minOf(idx + len, c.size)) c[k] = true
         }
         val references = ref.texts
-        val needles = references.map { it.text.replace(Regex("[\\s\\u00A0]+"), " ").trim() }
+        // A bidi control in HA's text (a Hebrew number format's mark before a negative number) isn't what either engine
+        // draws: left out of HA's text as the reader leaves it out of Vitro's ([VitroRender.texts]).
+        val needles = references.map { r ->
+            r.text.filterNot { it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
+        }
         val copies = repeatedCopies(render, haSlots, references, needles, vitroTexts)
         for ((i, t) in references.withIndex()) {
             val needle = needles[i]
