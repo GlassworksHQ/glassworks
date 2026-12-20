@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -159,6 +160,8 @@ internal fun TileCardView.buildMushroomTemplate() {
         secondary.gravity = Gravity.CENTER_HORIZONTAL
         primary.textAlignment = TEXT_ALIGNMENT_CENTER
         secondary.textAlignment = TEXT_ALIGNMENT_CENTER
+        (primary as? GeckoCutText)?.centreExactly = true
+        (secondary as? GeckoCutText)?.centreExactly = true
     }
     // A vertical card's height is its content's: GeckoView stacks the 22.4 and 14.4 px lines at their fractional
     // tops (55.2 device px at 1.5x), where each TextView's own box rounds up (56) ([CssLinesColumn]).

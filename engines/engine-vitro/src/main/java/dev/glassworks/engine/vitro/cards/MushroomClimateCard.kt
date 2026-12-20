@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -66,6 +67,13 @@ internal class MushroomInputNumberLayout(context: Context, private val valueBasi
         val tx = x + Math.floorDiv(box - value.measuredWidth + 1, 2)
         val ty = paddingTop + Math.floorDiv(innerH - value.measuredHeight + 1, 2)
         value.layout(tx, ty, tx + value.measuredWidth, ty + value.measuredHeight)
+        // Center the exact text advance like GeckoView instead of rounding ceil(advance) half up (#3003).
+        val tv = value as? TextView
+        value.translationX = if (tv != null && tv.text.isNotEmpty()) {
+            val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
+            val advance = GeckoTextCut.advances(tv.text, tv.paint, au).sum().toFloat() / au
+            if (advance <= box) (x + (box - advance) / 2f) - tx else 0f
+        } else 0f
         x += box
         plus.layout(x, paddingTop, x + plus.measuredWidth, paddingTop + plus.measuredHeight)
     }

@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -173,6 +174,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             if (vertical) {
                 primary.gravity = Gravity.CENTER
                 secondary.gravity = Gravity.CENTER
+                (primary as? GeckoCutText)?.centreExactly = true
+                (secondary as? GeckoCutText)?.centreExactly = true
             }
             addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

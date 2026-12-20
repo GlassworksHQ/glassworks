@@ -115,6 +115,16 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             invalidate()
         }
 
+    /** Draw a single horizontally centered line at GeckoView's exact center ([GeckoTextCentre], #3003). */
+    var centreExactly: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            if (!v && !rtlEllipsis) textOriginPx = 0f
+            requestLayout()
+        }
+    private val exactCentre = GeckoTextCentre()
+
     /** Where this view draws its line from, in its own px: its content left, moved by [textOriginPx] (#2933). */
     fun drawLeftPx(): Float = compoundPaddingLeft.toFloat()
 
@@ -614,7 +624,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
 
     /** A right-to-left menu's line drawn from where Gecko draws it ([rtlLeftOrigin], #2292). */
     private fun updateRtlLeftOrigin() {
-        if (rtlEllipsis) layout?.let { textOriginPx = rtlLeftOrigin(it, gravity, paint.letterSpacing * textSize) }
+        if (rtlEllipsis) { layout?.let { textOriginPx = rtlLeftOrigin(it, gravity, paint.letterSpacing * textSize) }; return }
+        if (!centreExactly) return
+        textOriginPx = if (GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) {
+            exactCentre.offset(layout, text, width - compoundPaddingLeft - compoundPaddingRight, paint, resources.displayMetrics.density)
+        } else 0f
     }
 
     private fun oneLine() = maxLines == 1 && (ellipsize == TextUtils.TruncateAt.END || transformationMethod is Cut)
