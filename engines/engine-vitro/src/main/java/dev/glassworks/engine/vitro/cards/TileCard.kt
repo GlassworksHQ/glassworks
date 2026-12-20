@@ -245,7 +245,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, ctx.theme.cardBorderWidthDp, 10f, titleView, stateView)
         }
         spillIcon()
-        tileContainer?.let { snapTileState(it) }
+        tileContainer?.let { snapTileState(it); it.layoutCoverRows() }
         if (verticalInfo && mushroomColumn != null) snapMushroomTileIcon(iconBadge, unavailableBadge, titleView, stateView)
         val row = mushroom?.row ?: return
         val lp = row.layoutParams as? FrameLayout.LayoutParams ?: return

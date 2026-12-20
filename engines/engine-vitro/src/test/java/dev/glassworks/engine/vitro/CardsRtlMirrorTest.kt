@@ -206,6 +206,21 @@ class CardsRtlMirrorTest {
     }
 
     @Test
+    @Config(qualifiers = "216dpi")
+    fun coverStopSnapsBothEdgesInsideItsSvg() {
+        // The middle half of a 27 px viewport runs from 6.75 to 20.25, giving 13 solid px.
+        // A tile starts at its outer edge. Its 12 px inset less the border overhang is 15.85 device px.
+        checkCoverRow(437, 324f, listOf(16, 140, 156, 281, 297, 422), listOf(65, 212, 346), stopSize = 13)
+    }
+
+    @Test
+    @Config(qualifiers = "216dpi")
+    fun coverRowUsesTheFinalContainerPosition() {
+        // The tile content shifts right by one, while the feature's own left edge still rounds to 16.
+        checkCoverRow(438, 324f, listOf(16, 141, 157, 281, 298, 422), listOf(65, 213, 346), origin = 0.4f, stopSize = 13)
+    }
+
+    @Test
     fun coverWithoutStopSplitsTheTrackFromItsFractionalOrigin() {
         hebrew()
         checkCoverRow(747, 497.8f, listOf(17, 364, 382, 729), listOf(176, 541), stop = false, origin = -0.25f)
@@ -213,6 +228,7 @@ class CardsRtlMirrorTest {
 
     private fun checkCoverRow(
         widthPx: Int, track: Float, edges: List<Int>, icons: List<Int>, stop: Boolean = true, origin: Float = 0f,
+        stopSize: Int = 15,
     ) {
         val json = """{"type":"tile","entity":"cover.office_blind","features":[{"type":"cover-open-close"}]}"""
         val card = TileCardView(ctx(store(blind(if (stop) 15 else 3))), CardConfig("tile", JSONObject(json)))
@@ -225,7 +241,11 @@ class CardsRtlMirrorTest {
             described(card, HaText.ui("ui.card.cover.${it}_cover")) as ViewGroup
         }.sortedBy { left(it) }
         assertEquals("button edges at $track", edges, buttons.flatMap { listOf(left(it), left(it) + it.width) })
-        if (stop) assertEquals("stop square", 15, buttons[1].getChildAt(0).width)
+        if (stop) {
+            val square = buttons[1].getChildAt(0)
+            assertEquals("stop width", stopSize, square.width)
+            assertEquals("stop height", stopSize, square.height)
+        }
         assertEquals("icon origins at $track", icons, buttons.map { left(it.getChildAt(0)) })
     }
 

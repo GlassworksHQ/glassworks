@@ -204,27 +204,47 @@ internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityStat
     }
 }
 
+/** Full-width rows need the container's final left after the tile aligns its content. */
+internal fun LinearLayout.layoutCoverRows() {
+    for (i in 1 until childCount) {
+        val row = getChildAt(i)
+        if (row is CoverRow && row.visibility != GONE) row.layoutButtons(this)
+    }
+}
+
 /**
  * HA shares the space left after the gaps equally. At hdpi the 497.8 CSS px tile is 746.7 device px wide.
  * Its container extends 0.5 px past each edge (the painted border less the CSS border). Snap each button
  * edge and each icon from that same track, before rounding any of the shares (#3121).
  */
 private class CoverRow(private val tile: TileCardView) : LinearLayout(tile.context) {
+    // Gecko snaps the SVG viewport first, then each edge of the square inside it.
+    private val stopInset = ExactOrigin.roundHalfUp(5.0 * tile.cardContext.dp)
+    val stopSize = ExactOrigin.roundHalfUp(15.0 * tile.cardContext.dp) - stopInset
+
+    init {
+        clipChildren = false // the snapped track can reach a pixel past the row
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // Inline and paired controls have their own slot.
+        if (!tile.isTile || parent.parent !== tile) layoutButtons(null)
+    }
+
+    fun layoutButtons(container: LinearLayout?) {
         val count = (0 until childCount).count { getChildAt(it).visibility != GONE }
         if (count == 0) return
         val dp = tile.cardContext.dp
         val gap = 12.0 * dp
         var start = 0.0
         var track = width.toDouble()
-        // Inline and paired controls have their own slot. Only a full row spans the tile container.
-        if (tile.isTile && parent.parent === tile) {
+        if (container != null) {
             val margin = gap + tile.containerMarginPx
             val origin = ExactOrigin.of(tile)
             val cardWidth = ExactOrigin.exactWidthOf(tile) ?: tile.width.toFloat()
-            val left = tile.paddingLeft + margin
-            start = origin + left - ExactOrigin.snap(origin, left)
-            track = cardWidth - tile.paddingRight - margin - left
+            val inset = tile.paddingLeft + margin
+            start = origin + inset - container.left - left
+            track = cardWidth - tile.paddingRight - margin - inset
         }
         val share = ((track - gap * (count - 1)) / count).coerceAtLeast(0.0)
         val rtl = pageRtl(this)
@@ -239,7 +259,7 @@ private class CoverRow(private val tile: TileCardView) : LinearLayout(tile.conte
             button.layout(left, 0, ExactOrigin.roundHalfUp(x + share), height)
             val icon = button.getChildAt(0)
             val box = ExactOrigin.roundHalfUp(x + share / 2 - 10.0 * dp)
-            val inset = ExactOrigin.roundHalfUp((20.0 * dp - icon.width) / 2)
+            val inset = if (icon is MdiIconView) 0 else stopInset
             icon.offsetLeftAndRight(box + inset - left - icon.left)
         }
     }
@@ -332,7 +352,7 @@ private fun TileCardView.buildFeatureView(
                 // to whole pixels, so the square has 15 solid pixels across at hdpi.
                 val icon = if (bit == COVER_STOP) View(ctx.context) else MdiIconView(ctx.context)
                 icon.alpha = 0.95f
-                val size = ((if (bit == COVER_STOP) 10f else 20f) * ctx.dp).roundToInt()
+                val size = if (bit == COVER_STOP) coverRow.stopSize else (20f * ctx.dp).roundToInt()
                 val btn = LinearLayout(ctx.context).apply {
                     gravity = Gravity.CENTER
                     background = featureFill(ctx)
