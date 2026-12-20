@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.EmptyCardView
 import dev.glassworks.engine.vitro.ui.GridCardLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -474,6 +475,45 @@ class ModCardTest {
             """{"type": "custom:mod-card", "card": {"type": "tile", "entity": "light.a", "visibility": [{"condition": "state", "entity": "light.a", "state": "on"}]}}""",
         )
         assertNotNull("child visibility falls back because mod-card skips hui-card", WebFallback.cardReason(vis))
+    }
+
+    @Test
+    fun panelIslandInheritsZeroBorderWidthUnlessTheEnclosingCardOverridesIt() {
+        val ctx = context()
+        fun css(inherited: Map<String, String> = emptyMap()) =
+            WebIslandCardView.themeCss(ctx, fillViewport = false, inherited = inherited)
+        val zero = "--ha-card-border-width: 0;"
+        assertFalse(css().contains(zero))
+        ctx.viewType = "panel"
+        // mod-card-panel-shape: Mushroom subtracts this width on each side. With the 1px
+        // fallback its 112px light card shrinks to 110px, moving Loft up 3 device px at hdpi.
+        assertTrue(css().contains(zero))
+        val override = css(mapOf("ha-card-border-width" to "2px"))
+        assertTrue(override.contains("--ha-card-border-width: 2px;"))
+        assertFalse(override.contains(zero))
+    }
+
+    @Test
+    fun headingTextAndIconUseTheCardModColorForTheirStyle() {
+        val ctx = context().apply { cardVars = mapOf("secondary-text-color" to "#abcdef") }
+        fun check(style: String, css: String, expected: Int) {
+            val cfg = card(
+                """{"type":"heading","heading":"Loft","heading_style":"$style","icon":"mdi:bed-king",
+                    "card_mod":{"style":"ha-card { $css }"}}""",
+            )
+            val view = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx, cfg)
+            fun descendants(v: View): List<View> = if (v is ViewGroup) {
+                (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) }
+            } else listOf(v)
+            val children = descendants(view)
+            assertEquals(expected, children.filterIsInstance<TextView>().single().currentTextColor)
+            assertEquals(expected, children.filterIsInstance<MdiIconView>().single().tintColor)
+        }
+        val css = "--primary-text-color:#8a95a8; --secondary-text-color:#6f7b90;"
+        check("subtitle", css, Color.parseColor("#6f7b90"))
+        check("title", css, Color.parseColor("#8a95a8"))
+        check("subtitle", "", Color.parseColor("#abcdef"))
+        check("title", "", ctx.theme.primaryTextColor)
     }
 
     @Test
