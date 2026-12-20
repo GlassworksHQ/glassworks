@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.graphics.Region
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -26,7 +27,22 @@ internal class DashboardSurfaces : View.OnAttachStateChangeListener {
         }
     }
 
-    fun hasSurface(): Boolean = attached.isNotEmpty()
+    /**
+     * Check the paths now because cached pages can hide or move without detaching. Match ViewGroup's walk,
+     * which also visits invisible children with a running animation. Once a surface adds a hole, later
+     * siblings must get Android's normal walk so they can cover it again.
+     */
+    fun canSkip(branch: ViewGroup, region: Region?): Boolean =
+        region?.isEmpty == true && attached.none { it.participatesIn(branch) }
+
+    private fun SurfaceView.participatesIn(branch: ViewGroup): Boolean {
+        var child: View = this
+        while (child !== branch) {
+            if (child.visibility != View.VISIBLE && child.animation == null) return false
+            child = child.parent as? View ?: return false
+        }
+        return true
+    }
 
     override fun onViewAttachedToWindow(v: View) = Unit
 
