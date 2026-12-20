@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookDate
 import dev.glassworks.engine.vitro.cards.LogbookInlineLine
@@ -22,6 +23,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -360,7 +362,7 @@ class LogbookCardTest {
             }
             // rtl-he-logbook and s-logbook-title-living-room: the 36 px icon starts 7 px into a
             // 43.2 px line. With two lines, the link's own line starts 21.6 px further down.
-            assertEquals(7, linkTop("he", "\u05D9\u05D5\u05DE\u05DF", 150))
+            assertEquals(7, linkTop("he", "יומן", 150))
             assertEquals(7, linkTop("en", "Living Room", 324))
             assertEquals(28, linkTop("en", "Living Room", 150))
         } finally {
@@ -485,7 +487,7 @@ class LogbookCardTest {
      */
     private fun listCard(
         entities: List<Pair<String, String>>, registry: String, devices: String, areas: String, rows: JSONArray,
-        store: EntityStore = EntityStore(),
+        store: EntityStore = EntityStore(), title: String? = null,
     ): LogbookCardView {
         HaDisplay.applyAreas(JSONArray(areas))
         HaDisplay.applyDevices(JSONArray(devices))
@@ -502,7 +504,8 @@ class LogbookCardTest {
             now = { now },
         )
         val ids = JSONArray().apply { entities.forEach { put(it.first) } }
-        return LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "logbook").put("target", JSONObject().put("entity_id", ids))))
+        val config = JSONObject().put("type", "logbook").put("title", title).put("target", JSONObject().put("entity_id", ids))
+        return LogbookCardView(ctx, LovelaceParser.parseCard(config))
     }
 
     private fun change(id: String, state: String, agoSec: Double) = JSONObject().put("entity_id", id).put("state", state).put("when", nowSec - agoSec)
@@ -669,6 +672,35 @@ class LogbookCardTest {
         val t = texts(c)
         assertTrue(t.toString(), "Front door" in t && "Hall" in t)
         assertFalse(t.toString(), "Hall ▸ Front door" in t)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aMirroredListStacksItsChevronsAndTimesFromTheExactRowTops() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he", timeFormat = "24"), notify = false)
+            HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()
+                .put("component.lock.entity_component._.state.unlocked", "פתוח")
+                .put("component.lock.entity_component._.state.locked", "נעול")), true, listOf("lock"))
+            val c = listCard(listOf("lock.front" to "גן", "lock.back" to "גג"),
+                """[{"ei":"lock.front","en":"גן","ai":"hall"},{"ei":"lock.back","en":"גג","ai":"yard"}]""",
+                "[]", """[{"area_id":"hall","name":"Hall"},{"area_id":"yard","name":"Yard"}]""",
+                JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("lock.back", "unlocked", 2400.0))
+                    .put(change("lock.front", "locked", 7200.0)), title = "יומן")
+            showAt(c, 150)
+            val list = all(c).filterIsInstance<LogbookList>().single()
+            val rows = all(list).filterIsInstance<LogbookRow>()
+            val links = rows.map { all(it).filterIsInstance<MdiIconView>().single() }
+            val times = rows.map { all(it).filterIsInstance<TextView>().single { v -> ':' in v.text } }
+            // rtl-he-logbook: after the title's 0.2 px and two date lines, the rows start at
+            // 91.4, 218.4, 345.4 px. The first two values wrap. Each adds 126 px and a 1 px border.
+            // The last row is 92.4 px tall, so its 36 px chevron starts at 345.4 + 28.2 = 373.6.
+            assertEquals(listOf(136, 263, 374), links.map { GeckoSnap.topIn(it, list) })
+            assertEquals(listOf(197, 324, 417), times.map { GeckoSnap.topIn(it, list) + it.baseline })
+        } finally {
+            HaDisplay.forgetTranslations()
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     private fun narrowListRow(): LogbookRow {

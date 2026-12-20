@@ -416,14 +416,13 @@ internal class LogbookListLines(
  * three-line value is 101.8 device px with its border, and rows of 102 or 100.8 each added a pixel when they were whole,
  * so three rows put the next day's header 3 px low. Its [originOffset] is the card's title lines' remainder: the header
  * is whole px of lines (43 for a 43.2 px title line), where Gecko's stack of them is not, so a card with a two-line title
- * starts its list 0.4 px lower than the px it sits on (`s-logbook-title-living-room`). A listed row's height is fixed.
+ * starts its list 0.4 px lower than the px it sits on (`s-logbook-title-living-room`). A listed row includes the border in its
+ * height but centers the chevron above it (#3122).
  */
-internal class LogbookList(context: Context) : FractionalColumn(context) {
-    override fun exact(c: View): (() -> Float)? = if (c is LogbookRow && c.line == null) null else super.exact(c)
-}
+internal class LogbookList(context: Context) : FractionalColumn(context)
 
 /**
- * One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed.
+ * One `ha-logbook-entry`'s row takes its unrounded height from [LogbookInlineLine] or [LogbookListLines].
  * A flex row: the glyph on the right in a right-to-left page ([MirrorLinearLayout], #3104).
  */
 internal class LogbookRow(context: Context) : MirrorLinearLayout(context), FractionalHeight {
@@ -443,7 +442,7 @@ internal class LogbookRow(context: Context) : MirrorLinearLayout(context), Fract
     var bodyContent: android.widget.LinearLayout? = null
     var bodyBorderCss: Float = 0f
 
-    /** A narrow list row's lines, when the row reports its exact height and puts them on Gecko's px from its exact top (#3038). */
+    /** A card or narrow panel list row places its lines from its exact top (#3038, #3122). */
     var listLines: LogbookListLines? = null
 
     // Reused across layout passes to collect visible TextView children and their line counts once.
