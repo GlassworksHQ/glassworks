@@ -8,13 +8,16 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -76,6 +79,36 @@ class GlanceCardTest {
         is TextView -> listOf(v)
         is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
         else -> emptyList()
+    }
+
+    @Test
+    fun aStackKeepsTheTitleFractionThroughTheGlanceStateBaseline() {
+        // x-census-horizontal-stack-of-vertical-stacks (#2912). At w150 Humidity wraps to seven lines,
+        // Boost to five. GeckoView keeps the name and the state on independent baselines.
+        fun baselines(title: String, width: Int): List<Int> {
+            val ctx = context()
+            val css = "ha-card { border-left: 4px solid orange; padding: 4px 12px; font-size: 13px; font-weight: bold; margin-bottom: 0; }"
+            val config = LovelaceParser.parseCard(JSONObject().put("type", "markdown").put("content", "**$title**")
+                .put("card_mod", JSONObject().put("style", css)))
+            val header = MarkdownCardView(ctx, config).apply { applyCardMod(config) }
+            val card = glance(ctx = ctx)
+            val stack = ExactStackColumn(activity).apply {
+                addView(header, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 12 })
+            }
+            stack.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            stack.layout(0, 0, width, stack.measuredHeight)
+            return listOf(card.top) + texts(card).take(2).map {
+                val rect = android.graphics.Rect()
+                stack.offsetDescendantRectToMyCoords(it, rect)
+                rect.top + it.baseline
+            }
+        }
+        for (width in listOf(237, 367, 498)) {
+            assertEquals(listOf(105, 154, 272), baselines("Humidity", width))
+        }
+        assertEquals(listOf(292, 341, 459), baselines("Humidity", 107))
+        assertEquals(listOf(230, 279, 396), baselines("Boost", 106))
     }
 
     @Test

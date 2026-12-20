@@ -5,14 +5,17 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Rect
+import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -25,7 +28,27 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
  * Markdown); the `"ha-markdown$"` sheet styles the rendered elements. Templates in the content and in either sheet
  * re-render the card when they change. `text_only: true` drops the card surface and pads `2px 4px`, like HA.
  */
-class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight {
+    /**
+     * A single text block's CSS lines keep their fractional height into the next card (#2912).
+     * The wrappers add whole-pixel paddings. A header or multiple blocks have their own line
+     * boxes and margins, so the stack keeps its measured heights for those.
+     */
+    override val exactHeightPx: Float
+        get() {
+            if (hasHeader) return Float.NaN
+            var block: View = body
+            while (block is ViewGroup && block.childCount == 1) block = block.getChildAt(0)
+            val lineBox = block as? TextView ?: return Float.NaN
+            val text = lineBox.text as? Spanned ?: return Float.NaN
+            val span = text.getSpans(0, text.length, CssLineBoxSpan::class.java).singleOrNull()
+            val lines = span?.exactHeight ?: return Float.NaN
+            val drawn = lineBox.measuredHeight - lineBox.compoundPaddingTop - lineBox.compoundPaddingBottom
+            if (lines <= 0f || drawn != lines.roundToInt()) return Float.NaN
+            val natural = paddingTop + getChildAt(0).measuredHeight + paddingBottom
+            return natural - drawn + lines
+        }
+
     /** The `ha-markdown-element` box the rendered content fills, rebuilt on each update. */
     val body = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; unclip() }
 

@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.haWarningColor
@@ -41,7 +42,12 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
 /** Native HA `glance` card, in `hui-glance-card`'s order: name on top, icon in the middle, state at the bottom. */
-class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight {
+    private val grid: GlanceGrid
+
+    override val exactHeightPx: Float
+        get() = paddingTop + grid.rowsEnd + grid.paddingBottom + paddingBottom
+
     /**
      * hui-glance-card (frontend 20261028.5): ha-card's `.card-header` (20 / 16 / 24 px padding, a 24 px title on
      * 28.8 px lines that wraps, as a block does), then items in a `0 16px 4px` box (16 px on top without a header),
@@ -71,7 +77,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         // Where the grid starts in the browser, device px under the card's content top: under the header's exact
         // height (its lines are 28.8 px, scaled by the theme's font scale as [lineBox] scales them), or under the 16 px
         // `.no-header` padding.
-        val grid = GlanceGrid(ctx, showName, showIcon, showState) {
+        grid = GlanceGrid(ctx, showName, showIcon, showState) {
             if (header != null) (20f + 24f + 28.8f * ctx.theme.fontScale * header.lineCount.coerceAtLeast(1)) * ctx.dp else 16f * ctx.dp
         }.apply {
             orientation = LinearLayout.VERTICAL
@@ -210,11 +216,14 @@ internal class GlanceGrid(
     /** One item: its layout params in its row, and the views it shows. A [warned] item lays itself out. */
     class Cell(val lp: LinearLayout.LayoutParams, val name: View?, val icon: View?, val state: View?) {
         var warned = false
+        var stateTop = 0f
         /** The item's share of its row (`calc(100% / columns)`), which [lp] gives up while a warning in the row sets exact widths. */
         val weight = lp.weight
     }
 
     val cells = ArrayList<Cell>()
+    var rowsEnd = Float.NaN
+        private set
 
     /** How many measures have shared the row into [columns] (a test proves a relayout ran them, #2933 review). */
     internal var columnPasses = 0
@@ -242,10 +251,13 @@ internal class GlanceGrid(
      * at the box's right; a LinearLayout's whole-px columns put the box up to half a px off (census w150: 887.25 where
      * Vitro's view starts at 887). Each text gets the box's width ([GeckoCutText.exactBox], which cuts it), how far its
      * exact left is from where it's laid out ([GeckoCutText.textOriginPx]) and the exact right to clip at. Layout only:
-     * the draw moves and clips the line; no allocation, no measuring.
+     * the draw moves and clips the line without remeasuring it.
      */
     private fun alignText() {
         val card = rowGeometry() ?: return
+        val dp = ctx.dp
+        val fraction = ExactOrigin.ofY(card)
+        var above = Int.MIN_VALUE
         for (c in cells) {
             if (c.warned) continue
             val line = c.name ?: c.icon ?: c.state ?: continue
@@ -257,6 +269,14 @@ internal class GlanceGrid(
             val box = c.weight * colW - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
             place(c.name, card, cardOrigin + boxLeft, box)
             place(c.state, card, cardOrigin + boxLeft, box)
+            // Centering the state in a rounded 33 px box loses the fraction from the stack above
+            // and the name's 33.6 px line. Snap the baseline from their unrounded sum (#2912).
+            val state = c.state as? GlanceLine ?: continue
+            val top = GeckoSnap.au(fraction + c.stateTop, dp)
+            // All states share the same typeface and size.
+            if (above == Int.MIN_VALUE) above = GeckoSnap.baselineInLine(state.paint, GeckoSnap.au(22.4f * dp, dp), dp)
+            val baseline = card.paddingTop + GeckoSnap.snap(top + above, dp)
+            state.baselineAt(baseline - GeckoSnap.topIn(cell, card))
         }
     }
 
@@ -446,12 +466,14 @@ internal class GlanceGrid(
                     it.height = px(iconEnd) - px(iconTop)
                     it.bottomMargin = px(badgeEnd) - px(iconEnd)
                 }
+                c.stateTop = badgeEnd
                 (c.state?.layoutParams as? LinearLayout.LayoutParams)?.height = px(stateEnd) - px(badgeEnd)
                 c.lp.bottomMargin = px(end) - px(stateEnd)
             }
             // A row of warnings only: each 8 px all round its name, its 24 px icon and its entity id, no margin.
             y = y + rowHeight
         }
+        rowsEnd = y
     }
 }
 
