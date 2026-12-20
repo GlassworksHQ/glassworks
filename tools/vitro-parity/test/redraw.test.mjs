@@ -318,3 +318,9 @@ test("the screens queued again leave the run's drawn screens, the others' times 
   assert.deepEqual(done, { b001: 1200, b002: 3400, b003: 560 }, 'a new object');
   assert.deepEqual(withoutScreens(done, []), done);
 });
+
+test('a stale album cover gets the existing single redraw and the next frame is graded (#3230)', () => {
+  const stale = vitro({ islands: { drawn: 8, total: 8, outcome: 'out of time waiting for island artwork' } });
+  assert.equal(vitroStep(screen(), stale), 'unsettled');
+  assert.equal(vitroStep(screen({ redrawn: 'unsettled' }), stale), 'keep');
+});

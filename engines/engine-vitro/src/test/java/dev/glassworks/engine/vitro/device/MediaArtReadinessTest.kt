@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.device
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -82,5 +83,42 @@ class MediaArtReadinessTest {
         assertFalse(IslandReadiness.done("a", JSONObject("""{"card":true,"settled":false}"""), held, 0))
         assertFalse(IslandReadiness.done("a", report("iconsPending" to 2), held, 0))
         assertFalse(IslandReadiness.done("a", null, held, 0))
+    }
+
+    @Test
+    fun settledIslandStillShowingTheSpeakerWaitsForTheDecodedAlbumCentre() {
+        // Run 50607239711 b591, slots 35 and 50. Both reports had mediaArtPending 0.
+        val slots = listOf(
+            JSONObject("""{"islandIds":["wide"],"islandRects":[[828,6447,747,194]]}"""),
+            JSONObject("""{"islandIds":["narrow"],"islandRects":[[1089,7280,225,350]]}"""),
+        )
+        val state = report("mediaArtPending" to 0, "thumbnails" to JSONArray("""[{"x":37,"y":37,"rgb":16766584}]"""))
+        val reports = JSONObject().put("wide", state).put("narrow", state)
+        assertTrue(IslandReadiness.done("wide", state, mutableMapOf(), 0))
+        fun waiting(pixel: (Int, Int) -> Int) = IslandArtwork.pending(slots, reports, 1.5f, 1620, 8100, pixel)
+        val background = 0xff1c1c1c.toInt()
+        val album = 0xffffd678.toInt()
+        // The two 5 x 5 samples from vitro.png are identical on this run.
+        val speaker = intArrayOf(
+            0x1c1c1c, 0x1c1c1c, 0x1c1c1c, 0x222b32, 0x3f698f,
+            0x1c1c1c, 0x1c1c1c, 0x1c1c1c, 0x1c1c1c, 0x1f2326,
+            0x3b6184, 0x2e4255, 0x1d1e1f, 0x1c1c1c, 0x1c1c1c,
+            0x44739e, 0x44739e, 0x3c6183, 0x1d1e1f, 0x1c1c1c,
+            0x44739e, 0x44739e, 0x44739e, 0x2c4053, 0x1c1c1c,
+        )
+        assertTrue(waiting { x, y -> speaker[(y - 6501) * 5 + x - 882] })
+        assertTrue(waiting { x, y -> if (x < 1000) album else speaker[(y - 7334) * 5 + x - 1143] })
+        assertFalse(waiting { x, y ->
+            if ((x == 883 && y == 6502) || (x == 1144 && y == 7335)) album else background
+        })
+    }
+
+    @Test
+    fun aClippedOrMissingSampleNeverReadsPixelsOffTheIsland() {
+        val slot = JSONObject("""{"islandIds":["a","b"],"islandRects":[[0,0,30,30],[60,60,50,50]]}""")
+        val reports = JSONObject("""{"a":{"thumbnails":[{"x":37,"y":37,"rgb":0}]},"b":{"thumbnails":[{"x":22,"y":22,"rgb":0}]}}""")
+        for (states in listOf(reports, JSONObject(), null)) {
+            assertFalse(IslandArtwork.pending(listOf(slot), states, 1.5f, 80, 80) { _, _ -> error("off screen") })
+        }
     }
 }

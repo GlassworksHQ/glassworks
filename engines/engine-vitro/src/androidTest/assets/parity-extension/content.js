@@ -699,7 +699,7 @@
     // checks the two are the same). DeviceParityRun's islandDone waits for none pending. Each card's art is decoded
     // once a thumbnail, kept here.
     const artMemo = new WeakMap();
-    function mediaArtPending(root, memo, newImage) {
+    function mediaArtPending(root, memo, newImage, sample) {
       const all = [];
       const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
       walk(root);
@@ -750,7 +750,7 @@
           try {
             const img = newImage();
             img.src = src;
-            img.decode().then(done, done);
+            img.decode().then(() => { if (sample) seen.rgb = sample(img); }).then(done, done);
           } catch (err) {
             done();
           }
@@ -771,12 +771,32 @@
       }
       return { pending, cards };
     }
+    // A visible page can still have its old speaker icon on the surface after the DOM replaced it (#3230).
+    // Report the thumbnail centre in viewport CSS px and one opaque pixel of the decoded image. The card
+    // paints it centred with background-size: cover. Never send the picture URL or bytes.
+    const centrePixel = (img) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, Math.floor(img.naturalWidth / 2), Math.floor(img.naturalHeight / 2), 1, 1, 0, 0, 1, 1);
+      const [red, green, blue, alpha] = ctx.getImageData(0, 0, 1, 1).data;
+      return alpha === 255 ? (red << 16) | (green << 8) | blue : undefined;
+    };
+    const thumbnail = (e) => {
+      const seen = artMemo.get(e);
+      if (!seen || seen.rgb === undefined) return null;
+      const el = e.shadowRoot && e.shadowRoot.querySelector('.entity__artwork');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2, rgb: seen.rgb };
+    };
     const state = () => {
       const all = [];
       const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
       walk(document);
       measureMedia(all);
-      const art = mediaArtPending(document, artMemo, () => new Image());
+      const art = mediaArtPending(document, artMemo, () => new Image(), centrePixel);
       const iconsPending = all.filter((e) => {
         if (e.localName !== 'ha-icon') return false;
         const [prefix, name] = String(e.icon || e.getAttribute('icon') || '').split(':', 2);
@@ -811,6 +831,7 @@
         mediaPending: all.filter(mediaOff).length, mediaNudged,
         // What each mini-media-player's artwork waits on (the first four), and how many wait (#2939).
         mediaArtPending: art.pending, mediaArt: art.cards,
+        thumbnails: all.filter((e) => e.localName === 'mini-media-player' && e.isConnected).map(thumbnail).filter(Boolean),
         // Each mini-media-player as it lays out now (#1721): its own measure, and the widths of its info and power
         // strip, which share one row (a page whose info took the row drew no power button where HA's page has one).
         // The first four only: a deliberate cap on the diagnostic's size, like the icons' slice(0, 8).

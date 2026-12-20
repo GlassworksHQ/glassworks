@@ -1004,3 +1004,42 @@ test('the dialog note keeps the latest 20 connects: one after 20 is kept, and th
   assert.equal(m[0].at, 101);
   assert.deepEqual(m[19], { at: 999, w: 720, h: 5400, sheetQuery: true, mode: 'bottom-sheet' });
 });
+
+test('a decoded island thumbnail reports its visible centre for the compositor check (#3230)', async () => {
+  const mmp = Object.assign(miniMediaPlayer({ width: 150, height: 233, broke: true, cardHeight: 233 }), {
+    config: { artwork: 'default' }, player: { picture: '/album.png', hasArtwork: true },
+    picture: '/album.png', thumbnail: 'url(data:image/png;base64,AAAA)',
+  });
+  const query = mmp.shadowRoot.querySelector;
+  const art = { getBoundingClientRect: () => ({ x: 17, y: 17, width: 40, height: 40 }) };
+  mmp.shadowRoot.querySelector = (sel) => sel === '.entity__artwork' ? art : query(sel);
+  class Image {
+    naturalWidth = 300;
+    naturalHeight = 300;
+    async decode() {}
+  }
+  const { context, timers } = boot({
+    pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [mmp],
+    stored: { gw_control: 'http://homeassistant.local' }, extra: { Image },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const calls = [];
+  context.document.createElement = () => ({ getContext: () => ({
+    drawImage: (img, ...args) => calls.push(args),
+    getImageData: () => ({ data: [255, 214, 120, 255] }),
+  }) });
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  let last;
+  context.fetch = async (url, init) => { last = JSON.parse(init.body).state; };
+  const report = async () => {
+    await timers.find((x) => x.ms === 400).fn();
+    return last;
+  };
+  assert.equal((await report()).mediaArtPending, 1);
+  assert.deepEqual((await report()).thumbnails, [{ x: 37, y: 37, rgb: 0xffd678 }]);
+  await report();
+  assert.deepEqual(calls, [[150, 150, 1, 1, 0, 0, 1, 1]], 'one centre sample per thumbnail');
+  mmp.shadowRoot.querySelector = query;
+  assert.deepEqual((await report()).thumbnails, [], 'no sample for a card showing an icon');
+});

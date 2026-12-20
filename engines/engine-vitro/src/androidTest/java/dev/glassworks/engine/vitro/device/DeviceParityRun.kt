@@ -1147,8 +1147,12 @@ class DeviceParityRun {
             val flats = islands.mapIndexed { k, s -> val r = rect(s); partial[k] || flat(shot, r[0], r[1], r[2], r[3]) }
             drawn = flats.count { !it }
             val crops = islands.map { s -> val r = rect(s); cropHash(shot, r[0], r[1], r[2], r[3]) }
-            shot.recycle()
             val states = runCatching { JSONObject(http("GET", "$control/island/states")) }.getOrNull()
+            val artPending = try {
+                IslandArtwork.pending(islands, states, density, shot.width, shot.height, shot::getPixel)
+            } finally {
+                shot.recycle()
+            }
             if (states != null && states.length() > 0) reported = true
             val now = SystemClock.elapsedRealtime()
             fun pageDone(s: JSONObject, reports: JSONObject?, at: Long): Boolean {
@@ -1181,8 +1185,12 @@ class DeviceParityRun {
             if (shown == total && pagesIn) {
                 if (inSince == 0L) inSince = now
                 // Named for what decided it: the fallback with no time left for the pixels is a wait that ran out.
-                if (crops == prevCrops) { outcome = IslandMiss.waitOutcome("in and still", fallback, deadline - now, ISLAND_PASS_MS); break }
-                if (now - inSince > ISLAND_HOLD_MS) { outcome = IslandMiss.waitOutcome("in, still changing after ${ISLAND_HOLD_MS} ms", fallback, deadline - now, ISLAND_PASS_MS); break }
+                if (!artPending && crops == prevCrops) { outcome = IslandMiss.waitOutcome("in and still", fallback, deadline - now, ISLAND_PASS_MS); break }
+                if (now - inSince > ISLAND_HOLD_MS) {
+                    val why = if (artPending) "out of time waiting for island artwork" else "in, still changing after ${ISLAND_HOLD_MS} ms"
+                    outcome = IslandMiss.waitOutcome(why, fallback, deadline - now, ISLAND_PASS_MS)
+                    break
+                }
             } else {
                 inSince = 0L
             }
