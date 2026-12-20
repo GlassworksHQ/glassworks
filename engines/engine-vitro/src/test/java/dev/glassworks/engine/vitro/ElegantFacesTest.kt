@@ -21,6 +21,7 @@ import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.LetterSpacingSpan
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.TodoListCardView
@@ -81,6 +82,37 @@ class ElegantFacesTest {
             if (bitmap.getPixel(x, y) ushr 24 > 32) bounds.union(x, y, x + 1, y + 1)
         }
         return bounds
+    }
+
+    @Test fun aSingleLineThaiNameKeepsItsTallVowelAboveThePrimaryBox() {
+        val ctx = testContext(activity)
+        for (toggle in listOf(null, HaSwitchView(ctx))) {
+            val row = EntityRowView(ctx, EntityRowView.paint(ctx), toggle)
+            row.setName("ไฟห้องครัว")
+            if (toggle == null) row.setState("21")
+            row.commit()
+            checkThaiInk(row)
+        }
+    }
+
+    private fun checkThaiInk(row: EntityRowView) {
+        for (width in listOf(225, 486, 747, 1008)) {
+            row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            row.layout(0, 0, width, row.measuredHeight)
+            val name = row.drawnTexts().first()
+            fun firstInk(draw: (Canvas) -> Unit): Int {
+                val bitmap = Bitmap.createBitmap(width, row.height, Bitmap.Config.ARGB_8888)
+                draw(Canvas(bitmap))
+                return (0 until row.height).first { y ->
+                    (name.clipLeft until name.clipLeft + name.clipWidth).any { x -> bitmap.getPixel(x, y) ushr 24 > 32 }
+                }
+            }
+            val full = firstInk {
+                it.translate(name.left.toFloat(), name.top.toFloat())
+                name.layout.draw(it)
+            }
+            assertEquals("first ink row at $width px", full, firstInk { row.draw(it) })
+        }
     }
 
     @Test fun standaloneRowsUsePrimaryGeometry() {
