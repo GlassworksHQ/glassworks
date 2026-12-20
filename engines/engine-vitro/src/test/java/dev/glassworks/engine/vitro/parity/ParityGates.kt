@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.parity
 
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -296,7 +295,9 @@ object ParityGates {
      * peak is at most the color's own contrast, so whatever else the box holds (an image under the text) is neither
      * ink nor the peak the ink is measured against.
      *
-     * An 8-connected ink component is dropped when all of these hold (#3226):
+     * A bright digit can touch a faded link through their antialiased edges (#3246). [CrossingInk] first
+     * traces its stronger core from beyond the edge. In the remaining mask an 8-connected component
+     * is dropped when all of these hold (#3226):
      * (a) it lies entirely inside another same-slot run's box ([otherBoxes], from [neighbourBoxes] using
      *     `weighBox ?: box` identically on both sides);
      * (b) it does not connect to any of the target's ink outside that box (guaranteed by (a) on an 8-connected
@@ -344,17 +345,10 @@ object ParityGates {
         val on = BooleanArray(sub.size) { min(1.0, contrast[it] / peak) >= INK_CUT }
         var measuredPeak = peak
         if (otherBoxes.isNotEmpty() && minGapPx > 0.0) {
-            val removedBrightInk = dropForeignComponents(on, boxW, boxH, x0, y0, otherBoxes, minGapPx, bg, contrast, crossings) { x, y ->
+            val ink = CrossingInk(boxW, boxH, x0, y0, bg, contrast, minGapPx) { x, y ->
                 if (x in 0 until w && y in 0 until h) abs(luma(px[y * w + x]) - bg) / 255.0 else 0.0
             }
-            if (removedBrightInk) {
-                // A full-strength digit must not set the normalization for a faded link.
-                var retained = 0.0
-                for (i in on.indices) if (on[i]) retained = max(retained, contrast[i])
-                measuredPeak = min(peak, retained)
-                // Restore antialiased edges below the old cut, without restoring any removed component.
-                for (i in on.indices) if (contrast[i] / peak < INK_CUT) on[i] = contrast[i] / measuredPeak >= INK_CUT
-            }
+            measuredPeak = ink.filter(on, otherBoxes, peak, crossings)
         }
         val columns = if (withColumns) DoubleArray(boxW) else null
         var mass = 0.0
@@ -374,128 +368,7 @@ object ParityGates {
     }
 
     data class Neighbour(val box: IntArray, val color: Int?, val text: String = "")
-    data class Crossing(val owner: String, val direction: Int, val height: Int, val ownerHeight: Int, val offsetY: Int)
-
-    /** Returns whether brighter ink was removed. [contrastAt] reads beyond the measured rows. */
-    private fun dropForeignComponents(
-        on: BooleanArray, boxW: Int, boxH: Int, x0: Int, y0: Int, otherBoxes: List<Neighbour>, minGapPx: Double,
-        bg: Double, contrast: DoubleArray, crossings: MutableList<Crossing>?, contrastAt: (Int, Int) -> Double,
-    ): Boolean {
-        val seen = BooleanArray(on.size)
-        val stack = IntArray(on.size)
-        class Comp(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int, val pixels: IntArray, val inside: Boolean)
-        val inside = ArrayList<Comp>()
-        val outside = ArrayList<Comp>()
-        for (start in on.indices) {
-            if (!on[start] || seen[start]) continue
-            var sp = 0
-            stack[sp++] = start
-            seen[start] = true
-            var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
-            val pixels = ArrayList<Int>()
-            while (sp > 0) {
-                val idx = stack[--sp]
-                pixels += idx
-                val dy = idx / boxW
-                val dx = idx - dy * boxW
-                if (dx < minX) minX = dx
-                if (dx > maxX) maxX = dx
-                if (dy < minY) minY = dy
-                if (dy > maxY) maxY = dy
-                for (ny in max(0, dy - 1)..min(boxH - 1, dy + 1)) {
-                    val row = ny * boxW
-                    for (nx in max(0, dx - 1)..min(boxW - 1, dx + 1)) {
-                        val ni = row + nx
-                        if (on[ni] && !seen[ni]) {
-                            seen[ni] = true
-                            stack[sp++] = ni
-                        }
-                    }
-                }
-            }
-            val ax0 = x0 + minX; val ax1 = x0 + maxX
-            val ay0 = y0 + minY; val ay1 = y0 + maxY
-            val whollyInside = otherBoxes.any { (ob) ->
-                ax0 >= ob[0] && ax1 < ob[0] + ob[2] && ay0 >= ob[1] && ay1 < ob[1] + ob[3]
-            }
-            val comp = Comp(minX, maxX, minY, maxY, pixels.toIntArray(), whollyInside)
-            if (whollyInside) inside += comp else outside += comp
-        }
-        if (outside.isEmpty() || inside.isEmpty()) return false
-        // Ignore tiny unowned specks (e.g. a neighbouring icon tip at y=0..3) when measuring vertical gap and column span.
-        val maxOutside = outside.maxOf { it.pixels.size }
-        val anchors = outside.filter { it.pixels.size * 20 >= maxOutside }
-        val anchorMinX = anchors.minOf { it.minX }
-        val anchorMaxX = anchors.maxOf { it.maxX }
-        // A clipped edge alone could be our own mark. Require a continuous stroke into the
-        // neighbour for at least the same distance as the blank gap test (three pixels at 11 sp, 1.5x).
-        val depth = ceil(minGapPx).toInt().coerceAtLeast(2)
-        val anchorPeak = anchors.maxOf { anchor -> anchor.pixels.maxOf { contrast[it] } }
-        var removedBrightInk = false
-        fun continues(cand: Comp, edge: Int, step: Int): Boolean {
-            // Restrict this to ink between the target strokes. Leave a detached mark on its own
-            // rows to the usual gap test, even if its box clips a pixel from another line.
-            if (cand.minX <= anchorMinX || cand.maxX >= anchorMaxX) return false
-            if (anchors.none { cand.minY <= it.maxY && it.minY <= cand.maxY }) return false
-            // A thin glyph can be faint throughout. Keep it if it reaches the middle of our line,
-            // even if a descender extends past the edge. The flood fill already connected the
-            // component inside the box, so its height gives the depth on this side of the edge.
-            if (cand.maxY - cand.minY + 1 !in depth..(boxH / 2)) return false
-            val stroke = cand.pixels.maxOf { contrast[it] }
-            val end = y0 + edge + step * depth
-            return otherBoxes.any { (ob, color, text) ->
-                // Opacity can fade a link without changing its reported text colour. A faint
-                // component alone cannot establish ownership. Its peak and the neighbour's
-                // declared contrast must agree and both differ from the anchor strokes.
-                val reported = abs(luma(color ?: return@any false) - bg) / 255.0
-                val low = min(stroke, reported)
-                val high = max(stroke, reported)
-                if (low < NO_INK || high > low * INK_OVER) return@any false
-                val bright = low >= anchorPeak * INK_OVER
-                if (!bright && high * INK_OVER > anchorPeak) return@any false
-                val xs = ob[0] until ob[0] + ob[2]
-                val ys = ob[1] until ob[1] + ob[3]
-                if (x0 + cand.minX !in xs || x0 + cand.maxX !in xs ||
-                    y0 + cand.minY !in ys || y0 + cand.maxY !in ys || end !in ys
-                ) return@any false
-                // Follow all reachable columns one row at a time, including diagonal steps.
-                var columns = cand.pixels.filter { it / boxW == edge }.map { x0 + it % boxW }.toSet()
-                for (d in 1..depth) {
-                    val y = y0 + edge + step * d
-                    val next = mutableSetOf<Int>()
-                    for (x in columns) for (nx in x - 1..x + 1) {
-                        if (nx in xs && contrastAt(nx, y) in (INK_CUT * max(anchorPeak, stroke))..(reported * INK_OVER)) next.add(nx)
-                    }
-                    if (next.isEmpty()) return@any false
-                    columns = next
-                }
-                crossings?.add(Crossing(text, step, boxH, ob[3], ob[1] - y0))
-                if (bright) removedBrightInk = true
-                true
-            }
-        }
-        for (cand in inside) {
-            if ((cand.maxY == boxH - 1 && continues(cand, boxH - 1, 1)) ||
-                (cand.minY == 0 && continues(cand, 0, -1))
-            ) {
-                for (idx in cand.pixels) on[idx] = false
-                continue
-            }
-            // Condition (d): keep components overlapping the anchor ink's column span (with 1 px slack).
-            if (cand.maxX >= anchorMinX - 1 && cand.minX <= anchorMaxX + 1) continue
-            val gap = anchors.minOf { o ->
-                when {
-                    cand.maxY < o.minY -> o.minY - cand.maxY - 1
-                    o.maxY < cand.minY -> cand.minY - o.maxY - 1
-                    else -> -1
-                }
-            }
-            if (gap >= minGapPx) {
-                for (idx in cand.pixels) on[idx] = false
-            }
-        }
-        return removedBrightInk
-    }
+    data class Crossing(val owner: String, val direction: Int)
 
     /**
      * Other same-slot runs' known boxes (`weighBox ?: box`, identical on both sides) overlapping [target]'s box (#3226).
@@ -513,7 +386,7 @@ object ParityGates {
     }
 
     /** A taller line box can admit a crossing on just one side. Only accept the same ownership
-     * and vertical overlap on both sides. Horizontal glyph bounds may round a pixel apart. */
+     * and direction on both sides. The platform line heights can differ (22 vs 26 px at w672). */
     fun pairedProfiles(
         p: TextPair, web: IntArray, ww: Int, wh: Int, vitro: IntArray, vw: Int, vh: Int, density: Float,
         webRuns: List<Run>, vitroRuns: List<Run>, withColumns: Boolean = false,
