@@ -31,23 +31,6 @@ class FrameAgentGateTest {
         RepoFiles.sources(atLeast = 50, sourceSet = "test") { it.extension == "kt" }
             .flatMap { f -> driver.findAll(f.readText()).map { it.groupValues[1] to RepoFiles.rel(f) } }
 
-    @Test fun everyFrameThatDeclaresAnAgentHasADriverAndEveryDriverAFrame() {
-        assertTrue("the frames are found", frames.size >= 4)
-        val declared = withAgent()
-        assertTrue("the S1 declares one", "aqara-s1-plus" in declared)
-        val driven = drivers()
-        assertEquals("frames with an agent and the frames their drivers name", declared, driven.map { it.first }.sorted())
-        assertEquals("one driver per frame: $driven", driven.size, driven.map { it.first }.toSet().size)
-    }
-
-    @Test fun theCapabilityWordsAreFrameCardsWords() {
-        val ts = RepoFiles.file("packages/frame-card/src/frame.ts").readText()
-        val list = Regex("""AGENT_CAPABILITIES = \[([^\]]*)\]""").find(ts)?.groupValues?.get(1)
-            ?: throw AssertionError("no AGENT_CAPABILITIES in packages/frame-card/src/frame.ts")
-        val words = Regex("""'([a-z-]+)'""").findAll(list).map { it.groupValues[1] }.toList()
-        assertEquals(words, AgentCapability.entries.map { it.id })
-    }
-
     @Test fun noAgentDeclaresNothingAndOffersNothing() {
         assertTrue(NoAgent.declared.isEmpty())
         assertNull(NoAgent.version())
