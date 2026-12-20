@@ -1,6 +1,0 @@
-{
-  "play.shards.description.intercom": "Turns the panel into an intercom: panels call each other with no server to set up, and a SIP door station can ring it too.",
-  "play.shards.description.photos": "A full-screen clock over photos from Home Assistant's My media or an Immich album, as the panel's screensaver.",
-  "play.shards.from": "From Glassworks · built into this app",
-  "play.shards.intro": "These shards come with this version of Glassworks from Google Play, and are updated with it. Turn one on to start it."
-}
