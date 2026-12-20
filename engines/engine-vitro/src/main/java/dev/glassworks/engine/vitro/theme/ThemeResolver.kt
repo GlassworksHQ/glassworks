@@ -365,6 +365,9 @@ object ThemeResolver {
     private val URL_PATTERN = Regex("""url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)
     private val LINEAR_GRADIENT_PATTERN = Regex("""linear-gradient\(\s*(?:([\d.]+)deg\s*,)?\s*(.+)\)""", RegexOption.IGNORE_CASE)
     private val RADIAL_GRADIENT_PATTERN = Regex("""radial-gradient\(\s*(.+)\)""", RegexOption.IGNORE_CASE)
+    // HA's var(--primary-text-color, …) fallback on the root differs from the light theme's own color.
+    private val PAGE_TEXT_LIGHT = 0xFF212121.toInt()
+    private val PAGE_TEXT_DARK = 0xFFE1E1E1.toInt()
     private const val HA_DEFAULT_FONT_SIZE_PX = 14f
     private const val MIN_FONT_SCALE = 0.7f
     private const val MAX_FONT_SCALE = 2.2f
@@ -594,9 +597,16 @@ object ThemeResolver {
         // On HA's page a cycle leaves the variable unset, so the root takes its var() fallback (#3093).
         // An existing value like "banana" instead invalidates color after substitution. The root has no parent
         // to inherit from, so it takes the initial black even on a dark card. Keep the variable itself intact.
-        val primaryText = when (val value = resolved["primary-text-color"]) {
-            null -> if (dark) 0xFFE1E1E1.toInt() else 0xFF212121.toInt()
-            else -> CssColors.parse(value) ?: android.graphics.Color.BLACK
+        val pageFallback = if (dark) PAGE_TEXT_DARK else PAGE_TEXT_LIGHT
+        val value = resolved["primary-text-color"]?.trim()?.lowercase(Locale.ROOT)
+        val primaryText = when {
+            value == null || value in CSS_WIDE_KEYWORDS -> pageFallback
+            // A function outside Vitro’s parser can still be a valid color in HA.
+            else -> CssColors.parse(value) ?: if (COLOR_FUNCTION.containsMatchIn(value) || value == "currentcolor") {
+                ThemeDefaults.color("primary-text-color", dark)!!
+            } else {
+                android.graphics.Color.BLACK
+            }
         }
         // Other unparseable colors take HA's default ([ThemeDefaults]).
         fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
@@ -1034,7 +1044,7 @@ object ThemeResolver {
 
     /** A length: a zero may drop its unit (`0`, `0.0`, `.0`), any other needs one. */
     private val BORDER_LENGTH = Regex("""0*\.?0+|\d*\.?\d+(?:px|r?em|pt|pc|cm|mm|in|q|vh|vw|vmin|vmax|ch|ex)""")
-    private val COLOR_FUNCTION = Regex("""^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(""")
+    private val COLOR_FUNCTION = Regex("""^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(""")
     private val IDENT = Regex("""-?[a-z_][a-z0-9_-]*""")
 
     /** One declaration of [name] in a theme's card-mod CSS, its value with any `!important` kept. */
