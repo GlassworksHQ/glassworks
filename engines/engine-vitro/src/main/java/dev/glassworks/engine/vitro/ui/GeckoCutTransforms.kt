@@ -12,13 +12,30 @@ import android.text.method.TransformationMethod
 import android.text.style.MetricAffectingSpan
 import android.view.View
 
+/** Narrow helpers keeping [Cut] and [Directed] private to this file. */
+internal object GeckoCutTransforms {
+    fun isCut(method: TransformationMethod?): Boolean = method is Cut
+    fun cutInner(method: TransformationMethod?): TransformationMethod? = (method as? Cut)?.inner
+    fun unwrapCut(method: TransformationMethod?): TransformationMethod? = if (method is Cut) method.inner else method
+    fun cutMatches(
+        method: TransformationMethod?, keep: Int, inner: TransformationMethod?, rtl: String?, ltr: String?, keepAscent: Int, keepDescent: Int,
+    ): Boolean = method is Cut && method.keep == keep && method.inner === inner && method.rtl == rtl && method.ltr == ltr &&
+        method.keepAscent == keepAscent && method.keepDescent == keepDescent
+    fun cut(
+        inner: TransformationMethod?, keep: Int, rtl: String?, ltr: String? = null, keepAscent: Int = 0, keepDescent: Int = 0,
+    ): TransformationMethod = Cut(inner, keep, rtl, ltr, keepAscent, keepDescent)
+    fun directedMark(method: TransformationMethod?): Char? = (method as? Directed)?.mark
+    fun unwrapDirected(method: TransformationMethod?): TransformationMethod? = if (method is Directed) method.inner else method
+    fun directed(inner: TransformationMethod?, mark: Char): TransformationMethod = Directed(inner, mark)
+}
+
 /**
  * The text cut after [keep] chars with "…" ([NativeCut.keep]'s answer), over [inner]'s transformation; or, in a menu
  * that reads right to left ([rtl]) or a left-to-right line with right-to-left text ([ltr]), the clusters Gecko keeps
  * from the visual start ([GeckoTextCut.rtlPrefix], [GeckoTextCut.ltrPrefix]). A right-to-left cut keeps the full text's
  * fallback ascent and descent ([keepAscent], [keepDescent]) when it leaves only Latin glyphs (#2292).
  */
-internal class GeckoCutTransform(
+private class Cut(
     val inner: TransformationMethod?,
     val keep: Int,
     val rtl: String?,
@@ -65,7 +82,7 @@ internal class GeckoCutTransform(
 }
 
 /** The text behind [mark], a zero-width direction mark the paragraph takes, over [inner]'s transformation. */
-internal class GeckoDirectedTransform(val inner: TransformationMethod?, val mark: Char) : TransformationMethod {
+private class Directed(val inner: TransformationMethod?, val mark: Char) : TransformationMethod {
     override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
         val t = inner?.getTransformation(source, view) ?: source ?: return null
         // A text without spans stays a String: the cheaper layout, and the one a caller's own mark would get.

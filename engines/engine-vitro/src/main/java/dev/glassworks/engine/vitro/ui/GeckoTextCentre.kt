@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.graphics.Typeface
 import android.text.Layout
 import android.text.TextPaint
 import android.view.Gravity
@@ -18,8 +19,9 @@ import android.view.Gravity
  * spacing split half before and half after each glyph. In a box much wider than a short line that shifts Android's
  * draw up to 1 device px right of GeckoView's.
  *
- * Cached per `(layout, text, box, textSize, letterSpacing)` so repeated layout passes cost nothing. Returns `0f` for
- * empty, multi-line, overflowing or ellipsized lines (Gecko starts an overflowing line at its box's start).
+ * Cached per `(layout, text, box, textSize, letterSpacing, typeface, appUnitsPerDevPx, direction)` so repeated layout
+ * passes cost nothing without returning stale offsets after face, density, or bidi changes. Returns `0f` for empty,
+ * multi-line, overflowing or ellipsized lines (Gecko starts an overflowing line at its box's start).
  */
 internal class GeckoTextCentre {
     private var centredLayout: Layout? = null
@@ -27,19 +29,29 @@ internal class GeckoTextCentre {
     private var centredBox = 0
     private var centredSize = 0f
     private var centredSpacing = 0f
+    private var centredTypeface: Typeface? = null
+    private var centredAu = 0
+    private var centredDir = 0
     private var cachedOffset = 0f
 
     fun offset(line: Layout?, text: CharSequence, box: Int, paint: TextPaint, dp: Float): Float {
         val size = paint.textSize
         val spacing = paint.letterSpacing
+        val typeface = paint.typeface
+        val au = GeckoTextCut.appUnitsPerDevPx(dp)
+        val dir = if (line != null && line.lineCount > 0) line.getParagraphDirection(0) else 0
         if (line === centredLayout && text === centredText && box == centredBox &&
-            size == centredSize && spacing == centredSpacing
+            size == centredSize && spacing == centredSpacing && typeface === centredTypeface &&
+            au == centredAu && dir == centredDir
         ) return cachedOffset
         centredLayout = line
         centredText = text
         centredBox = box
         centredSize = size
         centredSpacing = spacing
+        centredTypeface = typeface
+        centredAu = au
+        centredDir = dir
         cachedOffset = if (line != null && line.lineCount == 1 && text.isNotEmpty() && box > 0 && line.getEllipsisCount(0) == 0) {
             geckoCentreOffset(line, text, box, paint, dp)
         } else 0f
@@ -50,6 +62,16 @@ internal class GeckoTextCentre {
         fun isHorizontallyCentred(gravity: Int, layoutDirection: Int): Boolean =
             (Gravity.getAbsoluteGravity(gravity, layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL
 
+        /** Where Android starts drawing a single horizontally centered line inside a [box]-px content area. */
+        fun androidCentredLeft(line: Layout, box: Int, paint: TextPaint): Float {
+            val spacing = paint.letterSpacing * paint.textSize
+            val rtl = line.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
+            val extent = line.getLineMax(0)
+            val androidLeft = if (rtl) ((box - (-extent.toInt() and 1.inv())) shr 1) - extent
+            else ((box - (extent.toInt() and 1.inv())) shr 1).toFloat()
+            return androidLeft + spacing / 2f
+        }
+
         fun geckoCentreOffset(line: Layout, text: CharSequence, box: Int, paint: TextPaint, dp: Float): Float {
             val au = GeckoTextCut.appUnitsPerDevPx(dp)
             val advance = GeckoTextCut.advances(text, paint, au).sum().toFloat() / au
@@ -57,10 +79,7 @@ internal class GeckoTextCentre {
             val spacing = paint.letterSpacing * paint.textSize
             val rtl = line.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
             val gecko = (box - advance) / 2f + if (rtl) spacing else 0f
-            val extent = line.getLineMax(0)
-            val androidLeft = if (rtl) ((box - (-extent.toInt() and 1.inv())) shr 1) - extent
-            else ((box - (extent.toInt() and 1.inv())) shr 1).toFloat()
-            return gecko - (androidLeft + spacing / 2f)
+            return gecko - androidCentredLeft(line, box, paint)
         }
     }
 }

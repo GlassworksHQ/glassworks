@@ -1789,7 +1789,7 @@ class CssLineText(context: Context) : GeckoCutText(context) {
         canvas.save()
         val big = height.toFloat() + 10_000f
         if (clipsInline) canvas.clipRect((compoundPaddingLeft + scrollX).toFloat(), -big, (width - compoundPaddingRight + scrollX).toFloat(), big)
-        canvas.translate(compoundPaddingLeft.toFloat(), extendedPaddingTop.toFloat())
+        canvas.translate(compoundPaddingLeft.toFloat() + textOriginPx, extendedPaddingTop.toFloat())
         l.draw(canvas)
         canvas.restore()
         GeckoUnderline.draw(this, canvas)

@@ -72,7 +72,20 @@ internal class MushroomInputNumberLayout(context: Context, private val valueBasi
         value.translationX = if (tv != null && tv.text.isNotEmpty()) {
             val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
             val advance = GeckoTextCut.advances(tv.text, tv.paint, au).sum().toFloat() / au
-            if (advance <= box) (x + (box - advance) / 2f) - tx else 0f
+            if (advance <= box) {
+                val l = tv.layout
+                val spacing = tv.paint.letterSpacing * tv.textSize
+                val rtl = l != null && l.lineCount == 1 && l.getParagraphDirection(0) == android.text.Layout.DIR_RIGHT_TO_LEFT
+                val androidStart = tv.compoundPaddingLeft + if (l != null && l.lineCount == 1 &&
+                    dev.glassworks.engine.vitro.ui.GeckoTextCentre.isHorizontallyCentred(tv.gravity, tv.layoutDirection)
+                ) {
+                    dev.glassworks.engine.vitro.ui.GeckoTextCentre.androidCentredLeft(l, tv.width - tv.compoundPaddingLeft - tv.compoundPaddingRight, tv.paint)
+                } else {
+                    spacing / 2f
+                }
+                val geckoStart = x + (box - advance) / 2f + if (rtl) spacing else 0f
+                geckoStart - (tx + androidStart)
+            } else 0f
         } else 0f
         x += box
         plus.layout(x, paddingTop, x + plus.measuredWidth, paddingTop + plus.measuredHeight)

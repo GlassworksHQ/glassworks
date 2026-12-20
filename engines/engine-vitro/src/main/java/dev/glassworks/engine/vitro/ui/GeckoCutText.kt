@@ -2,15 +2,12 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Rect
 import android.text.Layout
-import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.method.SingleLineTransformationMethod
 import android.text.method.TransformationMethod
-import android.text.style.MetricAffectingSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.TextView
@@ -160,7 +157,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             if (field == v) return
             field = v
             if (v) {
-                (transformationMethod as? GeckoCutTransform)?.let { transformationMethod = it.inner }
+                if (GeckoCutTransforms.isCut(transformationMethod)) transformationMethod = GeckoCutTransforms.cutInner(transformationMethod)
                 gecko = false
             } else if (clipScrolling) {
                 setHorizontallyScrolling(false)
@@ -240,12 +237,12 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     private fun direct() {
         val mark = wantedMark()
         val current = transformationMethod
-        val cut = current as? GeckoCutTransform
-        val under = if (cut != null) cut.inner else current
-        if ((under as? GeckoDirectedTransform)?.mark == mark) return
+        val cut = GeckoCutTransforms.isCut(current)
+        val under = if (cut) GeckoCutTransforms.cutInner(current) else current
+        if (GeckoCutTransforms.directedMark(under) == mark) return
         val own = own(under)
-        val next = if (mark == null) own else GeckoDirectedTransform(own, mark)
-        if (cut != null) uncut(next) else transformationMethod = next
+        val next = if (mark == null) own else GeckoCutTransforms.directed(own, mark)
+        if (cut) uncut(next) else transformationMethod = next
     }
 
     /** The specs of the last measure, laid out or not. */
@@ -574,7 +571,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         apply(box, limit)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return -1
-        val inner = (transformationMethod as? GeckoCutTransform)?.inner
+        val inner = GeckoCutTransforms.cutInner(transformationMethod)
         val whole = inner?.getTransformation(text, this) ?: text
         val wants = ceil(Layout.getDesiredWidth(whole, paint).toDouble()).toInt() + compoundPaddingLeft + compoundPaddingRight
         keepWholeWidth(wants, limit, widthMeasureSpec)
@@ -607,9 +604,10 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * rounded up, as BoringLayout rounds it). It then shows the whole text with its END ellipsis back, as it was set.
      */
     private fun fitsAgain(box: Float?): Boolean {
-        val cut = transformationMethod as? GeckoCutTransform ?: return false
+        if (!GeckoCutTransforms.isCut(transformationMethod)) return false
+        val inner = GeckoCutTransforms.cutInner(transformationMethod)
         // A right-to-left cut is measured without its mark ([needsRtlMark], #2292); any other text's counts it.
-        val whole = (if (cutFromRight) own(cut.inner) else cut.inner)?.getTransformation(text, this) ?: text
+        val whole = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
         if (box != null) {
             val w = Layout.getDesiredWidth(whole, paint)
             // Within a px of the box, whether it fits is NativeCut's (Gecko's) call, as [keepFor] makes it.
@@ -617,7 +615,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
                 if (NativeCut.keep(whole, cutPaint(), box, w) != GeckoTextCut.WHOLE) return false
             } else if (ceil(w.toDouble()) > box) return false
         }
-        uncut(cut.inner)
+        uncut(inner)
         return true
     }
 
@@ -632,7 +630,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     }
 
     /** The caller's transformation under [method]: [method] without the mark [Directed] put over it. */
-    private fun own(method: TransformationMethod?): TransformationMethod? = if (method is GeckoDirectedTransform) method.inner else method
+    private fun own(method: TransformationMethod?): TransformationMethod? = GeckoCutTransforms.unwrapDirected(method)
 
     /** A right-to-left menu's line drawn from where Gecko draws it ([rtlLeftOrigin], #2292). */
     private fun updateRtlLeftOrigin() {
@@ -643,7 +641,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         } else 0f
     }
 
-    private fun oneLine() = maxLines == 1 && (ellipsize == TextUtils.TruncateAt.END || transformationMethod is GeckoCutTransform)
+    private fun oneLine() = maxLines == 1 && (ellipsize == TextUtils.TruncateAt.END || GeckoCutTransforms.isCut(transformationMethod))
 
     /** What Android's own layout kept: [GeckoTextCut.WHOLE] when it isn't ellipsized, else the chars before "…". */
     private fun androidKeep(): Int {
@@ -668,7 +666,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     /** Shows the cut for a [box] px wide content box ([NativeCut]): [Cut] over the view's own transformation. */
     private fun apply(box: Float?, limit: Int?) {
         val current = transformationMethod
-        val inner = if (current is GeckoCutTransform) current.inner else current
+        val inner = GeckoCutTransforms.unwrapCut(current)
         val shown = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
         var keep = when {
             box == null -> GeckoTextCut.WHOLE
@@ -700,9 +698,8 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         } else null
         val keepA = if (rtl != null) normal.ascent else 0
         val keepD = if (rtl != null) normal.descent else 0
-        if (current !is GeckoCutTransform || current.keep != keep || current.inner !== inner || current.rtl != rtl || current.ltr != ltr ||
-            current.keepAscent != keepA || current.keepDescent != keepD) {
-            transformationMethod = GeckoCutTransform(inner, keep, rtl, ltr, keepA, keepD)
+        if (!GeckoCutTransforms.cutMatches(current, keep, inner, rtl, ltr, keepA, keepD)) {
+            transformationMethod = GeckoCutTransforms.cut(inner, keep, rtl, ltr, keepA, keepD)
         }
         if (ellipsize != null) ellipsize = null
         // Keep a fitting RTL cut at its real right edge. Android otherwise lays it out at 2^20 px,
