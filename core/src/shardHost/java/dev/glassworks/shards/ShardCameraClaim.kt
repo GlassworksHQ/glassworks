@@ -137,6 +137,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
             synchronized(this@ShardCameraClaim) {
                 val cam = shared
                 if (owner !== this || cam == null) return
+                val prevAnalyzer = this.analyzer
                 this.analyzer = analyzer
                 if (analyzer == null) {
                     leaving?.close()
@@ -159,6 +160,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                         if (opened == null) {
                             fps = prevFps
                             currentSink = prevSink
+                            this.analyzer = prevAnalyzer
                         }
                     }
                     sink = opened
@@ -208,14 +210,23 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
          */
         private inner class Sink(private val first: CountDownLatch?) : SharedCamera.Sink {
             override fun frame(frame: SharedCamera.Frame) {
+                var recoveredSeq: Long? = null
                 try {
                     // Only the current sink delivers: a frame finishing on the take's sink or a previous rate's sink
                     // after analyze() swapped sinks must not reach the analyzer (#3249).
-                    if (synchronized(this@ShardCameraClaim) { currentSink === this && analyzer != null }) {
-                        worker.offer(frame, this)
+                    val deliver = synchronized(this@ShardCameraClaim) {
+                        if (currentSink !== this) return
+                        // CameraHub starts a replacement sink with on=true and sends it no started() when the gate is
+                        // unchanged; it sends frames only to a sink that's on, on the same thread as started() and lost(),
+                        // so a frame on the current sink proves they flow again (#3250 review).
+                        if (framesLost) recoveredSeq = markFramesChangedLocked(lost = false)
+                        analyzer != null
                     }
+                    if (deliver) worker.offer(frame, this)
                 } finally {
                     first?.countDown()
+                    // Outside the claim's lock, in seq order with the hub's own started() and lost() (#3250 review).
+                    recoveredSeq?.let { deliverStatus(it, lost = false) }
                 }
             }
 
@@ -224,23 +235,32 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
             override fun lost() = framesChanged(this, lost = true)
         }
 
-        private fun framesChanged(from: Sink, lost: Boolean) {
-            val seq = synchronized(this@ShardCameraClaim) {
-                if (owner !== this || currentSink !== from || framesLost == lost) return
-                framesLost = lost
-                if (lost) {
-                    leaving?.close()
-                    leaving = null
-                } else if (analyzer != null && leaving == null) {
-                    leaving = shared?.leaving()
-                }
-                ++statusVersion
+        private fun markFramesChangedLocked(lost: Boolean): Long {
+            framesLost = lost
+            if (lost) {
+                leaving?.close()
+                leaving = null
+            } else if (analyzer != null && leaving == null) {
+                leaving = shared?.leaving()
             }
+            return ++statusVersion
+        }
+
+        private fun deliverStatus(seq: Long, lost: Boolean) {
+            // Serialized on statusLock (never held inside ShardCameraClaim) so replaced-sink callbacks can't reorder.
             synchronized(statusLock) {
                 if (seq <= deliveredStatusVersion) return
                 deliveredStatusVersion = seq
                 selfLost(lost)
             }
+        }
+
+        private fun framesChanged(from: Sink, lost: Boolean) {
+            val seq = synchronized(this@ShardCameraClaim) {
+                if (owner !== this || currentSink !== from || framesLost == lost) return
+                markFramesChangedLocked(lost)
+            }
+            deliverStatus(seq, lost)
         }
 
         /**
