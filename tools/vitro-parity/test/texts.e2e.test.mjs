@@ -15,7 +15,8 @@ const tile = (x, name, cut = true) => `<ha-card style="position:absolute;left:${
   <div style="position:absolute;left:56px;right:10px;top:12px;font:500 14px sans-serif;white-space:nowrap;${cut ? 'overflow:hidden;text-overflow:ellipsis' : ''}">${name}</div></ha-card>`;
 const LONG = 'Living Room Temperature Sensor Long Name';
 
-async function texts(html, slots) {
+// [also]: a function evaluated in the same page after the slots, its result last.
+async function texts(html, slots, also) {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   try {
@@ -23,6 +24,7 @@ async function texts(html, slots) {
     await page.setContent(`<style>body{margin:0}</style>${html}`);
     const out = [];
     for (const s of slots) out.push(await page.evaluate(slotTexts, s));
+    if (also) out.push(await page.evaluate(also));
     return out;
   } finally {
     await browser.close();
@@ -45,11 +47,35 @@ test('texts: a name its tile cuts counts in its own slot only, though its range 
 test("texts: a one-line name an ellipsis cuts records where (#3013)", { skip }, async () => {
   // Chromium lays an ellipsized line out whole and again cut where the ellipsis takes over, as it does a clamped one:
   // the glyphs left showing have a box in both. `cut` is after the last of them, in the collapsed text.
-  const [a] = await texts(tile(0, LONG), [A]);
+  // Where it should cut, from the line as this Chromium lays it out, whatever its fonts: after the last character whose
+  // right edge, in the whole line, leaves room before the box's content edge for the "…" in the same font. Never after a
+  // space: one left before the "…" draws nothing, and Chromium gives it no box of its own there. (The capture's fonts
+  // cut after "Living Room Te", 14; CI's runner after "Living Room Tem", 15.)
+  const fits = () => {
+    const div = document.querySelector('ha-card > div');
+    const n = div.firstChild;
+    const s = getComputedStyle(div);
+    const edge = div.getBoundingClientRect().right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
+    const probe = document.createElement('span');
+    probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${s.font}`;
+    probe.textContent = '\u2026';
+    document.body.append(probe);
+    const ellipsis = probe.getBoundingClientRect().width;
+    probe.remove();
+    const one = document.createRange();
+    let k = 0;
+    for (let i = 0; i < n.length; i++) {
+      one.setStart(n, i); one.setEnd(n, i + 1);
+      const right = Math.max(...[...one.getClientRects()].map((b) => b.right));
+      if (right <= edge - ellipsis + 0.01 && /\S/.test(n.data[i])) k = i + 1;
+    }
+    return k;
+  };
+  const [a, expected] = await texts(tile(0, LONG), [A], fits);
   const name = a.find((t) => t.text === LONG);
   assert.equal(name.clipped, true);
-  // "Living Room Te…": chars 0 to 13 show in the 122 px box at the capture's fonts, so the cut is 14.
-  assert.equal(name.cut, 14, `cut after “${LONG.slice(0, name.cut)}”`);
+  assert.ok(expected > 0 && expected < LONG.length, `the setup: the "…" cuts the name, after ${expected}`);
+  assert.equal(name.cut, expected, `cut after “${LONG.slice(0, name.cut)}”, expected after “${LONG.slice(0, expected)}”`);
   assert.equal(name.breaks, undefined);
   // Cut bare, with no ellipsis, a name records none.
   const [b] = await texts(tile(0, LONG).replace('text-overflow:ellipsis', 'text-overflow:clip'), [A]);
