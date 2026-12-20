@@ -6,22 +6,25 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.view.View.MeasureSpec
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.Sfnt
 import dev.glassworks.engine.vitro.model.SectionConfig
-import dev.glassworks.engine.vitro.ui.buildSection
-import dev.glassworks.engine.vitro.ui.VitroView
-import dev.glassworks.testing.RepoFiles
-import java.io.File
-import android.view.View.MeasureSpec
-import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildSection
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.primaryMetrics
+import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,20 +44,24 @@ import org.robolectric.annotation.GraphicsMode
 class ElegantFacesTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    /** A 14 sp line laid out 300 px wide, the flag forced to [elegant]. */
-    private fun line(text: String, elegant: Boolean, family: String = "Roboto"): TextView = TextView(activity).apply {
-        textSize = 14f
-        cssTypeface = VitroFonts.typeface(activity, Inter.REGULAR, 14f, fontFamily = family)
+    private fun line(value: String, css: Boolean, family: String = "Roboto"): TextView = TextView(activity).apply {
+        textSize = 24f
+        val face = VitroFonts.typeface(activity, Inter.REGULAR, 24f, fontFamily = family)
+        if (css) cssTypeface = face else typeface = face
         includeFontPadding = false
-        isElegantTextHeight = elegant
-        this.text = text
-        measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        layout(0, 0, 300, measuredHeight)
+        text = value
+        measure(MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        layout(0, 0, 480, measuredHeight)
     }
 
-    @Test fun vitrosTextsTakeTheElegantFaces() {
-        val face = VitroFonts.typeface(activity, Inter.REGULAR, 14f)
-        assertTrue(TextView(activity).apply { cssTypeface = face }.paint.isElegantTextHeight)
+    private fun ink(view: TextView): Rect {
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        val bounds = Rect()
+        for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) {
+            if (bitmap.getPixel(x, y) ushr 24 > 32) bounds.union(x, y, x + 1, y + 1)
+        }
+        return bounds
     }
 
     @Test fun canvasTextTakesTheElegantFaces() {
@@ -64,18 +71,25 @@ class ElegantFacesTest {
 
     @Test fun aLatinLineKeepsItsBaselineAndHeight() {
         for (family in listOf("Roboto", "Inter")) {
-            val on = line("Kitchen ceiling light", elegant = true, family = family)
-            val off = line("Kitchen ceiling light", elegant = false, family = family)
+            val on = line("Kitchen ceiling light", css = true, family = family)
+            val off = line("Kitchen ceiling light", css = false, family = family)
             assertEquals("$family baseline", off.baseline, on.baseline)
             assertEquals("$family height", off.height, on.height)
         }
     }
 
-    @Test fun anArabicRunSitsLowerInTheElegantFace() {
-        fun inkTop(v: TextView) = Rect().also { v.paint.getTextBounds(v.text.toString(), 0, v.text.length, it) }.top
-        val on = line("الإلكترونيات", elegant = true)
-        val off = line("الإلكترونيات", elegant = false)
-        assertTrue("its ink starts lower (${inkTop(on)} > ${inkTop(off)})", inkTop(on) > inkTop(off))
+    @Test fun theMeasuredArabicRunDrawsInTheElegantFace() {
+        val text = "الإلكترونيات"
+        val view = line(text, css = true)
+        val compact = line(text, css = false)
+        val drawn = ink(view)
+        assertTrue("the ink sits lower relative to the baseline", drawn.top - view.baseline > ink(compact).top - compact.baseline)
+        val canvasPaint = Paint(view.paint).apply { cssTypeface = view.typeface }
+        val bounds = Rect().also { canvasPaint.getTextBounds(text, 0, text.length, it) }
+        // Advance includes the two side bearings, even when no ink reaches the edge.
+        val bearings = canvasPaint.measureText(text) - bounds.width()
+        assertEquals("ink extent on the laid-out line", view.layout.getLineWidth(0) - bearings, drawn.width().toFloat(), 2f)
+        assertEquals("same shaping for the canvas", canvasPaint.measureText(text), view.layout.getLineWidth(0), 0.5f)
     }
 
     private val fonts = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/fonts")
@@ -91,8 +105,12 @@ class ElegantFacesTest {
         for ((name, face) in faces) {
             val p = Paint().apply { textSize = 36f; cssTypeface = face }
             val standard = Paint(p).apply { isElegantTextHeight = false }
-            fun metrics(paint: Paint) = paint.fontMetrics.let { listOf(it.ascent, it.descent, it.top, it.bottom) }
-            if (metrics(standard) != metrics(p)) changes += "$name: ${metrics(standard)} to ${metrics(p)}"
+            fun metrics(fm: Paint.FontMetrics) = fm.let { listOf(it.ascent, it.descent, it.top, it.bottom) }
+            val expected = metrics(standard.fontMetrics)
+            val actual = metrics(p.primaryMetrics())
+            if (actual != expected) changes += "$name: $expected to $actual"
+            val view = TextView(activity).apply { cssTypeface = face; paint.textSize = 36f }
+            assertEquals(name, expected, metrics(view.paint.fontMetrics))
         }
         assertTrue(changes.toString(), changes.isEmpty())
     }
@@ -102,7 +120,7 @@ class ElegantFacesTest {
         val m = requireNotNull(Sfnt.metrics(file.readBytes()))
         CssLineBoxSpan.registerWebFace(m.unitsPerEm, m.hheaAscent, m.hheaDescent, m.typoAscent, m.typoDescent, m.typoLineGap, m.useTypo)
         val paint = Paint().apply { textSize = 21f; cssTypeface = Typeface.createFromFile(file) }
-        val fm = paint.fontMetrics
+        val fm = paint.primaryMetrics()
         assertEquals(listOf(19, 5), CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, paint.textSize).toList())
     }
 

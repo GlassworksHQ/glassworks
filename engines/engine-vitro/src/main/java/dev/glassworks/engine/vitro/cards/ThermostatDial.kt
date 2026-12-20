@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Color
@@ -914,7 +915,7 @@ internal class ThermostatDialView(
 
     /** The baseline of [p]'s text in a CSS line box of [lineH] px at [top]: Blink's half-leading. */
     private fun lineBaseline(top: Float, lineH: Float, p: Paint): Float {
-        p.getFontMetrics(fmBuf)
+        p.primaryMetrics(fmBuf)
         val a = -fmBuf.ascent
         val d = fmBuf.descent
         return top + (lineH - (a + d)) / 2f + a
@@ -928,7 +929,7 @@ internal class ThermostatDialView(
      * with Blink's split (#2235). Its unit and the state keep [lineBaseline]: they match.
      */
     private fun geckoLineBaseline(top: Float, lineH: Float, p: Paint): Float {
-        p.getFontMetrics(fmBuf)
+        p.primaryMetrics(fmBuf)
         return top + CssLineBoxSpan.geckoAbove(-fmBuf.ascent, fmBuf.descent, p.textSize, lineH)
     }
 

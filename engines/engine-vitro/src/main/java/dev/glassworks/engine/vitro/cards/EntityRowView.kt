@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.needsElegantFace
 
 /**
  * A plain entities-card row, `hui-generic-entity-row` with a toggle or its state at the end, as one view: it draws the
@@ -525,7 +526,7 @@ internal class EntityRowView(
      * Android's own ellipsis ([NativeCut]) and laid out as one boring line of the kept characters and the "…".
      */
     private class RowText(
-        val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean, private val density: Float = 1f,
+        private val primary: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean, private val density: Float = 1f,
         /** Whether the page reads right to left: its names keep their logical cut ([RowTextCut.applies]). */
         private val pageRtl: () -> Boolean = { false },
     ) {
@@ -542,6 +543,8 @@ internal class EntityRowView(
                 BoringLayout.make(text, paint, width, alignment, m, false, null, 0, true)
         }
 
+        var paint: TextPaint = primary
+            private set
         var text: CharSequence = ""
             private set
 
@@ -573,6 +576,8 @@ internal class EntityRowView(
         fun set(t: CharSequence): Boolean {
             if (TextUtils.equals(text, t)) return false
             text = t
+            // The base paint is shared across rows. Give only a run that needs different shaping its own copy.
+            paint = if (t.needsElegantFace()) TextPaint().apply { set(primary); isElegantTextHeight = true } else primary
             relayoutText()
             desired = -1
             minContent = -1
@@ -854,6 +859,7 @@ internal class EntityRowView(
             val sp = ctx.scaledSp(14f)
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+            isElegantTextHeight = false
             color = ctx.theme.primaryTextColor
         }
     }

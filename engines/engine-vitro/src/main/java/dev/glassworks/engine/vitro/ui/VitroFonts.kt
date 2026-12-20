@@ -8,6 +8,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.InputFilter
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.MetricAffectingSpan
 import android.widget.TextView
 import dev.glassworks.engine.vitro.fonts.CssFontFaces
 import dev.glassworks.engine.vitro.fonts.WebFonts
@@ -286,25 +291,59 @@ class VitroFontContext(base: Context, val fontFamily: String) : ContextWrapper(b
 const val CSS_TEXT_FLAGS = Paint.LINEAR_TEXT_FLAG or Paint.SUBPIXEL_TEXT_FLAG
 
 /**
- * Text on [this] drawn as a browser draws it ([CSS_TEXT_FLAGS], no hinting), in the faces GeckoView picks: Android's
- * elegant ones for the scripts that have a compact twin (Arabic's Noto Naskh Arabic over its "UI" face, Thai, Lao,
- * Khmer, Myanmar, several Indic scripts). The compact faces sit higher on the baseline: an Arabic title drew 6 device
- * px high (#3096, #3133). The flag leaves the primary font's ascent and descent (Roboto's, Inter's) as they are, so a
- * line box read from them doesn't move. Idempotent.
+ * Android's elegant fallback faces sit on GeckoView's baselines (#3133). Setting the flag on the base paint
+ * would replace even Inter's and web fonts' metrics with fixed numbers, including the padding of Latin lines.
+ * Apply it to the shaping run instead, for both measurement and drawing. Plain labels keep their original
+ * CharSequence and BoringLayout. A filter also sees later state updates without making the text editable.
  */
-fun TextView.setCssText() {
-    // The hinting first: setPaintFlags lays the text out again only when the flags change.
-    if (paint.hinting != Paint.HINTING_OFF) paint.hinting = Paint.HINTING_OFF
-    if (paintFlags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS) paintFlags = paintFlags or CSS_TEXT_FLAGS
-    // The paint's flag: TextView's getter is API 28, the setter API 21.
-    if (!paint.isElegantTextHeight) isElegantTextHeight = true
+private class ElegantRun : MetricAffectingSpan() {
+    override fun updateMeasureState(p: TextPaint) { p.isElegantTextHeight = true }
+    override fun updateDrawState(p: TextPaint) { p.isElegantTextHeight = true }
 }
 
-/** [TextView.setCssText] for text drawn or measured straight on a canvas. */
+// Arabic, Indic scripts, Thai, Lao, Myanmar and Khmer have UI variants in Android's fallback list.
+internal fun CharSequence.needsElegantFace(start: Int = 0, end: Int = length): Boolean {
+    for (i in start until end) {
+        when (this[i].code) {
+            in 0x0600..0x06ff, in 0x0750..0x077f, in 0x0870..0x0eff, in 0x1000..0x109f,
+            in 0x1780..0x17ff, in 0xa9e0..0xa9ff, in 0xaa60..0xaa7f, in 0xfb50..0xfdff, in 0xfe70..0xfefc -> return true
+        }
+    }
+    return false
+}
+
+private val elegantFallback = InputFilter { source, start, end, _, _, _ ->
+    if (!source.needsElegantFace(start, end)) return@InputFilter null
+    if (source is Spanned && source.getSpans(start, end, ElegantRun::class.java).any {
+            source.getSpanStart(it) <= start && source.getSpanEnd(it) >= end
+        }) return@InputFilter null
+    SpannableString(source.subSequence(start, end)).apply {
+        setSpan(ElegantRun(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+}
+
+/** Text drawn as a browser draws it ([CSS_TEXT_FLAGS], no hinting). Idempotent. */
+fun TextView.setCssText() {
+    if (paint.hinting != Paint.HINTING_OFF) paint.hinting = Paint.HINTING_OFF
+    if (paintFlags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS) paintFlags = paintFlags or CSS_TEXT_FLAGS
+    if (elegantFallback !in filters) {
+        filters += elegantFallback
+        if (text.needsElegantFace()) text = text
+    }
+}
+
+/** Canvas text shapes and draws with the same fallback. Read line metrics with [primaryMetrics]. */
 fun Paint.setCssText() {
     hinting = Paint.HINTING_OFF
     flags = flags or CSS_TEXT_FLAGS
     isElegantTextHeight = true
+}
+
+/** The primary face's metrics before Android substitutes its fixed elegant metrics. */
+internal fun Paint.primaryMetrics(out: Paint.FontMetrics = Paint.FontMetrics()): Paint.FontMetrics {
+    val primary = if (isElegantTextHeight) Paint(this).apply { isElegantTextHeight = false } else this
+    primary.getFontMetrics(out)
+    return out
 }
 
 /**
