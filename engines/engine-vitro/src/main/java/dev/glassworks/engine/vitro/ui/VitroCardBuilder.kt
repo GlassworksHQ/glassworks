@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.R
@@ -149,19 +150,37 @@ private const val CARD_SHADOW_VAR = "ha-card-box-shadow"
 /**
  * hui-panel-view sets these properties on its one hui-card. Only that card gets layout="panel":
  * a direct hui-stack-card (including a grid) restores the theme on #root. A stack inside mod-card
- * has no panel layout, so its children still inherit the panel's shape (#3232).
+ * has no panel layout, so its children still inherit the panel's shape (#3232). A conditional
+ * does not forward layout. An entity-filter does, but native-options.json's filterCard admits
+ * only entities. HA's frontend handles an entity-filter with a stack or grid inside.
  */
 internal fun VitroCardContext.forPanel(rootType: String): VitroCardContext {
     if (rootType == "horizontal-stack" || rootType == "vertical-stack" || rootType == "grid") return this
     val properties = mapOf(
         CARD_BORDER_WIDTH_VAR to "0",
-        CARD_RADIUS_VAR to (theme.vars["ha-border-radius-square"] ?: "0"),
+        CARD_RADIUS_VAR to theme.panelRadius(),
         CARD_SHADOW_VAR to "none",
     ) + cardVars
     return VitroCardContext(session, scope.copy(theme = theme.withPanelShape(properties), cardVars = properties))
 }
 
+// ThemeResolver already substituted var() into vars. Fold a fixed calc() once for the native
+// surface and the island alike: parseDimensionDp alone would take just the first term.
+private fun ResolvedTheme.panelRadius(): String {
+    val radius = vars["ha-border-radius-square"] ?: return "0"
+    if (!radius.startsWith("calc(", ignoreCase = true) || !radius.endsWith(')')) return radius
+    // Keep percentages and unfamiliar units for the browser. Both em and rem refer to
+    // HA's 14px root here (WebIslandPage), whereas Markdown uses 16px for rem.
+    if (!FIXED_PANEL_TERMS.matches(radius.substring(5, radius.lastIndex))) return radius
+    val length = radius.replace("rem", "em", ignoreCase = true)
+    val px = MdCascade.length(length, 14f, 0f)?.takeIf { it.isFinite() } ?: return radius
+    return "${px.coerceAtLeast(0f)}px"
+}
+
+private val FIXED_PANEL_TERMS = Regex("""(?:[0-9.()\s+*/-]|px|em|rem|pt)++""", RegexOption.IGNORE_CASE)
+
 // Native surfaces use the resolved dimensions for both their stroke and their content insets.
+// Keep theme.vars as the page's values: native CSS readers overlay cardVars (e.g. BarCard).
 // Islands get the same properties through cardVars, including a nearer card-mod declaration.
 private fun ResolvedTheme.withPanelShape(properties: Map<String, String>): ResolvedTheme {
     val width = properties[CARD_BORDER_WIDTH_VAR]

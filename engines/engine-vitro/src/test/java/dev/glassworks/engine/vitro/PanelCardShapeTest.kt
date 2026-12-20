@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import dev.glassworks.engine.vitro.cards.ModCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -23,6 +24,8 @@ import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,7 +43,7 @@ class PanelCardShapeTest {
     private val entity = """{"type":"custom:mushroom-entity-card","entity":"light.lounge"}"""
     private val stack = """{"type":"vertical-stack","cards":[$light,{"type":"grid","columns":1,"cards":[$entity]}]}"""
 
-    private fun cards(root: String, type: String = "panel"): List<CardSurface> {
+    private fun cards(root: String, type: String = "panel", page: Map<String, String> = emptyMap()): List<CardSurface> {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore().apply { putLocal(EntityState("light.lounge", "on", mapOf("brightness" to 150))) }
         val view = VitroView(activity, store, Color.BLACK).apply {
@@ -48,7 +51,8 @@ class PanelCardShapeTest {
             useTestSession(accessToken = { FakeHaServer.TOKEN })
             val tint = ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#006655"))
             val frame = ThemeCatalog.ThemeDefinition(mapOf("ha-card-border-width" to "2px", "ha-card-border-radius" to "4px"))
-            setThemes(ThemeCatalog(themes = mapOf("Tint" to tint, "Frame" to frame)))
+            val themes = mapOf("Tint" to tint, "Frame" to frame, "Page" to ThemeCatalog.ThemeDefinition(page))
+            setThemes(ThemeCatalog(defaultTheme = "Page", themes = themes))
             setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"$type","cards":[$root]}]}""")), null)
         }
         shadowOf(Looper.getMainLooper()).idle()
@@ -76,6 +80,38 @@ class PanelCardShapeTest {
             assertShape(cards(root).single(), 18f, 1)
         }
         assertShape(cards(entity).single(), 0f, 0)
+    }
+
+    @Test fun aConditionalDoesNotForwardPanelLayoutToItsStack() {
+        val nested = cards("""{"type":"conditional","conditions":[],"card":$stack}""")
+        assertEquals(2, nested.size)
+        nested.forEach { assertShape(it, 0f, 0) }
+    }
+
+    @Test fun theFrontendHandlesAnEntityFilterThatForwardsPanelLayoutToAStack() {
+        fun reason(inner: String): String? {
+            val filter = """{"type":"entity-filter","entities":["light.lounge"],"state_filter":["on"],"card":$inner}"""
+            return WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject("""{"type":"panel","cards":[$filter]}""")))
+        }
+        assertNull(reason("""{"type":"entities"}"""))
+        for (type in listOf("grid", "horizontal-stack", "vertical-stack")) {
+            assertNotNull(type, reason("""{"type":"$type","cards":[$entity]}"""))
+        }
+    }
+
+    @Test fun onlyTheDirectStackRestoresThePageShadow() {
+        val page = mapOf("ha-card-box-shadow" to "0px 2px 6px #000")
+        val wrapped = """{"type":"custom:mod-card","card":$stack}"""
+        assertEquals(7.5f, cards(stack, page = page).first().elevation, 0.01f)
+        assertEquals(0f, cards(wrapped, page = page).first().elevation, 0.01f)
+    }
+
+    @Test fun thePanelRadiusUsesTheWholeCalculatedThemeLength() {
+        val page = mapOf("corner" to "2px", "ha-border-radius-square" to "calc(var(--corner) + 4px)")
+        val wrapped = """{"type":"custom:mod-card","card":$entity}"""
+        assertShape(cards(wrapped, page = page).single(), 9f, 0)
+        val relative = mapOf("ha-border-radius-square" to "calc(1rem - 2px)")
+        assertShape(cards(wrapped, page = relative).single(), 18f, 0)
     }
 
     @Test fun aColorThemeOnTheChildKeepsThePanelShape() {
