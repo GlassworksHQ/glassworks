@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSpill
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -353,7 +354,7 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         val line = (b - t) - paddingTop - paddingBottom
         // `flex-direction: row` starts at inline-start: from the right under RTL. Margins stay physical (bar-card's
         // `margin-left: auto`, `margin: 0 0 0 13px`), so the auto margin is still the item's left one.
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         var x = if (rtl) (r - l) - paddingRight else paddingLeft
         // The same walk at Gecko's fractions (left to right only: RTL lines keep whole px).
         var ex = paddingLeft.toFloat()
@@ -406,7 +407,7 @@ internal class BarNameView(context: Context, private val relayout: (TextView) ->
      * Android draws them; only the reading moves, as for an entities row's squeezed name (GeckoBareCut).
      */
     private fun exactStart(): Float? {
-        if (!bare || layoutDirection == LAYOUT_DIRECTION_RTL) return null
+        if (!bare || pageRtl(this)) return null
         val line = parent as? BarCardFlex ?: return null
         return line.exactShiftOf(this) + paddingLeft
     }

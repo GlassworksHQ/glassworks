@@ -46,6 +46,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** One item of a `todo.*` list, as `todo/item/subscribe` sends it. */
 /** [pending]: added here and not yet listed by Home Assistant (its [uid] is made up; a real one can look alike). */
@@ -647,7 +648,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val iconTop = (h - icon.measuredHeight) / 2
             val timeTop = (h - time.measuredHeight) / 2
             // Right to left the flex row runs from the end: the clock at the right edge, the time to its left (#2936).
-            if (layoutDirection == LAYOUT_DIRECTION_RTL) {
+            if (pageRtl(this)) {
                 val w = r - l
                 icon.layout(w - icon.measuredWidth, iconTop, w, iconTop + icon.measuredHeight)
                 val timeRight = w - icon.measuredWidth - gapPx

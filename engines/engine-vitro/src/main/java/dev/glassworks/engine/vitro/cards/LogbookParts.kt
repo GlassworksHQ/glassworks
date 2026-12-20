@@ -19,11 +19,14 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 
 /**
  * The users `ha-logbook` names a row's cause from (`_updateUsers`, ha-logbook.ts 530-560, frontend 20261125.1): every
@@ -258,7 +261,7 @@ internal class LogbookInlineLine(
         // `.content` is centered in `.body`'s content box: above its border.
         val h = b - t - borderPx
         val w = r - l
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         fun place(v: View, x: Int) {
             val left = if (rtl) w - x - v.measuredWidth else x
             val top = (h - v.measuredHeight) / 2
@@ -419,8 +422,11 @@ internal class LogbookList(context: Context) : FractionalColumn(context) {
     override fun exact(c: View): (() -> Float)? = if (c is LogbookRow && c.line == null) null else super.exact(c)
 }
 
-/** One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed. */
-internal class LogbookRow(context: Context, private val fontScale: Float) : android.widget.LinearLayout(context), FractionalHeight {
+/**
+ * One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed.
+ * A flex row: the glyph on the right in a right-to-left page ([MirrorLinearLayout], #3104).
+ */
+internal class LogbookRow(context: Context, private val fontScale: Float) : MirrorLinearLayout(context), FractionalHeight {
     var line: FractionalHeight? = null
 
     /**
@@ -582,6 +588,8 @@ internal class LogbookListPrimary(context: Context, private val subject: Clipped
         subject.layout(0, sTop, subject.measuredWidth, sTop + subject.measuredHeight)
         val vTop = base - value.baseline
         value.layout(r - l - value.measuredWidth, vTop, r - l, vTop + value.measuredHeight)
+        // A flex row: the subject on the right in a right-to-left page (#3104).
+        mirrorChildren(this)
     }
 }
 
@@ -645,7 +653,7 @@ internal class LogbookGlyphNode(
         if (!unavailable) return
         // `.node-badge`: 9 px, 1 px out of the glyph's top end corner, in a 1.5 px ring of the card's color.
         val r = 18f * dp
-        val bx = if (layoutDirection == LAYOUT_DIRECTION_RTL) width / 2f - r - dp + 4.5f * dp else width / 2f + r + dp - 4.5f * dp
+        val bx = if (pageRtl(this)) width / 2f - r - dp + 4.5f * dp else width / 2f + r + dp - 4.5f * dp
         val by = height / 2f - r - dp + 4.5f * dp
         paint.style = android.graphics.Paint.Style.FILL
         paint.color = base

@@ -202,6 +202,25 @@ class HistoryPanelViewTest {
         assertTrue(charts(view).isEmpty())
     }
 
+    /**
+     * #3125 review: on a screen too short for the empty state (here at twice the text size), the column keeps
+     * FrameLayout's place inside the results, its heading in view, rather than a centered top above them.
+     */
+    @Test
+    @Config(qualifiers = "w720dp-h300dp-hdpi")
+    fun aShortScreenKeepsTheEmptyStateInsideTheResults() {
+        panelTheme = testTheme().copy(fontScale = 2f)
+        val view = panel()
+        subs[0].onEvent(JSONObject().put("states", JSONObject()), true)
+        answerStats()
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(450, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 1080, 450)
+        val heading = all(view).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.panel.history.no_results_title") }
+        val col = heading.parent as View
+        val area = col.parent as View
+        assertTrue("the column (${col.top}..${col.bottom}) inside its ${area.height} px", col.top >= 0 && col.bottom <= area.height)
+    }
+
     @Test
     fun anEmptyAnswerShowsNothingFoundUntilTheTargetsStateFillsIt() {
         val view = panel()

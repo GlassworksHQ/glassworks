@@ -45,7 +45,8 @@ internal fun cardHeader(
     }
     lineBox(ctx, tv, 24f, 1.2f)
     val chevron = MdiIconView(ctx.context).apply {
-        setIcon("mdi:chevron-right", ctx.theme.primaryTextColor)
+        // `ha-icon-next` points to the inline end: a left chevron in a right-to-left page (#3104).
+        setIcon(dev.glassworks.engine.vitro.ui.nextChevron(this), ctx.theme.primaryTextColor)
         // HA's aria-label and tooltip for the link.
         contentDescription = linkLabel
         isClickable = true

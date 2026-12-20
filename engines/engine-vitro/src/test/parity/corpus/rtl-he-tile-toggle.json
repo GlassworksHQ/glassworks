@@ -1,0 +1,44 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): an input_boolean's vertical tile with the toggle feature. HA's switch runs from the right: off on the right, on on the left (#3104)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "input_boolean.vacation_mode",
+  "vertical": true,
+  "features": [
+   {
+    "type": "toggle"
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "input_boolean.vacation_mode": {
+    "state": "off",
+    "last_changed": "-172m",
+    "attributes": {
+     "editable": true,
+     "icon": "mdi:account-multiple",
+     "friendly_name": "מצב חופשה"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_boolean.vacation_mode",
+    "pl": "input_boolean",
+    "en": "מצב חופשה"
+   }
+  ]
+ }
+}

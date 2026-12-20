@@ -553,6 +553,25 @@ class HaCodeDialogTest {
         assertNull(select.options.getValue("armed_home").background)
     }
 
+    /**
+     * #3098: an option's label is 4 px under its icon, on GeckoView's `normal` line, and the option's content is centered
+     * as Gecko draws it, a half px going down: each label had sat 3 to 4 device px higher than HA's.
+     */
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theModesLabelsSitUnderTheirIconsOnGeckosNormalLine() {
+        alarm("disarmed")
+        val s = sheet()
+        s.measure(View.MeasureSpec.makeMeasureSpec(1620, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+        s.layout(0, 0, 1620, 1080)
+        val option = all(s).filterIsInstance<AlarmModesSelect>().single().options.getValue("armed_home")
+        @Suppress("UNCHECKED_CAST")
+        val (icon, label) = option.tag as Pair<View, android.widget.TextView>
+        val content = icon.parent as View
+        assertTrue("the label has its line", label.height > 0)
+        assertEquals("4 CSS px under the icon", icon.bottom + 6, label.top)
+        assertEquals("centered, a half going down", (option.height - content.height + 1) / 2, content.top)
+    }
+
     @Test fun armingWithoutCodeArmRequiredOrWithADefaultCodeSkipsTheDialog() {
         alarm("disarmed", "code_format" to "number")
         val s = sheet()
