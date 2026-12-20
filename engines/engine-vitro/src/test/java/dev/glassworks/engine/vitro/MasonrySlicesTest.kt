@@ -530,6 +530,62 @@ class MasonrySlicesTest {
         assertEquals("no frame known: the whole budget, as a short one", short, unknown)
     }
 
+    @Test
+    fun repeatedSlowTraversalsDoNotForceOneLayoutPerCard() {
+        val config = dashboard("heavy" to 100)
+        val expected = layoutDump(vitroView(config, sliced = false))
+        val vv = vitroView(config, sliced = true)
+        layOut(vv)
+        val remaining = vv.scheduler.building!!.steps.size
+        val sizes = ArrayList<Int>()
+        vv.scheduler.onChunk = { sizes += it.size }
+        // Each card costs 10 ms on this clock. Layout and draw alone take 60 ms, so shaving a
+        // chunk down to 8 ms buys no on-time frame and makes every card pay for a traversal.
+        var now = 100L
+        vv.scheduler.sliceClock = { now += 10; now }
+        while (vv.buildInProgress && sizes.size <= remaining) {
+            assertTrue("a build in progress has its next chunk waiting", queued.isNotEmpty())
+            vv.scheduler.frameWorkStartedAt = now - 50
+            chunk()
+            layOut(vv)
+        }
+        assertFalse(vv.buildInProgress)
+        assertEquals(remaining, sizes.sum())
+        assertEquals("an isolated slow frame keeps the short budget", 1, sizes.first())
+        assertTrue("bounded chunks: $sizes", sizes.all { it in 1..2 })
+        assertTrue("$remaining cards needed ${sizes.size} attachment passes", sizes.size <= 1 + remaining / 2)
+        assertEquals(expected, layoutDump(vv))
+    }
+
+    @Test
+    fun aCancelledChunkCannotSpendTheNewBuildsFrameBudget() {
+        val view = vitroView(dashboard("heavy" to 80, "next" to 80), sliced = true)
+        val scheduler = view.scheduler
+        val old = queued.first()
+        assertTrue(view.navigateToView("next"))
+        val next = checkNotNull(scheduler.building)
+        scheduler.sliceClock = { 100L }
+        scheduler.frameWorkStartedAt = 40L
+        // Simulate a late delivery after cancellation. The new build still gets its first slow frame.
+        old.run()
+        assertEquals(8L, scheduler.restBudget(next))
+        scheduler.frameWorkStartedAt = 40L
+        assertEquals(16L, scheduler.restBudget(next))
+    }
+
+    @Test
+    fun aFastFrameEndsTheRunOfSlowTraversals() {
+        val view = vitroView(dashboard("heavy" to 80), sliced = true)
+        val scheduler = view.scheduler
+        val build = checkNotNull(scheduler.building)
+        scheduler.sliceClock = { 100L }
+        fun budget(frameMs: Long): Long {
+            scheduler.frameWorkStartedAt = 100L - frameMs
+            return scheduler.restBudget(build)
+        }
+        assertEquals(listOf(8L, 16L, 24L, 8L), listOf(60L, 60L, 2L, 60L).map(::budget))
+    }
+
     // A chunk's cards fill their empty slots, and the next frame measures and lays out those alone: the cards already
     // in the columns keep their place and size, and nothing measures or lays them out again (on the S1 a frame had laid
     // the whole dashboard out). Their columns are the ones that grow.
