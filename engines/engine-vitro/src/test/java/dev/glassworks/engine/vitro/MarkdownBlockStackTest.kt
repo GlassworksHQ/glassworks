@@ -360,6 +360,64 @@ class MarkdownBlockStackTest {
         assertEquals("each card measured as under a whole heading", whole, fractional)
     }
 
+    /** A card [exact] px tall, which can change between passes: a heading whose height moves what's under it. */
+    private class Resizable(context: android.content.Context, var exact: Float) : View(context), ExactHeight {
+        override val exactHeightPx get() = exact
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(exact))
+    }
+
+    private fun markdownCard(md: String) = MarkdownCardView(
+        testContext(activity, theme = testTheme(true)), LovelaceParser.parseCard(JSONObject().put("type", "markdown").put("content", md)),
+    )
+
+    @Test fun aMarkdownCardSnapsFromANewFractionOnALaterPass() {
+        // Laid out under a whole heading, then the heading becomes 40.6 px: on the next pass the card's lines snap from its
+        // new fraction, as a card built under that heading does. It's the column inside the card that reads the fraction,
+        // not only the card: a later pass measures neither again unless the new fraction forces them (#3235 review).
+        for (stretch in listOf(true, false)) for (md in listOf("Kitchen", "> Kitchen")) {
+            fun laidOut(above: Resizable, card: MarkdownCardView): HaGridLayout = HaGridLayout(activity, 1, 0, 0, stretch).apply {
+                addView(above, HaGridLayout.LayoutParams(1))
+                addView(card, HaGridLayout.LayoutParams(1))
+                measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                layout(0, 0, measuredWidth, measuredHeight)
+            }
+            fun firstBaseline(card: MarkdownCardView) = baselines(card).first().second - top(card, all(card).filterIsInstance<MdColumn>().single())
+            val fresh = markdownCard(md).also { laidOut(Resizable(activity, 40.6f), it) }
+            val above = Resizable(activity, 40f)
+            val card = markdownCard(md)
+            val grid = laidOut(above, card)
+            above.exact = 40.6f
+            above.requestLayout()
+            grid.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals("stretch $stretch, '$md': as a card built under that heading", firstBaseline(fresh), firstBaseline(card))
+        }
+    }
+
+    @Test fun aCardUnderACardThatMeasuredToAnotherHeightGetsItsNewFraction() {
+        // A one-block card under a 0.6 px row measures a px shorter for its fraction. The rows under it move, and the
+        // card of several blocks in the next row (the first past the exact ones) is then drawn at its exact top rounded:
+        // it gets that top's fraction, and sits at the first card's bottom (#3235 review).
+        for (stretch in listOf(true, false)) {
+            val first = markdownCard("Kitchen")
+            val second = markdownCard("Kitchen\n\nHall")
+            val grid = HaGridLayout(activity, 1, 0, 0, stretch).apply {
+                addView(Resizable(activity, 0.6f), HaGridLayout.LayoutParams(1))
+                addView(first, HaGridLayout.LayoutParams(1))
+                addView(second, HaGridLayout.LayoutParams(1))
+                measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                layout(0, 0, measuredWidth, measuredHeight)
+            }
+            val exactTop = 0.6 + first.exactHeightPx
+            assertNotEquals("the second card's exact top is a fraction of a px", 0f, dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(exactTop), 0.001f)
+            assertEquals("stretch $stretch: the second card's fraction", dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(exactTop),
+                (second.layoutParams as HaGridLayout.LayoutParams).originFractionY, 0.001f)
+            assertEquals("stretch $stretch: at the first's bottom", first.bottom, second.top)
+            assertTrue(grid.measuredHeight > 0)
+        }
+    }
+
     @Test fun aTileKeepsItsMeasureWhenItsRowGetsANewFraction() {
         // Laid out once, then the card above becomes 40.6 px: the tiles' row gets a new fraction on the next pass. They
         // don't read it, so neither is forced to measure again, the short one stretched beside the tall one included
