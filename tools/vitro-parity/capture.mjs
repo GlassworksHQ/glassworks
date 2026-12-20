@@ -42,18 +42,19 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
-import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, pickerDeviceKeys, scrubGraphCalls } from './lib/scrub.mjs';
+import { referencedEntities, scrubStates, scrubText, scrubTextAt, checkDenylist, findPrivate, hasMacFragment, pickerDeviceKeys, scrubGraphCalls } from './lib/scrub.mjs';
 import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
-import { buttonCardTemplates } from './lib/batches.mjs';
+import { buttonCardTemplates, withMjpegToken, withoutMjpegToken } from './lib/batches.mjs';
+import { cameraCodecGaps, camerasConnecting, holdCameraControls, releaseCameraControls, streamWaitDone } from './lib/camerahold.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
-import { imageOutcomes, noteSaved } from './lib/images.mjs';
+import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
 import { typePickerSearch } from './lib/pickersearch.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureFrames, fixtureResources } from './lib/fixtures.mjs';
-import { masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
+import { awaitPanelReady, masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { installCaptureFonts, ROBOTO_FACES } from './lib/panel-fonts.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -86,7 +87,7 @@ function fail(msg) {
 process.on('uncaughtException', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 process.on('unhandledRejection', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 
-const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>] [--capture-env 2|3|4]';
+const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>] [--capture-env 2|3|4|5]';
 let args;
 try {
   args = parseArgs(process.argv.slice(2));
@@ -395,6 +396,8 @@ const SLOTS_JS = `(${slotsInPage})(${topLevelViewCards})`;
 const DRAWN_IMAGES_JS = (slots) => {
   const drawn = new Set();
   const broken = new Set();
+  // Drawn <img>s with no picture yet: an MJPEG stream before its first part shows nothing (haMissing).
+  const blank = new Set();
   const inside = (r) => r.width > 0 && r.height > 0 && slots.some((s) =>
     r.right > s.x - scrollX && r.left < s.x - scrollX + s.w && r.bottom > s.y - scrollY && r.top < s.y - scrollY + s.h);
   // Drawn means shown: no hidden, transparent or undisplayed element on the way up (shadow hosts included).
@@ -412,7 +415,10 @@ const DRAWN_IMAGES_JS = (slots) => {
     if (e.localName === 'img' && e.currentSrc) {
       // Loaded but undecodable (a 200 text/html, a corrupt file): HA shows no picture there.
       if (e.complete && e.naturalWidth === 0) broken.add(e.currentSrc);
-      else drawn.add(e.currentSrc);
+      else {
+        drawn.add(e.currentSrc);
+        if (e.naturalWidth === 0) blank.add(e.currentSrc);
+      }
     }
     if (e.localName === 'image') {
       const h = e.getAttribute('href') || e.getAttribute('xlink:href');
@@ -422,7 +428,7 @@ const DRAWN_IMAGES_JS = (slots) => {
     if (bg && bg !== 'none') for (const m of bg.matchAll(/url\(["']?([^"')]+)["']?\)/g)) drawn.add(new URL(m[1], location.href).href);
   });
   walk(document);
-  return { drawn: [...drawn].sort(), broken: [...broken].sort() };
+  return { drawn: [...drawn].sort(), broken: [...broken].sort(), blank: [...blank].sort() };
 };
 
 
@@ -635,19 +641,19 @@ function recordImages(page) {
       return;
     }
     if (res.request().resourceType() !== 'image') return;
-    // An image request that got an error, or a 2xx that isn't an image (HA shows nothing there either). A 2xx
-    // image this harness can't keep (an /api/…_proxy picture, say) is not a failure: HA drew it, and Vitro drawing
-    // nothing there is a gap in the input, not excused.
-    const type = String(res.headers()['content-type'] || '').trim().toLowerCase();
-    const ok = res.status() >= 200 && res.status() < 300;
-    if (res.status() >= 400 || (ok && !type.startsWith('image/'))) images.failure(onOrigin(urls));
-    else if (ok) for (const p of onOrigin(urls)) images.failed.delete(p);
+    // An error or a 2xx that isn't a picture is HA's missing picture; an MJPEG stream is HA's picture once a part
+    // shows (haMissing at the screenshot); another 2xx picture is drawn, kept here or not (lib/images.mjs).
+    const outcome = imageResponse(res.status(), res.headers()['content-type']);
+    if (outcome === 'failed') images.failure(onOrigin(urls));
+    else if (outcome === 'stream') images.stream(onOrigin(urls));
+    else if (outcome === 'loaded') for (const p of onOrigin(urls)) images.failed.delete(p);
   });
   page.on('requestfailed', (req) => {
     if (req.resourceType() !== 'image') return;
     const urls = [];
     for (let r = req; r; r = r.redirectedFrom()) urls.push(r.url());
-    images.failure(onOrigin(urls));
+    // A stream's response only ends by being aborted (the dialog closing, the next case): that's no missing picture.
+    images.failure(onOrigin(urls), /ERR_ABORTED/.test(req.failure()?.errorText || ''));
   });
   return images;
 }
@@ -968,8 +974,33 @@ async function settleMasonry(page) {
   }
 }
 
-async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false) {
+/**
+ * Waits until no camera stream on the page is still connecting, 10 s at most (lib/camerahold.mjs): HA's HLS player
+ * plays only once its master playlist answers, after two 1 s segments, so a screenshot right away showed "Connecting"
+ * over a stream that was about to play (#2943). One that never connects is captured as HA draws it.
+ */
+async function awaitCameraStreams(page, since) {
   const t0 = Date.now();
+  for (;;) {
+    const connecting = await page.evaluate(camerasConnecting);
+    // A stream in a codec this browser can't play (a still with no VP9 rendition) never connects: the case fails,
+    // naming it, before the wait runs out (#2943 review). Only the fake HA reports codecs; a real HA has the 10 s rule.
+    if (connecting.length) {
+      const gaps = await cameraCodecGaps(fetch, creds.origin, connecting, { fake: fakeMode, since, waitStart: t0 });
+      if (gaps.length) {
+        throw new Error(`the host browser plays no H.264, and the fake HA streamed ${gaps.join(', ')}: give each ` +
+          "camera still a VP9 rendition in the corpus's fixtures/videos (tools/vitro-parity/still_video.py)");
+      }
+    }
+    if (streamWaitDone(connecting.length, Date.now() - t0)) return;
+    await page.waitForTimeout(250);
+  }
+}
+
+async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = false, goneOk = false, panel = null) {
+  const t0 = Date.now();
+  // A camera player the last case held (below) gets HA's own overlay behaviour back first.
+  await page.evaluate(releaseCameraControls);
   let info;
   let errorSince = 0;
   let goneSince = 0;
@@ -994,13 +1025,19 @@ async function settle(page, expectType, timeoutMs, plain = false, errorCardOk = 
     await page.waitForTimeout(250);
   }
   if (expectType && info.slots[0]?.type !== expectType) throw new Error(`expected <${expectType}>, the page shows <${info.slots[0]?.type}>`);
+  // A native panel's strings and rows (#3017): raw states hold still as well as HA's own. Every settle of a case
+  // passes its panel, after a transition or a grow too (Codacy r4981175750).
+  await awaitPanelReady(page, panel);
   await page.evaluate(async () => { await document.fonts.ready; });
   await page.waitForTimeout(800);
   await awaitMediaMeasure(page);
   await settleMasonry(page);
+  await awaitCameraStreams(page, t0);
   let prev = null;
   for (let i = 0; i < 8; i++) {
     await page.evaluate(FREEZE_JS);
+    // HA's camera overlay hidden and held, as the device run captures it (lib/camerahold.mjs, #2943).
+    await page.evaluate(holdCameraControls);
     // CSS animations, transitions and Web Animations stopped at their end state, so a card that animates despite
     // reduced motion doesn't leave an arbitrary frame (timers and requestAnimationFrame still run).
     // [plain]: the window as it is (an open dialog's size follows the window, which a grown one would change).
@@ -1070,7 +1107,9 @@ srv.serve_forever()`;
     if (start) dashboard.views.push(start.view);
   }
   dashboard.views = dashboard.views.map((view) => fixtureFrames(view, port));
-  const res = await fakePost('/vitro-parity/home', { ...home, fixtures_dir: join(corpusRoot, 'fixtures'), dashboard });
+  // Its browser (Playwright's HeadlessChrome) plays no H.264: the camera stills' HLS in VP9 (#2943). The device run
+  // asks for no codec, and keeps H.264.
+  const res = await fakePost('/vitro-parity/home', { ...home, fixtures_dir: join(corpusRoot, 'fixtures'), dashboard, stream_codec: 'vp9' });
   log(`fake HA on 127.0.0.1, frontend pinned (tools/vitro-parity/frontend_pin.py), now ${new Date(res.now * 1000).toISOString()}`);
   return Math.round(res.now * 1000);
 }
@@ -1098,7 +1137,8 @@ function profileLocale(c) {
 /** Points the fake HA at one case: its states, registries and data come from the case's `fixture` from now on. */
 async function fakeCase(c) {
   if (!c.fixture || typeof c.fixture !== 'object') throw new Error('no `fixture` in the case: the fake HA has nothing to serve it (see the README, "Fixtures")');
-  return fakePost('/vitro-parity/case', { id: c.id, fixture: c.fixture });
+  // More Info's camera with the access token its MJPEG stream needs, as the device batches give it (#2938).
+  return fakePost('/vitro-parity/case', { id: c.id, fixture: withMjpegToken(c.more_info, c.fixture) });
 }
 
 const round = (v) => Math.round(v * 100) / 100;
@@ -1209,7 +1249,7 @@ async function capture() {
   for (const [captureEnv, members] of groups) {
     const browser = await launchForCapture(captureEnv);
     try {
-      await checkCaptureEnv(browser);
+      await checkCaptureEnv(browser, captureEnv);
       for (const frame of frames) await captureFrame(browser, captureEnv, members, frame);
     } finally {
       await browser.close();
@@ -1290,7 +1330,7 @@ async function capture() {
             // A window an earlier attempt (or a failed case) grew goes back to the panel's size first.
             await restoreWindow(page);
             // A retry after the change meets the page as the change left it: a card HA hid stays hidden.
-            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : panelElement(c), c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c), Boolean(statesBefore)));
+            ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : panelElement(c), c.dashboard ? 20000 : 15000, Boolean(c.more_info), errorCardOk(c), Boolean(statesBefore), c.panel));
             // A transition case (`transition`: a change pushed after the first render): the card drew its first states; the fake HA now
             // changes them (an entity going unavailable, coming back, removed, added, a control's state) and the
             // page draws again. The states before are kept, so Vitro draws the same change.
@@ -1302,7 +1342,7 @@ async function capture() {
               if (c.card && info.slots.length) clipBefore = clipFor(info.slots[0], info);
               await fakePost('/vitro-parity/transition', { states: c.transition.states });
               await page.waitForTimeout(300);
-              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c), true));
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c), true, c.panel));
             }
             // A More Info case (#885): the dialog opens over the card's view, as a tap on the card opens it, and settles.
             if (c.more_info) {
@@ -1311,7 +1351,13 @@ async function capture() {
                 await page.waitForFunction(moreInfoDialog, { moreInfoLightColor: true }, { timeout: 10000 });
               }
               if (Array.isArray(c.more_info_clean_areas)) await openVacuumCleanAreas(page, c.more_info_clean_areas);
-              ({ stable } = await settle(page, cardElement(c.card), 15000, true));
+              // A two-way camera's Talk state (#2880): its player's events, as the device run's probe sends them.
+              if (c.more_info_camera_talk) {
+                await page.waitForFunction(moreInfoDialog, { moreInfo: c.more_info, moreInfoCameraTalk: c.more_info_camera_talk }, { timeout: 15000, polling: 100 });
+              }
+              // Over a case's own view with no card (`view_config`, #3056) there is no card to wait for: the dialog is
+              // the page, as the first settle found it.
+              ({ stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, true, false, false, c.panel));
             }
             // A graph waits on one-shot answers (the statistics card asks for statistics after its metadata): a call
             // still unanswered means the card isn't drawn yet. Wait for them (10 s at most), then settle again.
@@ -1333,7 +1379,7 @@ async function capture() {
               // grown for, or the screenshot would cut it short. Grown again if not, a few times at most.
               for (let grows = 1; ; grows++) {
                 await growTo(page, Math.ceil(info.docH));
-                ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c)));
+                ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c), false, c.panel));
                 if (afterGrow({ docHeight: info.docH, viewportHeight: page.viewportSize().height, grows }) === 'fits') break;
               }
             }
@@ -1343,11 +1389,11 @@ async function capture() {
             for (let grows = 1; c.panel && info.slots[0]?.scrollExcess > 0; grows++) {
               if (grows > 3) throw new Error(`the ${panelElement(c)} page still scrolls inside after 3 grows`);
               await growTo(page, page.viewportSize().height + Math.ceil(info.slots[0].scrollExcess));
-              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c)));
+              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c), false, c.panel));
             }
             if (c.panel && c.panel_action) {
               await panelAction(page, c.panel_action, c.panel_search);
-              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c)));
+              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c), false, c.panel));
             }
             if (mode === 'pinned') {
               // The whole capture with a fine pointer, as its reference will say: touch off before anything is
@@ -1355,11 +1401,11 @@ async function capture() {
               log(`${frame.id}/${c.id}: a pinned card on a page taller than the window: captured with a fine pointer`);
               touchOff.add(page);
               await setTouch(page, false);
-              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c)));
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, c.dashboard ? 20000 : 15000, false, errorCardOk(c), false, c.panel));
             }
             const hidden = !info.slots.length && c.card && statesBefore && clipBefore;
             if (!info.slots.length && c.card && !hidden) throw new Error('no card on the page');
-            if (!info.slots.length && !c.card) log(`${frame.id}/${c.id}: HA shows no card (all hidden?): comparing the whole page`);
+            if (!info.slots.length && !c.card && !c.more_info) log(`${frame.id}/${c.id}: HA shows no card (all hidden?): comparing the whole page`);
             if (hidden) {
               // HA hid the card after the change: no card slot, and the crop is where the card was, so Vitro must
               // leave that place empty too.
@@ -1405,6 +1451,13 @@ async function capture() {
             await page.evaluate(FREEZE_JS);
             texts = [];
             for (const [i, s] of slots.entries()) for (const t of await page.evaluate(slotTexts, s)) texts.push({ slot: i, ...roundRect(t) });
+            // A wrapped text's line starts are offsets into its text: scrubbed here with it, so they stay where its
+            // words are (the whole reference is scrubbed again below, which leaves a scrubbed text as it is).
+            texts = texts.map((t) => {
+              if (!t.breaks) return t;
+              const { text, offsets } = scrubTextAt(t.text, t.breaks, creds);
+              return { ...t, text, breaks: offsets };
+            });
             if (c.more_info) slots = slots.map(({ scope, ...rest }) => rest);
             // The templates Vitro asks for, rendered now.
             templates = {};
@@ -1440,7 +1493,8 @@ async function capture() {
           const shownStates = drawnStates; // the states the PNG shows
           // The fake's states are the case's own made-up fixture: kept whole (artwork, media titles, a person's user),
           // so Vitro gets what HA drew. A real HA's lose what scrubStates drops.
-          const caseStates = scrubStates(shownStates, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode });
+          // The case's own states: not the token the harness gave More Info's camera to serve it (withMjpegToken).
+          const caseStates = withoutMjpegToken(scrubStates(shownStates, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), c.more_info, c.fixture);
           // A local corpus also keeps the pictures its entities show (plants, artwork), for Vitro's fixture server.
           if (!committed) {
             for (const id of ids) {
@@ -1456,10 +1510,7 @@ async function capture() {
           }
           // Drawn images HA asked for and didn't get, or got and couldn't decode: Vitro must not get them either.
           const onHa = (url) => { try { const u = new URL(url); return u.origin === creds.origin ? u.pathname : null; } catch { return null; } };
-          const failedDrawn = [...new Set([
-            ...drawn.drawn.map(onHa).filter((p) => p && images.failed.has(p)),
-            ...drawn.broken.map(onHa).filter(Boolean),
-          ])].sort();
+          const failedDrawn = haMissing(drawn, images, onHa);
           // Whether HA's page drew for an administrator (`hass.user.is_admin`): HA's error and warning cards title
           // themselves for one only. Written only for a user who isn't, so every other reference stays as it is.
           const pageAdmin = await page.evaluate(() => document.querySelector('home-assistant')?.hass?.user?.is_admin === true);
@@ -1488,7 +1539,7 @@ async function capture() {
               } } : {}),
               // A transition case: the states the card drew first, and the controls HA's card has after the change and
               // how many of them it leaves enabled (a tap on one HA disables must not act in Vitro either).
-              ...(statesBefore ? { statesBefore: scrubStates(statesBefore, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), controls: await page.evaluate(CONTROLS_JS) } : {}),
+              ...(statesBefore ? { statesBefore: withoutMjpegToken(scrubStates(statesBefore, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), c.more_info, c.fixture), controls: await page.evaluate(CONTROLS_JS) } : {}),
               // The user's language and formats HA's page drew with (its `language` user data), for Vitro's same
               // settings. Only written when the case sets some, so an English reference doesn't change.
               ...(userLocale ? { locale: userLocale } : {}),

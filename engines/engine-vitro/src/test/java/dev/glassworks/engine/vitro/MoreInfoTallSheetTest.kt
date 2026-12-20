@@ -285,7 +285,9 @@ class MoreInfoTallSheetTest {
         val s = splitCamera(1000, 800)
         val frame = all(s).single { it is CameraViewport }
         assertEquals(452, frame.height) // 600 minus 80 margin and 68 header.
-        assertEquals(803, frame.width)
+        // 452 x 16/9 = 803.56 px, centered: HA's dialog spans 98.22..901.78 in 1000 (238.22..1041.78 in 1280), so 804
+        // pixels once Chrome snaps its edges (#2880). The height cap above stays.
+        assertEquals(804, frame.width)
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
@@ -413,8 +415,8 @@ class MoreInfoTallSheetTest {
         val buttons = all(s).filterIsInstance<CoverActionButton>().first().parent as View
         fun check(w: Int, h: Int, size: Int, row: Int) {
             s.resize(w, h)
-            assertEquals(size, control.width)
-            assertEquals(size, control.height)
+            assertEquals(size, control.drawingSize)
+            assertEquals(size, control.height - 2 * control.inset)
             assertEquals(row, buttons.width)
         }
         check(1000, 700, 300, 360)

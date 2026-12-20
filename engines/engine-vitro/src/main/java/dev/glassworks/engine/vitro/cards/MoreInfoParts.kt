@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -29,6 +31,8 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.hebrewLine
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import java.util.TimeZone
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -41,7 +45,7 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 
 /** HA's `--disabled-color`, the surface of a control button or select menu (at 20 %). */
 internal fun disabledColor(ctx: VitroCardContext): Int =
-    ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]) ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+    ctx.theme.color("disabled-color")
 
 /** A text sized as HA's CSS, its line box [lineHeight] times its size tall, the text centred in it. */
 internal fun cssLine(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
@@ -305,7 +309,75 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     }
     private var options: List<Pair<String, String>> = emptyList()
     private var selected: String? = null
+    private var hasValue = false
+    private var rtl = false
     var onPick: ((String) -> Unit)? = null
+
+    /**
+     * HA's menu anchor is a `<button>`, so both lines use Gecko's `line-height: normal` sized to the full text
+     * including fallback faces, even when an RTL cut leaves only Latin glyphs (#2292).
+     *
+     * Hebrew takes Noto Sans Hebrew's exact FreeType-rounded `hhea` (2189, -600 of 2048: Noto's 1.069 and 0.293 em)
+     * because Android rounds it a pixel low. That assumes Noto Sans Hebrew is the device's Hebrew fallback: AOSP's
+     * fonts.xml maps `und-Hebr` to it on Android 8.1 (the NSPanel), 10 (the S1 Plus) and 11; the panels' vendor images
+     * weren't read. Every text also takes Android's fallback line spacing on the full uncut text, measured once per
+     * text, size and face ([fallbackLine]), never on every bind: Gecko's `line-height: normal` is the tallest of the faces
+     * a line uses, so a Hebrew value with Arabic in it gets the Arabic face's box when it's taller. A pure Hebrew line
+     * keeps its `hhea` box, which Android's fallback spacing, a px low, never exceeds.
+     */
+    private fun applyNormalLine(tv: GeckoCutText, fullText: CharSequence, sizeCss: Float): Int {
+        val sizePx = sizeCss * ctx.dp * ctx.theme.fontScale
+        val fm = tv.paint.fontMetrics
+        val primary = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, sizePx)
+        var line = primary[0].toInt()
+        var above = primary[1].toInt()
+        var ascent = above
+        var descent = line - above
+        hebrewLine(fullText, sizePx)?.let { (ha, hd) ->
+            if (ha + hd > line) {
+                line = ha + hd
+                above = ha
+            }
+            if (ha > ascent) ascent = ha
+            if (hd > descent) descent = hd
+        }
+        if (fullText.isNotEmpty()) {
+            val (fa, fd) = fallbackLine(tv.paint, fullText)
+            if (fa + fd > line) {
+                line = fa + fd
+                above = fa
+            }
+            if (fa > ascent) ascent = fa
+            if (fd > descent) descent = fd
+        }
+        tv.setNormalLineBox(line, above, ascent, descent)
+        val lp = tv.layoutParams
+        if (lp != null && lp.height != line) {
+            lp.height = line
+            tv.layoutParams = lp
+        }
+        return line
+    }
+
+    internal companion object {
+        /** Each text's fallback line, ascent and descent px, by text, size and face (most recent kept, [FALLBACK_LINES]). */
+        private val fallbackLines = object : LinkedHashMap<Triple<String, Float, android.graphics.Typeface?>, IntArray>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<String, Float, android.graphics.Typeface?>, IntArray>) =
+                size > FALLBACK_LINES
+        }
+        private const val FALLBACK_LINES = 64
+
+        /** How many fallback lines were laid out to measure (tests: a menu bound again with the same text lays out none). */
+        internal var fallbackLineBuilds = 0
+
+        /** [text]'s one line in [paint] with Android's fallback line spacing: its ascent and descent, px, measured once. */
+        fun fallbackLine(paint: TextPaint, text: CharSequence): IntArray = fallbackLines.getOrPut(Triple(text.toString(), paint.textSize, paint.typeface)) {
+            fallbackLineBuilds++
+            val full = StaticLayout.Builder.obtain(text, 0, text.length, TextPaint(paint), Int.MAX_VALUE / 2)
+                .setIncludePad(false).setMaxLines(1).withFallbackSpacing().build()
+            intArrayOf(-full.getLineAscent(0), full.getLineDescent(0))
+        }
+    }
 
     init {
         orientation = HORIZONTAL
@@ -313,7 +385,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         setPadding(ctx.px(10f), ctx.px(6f), ctx.px(10f), ctx.px(6f))
         // HA's profile can be RTL on an LTR panel. Keep the row order explicit even
         // when Android's compatibility mode ignores an RTL layout direction.
-        val rtl = HaFrontend.isRtl(HaLocale.current.language)
+        val rtl = pageRtl(this)
         layoutDirection = LAYOUT_DIRECTION_LTR
         addView(iconView, LayoutParams(ctx.px(20f), ctx.px(20f)).apply {
             if (rtl) leftMargin = ctx.px(10f) else rightMargin = ctx.px(10f)
@@ -321,7 +393,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            // line-height 1.4 on both lines.
+            // line-height 1.4 on both lines in LTR; Gecko's `line-height: normal` in RTL (#2292).
             addView(labelText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 12f, 1.4f)))
             addView(valueText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
         }
@@ -330,6 +402,11 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         valueText.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
         (labelText as GeckoCutText).rtlEllipsis = rtl
         (valueText as GeckoCutText).rtlEllipsis = rtl
+        this.rtl = rtl
+        if (rtl) {
+            applyNormalLine(labelText, label, 12f)
+            applyNormalLine(valueText, "", 14f)
+        }
         isClickable = true
         isFocusable = true
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
@@ -350,6 +427,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     fun setLabel(label: String) {
         labelText.text = label
         contentDescription = label
+        if (rtl) applyNormalLine(labelText as GeckoCutText, label, if (hasValue) 12f else 14f)
     }
 
     /**
@@ -369,13 +447,19 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         this.options = options
         selected = value
         val label = options.firstOrNull { it.first == value }?.second
+        hasValue = label != null
         valueText.text = label.orEmpty()
         valueText.visibility = if (label == null) GONE else VISIBLE
         // No value: the label inherits both size and tracking from the anchor (`.select-no-value .label`).
         labelText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, (if (label == null) 14f else 12f) * ctx.theme.fontScale)
         labelText.setCssLetterSpacing(if (label == null) 0.25f / 14f else 0.4f / 12f)
-        labelText.layoutParams = (labelText.layoutParams as LayoutParams).apply {
-            height = if (label == null) lineBoxPx(ctx, 14f, 1.4f) else lineBoxPx(ctx, 12f, 1.4f)
+        if (rtl) {
+            applyNormalLine(labelText as GeckoCutText, labelText.text ?: "", if (label == null) 14f else 12f)
+            applyNormalLine(valueText as GeckoCutText, label.orEmpty(), 14f)
+        } else {
+            labelText.layoutParams = (labelText.layoutParams as LayoutParams).apply {
+                height = if (label == null) lineBoxPx(ctx, 14f, 1.4f) else lineBoxPx(ctx, 12f, 1.4f)
+            }
         }
         isEnabled = enabled
         val color = if (enabled) ctx.theme.primaryTextColor else disabledColor(ctx)

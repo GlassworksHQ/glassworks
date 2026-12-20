@@ -198,6 +198,10 @@ class VitroEngine(
     /** The fallback's: GeckoView may have opened (a dashboard Vitro hands to it), and Vitro saves nothing it would lose. */
     override fun beforeRestart(done: () -> Unit) = fallback.beforeRestart(done)
 
+    /** HA's profile language as Vitro's own connection hears it, live: one listener per engine ([VitroLanguageWatch]). */
+    override fun watchLanguage(changed: (String) -> Unit): AutoCloseable = languageWatch.watch(changed)
+    private val languageWatch = VitroLanguageWatch()
+
     /** While Vitro draws in this process, the page's ([VitroPage.drawing]): nothing on screen yet before it opens. */
     override fun drawing(): Drawing? =
         if (activeInProcess == true) activePage?.drawing ?: Drawing(null) else fallback.drawing()
@@ -579,10 +583,7 @@ class VitroEngine(
         private var currentUrl: String? = null
         @Volatile var currentOrigin: String? = null
         @Volatile private var currentDashboardPath: String? = null
-            set(value) {
-                if (field != value) vitroView.scheduler.routeLog.invalidate(replan = false)
-                field = value
-            }
+            set(value) { if (field != value) vitroView.scheduler.routeLog.invalidate(replan = false); field = value }
 
         /** The origin and dashboard path of the config [vitroView] shows, set when it arrives. */
         private var displayedDashboard: Pair<String?, String?>? = null
@@ -1412,11 +1413,11 @@ class VitroEngine(
                 publishDrawing()
             }
             fallbackFront = false
-            vitroView.visibility = View.VISIBLE
-            vitroView.dashboardShown = true
+            vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
             // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
             // fade with it, show again.
             val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show() }
+            LoadWhenSized.cancel(fp.view) // not loaded during the fade back over a page the curtain gave up on (#2884)
             curtain.back(left && fp.view.visibility == View.VISIBLE) {
                 islandSurfaces.show()
                 // Ask while Gecko still has a surface. The native view already covers it.
@@ -1466,7 +1467,7 @@ class VitroEngine(
             if (!fallbackFresh) fp.restart()
             fallbackFresh = false
             fallbackPainted = false
-            fp.load(url)
+            LoadWhenSized.replace(fp.view) { fp.load(url) } // HA boots at the window's size, not 0×0 (#2884)
         }
 
         /** The native view last built ([VitroView.onMetrics]) and its place, shown again when HA's frontend hands the page back. */

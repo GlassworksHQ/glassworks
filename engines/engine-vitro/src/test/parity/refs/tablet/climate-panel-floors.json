@@ -2,9 +2,9 @@
  "case": "climate-panel-floors",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "9ee6d1ef059164d215caa60c3e24e8489843fafb7d2981ef016b204d7d1aaeeb",
+ "pngSha256": "c3db5126dc717c4ce9b8d393d2be9d72e64a993882831724ddcacc927d885775",
  "captureEnv": 3,
- "haVersion": "2026.12.0b2",
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

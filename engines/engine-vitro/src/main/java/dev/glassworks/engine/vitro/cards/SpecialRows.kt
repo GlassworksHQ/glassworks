@@ -21,7 +21,6 @@ import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.truthyText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -543,11 +542,11 @@ internal object SpecialRows {
 
     /** `--ha-color-fill-primary-normal-resting`: a filled button's background. */
     private fun fillPrimary(ctx: VitroCardContext): Int =
-        ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-primary-normal-resting"]) ?: if (ctx.theme.dark) 0xFF002E3E.toInt() else 0xFFDFF3FC.toInt()
+        ctx.theme.color("ha-color-fill-primary-normal-resting")
 
     /** `--ha-color-on-primary-normal`: a filled button's label. */
     private fun onPrimary(ctx: VitroCardContext): Int =
-        ThemeResolver.parseColor(ctx.theme.vars["ha-color-on-primary-normal"]) ?: if (ctx.theme.dark) 0xFF37C8FD.toInt() else 0xFF006787.toInt()
+        ctx.theme.color("ha-color-on-primary-normal")
 
     /** `display: flex; flex-wrap: wrap; gap`: children in lines, each line as tall as its tallest child. */
     private class WrapRow(context: android.content.Context, private val gap: Int) : ViewGroup(context) {
@@ -601,4 +600,7 @@ internal object SpecialRows {
  * GeckoView cuts it ([GeckoCutText]): drawn without the ellipsis, cut, when the box is too narrow for its first letter
  * and the ellipsis, as GeckoView drops a marker that would leave no character before it.
  */
-internal class CutNameText(context: android.content.Context) : GeckoCutText(context)
+internal class CutNameText(context: android.content.Context) : GeckoCutText(context) {
+    // A card's line: in a right-to-left page its paragraph reads from the right, whatever its first letter.
+    init { pageParagraph = true }
+}

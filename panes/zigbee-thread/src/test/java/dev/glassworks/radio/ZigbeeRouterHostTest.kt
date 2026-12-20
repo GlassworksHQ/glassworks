@@ -1,5 +1,6 @@
 package dev.glassworks.radio
 
+import dev.glassworks.i18n.Language
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -144,6 +145,14 @@ class ZigbeeRouterHostTest {
         val ncp = FakeNcp(nvm = "router")
         val h = start(ncp)
         assertEquals("channel 15", h.waitFor(ZigbeeRouterHost.State.JOINED).detail)
+        val detail = h.panelStatus
+        try {
+            Language.setProfile("de")
+            assertEquals("mit einem Netzwerk auf Kanal 15 verbunden", detail())
+            assertEquals("in a network on channel 15", h.status)
+        } finally {
+            Language.reset()
+        }
         assertTrue(ncp.up)
     }
 

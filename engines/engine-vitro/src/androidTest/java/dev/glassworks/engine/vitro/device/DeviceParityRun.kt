@@ -338,6 +338,14 @@ class DeviceParityRun {
         }
         val host = Host(haOrigin)
         val passive = engine == "vitro" && batch.optBoolean("moreInfoHandoff")
+        // A two-way camera's screen (#2880), with a Talk step or not: Vitro's page gets a WebRTC player that can talk and never plays
+        // (CameraTalkProbe), as a panel with engine-vitro-webrtc can talk. Only that screen: this APK has no WebRTC
+        // player, and one registered changes which stream every camera after it chooses.
+        val cameraTalk = batch.optString("moreInfoCameraTalk").takeIf { batch.has("moreInfoCameraTalk") && it.isNotEmpty() }
+        // Closed in this screen's `finally` (TalkPlayer): a screen that fails halfway leaves no player for the next.
+        val talkPlayer = TalkPlayer.open(engine == "vitro" && (cameraTalk != null || batch.optBoolean("cameraCanTalk")))
+        // Vitro's camera controls held hidden for the capture (CameraControlsHold, #2930); let go in this screen's `finally`.
+        var controlsHold: AutoCloseable? = null
         // Cover opening and attachment too. A hidden Gecko page keeps polling, and a Vitro page keeps its socket.
         var opened: Page? = null
         try {
@@ -643,8 +651,9 @@ class DeviceParityRun {
                         }
                         if (!selected) SystemClock.sleep(100)
                     }
-                    check(selected) { "$id: could not switch the light group to color" }
-                    var scrolled = false
+                    check(selected) { "$id: could not switch the light to color" }
+                    // A group's member at the bottom; a single light has none (#3087).
+                    var scrolled = onMain { VitroDump.vitroView(page.view)?.store?.get(moreInfo)?.attributes?.get("entity_id") !is List<*> }
                     while (!scrolled && SystemClock.elapsedRealtime() < deadline) {
                         scrolled = onMain {
                             val sheet = VitroDump.vitroView(page.view)?.openSheet ?: return@onMain false
@@ -665,6 +674,16 @@ class DeviceParityRun {
                 val cleanAreasFailed = if (engine == "vitro" && cleanAreas != null) {
                     CleanAreasStep.run(page, id, cleanAreas, onMain = { block -> onMain(block) }, main = { block -> onMain(block) })
                 } else null
+                // A two-way camera's Talk state (#2880): told to Vitro's sheet, as the web probe tells HA's dialog.
+                val cameraTalkFailed = if (engine == "vitro" && cameraTalk != null) {
+                    CameraTalkStep.run(page, id, cameraTalk) { block -> onMain(block) }
+                } else null
+                // Vitro's camera controls settled hidden for the capture, as the web probe settles HA's (#2940).
+                if (engine == "vitro") controlsHold = onMain {
+                    val root = page.view
+                    val sheet = VitroDump.vitroView(root)?.openSheet
+                    CameraControlsHold.hold(VitroDump.all(root) + (sheet?.let { VitroDump.all(it) } ?: emptySequence()))
+                } as AutoCloseable
                 // A More Info History/Activity tab switch (#2226): measured from openMoreInfo, tapping the header
                 // History button once shown and extending the deadline past any in-flight retry click so the abort
                 // cannot beat a retry.
@@ -701,7 +720,7 @@ class DeviceParityRun {
                     }
                 }
                 since = if (passive) dialogOpenedAt else SystemClock.elapsedRealtime()
-                ready = if (dialogError != null) false else awaitReady(1, otherSlots = null) && cleanAreasFailed == null
+                ready = if (dialogError != null) false else awaitReady(1, otherSlots = null) && cleanAreasFailed == null && cameraTalkFailed == null
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }
@@ -991,6 +1010,9 @@ class DeviceParityRun {
             http("POST", "$control/result", result.toString().toByteArray())
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
         } finally {
+            // First, so nothing below can skip it.
+            talkPlayer.close()
+            controlsHold?.let { h -> onMain { h.close() } }
             onMain {
                 handoff = null
                 try {
@@ -1166,12 +1188,13 @@ class DeviceParityRun {
             }
             prevCrops = crops
             // A progress poll can prompt a new screenshot, never certify a frame or replace the
-            // reports read after it. Resume full passes on any progress or a failed poll.
+            // reports read after it. A full pass comes on any progress, after a backed-off gap with none, or once polls
+            // have failed for a pass's length; a failed poll alone is retried (IslandPasses.awaitNext, #2560).
             passes.awaitNext(!pagesIn && reported, deadline, ISLAND_PASS_MS, SystemClock::elapsedRealtime, SystemClock::sleep) {
                 val reports = runCatching { JSONObject(http("GET", "$control/island/states", timeoutMs = 500)) }
-                    .getOrNull() ?: return@awaitNext false
+                    .getOrNull() ?: return@awaitNext IslandPasses.Poll.FAILED
                 val at = SystemClock.elapsedRealtime()
-                pending.none { pageDone(it, reports, at) }
+                if (pending.none { pageDone(it, reports, at) }) IslandPasses.Poll.PENDING else IslandPasses.Poll.PROGRESS
             }
         }
         Log.i(TAG, "islands: $drawn of $total drawn, $done of $total pages done${if (reported) "" else " (no island page reported)"} after " +

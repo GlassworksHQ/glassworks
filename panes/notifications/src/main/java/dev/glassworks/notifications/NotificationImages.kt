@@ -14,7 +14,10 @@ sealed class ImageFetch {
         override fun toString() = "Ok(${bytes.size} bytes, $contentType)"
     }
 
-    data class Failed(val reason: String) : ImageFetch()
+    class Failed(private val message: () -> String) : ImageFetch() {
+        constructor(reason: String) : this({ reason })
+        val reason: String get() = message()
+    }
 }
 
 /** Fetches a notification's picture. Blocking: call it off the main thread. */
@@ -49,20 +52,22 @@ class HaImages(
 ) : NotificationImages {
 
     override fun fetch(url: String): ImageFetch {
-        if (HaUrls.resolve(haBase(), url) != url) return ImageFetch.Failed("not on this panel's Home Assistant")
-        val t = token() ?: return ImageFetch.Failed("the panel isn't signed in to Home Assistant")
+        if (HaUrls.resolve(haBase(), url) != url) return ImageFetch.Failed { notificationText("notifications.notLocal") }
+        val t = token() ?: return ImageFetch.Failed { notificationText("notifications.signedOut") }
         val r = try {
             http.get(url, mapOf("Authorization" to "Bearer $t", "Accept" to "image/*"), maxBytes)
         } catch (e: IOException) {
-            return ImageFetch.Failed("can't reach Home Assistant (${e.javaClass.simpleName})")
+            val error = e.javaClass.simpleName
+            return ImageFetch.Failed { notificationText("notifications.unreachable", "error" to error) }
         }
+        val status = r.status
         val type = r.contentType?.substringBefore(';')?.trim()?.lowercase()
         return when {
-            r.status == 401 || r.status == 403 -> ImageFetch.Failed("Home Assistant refused the panel's sign-in")
-            r.status in 300..399 -> ImageFetch.Failed("Home Assistant answered with a redirect")
-            r.status != 200 -> ImageFetch.Failed("Home Assistant answered ${r.status}")
-            r.tooLarge -> ImageFetch.Failed("the picture is larger than ${maxBytes / 1024 / 1024} MiB")
-            type == null || type !in TYPES -> ImageFetch.Failed("not a picture the panel shows (${type ?: "no type"})")
+            r.status == 401 || r.status == 403 -> ImageFetch.Failed { notificationText("notifications.refused") }
+            r.status in 300..399 -> ImageFetch.Failed { notificationText("notifications.redirect") }
+            r.status != 200 -> ImageFetch.Failed { notificationText("notifications.status", "status" to status) }
+            r.tooLarge -> ImageFetch.Failed { notificationText("notifications.large", "size" to maxBytes / 1024 / 1024) }
+            type == null || type !in TYPES -> ImageFetch.Failed { notificationText("notifications.type", "type" to (type ?: notificationText("notifications.missingType"))) }
             else -> ImageFetch.Ok(r.body, type)
         }
     }

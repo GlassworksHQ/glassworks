@@ -31,9 +31,16 @@ export async function pageProbe(opts, topLevelViewCards) {
   // its capture into a later readiness wait or case on the same page (#2863).
   // HA's camera players a capture held with their overlay hidden (below) get their own `_showControls` back on any probe
   // that isn't a capture's, so the next stream status change shows the overlay again, as on any page (#2940 review).
+  // The class-wide overlay hold below ends with it, and each held player renders again: Lit's `@focusin` then binds
+  // HA's own function, not the held one a render during the capture bound.
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldPlayers) {
+    window.__gwOverlayHeld = false;
     for (const p of window.__gwHeldPlayers.splice(0)) {
-      try { p._showControls = p.__gwShowControls; delete p.__gwShowControls; } catch (e) { /* not HA's player */ }
+      try {
+        p._showControls = p.__gwShowControls;
+        delete p.__gwShowControls;
+        p.requestUpdate?.();
+      } catch (e) { /* not HA's player */ }
     }
   }
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
@@ -83,6 +90,53 @@ export async function pageProbe(opts, topLevelViewCards) {
       };
     };
     if (traceLock) lockPulse = { before: readPulse() };
+    // HA's camera player overlay (`ha-camera-player`, frontend 20261125.5: the stream badge, the mute, picture-in-picture
+    // and fullscreen buttons) shows for 3 s after the player starts and after every stream status change
+    // (`_statusChanged` calls `_showControls`), then hides; the fake's MJPEG still changes status every 13 s (#2864). Two
+    // sides captured at different points of that cycle drew it on one side only (#2934). The capture settles it where
+    // HA's timer would, hidden (`_hideControls`), and waits for it to be drawn so before the screenshot. It stays hidden
+    // until the capture is over: a status change between the capture's probes and its screenshot would show it again
+    // (#2940 review), so HA's own `_showControls` (an instance arrow function, set in its constructor) is held aside,
+    // and given back by the next probe that isn't a capture's (above).
+    //
+    // Holding `_showControls` on the players there are now doesn't stop everything (#3195, the HLS Talk case): Lit's
+    // `@focusin=${this._showControls}` keeps the function it bound at the player's last render, which is HA's own when
+    // the player was already hidden and didn't render again; and a player made after the probe starts with its overlay
+    // up. So for the capture the class's `_controlsVisible` (Lit's accessor on its prototype) reads false on every
+    // `ha-camera-player`, whatever sets it.
+    const players = [];
+    for (const root of roots) for (const p of root.querySelectorAll('ha-camera-player')) players.push(p);
+    const heldPlayers = window.__gwHeldPlayers || (window.__gwHeldPlayers = []);
+    const playerClass = typeof customElements !== 'undefined' && customElements.get ? customElements.get('ha-camera-player') : null;
+    for (let proto = playerClass && playerClass.prototype; proto && !proto.__gwOverlayHold; proto = Object.getPrototypeOf(proto)) {
+      const d = Object.getOwnPropertyDescriptor(proto, '_controlsVisible');
+      if (!d) continue;
+      if (typeof d.get === 'function' && d.configurable) {
+        Object.defineProperty(proto, '_controlsVisible', {
+          ...d,
+          get() { return window.__gwOverlayHeld ? false : d.get.call(this); },
+        });
+        Object.defineProperty(proto, '__gwOverlayHold', { value: true });
+      }
+      break;
+    }
+    for (const p of players) {
+      try {
+        if (!heldPlayers.includes(p) && typeof p._showControls === 'function') {
+          p.__gwShowControls = p._showControls;
+          p._showControls = () => {};
+          heldPlayers.push(p);
+        }
+        if (p._controlsVisible) p._hideControls();
+      } catch (e) { /* not HA's player */ }
+    }
+    if (heldPlayers.length) window.__gwOverlayHeld = true;
+    for (const p of players) {
+      // HA's timer may already have cleared the flag while Lit still has the old class on screen.
+      try { await p.updateComplete; } catch (e) { /* not HA's player */ }
+    }
+    // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
+    // after Lit renders that change, or the first frozen probe can still return two opaque controls (#3195).
     const seen = new Set();
     for (const root of roots) {
       for (const a of root.getAnimations ? root.getAnimations() : []) {
@@ -95,30 +149,6 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     }
     if (lockPulse) lockPulse.after = readPulse();
-    // HA's camera player overlay (`ha-camera-player`, frontend 20261125.1: the stream badge, the mute, picture-in-picture
-    // and fullscreen buttons) shows for 3 s after the player starts and after every stream status change
-    // (`_statusChanged` calls `_showControls`), then hides; the fake's MJPEG still changes status every 13 s (#2864). Two
-    // sides captured at different points of that cycle drew it on one side only (#2934). The capture settles it where
-    // HA's timer would, hidden (`_hideControls`), and waits for it to be drawn so before the screenshot. It stays hidden
-    // until the capture is over: a status change between the capture's probes and its screenshot would show it again
-    // (#2940 review), so HA's own `_showControls` (an instance arrow function, set in its constructor) is held aside,
-    // and given back by the next probe that isn't a capture's (above).
-    const players = [];
-    for (const root of roots) for (const p of root.querySelectorAll('ha-camera-player')) players.push(p);
-    const heldPlayers = window.__gwHeldPlayers || (window.__gwHeldPlayers = []);
-    for (const p of players) {
-      try {
-        if (!heldPlayers.includes(p) && typeof p._showControls === 'function') {
-          p.__gwShowControls = p._showControls;
-          p._showControls = () => {};
-          heldPlayers.push(p);
-        }
-        if (p._controlsVisible) {
-          p._hideControls();
-          await p.updateComplete;
-        }
-      } catch (e) { /* not HA's player */ }
-    }
     // HA's own marquee, `ha-marquee-text` (the clock card's date, frontend 20261125.1), isn't a CSS animation: `_animate`
     // moves its text a step each `requestAnimationFrame`, with a `setTimeout` pause at either end, so the cancel above
     // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
@@ -208,7 +238,83 @@ export async function pageProbe(opts, topLevelViewCards) {
   // yet: one with a state object and neither an `ha-icon` nor its fallback `ha-svg-icon` drawn is waiting too.
   const iconsPending = all.filter((e) => (e.localName === 'ha-icon' && e.icon && !(e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon')?.path))
     || (e.localName === 'ha-state-icon' && e.stateObj && e.hasUpdated && !(e.shadowRoot && e.shadowRoot.querySelector('ha-icon, ha-svg-icon')))).length;
-  const updating = all.filter((e) => e.isUpdatePending === true).length;
+  // An `ha-button` whose default-slot label hasn't rendered yet (GeckoView b674, #3219: every `t-row-button-*` pill
+  // captured empty and collapsed while light DOM held "Run", `hasUpdated`/`isUpdatePending` stayed settled). Counted in
+  // `updating` too so DeviceParityRun's existing `webFlagsPending` gate waits for it without Kotlin changes.
+  const defaultSlot = (root) => (root ? [...root.querySelectorAll('slot')].find((s) => !s.getAttribute?.('name')) || null : null);
+  const isHiddenInTree = (el) => {
+    for (let n = el; n; n = ((typeof ShadowRoot !== 'undefined' && n instanceof ShadowRoot) || n.nodeType === 11) ? n.host : n.parentNode) {
+      if (n.nodeType !== 1) continue;
+      if (n.hidden === true || (typeof n.hasAttribute === 'function' && n.hasAttribute('hidden'))) return true;
+      const ns = getComputedStyle(n);
+      if (ns.display === 'none' || ns.visibility === 'hidden' || ns.opacity === '0') return true;
+    }
+    return false;
+  };
+  const buttonPending = (e) => {
+    if (e.localName !== 'ha-button' || e.isConnected === false) return false;
+    if (e.loading === true || (typeof e.hasAttribute === 'function' && e.hasAttribute('loading'))) return false;
+    if (isHiddenInTree(e)) return false;
+    const defaultLight = [...(e.childNodes || [])].filter((n) => {
+      if (n.nodeType === 3) return (n.textContent || '').trim() !== '';
+      if (n.nodeType !== 1 || n.getAttribute?.('slot') || (n.textContent || '').trim() === '') return false;
+      const ns = getComputedStyle(n);
+      return ns.display !== 'none' && ns.visibility !== 'hidden';
+    });
+    if (!defaultLight.length) return false;
+    if (e.hasUpdated === false) return true;
+    const rect = typeof e.getBoundingClientRect === 'function' ? e.getBoundingClientRect() : null;
+    if (rect && (rect.width <= 0 || rect.height <= 0)) return true;
+    const sr = e.shadowRoot;
+    if (!sr) return true;
+    // HA 20261125.5 `ha-button` extends Web Awesome's button: its shadow tree is `button.button` with `<slot name="start">`,
+    // the unnamed `<slot class="label" part="label">` (inline-block), and `<slot name="end">`.
+    const slot = defaultSlot(sr);
+    if (!slot) return true;
+    let maxLabelWidth = 0;
+    if (typeof slot.assignedNodes === 'function') {
+      const nodes = slot.assignedNodes({ flatten: true }).filter((n) => (
+        n.nodeType === 3 ? (n.textContent || '').trim() !== ''
+          : n.nodeType === 1 && (n.textContent || '').trim() !== ''
+      ));
+      let drawn = false;
+      for (const n of nodes) {
+        if (n.nodeType === 1) {
+          const ns = getComputedStyle(n);
+          if (ns.display === 'none' || ns.visibility === 'hidden') continue;
+          const nr = typeof n.getBoundingClientRect === 'function' ? n.getBoundingClientRect() : null;
+          if (!nr) { drawn = true; continue; }
+          if (nr.width >= 1 && nr.height >= 1) {
+            if (nr.width > maxLabelWidth) maxLabelWidth = nr.width;
+            drawn = true;
+          }
+          continue;
+        }
+        if (typeof document.createRange !== 'function') { drawn = true; continue; }
+        try {
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          const nr = r.getBoundingClientRect();
+          if (nr.width >= 1 && nr.height >= 1) {
+            if (nr.width > maxLabelWidth) maxLabelWidth = nr.width;
+            drawn = true;
+          }
+        } catch (err) {
+          drawn = true;
+        }
+      }
+      if (!drawn) return true;
+    }
+    if (typeof slot.getBoundingClientRect === 'function') {
+      const lr = slot.getBoundingClientRect();
+      if (lr.width < 1 || lr.height < 1) return true;
+      if (lr.width > maxLabelWidth) maxLabelWidth = lr.width;
+    }
+    if (rect && maxLabelWidth > 0 && rect.width < maxLabelWidth - 1) return true;
+    return false;
+  };
+  const buttonsPending = all.filter(buttonPending).length;
+  const updating = all.filter((e) => e.isUpdatePending === true).length + buttonsPending;
   // A card or element whose code is still a lazy chunk on its way (a custom element not defined yet), and a chart whose
   // ECharts hasn't drawn (no canvas or svg in it yet): the page isn't finished either (CI caught graphs and shortcut
   // cards still blank on a screen that held still).
@@ -637,6 +743,59 @@ export async function pageProbe(opts, topLevelViewCards) {
   };
   const transform = (t, how) => how === 'uppercase' ? t.toUpperCase() : how === 'lowercase' ? t.toLowerCase()
     : how === 'capitalize' ? t.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t;
+  // Like ShownChars.Graphemes, read one box per grapheme. The browser can give each UTF-16 unit a separate
+  // range, repeat the whole glyph or leave a zero-width caret at its edge (#3135).
+  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  // Unicode 15.1's conjunct rule (GB9c), as ShownChars.Conjuncts applies it on the device, whose ICU 63 (API 29) breaks
+  // a conjunct after its virama: no break between a consonant, a virama (with InCB=Extend marks around it) and the next
+  // consonant, in the six scripts whose virama links them, nor before an Extend mark. A browser on an older ICU breaks
+  // it too; joined here, both read one glyph (#3157). The tables are ShownChars.Conjuncts', code point for code point.
+  const EXTEND = [[0x0300, 0x034e], [0x0350, 0x036f], [0x093c, 0x093c], [0x0951, 0x0954], [0x09bc, 0x09bc], [0x09fe, 0x09fe],
+    [0x0abc, 0x0abc], [0x0b3c, 0x0b3c], [0x0c3c, 0x0c3c], [0x0c55, 0x0c56], [0x0d3b, 0x0d3c], [0x1cd0, 0x1cd2], [0x1cd4, 0x1ce0],
+    [0x1ce2, 0x1ce8], [0x1ced, 0x1ced], [0x1cf4, 0x1cf4], [0x1cf8, 0x1cf9], [0x200d, 0x200d], [0xa8e0, 0xa8f1]];
+  const LINKERS = new Set([0x094d, 0x09cd, 0x0acd, 0x0b4d, 0x0c4d, 0x0d4d]);
+  const CONSONANTS = [[0x0915, 0x0939], [0x0958, 0x095f], [0x0978, 0x097f], [0x0995, 0x09b9], [0x09dc, 0x09df], [0x09f0, 0x09f1],
+    [0x0a95, 0x0ab9], [0x0af9, 0x0af9], [0x0b15, 0x0b39], [0x0b5c, 0x0b5f], [0x0b71, 0x0b71], [0x0c15, 0x0c39], [0x0c58, 0x0c5a],
+    [0x0d15, 0x0d3a]];
+  const holds = (table, c) => table.some(([lo, hi]) => c >= lo && c <= hi);
+  const joinsConjunct = (t, at) => {
+    if (at < 1 || at >= t.length) return false;
+    const next = t.codePointAt(at);
+    if (holds(EXTEND, next)) return true;
+    if (!holds(CONSONANTS, next)) return false;
+    let linked = false;
+    for (let i = at; i > 0;) {
+      // The code point before i: a surrogate pair is one.
+      i -= i > 1 && /[\udc00-\udfff]/.test(t[i - 1]) && /[\ud800-\udbff]/.test(t[i - 2]) ? 2 : 1;
+      const c = t.codePointAt(i);
+      if (LINKERS.has(c)) linked = true;
+      else if (!holds(EXTEND, c)) return linked && holds(CONSONANTS, c);
+    }
+    return false;
+  };
+  const segments = (t) => {
+    const out = [];
+    for (const { segment, index } of graphemes.segment(t)) {
+      const last = out[out.length - 1];
+      if (last && joinsConjunct(t, index)) last.segment += segment;
+      else out.push({ segment, index });
+    }
+    return out;
+  };
+  const clusterBox = (rects, start, end) => {
+    let box = rects[start];
+    for (let i = start + 1; i < end; i++) {
+      const r = rects[i];
+      if (!r) continue;
+      if (!box) { box = r; continue; }
+      const left = Math.min(box.left, r.left);
+      const right = Math.max(box.right, r.right);
+      const top = Math.min(box.top, r.top);
+      const bottom = Math.max(box.bottom, r.bottom);
+      box = { left, right, top, bottom, width: right - left, height: bottom - top };
+    }
+    return box;
+  };
   // A `::first-letter` text-transform (HA's logbook: `.primary-text:first-letter { text-transform: capitalize }` draws
   // a raw state "off" as "Off"): the letter as drawn. It belongs to the text's block container (its first ancestor
   // that isn't inline; a flex item such as that span is blockified) and reaches only the text its first letter is in.
@@ -707,7 +866,10 @@ export async function pageProbe(opts, topLevelViewCards) {
         clamp = lc;
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
-        clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es), slack: 0 };
+        clampEll = {
+          right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), left: cr.left + px(es.borderLeftWidth) + px(es.paddingLeft),
+          width: ellipsisWidth(es), slack: 0, rtl: es.direction === 'rtl',
+        };
       }
       // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
       // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
@@ -724,17 +886,36 @@ export async function pageProbe(opts, topLevelViewCards) {
           // A box that can scroll sideways cuts only past one device pixel (TextOverflow.cpp's scroll snapping
           // allowance); `hidden` and `clip` can't scroll, so any overflow cuts there.
           const scrolls = es.overflowX === 'auto' || es.overflowX === 'scroll';
-          ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es), slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0 };
+          // The "…" goes at the line's end: its right edge, or its left in a right-to-left block (`direction: rtl`, as
+          // HA sets on a right-to-left language's page), where GeckoView cuts the leftmost characters (#3056).
+          ell = {
+            right: c.r - px(es.paddingRight), left: c.l + px(es.paddingLeft), width: ellipsisWidth(es),
+            slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0, rtl: es.direction === 'rtl',
+          };
         }
       }
       if ((sheet ? e === sheet : e.localName === 'ha-card') || topLayer(e) || es.position === 'fixed') break;
     }
+    // How near the clip's edge, in device px, a character's middle is on the edge, inside or out (#3079): the engines
+    // place a glyph a few hundredths of a px apart (Bubble's "Kitchen Pendant": its "d" at 111.024 device px on HA's
+    // page, 110.963 in Vitro, against a scroll port's edge at 111.0), so such a character reads either way. The same
+    // half px as Vitro's dump (ShownChars.EDGE); the report compares them (ParityGates.sameButEdge).
+    const EDGE = 0.5;
+    // A run's `inner` and `outer`, its characters read EDGE device px inside and outside the clip's edges, when one sits
+    // that near an edge; nothing when none does, or when the probe's own read of the clip isn't the run's text.
+    const edgeRun = (e, out) => {
+      const one = (t) => t.replace(/\s+/g, ' ').trim();
+      if (!e || one(e.at) !== one(out) || (e.inner === e.at && e.outer === e.at)) return {};
+      return { inner: e.inner, outer: e.outer };
+    };
+    // The `::first-letter` text-transform of this text's block, when its first letter is in this node (`firstLetter`).
+    const letter = firstLetter(n, box);
     // What the reader sees of [nodes], the text nodes of one line, as one run: every character's place and what Gecko's
     // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
     // later node takes that node's characters and puts its "…" after the last one kept, wherever it is.
     const read = (nodes) => {
-      // Character by character, with the line each sits on.
-      const chars = [];
+      const whole = nodes.map((nd) => nd.textContent).join('');
+      const rects = [];
       const range = document.createRange();
       for (const nd of nodes) {
         const rawNd = nd.textContent;
@@ -743,16 +924,49 @@ export async function pageProbe(opts, topLevelViewCards) {
           range.setEnd(nd, i + 1);
           const rs = range.getClientRects();
           const r = rs.length ? rs[0] : null;
-          chars.push({ ch: rawNd[i], r: r && r.width + r.height > 0 ? r : null });
+          rects.push(r && r.width + r.height > 0 ? r : null);
         }
       }
+      // Each character as drawn: its `text-transform` and its `::first-letter` one (`letter`), by where it sits in the
+      // whole text, not in what shows of it. A "kitchen" that capitalize draws "Kitchen", scrolled past its "K", shows
+      // "itchen", where capitalizing what shows read "Itchen" (#3089). By code point: a letter past U+FFFF takes two
+      // UTF-16 units, the first drawing it and the second nothing. Upper and lower case come from the whole text, each code
+      // point taking as many of its characters as it takes alone (casing with no locale changes no code point's length
+      // by its context), so a Greek word's last sigma stays "ς" next to an "İ" that lowercases to two ("ß" to "SS").
+      const tt = st.textTransform;
+      const cps = [];
+      for (let i = 0; i < whole.length;) {
+        const cp = String.fromCodePoint(whole.codePointAt(i));
+        cps.push([i, cp]);
+        i += cp.length;
+      }
+      const drawn = rects.map(() => '');
+      const cases = tt === 'uppercase' ? (t) => t.toUpperCase() : tt === 'lowercase' ? (t) => t.toLowerCase() : null;
+      if (cases) {
+        const cased = cases(whole);
+        let j = 0;
+        for (const [i, cp] of cps) {
+          const n = cases(cp).length;
+          drawn[i] = cased.slice(j, j + n);
+          j += n;
+        }
+      } else {
+        for (const [i, cp] of cps) drawn[i] = tt === 'capitalize' && /\S/.test(cp) && (i === 0 || /\s/.test(whole[i - 1])) ? cp.toUpperCase() : cp;
+      }
+      const first = letter ? cps.find(([, cp]) => /[\p{L}\p{N}]/u.test(cp)) : null;
+      if (first) drawn[first[0]] = letter === 'lowercase' ? first[1].toLowerCase() : first[1].toUpperCase();
       const lineTops = [];
       const lineOf = (r) => {
         let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
         if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
         return k;
       };
-      for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
+      const chars = [];
+      for (const { segment, index } of segments(whole)) {
+        const end = index + segment.length;
+        const r = clusterBox(rects, index, end);
+        chars.push({ ch: segment, drawn: segment.length === 1 ? drawn[index] : drawn.slice(index, end).join(''), r, line: r ? lineOf(r) : -1 });
+      }
       const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       const rank = new Map(order.map((k, i) => [k, i]));
       for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
@@ -783,18 +997,23 @@ export async function pageProbe(opts, topLevelViewCards) {
         // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
         // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
         // right edge is at or before (edge - "…"), the clusters MeasureCharClippedText fits; the rest go, and the line
-        // shows an ellipsis even when every character it keeps already fit.
-        const edge = au(ell.right);
-        const limit = edge - au(ell.width);
+        // shows an ellipsis even when every character it keeps already fit. A right-to-left line ends at its left edge,
+        // and the same holds mirrored: each character whose left edge is at or after (edge + "…") stays. Read at the
+        // right edge, a right-to-left line was never cut: "Turbo 2 מהירות גבוהה" read "Turbo 2 מהירו", with no "…",
+        // the characters under GeckoView's "…" and none of it (#3056).
+        const edge = au(ell.rtl ? ell.left : ell.right);
+        const limit = ell.rtl ? edge + au(ell.width) : edge - au(ell.width);
+        const past = (r) => (ell.rtl ? au(r.left) < edge - ell.slack : au(r.right) > edge + ell.slack);
+        const fits = (r) => (ell.rtl ? au(r.left) >= limit : au(r.right) <= limit);
         for (const line of linesShown) {
           const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
-          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
+          const over = on.some(([c]) => c.r && past(c.r)) || line === cutLine;
           if (!over) continue;
           // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
           // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
           // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
-          if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
-          for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
+          if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && fits(c.r))) continue;
+          for (const [c, i] of on) if (keep[i] && c.r && !fits(c.r)) keep[i] = false;
           ellipsized = true;
           cutLines.add(line);
           chars[on[on.length - 1][1]].ellipsisAfter = true;
@@ -805,9 +1024,9 @@ export async function pageProbe(opts, topLevelViewCards) {
         for (const line of linesAll) {
           if (linesShown.includes(line)) continue;
           const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
-          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
-          if (!over || !on.some(([c]) => c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
-          for (const [c, i] of on) if (c.r && au(c.r.right) > limit) unseen[i] = true;
+          const over = on.some(([c]) => c.r && past(c.r)) || line === cutLine;
+          if (!over || !on.some(([c]) => c.r && !/\s/.test(c.ch) && fits(c.r))) continue;
+          for (const [c, i] of on) if (c.r && !fits(c.r)) unseen[i] = true;
         }
       } else if (cutLine >= 0) {
         ellipsized = true;
@@ -846,7 +1065,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         if (keep[i] === true) {
           if (c.line !== lastLine && lastLine >= 0) out += ' ';
           if (c.line !== lastLine) { lines++; lastLine = c.line; }
-          out += c.ch;
+          out += c.drawn;
           if (!/\s/.test(c.ch)) {
             const r = c.r;
             bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right + overhang), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right + overhang, b: r.bottom };
@@ -858,16 +1077,55 @@ export async function pageProbe(opts, topLevelViewCards) {
             out = out.replace(/\s+$/, /\s/.test(c.ch) && c.r.width > 0.5 ? ' ' : '') + '…';
             // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
             // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
+            // In a left-to-right line it follows the rightmost glyph kept, which isn't the last character kept when
+            // the line holds right-to-left text: a Hebrew name in an English dashboard keeps its visual left (#3035).
             const r = c.r;
-            const right = r.right + (ell ? ell.width : ellipsisWidth(st));
-            bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
+            const w = ell ? ell.width : ellipsisWidth(st);
+            if (ell && ell.rtl) {
+              // A right-to-left line's "…" is drawn left of the leftmost character it keeps, which needn't be its last:
+              // "עוצמה Turbo 2 גבוהה" keeps "עוצמה" and "rbo 2", and its "…" is drawn where "Tu" was. A space it keeps
+              // counts ("מצב " cut after its space): a collapsed one has no width, so it doesn't.
+              const kept = chars.filter((x, j) => keep[j] === true && x.line === c.line && x.r && x.r.width > 0).map((x) => x.r.left);
+              const left = (kept.length ? Math.min(...kept) : r.left) - w;
+              bx = bx ? { l: Math.min(bx.l, left), t: Math.min(bx.t, r.top), r: bx.r, b: Math.max(bx.b, r.bottom) } : { l: left, t: r.top, r: r.right, b: r.bottom };
+            } else {
+              const ltrEnd = st.direction === 'rtl' ? r.right
+                : Math.max(r.right, ...chars.filter((x, k) => keep[k] === true && x.line === c.line && x.r).map((x) => x.r.right));
+              const right = ltrEnd + w;
+              bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
+            }
           }
         } else if (keep[i] === null && lastLine >= 0) {
           out += ' ';
         }
       });
       if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
-      return { out, ellipsized, lines, bx, peek };
+      // The characters read with the clip's left and right edges moved out by `d` CSS px (in, when negative), as
+      // `shown` reads them: what shows for sure and what may, half a device px either side (#3079, ShownChars.EDGE in
+      // Vitro's dump). Only on a line no ellipsis or clamp cuts, where the clip alone decides. Each line apart, a "\n"
+      // between them, as Vitro's dump has it: a line whose only character is on the edge is a line that may show, and
+      // the report counts it so (ParityGates.sameButEdge, #3089).
+      const spell = (d) => {
+        let s2 = '';
+        let last = -1;
+        for (const c of chars) {
+          if (!c.r) { if (/\s/.test(c.ch) && last >= 0) s2 += ' '; continue; }
+          const x = (c.r.left + c.r.right) / 2;
+          const y = (c.r.top + c.r.bottom) / 2;
+          // Moved in, the edges themselves are left out, as in ShownChars.Edges: the band is as wide inside as out.
+          const inX = d < 0 ? x > clip.l - d && x < clip.r + d : x >= clip.l - d && x <= clip.r + d;
+          if (!(inX && y >= clip.t && y <= clip.b)) continue;
+          if (c.line !== last && last >= 0) s2 += '\n';
+          last = c.line;
+          // A collapsed "\n" (or tab) in `white-space: normal` text is drawn as a space, on the line it sits on: only a
+          // new line of boxes starts a line here (#3113).
+          s2 += /\s/.test(c.ch) ? ' ' : c.drawn;
+        }
+        return s2.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+      };
+      const edge = EDGE / (window.devicePixelRatio || 1);
+      const edgeChars = ellipsized || cutLine >= 0 ? null : { at: spell(0), inner: spell(-edge), outer: spell(edge) };
+      return { out, ellipsized, lines, bx, peek, edgeChars };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
@@ -911,11 +1169,10 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
     // The line's first node speaks for all of them once the line is cut.
     if (group[0] !== n) return;
-    const { out, ellipsized, lines, bx, peek } = res;
+    const { out, ellipsized, lines, bx, peek, edgeChars } = res;
     for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
-    const letter = firstLetter(n, box);
-    const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
+    const vis = out.replace(/\s+/g, ' ').trim();
     if (!vis) return;
     // A character's rect is the font's content area (Gecko: ceil(ascent) + ceil(descent) device px), which is taller
     // than the line box when `line-height` is well under the font's size (a line box shorter than the font's em:
@@ -942,6 +1199,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slot, text: transformFirstLetter(transform(runText, st.textTransform), letter), visible: vis, lines, ellipsized,
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
+      ...edgeRun(edgeChars, out),
     });
     holders.push(box);
   };
@@ -1274,7 +1532,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, mjpegBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, mjpegBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
@@ -1416,6 +1674,10 @@ export function moreInfoDialog(opts) {
       }
       return null;
     }
+    // A single light (no `entity_id` list) has no members: its view is the wheel, once it has drawn (#3087).
+    if (!Array.isArray(light.stateObj?.attributes?.entity_id)) {
+      return light.shadowRoot.querySelector('light-color-rgb-picker') ? open : null;
+    }
     // The mode event reaches more-info-content after the toggle. Wait for a member to rebuild.
     const scrubber = find(mi.shadowRoot, 'ha-control-scrubber');
     if (!scrubber) return null;
@@ -1424,6 +1686,40 @@ export function moreInfoDialog(opts) {
       window.__gwColorMember = scrubber;
       return null;
     }
+    return open;
+  }
+  if (open && opts?.moreInfoCameraTalk) {
+    // `more_info_camera_talk` (#2880): once HA's camera dialog draws its Talk row (its player said two_way_audio), the
+    // events a WebRTC player sends it: a WebRTC stream and the microphone's state, and for `on` the meter's level
+    // (CameraTalkProbe.LEVEL, as Vitro's sheet is told). Again whenever the row doesn't show that state (the player's
+    // own events came after). No microphone opens. The dialog's surface once the meter's 150 ms fade is past.
+    const talk = opts.moreInfoCameraTalk;
+    const mi = find(document, 'ha-more-info-dialog');
+    const sr = find(mi.shadowRoot, 'more-info-camera')?.shadowRoot;
+    const button = sr?.querySelector('.buttons ha-button');
+    if (!button) return null;
+    const talking = talk === 'on' || talk === 'connecting';
+    const icon = button.querySelector('[slot=start]');
+    const shows = !button.disabled && (button.appearance === 'accent') === talking
+      && (icon?.localName === 'ha-spinner') === (talk === 'connecting')
+      && Boolean(sr.querySelector('.microphone-waves')) === (talk === 'on');
+    if (!shows) {
+      const player = sr.querySelector('ha-camera-player');
+      if (player) {
+        player.dispatchEvent(new CustomEvent('stream-type-changed', { detail: { type: 'web_rtc' } }));
+        player.dispatchEvent(new CustomEvent('microphone-changed', { detail: { state: talk } }));
+        window.__gwCameraTalkAt = nowMs();
+      }
+      return null;
+    }
+    const meter = sr.querySelector('.microphone-meter');
+    if (talk === 'on' && meter && meter.style.getPropertyValue('--microphone-level') !== '0.5') {
+      meter.style.setProperty('--microphone-level', '0.5');
+      window.__gwCameraTalkAt = nowMs();
+      return null;
+    }
+    // performance.now(): holdClock stands Date.now() still in the capture and the device run.
+    if (nowMs() - (window.__gwCameraTalkAt || 0) < 300) return null;
     return open;
   }
   const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;
@@ -1619,6 +1915,38 @@ export function toastState(opts) {
     }
   }
   return null;
+}
+
+/** How long the capture waits for a native panel to have nothing pending ([panelWaitDone]) before it fails the case. */
+export const PANEL_READY_MS = 30_000;
+
+/**
+ * Whether the capture's wait for a native panel is over (#3017): nothing of it is pending ([pending], [panelState]'s
+ * count: HA's fragment and entity_component translations loaded, the Activity rows formatted with them, no spinner),
+ * as the device run's web side waits before it compares. A page with raw states (`on` where HA shows "On") holds
+ * still like any other, so the capture's two equal screenshots alone took two logbook refs that way. One still pending
+ * after [PANEL_READY_MS] throws: the case fails, never captured before HA's strings.
+ */
+export function panelWaitDone(pending, elapsedMs) {
+  if (pending === 0) return true;
+  if (elapsedMs >= PANEL_READY_MS) {
+    throw new Error(`${pending} item(s) of the panel still pending after ${PANEL_READY_MS / 1000} s: HA's translations, ` +
+      'its Activity rows or a spinner (lib/devicepage.mjs panelState)');
+  }
+  return false;
+}
+
+/**
+ * Waits until nothing of a native panel's page is pending ([panelWaitDone], #3017), polling [panelState] in the page
+ * every 250 ms: the device run's own wait, which also re-renders Activity rows drawn before HA's strings arrived. Its
+ * count only: the elements it finds stay in the page. [panel]: the case's `panel` path, or null for a card or a view
+ * (nothing to wait for). [page]: Playwright's; [now]: the clock.
+ */
+export async function awaitPanelReady(page, panel, now = Date.now) {
+  if (!panel) return;
+  const t0 = now();
+  const pending = `(() => { const s = (${panelState})(${JSON.stringify({ panel })}); return s ? s.pending : 0; })()`;
+  while (!panelWaitDone(await page.evaluate(pending), now() - t0)) await page.waitForTimeout(250);
 }
 
 /**

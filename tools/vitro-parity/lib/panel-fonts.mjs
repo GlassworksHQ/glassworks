@@ -35,4 +35,32 @@ export function installCaptureFonts({ faces, captureEnv, island = false }) {
       for (const family of aliases) document.fonts.add(new FontFace(family, bytes, descriptors));
     }
   }
+  if (captureEnv >= 5) {
+    // A panel draws Hebrew in Android's Noto Sans Hebrew, the fallback for Roboto and the families Android aliases to
+    // it, and GeckoView's normal line with Hebrew in it is as tall as that font's box (#3086). A host's Chromium took
+    // its generic sans (DejaVu Sans), a shorter line. So these families take the Hebrew code points from the font
+    // u2e31_fallback.py installs: its Regular up to 500, its Bold above, as Android picks between its two faces.
+    // Chromium matches a family's faces by weight first and only then by code point, so each Hebrew face takes the
+    // exact weight of a Roboto face it joins: the ones above, and HA's own Thin and Black (roboto.ts) for Roboto on
+    // HA's page. A weight no Roboto face has would win that weight's matches and drop its Latin text.
+    // Chromium's automatic fallback draws even bold Thai with the Regular face (#3144).
+    const scripts = [
+      ['Hebrew', 'U+0590-05FF, U+FB1D-FB4F'],
+      ['Thai', 'U+0E00-0E7F'],
+    ];
+    const weights = (family) => [...new Set([...(family === 'Roboto' && !island ? ['100', '900'] : []),
+      ...faces.filter((f) => f.family === 'Roboto').map((f) => f.weight)])].sort((a, b) => a - b);
+    for (const family of ['Roboto', ...aliases]) {
+      for (const weight of weights(family)) {
+        const bold = Number(weight) > 500;
+        for (const [script, unicodeRange] of scripts) {
+          const src = `local("Noto Sans ${script}${bold ? ' Bold' : ''}"), local("NotoSans${script}${bold ? '-Bold' : ''}")`;
+          const face = new FontFace(family, src, { weight, style: 'normal', unicodeRange });
+          document.fonts.add(face);
+          // Begin loading now so document.fonts.ready waits for the face.
+          face.load().catch(() => {});
+        }
+      }
+    }
+  }
 }

@@ -1,6 +1,9 @@
 package dev.glassworks
 
 import android.os.SystemClock
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("timers")
 
 /**
  * Voice timers (set via Home Assistant Assist) as absolute deadlines, for the on-screen countdown, and
@@ -22,7 +25,7 @@ object TimerBoard {
         val totalSeconds: Int = 0,
     ) {
         /** What the screen calls it ("Timer" when unnamed). */
-        val label: String get() = name.ifBlank { "Timer" }
+        val label: String get() = name.ifBlank { T("timers.unnamed") }
 
         /** Whole seconds left, rounded up while running (so 0:00 shows only at the very end). */
         fun secondsLeft(now: Long): Int =

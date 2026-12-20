@@ -18,6 +18,8 @@ import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 
@@ -90,15 +92,22 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     // The fill draws over the value, as HA's `.select-anchor:before` does, and the arrow over the fill ([HaSelectMenuBox]).
     // ha-control-select-menu's value (`overflow: hidden; text-overflow: ellipsis`): in a narrow horizontal card, where no
     // letter fits before the ellipsis, GeckoView cuts the first letters at the box ("Ec"), not a lone "…" ([CutNameText]).
-    private val current = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply { setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM) }
+    private val current = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply {
+        setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
+        // `.select-anchor { text-align: left }` is physical: the value stays on the left next to the arrow in RTL.
+        gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+    }
     private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
-    private val dropdown = HaSelectMenuBox(ctx.context, GradientDrawable().apply {
+    private val dropdown = object : HaSelectMenuBox(ctx.context, GradientDrawable().apply {
         cornerRadius = ctx.px(12f).toFloat()
-        val menuColor = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(
-            ctx.theme.vars["disabled-color"]?.let { dev.glassworks.engine.vitro.theme.ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
-        ) ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        val menuColor = ctx.theme.color("disabled-color")
         setColor(CardSurface.withAlpha(menuColor, 0.2f))
-    }).apply {
+    }) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
+        }
+    }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
@@ -117,7 +126,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
-        if (dropdown.layoutDirection == LAYOUT_DIRECTION_RTL) return
+        if (pageRtl(dropdown)) return
         // The host extends 0.5 px past the card at hdpi. At 497.8 CSS px its end is
         // 746.7 + 0.5, which snaps to 747, one short of rounding the track first.
         val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(ctx.dp)

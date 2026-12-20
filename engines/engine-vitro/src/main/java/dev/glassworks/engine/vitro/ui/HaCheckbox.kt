@@ -50,9 +50,7 @@ internal class HaCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Boolea
                     ?: color("ha-color-fill-primary-loud-resting") ?: theme.primaryColor)
             } else {
                 val border = color("ha-checkbox-border-color")
-                    ?: color("ha-color-border-neutral-normal")
-                    ?: color(if (theme.dark) "ha-color-neutral-50" else "ha-color-neutral-60")
-                    ?: if (theme.dark) 0xFF7A7A7A.toInt() else 0xFF989898.toInt()
+                    ?: theme.color("ha-color-border-neutral-normal")
                 setStroke(borderWidth, border)
             }
         }

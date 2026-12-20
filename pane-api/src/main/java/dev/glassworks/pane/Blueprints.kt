@@ -4,10 +4,13 @@
 
 package dev.glassworks.pane
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.AppBuild
 import org.json.JSONArray
 import java.net.URI
 import java.net.URLEncoder
+
+private val T = Catalog("pane")
 
 /**
  * One of a pane's Home Assistant blueprints: an entry in its pane.json's `blueprints`, with the name from
@@ -161,13 +164,13 @@ fun blueprintCard(list: List<Blueprint>, surface: BlueprintSurface, access: Blue
     val note = if (surface == BlueprintSurface.MANAGE) null else when (access) {
         is BlueprintAccess.Off -> access.why
         BlueprintAccess.Checking -> CHECKING
-        is BlueprintAccess.NotAdmin -> "Signed in as ${access.user}, not an administrator. Add them from a phone signed in as one."
+        is BlueprintAccess.NotAdmin -> T("pane.blueprints.not_admin", "user" to access.user)
         is BlueprintAccess.Admin -> null
     }
     return BlueprintCard(note, rows)
 }
 
 /** The card's heading on every surface. */
-const val BLUEPRINTS = "Blueprints for Home Assistant"
-const val NO_ADDRESS = "The panel has no Home Assistant address yet."
-const val CHECKING = "Checking the panel's Home Assistant sign-in…"
+val BLUEPRINTS: String get() = T("pane.blueprints.title")
+val NO_ADDRESS: String get() = T("pane.blueprints.no_address")
+val CHECKING: String get() = T("pane.blueprints.checking")

@@ -6,17 +6,22 @@ package dev.glassworks.engine.vitro.device
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.FakeHaServer
 import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.useTestSession
+import kotlin.math.abs
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,8 +38,81 @@ import org.robolectric.shadows.ShadowLooper
 @Config(sdk = [34], application = Application::class)
 class VitroDumpTest {
     @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun captureReadsTheExistingStatisticsSceneWithoutAssumingTheTickMargin() {
+    fun fallbackBoxesContainTheDrawnDotsAndVowels() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val store = EntityStore()
+            val names = mapOf("script.daily" to "يومي", "sensor.lamp" to "ไฟห้องครัว")
+            names.forEach { (id, name) ->
+                store.putLocal(EntityState(id, "off", mapOf("friendly_name" to name)))
+            }
+            val view = VitroView(activity.get(), store, 0xFF000000.toInt())
+            view.useTestSession(accessToken = { FakeHaServer.TOKEN })
+            activity.get().setContentView(view)
+            view.holdFirstBuildForStatesMs = 0
+            val dashboard = """{"views":[{"type":"panel","cards":[
+                {"type":"entities","entities":["script.daily","sensor.lamp"]}
+            ]}]}"""
+            view.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
+            ShadowLooper.idleMainLooper()
+            view.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 600, 480)
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val at = IntArray(2).also { view.getLocationOnScreen(it) }
+            val texts = VitroDump.dump(view, 1.5f).getJSONArray("texts")
+            val missed = names.values.associateWith { name ->
+                val run = (0 until texts.length()).map { texts.getJSONObject(it) }.single { it.getString("visible") == name }
+                val box = run.getJSONObject("box")
+                val x = box.getInt("x") - at[0]
+                val top = box.getInt("y") - at[1]
+                val bottom = top + box.getInt("h")
+                // Both rows have clear space around the label. Read the screen independently of the reported box.
+                val bg = Color.red(bitmap.getPixel(x, top - 8))
+                val ink = (top - 8 until bottom + 8).filter { y ->
+                    (x until x + box.getInt("w")).any { abs(Color.red(bitmap.getPixel(it, y)) - bg) > 32 }
+                }
+                assertTrue("no ink for $name", ink.isNotEmpty())
+                ink.filter { it !in top until bottom }
+            }
+            assertTrue("ink rows outside the dump: $missed", missed.values.all { it.isEmpty() })
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun captureReadsTheExistingStatisticsSceneWithoutAssumingTheTickMargin() = captureReadsTheStatisticsScene()
+
+    /**
+     * #2980: the font loader's count ([WebFonts.pending]) is one for the whole test JVM, and an earlier test can leave it
+     * up: work whose result was posted to that test's main looper never comes back (FontViewsTest). This test's own
+     * `fontsReady` reads don't depend on it, and the count is left as the earlier test left it.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun fontWorkLeftByAnEarlierTestDoesntChangeWhatThisOneReads() {
+        // Whatever this JVM's earlier tests left, plus one more as a leaking test leaves it.
+        val left = WebFonts.pending.incrementAndGet()
+        try {
+            captureReadsTheStatisticsScene()
+            assertEquals("the earlier tests' count is left as it was", left, WebFonts.pending.get())
+        } finally {
+            WebFonts.pending.decrementAndGet()
+        }
+    }
+
+    private fun captureReadsTheStatisticsScene() {
+        // Its fontsReady reads count only this test's font work: a count another test left up is set aside meanwhile.
+        val leftover = WebFonts.pending.getAndSet(0)
+        try {
+            readStatisticsScene()
+        } finally {
+            WebFonts.pending.addAndGet(leftover)
+        }
+    }
+
+    private fun readStatisticsScene() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val view = VitroView(activity.get(), EntityStore(), 0xFF000000.toInt())
             view.useTestSession(accessToken = { FakeHaServer.TOKEN })
@@ -114,6 +192,79 @@ class VitroDumpTest {
             val cards = dump().getJSONArray("slots").length()
             assertEquals(1, cards)
             assertTrue(ScreenReadiness.ready(cards, expect = 1, waitedMs = 500, loaded = true, otherSlots = 1))
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+    fun rtlMushroomMediaHorizontalW150ReadsSecondaryMem() {
+        val prev = dev.glassworks.engine.vitro.data.HaLocale.current
+        try {
+            dev.glassworks.engine.vitro.data.HaLocale.set(
+                dev.glassworks.engine.vitro.data.FrontendLocale(language = "he", timeFormat = "24"),
+                notify = false,
+            )
+            Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+                val store = EntityStore().apply {
+                    putLocal(
+                        dev.glassworks.engine.vitro.data.EntityState(
+                            "media_player.living_room_speaker", "idle",
+                            mapOf(
+                                "volume_level" to 0.31,
+                                "is_volume_muted" to false,
+                                "media_content_type" to "music",
+                                "device_class" to "speaker",
+                                "friendly_name" to "Living Room Speaker",
+                                "supported_features" to 8323007,
+                            ),
+                        ),
+                    )
+                }
+                val view = VitroView(activity.get(), store, 0xFF000000.toInt())
+                view.useTestSession(accessToken = { FakeHaServer.TOKEN })
+                activity.get().setContentView(view)
+                view.holdFirstBuildForStatesMs = 0
+                val dashboard = """{"views":[{"type":"sections","sections":[{"type":"grid","cards":[
+                    {"type":"custom:mushroom-media-player-card","entity":"media_player.living_room_speaker",
+                     "layout":"horizontal","show_volume_level":true,"volume_controls":["volume_set","volume_mute"]}
+                ]}]}]}"""
+                view.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
+                ShadowLooper.idleMainLooper()
+                val card = VitroDump.all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomMediaPlayerCardView>().single()
+                val primary = VitroDump.all(card).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Living Room Speaker" }
+                val tv = VitroDump.all(card).filterIsInstance<android.widget.TextView>().single { it.text.toString().contains("Idle") }
+                tv.text = "מצב סרק ⸱ 31%"
+                val host = android.widget.FrameLayout(activity.get())
+                (card.parent as? android.view.ViewGroup)?.removeView(card)
+                activity.get().setContentView(host)
+                host.addView(card, android.widget.FrameLayout.LayoutParams(225, 84))
+                ShadowLooper.idleMainLooper()
+                tv.text = "מצב סרק ⸱ 31%"
+                host.measure(MeasureSpec.makeMeasureSpec(225, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(84, MeasureSpec.EXACTLY))
+                host.layout(0, 0, 225, 84)
+                val bmp = android.graphics.Bitmap.createBitmap(225, 84, android.graphics.Bitmap.Config.ARGB_8888)
+                host.draw(android.graphics.Canvas(bmp))
+                // Hebrew text already starts RTL, so bare-cut CLIP must not prepend a redundant U+200F (letterSpacing widens it by ~0.6 px).
+                assertFalse("Hebrew secondary must not prepend redundant U+200F", tv.layout.text.startsWith('\u200f'))
+                // English title in Hebrew RTL still needs U+200F to clip from the left.
+                assertTrue("English primary in RTL still gets U+200F", primary.layout.text.startsWith('\u200f'))
+                val l = tv.layout
+                val at = IntArray(2).also { tv.getLocationOnScreen(it) }
+                val clip = dev.glassworks.engine.vitro.device.SlotClip.visibleRect(tv, card)!!
+                val contentW = tv.width - tv.compoundPaddingLeft - tv.compoundPaddingRight
+                // Android aligns a right-to-left unbounded line to the right edge of its content box when scrolling.
+                val scrollX = if (tv.scrollX != 0) tv.scrollX else (l.width - contentW).coerceAtLeast(0)
+                val ox = (at[0] + tv.totalPaddingLeft - scrollX).toFloat()
+                // Without the redundant U+200F, 'מ' sits at the right edge so its midpoint stays within SLACK of clip.left.
+                val mem = ShownChars.span(l, 0, 0, ox, at[0].toFloat(), tv as? dev.glassworks.engine.vitro.ui.ExactTextClip)
+                val edges = ShownChars.Edges(clip.left, clip.right, null)
+                assertTrue("expected 'מ' ($mem, mid=${(mem.first + mem.second) / 2f}) to show in $clip (scrollX=$scrollX)", edges.shows(mem.first, mem.second))
+                assertFalse("expected 'מ' to sit on the edge (inner empty)", edges.sure(mem.first, mem.second))
+                assertTrue("expected 'מ' in outer", edges.may(mem.first, mem.second))
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
         }
     }
 }

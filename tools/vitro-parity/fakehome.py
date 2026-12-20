@@ -307,12 +307,18 @@ def services():
     return result
 
 
+def in_sidebar():
+    """Whether the harness's dashboard is a sidebar row: a case's `"show_in_sidebar": true` (#2999), so the sidebar has
+    the current panel selected as a real one always does. Else it's hidden, and no row is selected."""
+    return fixture().get("show_in_sidebar") is True
+
+
 def panels():
     out = _clarity.panels()
     del out[_clarity.DASHBOARD]
     out[DASHBOARD] = {"component_name": "lovelace", "icon": "mdi:view-dashboard", "title": "Vitro harness",
                       "config": {"mode": "storage"}, "url_path": DASHBOARD, "require_admin": False,
-                      "show_in_sidebar": False, "config_panel_domain": None}
+                      "show_in_sidebar": in_sidebar(), "config_panel_domain": None}
     # HA core's built-in History panel (`frontend.async_register_built_in_panel(hass, "history", "history",
     # "mdi:chart-box")`): the harness's panel cases open it (`"panel": "/history?…"`, #1736).
     out["history"] = {"component_name": "history", "icon": "mdi:chart-box", "title": "history", "config": None,
@@ -324,7 +330,7 @@ def panels():
 
 def dashboards_list():
     return [{"id": DASHBOARD, "url_path": DASHBOARD, "title": "Vitro harness", "icon": "mdi:view-dashboard",
-             "show_in_sidebar": False, "require_admin": False, "mode": "storage"}]
+             "show_in_sidebar": in_sidebar(), "require_admin": False, "mode": "storage"}]
 
 
 def lovelace(url_path):
@@ -1143,6 +1149,10 @@ HANDLERS = {
     # in its new shape with the entity's messages (none in the corpus).
     "update/release_notes": lambda c, m: c.result(m["id"], _release_notes(m)),
     "todo/item/subscribe": _todo,
+    # The sidebar's notification count: a case's `notifications` (notification_id -> HA's notification), sent as HA's
+    # first event (`type: current`), else none (#2999).
+    "persistent_notification/subscribe": lambda c, m: (c.result(m["id"]), c.event(m["id"], {
+        "type": "current", "notifications": fixture().get("notifications") or {}})),
     "weather/subscribe_forecast": _forecast,
     "calendar/event/subscribe": _calendar,
 }
@@ -1245,8 +1255,20 @@ CAMERA_STILL = "images/camera.png"
 # and streams left open fill GeckoView's per-host connection limit. Under Vitro's MJPEG player's 15 s drop, with
 # headroom (StillStreamCadence in test_fakehome reads both sides from source).
 STILL_MJPEG_INTERVAL_S = 13
+# Pictures the MJPEG stream opens with, at once (#2938): the host capture's Chromium (Playwright's HeadlessChrome 141)
+# draws a multipart picture, and fires the <img>'s `load` that takes HA's camera out of "Connecting", only once the next
+# part has come, so with one the host refs stayed black at "Connecting" for the interval. Both are the same bytes, and
+# land as the stream opens, before any settle: the cadence after them is unchanged.
+STILL_MJPEG_OPENING = 2
 # The still's HLS loop, in seconds, when its video is missing (still_video.LOOP_S; a committed video says its own).
 STILL_LOOP_S = 4
+
+
+def camera_two_way_audio(cam):
+    """fakeha's `camera/capabilities` hook: whether the case gives this camera two-way audio (its fixture's
+    `camera_capabilities`, e.g. `{"camera.front_door": {"two_way_audio": true}}`, #2880), so HA's dialog and Vitro's
+    sheet offer Talk. Without it a camera has none, as every camera case before."""
+    return (fixture().get("camera_capabilities") or {}).get(cam, {}).get("two_way_audio") is True
 
 
 def camera_still(cam):
@@ -1263,18 +1285,20 @@ def camera_still(cam):
 
 
 def camera_mjpeg(cam):
-    """fakeha's MJPEG hook: the camera's still as every picture of its stream, byte for byte the snapshot's. None for a
-    camera the case doesn't have, which fakeha answers 404 as HA does (and without a fixtures folder)."""
+    """fakeha's MJPEG hook: the camera's still as every picture of its stream, byte for byte the snapshot's, the first
+    STILL_MJPEG_OPENING of them at once. None for a camera the case doesn't have, which fakeha answers 404 as HA does
+    (and without a fixtures folder)."""
     if cam not in (CASE["fixture"].get("states") or {}):
         return None
     still = camera_still(cam)
-    return still and (still[1], [still[0]], 1 / STILL_MJPEG_INTERVAL_S)
+    return still and (still[1], [still[0]], 1 / STILL_MJPEG_INTERVAL_S, STILL_MJPEG_OPENING)
 
 
-def still_video(data):
-    """(folder, source.json) of the committed HLS loop of one still (its bytes), made by still_video.py under the
-    fixtures' videos/ folder: the one whose source.json names the picture's SHA-256. The fake never encodes, so the
-    device job needs no ffmpeg. Raises camera.Unavailable for a still with no committed video."""
+def still_video(data, codec="h264"):
+    """(folder, source.json) of the committed HLS loop of one still (its bytes) in [codec], made by still_video.py
+    under the fixtures' videos/ folder: the one whose source.json names the picture's SHA-256 and that codec (an
+    H.264 video's says none). The fake never encodes, so the device job needs no ffmpeg. Raises camera.Unavailable
+    for a still with no committed video in that codec."""
     import camera
     key = hashlib.sha256(data).hexdigest()
     base = HOME.get("fixtures_dir") and os.path.join(HOME["fixtures_dir"], "videos")
@@ -1284,10 +1308,34 @@ def still_video(data):
                 source = json.load(f)
         except (OSError, ValueError):
             continue
-        if source.get("sha256") == key:
+        if source.get("sha256") == key and source.get("codec", "h264") == codec:
             return os.path.join(base, name), source
-    raise camera.Unavailable(f"no committed video of this camera still (sha256 {key[:12]}): add it to still_video.py's "
-                             "STILLS and run it")
+    raise camera.Unavailable(f"no committed {codec} video of this camera still (sha256 {key[:12]}): add it to "
+                             "still_video.py's STILLS and run it")
+
+
+def stream_codec():
+    """The codec the home asks the camera stills' HLS in (`stream_codec` in its post): vp9 for the host capture, whose
+    browser plays no H.264 (#2943); h264 for everyone else, the device included. One variant either way: HA's
+    ha-hls-player sends a one-variant master straight to its media playlist, so the device's path is as before."""
+    return "vp9" if HOME.get("stream_codec") == "vp9" else "h264"
+
+
+# The HLS CODECS of an H.264 still video and of camera.py's streams: main at level 3.1 (an H.264 source.json names none).
+H264_CODECS = "avc1.4d401f"
+
+
+def camera_codecs(cam):
+    """fakeha's master-playlist hook: the HLS CODECS of the video [cam] plays (camera_video), as its source.json says;
+    H.264 for camera.py's own streams and a still with no committed video."""
+    import camera
+    still = camera_still(cam)
+    if not still:
+        return H264_CODECS
+    try:
+        return still_video(still[0], stream_codec())[1].get("codecs", H264_CODECS)
+    except camera.Unavailable:
+        return H264_CODECS
 
 
 def camera_video(cam, profile):
@@ -1298,7 +1346,7 @@ def camera_video(cam, profile):
     if not still:
         return camera.segments(profile), lambda: os.path.join(camera.root(), profile), None
     try:
-        folder, source = still_video(still[0])
+        folder, source = still_video(still[0], stream_codec())
     except camera.Unavailable as e:
         def missing(e=e):
             raise e

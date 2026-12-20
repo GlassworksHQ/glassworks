@@ -25,6 +25,9 @@ import dev.glassworks.engine.vitro.cards.KeypadGrid
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -551,6 +554,75 @@ class HaCodeDialogTest {
         // The radio that's checked is Disarmed again (the selected option has a background).
         assertNotNull(select.options.getValue("disarmed").background)
         assertNull(select.options.getValue("armed_home").background)
+    }
+
+    /**
+     * #3098: an option's label is 4 px under its icon, on GeckoView's `normal` line, and the option's content is centered
+     * as Gecko draws it, a half px going down: each label had sat 3 to 4 device px higher than HA's.
+     */
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theModesLabelsSitUnderTheirIconsOnGeckosNormalLine() {
+        alarm("disarmed")
+        val s = sheet()
+        s.measure(View.MeasureSpec.makeMeasureSpec(1620, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+        s.layout(0, 0, 1620, 1080)
+        val option = all(s).filterIsInstance<AlarmModesSelect>().single().options.getValue("armed_home")
+        @Suppress("UNCHECKED_CAST")
+        val (icon, label) = option.tag as Pair<View, View>
+        val content = icon.parent as View
+        assertTrue("the label has its line", label.height > 0)
+        assertEquals("4 CSS px under the icon", icon.bottom + 6, label.top)
+        assertEquals("centered, a half going down", (option.height - content.height + 1) / 2, content.top)
+    }
+
+    private fun modeLabel(language: String, text: String, check: (AlarmModesSelect, List<TextView>) -> Unit) {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(FrontendLocale(language = language), notify = false)
+            HaText.install(language, mapOf("ui.card.alarm_control_panel.modes.armed_home" to text))
+            val select = AlarmModesSelect(ctx()) { _, _ -> }
+            select.bind(EntityState("alarm_control_panel.house", "disarmed", mapOf("supported_features" to 1)), Color.BLUE, Color.GRAY)
+            select.measure(View.MeasureSpec.makeMeasureSpec(195, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+            select.layout(0, 0, 195, 300)
+            check(select, all(select.options.getValue("armed_home")).filterIsInstance<TextView>())
+        } finally {
+            HaText.reset()
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun overflowingModeStartsAtTheColumnEdgeAndDrawsThroughBothPaddings() {
+        for (language in listOf("ru", "he")) modeLabel(language, "ПользовательскийWWW") { select, lines ->
+            val label = lines.single()
+            assertEquals(1, label.lineCount)
+            val bounds = android.graphics.Rect(0, 0, label.width, label.height)
+            select.offsetDescendantRectToMyCoords(label, bounds)
+            val rtl = language == "he"
+            if (rtl) assertEquals("right edge", 186, bounds.right) else assertEquals("left edge", 9, bounds.left)
+            label.setTextColor(Color.MAGENTA)
+            val bitmap = Bitmap.createBitmap(395, 300, Bitmap.Config.ARGB_8888)
+            select.draw(Canvas(bitmap).apply { translate(100f, 0f) })
+            val ink = (0 until bitmap.width).filter { x ->
+                (bounds.top until bounds.bottom).any { y -> bitmap.getPixel(x, y) == Color.MAGENTA }
+            }
+            assertTrue("ink beyond the select", if (rtl) ink.first() < 100 else ink.last() >= 295)
+        }
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun chineseModeWrapsWithinTheColumn() {
+        modeLabel("zh", "外出布防模式夜间布防模式") { _, labels ->
+            assertTrue("wraps", labels.sumOf { it.lineCount } > 1)
+            assertTrue("keeps the column width", labels.all { it.width <= 177 })
+        }
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anOverflowingModeWordDoesNotWidenFollowingLines() {
+        modeLabel("en", "WWWWWWWWWWWWWWWW WWWWW WWWWW") { _, labels ->
+            assertEquals("the two short words need separate lines", 3, labels.sumOf { it.lineCount })
+        }
     }
 
     @Test fun armingWithoutCodeArmRequiredOrWithADefaultCodeSkipsTheDialog() {

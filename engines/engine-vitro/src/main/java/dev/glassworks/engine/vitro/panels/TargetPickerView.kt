@@ -164,7 +164,7 @@ internal class TargetPickerView(
             background = null
             setPadding(0, 0, 0, 0)
             hint = HaText.ui("ui.common.search").ifEmpty { "Search" }
-            setHintTextColor(color("ha-color-neutral-60", 0xFF989898.toInt()))
+            setHintTextColor(theme.color("ha-color-neutral-60"))
             setTextColor(theme.primaryTextColor)
             // `ha-input-search`'s 14 px.
             textSize = 14f
@@ -182,7 +182,7 @@ internal class TargetPickerView(
             visibility = GONE
             addView(
                 MdiIconView(ctx.context).apply {
-                    setIcon("mdi:close", color("ha-color-text-secondary", if (theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()))
+                    setIcon("mdi:close", theme.color("ha-color-text-secondary"))
                 },
                 LayoutParams(ctx.px(18f), ctx.px(18f), Gravity.CENTER),
             )
@@ -371,7 +371,7 @@ internal class TargetPickerView(
                 setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
                 background = GradientDrawable().apply {
                     cornerRadius = 8f * ctx.dp
-                    if (on) setColor(color("ha-color-fill-primary-normal-hover", theme.primaryColor and 0x33FFFFFF))
+                    if (on) setColor(theme.color("ha-color-fill-primary-normal-hover"))
                     setStroke(ctx.px(1f).coerceAtLeast(1), color("outline-color", theme.dividerColor))
                 }
                 contentDescription = HaText.ui(key)
@@ -401,7 +401,7 @@ internal class TargetPickerView(
         this.text = text
         lineBox(ctx, this, 14f, 1.6f)
         setPadding(ctx.px(16f), ctx.px(4f), ctx.px(16f), ctx.px(4f))
-        setBackgroundColor(color("ha-color-fill-neutral-quiet-resting", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
+        setBackgroundColor(theme.color("ha-color-fill-neutral-quiet-resting"))
         layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
     }
 
@@ -421,7 +421,7 @@ internal class TargetPickerView(
             setPaddingRelative(ctx.px(if (indent) 48f else 16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
             minimumHeight = ctx.px(if (r.secondary.isNullOrEmpty()) 48f else 64f)
             if (highlighted) setBackgroundColor(
-                color("ha-color-fill-neutral-quiet-hover", if (theme.dark) 0xFF202020.toInt() else 0xFFE6E6E6.toInt()),
+                theme.color("ha-color-fill-neutral-quiet-hover"),
             )
             contentDescription = r.primary
             layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)

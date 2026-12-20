@@ -4,6 +4,7 @@
 
 package dev.glassworks.setup
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.ManageServer
 import dev.glassworks.manage.PanelCode
 import dev.glassworks.manage.SessionStore
@@ -18,6 +19,8 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+
+private val T = Catalog("onboarding")
 
 /**
  * The setup channel over the LAN (#34), on the panel's web port next to the Manage page. The WebSocket at
@@ -293,7 +296,8 @@ class LanSetup(
         const val CHANNEL = "/setup/channel"
         const val COOKIE = "gw_setup"
         const val PURPOSE = "setup"
-        const val LABEL = "Set up this panel from a computer"
+        /** The heading over the pairing code on the panel's screen, in its language. */
+        val LABEL: String get() = T("onboarding.lan.code_label")
 
         /** How long a re-arm opens pairing again (the Home Assistant button, the USB op). */
         const val ARM_MS = 30 * 60_000L

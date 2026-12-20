@@ -14,6 +14,7 @@ import { apkPackage } from '@glassworks/app-adb';
 import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
+import { kilnText as t } from '../i18n/kiln';
 import { detectWrongFrame } from '../standard/detectFrame';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkAbi, apkMode, installable, releaseApk, type ApkFrom, type ListedRelease, type ReleaseApk, type ReleaseLine } from '../release/apk';
@@ -151,13 +152,13 @@ export class UsbSession {
     this.set({ apk: undefined });
     let bytes: Uint8Array;
     try { bytes = await data; } catch (e) {
-      if (pick === this.picks) this.set({ apk: { name, size: 0, sha256: '', error: `the file couldn't be read (${(e as Error).message})` } });
+      if (pick === this.picks) this.set({ apk: { name, size: 0, sha256: '', error: t('app.apk.unreadable', { reason: (e as Error).message }) } });
       return;
     }
     const sha256 = hex(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
     let pkg: string | undefined, error: string | undefined;
     try { pkg = await apkPackage(bytes); } catch (e) { error = (e as Error).message; }
-    if (pkg && !this.d.frame.apps.some((a) => a.package === pkg)) error = `this is ${pkg}, not ${this.d.frame.app}`;
+    if (pkg && !this.d.frame.apps.some((a) => a.package === pkg)) error = t('usb.apk.notApp', { pkg, app: this.d.frame.app });
     if (pick !== this.picks) return;
     this.apk = error ? undefined : bytes;
     this.set({ apk: { name, size: bytes.length, sha256, package: pkg, ...(error ? { error } : {}) } });
@@ -179,7 +180,7 @@ export class UsbSession {
       this.listed = this.apk ? release : undefined;
       // an APK the checks refuse is an error of the release, so Try again can fetch a fixed one
       const refused = this.state.apk?.error;
-      this.set({ release: refused ? { state: 'error', why: `Kiln can't install it: ${refused}` } : ready });
+      this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }, ['reason']) } : ready });
     } catch (e) {
       const why = (e as Error).message;
       if (!(e instanceof NoRelease)) this.log(`The release's APK: ${why}`);
@@ -191,12 +192,12 @@ export class UsbSession {
   blocked(): string | undefined {
     if (this.state.flow === 'undo') return undefined;
     const r = this.state.release;
-    if (this.state.apk?.error) return r ? `The release's APK can't go on ${this.d.frame.the}: ${this.state.apk.error}.` : `Pick another file: ${this.state.apk.error}.`;
+    if (this.state.apk?.error) return r ? t('app.release.apkRefused', { the: this.d.frame.the, reason: this.state.apk.error }, ['reason']) : t('app.blocked.otherFile', { reason: this.state.apk.error }, ['reason']);
     if (this.apk) return undefined;
-    if (!r) return 'Pick the APK file first.';
-    if (r.state === 'none') return 'There is no release of Glassworks for Android yet.';
-    if (r.state === 'error') return 'Kiln couldn\'t get Glassworks from its release. Try again.';
-    return 'Kiln is still downloading Glassworks.';
+    if (!r) return t('app.blocked.apk');
+    if (r.state === 'none') return t('usb.release.none');
+    if (r.state === 'error') return t('app.release.error');
+    return t('app.release.downloading');
   }
 
   /** Must run inside the click: the browser's list opens before the first await. */
@@ -210,7 +211,7 @@ export class UsbSession {
       const name = usb.productName?.trim();
       this.set({ finding: false, identified, ...(name ? { usbName: name } : {}), screen: identified.pick ? 'brand' : 'named', brand: identified.brand?.id, brandFrom: 'find' });
     } catch (e) {
-      this.set({ finding: false, findError: cancelled(e) ? `Nothing was picked. Plug ${this.d.frame.the} in, then pick it in the list.` : (e as Error).message });
+      this.set({ finding: false, findError: cancelled(e) ? t('usb.find.nothingPicked', { the: this.d.frame.the }) : (e as Error).message });
     }
   }
 
@@ -277,8 +278,7 @@ export class UsbSession {
     const asked = await asking;
     if (!asked.panel) {
       const e = asked.last;
-      const hint = this.frame.prepared ? `Select ${this.frame.the} using the paired browser.` : `Pick ${this.frame.the} in the browser's list, then tap Allow on it.`;
-      this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? `Nothing was picked. ${hint}` : (e as Error).message });
+      this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? (this.frame.prepared ? t('usb.allow.nothingPickedPaired', { the: this.frame.the }) : t('usb.allow.nothingPicked', { the: this.frame.the })) : (e as Error).message });
       return;
     }
     this.device = asked.panel as Device;
@@ -289,21 +289,21 @@ export class UsbSession {
   private async install(): Promise<void> {
     await this.work(async () => {
       const device = this.device;
-      if (!device) throw new Error('No panel is connected. Nothing was changed.');
+      if (!device) throw new Error(t('usb.error.noPanel'));
       const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
-      if (device !== this.device) throw new Error('The panel disconnected. Nothing was changed.');
+      if (device !== this.device) throw new Error(t('usb.error.disconnected'));
       if (wrong) {
         const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
         throw new OwnFrameRefused(
           { frame: wrong.id, name: wrong.name, route, hardware: '' },
-          `This is ${/^[aeiou]/i.test(wrong.name) ? 'an' : 'a'} ${wrong.name}, which has its own install in Kiln (${route}).`,
+          /^[aeiou]/i.test(wrong.name) ? t('usb.error.ownFrameAn', { name: wrong.name, route }) : t('usb.error.ownFrame', { name: wrong.name, route }),
         );
       }
       if (this.d.release) await this.releaseFor(device);
       const apk = this.apk;
-      if (!apk || device !== this.device) throw new Error('Setup was interrupted. Nothing was changed.');
+      if (!apk || device !== this.device) throw new Error(t('usb.error.interrupted'));
       const plan = await this.d.frame.plan(device, apk);
-      if (device !== this.device) throw new Error('The panel disconnected. Nothing was changed.');
+      if (device !== this.device) throw new Error(t('usb.error.disconnected'));
       this.set({ plan, identified: plan.identified });
       const installed = await this.d.frame.install(device, {
         apk, onStep: this.log, sleep: this.d.sleep, homeTimeoutMs: this.d.homeTimeoutMs, setupTries: this.d.setupTries,
@@ -324,7 +324,7 @@ export class UsbSession {
     const ships = FRAMES.find((x) => x.id === this.d.frame.id)?.abis ?? [];
     const abi = apkAbi(abis, ships);
     if (!abi) {
-      if (abis.length && ships.length) throw new Refused(`This ${this.d.frame.short} runs ${abis.join(', ')}, and ${this.d.frame.app} is built for ${ships.join(' and ')} only.`);
+      if (abis.length && ships.length) throw new Refused(t('usb.refused.abi', { short: this.d.frame.short, abis: abis.join(', '), app: this.d.frame.app, ships: ships.join(' and ') }));
       return; // the recipe reads the device itself, and says what it can't take
     }
     if (abi === this.releaseAbi && this.apk) return;
@@ -338,8 +338,8 @@ export class UsbSession {
     this.log(`${ready.name} from ${ready.tag}: SHA-256 ${ready.sha256}, as the release publishes it`);
     await this.pickApk(ready.name, bytes);
     const refused = this.state.apk?.error;
-    this.set({ release: refused ? { state: 'error', why: `Kiln can't install it: ${refused}` } : ready });
-    if (refused || !this.apk) throw new Refused(`The release's ${abi} build can't go on ${this.d.frame.the}: ${refused ?? 'it couldn\'t be read'}.`);
+    this.set({ release: refused ? { state: 'error', why: t('app.release.refused', { reason: refused }, ['reason']) } : ready });
+    if (refused || !this.apk) throw new Refused(refused ? t('usb.refused.release', { abi, the: this.d.frame.the, reason: refused }, ['reason']) : t('usb.refused.unreadable', { abi, the: this.d.frame.the }));
     this.releaseAbi = abi;
   }
 
@@ -371,7 +371,7 @@ export class UsbSession {
         try {
           await device?.close?.();
         } catch {
-          this.set({ screen: 'error', error: 'Could not release the panel. Disconnect it before trying again.' });
+          this.set({ screen: 'error', error: t('usb.error.release') });
           return;
         }
         this.d.progress?.set(undefined);

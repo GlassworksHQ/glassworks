@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -21,7 +22,6 @@ import android.graphics.drawable.Drawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
-import android.text.style.BackgroundColorSpan
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.LineHeightSpan
@@ -590,6 +590,8 @@ class CssLineBoxSpan(
  * padding adds to them) and draws its background, radius and borders.
  */
 class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
+    /** A single paragraph's vertical padding, borders and collapsed margins before pixel rounding. */
+    internal var verticalInsetsPx = 0f
     var cssWidth: CssLen? = null
     var cssHeight: CssLen? = null
     var cssMaxWidth: CssLen? = null
@@ -783,7 +785,7 @@ class MdTableView(
         var start = 0
         for (end in lineBreaks(text.toString())) {
             var e = end
-            while (e > start && text[e - 1].isWhitespace()) e--
+            while (e > start && text[e - 1] in " \t\n") e--
             if (e > start) widest = max(widest, android.text.Layout.getDesiredWidth(text, start, e, tv.paint))
             start = end
         }
@@ -1153,7 +1155,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             val old = rec.view as? TextView ?: return false
             if (old.tag == IMAGE_TAG) return false
             val block = MdTreeCompare.nodeAt(root, rec.blockPath)?.style ?: return false
-            val fresh = inlineView(newNodes, block) as? TextView ?: return false
+            val fresh = inlineView(newNodes, block, owner = old) as? TextView ?: return false
             if (fresh.tag == IMAGE_TAG) return false
             // A list item's marker box ([listItem]) stays on the new text's first line.
             fun span(t: CharSequence) = (t as? Spanned)?.getSpans(0, t.length, CssLineBoxSpan::class.java)?.firstOrNull()
@@ -1200,6 +1202,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             lp.topMargin = (b.top * dp).roundToInt()
             lp.bottomMargin = (b.bottom * dp).roundToInt()
+            if (b.view is MdBox) b.view.verticalInsetsPx += (b.top + b.bottom) * dp
             lp.leftMargin = (b.left.takeIf { !it.isNaN() } ?: 0f).let { (it * dp).roundToInt() }
             lp.rightMargin = (b.right.takeIf { !it.isNaN() } ?: 0f).let { (it * dp).roundToInt() }
             if (b.shrinks) {
@@ -1296,6 +1299,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             ((s.padding[1] + border[1]) * dp).roundToInt(),
             ((s.padding[2] + border[2]) * dp).roundToInt(),
         )
+        box.verticalInsetsPx = (s.padding[0] + border[0] + s.padding[2] + border[2]) * dp
         box.cssWidth = s.width
         box.cssHeight = s.height
         box.cssMaxWidth = s.maxWidth
@@ -1447,7 +1451,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         includeFontPadding = false
         setLineSpacing(0f, 1f)
         setPadding(0, 0, 0, 0)
-        if (Platform.hasFallbackLineSpacing) isFallbackLineSpacing = false
+        if (Platform.hasFallbackLineSpacing) Api28.noFallbackSpacing(this)
         if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
         // `ha-markdown { word-wrap: break-word }` (hui-markdown-card.ts, frontend 20261125.1), inherited by every block:
         // greedy lines, and a word wider than the line broken where it must, a letter a line when nothing more fits
@@ -1459,22 +1463,24 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      * A run of inline content (text, inline elements, icons, images, line breaks) as one TextView. [selfClips]: the
      * view cuts a line past its box itself, where no [MdBox] around it does.
      */
-    private fun inlineView(nodes: List<MdNode>, block: MdStyle, selfClips: Boolean = false): View? {
+    private fun inlineView(nodes: List<MdNode>, block: MdStyle, selfClips: Boolean = false, owner: TextView? = null): View? {
         val sb = SpannableStringBuilder()
         val runs = ArrayList<CssLineBoxSpan.Run>()
         val images = ArrayList<MdImageSpan>()
-        val state = InlineState()
+        val tv = textView(block, selfClips)
+        // An in-place update moves the spans into the existing view. Its layout positions the code background.
+        val state = InlineState(owner ?: tv)
         for (n in nodes) inline(n, sb, runs, images, state, 1f)
         // A `<br>` at the very end doesn't open another line; spaces at the end of the block are dropped.
         while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isNotEmpty() && sb[sb.length - 1] == '\n') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty() || (sb.isBlank() && runs.isEmpty() && images.isEmpty() && sb.none { it == ' ' })) return null
-        val tv = textView(block, selfClips)
         val strut = lineBox(block, 0, 0)
         // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
         // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
         // at 150 px was 2.4 CSS px taller than HA's card).
         sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        state.backgrounds.attach(sb)
         tv.text = sb
         tv.gravity = when (block.textAlign) {
             "center" -> Gravity.CENTER_HORIZONTAL
@@ -1513,7 +1519,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return tv
     }
 
-    private class InlineState {
+    private class InlineState(view: TextView) {
+        val backgrounds = MdInlineBackgrounds(view)
         var lastSpace = true
 
         /** Text ranges of `visibility: hidden` content: painted invisible, so a link there takes no taps either. */
@@ -1612,7 +1619,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 inlineMargin(sb, s.margin[3])
                 val start = sb.length
                 val mul = alphaMul * s.opacity
+                val code = n.tag == "code"
+                if (code) sb.codePadding(s.padding[3] * dp)
                 for (c in n.children) inline(c, sb, runs, images, st, mul)
+                if (code) sb.codePadding(s.padding[1] * dp)
                 // A link to a dashboard path navigates there in place, as HA's markdown does. Other schemes (http,
                 // https, …) stay text: the panel has no browser to send them to.
                 val href = if (n.tag == "a") n.attrs["href"]?.trim() else null
@@ -1626,10 +1636,11 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                     }
                     if (sb.length > from) sb.setSpan(MdLinkSpan(href, ctx.navigate), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                inlineMargin(sb, s.margin[1])
                 if (s.background != null && !s.hidden && sb.length > start) {
-                    sb.setSpan(BackgroundColorSpan(MarkdownInline.scaleAlpha(s.background!!, mul)), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    val metrics = if (code) fontMetrics(s, typefaceFor(s)) else null
+                    st.backgrounds.add(sb, start, s, mul, dp, metrics)
                 }
+                inlineMargin(sb, s.margin[1])
             }
         }
     }
@@ -1698,7 +1709,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return metricsCache.getOrPut(key) {
             metricsPaint.cssTypeface = tf
             metricsPaint.textSize = px
-            val fm = metricsPaint.fontMetrics
+            val fm = metricsPaint.primaryMetrics()
             floatArrayOf(-fm.ascent, fm.descent, fm.leading)
         }
     }
@@ -1719,10 +1730,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             setLineSpacing(0f, 1f)
             setPadding(0, 0, 0, 0)
             maxLines = 1
-            if (Platform.hasFallbackLineSpacing) isFallbackLineSpacing = false
+            if (Platform.hasFallbackLineSpacing) Api28.noFallbackSpacing(this)
             if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
             val p = TextPaint().apply { cssTypeface = tf; textSize = s.fontSize * dp }
-            val fm = p.fontMetrics
+            val fm = p.primaryMetrics()
             val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, p.textSize, tf) else null
             val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
             val above = normal?.get(1) ?: CssLineBoxSpan.above(-fm.ascent, fm.descent, lh, dp)
@@ -1737,6 +1748,17 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         const val X_HEIGHT = 0.528f
         const val RULE_TAG = "md-rule"
         const val IMAGE_TAG = "md-image"
+    }
+
+    /**
+     * Android 9's fallback line spacing call, in a class of its own: Android 8's verifier can't find it, and one
+     * inline would leave the method that makes it uncompiled there, so every markdown text view would be made in the
+     * interpreter (#3059).
+     */
+    private object Api28 {
+        fun noFallbackSpacing(view: TextView) {
+            view.isFallbackLineSpacing = false
+        }
     }
 }
 

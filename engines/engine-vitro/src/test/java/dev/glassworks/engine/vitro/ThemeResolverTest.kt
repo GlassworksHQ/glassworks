@@ -149,6 +149,7 @@ class ThemeResolverTest {
         assertEquals(argb(0xFFE1E1E1), t.primaryTextColor)
         assertEquals(argb(0xFF9B9B9B), t.secondaryTextColor)
         assertEquals(argb(0xFF6F6F6F), t.disabledTextColor)
+        assertEquals("#464646", t.vars["disabled-color"])
         assertEquals(argb(0x1FE1E1E1), t.dividerColor) // rgba(225, 225, 225, 0.12)
         // ha-card.ts: var(--ha-card-border-color, var(--divider-color)), and HA's page declares no ha-card-border-color.
         assertEquals(argb(0x1FE1E1E1), t.cardBorderColor)
@@ -172,6 +173,7 @@ class ThemeResolverTest {
         assertEquals(argb(0xFF141414), t.primaryTextColor)
         assertEquals(argb(0xFF5E5E5E), t.secondaryTextColor)
         assertEquals(argb(0xFFBDBDBD), t.disabledTextColor)
+        assertEquals("#bdbdbd", t.vars["disabled-color"])
         assertEquals(argb(0x1F000000), t.dividerColor)
         assertEquals(argb(0x1F000000), t.cardBorderColor) // the divider color, as ha-card.ts falls back to it
         assertFalse("ha-card-border-color" in t.vars)
@@ -837,7 +839,9 @@ class ThemeResolverTest {
         val t = resolveWith(
             """{"primary-color": "#ff5722", "card-mod-card": "ha-card { opacity: 0.9; }", "card-mod-card-yaml": "opacity: 0.9", "multi": "a;b\nc"}""",
         )
-        val css = t.toCssRootBlock()
+        assertFalse("setProperty rejects the unquoted semicolon", t.toCssRootBlock().contains("--multi:"))
+        // Inherited card styles still go through the serializer's escaping, outside the page theme.
+        val css = t.toCssRootBlock(mapOf("multi" to "a;b\nc"))
         assertTrue(css.startsWith(":root {\n"))
         assertTrue(css.endsWith("}\n"))
         assertTrue(css.contains("  --primary-color: #ff5722;\n"))

@@ -173,6 +173,7 @@ class WallBasePane(
             val e = baseEntities().firstOrNull { it.objectId == BaseEntities.buttonId(channel) } as? EventEntity
             if (e == null) EspHomeLog.w("base button $channel ($type): no event entity in the current set")
             else ctx.sendEvent(e, type)
+            dev.glassworks.pane.PanelSignals.key(BaseEntities.buttonId(channel), type)
         }
     }
 

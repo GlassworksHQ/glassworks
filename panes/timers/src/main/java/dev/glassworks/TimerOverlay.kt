@@ -19,6 +19,8 @@ import android.view.ViewConfiguration
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import dev.glassworks.assist.OrbBakes
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
 import dev.glassworks.theme.Themes
 import dev.glassworks.timers.Anchor
 import dev.glassworks.timers.BoardView
@@ -41,6 +43,8 @@ import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.max
 
+private val T = Catalog("timers")
+
 /**
  * Voice timers on screen, adapting automatically to the Appearance page's theme and Assist look:
  *
@@ -60,7 +64,8 @@ class TimerOverlay(
     context: Context,
     /** The orb layers the timer-done stage shares with the critical alert (#118). */
     orbs: OrbBakes = OrbBakes(),
-) : FrameLayout(context) {
+) : FrameLayout(context), dev.glassworks.IdleInterruption {
+    override val interruptsIdle: Boolean get() = done.showing || TimerBoard.timers.isNotEmpty()
 
     private val dp = resources.displayMetrics.density
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -74,6 +79,9 @@ class TimerOverlay(
     private val peek = Peek(context)
     private val done = TimerDoneView(context, orbs)
     private val edgeGlowView = TimerEdgeGlow(context)
+
+    /** Once when the finished-timer card opens, never for a countdown or another finish on the same card. */
+    var onDoneShown: (() -> Unit)? = null
 
     /** A touch screen: the board offers "Hide" (#691). The app's frame says; the Mirror has none. */
     var touch: () -> Boolean = { true }
@@ -146,6 +154,7 @@ class TimerOverlay(
         chip.visibility = View.GONE
         peek.visibility = View.GONE
         done.onDismissed = { refresh() }
+        done.onShowingChanged = { showing -> if (showing) onDoneShown?.invoke() }
     }
 
     /** Draws [edgeGlowView] (last child) underneath [guide], [dock], [chip], [peek], and [done], while it's here. */
@@ -814,8 +823,9 @@ class TimerOverlay(
         }
         private val arrow = Path()
         private val r = RectF()
-        private val label = "Hide timers"
-        private val tagText = "DRAG TO MOVE"
+        // Read as drawn: a new language shows at the next draw.
+        private val label: String get() = T("timers.chip.hide")
+        private val tagText: String get() = T("timers.chip.drag").uppercase(Language.locale)
 
         init {
             isClickable = true
@@ -920,7 +930,7 @@ class TimerOverlay(
             val t = TimerBoard.timers.firstOrNull { it.active } ?: TimerBoard.timers.firstOrNull()
             val label = t?.label?.uppercase(Locale.getDefault())?.let {
                 TextUtils.ellipsize(it, namePaint, 84 * dp, TextUtils.TruncateAt.END).toString()
-            } ?: "TIMER"
+            } ?: T("timers.unnamed").uppercase(Language.locale)
             val digits = t?.let { TimerBoard.format(it.secondsLeft(now)) } ?: "0:00"
             val w = 12 * dp + 6 * dp + 7 * dp + namePaint.measureText(label) + 7 * dp + timePaint.measureText(digits) + 12 * dp
             setMeasuredDimension(w.toInt() + 1, (28 * dp).toInt())

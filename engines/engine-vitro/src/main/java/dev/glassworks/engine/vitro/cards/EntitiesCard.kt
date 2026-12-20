@@ -6,8 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -140,7 +138,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         // The `.card-header` shows with a title, or with the header toggle on: an empty `.name` then, as tall as the
         // toggle (parity case s-entities-title-empty, #1044).
         if (nameLine || toggleConfigured) {
-            val header = object : LinearLayout(ctx.context) {
+            // `.card-header`'s flex row runs from the right in a right-to-left page ([MirrorLinearLayout]).
+            val header = object : dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context) {
                 // The header toggle's touch target, a little larger than it ([SwitchTouchTarget]).
                 private val switchTarget = SwitchTouchTarget()
 
@@ -178,6 +177,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setCssLetterSpacing(-0.012f)
+                // The `.name` line box is 28.8 px for any script: a Hebrew title made the header 2.8 px taller (#3033).
+                ownFontLineHeight()
             }, LinearLayout.LayoutParams(0, if (title != null) WRAP_CONTENT else 0, 1f))
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
@@ -466,7 +467,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
             val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart) else null
             val secondaryView = if (control?.hideName != true && hasSecondary) {
-                textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+                cutTextView(ctx, 14f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }
             } else null
             val secSpec = rowCfg.secondaryInfoSpec ?: rowCfg.secondaryInfo
             val secondaryTicker: ((EntityState, Long) -> String?) = { st, nowMs ->
@@ -492,28 +496,14 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.name = nameView
             }
+            val cover = if (isCover) CoverRowButtons(ctx, rowCfg.entity, row, nameView.paint.measureText(" ")) else null
             when {
                 control != null -> if (!control.hideName) {
                     row.addView(control.view, (control.view.layoutParams as? LinearLayout.LayoutParams)
                         ?: LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                     if (mode == EntityRowSupport.RowMode.EVENT) row.wrapEnd = control.view
                 }
-                isCover -> COVER_BUTTONS.forEachIndexed { i, (iconName, service) ->
-                    val btn = android.widget.FrameLayout(ctx.context).apply {
-                        isClickable = true
-                        contentDescription = service.substringBefore('_').replaceFirstChar { it.titlecase(Locale.ROOT) }
-                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
-                        applyHaRipple(this, 999f, ctx.theme.dark)
-                        addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) },
-                            android.widget.FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-                        setGuardedClickListener { ctx.callService("cover", service, JSONObject().put("entity_id", rowCfg.entity), null) }
-                    }
-                    row.addView(btn, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)).apply {
-                        if (i > 0) marginStart = nameView.paint.measureText(" ").roundToInt()
-                        if (i == COVER_BUTTONS.lastIndex) marginEnd = -ctx.px(8f)
-                    })
-                }
-                else -> {
+                cover == null -> {
                     switchView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
                     valueView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)); row.value = it; row.wrapEnd = it }
                 }
@@ -540,7 +530,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))
                 if (picUrl == null) iconView.visibility = VISIBLE
                 row.setPicture(ctx, picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
-                nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
+                row.bindName(nameView, rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 switchView?.contentDescription = "Toggle $spokenName"
                 if (control?.hideName == true) row.contentDescription = spokenName
@@ -550,7 +540,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 }
                 when {
                     control != null -> control.update(s)
-                    isCover -> Unit
+                    cover != null -> cover.update(s)
                     else -> {
                         val showSwitch = when (mode) {
                             EntityRowSupport.RowMode.STATIC_TOGGLE -> true
@@ -749,7 +739,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         /** The header toggle counts and switches HA's DOMAINS_TOGGLE ([ActionConfig.DOMAINS_TOGGLE]). */
         fun EntityRowConfig.countsForHeaderToggle(): Boolean =
             (isEntity || rowType == "button") && entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE
-        val COVER_BUTTONS = listOf("mdi:arrow-up" to "open_cover", "mdi:stop" to "stop_cover", "mdi:arrow-down" to "close_cover")
 
         fun dividerLine(ctx: VitroCardContext): View = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
     }

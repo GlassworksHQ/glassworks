@@ -10,11 +10,13 @@ import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.exactLinesPx
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.ceil
 import kotlin.math.max
@@ -34,14 +36,17 @@ internal fun cardHeader(
     linkLabel: String = HaText.ui("ui.dialogs.more_info_control.history"),
     centerLink: Boolean = false,
     onLink: () -> Unit,
-): View {
+): CardHeaderRow {
     val tv = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+        // The card's h1 inherits HA's `direction: rtl`: a wrapped Latin title's lines end on the right there too.
+        (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
         text = title
         setCssLetterSpacing(-0.012f)
     }
     lineBox(ctx, tv, 24f, 1.2f)
     val chevron = MdiIconView(ctx.context).apply {
-        setIcon("mdi:chevron-right", ctx.theme.primaryTextColor)
+        // `ha-icon-next` points to the inline end: a left chevron in a right-to-left page (#3104).
+        setIcon(dev.glassworks.engine.vitro.ui.nextChevron(this), ctx.theme.primaryTextColor)
         // HA's aria-label and tooltip for the link.
         contentDescription = linkLabel
         isClickable = true
@@ -61,11 +66,22 @@ internal fun cardHeader(
  */
 internal class CardHeaderRow(
     context: android.content.Context,
-    private val title: TextView,
+    val title: TextView,
     private val link: View,
     private val linkSize: Int,
     private val centerLink: Boolean,
 ) : ViewGroup(context) {
+    /**
+     * What the title's exact lines add to its whole px, device px (#2475): HA's line is 1.2 of its size, 28.8 CSS px, so
+     * 43.2 at 1.5x where the view's is 43. 0 when the row or the title isn't shown.
+     */
+    val exactExtraPx: Float
+        get() {
+            if (visibility == GONE) return 0f
+            val exact = exactLinesPx(title, 1.2f * title.textSize)
+            return if (exact.isNaN()) 0f else exact - (title.measuredHeight - title.paddingTop - title.paddingBottom)
+        }
+
     init {
         addView(title)
         addView(link)
@@ -100,13 +116,20 @@ internal class CardHeaderRow(
     fun titleLinesRemainder(linePx: Float): Float = if (title.height == 0) 0f else title.lineCount * linePx - title.height
 
     /**
-     * The link's top in the title's first line box, px. The chevron (`ha-icon-next`, an `ha-svg-icon`) is an inline box
+     * The link's top in the title, in device px. The chevron (`ha-icon-next`, an `ha-svg-icon`) is an inline box
      * with `vertical-align: middle` in the link's line, which is the title's: its middle sits half the font's x-height
      * above the baseline. For HA's 24 px Roboto in a 28.8 px line that's 4.3 px down, where centering the 24 px icon in
      * the line puts it at 2.4 px, a device pixel or two high.
      */
     private fun linkTopInLine(): Float {
-        val baseline = title.baseline.takeIf { it >= 0 } ?: return (firstLine - linkSize) / 2f
+        // The logbook centers the link's line among the title lines. Its SVG still sits on that
+        // line's x-height, so centering the bare icon puts it 4 px high at hdpi (#3122).
+        val baseline = if (centerLink) {
+            val paint = title.paint
+            val fm = paint.fontMetrics
+            val line = 1.2f * paint.textSize
+            (title.lineCount - 1) * line / 2f + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, paint.textSize, line)
+        } else title.baseline.takeIf { it >= 0 }?.toFloat() ?: return (firstLine - linkSize) / 2f
         val x = android.graphics.Path().also { title.paint.getTextPath("x", 0, 1, 0f, 0f, it) }
         val bounds = android.graphics.RectF().also { @Suppress("DEPRECATION") x.computeBounds(it, true) }
         return baseline + bounds.top / 2f - linkSize / 2f
@@ -148,11 +171,12 @@ internal class CardHeaderRow(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        // The title at the inline start and the toggle at the end: mirrored in a right-to-left page ([pageRtl]).
+        val rtl = pageRtl(this)
         fun x(start: Int, width: Int) = if (rtl) w - start - width else start
         title.layout(x(paddingLeft, titleWidth), paddingTop, x(paddingLeft, titleWidth) + titleWidth, paddingTop + title.measuredHeight)
         val linkStart = if (linkInRow) w - paddingRight - linkSize else paddingLeft + titleWidth
-        val top = paddingTop + if (centerLink) (title.measuredHeight - linkSize) / 2 else Math.round(linkTopInLine())
+        val top = paddingTop + Math.round(linkTopInLine())
         link.layout(x(linkStart, linkSize), top, x(linkStart, linkSize) + linkSize, top + linkSize)
     }
 }

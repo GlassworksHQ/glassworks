@@ -2,13 +2,17 @@ package dev.glassworks.shellyxl.relay
 
 import android.content.SharedPreferences
 import dev.glassworks.frame.Capability
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.pane.keyed
 import java.util.concurrent.ScheduledExecutorService
+
+private val T = Catalog("relay")
 
 /**
  * The relay pane ([RelayPane]) for the whole process: its on/off, local linking settings, and its page.
@@ -26,10 +30,10 @@ class RelayDefinition(
     val prefs = RelayPrefs(file)
 
     override val switch = PaneSwitch(
-        file, KEY_ENABLED, default = true, title = TITLE,
-        detail = if (hasButtons) "Mains relay, wall switch, buttons and LEDs" else "Mains relay and wired wall switch",
+        file, KEY_ENABLED, default = true, title = { TITLE },
+        detail = { T(if (hasButtons) "relay.detail" else "relay.detail.no_buttons") },
         objectId = "relay_pane", entityName = "Relay pane", icon = "mdi:electric-switch", inSetup = true,
-        offNote = if (hasButtons) OFF_NOTE else OFF_NOTE_NO_BUTTONS,
+        offNote = { if (hasButtons) OFF_NOTE else OFF_NOTE_NO_BUTTONS },
     )
 
     /** The pane on this panel's hardware: the relay node, optional bezel LEDs, and input devices. */
@@ -47,39 +51,39 @@ class RelayDefinition(
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? RelayPane ?: return emptyList()
         val items = mutableListOf<SettingsItem>(
-            SettingsItem.Info({ "Relay" }, { onOff(p.relayOn, "On", "Off", "Unknown: the relay can't be read") }),
-            SettingsItem.Info({ "Wall switch" }, { onOff(p.switchClosed, "Closed", "Open", "Not changed since the pane started") }),
+            SettingsItem.Info({ T("relay.relay") }, { onOff(p.relayOn, T("relay.on"), T("relay.off"), T("relay.relay.unknown")) }),
+            SettingsItem.Info({ T("relay.wall_switch") }, { onOff(p.switchClosed, T("relay.closed"), T("relay.open"), T("relay.wall_switch.unknown")) }),
         )
         if (hasButtons) {
-            items += SettingsItem.Info({ "Buttons" }, { p.lastPress ?: "Home Assistant gets each press as an event" })
+            items += SettingsItem.Info({ T("relay.buttons") }, { p.lastPress ?: T("relay.buttons.none") })
         }
         items += SettingsItem.Switch(
-            title = "Link wall switch to relay",
-            detail = "Flipping the wired wall switch toggles the relay locally, even without Home Assistant",
+            title = T("relay.link"),
+            detail = T("relay.link.detail"),
             value = { prefs.switchLinked },
             save = { on, done ->
                 prefs.switchLinked = on
                 p.onConfigChanged()
                 done(null)
             },
-        )
+        ).keyed("Link wall switch to relay")
         if (hasButtons) {
             val buttonChoices = (1..RelayKeys.BUTTONS.size).map { n ->
                 SettingsItem.Choice(
-                    title = "Button $n",
+                    title = T("relay.button", "n" to n.toString()),
                     value = { prefs.buttonMode(n).id },
                     options = { ButtonMode.OPTIONS },
                     line = { id ->
                         val m = ButtonMode.fromId(id)
-                        "${m.label} · ${m.summary}"
+                        T("relay.mode.line", "mode" to m.shown, "summary" to m.shownSummary)
                     },
                     save = { id, done ->
                         p.setButtonMode(n, ButtonMode.fromId(id))
                         done(null)
                     },
-                )
+                ).keyed("Button $n") // Manage copies it between panels by its English title
             }
-            items += SettingsItem.Group("Bezel buttons", buttonChoices)
+            items += SettingsItem.Group(T("relay.bezel"), buttonChoices).keyed("Bezel buttons")
         }
         val covers = if (hasButtons) {
             RelayPane.OBJECT_IDS.toSet()
@@ -92,11 +96,9 @@ class RelayDefinition(
     companion object {
         /** The pane's on/off in its settings file, and the adb extra (`--ez relay_enabled true`). Never rename it. */
         const val KEY_ENABLED = "relay_enabled"
-        const val TITLE = "Relay"
-        const val OFF_NOTE = "The relay pane is off. The relay stays as it is, and the relay, wall switch, buttons and " +
-            "LEDs are unavailable in Home Assistant until you turn it on."
-        const val OFF_NOTE_NO_BUTTONS = "The relay pane is off. The relay stays as it is, and the relay and wall switch " +
-            "are unavailable in Home Assistant until you turn it on."
+        val TITLE: String get() = T("relay.title")
+        val OFF_NOTE: String get() = T("relay.off_note")
+        val OFF_NOTE_NO_BUTTONS: String get() = T("relay.off_note.no_buttons")
 
         private fun onOff(v: Boolean?, on: String, off: String, unknown: String) = when (v) {
             true -> on

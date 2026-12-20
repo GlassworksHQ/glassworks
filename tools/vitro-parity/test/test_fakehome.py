@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import unittest
+from unittest import mock
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -377,6 +378,15 @@ class Home(unittest.TestCase):
         self.assertEqual(H.translations_for("entity_component", ["weather"], "en"), H.translations("entity_component", ["weather"]))
         self.assertEqual(H.translations_for("entity_component", ["weather"], "xx"), H.translations("entity_component", ["weather"]))
 
+    def test_translations_in_russian_and_hebrew(self):
+        # Russian has few and many plural forms (#2971's case), Hebrew is right to left (#3000's): HA core's own words.
+        ru = H.translations_for("entity_component", ["binary_sensor", "light"], "ru")
+        self.assertEqual(ru["component.light.entity_component._.state.off"], "Выключено")
+        self.assertEqual(ru["component.binary_sensor.entity_component.door.state.off"], "Закрыто")
+        he = H.translations_for("entity_component", ["climate", "light"], "he")
+        self.assertEqual(he["component.light.entity_component._.state.off"], "כבוי")
+        self.assertEqual(he["component.climate.entity_component._.state_attributes.fan_mode.name"], "מצב מאורר")
+
     def test_the_users_profile_is_the_cases(self):
         self.assertIsNone(H.user_data("language"))
         self.case({"user_data": {"language": {"language": "fr", "number_format": "space_comma"}}})
@@ -400,6 +410,24 @@ class Home(unittest.TestCase):
         self.assertFalse(me["is_owner"])
         listed = call({"type": "config/auth/list"})[0]["result"][0]
         self.assertEqual((listed["id"], listed["is_admin"], listed["group_ids"]), (me["id"], False, ["system-users"]))
+
+    def test_the_sidebar_counts_the_cases_notifications_and_none_by_default(self):
+        # The sidebar's badge (#2999): HA's first event lists every notification by id. None unless the case has some.
+        self.case({})
+        self.assertEqual(call({"type": "persistent_notification/subscribe"})[1]["event"], {"type": "current", "notifications": {}})
+        two = {"a": {"notification_id": "a", "title": "Backup", "message": "Done.", "created_at": "2026-11-12T09:00:00-06:00"},
+               "b": {"notification_id": "b", "title": "Update", "message": "Ready.", "created_at": "2026-11-12T09:30:00-06:00"}}
+        self.case({"notifications": two})
+        out = call({"type": "persistent_notification/subscribe"})
+        self.assertTrue(out[0]["success"])
+        self.assertEqual(out[1]["event"], {"type": "current", "notifications": two})
+
+    def test_the_harness_dashboard_is_a_sidebar_row_only_when_the_case_says(self):
+        # A sidebar with the current panel selected (#2999): the dashboard the case draws on is listed, so it's selected.
+        for fx, shown in (({}, False), ({"show_in_sidebar": False}, False), ({"show_in_sidebar": "yes"}, False), ({"show_in_sidebar": True}, True)):
+            self.case(fx)
+            self.assertIs(call({"type": "get_panels"})[0]["result"][H.DASHBOARD]["show_in_sidebar"], shown, fx)
+            self.assertIs(call({"type": "lovelace/dashboards/list"})[0]["result"][0]["show_in_sidebar"], shown, fx)
 
     def test_the_cards_subscriptions(self):
         self.case({"todo": {"todo.c": [{"summary": "x", "uid": "item-1", "status": "needs_action", "due": "@D+1"}]},
@@ -704,6 +732,24 @@ class Cameras(unittest.TestCase):
         H.CASE.update(id="t", fixture={"states": {self.CAM: {"state": "streaming", "attributes": {
             "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"}}}})
 
+    def capabilities(self, cam=None):
+        return call({"type": "camera/capabilities", "entity_id": cam or self.CAM})[0]["result"]
+
+    def test_a_camera_is_one_way_hls_unless_its_case_says_otherwise(self):
+        # What every camera case's reference recorded before #2880: a case without the key must not move one.
+        self.with_camera()
+        self.assertEqual(self.capabilities(), {"frontend_stream_types": ["hls"], "two_way_audio": False})
+
+    def test_a_case_gives_its_camera_two_way_audio(self):
+        # #2880: HA's dialog and Vitro's sheet offer Talk for a camera whose capabilities say two_way_audio.
+        self.with_camera()
+        H.CASE["fixture"]["camera_capabilities"] = {self.CAM: {"two_way_audio": True}}
+        self.assertEqual(self.capabilities(), {"frontend_stream_types": ["hls"], "two_way_audio": True})
+        # Only the camera it names: another keeps HA's default.
+        self.assertEqual(self.capabilities("camera.clarity_hls_2"), {"frontend_stream_types": ["hls"], "two_way_audio": False})
+        H.CASE["fixture"]["camera_capabilities"] = {self.CAM: {"two_way_audio": False}}
+        self.assertEqual(self.capabilities()["two_way_audio"], False)
+
     @staticmethod
     def read(path):
         with open(path, "rb") as f:
@@ -740,14 +786,18 @@ class Cameras(unittest.TestCase):
 
     def test_the_mjpeg_stream_is_the_snapshot_again_and_again(self):
         self.with_camera()
-        ctype, frames, fps = H.camera_mjpeg(self.CAM)
+        ctype, frames, fps, burst = H.camera_mjpeg(self.CAM)
         self.assertEqual((ctype, frames), ("image/png", [H.camera_still(self.CAM)[0]]))
         self.assertEqual(fps, 1 / H.STILL_MJPEG_INTERVAL_S)     # its cadence: StillStreamCadence
+        # Two pictures at once to open (#2938): the host capture's Chromium draws a multipart picture only once the
+        # next part has come, so with one it stayed black and "Connecting" for the interval.
+        self.assertEqual(burst, 2)
 
     def test_the_served_stream_sends_its_first_part_at_once_then_one_an_interval(self):
-        """fakeha's loop with this home, on a stub clock: the still's first part before any wait, then a whole part
-        after each wait of the interval, for as long as the client stays (here, until the stub ends it at the fourth
-        wait, as a client gone at its next write would). A stream that stopped writing would leave the client open."""
+        """fakeha's loop with this home, on a stub clock: the still's first two parts before any wait (#2938: the host
+        capture's Chromium draws a multipart picture only once the next part has come), then a whole part after each
+        wait of the interval, for as long as the client stays (here, until the stub ends it at the fourth wait, as a
+        client gone at its next write would). A stream that stopped writing would leave the client open."""
         import io
         from unittest import mock
         import fakeha
@@ -778,8 +828,8 @@ class Cameras(unittest.TestCase):
         finally:
             fakeha.Handler.hub, fakeha.D = hub, d
         self.assertEqual(writes, [("status", 200)])
-        # Before the n-th wait, n whole parts: the first went out before any wait, and one more after each.
-        self.assertEqual([sent for _, sent in waits], [part * n for n in range(1, 5)])
+        # Before the n-th wait, n + 1 whole parts: the first two went out before any wait, and one more after each.
+        self.assertEqual([sent for _, sent in waits], [part * n for n in range(2, 6)])
         self.assertEqual([w for w, _ in waits], [H.STILL_MJPEG_INTERVAL_S] * 4)
 
     def test_an_unknown_cameras_mjpeg_stream_is_not_found(self):
@@ -787,11 +837,16 @@ class Cameras(unittest.TestCase):
         self.with_camera()
         self.assertIsNone(H.camera_mjpeg("camera.not_in_this_case"))
 
-    def test_the_still_videos_frames_are_each_coded_alone_at_one_quantizer(self):
+    def test_the_still_videos_segments_are_an_idr_then_skipped_p_frames(self):
+        # Each 1 s segment opens with an IDR at one quantizer, and its P-frames are coded at 51, every block skipped, so
+        # each decodes to the IDR's pixels. Not every frame an IDR: Android's software decoder never put out a frame of
+        # that (#2880).
         import still_video as V
         a = V.args("still.png")
+        self.assertEqual(V.gop(), 15)
+        self.assertEqual(a[a.index("-x264-params") + 1], "threads=1:zones=1,14,q=51/16,29,q=51/31,44,q=51/46,59,q=51")
         for flag in (["-loop", "1"], ["-i", "still.png"], ["-c:v", "libx264"], ["-profile:v", "main"], ["-level:v", "3.1"],
-                     ["-g", "1"], ["-keyint_min", "1"], ["-qp", "18"], ["-bf", "0"], ["-hls_segment_type", "fmp4"],
+                     ["-g", "15"], ["-keyint_min", "15"], ["-qp", "18"], ["-bf", "0"], ["-hls_segment_type", "fmp4"],
                      ["-hls_time", "1"], ["-threads", "1"], ["-fflags", "+bitexact"], ["-flags:v", "+bitexact"],
                      ["-hls_segment_filename", "seg%03d.m4s"], ["-colorspace", "smpte170m"], ["-color_primaries", "smpte170m"],
                      ["-color_trc", "smpte170m"], ["-color_range", "tv"]):
@@ -923,6 +978,113 @@ class Cameras(unittest.TestCase):
         self.assertEqual(diffs, [])
 
 
+class StillVideoVp9(unittest.TestCase):
+    """The host capture's browser (Playwright's HeadlessChrome) has no H.264: it gets a VP9 rendition of the same still,
+    and the device keeps H.264 (#2943). One HLS variant a side, chosen by the home the capture posts (`stream_codec`):
+    HA's ha-hls-player sends a one-variant master straight to its media playlist, so the device's path doesn't change."""
+
+    CAM = "camera.clarity_hls_1"
+    VIDEO = "camera-still-vp9"
+
+    def setUp(self):
+        H.set_home({"now": "2026-11-12T10:08:00", "config": {"time_zone": "America/Chicago"}, "fixtures_dir": os.path.join(CORPUS, "fixtures")})
+        H.CASE.update(id="t", fixture={"states": {self.CAM: {"state": "streaming", "attributes": {
+            "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"}}}})
+
+    def tearDown(self):
+        H.HOME["fixtures_dir"] = None
+        H.HOME.pop("stream_codec", None)
+
+    def test_the_vp9_rendition_is_coded_as_the_h264_one_is(self):
+        # One quantizer, one thread, bitexact, the same scale and BT.601 tags and the same fMP4 HLS layout as the H.264
+        # video. Every frame a key frame: the IDR-then-P segments (#2880) are for Android's decoder, which never gets VP9.
+        import still_video as V
+        a = V.args("still.png", "vp9")
+        for flag in (["-c:v", "libvpx-vp9"], ["-g", "1"], ["-keyint_min", "1"], ["-b:v", "0"], ["-qmin", "10"], ["-qmax", "10"],
+                     ["-threads", "1"], ["-row-mt", "0"], ["-tile-columns", "0"], ["-frame-parallel", "0"], ["-lag-in-frames", "0"],
+                     ["-auto-alt-ref", "0"], ["-fflags", "+bitexact"], ["-flags:v", "+bitexact"], ["-hls_segment_type", "fmp4"],
+                     ["-hls_time", "1"], ["-hls_segment_filename", "seg%03d.m4s"], ["-colorspace", "smpte170m"], ["-color_range", "tv"]):
+            self.assertTrue(any(a[i:i + 2] == flag for i in range(len(a))), flag)
+        self.assertEqual(a[a.index("-vf") + 1], V.args("still.png")[V.args("still.png").index("-vf") + 1])
+        self.assertNotIn("libx264", a)
+        self.assertEqual(V.args("still.png"), V.args("still.png", "h264"))
+        self.assertEqual(V.CODECS[self.VIDEO], "vp9")
+        self.assertEqual(V.STILLS[self.VIDEO], V.STILLS["camera-still"])
+
+    def test_the_committed_vp9_video_decodes_to_one_picture_close_to_the_h264_ones(self):
+        # The same picture as the H.264 rendition, within a stated tolerance: YUV PSNR at least 50 dB and SSIM at least
+        # 0.995 (made on METIS: 53.1 dB, 0.997), every frame one picture, VP9 profile 0 at the still's size.
+        import camera
+        import still_video as V
+        need_ffmpeg(self)
+        source = V.committed(self.VIDEO)
+        self.assertEqual((source["codec"], source["codecs"], source["size"]), ("vp9", "vp09.00.21.08", "512x288"))
+        hashes = V.frame_hashes(V.folder(self.VIDEO))
+        self.assertEqual(len(hashes), source["loop_s"] * camera.FPS)
+        self.assertEqual(set(hashes), {source["frame_sha256"]})
+        s = V.stream_info(V.folder(self.VIDEO))
+        self.assertEqual((s["codec_name"], s["profile"], s["pix_fmt"], s.get("color_range"), s.get("color_space")),
+                         ("vp9", "Profile 0", "yuv420p", "tv", "smpte170m"))
+        psnr, ssim = V.likeness(V.folder(self.VIDEO), V.folder("camera-still"))
+        self.assertGreaterEqual(psnr, 50.0)
+        self.assertGreaterEqual(ssim, 0.995)
+
+    def test_the_committed_vp9_video_is_what_still_video_py_makes(self):
+        # As the H.264 one: byte for byte with the libvpx it was made with (source.json's `libvpx`, CI's ubuntu-24.04
+        # packages); with another one here the test skips, on CI it fails, as the video must then be made again.
+        import still_video as V
+        need_ffmpeg(self)
+        diffs, made = V.check(self.VIDEO)
+        want = V.committed(self.VIDEO)["libvpx"]
+        if made["libvpx"] != want:
+            msg = f"this libvpx is {made['libvpx']!r}, the video was made with {want!r}: run tools/vitro-parity/still_video.py"
+            if os.environ.get("CI"):
+                self.fail(msg)
+            self.skipTest(msg)
+        self.assertEqual(diffs, [])
+
+    def test_check_reports_a_byte_that_differs(self):
+        # --check compares every file and source.json's record (the pass/fail of the test above). Against a video this
+        # libvpx just made, not the committed one, so the one byte is all that differs whichever libvpx is here.
+        import still_video as V
+        need_ffmpeg(self)
+        if not V.libvpx_version():
+            self.skipTest("no libvpx-vp9 in this ffmpeg")
+        import shutil
+        import tempfile
+        tmp = tempfile.mkdtemp(prefix="gw-vp9-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        os.mkdir(os.path.join(tmp, self.VIDEO))
+        V.make(os.path.join(V.FIXTURES, V.STILLS[self.VIDEO]), os.path.join(tmp, self.VIDEO), "vp9")
+        with open(os.path.join(tmp, self.VIDEO, "seg002.m4s"), "r+b") as f:
+            f.seek(-1, 2)
+            last = f.read(1)
+            f.seek(-1, 2)
+            f.write(bytes([last[0] ^ 1]))
+        with mock.patch.object(V, "folder", lambda name: os.path.join(tmp, name)):
+            diffs, _ = V.check(self.VIDEO)
+        self.assertEqual(diffs, ["seg002.m4s differs"])
+
+    def test_a_codec_still_video_cant_make_is_refused_before_ffmpeg_runs(self):
+        # Anything but h264 or vp9 would be coded as H.264 and recorded as one (#2943 review).
+        import still_video as V
+        with mock.patch.object(V.subprocess, "run", side_effect=AssertionError("ffmpeg ran")):
+            with self.assertRaisesRegex(ValueError, "'av1'.*h264, vp9"):
+                V.make(os.path.join(V.FIXTURES, V.STILLS[self.VIDEO]), "unused", "av1")
+
+    def test_the_host_capture_gets_vp9_and_every_other_client_h264(self):
+        import still_video as V
+        loop, folder, size = H.camera_video(self.CAM, "360p")
+        self.assertEqual((folder(), H.camera_codecs(self.CAM)), (V.folder("camera-still"), "avc1.4d401f"))
+        H.set_home({"stream_codec": "vp9"})
+        loop, folder, size = H.camera_video(self.CAM, "360p")
+        self.assertEqual((loop, folder(), size), (H.STILL_LOOP_S, V.folder(self.VIDEO), "512x288"))
+        self.assertEqual(H.camera_codecs(self.CAM), "vp09.00.21.08")
+        # Only a codec the corpus has a video in: anything else is H.264, as without the field.
+        H.set_home({"stream_codec": "av1"})
+        self.assertEqual((H.camera_video(self.CAM, "360p")[1](), H.camera_codecs(self.CAM)), (V.folder("camera-still"), "avc1.4d401f"))
+
+
 PLAYER_KT = os.path.join(ROOT, "engines", "engine-vitro", "src", "main", "java", "dev", "glassworks", "engine", "vitro", "net", "MjpegStreamPlayer.kt")
 RUN_KT = os.path.join(ROOT, "engines", "engine-vitro", "src", "androidTest", "java", "dev", "glassworks", "engine", "vitro", "device", "DeviceParityRun.kt")
 
@@ -1037,6 +1199,24 @@ class Corpus(unittest.TestCase):
                 if got is not None and got != want:
                     missing.append(f"{cid}: expects {e} {want}, the fixture says {got}")
         self.assertEqual(missing, [])
+
+    def test_every_cases_language_has_ha_cores_texts_in_each_release(self):
+        # A case in a language hacore.py doesn't take gets HA core's English state words and attribute names in that
+        # language's frontend, which HA never shows. Each release's committed hacore-<version>.json has every one of them.
+        import frontend_pin
+        import hacore
+        wrong = []
+        for cid, doc in self.cases():
+            lang = (((doc.get("fixture") or {}).get("user_data") or {}).get("language") or {}).get("language")
+            if lang and lang != "en" and lang not in hacore.LANGUAGES:
+                wrong.append(f"{cid}: {lang} isn't in hacore.py's LANGUAGES")
+        for release, (_, _, core) in sorted(frontend_pin.RELEASES.items()):
+            with open(os.path.join(HERE, "..", f"hacore-{core}.json"), encoding="utf-8") as fh:
+                localized = json.load(fh)["localized"]
+            for lang in hacore.LANGUAGES:
+                if not localized.get(lang):
+                    wrong.append(f"hacore-{core}.json has no {lang} texts: rerun hacore.py for {release}")
+        self.assertEqual(wrong, [])
 
     def test_every_camera_shows_a_drawn_still(self):
         # A camera's every path serves its fixture picture (fakehome.camera_still, #1275): one fixture_images.py draws,

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 import java.util.Locale
 
@@ -24,8 +25,12 @@ import java.util.Locale
  * The words come from the pinned frontend's build of FullCalendar, by `tools/vitro-parity/fullcalendar-locales.mjs`.
  */
 object FullCalendarLocale {
-    /** The two words as the list view shows them. */
-    data class Words(val allDay: String, val noEvents: String)
+    /** The words as the list view and month overflow links show them. */
+    data class Words(val allDay: String, val noEvents: String, val moreLink: String = "more", val moreLinkTemplate: String? = null) {
+        /** Formats FullCalendar's month-view overflow link for [count] hidden events. */
+        fun moreLinkText(count: Int): String =
+            moreLinkTemplate?.replace("{n}", count.toString()) ?: "+$count $moreLink"
+    }
 
     private const val RESOURCE = "/dev/glassworks/engine/vitro/calendar/fullcalendar-locales.json"
 
@@ -57,11 +62,14 @@ object FullCalendarLocale {
      */
     fun of(language: String): Words {
         val en = locales.optJSONObject("en")
-        val raw = code(language)?.let { locales.optJSONObject(it) }
+        val resolved = code(language)
+        val raw = resolved?.let { locales.optJSONObject(it) }
         fun word(key: String, fallback: String): String =
             (raw?.optString(key)?.takeIf { it.isNotEmpty() } ?: en?.optString(key)?.takeIf { it.isNotEmpty() } ?: fallback)
                 .replace(WHITESPACE, " ")
-        return Words(word("allDay", "All-day"), word("noEvents", "No events to display"))
+        val more = word("moreLink", "more")
+        val moreTemplate = raw?.text("moreLinkTemplate")
+        return Words(word("allDay", "All-day"), word("noEvents", "No events to display"), more, moreTemplate)
     }
 
     private val WHITESPACE = Regex("\\s+")

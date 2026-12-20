@@ -41,7 +41,7 @@
    "shift": "2026-03-08T12:00:00Z"
   }
  ],
- "frontend": "20261125.1",
+ "frontend": "20261125.5",
  "expected": [
   {
    "first_statistic_at": 1772949600000,

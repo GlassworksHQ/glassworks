@@ -1,12 +1,14 @@
 // The standard flow's session (issue 621): everything after a frame's install, for every frame. It connects to the
 // device over adb (or takes the connection the install left), then runs the standard steps on the same screens: App
-// (the app's settings), Wi-Fi, Home Assistant, Panes, Radio, then Done. Which of them a frame has is its data
+// (the app's settings), Wi-Fi, Home Assistant, Shards, Panes, Radio, then Done. Which of them a frame has is its data
 // (frame.ts `steps`). The wizard's install session (wizard/session.ts) is this plus its install and undo; a device frame's
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices } from '@glassworks/kiln-core';
-import { openSignInWindow } from '@glassworks/setup-channel';
+import { type DashboardEngine, openSignInWindow } from '@glassworks/setup-channel';
+import { kilnText as t } from '../i18n/kiln';
+import { cap } from '../i18n/made';
 import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
 import { explain } from '../wizard/explain';
@@ -19,10 +21,8 @@ export function describeBackup(b: SavedBackup) {
   const total = b.files.reduce((n, f) => n + f.size, 0);
   return {
     name: `${b.id}.zip`,
-    info: `${b.files.length} partitions · ${fmtSize(total)}`,
-    hint: b.bootWasPatched
-      ? 'This panel already had modified software, so this backup isn\'t the factory original. Keep the backup from your first install.'
-      : 'Your original software is backed up. Save a copy somewhere safe in case you ever want to restore it.',
+    info: t('done.backup.info', { count: b.files.length, size: fmtSize(total) }),
+    hint: b.bootWasPatched ? t('done.backup.modified') : t('done.backup.original'),
   };
 }
 
@@ -69,7 +69,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
   protected key?: AdbKey;
   protected keyReady: Promise<AdbKey>;
   protected panel?: PanelShell;
-  /** Wi-Fi, Home Assistant, Panes and the radio over adb, once the app is on the device. */
+  /** Wi-Fi, Home Assistant, Shards, Panes and the radio over adb, once the app is on the device. */
   protected readonly setUp: AdbSetUp;
   /** what the person chose on the App step, shown again if they go back to it */
   protected chosen?: AppSettings;
@@ -93,11 +93,11 @@ export class StandardSession implements SetupSteps, WifiSteps {
       panel: () => this.panel,
       phase: () => this.s.setup,
       show: (setup) => this.setupPhase(setup),
-      panesOffered: (offered) => this.dispatch({ type: 'panes', offered }),
+      offered: (steps) => this.dispatch({ type: 'offered', steps }),
       has: (step) => f.steps.includes(step),
       here: () => !this.closed && this.s.screen === 'setup',
       done: () => this.finish(),
-      unreachable: (e) => this.fail(3, e ?? new Error(`${f.app} isn't responding yet. Make sure it is installed and open on the panel, then try again.`), true),
+      unreachable: (e) => this.fail(3, e ?? new Error(t('standard.notResponding', { app: f.app })), true),
       // which Glassworks is on the device decides how a Thread router gets its network (read-only)
       app: async () => {
         const v = await kioskVersion(this.panel!, this.lid(), f.appId);
@@ -173,8 +173,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
       const total = this.rawDump.files.reduce((n, f) => n + f.data.length, 0);
       failure.backup = {
         name: `${this.rawDump.id}.zip`,
-        info: `${this.rawDump.files.length} partitions · ${fmtSize(total)} · diagnostic dump`,
-        hint: 'This ZIP cannot be used for Undo. It may contain private device data. Keep it private. Leaving this screen discards the diagnostic copy.',
+        info: t('done.backup.dumpInfo', { count: this.rawDump.files.length, size: fmtSize(total) }),
+        hint: t('done.backup.dumpHint'),
         diagnostic: true,
       };
     }
@@ -251,7 +251,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     if (this.panel) return true;
     this.began = true;
     this.dispatch({ type: 'go', screen: 'setup', flow: 'install' });
-    this.setupPhase({ phase: 'waiting', note: `Connecting to ${this.standard.the}. It should be running and plugged in.` });
+    this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }) });
     // the browser's list, cancelled when the session closes (the registry replaced it): nothing waits for a click then
     const asking = new AbortController();
     this.asking = asking;
@@ -294,9 +294,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
     if (!this.s.wrongFrame) return;
     this.dispatch({ type: 'wrong-frame', detected: undefined });
     if (this.s.screen === 'setup' && this.s.setup.phase === 'waiting') {
-      const fix = `Connect ${this.standard.the} you selected, then choose Try again.`;
+      const fix = t('standard.paused.fix', { the: this.standard.the });
       this.dispatch({ type: 'fail', failure: {
-        at: 3, wrote: false, title: 'Setup paused', body: fix, happened: 'Nothing was changed.',
+        at: 3, wrote: false, title: t('standard.paused.title'), body: fix, happened: t('usb.undo.nothing'),
         fix, raw: '', tips: [],
       } });
     }
@@ -305,12 +305,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
   /** The browser's list connectPanel opened, while it waits: close() calls it off. */
   private asking?: AbortController;
 
-  /** The standard flow's routes: /set-up (and its old alias), /set-up/wifi, /home-assistant, /panes, /radio. */
+  /** The standard flow's routes: /set-up (and its old alias), /set-up/wifi, /home-assistant, /shards, /panes, /radio. */
   async route(r: string): Promise<void> {
     switch (r) {
       case 'resume': if (await this.connectPanel()) await this.resume(); return;
       case 'wifi': if (await this.connectPanel()) await this.afterApp(); return;
       case 'home-assistant': if (await this.connectPanel()) await this.homeAssistant(); return;
+      case 'shards': if (await this.connectPanel()) await this.steps.shards(); return;
       case 'panes': if (await this.connectPanel()) await this.panes(); return;
       case 'radio': if (await this.connectPanel()) await this.radio(); return;
     }
@@ -324,9 +325,10 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const at = this.stopped;
     this.stopped = undefined;
     // back on set-up's screen first: its channel steps show only there
-    if (at && at !== 'settings' && at !== 'waiting') this.setupPhase({ phase: 'waiting', note: `Connecting to ${this.standard.the}. It should be running and plugged in.` });
+    if (at && at !== 'settings' && at !== 'waiting') this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }) });
     if (at === 'wifi') return this.wifi();
     if (at === 'ha') return this.homeAssistant();
+    if (at === 'shards') return this.steps.shards();
     if (at === 'panes') return this.panes();
     if (at === 'radio' || at === 'radio-next') return this.radio();
     if (!this.standard.steps.includes('set-up')) { await this.afterApp(); return; }
@@ -386,13 +388,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
       this.setUp.ip = res.ip;
       const sw = res.switched;
       this.setUp.wifiHint = sw?.wifi === 'lost'
-        ? `Switching versions made the panel forget ${sw.ssid ? `"${sw.ssid}"` : 'its Wi-Fi'}. Pick it again and type its password.`
+        ? (sw.ssid ? t('standard.wifiForgotten', { ssid: sw.ssid }) : t('standard.wifiForgottenIts'))
         : undefined;
       // the app's start: done when it listens again (the Wi-Fi step would wait for it too)
       if (seen.at(-1)?.step !== 'start') at({ step: 'start' });
       if (!this.standard.steps.includes('wifi')) { await this.afterApp(); return; }
       if (!(await this.setUp.waitForSocket(IMPROV_SOCKET))) {
-        this.setupPhase({ phase: 'wifi', networks: [], unreachable: true, status: `Couldn't reach ${this.standard.app} on the panel.` });
+        this.setupPhase({ phase: 'wifi', networks: [], unreachable: true, status: t('standard.unreachable', { app: this.standard.app }) });
         return;
       }
       await this.setUp.wifi();
@@ -401,7 +403,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     }
   }
 
-  // ---- set-up over adb (src/setup/adbSetUp.ts): Wi-Fi, then Home Assistant, Panes and the radio ----
+  // ---- set-up over adb (src/setup/adbSetUp.ts): Wi-Fi, then Home Assistant, Shards, Panes and the radio ----
 
   /** The app's setup channel (the tests reach it here). */
   protected get steps() { return this.setUp.steps; }
@@ -462,10 +464,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
   set panesDraft(v: Record<string, boolean> | undefined) { this.setUp.panesDraft = v; }
   get haAddress(): string | undefined { return this.setUp.haAddress; }
   set haAddress(v: string | undefined) { this.setUp.haAddress = v; }
+  get dashboardDraft() { return this.setUp.dashboardDraft; }
+  set dashboardDraft(v: { dashboard?: string; engine?: DashboardEngine } | undefined) { this.setUp.dashboardDraft = v; }
   homeAssistant(): Promise<void> { return this.setUp.homeAssistant(); }
   signIn(url: string): void { this.setUp.signIn(url); }
-  saveHa(url: string, dashboard?: string): Promise<void> { return this.setUp.saveHa(url, dashboard); }
+  saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void> { return this.setUp.saveHa(url, dashboard, engine); }
   skipHa(url: string): Promise<void> { return this.setUp.skipHa(url); }
+  installShards(ids: readonly string[]): Promise<void> { return this.steps.installShards(ids); }
   panes(): Promise<void> { return this.setUp.panes(); }
   applyPanes(on: readonly string[]): Promise<void> { return this.setUp.applyPanes(on); }
   radio(): Promise<void> { return this.setUp.radio(); }
@@ -477,15 +482,15 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const ip = this.steps.ip ?? this.setUp.ip;
     const wifi = this.setUp.wifiSsid;
     const the = this.standard.the;
-    const The = the.charAt(0).toUpperCase() + the.slice(1);
+
     this.dispatch({
       type: 'done', done: {
-        title: 'You\'re all set',
+        title: t('done.title'),
         body: wifi
-          ? `${The} is on ${wifi}. Home Assistant finds it by itself.`
+          ? cap(t('done.body.onWifi', { the, ssid: wifi }))
           // without touch nothing is done on the device itself: set-up's Wi-Fi step has no skip there
-          : !this.standard.touch && ip ? `${The} is on Wi-Fi at ${ip}. Home Assistant finds it by itself.`
-          : `On ${the}, join Wi-Fi and sign in to Home Assistant. Home Assistant then finds it${ip ? ` (${ip}, port 6053)` : ''}.`,
+          : !this.standard.touch && ip ? cap(t('done.body.onWifiAt', { the, ip }))
+          : ip ? t('done.body.onDeviceAt', { the, ip }) : t('done.body.onDevice', { the }),
         backup: this.s.backup && describeBackup(this.s.backup),
       },
     });
@@ -505,7 +510,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.ui.note(u.log);
     const d = this.s.done;
     if (!d || !this.current(run)) return;
-    this.dispatch({ type: 'done', done: { ...d, updates: this.standard.silent[u.state] } });
+    this.dispatch({ type: 'done', done: { ...d, updates: this.standard.silent[u.state], updatesState: u.state } });
   }
 
   /**

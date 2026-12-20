@@ -826,6 +826,11 @@ class RecordingEngine(
      * false for a page that hasn't painted until the test says so (its host's onFirstPaint).
      */
     private val paints: Boolean = true,
+    /**
+     * Each page's view is on screen at a size when it's made, and its surface ([surfaces]) is up, as a GeckoView already
+     * showing is: Vitro loads into it at once. False for a view that has neither until the test says so (#2884).
+     */
+    private val sized: Boolean = true,
 ) : Engine {
     class Opened(val activity: Activity, val host: PageHost, val background: Int)
 
@@ -867,7 +872,8 @@ class RecordingEngine(
         started = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false)
         opens += Opened(activity, host, background)
         return RecordingPage(activity, host.takeIf { paints }).also { page ->
-            if (surfaces) (page.view as FrameLayout).addView(android.view.SurfaceView(activity))
+            if (surfaces) (page.view as FrameLayout).addView(RecordingSurfaceView(activity, sized))
+            if (sized) page.view.layout(0, 0, 1080, 1920)
             pages += page
         }
     }
@@ -882,6 +888,21 @@ class RecordingEngine(
 fun settleHandoff() {
     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
         .idleFor(java.time.Duration.ofMillis(HandoffCurtain.FADE_MS + 2 * HandoffCurtain.FRAME_MS))
+}
+
+/**
+ * GeckoView's [android.view.SurfaceView]. Robolectric's holder has no surface, so a [sized] one reports a valid
+ * surface at a size, as a GeckoView already showing does; one that isn't waits for the test's `surfaceChanged`.
+ */
+class RecordingSurfaceView(activity: Activity, private val sized: Boolean) : android.view.SurfaceView(activity) {
+    private val shown: android.view.Surface by lazy { android.view.Surface(android.graphics.SurfaceTexture(0)) }
+
+    override fun getHolder(): android.view.SurfaceHolder = super.getHolder().let { fake ->
+        if (!sized) fake else object : android.view.SurfaceHolder by fake {
+            override fun getSurface(): android.view.Surface = shown
+            override fun getSurfaceFrame(): android.graphics.Rect = android.graphics.Rect(0, 0, 1080, 1920)
+        }
+    }
 }
 
 class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null) : Page {

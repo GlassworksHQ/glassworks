@@ -192,8 +192,19 @@ class ParityHarnessSelfTest {
         // How a card looks is the device run's to judge: on the host, a picture that differs everywhere isn't a failure.
         assertTrue(measure(pixel = 0.9).over(Threshold()).isEmpty())
         assertTrue(ParityBaseline.worseThan(entry(0.0, 0), measure(pixel = 0.9)).isEmpty())
-        assertTrue(measure(bounds = 3.0).over(Threshold()).isNotEmpty())
+        assertTrue(measure(bounds = 3.5).over(Threshold()).isNotEmpty())
         assertTrue(runCatching { Threshold.parse(JSONObject().put("pixel", 0.05)) }.isFailure)
+    }
+
+    @Test
+    fun theHostBoundsLimitIsThreeCssPxInclusive() {
+        // 3 CSS px (#3086): a Chromium reference's per-line rounding drifts a long dialog past 2. Up to 3 passes, past
+        // it fails; the device run keeps its own limits.
+        assertEquals(3.0, Threshold().bounds, 0.0)
+        assertTrue(measure(bounds = 2.5).over(Threshold()).isEmpty())
+        assertTrue(measure(bounds = 3.0).over(Threshold()).isEmpty())
+        assertEquals(listOf("bounds Δ3.1 px > 3.0"), measure(bounds = 3.1).over(Threshold()))
+        assertEquals(3.0, Threshold.parse(JSONObject()).bounds, 0.0)
     }
 
     @Test
@@ -233,15 +244,15 @@ class ParityHarnessSelfTest {
         val f = File.createTempFile("open", ".json")
         f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#928").put("issue", "#927").put("bounds", 6.0).put("reason", "the brightness bar is a row too tall")).toString())
         val open = ParityOpen(f)
-        assertEquals(null, open.judge("s1/other", listOf("bounds Δ6.0 px > 2.0"), false))
-        val (still, why) = open.judge("s1/c", listOf("bounds Δ6.0 px > 2.0"), false)!!
+        assertEquals(null, open.judge("s1/other", listOf("bounds Δ6.0 px > 3.0"), false))
+        val (still, why) = open.judge("s1/c", listOf("bounds Δ6.0 px > 3.0"), false)!!
         assertEquals(ParityStatus.OPEN, still)
         assertTrue(why.toString(), why.any { "#928" in it && "too tall" in it })
         assertTrue(fatalResults(listOf(result(still, measure(bounds = 6.0))), acceptDrift = false).isEmpty())
         // Fixed: the entry must go, so the case guards the fix from then on.
         assertEquals(ParityStatus.ERROR, open.judge("s1/c", emptyList(), false)!!.first)
         // An open bug is never drift as well.
-        assertEquals(ParityStatus.ERROR, open.judge("s1/c", listOf("bounds Δ6.0 px > 2.0"), true)!!.first)
+        assertEquals(ParityStatus.ERROR, open.judge("s1/c", listOf("bounds Δ6.0 px > 3.0"), true)!!.first)
         // On a case HA's frontend draws, nothing checks the bug: an error, never an ordinary match.
         assertEquals(null, open.judgeFrontend("s1/other"))
         val (frontend, frontendWhy) = open.judgeFrontend("s1/c")!!
@@ -280,8 +291,8 @@ class ParityHarnessSelfTest {
         f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#799").put("issue", "#1").put("bounds", 4.0)
             .put("font", 0.0).put("missingText", 0).put("reason", "the badge row is taller")).toString())
         val open = ParityOpen(f)
-        assertEquals(ParityStatus.OPEN, open.judge("s1/c", listOf("bounds Δ4.5 px > 2.0"), false, measure(bounds = 4.5))!!.first)
-        val (worse, why) = open.judge("s1/c", listOf("bounds Δ12.0 px > 2.0"), false, measure(bounds = 12.0))!!
+        assertEquals(ParityStatus.OPEN, open.judge("s1/c", listOf("bounds Δ4.5 px > 3.0"), false, measure(bounds = 4.5))!!.first)
+        val (worse, why) = open.judge("s1/c", listOf("bounds Δ12.0 px > 3.0"), false, measure(bounds = 12.0))!!
         assertEquals(ParityStatus.REGRESSION, worse)
         assertTrue(why.toString(), why.any { "open.json" in it })
     }

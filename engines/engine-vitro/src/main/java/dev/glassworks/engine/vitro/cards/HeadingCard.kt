@@ -18,6 +18,10 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
@@ -31,6 +35,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -71,18 +76,19 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             }
             // Only the trailing chevron follows the fractional title. A clipped title
             // uses the space LinearLayout actually gave it, including the ellipsis.
-            val advance = chevronAdvance ?: return
-            val title = getChildAt(childCount - 2)
-            val extra = title.width - advance
+            val advance = chevronAdvance
+            val extra = if (advance == null) 0 else getChildAt(childCount - 2).width - advance
             if (extra > 0) {
                 getChildAt(childCount - 1).offsetLeftAndRight(if (layoutDirection == LAYOUT_DIRECTION_RTL) extra else -extra)
             }
+            // `.content` is a flex row: from the right in a right-to-left page.
+            mirrorChildren(this)
         }
     }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
-    private val badgesRow = LinearLayout(ctx.context).apply {
+    private val badgesRow = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
@@ -98,7 +104,9 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            badgesRow.layout(0, 0, badgesRow.measuredWidth, badgesRow.measuredHeight)
+            // `.badges-row` starts at the inline start: the right in a right-to-left page, cut on its left.
+            val x = inlineLeft(pageRtl(this), r - l, 0, badgesRow.measuredWidth)
+            badgesRow.layout(x, 0, x + badgesRow.measuredWidth, badgesRow.measuredHeight)
         }
 
         /**
@@ -113,13 +121,18 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             val fade = minOf(w, ctx.px(16f)).toFloat()
             val layer = canvas.saveLayer(0f, 0f, w.toFloat(), height.toFloat(), null)
             super.dispatchDraw(canvas)
-            // The gradient follows the width: made once per width, not every draw.
-            if (fadeShader == null || fadeShaderWidth != w) {
-                fadeShader = LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            // `.scroll-fade-end:dir(rtl)`: `--scroll-fade-direction: to left`, so a right-to-left row fades on the left,
+            // where it's cut (scroll-fade-controller.ts). The gradient follows the width: made once per width and side.
+            val rtl = pageRtl(this)
+            if (fadeShader == null || fadeShaderWidth != w || fadeShaderRtl != rtl) {
+                fadeShader = if (rtl) LinearGradient(fade, 0f, 0f, 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                else LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
                 fadeShaderWidth = w
+                fadeShaderRtl = rtl
             }
             fadePaint.shader = fadeShader
-            canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
+            if (rtl) canvas.drawRect(0f, 0f, fade, height.toFloat(), fadePaint)
+            else canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
             canvas.restoreToCount(layer)
         }
 
@@ -127,6 +140,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         private var fadeShader: LinearGradient? = null
         private var fadeShaderWidth = -1
+        private var fadeShaderRtl = false
     }.apply {
         clipChildren = true
         addView(badgesRow)
@@ -213,14 +227,31 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             val y = centerIn(v.measuredHeight)
             v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
         }
-        place(content, paddingLeft)
-        if (hasBadges) place(badges, badgesLeft)
+        // `.container`'s flex row: the content at the inline start and the badges at the end, mirrored in a
+        // right-to-left page.
+        val rtl = pageRtl(this)
+        place(content, inlineLeft(rtl, r - l, paddingLeft, content.measuredWidth))
+        if (hasBadges) place(badges, inlineLeft(rtl, r - l, badgesLeft, badges.measuredWidth))
     }
 }
 
 /** Native HA `heading` card (`custom:mushroom-title-card` is [MushroomTitleCardView]). */
-class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context) {
+class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight {
     private val unsubs = ArrayList<() -> Unit>()
+
+    // What the card's exact height is made of: its row's CSS height, its minimum, the row once added, and whether a
+    // subtitle's line (drawn at whole px) is under it.
+    private var rowCss = 0f
+    private var minCss = 24f
+    private var rowView: View? = null
+    private var subtitled = false
+
+    /**
+     * The card's exact height, device px: the taller of its row (25.6 CSS px with a title) and its minimum (24), 38.4 px
+     * at 1.5x where the view is 38 (#3005). NaN with a subtitle under the row.
+     */
+    override val exactHeightPx: Float
+        get() = if (subtitled) Float.NaN else maxOf(minCss, if (rowView?.parent === this) rowCss else 0f) * ctx.dp
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
     private val binders = ArrayList<() -> (() -> Unit)>()
@@ -264,7 +295,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             VisibilityCondition.evaluateAt(c, ctx.now(), { id -> ctx.store[id] }, ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024,
                 ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns)
         }
-        val textColor = if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
+        // `.title` and its icon read `--primary-text-color`, a subtitle `--secondary-text-color`: a card_mod's on this
+        // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
+        val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
+        val textColor = (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
+            ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
+            ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
         val row = HeadingRow(ctx)
@@ -280,8 +316,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             return maxOf(if (isSubtitle) 16.8f else 25.6f, if (icons) 18f else 0f, badgeHeight)
         }
         var rowHeight = 0f
+        minCss = cardMinHeight
+        subtitled = subtitle.isNotEmpty()
+        rowView = row
         fun applyRowHeight(height: Float) {
             rowHeight = height
+            rowCss = height
             row.minimumHeight = (height * ctx.dp).roundToInt()
             row.lineBox = height * ctx.dp
             setPadding(ctx.px(4f), ((cardMinHeight - height).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
@@ -331,7 +371,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // HA's heading tap_action: `.content` (the icon, the heading and an ha-icon-next chevron after it) is one
         // button, as wide as what it holds; the badges stay at the end.
         if (headingAction.action != "none") {
-            content.addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", textColor) },
+            // ha-icon-next: a left chevron in a right-to-left page.
+            content.addView(MdiIconView(ctx.context).apply { setIcon(if (pageRtl(this)) "mdi:chevron-left" else "mdi:chevron-right", textColor) },
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginStart = ctx.px(8f) })
             content.isClickable = true
             content.isFocusable = true
@@ -398,8 +439,14 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(cfg)
         val icon = MdiIconView(ctx.context)
-        val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; setCssLetterSpacing(0.1f / 14f) }
-        val item = LinearLayout(ctx.context).apply {
+        // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
+        val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+            maxLines = 1
+            setCssLetterSpacing(0.1f / 14f)
+            transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
+        }
+        // A flex row: from the right in a right-to-left page (#3027).
+        val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = ctx.px(20f)
@@ -435,7 +482,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 icon.visibility = VISIBLE
                 state.visibility = VISIBLE
                 state.layoutParams = (state.layoutParams as LayoutParams).apply { marginStart = ctx.px(3f) }
-                icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: 0xFFF44336.toInt())
+                icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: ctx.theme.color("red-color"))
                 ctx.showRelativeOr(state, null, "-", ticking)
                 return
             }
@@ -474,7 +521,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
         val disabled = disabledColor(ctx)
         val size = ctx.px(26f)
-        val item = LinearLayout(ctx.context).apply {
+        // A flex row: from the right in a right-to-left page (#3027).
+        val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
             minimumWidth = size
@@ -493,6 +541,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         }
         text?.let {
             item.addView(cssText(ctx, 12f, color ?: ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                // The button badge's text takes the page's direction too (#3027).
+                (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 this.text = it
                 maxLines = 1
                 setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
@@ -579,3 +629,35 @@ internal object HeadingCardSpec : CardSpec(
     masonry = MasonrySize.Static { 1 },
     gridDefaults = { HaGridSize(null, null) },
 )
+
+/**
+ * The custom property [name] a card_mod sets on the card's own `ha-card`, else on its `:host`, as the CSS cascade picks
+ * it (#3231 review): of one element's declarations `!important` beats normal, then the later one wins. A `:host` value
+ * only reaches `ha-card` by inheritance, so any `ha-card` declaration of its own beats it, whatever its importance. The
+ * winner's `!important` is dropped; null when neither sets it.
+ */
+internal fun cardModVar(raw: org.json.JSONObject, vars: Map<String, String>, name: String): String? {
+    val css = ThemeResolver.cardStyle(raw, vars) ?: return null
+    // Per element (0: ha-card, 1: :host): the winning value so far and whether it was !important.
+    val value = arrayOfNulls<String>(2)
+    val important = BooleanArray(2)
+    val bang = Regex("!\\s*important\\s*$", RegexOption.IGNORE_CASE)
+    ThemeResolver.forEachRule(css) { selector, text, from, until ->
+        val selectors = ThemeResolver.selectorList(selector).map { it.trim() }
+        val element = when {
+            "ha-card" in selectors -> 0
+            ":host" in selectors -> 1
+            else -> return@forEachRule
+        }
+        for (d in ThemeResolver.splitDeclarations(text.substring(from, until))) {
+            val colon = d.indexOf(':')
+            if (colon <= 0 || d.substring(0, colon).trim() != "--$name") continue
+            val declared = d.substring(colon + 1).trim()
+            val isImportant = bang.containsMatchIn(declared)
+            if (important[element] && !isImportant) continue
+            value[element] = bang.replace(declared, "").trim()
+            important[element] = isImportant
+        }
+    }
+    return (value[0] ?: value[1])?.takeIf { it.isNotEmpty() }
+}

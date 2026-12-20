@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.glassworks.manage.AgentAdbComputers
 import dev.glassworks.manage.AppManage
+import dev.glassworks.manage.LogSource
 import dev.glassworks.panel.PanelParts
 import dev.glassworks.shellyx1i.frame.ShellyX1iFrame
 import java.io.File
@@ -34,7 +35,7 @@ class ShellyX1iParts : PanelParts(X1I_MANAGE) {
                     "sys.glassworks.timezone.status", "sys.glassworks.update.version",
                 )) appendLine("  $k = ${AppManage.prop(k)}")
             },
-            logSource = { tag -> if (tag == "Glassworks.Relay") "Relay" else null },
+            logSource = { tag -> if (tag == "Glassworks.Relay") LogSource.RELAY else null },
             usb = { context, dir, event ->
                 AgentAdbComputers(File(AgentAdbComputers.PUB), File(context.filesDir, AgentAdbComputers.REQUEST), File(dir, "adb-notes.json"), event)
             },

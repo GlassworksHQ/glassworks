@@ -25,7 +25,8 @@ import kotlin.math.log10
  * When the screen is on and how bright it is, from the frame's [presence] and [light] sources.
  *
  *  - Approaching the panel wakes the screen ([ScreenSettings.approachWakes]), and it stays on while someone is near.
- *  - After `idleOffSec` with nobody near and no touch, the screen turns off.
+ *  - After `idleOffSec` with nobody near and no touch, the screen turns off. A screensaver ([onIdle]) counts from the same
+ *    last activity and never changes this deadline, so it only shows when its delay is shorter.
  *  - Brightness follows ambient light (log curve), up to `maxBrightness`.
  *  - Nothing here knows the time of day (#473): Home Assistant changes the idle timeout and the
  *    brightness limit at night, with the Panel night mode blueprint.
@@ -81,6 +82,9 @@ class ScreenPolicy(
         /** A loopback or local network dashboard for the test hold ([testDashboard]); "" ends it. */
         const val TEST_DASHBOARD_EXTRA = "test_dashboard"
         /** The [stayOn] reasons of a voice run: in progress ([voiceRunning]), on screen ([voiceShowing]). */
+        /** The Shelly Wall Display XL's screen key, as [dev.glassworks.pane.PanelSignals.key] names it. */
+        const val SCREEN_KEY = "screen"
+        const val SCREEN_KEY_PRESS = "press"
         const val VOICE_RUN = "voice run"
         const val VOICE_SHOWN = "voice on screen"
         /**
@@ -142,7 +146,23 @@ class ScreenPolicy(
      * activity draws black over the page ([onBlackout]). [screenOn] is false meanwhile. Main thread.
      */
     var blackout = false; private set
+    /** Only installed for a selected screensaver. Zero ends the current idle period. */
+    internal var onIdle: ((Long) -> Unit)? = null
     private var lastActivity = SystemClock.elapsedRealtime()
+    /**
+     * When the screen last began to follow presence. The idle timeout counts from here at the earliest, so a screensaver
+     * that has been up a while in "always" doesn't go dark the moment the mode changes (#2929). Main thread.
+     */
+    private var followingSince = 0L
+    private var wasAlways = false
+
+    /**
+     * Presence counts as activity only while the screen follows it (#2929): in "always", someone walking past doesn't
+     * end or put off the screensaver. Presence is still reported (the binary_sensor).
+     */
+    private val followsPresence: Boolean get() = prefs.screenMode != "always"
+
+    private var idleHandledFor = -1L
     /** Why the screen is held ([hold]). Main thread. */
     private val holds = HashSet<String>()
 
@@ -179,6 +199,9 @@ class ScreenPolicy(
         set(v) { field = v; v?.invoke(keepOn) }
     var onBrightness: ((Float) -> Unit)? = null
         set(v) { field = v; if (v != null) sendBrightness() }
+
+    /** Called once per idle period before the timeout puts the screen to sleep. Main thread. */
+    var onIdleTimeout: (() -> Unit)? = null
 
     /** Activity hook: draw black over everything, and wake on a tap, while true ([blackout]). */
     var onBlackout: ((Boolean) -> Unit)? = null
@@ -247,6 +270,10 @@ class ScreenPolicy(
         adminComponent = ComponentName(ctx, admin)
         lastActivity = SystemClock.elapsedRealtime()
         screenOn = pm.isInteractive && !blackout
+        // A screen someone turned off before the app restarted is still theirs while it stays dark.
+        if (prefs.screenOffByRequest) {
+            if (pm.isInteractive && !blackout) prefs.screenOffByRequest = false else offByRequest = true
+        }
         watchSystemBrightness()
         // The light sensor reports only on change, so auto brightness off can't wait for a reading.
         updateBrightness()
@@ -257,6 +284,7 @@ class ScreenPolicy(
         light?.start(ctx, ::onLux)
         screenButton?.start {
             if (screenOn) sleep("screen button") else wake("screen button")
+            dev.glassworks.pane.PanelSignals.key(SCREEN_KEY, SCREEN_KEY_PRESS)
         }
         ctx.registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -275,6 +303,7 @@ class ScreenPolicy(
     fun stop() {
         if (!started) return
         started = false
+        onIdle?.invoke(0)
         handler.removeCallbacks(tick)
         presence?.stop(ctx)
         light?.stop(ctx)
@@ -303,6 +332,7 @@ class ScreenPolicy(
 
     /** Touch / page interaction / voice activity. */
     fun userActivity() {
+        onIdle?.invoke(0)
         lastActivity = SystemClock.elapsedRealtime()
         if (!keepOn) setKeepOn(true)
     }
@@ -319,7 +349,9 @@ class ScreenPolicy(
      * someone asks for (Home Assistant, a person approaching) drops it.
      */
     private fun wake(reason: String, dropsWaitingSleep: Boolean) {
+        onIdle?.invoke(0)
         Log.i(logTag, "wake ($reason)")
+        offByRequest = false
         if (dropsWaitingSleep) sleepAfterTestHold = null
         lastActivity = SystemClock.elapsedRealtime()
         setKeepOn(true)
@@ -489,11 +521,50 @@ class ScreenPolicy(
      */
     fun stayOn(reason: String, on: Boolean) {
         if (on) {
-            if (stays.add(reason)) Log.i(logTag, "stay on ($reason)")
+            if (stays.add(reason)) {
+                onIdle?.invoke(0)
+                Log.i(logTag, "stay on ($reason)")
+            }
         } else if (stays.remove(reason)) {
             Log.i(logTag, "stay on ended ($reason)")
             lastActivity = SystemClock.elapsedRealtime()
         }
+    }
+
+    /**
+     * Whether the screen is off because someone turned it off (Home Assistant, an intent, the screen key), not the idle
+     * timeout: nothing but a [wake] lights it again. Main thread.
+     */
+    var offByRequest = false
+        private set(v) {
+            field = v
+            // Kept across a restart of the app: a sleep Home Assistant asked for outlives it (#2489).
+            if (::prefs.isInitialized) prefs.screenOffByRequest = v
+        }
+
+    /** The [wakeFor]s that keep the screen on, by reason: when each ends on its own, on [SystemClock.elapsedRealtime]. */
+    private val wakes = HashMap<String, Long>()
+
+    /**
+     * Wakes the screen for [reason] as a touch would, and no more (a shard, #2489): false, and nothing changes, while it's
+     * [offByRequest], since a touch is the person's own choice and this isn't. Then pauses the idle timeout as [stayOn]
+     * does until [endWake], a sleep someone asks for, or [maxMs]. Main thread.
+     */
+    fun wakeFor(reason: String, maxMs: Long = AWAKE_MAX_MS): Boolean {
+        if (!started || offByRequest) return false
+        wake(reason)
+        wakes[reason] = SystemClock.elapsedRealtime() + maxMs
+        stayOn(reason, true)
+        return true
+    }
+
+    /** Ends [reason]'s [wakeFor]: the idle timeout counts from now. Nothing when it has none. Main thread. */
+    fun endWake(reason: String) {
+        if (wakes.remove(reason) != null) stayOn(reason, false)
+    }
+
+    private fun endWakes() {
+        wakes.keys.toList().forEach(::endWake)
     }
 
     /** When the voice run last said something ([voiceRunning], [voiceShowing]), on [SystemClock.elapsedRealtime]. */
@@ -548,6 +619,11 @@ class ScreenPolicy(
      * waits for the system timeout; after an idle sleep it keeps the screen on again if the mode changed to "always".
      */
     private fun sleep(reason: String, asked: Boolean) {
+        onIdle?.invoke(0)
+        if (asked) {
+            offByRequest = true
+            endWakes()
+        }
         if (sleepMode == SleepMode.BACKLIGHT_OFF) {
             Log.i(logTag, "sleep ($reason) backlight off")
             startBlackout()
@@ -580,13 +656,19 @@ class ScreenPolicy(
         override fun run() {
             handler.postDelayed(this, TICK_MS)
             if (testHeld && SystemClock.elapsedRealtime() >= testHoldUntil) endTestHold("expired")
+            if (wakes.isNotEmpty()) {
+                val t = SystemClock.elapsedRealtime()
+                wakes.filterValues { t >= it }.keys.forEach(::endWake)
+            }
             if ((VOICE_RUN in stays || VOICE_SHOWN in stays) && SystemClock.elapsedRealtime() - voiceAt >= VOICE_MAX_MS) {
                 Log.w(logTag, "voice run silent for ${VOICE_MAX_MS / 1000} s: idle timeout back on")
                 stayOn(VOICE_RUN, false)
                 stayOn(VOICE_SHOWN, false)
             }
-            if (!screenOn && !blackout) return
             val always = prefs.screenMode == "always"
+            if (wasAlways && !always) followingSince = SystemClock.elapsedRealtime()
+            wasAlways = always
+            if (!screenOn && !blackout) return
             // Android can light the display without going through wake(). In Always mode the window flag
             // alone may still let Android time out. Never race a power-off whose broadcast is pending.
             val needsLock = if (awake?.isHeld == true) {
@@ -598,13 +680,20 @@ class ScreenPolicy(
             if (blackout) return
             if (always) {
                 if (!sleepAsked) setKeepOn(true)
-                return
+                if (onIdle == null) return
             }
             val now = SystemClock.elapsedRealtime()
-            if (near || holds.isNotEmpty() || stays.isNotEmpty() || testHeld) lastActivity = now
-            val timeoutSec = prefs.idleOffSec
-            if (timeoutSec > 0 && keepOn && now - lastActivity >= timeoutSec * 1000L) {
+            if ((near && !always) || holds.isNotEmpty() || stays.isNotEmpty() || testHeld) lastActivity = now
+            val timeoutSec = if (always) 0 else prefs.idleOffSec
+            if (timeoutSec > 0 && keepOn && now - maxOf(lastActivity, followingSince) >= timeoutSec * 1000L) {
+                // lockNow can be retried until SCREEN_OFF arrives, including after an explicit off.
+                if (idleHandledFor != lastActivity) {
+                    idleHandledFor = lastActivity
+                    if (!sleepAsked && pm.isInteractive) onIdleTimeout?.invoke()
+                }
                 sleep("idle ${timeoutSec}s", asked = false)
+            } else {
+                onIdle?.invoke(if (keepOn && pm.isInteractive) now - lastActivity else 0L)
             }
         }
     }
@@ -617,6 +706,7 @@ class ScreenPolicy(
             Log.i(logTag, "screen ${if (on) "ON" else "OFF"}")
             if (!on) {
                 systemScreenOff = true
+                onIdle?.invoke(0)
                 screenOn = false
                 // Turned off by the power key or anything else: don't hold it against that. Not when a wake
                 // already turned it on again (a late broadcast from the sleep before it).
@@ -647,7 +737,10 @@ class ScreenPolicy(
     fun arrived() {
         if (!started) return
         Log.i(logTag, "presence arrived (near already)")
-        lastActivity = SystemClock.elapsedRealtime()
+        if (followsPresence) {
+            onIdle?.invoke(0)
+            lastActivity = SystemClock.elapsedRealtime()
+        }
         if (!screenOn && prefs.approachWakes) wake("approach")
     }
 
@@ -657,7 +750,10 @@ class ScreenPolicy(
         near = nowNear
         Log.i(logTag, "presence ${if (near) "NEAR" else "far"} (raw=$raw)")
         if (near) {
-            lastActivity = SystemClock.elapsedRealtime()
+            if (followsPresence) {
+                onIdle?.invoke(0)
+                lastActivity = SystemClock.elapsedRealtime()
+            }
             // Presence is still reported in "always" (the binary_sensor); only the wake waits for the mode (#601).
             if (!screenOn && prefs.approachWakes) wake("approach")
         }

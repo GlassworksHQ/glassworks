@@ -39,7 +39,7 @@ private const val ROW_INSET = 4
 /** ha-sidebar.ts, ha-user-badge.ts. The scrollable list and fixed footer have separate block margins. */
 internal class SidebarRows(
     private val owner: VitroView, private val theme: ResolvedTheme, private val drawer: Boolean,
-    private val expanded: Boolean, private val selected: String,
+    private val expanded: Boolean, private val selected: String, private val safe: SafeArea = SafeArea.NONE,
 ) {
     private val context = owner.context
     private fun px(n: Int) = (owner.dp * n).roundToInt()
@@ -48,7 +48,7 @@ internal class SidebarRows(
         ThemeResolver.parseColor("rgba(${theme.vars["rgb-primary-text-color"]}, 0.6)") ?: theme.secondaryTextColor)
     private val textColor = color("sidebar-text-color", theme.primaryTextColor)
     private val selectedColor = color("sidebar-selected-icon-color", theme.primaryColor)
-    private val sidebarColor = color("sidebar-background-color", color("card-background-color", if (theme.dark) 0xff1c1c1c.toInt() else -1))
+    private val sidebarColor = color("sidebar-background-color", theme.color("card-background-color"))
 
     /**
      * ha-sidebar.ts: the selected row's `::before` is the selected color at `opacity: var(--dark-divider-opacity)`.
@@ -82,14 +82,17 @@ internal class SidebarRows(
         if (problems != null) fixed.row("config", HaText.ui("panel.config"), "mdi:cog", problems)
         fixed.row(null, HaText.ui("ui.notification_drawer.title"), "mdi:bell", notices)
         fixed.row("profile", (user?.opt("name") as? String).orEmpty(), null, user = user)
+        // ha-sidebar.ts's safe area (#2208): the host's `padding-bottom`, the menu's height and `padding-top` from the
+        // top inset, and each `ha-list-nav`'s `margin-left` from the left one (physical sides, as HA's CSS has them).
         return column().apply {
             isClickable = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setBackgroundColor(sidebarColor)
-            addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, owner.px(ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f))))
+            setPadding(0, 0, 0, safe.bottom)
+            addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, owner.px(ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)) + safe.top))
             scroll.addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = px(8); bottomMargin = px(8) })
-            addView(fixed, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); bottomMargin = px(8) })
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = px(8); bottomMargin = px(8); leftMargin = safe.left })
+            addView(fixed, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); bottomMargin = px(8); leftMargin = safe.left })
         }
     }
 
@@ -99,6 +102,8 @@ internal class SidebarRows(
 
     private fun menu() = SidebarMenu(context) { owner.sidebar.editSidebar() }.apply {
         val name = "Home Assistant"
+        // `.menu`: `padding-top` the top inset, its start padding past the left one (#2208).
+        setPadding(safe.left, safe.top, 0, 0)
         setBackgroundColor(color("sidebar-menu-button-background-color", 0))
         val bar = FrameLayout(context)
         if (!drawer) {
@@ -165,8 +170,10 @@ internal class SidebarRows(
             }
         }
         controls += item
-        val width = if (drawer) 240 else if (expanded) 248 else 48
-        addView(item, LinearLayout.LayoutParams(px(width), px(40)).apply { marginStart = px(ROW_INSET); bottomMargin = px(4) })
+        // `:host([narrow][expanded]) ha-list-item-button { width: calc(240px - var(--safe-area-inset-left)) }` (#2208),
+        // at 0 where CSS clamps it: a layout width under 0 would be MATCH_PARENT (-1) or WRAP_CONTENT (-2).
+        val width = if (drawer) (px(240) - safe.left).coerceAtLeast(0) else px(if (expanded) 248 else 48)
+        addView(item, LinearLayout.LayoutParams(width, px(40)).apply { marginStart = px(ROW_INSET); bottomMargin = px(4) })
     }
 
     private fun label(value: String, size: Float, weight: Int, ink: Int, view: TextView = TextView(context)) = view.apply {
@@ -183,7 +190,7 @@ internal class SidebarRows(
 
     private fun badge(item: FrameLayout, count: Int) {
         val size = theme.headerSize(false) * (if (expanded) 1f else 0.65f)
-        val badge = label(count.toString(), size, 400, color("text-accent-color", color("text-primary-color", -1))).apply {
+        val badge = label(count.toString(), size, 400, color("text-accent-color", theme.color("text-primary-color"))).apply {
             background = GradientDrawable().apply { cornerRadius = px(if (expanded) 16 else 8).toFloat(); setColor(theme.accentColor) }
             gravity = Gravity.CENTER
             val pad = px(if (expanded) 6 else 4)
@@ -206,7 +213,7 @@ internal class SidebarRows(
         val pic = if (id == null) null else owner.store.all().values.firstOrNull { it.entityId.startsWith("person.") && it.attributes["user_id"] == id }?.entityPicture
         val shape = GradientDrawable().apply {
             cornerRadius = ThemeResolver.parseDimensionDp(theme.vars["ha-picture-border-radius"], 12f) * owner.dp
-            setColor(color("light-primary-color", 0xffb3e5fc.toInt()))
+            setColor(theme.color("light-primary-color"))
         }
         if (pic != null) return ImageView(context).apply {
             background = shape
@@ -216,7 +223,7 @@ internal class SidebarRows(
         }
         val letters = HaLogbook.initials((user.opt("name") as? String).orEmpty())
         return label(letters, if (letters.length > 2) 12f else 14f, 400,
-            color("text-light-primary-color", 0xff212121.toInt())).apply { gravity = Gravity.CENTER; background = shape }
+            theme.color("text-light-primary-color")).apply { gravity = Gravity.CENTER; background = shape }
     }
 }
 

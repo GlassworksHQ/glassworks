@@ -273,13 +273,16 @@ class Hub:
         if s:
             self.record({"t": time.time(), "mjpeg_closed": s["camera"], "stream": n, "frames": s["frames"]})
 
-    def hls_fetch(self, token, cam, name):
+    def hls_fetch(self, token, cam, name, codec=None):
         with self.cam_lock:
             # A stream nobody fetched for 5 minutes is long over (HA's stream ends after 5 minutes idle, too).
             now = time.monotonic()
             for t in [t for t, f in self.hls_fetches.items() if now - f["last"] > 300]:
                 del self.hls_fetches[t]
             f = self.hls_fetches.setdefault(token, {"camera": cam, "playlists": 0, "segments": 0, "last": 0.0})
+            # The codec its master playlist named (a home's own video may be another: #2943), as the client was told.
+            if codec:
+                f["codec"] = codec
             f["segments" if name.startswith("segment/") else "playlists"] += 1
             f["last"] = time.monotonic()
             self.hls_fetched[cam] = self.hls_fetched.get(cam, 0) + 1
@@ -291,7 +294,7 @@ class Hub:
             mjpeg = [{"stream": n, "camera": s["camera"], "frames": s["frames"], "idle_s": round(now - s["last"], 2)}
                      for n, s in self.mjpeg_live.items()]
             hls = [{"token": t, "camera": f["camera"], "playlists": f["playlists"], "segments": f["segments"],
-                    "idle_s": round(now - f["last"], 2)} for t, f in self.hls_fetches.items()]
+                    "codec": f.get("codec"), "idle_s": round(now - f["last"], 2)} for t, f in self.hls_fetches.items()]
             sent, fetched = dict(self.mjpeg_sent), dict(self.hls_fetched)
         w = self.webrtc
         rtc = [{"session": sid, "camera": s.get("entity_id"), "sent": s.get("sent", 0)}
@@ -783,11 +786,19 @@ def _stream_types(cam):
     return ["hls"] if types is None else types.get(cam)
 
 
+def _no_two_way_audio(cam):
+    """A home without the hook (Clarity's): no camera has two-way audio."""
+    return False
+
+
 def _camera_capabilities(c, m):
-    types = _stream_types(m.get("entity_id"))
+    cam = m.get("entity_id")
+    types = _stream_types(cam)
     if types is None:
         return c.result(m["id"], None, success=False, error={"code": "not_found", "message": "Camera not found"})
-    c.result(m["id"], {"frontend_stream_types": types, "two_way_audio": False})
+    # A home may give a camera two-way audio (fakehome: a case's `camera_capabilities`, #2880); else none, as before.
+    two_way = getattr(D, "camera_two_way_audio", _no_two_way_audio)
+    c.result(m["id"], {"frontend_stream_types": types, "two_way_audio": bool(two_way(cam))})
 
 
 def _webrtc(error_code):
@@ -1119,13 +1130,16 @@ class Handler(BaseHTTPRequestHandler):
         loop, folder, size = (own(st["camera"], st["profile"]) if own else
                               (camera.segments(st["profile"]), lambda: os.path.join(camera.root(), st["profile"]), None))
         name = m.group(2)
-        Handler.hub.hls_fetch(m.group(1), st["camera"], name)
+        # The stream's codec: a home's own video may name another (the parity harness's VP9 rendition, #2943).
+        codecs = getattr(D, "camera_codecs", None)
+        codec = (codecs(st["camera"]) if codecs else None) or "avc1.4d401f"
+        Handler.hub.hls_fetch(m.group(1), st["camera"], name, codec)
         if name == "master_playlist.m3u8":
             # As HA's HlsMasterPlaylistView: only once the stream has made two segments (it waits).
             due = st["t0"] + cfg.get("masterAfterSegments", 0) * cfg["segmentS"]
             time.sleep(max(0.0, min(10.0, due - time.monotonic())))
             w, h = (size or prof["size"]).split("x")
-            body = (f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH={int(prof['bitrate'][:-1]) * 1000},CODECS=\"avc1.4d401f\","
+            body = (f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH={int(prof['bitrate'][:-1]) * 1000},CODECS=\"{codec}\","
                     f"RESOLUTION={w}x{h},FRAME-RATE={cfg['fps']}\nplaylist.m3u8\n")
             return self.send_bytes(200, body.encode(), "application/vnd.apple.mpegurl")
         if name == "playlist.m3u8":
@@ -1155,11 +1169,14 @@ class Handler(BaseHTTPRequestHandler):
         """HA's camera_proxy_stream: the camera as multipart JPEG pictures at its frame rate, for as long
         as the client reads (camera.mjpeg_frames, decoded from the same segments). The fake checks no
         token, as its sign-in accepts anyone. A home may send pictures of its own for a camera (the parity
-        harness's still: fakehome.camera_mjpeg), as (their type, the pictures, pictures a second)."""
+        harness's still: fakehome.camera_mjpeg), as (their type, the pictures, pictures a second), and how many it
+        opens with at once, if more than one."""
         own = getattr(D, "camera_mjpeg", None)
         mine = own and own(cam)
+        opening = 1
         if mine:
-            ctype, frames, fps = mine
+            ctype, frames, fps = mine[:3]
+            opening = mine[3] if len(mine) > 3 else 1
         else:
             prof = getattr(D, "CAMERA_PROFILES", {}).get(cam)
             if not prof:
@@ -1187,7 +1204,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 k += 1
                 Handler.hub.mjpeg_frame(n)
-                time.sleep(max(0.0, t0 + k / fps - time.monotonic()))
+                if k < opening:
+                    continue
+                time.sleep(max(0.0, t0 + (k - opening + 1) / fps - time.monotonic()))
         except OSError:
             pass                        # the client went (BrokenPipe, reset): the stream ends with it
         finally:

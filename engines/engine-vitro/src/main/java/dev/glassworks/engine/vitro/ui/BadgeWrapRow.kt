@@ -59,7 +59,7 @@ internal class BadgeWrapRow(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val room = r - l - paddingLeft - paddingRight
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         var y = paddingTop
         for (row in rows) {
             val free = room - rowWidth(row)

@@ -7,16 +7,31 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.graphics.Canvas
 import android.text.TextUtils
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.needsElegantFace
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import kotlin.math.roundToInt
+
+/** Keep the end padding for a bare clip only if no cluster fits at the visual start. */
+private fun TextView.clipsBare(width: Int): Boolean {
+    if (!rtlByHand(this)) return EntityRowView.squeezes(text, paint, width, pageRtl(this))
+    if (width <= 0 || text.isEmpty()) return text.isNotEmpty()
+    if (NativeCut.keep(text, paint, width.toFloat()) == GeckoTextCut.WHOLE) return false
+    return RowTextCut.prefix(text, paint, width, resources.displayMetrics.density, rtl = true) == null
+}
 
 /**
  * `hui-generic-entity-row`'s `.info` with a `.secondary` line, as HA's page lays it out: a 44.78 px box with the name's
@@ -41,11 +56,12 @@ internal class TwoLineLabels(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val content = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(0)
+        // The same row can survive a profile language change.
+        second.gravity = (if (pageRtl(this)) Gravity.RIGHT else Gravity.START) or Gravity.CENTER_VERTICAL
         val shown = content + endPad
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         for ((v, box) in listOf(first to shown, second to content)) {
-            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl)
+            val squeezed = v.clipsBare(content)
             if (v is GeckoCutText) {
                 if (squeezed) {
                     v.clip = true
@@ -89,10 +105,11 @@ internal class TwoLineLabels(
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // From the start edge: the end padding is on the left of a right-to-left row, as in a right-to-left page ([pageRtl]).
+        val rtl = pageRtl(this)
         fun place(v: View, centerCss: Float) {
             val top = (centerCss * ctx.dp - v.measuredHeight / 2f).roundToInt()
-            // From the start edge: the end padding is on the left of a right-to-left row.
-            val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) (r - l) - v.measuredWidth else 0
+            val left = if (rtl) (r - l) - v.measuredWidth else 0
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
         place(first, 3f + line / 2f)
@@ -113,6 +130,21 @@ internal class EntityRowLayout(
     private val badgeInsetAu: Int,
 ) : LinearLayout(context), FractionalHeight {
     var name: TextView? = null
+
+    /** Give a one-line fallback run room for descenders below the primary font box. Ordinary names
+     * keep their natural height so LinearLayout centers them like the single-view row. */
+    fun bindName(view: TextView, label: CharSequence) {
+        if (TextUtils.equals(view.text, label)) return
+        if (view === name) {
+            val tall = label.needsElegantFace()
+            val target = if (tall) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+            if (view.layoutParams.height != target) {
+                view.gravity = if (tall) Gravity.CENTER_VERTICAL else Gravity.TOP
+                view.layoutParams = view.layoutParams.apply { height = target }
+            }
+        }
+        view.text = label
+    }
 
     /** The toggle's touch target, a little larger than it ([SwitchTouchTarget]). */
     private val switchTarget = SwitchTouchTarget()
@@ -157,6 +189,18 @@ internal class EntityRowLayout(
                 c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
             }
             for (tv in EntityRowSupport.affixTextViews(c)) if (tv.visibility == VISIBLE && tv.layout != null) tv.baselineAt(centered(tv) - c.top)
+        }
+        // hui-event-entity-row's `.when` over `.what`: their 1.6 lines stacked and centered in the row together, each
+        // text's first baseline snapped as GeckoView snaps it. Laid out from their own boxes' tops, both drew 4-5 device
+        // px low (#3101), and a text that wraps (a narrow card, a long event type) kept that until #3136.
+        (wrapEnd as? EventEndBox)?.shownLines?.takeIf { lines -> lines.all { it.layout != null } }?.let { lines ->
+            val lineAu = GeckoSnap.lineAu(lines.first().paint, dp)
+            var lineTop = e + (box - lineAu * lines.sumOf { it.layout.lineCount }) / 2
+            for (tv in lines) {
+                val baseline = GeckoSnap.snap(lineTop + GeckoSnap.baselineInLine(tv.paint, lineAu, dp), dp) - GeckoSnap.topIn(tv.parent as View, this)
+                tv.offsetTopAndBottom(baseline - (tv.top + tv.baseline))
+                lineTop += lineAu * tv.layout.lineCount
+            }
         }
         labels?.let { if (it.visibility == VISIBLE) it.snap(e - it.top * GeckoSnap.perPx(dp), box) }
         fun walk(v: View) {
@@ -223,7 +267,7 @@ internal class EntityRowLayout(
         }
         if (!clipsEnd) { super.dispatchDraw(canvas); drawPic(); return }
         canvas.save()
-        if (layoutDirection == LAYOUT_DIRECTION_RTL) {
+        if (pageRtl(this)) {
             canvas.clipRect(paddingLeft.toFloat(), -1e5f, 1e5f, 1e5f)
         } else {
             canvas.clipRect(-1e5f, -1e5f, (width - paddingRight).toFloat(), 1e5f)
@@ -277,6 +321,9 @@ internal class EntityRowLayout(
                 lb.layout(if (rtl) lb.left - endPadPx else lb.left, lb.top, if (rtl) lb.right else lb.right + endPadPx, lb.bottom)
             }
         }
+        // The flex row runs from the right in a right-to-left page (#3104): Android laid it out left to right, the name's
+        // box and its end padding included, so the whole row turns over at once.
+        mirrorChildren(this)
         // Laid out alone or by the column: the texts go back on Gecko's baselines from the last exact top.
         snapTexts()
     }
@@ -284,7 +331,7 @@ internal class EntityRowLayout(
     private fun squeezeName() {
         val n = name ?: return
         val boxWidth = n.width
-        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL)
+        val squeezed = n.clipsBare(boxWidth)
         if (n is GeckoCutText) {
             if (squeezed) {
                 n.clip = true

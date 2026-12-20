@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -45,16 +47,19 @@ internal class CameraStreamInfo(
 ) {
     private val theme = ctx.theme
     private val context = ctx.context
-    private fun color(name: String, light: Long, dark: Long): Int =
-        ThemeResolver.parseColor(theme.vars[name]?.takeIf { theme.themeVarNames?.contains(name) != false })
-            ?: (if (theme.dark) dark else light).toInt()
+    /**
+     * [name] as the theme resolves it ([dev.glassworks.engine.vitro.theme.ResolvedTheme.color]): its own value, the
+     * palette HA 2026.12 derives from its `primary-color`, else HA's. Read only where the theme set the name itself, the
+     * cloud tag kept HA's default blue under a custom primary color (#3092).
+     */
+    private fun color(name: String): Int = theme.color(name)
 
-    private val primary = color("primary-text-color", 0xff141414, 0xffe1e1e1)
-    private val secondary = color("secondary-text-color", 0xff5e5e5e, 0xff9b9b9b)
-    private val neutral = color("ha-color-fill-neutral-quiet-resting", 0xfff3f3f3, 0xff141414)
+    private val primary = color("primary-text-color")
+    private val secondary = color("secondary-text-color")
+    private val neutral = color("ha-color-fill-neutral-quiet-resting")
     private val cloud = tag(HaText.ui("ui.dialogs.camera_stream_info.enhanced_by_cloud"),
-        color("ha-color-on-primary-quiet", 0xff18bcf2, 0xff7bd4fb),
-        color("ha-color-fill-primary-quiet-resting", 0xffeff9fe, 0xff001721))
+        color("ha-color-on-primary-quiet"),
+        color("ha-color-fill-primary-quiet-resting"))
         .apply { visibility = View.GONE }
 
     internal var exitMotion: ValueAnimator? = null
@@ -174,6 +179,15 @@ internal class CameraStreamInfo(
         val still = supported?.isEmpty() == true
         addView(text(if (still) HaText.ui("ui.dialogs.camera_stream_info.still_images_only")
             else HaText.ui("ui.dialogs.camera_stream_info.intro")))
+        // 20261125.5 (#56270): why nothing streams. An older Home Assistant has no such alerts.
+        if (HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())) when (status.disconnected) {
+            "home_assistant" -> HaText.ui("ui.dialogs.camera_stream_info.disconnected.home_assistant")
+            "stream_failed" -> HaText.ui("ui.dialogs.camera_stream_info.disconnected.stream_failed")
+            else -> null
+        }?.let { addView(HaAlert(ctx, "error").apply { bind(it) }, full(16f)) }
+        if (status.unavailable && HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())) {
+            addView(HaAlert(ctx, "warning").apply { bind(HaText.ui("ui.dialogs.camera_stream_info.unavailable")) }, full(16f))
+        }
         if (status.type == MJPEG && !still) {
             addView(HaAlert(ctx, "info").apply { bind(HaText.ui("ui.dialogs.camera_stream_info.fallback_in_use")) }, full(16f))
         }
@@ -243,8 +257,8 @@ internal class CameraStreamInfo(
         val active = !status.connecting && status.type == kind
         if (active || status.upgrading == kind) {
             val end = if (active) tag(HaText.ui("ui.dialogs.camera_stream_info.in_use"),
-                color("ha-color-on-success-quiet", 0xff00883c, 0xff5dc36f),
-                color("ha-color-fill-success-quiet-resting", 0xffe3f9e3, 0xff031608))
+                color("ha-color-on-success-quiet"),
+                color("ha-color-fill-success-quiet-resting"))
                 else tag(HaText.ui("ui.dialogs.camera_stream_info.connecting"), secondary, neutral)
             // The row fixes the end edge. Gecko snaps the other edge to the nearest pixel,
             // while TextView rounds the run up. Let that last fraction use the end padding

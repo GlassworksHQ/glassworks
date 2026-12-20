@@ -26,17 +26,36 @@ import java.io.File
 @Config(sdk = [34], application = Application::class)
 class AutoEntitiesCorpusTest {
     @Test fun nativeRowsAreFilteredAndSortedByName() =
-        checkRows("sorted", "switch.study", "switch.desk")
+        checkRows("auto-entities-native-sorted", "switch.study", "switch.desk")
 
     @Test fun theDefaultInnerCardKeepsRepeatedMatches() =
-        checkRows("repeated", "switch.desk", "switch.study", "switch.desk")
+        checkRows("auto-entities-native-repeated", "switch.desk", "switch.study", "switch.desk")
 
     @Test fun uniqueKeepsTheFirstMatch() =
-        checkRows("unique", "switch.desk", "switch.study")
+        checkRows("auto-entities-native-unique", "switch.desk", "switch.study")
 
-    private fun checkRows(suffix: String, vararg expected: String) {
+    @Test fun matchingCoversKeepTheViewNativeAfterTheStatesArrive() {
+        checkRows("auto-entities", "cover.office_blind", "cover.patio", "cover.patio_blinds")
+        for (arm in listOf(
+            "base", "card-unset", "card_param-entities", "entities-cover-office-blind",
+            "filter-exclude-entity-id-cover-patio", "show_empty-false", "sort-count-2", "sort-first-0",
+            "sort-first-1", "sort-method-name", "unique-false", "unique-true",
+        )) {
+            val id = "s-auto-entities-$arm"
+            assertTrue(id, nativeMatches(id).any { it.startsWith("cover.") })
+        }
+    }
+
+    @Test fun noFilterAndNoMatchingStateKeepAnEmptyViewNative() {
+        checkRows("s-auto-entities-filter-unset")
+        checkRows("s-auto-entities-else-unset")
+    }
+
+    private fun checkRows(id: String, vararg expected: String) =
+        assertEquals(expected.toList(), nativeMatches(id))
+
+    private fun nativeMatches(id: String): List<String> {
         val root = File("src/test/parity")
-        val id = "auto-entities-native-$suffix"
         val file = root.resolve("corpus/$id.json")
         assertTrue("missing device case $id", file.isFile)
         val doc = JSONObject(file.readText())
@@ -54,8 +73,8 @@ class AutoEntitiesCorpusTest {
             val attrs = state.getJSONObject("attributes")
             EntityState(key, state.getString("state"), attrs.keys().asSequence().associateWith { attrs.get(it) })
         }
-        assertNull(WebFallback.matchedRowsReason(view, IslandScripts.ANY, states.values, states::get))
+        assertNull(id, WebFallback.matchedRowsReason(view, IslandScripts.ANY, states.values, states::get))
         val matches = AutoEntitiesFilter.evaluate(case.card!!, states.values, states::get)
-        assertEquals(expected.toList(), matches.map { it.entityId })
+        return matches.map { it.entityId }
     }
 }

@@ -146,7 +146,7 @@ export function vitroFor(f: Pick<FrameDesign, "id" | "engines">): Clarity | null
   return shown ? clarityFor(f.id, "vitro") : null;
 }
 
-/** Vitro's maturity on the frame, for its tag: "labs" behind Settings → Labs, else stable */
+/** The frame declares the maturity shown beside Vitro’s grade. */
 export const vitroMaturity = (f: Pick<FrameDesign, "engines">) => f.engines?.find((e) => e.id === "vitro")?.maturity ?? "stable";
 
 /* ---------- words ---------- */

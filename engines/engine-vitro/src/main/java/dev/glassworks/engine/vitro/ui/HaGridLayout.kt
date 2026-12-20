@@ -41,7 +41,19 @@ internal class HaGridLayout(
     private val colGap: Int,
     private val rowGap: Int,
     private val stretch: Boolean,
-) : ViewGroup(context), CullableContainer {
+) : ViewGroup(context), CullableContainer, ExactHeight {
+    /**
+     * The grid's exact height, device px, when a card in it is a fraction of a px tall ([ExactHeight]). Its rows' edges
+     * are then each its exact position rounded, as GeckoView draws them (#3005). When every card in it is a known whole
+     * height (fixed rows, or whole [ExactHeight]s), its measured height (#2475). NaN when a card in it reports none.
+     */
+    override var exactHeightPx: Float = Float.NaN
+        private set
+
+    /** Main's whole-px height when this grid's exact rows round to another ([ExactHeight.mainHeightPx]); else -1. */
+    override var mainHeightPx: Int = -1
+        private set
+
     /** The view's culling ([ViewportCull]), once it found this grid; null: every child drawn. */
     override var cull: ViewportCull? = null
 
@@ -95,9 +107,12 @@ internal class HaGridLayout(
      * column the grid has, whatever its [span] was when it was added.
      */
     class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1, val full: Boolean = false) :
-        ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT), ExactOrigin.Carrier {
+        ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT), ExactOrigin.Carrier, ExactOrigin.CarrierY {
         /** How far the cell's exact left is from its whole px ([ExactOrigin]), set as the grid measures and places it. */
         override var originFraction = 0f
+
+        /** How far the cell's exact top is from its whole px ([ExactOrigin.ofY]), set as the grid measures it (#3007 review). */
+        override var originFractionY = 0f
 
         /** The width spec the child last measured at without a height, and the height it took then (-1: none yet). */
         internal var naturalWidthSpec = 0
@@ -118,8 +133,19 @@ internal class HaGridLayout(
 
     private var rowOf = IntArray(0)
     private var colOf = IntArray(0)
+    private var spanOf = IntArray(0)
     private var rowTop = IntArray(0)
     private var rowHeight = IntArray(0)
+
+    /** Each row's exact top past the padding, device px, when its rows are exact ([exactHeightPx]); rounded at layout from the grid's own fraction. */
+    private var rowExact = DoubleArray(0)
+    private var exactRows = false
+
+    /** The rows before the first one a card reporting no exact height sets: only these are exact (#3007). */
+    private var exactPrefix = 0
+
+    /** The items (by index) that report no exact height, gathered as the grid measures them; kept to allocate once. */
+    private val unreported = ArrayList<Int>()
     private var contentLeft = 0
     private var colWidth = 0f
 
@@ -186,10 +212,25 @@ internal class HaGridLayout(
         return if (lp == null || lp.full) columns else lp.span.coerceIn(1, columns)
     }
 
+    /** The content box's width, px, as the grid last measured it. */
+    private var contentPx = 0
+
+    /** Whether the columns run from the right, as CSS grid lays them out under `direction: rtl` ([pageRtl]). */
+    private var rtl = false
+
+    /**
+     * Where a cell [span] columns wide from column [col] starts, exact device px past the content box's left. Left to
+     * right, column 0 starts at the left edge. Right to left, column 0 ends at the content box's right edge and the
+     * cells run leftwards (CSS grid's inline axis under `direction: rtl`, which HA sets in a right-to-left language).
+     */
+    private fun cellStart(col: Int, span: Int): Double =
+        if (rtl) contentPx - (col + span) * (trackPx + gap) + gap else col * (trackPx + gap)
+
     /** A cell's width: its left and right edges, each rounded where it falls on the page ([origin], the grid's fraction). */
     private fun cellWidth(col: Int, span: Int, origin: Double): Int {
-        val left = ExactOrigin.roundHalfUp(origin + col * (trackPx + gap))
-        val right = ExactOrigin.roundHalfUp(origin + (col + span) * (trackPx + gap) - gap)
+        val start = cellStart(col, span)
+        val left = ExactOrigin.roundHalfUp(origin + start)
+        val right = ExactOrigin.roundHalfUp(origin + start + span * (trackPx + gap) - gap)
         return (right - left).coerceAtLeast(0)
     }
 
@@ -208,6 +249,8 @@ internal class HaGridLayout(
         val avail = (width - paddingLeft - paddingRight).coerceAtLeast(0)
         val content = min(avail, maxContentWidth)
         contentLeft = paddingLeft + (avail - content) / 2
+        contentPx = content
+        rtl = pageRtl(this)
         gap = if (columns > 1 && (columns - 1) * colGap > content) content.toFloat() / (columns - 1) else colGap.toFloat()
         colWidth = (content - (columns - 1) * gap).coerceAtLeast(0f) / columns
         // GeckoView's tracks are whole app units (1/60 CSS px), each the nearest to the fraction ([LayoutParams.exactWidthCss]):
@@ -223,6 +266,7 @@ internal class HaGridLayout(
         val cells = HaCssGrid.place(columns, spans)
         rowOf = IntArray(n) { -1 }
         colOf = IntArray(n)
+        spanOf = IntArray(n) { 1 }
         rowSpanOf = IntArray(n) { 1 }
         val items = ArrayList<HaCssGrid.Item>(shown.size)
         shown.forEachIndexed { k, i ->
@@ -230,6 +274,7 @@ internal class HaGridLayout(
             val (row, col) = cells[k]
             rowOf[i] = row
             colOf[i] = col
+            spanOf[i] = spans[k].first
             rowSpanOf[i] = spans[k].second
             val lp = child.layoutParams as? LayoutParams
             val fixed = lp?.fixedHeight
@@ -245,7 +290,7 @@ internal class HaGridLayout(
                 lp.exactWidthCss = exactCss
                 ExactOrigin.relayout(child)
             }
-            ExactOrigin.place(this, child, col * (trackPx + gap))
+            ExactOrigin.place(this, child, cellStart(col, span))
             val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
             val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && !child.isLayoutRequested) {
                 // Unchanged since it was measured at this width: its height then. A stretched child measured again
@@ -259,15 +304,64 @@ internal class HaGridLayout(
                 }
                 child.measuredHeight
             }
-            items += HaCssGrid.Item(row, spans[k].second, fixed ?: height)
+            // Main's height (a grid in it may measure past it, rounding its exact rows from its fraction).
+            val whole = fixed ?: ExactHeight.mainOf(child, height)
+            // A fixed slot is its CSS height; a card its own exact one when it reports it ([ExactHeight]), else NaN.
+            val exact = if (fixed != null) whole.toDouble() else ExactHeight.of(child, height)
+            items += HaCssGrid.Item(row, spans[k].second, whole, if (exact.isNaN()) whole.toDouble() else exact)
+            if (exact.isNaN()) unreported += k
         }
         val rowCount = cells.withIndex().maxOfOrNull { (k, c) -> c.first + spans[k].second } ?: 0
+        // Exact only through a fully exact prefix (#3007): the rows down to the first one a card that reports no exact
+        // height sets. From there down the rows are main's whole px, so a card made exact never unmasks another's.
+        exactPrefix = rowCount
+        for (k in unreported) exactPrefix = minOf(exactPrefix, items[k].row)
+        unreported.clear()
+        var y = paddingTop
+        val fy = ExactOrigin.ofY(this)
         rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
         rowTop = IntArray(rowHeight.size)
-        var y = paddingTop
         for (r in rowHeight.indices) {
             rowTop[r] = y
             y += rowHeight[r] + if (r < rowHeight.lastIndex) rowGap else 0
+        }
+        exactRows = items.any { it.row < exactPrefix && it.exact != it.height.toDouble() }
+        exactHeightPx = Float.NaN
+        mainHeightPx = -1
+        if (exactRows) {
+            // A card a fraction of a px tall in the exact rows: their heights from the exact ones, each edge its exact
+            // position rounded, from this grid's own exact top (a section placed at 74.4 px).
+            val exact = HaCssGrid.rowsExact(rowCount, items, rowGap)
+            rowExact = DoubleArray(exact.size)
+            var at = 0.0
+            for (r in 0 until exactPrefix) {
+                rowExact[r] = at
+                val top = ExactOrigin.snap(fy, at)
+                rowTop[r] = paddingTop + top
+                rowHeight[r] = ExactOrigin.snap(fy, at + exact[r]) - top
+                at += exact[r] + if (r < exact.lastIndex) rowGap else 0
+            }
+            if (exactPrefix == rowCount) {
+                mainHeightPx = y + paddingBottom
+                y = paddingTop + ExactOrigin.snap(fy, at)
+                exactHeightPx = (paddingTop + at + paddingBottom).toFloat()
+            }
+        } else if (exactPrefix == rowCount) {
+            // Every row whole and known (a section of fixed-row tiles): the grid is its whole height, so a section under
+            // it still starts at its exact top (#2475).
+            exactHeightPx = (y + paddingBottom).toFloat()
+        }
+        // Each cell's exact-top fraction, which a grid in it rounds its own rows from (none past the exact rows). A new
+        // one lays it out again.
+        for (i in shown) {
+            val lp = getChildAt(i).layoutParams as? LayoutParams ?: continue
+            val r = rowOf[i]
+            val f = if (r >= exactPrefix) 0f
+            else ExactOrigin.fraction(fy + paddingTop + if (exactRows) rowExact[r] else (rowTop[r] - paddingTop).toDouble())
+            if (lp.originFractionY != f) {
+                lp.originFractionY = f
+                ExactOrigin.relayout(getChildAt(i))
+            }
         }
         if (stretch) {
             for (i in shown) {
@@ -296,11 +390,13 @@ internal class HaGridLayout(
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // Exact rows from this grid's fraction now: its parent may have given it a new one since it measured.
+        val fy = if (exactRows) ExactOrigin.ofY(this) else 0f
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) continue
-            val x = contentLeft + ExactOrigin.place(this, child, colOf[i] * (trackPx + gap))
-            val y = rowTop[rowOf[i]]
+            val x = contentLeft + ExactOrigin.place(this, child, cellStart(colOf[i], spanOf[i]))
+            val y = if (exactRows && rowOf[i] < exactPrefix) paddingTop + ExactOrigin.snap(fy, rowExact[rowOf[i]]) else rowTop[rowOf[i]]
             guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight) }
         }
     }
@@ -316,8 +412,8 @@ internal class HaGridLayout(
  * rows in a grid whose height is its content (§11.5, then §11.6's maximize step with indefinite free space).
  */
 object HaCssGrid {
-    /** An item [span] rows tall from [row], whose content is [height] px. */
-    data class Item(val row: Int, val span: Int, val height: Int)
+    /** An item [span] rows tall from [row], whose content is [height] px, [exact] px before it was rounded ([ExactHeight]). */
+    data class Item(val row: Int, val span: Int, val height: Int, val exact: Double = height.toDouble())
 
     /**
      * Each item's (row, column), for items given as (columns, rows) spans: the placement cursor starts at the first
@@ -358,12 +454,15 @@ object HaCssGrid {
      * the growth limits, equally among the rows that have none yet. A row nothing sized is its base size; every row ends
      * at its growth limit, since the grid's height is its content.
      */
-    fun rows(count: Int, items: List<Item>, gap: Int): IntArray {
+    fun rows(count: Int, items: List<Item>, gap: Int): IntArray = rowsExact(count, items, gap, exact = false).let { r -> IntArray(count) { r[it].roundToInt() } }
+
+    /** [rows] before rounding, from the items' [Item.exact] heights ([exact]) or their whole ones. */
+    fun rowsExact(count: Int, items: List<Item>, gap: Int, exact: Boolean = true): DoubleArray {
         val inf = Double.POSITIVE_INFINITY
         val base = DoubleArray(count)
         val limit = DoubleArray(count) { inf }
         for (item in items) if (item.span == 1 && item.row < count) {
-            val h = item.height.toDouble()
+            val h = if (exact) item.exact else item.height.toDouble()
             base[item.row] = max(base[item.row], h)
             limit[item.row] = if (limit[item.row] == inf) h else max(limit[item.row], h)
         }
@@ -374,7 +473,7 @@ object HaCssGrid {
             val planned = DoubleArray(count)
             for (item in group) {
                 val tracks = item.row until item.row + item.span
-                var space = item.height - tracks.sumOf { t -> base[t] } - gap.toDouble() * (item.span - 1)
+                var space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> base[t] } - gap.toDouble() * (item.span - 1)
                 if (space <= 0) continue
                 val inc = DoubleArray(count)
                 while (space > 1e-9) {
@@ -399,7 +498,7 @@ object HaCssGrid {
             for (item in group) {
                 val tracks = item.row until item.row + item.span
                 fun affected(t: Int) = if (limit[t] == inf) base[t] else limit[t]
-                val space = item.height - tracks.sumOf { t -> affected(t) } - gap.toDouble() * (item.span - 1)
+                val space = (if (exact) item.exact else item.height.toDouble()) - tracks.sumOf { t -> affected(t) } - gap.toDouble() * (item.span - 1)
                 if (space <= 0) continue
                 val open = tracks.filter { t -> limit[t] == inf }.ifEmpty { tracks.toList() }
                 for (t in open) plannedLimit[t] = max(plannedLimit[t], space / open.size)
@@ -412,7 +511,7 @@ object HaCssGrid {
                 }
             }
         }
-        return IntArray(count) { r -> (if (limit[r] == inf) base[r] else limit[r]).roundToInt() }
+        return DoubleArray(count) { r -> if (limit[r] == inf) base[r] else limit[r] }
     }
 }
 

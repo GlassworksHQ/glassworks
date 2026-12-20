@@ -10,9 +10,9 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 
 /**
@@ -139,7 +139,7 @@ internal class HaButton(
             label.translationX = 0f
             return endRemainder
         }
-        val target = if (layoutDirection == LAYOUT_DIRECTION_RTL) -endRemainder else endRemainder + spare
+        val target = if (pageRtl(this)) -endRemainder else endRemainder + spare
         label.translationX = target - minOf(first, last)
         return endRemainder + spare
     }
@@ -177,26 +177,33 @@ internal class HaButton(
         // Content-sized pills start the label at the slot gap. A constrained button
         // centers its wrapped lines as Web Awesome does.
         if (!wraps) label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        (label.layoutParams as LayoutParams).apply {
-            marginStart = ctx.px(sizeCss + START_GAP)
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        }
+        labelAfterSlot(sizeCss)
         setPaddingRelative(ctx.px(START_INSET), paddingTop, paddingEnd, paddingBottom)
         // webawesome's `.loading wa-spinner { position: absolute; left: calc(50% - 0.5em) }`: the spinner on the whole
         // pill's middle, not inside its now uneven padding (FrameLayout centers a child, then shifts it by its margin).
-        (spinner.layoutParams as LayoutParams).marginStart = (paddingEnd - paddingStart) / 2
+        spinner.layoutParams = (spinner.layoutParams as LayoutParams).apply { marginStart = (paddingEnd - paddingStart) / 2 }
         startIcon?.visibility = label.visibility
     }
     private var startIcon: MdiIconView? = null
     private var startSpinner: HaSpinner? = null
 
+    /**
+     * The label [slotCss] and the slot's gap from the start. Set back as the label's params, not changed in place: a
+     * margin start only becomes the left (or right) margin FrameLayout lays out by when the params are resolved, which
+     * a laid-out view does again only on setLayoutParams. Changed in place, the Talk pill kept the icon's 28 px after
+     * turning to the 16 px spinner (#2880).
+     */
+    private fun labelAfterSlot(slotCss: Float) {
+        label.layoutParams = (label.layoutParams as LayoutParams).apply {
+            marginStart = ctx.px(slotCss + START_GAP)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+    }
+
     /** A tiny spinner in the start slot. The camera's connecting button must still accept Stop. */
     fun setStartSpinner() {
         startIcon?.visibility = GONE
-        (label.layoutParams as LayoutParams).apply {
-            marginStart = ctx.px(16f + START_GAP)
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        }
+        labelAfterSlot(16f)
         setPaddingRelative(ctx.px(START_INSET), paddingTop, paddingEnd, paddingBottom)
         // HA's standalone ha-spinner keeps its 4 px stroke even at size=tiny. The button's own
         // loading indicator is thinner and hides the label, so leave it alone.
@@ -211,16 +218,13 @@ internal class HaButton(
     fun setState(enabled: Boolean, loading: Boolean) {
         isEnabled = enabled && !loading
         this.loading = loading
-        val dark = ctx.theme.dark
-        fun v(name: String) = ThemeResolver.parseColor(ctx.theme.vars[name])
+        fun v(name: String) = ctx.theme.color(name)
         val (bg, fg) = when {
-            !enabled && accent -> (v("ha-color-fill-disabled-loud-resting") ?: if (dark) 0xFF4A4A4A.toInt() else 0xFFCCCCCC.toInt()) to
-                (v("ha-color-on-disabled-loud") ?: if (dark) 0xFF7A7A7A.toInt() else 0xFFF3F3F3.toInt())
+            !enabled && accent -> v("ha-color-fill-disabled-loud-resting") to v("ha-color-on-disabled-loud")
             // `:host([appearance~="filled"]) .button.disabled` (ha-button.ts): neutral-20 / -50 dark, -95 / -70 light.
-            !enabled && filled -> (v("ha-color-fill-disabled-normal-resting") ?: if (dark) 0xFF363636.toInt() else 0xFFF3F3F3.toInt()) to
-                (v("ha-color-on-disabled-normal") ?: if (dark) 0xFF7A7A7A.toInt() else 0xFFB1B1B1.toInt())
-            !enabled -> Color.TRANSPARENT to (v("ha-color-on-disabled-quiet") ?: if (dark) 0xFF5E5E5E.toInt() else 0xFFCCCCCC.toInt())
-            accent -> (v("ha-color-fill-primary-loud-resting") ?: 0xFF009AC7.toInt()) to (v("ha-color-on-primary-loud") ?: Color.WHITE)
+            !enabled && filled -> v("ha-color-fill-disabled-normal-resting") to v("ha-color-on-disabled-normal")
+            !enabled -> Color.TRANSPARENT to v("ha-color-on-disabled-quiet")
+            accent -> v("ha-color-fill-primary-loud-resting") to v("ha-color-on-primary-loud")
             filled -> filledFill(ctx) to onPrimaryNormal(ctx)
             else -> Color.TRANSPARENT to onPrimaryNormal(ctx)
         }
@@ -252,9 +256,8 @@ internal class HaButton(
 
 /** HA's `--ha-color-fill-primary-normal-resting`: a filled button's fill (the alarm panel's tinted buttons'). */
 internal fun filledFill(ctx: VitroCardContext): Int =
-    ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-primary-normal-resting"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-        ?: if (ctx.theme.dark) 0xFF002E3E.toInt() else 0xFFDFF3FC.toInt()
+    ctx.theme.color("ha-color-fill-primary-normal-resting")
 
 /** HA's `--ha-color-on-primary-normal`: a plain button's label and the progress bar's indicator. */
 internal fun onPrimaryNormal(ctx: VitroCardContext): Int =
-    ThemeResolver.parseColor(ctx.theme.vars["ha-color-on-primary-normal"]) ?: if (ctx.theme.dark) 0xFF37C8FD.toInt() else 0xFF009AC7.toInt()
+    ctx.theme.color("ha-color-on-primary-normal")

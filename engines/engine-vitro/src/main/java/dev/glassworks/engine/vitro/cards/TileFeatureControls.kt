@@ -14,12 +14,12 @@ import dev.glassworks.engine.vitro.cards.TileCardView.Companion.MUSHROOM_TEMPLAT
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import java.util.Locale
 import dev.glassworks.engine.vitro.model.truthyText
 
@@ -37,9 +37,10 @@ internal class GroupButton(val key: String, val icon: String, val label: String,
  * HA's `ha-control-button-group` of `ha-control-button`s as the card features style them (`card-feature-styles.ts`):
  * the buttons side by side, each as wide as the others, 12 px apart, each a 12 px rounded box on `--disabled-color` at
  * 20% with its 20 px icon at 95% in `--primary-text-color`; a disabled one keeps the fill, its icon in
- * `--disabled-text-color`, and sends nothing.
+ * `--disabled-text-color`, and sends nothing. The group is a flex row: its first button on the right in a right-to-left
+ * page ([MirrorLinearLayout], #3104).
  */
-internal class ButtonGroup(private val ctx: VitroCardContext) : LinearLayout(ctx.context) {
+internal class ButtonGroup(private val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context) {
     private var keys: List<String>? = null
     private val views = ArrayList<Pair<FrameLayout, MdiIconView>>()
     private var current: List<GroupButton> = emptyList()
@@ -377,5 +378,4 @@ internal fun steppedSliderValue(frac: Float, min: Double, max: Double, step: Dou
 
 /** HA's `--ha-color-border-neutral-quiet`: `--ha-color-neutral-40` (#5e5e5e) on dark, `--ha-color-neutral-90` (#e6e6e6) on light. */
 internal fun borderNeutralQuiet(ctx: VitroCardContext): Int =
-    ThemeResolver.parseColor(ctx.theme.vars["ha-color-border-neutral-quiet"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-        ?: if (ctx.theme.dark) 0xFF5E5E5E.toInt() else 0xFFE6E6E6.toInt()
+    ctx.theme.color("ha-color-border-neutral-quiet")

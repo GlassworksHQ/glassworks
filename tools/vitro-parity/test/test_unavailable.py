@@ -18,7 +18,7 @@ import transitions as T  # noqa: E402
 
 SHARED = ["assumed_state", "attribution", "device_class", "entity_picture", "friendly_name", "group_entities", "icon",
           "supported_features", "unit_of_measurement"]
-# The default release's (HA core 2026.12.0b2) capability attributes of the domains the corpus's cases use. A domain
+# The default release's (HA core 2026.12.2) capability attributes of the domains the corpus's cases use. A domain
 # that isn't here keeps only SHARED: its state attributes all go (an alarm panel's code_format, a lock's changed_by).
 DOMAINS = {
     "automation": ["id"],
@@ -69,8 +69,8 @@ class CoreTableTest(unittest.TestCase):
         self.assertEqual(sorted(used - set(DOMAINS) - NONE), [], "say what HA core keeps for these domains")
 
     def test_every_release_table_is_the_wheel_s(self):
-        # Needs the wheels in the cache and a Python that parses HA core's source (3.12+): a check for whoever
-        # reruns hacore.py, skipped where they aren't there (CI).
+        # Needs the wheels in the cache and a Python that parses HA core's source (3.14 for the pinned cores): a check
+        # for whoever reruns hacore.py, skipped where the wheels aren't cached (CI).
         if sys.version_info < (3, 12):
             self.skipTest("parsing HA core's source needs Python 3.12+")
         for release, (_, _, core) in frontend_pin.RELEASES.items():
@@ -78,7 +78,14 @@ class CoreTableTest(unittest.TestCase):
             if not os.path.exists(path) or hacore.sha256(path) != hacore.WHEELS[core][0]:
                 self.skipTest(f"{core}'s wheel isn't cached")
             with zipfile.ZipFile(path) as z:
-                self.assertEqual(hacore.unavailable_attributes(z), table(release), f"rerun hacore.py for {release}")
+                try:
+                    found = hacore.unavailable_attributes(z)
+                except SyntaxError as e:
+                    # The pinned cores' source (2026.11.3, 2026.12.2) takes Python 3.14 (`except A, B:`): whoever has
+                    # the wheel cached is told so.
+                    self.fail(f"parsing HA {core}'s source needs Python 3.14: run with ~/py314 or a 3.14 interpreter "
+                              f"(Python {sys.version.split()[0]}: {e})")
+                self.assertEqual(found, table(release), f"rerun hacore.py for {release}")
 
 
 class UnavailableStateTest(unittest.TestCase):

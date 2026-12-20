@@ -69,10 +69,8 @@ internal class HaDropdown(
     private val dp = resources.displayMetrics.density
     private fun px(value: Float) = (value * dp).toInt()
     private val originalBackground = anchor.background
-    private fun color(key: String, light: Int, dark: Int) =
-        ThemeResolver.parseColor(theme.vars[key]) ?: if (theme.dark) dark else light
     private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-md"], 8f) * dp
-    private val iconColor = color("ha-color-on-neutral-normal", 0xff5e5e5e.toInt(), 0xff989898.toInt())
+    private val iconColor = theme.color("ha-color-on-neutral-normal")
     private val size = theme.headerSize(false)
     private val shadow = DialogShadow(theme.dark, dp, radius, theme.cardBackgroundColor, medium = true)
     private val rows = LinearLayout(context).apply {
@@ -86,7 +84,7 @@ internal class HaDropdown(
         background = GradientDrawable().apply {
             setColor(theme.cardBackgroundColor)
             cornerRadius = radius
-            setStroke(px(1f), color("ha-color-border-neutral-quiet", 0xffe6e6e6.toInt(), 0xff5e5e5e.toInt()))
+            setStroke(px(1f), theme.color("ha-color-border-neutral-quiet"))
         }
         addView(rows, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
@@ -130,7 +128,7 @@ internal class HaDropdown(
         layer.getLocationOnScreen(origin)
         anchor.getLocationOnScreen(trigger)
         val left = trigger[0] - origin[0]
-        val end = (if (layoutDirection == LAYOUT_DIRECTION_RTL) left else layer.width - left - anchor.width).coerceAtLeast(inset)
+        val end = (if (pageRtl(this)) left else layer.width - left - anchor.width).coerceAtLeast(inset)
         val bottom = trigger[1] - origin[1] + anchor.height
         if (end == endInset && bottom == menuTop) return false
         endInset = end
@@ -143,10 +141,11 @@ internal class HaDropdown(
         // The full-window layer's origin is final only at layout. Size the scrollable menu to the remaining space.
         fun atMost(size: Int) = MeasureSpec.makeMeasureSpec(size.coerceAtLeast(0), MeasureSpec.AT_MOST)
         surface.measure(atMost(width - endInset - inset), atMost(height - menuTop - inset))
-        val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) endInset else width - endInset - surface.measuredWidth
+        val rtl = pageRtl(this)
+        val x = if (rtl) endInset else width - endInset - surface.measuredWidth
         surface.layout(x, menuTop, x + surface.measuredWidth, menuTop + surface.measuredHeight)
         val shift = labelInset()
-        for (label in labels) label.translationX = if (layoutDirection == LAYOUT_DIRECTION_RTL) -shift else shift
+        for (label in labels) label.translationX = if (rtl) -shift else shift
     }
 
     // Web Awesome anchors the column to the popup's inline end. Android rounds wrap-content
@@ -191,8 +190,8 @@ internal class HaDropdown(
                     row.background = InsetDrawable(GradientDrawable().apply {
                         // GradientDrawable measures the radius to the stroke center.
                         cornerRadius = 4f * dp + ring / 2f
-                        setColor(color("ha-color-fill-neutral-normal-resting", 0xffe6e6e6.toInt(), 0xff202020.toInt()))
-                        setStroke(ring, ThemeResolver.parseColor(theme.vars["ha-color-focus"]) ?: 0xff989898.toInt())
+                        setColor(theme.color("ha-color-fill-neutral-normal-resting"))
+                        setStroke(ring, theme.color("ha-color-focus"))
                     }, -ring)
                 } else {
                     row.isFocusableInTouchMode = false

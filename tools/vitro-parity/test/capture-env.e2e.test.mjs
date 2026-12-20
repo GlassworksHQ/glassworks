@@ -1,7 +1,8 @@
 // The reference capture's browser, measured (lib/browser.mjs, #1869): launched as capture.mjs launches it, a box with
 // HA's More Info `.content` scrollbar style gives its scrollbar no room, "国" is a full 12 px at 12 px and "⸱" (U+2E31)
-// has a glyph per weight, so the check capture.mjs runs first passes. Needs Chromium, a CJK font (Ubuntu:
-// fonts-noto-cjk) and FONTCONFIG_FILE at the fallback u2e31_fallback.py builds (#2907), so it runs only with
+// has a glyph per weight, and Android's Noto Sans Hebrew and Thai are there (#3086, #3144), so the check capture.mjs runs first passes.
+// Needs Chromium, a CJK font (Ubuntu: fonts-noto-cjk) and FONTCONFIG_FILE at the fonts u2e31_fallback.py builds
+// (#2907, #3086), so it runs only with
 // GW_VITRO_CAPTURE_ENV_E2E=1 (CI's Node step has no browser and skips it; its engine-vitro-parity shard runs it).
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -56,7 +57,7 @@ test('a reference cannot register a worker or accept a controlled page', { skip 
   await assert.rejects(openCaptureDocument(page, url, true), /service worker/i);
 });
 
-test('the capture\'s browser draws as a panel: no scrollbar gutter, a CJK font, "⸱" by weight', { skip }, async () => {
+test('the capture\'s browser draws as a panel: no scrollbar gutter, a CJK font, "⸱" by weight, Noto Sans Hebrew', { skip }, async () => {
   const browser = await launchForCapture();
   try {
     const page = await browser.newPage();
@@ -157,6 +158,53 @@ test('island Roboto and Arial match captured Roboto across revisions in one work
       await browser.close();
     }
   }
+});
+
+test('revision 5 draws Hebrew in Android\'s Noto Sans Hebrew, and Thai by weight, keeping Latin as in revision 4 (#3086, #3144)', { skip }, async () => {
+  const faces = robotoFaces();
+  async function lines(captureEnv) {
+    const browser = await launchForCapture(captureEnv);
+    try {
+      const page = await browser.newPage();
+      await page.addInitScript(installCaptureFonts, { faces, captureEnv });
+      // HA's page declares Roboto's faces itself (roboto.ts, by exact weight). Chromium matches weight before code
+      // point, so a Hebrew face must share a Roboto face's weight to be picked at all: without these rules a face
+      // spanning a range of weights passed here and was never used on HA's page.
+      const css = faces.map((f) => `@font-face{font-family:Roboto;font-weight:${f.weight};font-style:normal;`
+        + `src:url(data:font/woff2;base64,${f.data}) format("woff2")}`).join('');
+      await page.goto('data:text/html,' + encodeURIComponent(`<!doctype html><html lang="he"><head><style>${css}</style></head><body></body></html>`));
+      return await page.evaluate(async () => {
+        const box = (text, weight, size) => {
+          const line = document.createElement('div');
+          line.style.cssText = `font: ${weight} ${size}px Roboto, Noto, sans-serif; white-space: nowrap; position: absolute`;
+          line.textContent = text;
+          document.body.append(line);
+          return line;
+        };
+        const shown = [['תחזית:', 400, 16.8], ['יומי', 500, 14], ['תחזית', 700, 16.8], ['Forecast:', 400, 16.8], ['ל', 500, 100], ['ל', 700, 100],
+          ['ก', 400, 100], ['ก', 700, 100]]
+          .map(([text, weight, size]) => box(text, weight, size));
+        await document.fonts.ready;
+        return shown.map((line) => [line.getBoundingClientRect().height, line.getBoundingClientRect().width]);
+      });
+    } finally {
+      await browser.close();
+    }
+  }
+  const before = await lines(4);
+  const after = await lines(5);
+  // Noto Sans Hebrew's hhea box (2189 and -600 of 2048): Chromium rounds its ascent and descent to the nearest pixel,
+  // 18 + 5 px at 16.8 px and 15 + 4 at 14, where GeckoView rounds them out (15 + 5 at 14).
+  assert.deepEqual(after.slice(0, 3).map(([h]) => h), [23, 19, 23]);
+  assert.ok(before[0][0] < 23, `revision 4 drew the Hebrew line ${before[0][0]} px tall`);
+  // Its Regular at 500 (as Android picks it) and its Bold at 700: "ל" is 1085 and 1171 units of 2048.
+  assert.ok(Math.abs(after[4][1] - 52.98) <= 0.5, `500: ${after[4][1]}`);
+  assert.ok(Math.abs(after[5][1] - 57.18) <= 0.5, `700: ${after[5][1]}`);
+  // Verify the HA stack reaches both Thai faces on a page with Roboto web fonts (#3144).
+  assert.ok(Math.abs(after[6][1] - 61.72) <= 0.5, 'Thai Regular width ' + after[6][1]);
+  assert.ok(Math.abs(after[7][1] - 65.19) <= 0.5, 'Thai Bold width ' + after[7][1]);
+  // Latin text draws as revision 4 drew it.
+  assert.deepEqual(after[3], before[3]);
 });
 
 // HA's ha-marquee-text puts an inline block at vertical-align: middle in a normal line.

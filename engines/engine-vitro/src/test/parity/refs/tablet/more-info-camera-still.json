@@ -2,9 +2,10 @@
  "case": "more-info-camera-still",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "20dcd7f85211b695e6db55acbf79c0bebd4bc4489033a6ee2a48ed9a39702962",
+ "pngSha256": "c493afcbcb56b435b91c8344504628f074497b6b13321190ebc98b0d1ec1159e",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -59,19 +60,6 @@
    "size": 20,
    "weight": 500,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Connecting",
-   "x": 29,
-   "y": 83,
-   "w": 61.27,
-   "h": 14,
-   "size": 12,
-   "weight": 500,
-   "color": "rgb(255, 255, 255)",
    "transform": "none"
   }
  ],

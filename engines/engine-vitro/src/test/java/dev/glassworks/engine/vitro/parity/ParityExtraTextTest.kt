@@ -138,6 +138,22 @@ class ParityExtraTextTest {
     }
 
     /**
+     * A box that clips by its clip bounds, with clipChildren off (Markdown's MdBox for `overflow: hidden`, #2987): a text
+     * past its clip bounds doesn't show, as one past a clipping box's edge doesn't.
+     */
+    @Test
+    fun aTextPastABoxsClipBoundsDoesntShow() {
+        val tv = label("alpha beta")
+        val box = FrameLayout(ctx).apply { clipChildren = false; addView(tv, FrameLayout.LayoutParams(200, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 30 }) }
+        val content = FrameLayout(ctx).apply { addView(box, FrameLayout.LayoutParams(200, 60).apply { topMargin = 10 }) }
+        val render = render(content, slotW = 300)
+        val vt = render.texts(0).single()
+        assertEquals("the setup: no clip bounds, it shows", listOf("alpha beta"), ParityCompare.extraTexts(render, 0, listOf(vt), emptyMap()))
+        box.clipBounds = android.graphics.Rect(0, 0, 200, 20)
+        assertEquals(emptyList<String>(), ParityCompare.extraTexts(render, 0, listOf(vt), emptyMap()))
+    }
+
+    /**
      * A vertical scroller inside the slot keeps its viewport fixed while its content moves up by scrollY.
      * A text below the fold shows once scrolled to, and one at the top no longer does.
      */

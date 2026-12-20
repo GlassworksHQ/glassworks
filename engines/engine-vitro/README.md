@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>Your Home Assistant dashboard, drawn natively on the panel.</b><br>
-  An experimental renderer for Glassworks. Nothing to install in Home Assistant.
+  A beta renderer for Glassworks. Nothing to install in Home Assistant.
 </p>
 
 <p align="center">
@@ -41,13 +41,13 @@
 
 ---
 
-Vitro is an experimental renderer for Home Assistant dashboards. Instead of loading the dashboard in a browser, it reads the
+Vitro is a beta renderer for Home Assistant dashboards. Instead of loading the dashboard in a browser, it reads the
 dashboard you already have from Home Assistant and draws it with native Android views. It's built for low-power panels, such
 as the Aqara Panel Hub S1 Plus (32-bit Android 10) and the lululemon Studio Mirror (Android 6 with under 1 GB of RAM), where
 a full browser is the heaviest thing on the device. Dashboards are written in Home Assistant the same way as before, and
 nothing gets installed there.
 
-> **Experimental, and off by default.** Turn it on under **Settings → Labs → Vitro renderer**, on the panel or on its
+> **Beta, off by default.** Turn it on under **Settings → Home Assistant & dashboard → Vitro (Beta)**, on the panel or on its
 > Manage page. The change takes effect after the app restarts. With Vitro off, the app runs on GeckoView alone, exactly as
 > it did before Vitro existed. Developers can also use `adb shell am start ... --ez vitro true` (or `false`), which
 > restarts the app.
@@ -73,9 +73,9 @@ auto-entities and swipe-card containers) each sit inside a small guard that catc
 card in their place. When one of those throws while it updates, the update is logged and skipped.
 
 If something still gets past the cards and the app stops twice in a row within a minute of starting, or crashes in
-Vitro's own code three times in a row within ten minutes of starting, the app turns Vitro off for the next start, which runs on the browser engine. The panel says so once when it starts, the Labs page
+Vitro's own code three times in a row within ten minutes of starting, the app turns Vitro off for the next start, which runs on the browser engine. The panel says so once when it starts, Home Assistant & dashboard
 explains why on the panel and on its Manage page, and the Manage overview's Engine tile points there. Turning Vitro on
-again in Labs gives it a fresh start. A single crash, or a restart, never turns it off.
+again in Settings gives it a fresh start. A single crash, or a restart, never turns it off.
 
 ## Administrators and everyone else
 
@@ -377,19 +377,22 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
 | `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/HistoryCharts.kt` |
 | `TIMELINE_THEME_COLORS` | 2026.12 | A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color` (before, only a zone did) | `cards/HistoryCharts.kt` |
-| `COVER_BUTTONS` | 2026.12 | A cover without a position keeps its open button enabled, doors and gates show door and gate icons, and an awning opens down | `cards/TileCardFeatures.kt` (through `CoverState`) |
+| `COVER_BUTTONS` | 2026.12 | A cover without a position keeps its open button enabled, doors and gates show door and gate icons, an awning opens down, and cover rows honor custom tilt endpoints | `cards/TileCardFeatures.kt`, `cards/CoverRowButtons.kt` |
 | `COVER_ACTIVE_COLOR` | 2026.12 | `--state-cover-active-color` is blue; before, purple | `theme/ThemeResolver.kt` |
 | `COVER_MORE_INFO` | 2026.12 | A cover's More Info is the redesigned dialog: the cover's drawing, its handle, the position and tilt toggle and its favorite positions. Earlier versions use the older lift controls and saved positions, with tilt left to HA | `cards/MoreInfoCover.kt` (`MoreInfoCoverPresenter`), `cards/MoreInfoRoute.kt` and `cards/MoreInfoSheet.kt` |
 | `THEME_PRIMARY_PALETTE` | 2026.12 | A custom theme that sets `primary-color` and no palette gets its own primary palette, so switches, filled buttons and links follow it | `theme/ThemeResolver.kt` (through `HaPalette`) |
 | `GROUP_ATTRIBUTE_VALUES` | 2026.12 | A group's attribute value, such as a light group's effect, takes a member's translation and icon | `cards/TileCard.kt`, `cards/HaStateDisplay.kt` (through `HaDisplay`) |
 | `MEDIA_CARD_PAUSED_STOP` | 2026.12 | The media control card shows Stop for a paused player that can't play | `cards/MediaControlCard.kt` |
+| `MEDIA_CARD_NARROW_PAUSE_STOP` | 2026.12 | A narrow media control card gives Pause and Stop the play button's 50 px | `cards/MediaControlCard.kt` |
 | `MEDIA_MORE_INFO_STOP` | 2026.12 | A media player's More Info has a row of secondary controls with Stop | `cards/MoreInfoMedia.kt` |
 | `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
 | `GAUGE_LEVEL_FROM_MIN` | 2026.12 | A gauge's single level starts at `min`; before, at 0 | `cards/GaugeCard.kt` |
-| `WEATHER_EXTREMA` | 2026.12 | The weather card's high and low count a reading of 0° | `cards/WeatherCard.kt` |
 | `RELEASE_NOTES_LANGUAGE` | 2026.12 | `update/release_notes` takes the user's `language`. An older Home Assistant refuses the key, so it goes only to one known to be 2026.12 or later | `cards/MoreInfoUpdate.kt` |
+| `CAMERA_STREAM_STATE` | 2026.12 | A camera's badge says whether the stream is live (Live, Connecting, Unavailable, Disconnected) and stays over the picture only while it isn't; before, it names the protocol and, while a faster one loads, that one after a spinner. The stream info dialog explains an unavailable or disconnected camera | `cards/CameraStreamBadge.kt`, `cards/CameraStreamInfo.kt`, `cards/LiveCameraFeed.kt` |
+| `CAMERA_PLACEHOLDER` | 2026.12 | An unavailable camera's picture card shows HA's camera placeholder and asks for no picture until the camera is back | `cards/PictureCard.kt` |
+| `CAMERA_MORE_INFO_FILL` | 2026.12 | A camera's More Info in the bottom sheet fills the sheet with its player; before, the picture's ratio sizes the player there too | `cards/MoreInfoCamera.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 
@@ -532,7 +535,7 @@ Assistant answers:
 
 ## Known limits
 
-- **Vitro is experimental.** Turn it off under **Settings → Labs** whenever something looks wrong; the app goes back to GeckoView alone.
+- **Vitro is in beta.** Turn it off under **Settings → Home Assistant & dashboard** whenever something looks wrong; the app goes back to GeckoView alone.
 - **Islands need GeckoView.** The standalone `:vitro-test` app has no GeckoView, so it shows a placeholder for every island.
 - **A built-in card Vitro draws can't fall back to an island.** When its config has something Vitro doesn't draw, its whole view opens in Home Assistant's frontend, which costs a browser session for that view. Only card-mod parts are left out instead, and the compatibility checker lists each one as a note.
 - **Cards not yet compared with Home Assistant** (listed under [What works](#what-works)) may differ from Home Assistant's look.

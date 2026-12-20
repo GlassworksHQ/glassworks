@@ -35,9 +35,9 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -626,9 +626,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         return true
     }
 
+    private var exactWidthPx = 0f
     private fun setDialogWidth(widthDp: Float) {
         if (!wide || fillWindow) return
-        val width = minOf(ctx.px(widthDp), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        exactWidthPx = minOf(widthDp * ctx.dp, viewportDp.first * ctx.dp * 0.95f)
+        val width = minOf(centeredWidthPx(ctx.px(viewportDp.first), widthDp * ctx.dp), (viewportDp.first * ctx.dp * 0.95f).toInt())
         val lp = panel.layoutParams
         if (lp.width != width) {
             lp.width = width
@@ -655,6 +657,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             setDialogWidth((height * aspect).coerceIn(DIALOG_WIDTH, 1920f))
             return ctx.px(height)
         }
+        override val dialogWidthPx get() = if (!wide || fillWindow || panel.fullscreen) 0f else exactWidthPx
+        override val bottomSheet get() = !wide
 
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
@@ -742,7 +746,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */
-    private fun showBackHeader() = header.showBack(layoutDirection == LAYOUT_DIRECTION_RTL)
+    private fun showBackHeader() = header.showBack(pageRtl(this))
 
     /** Header bar for the main dialog view: Close (`×`). */
     private fun showCloseHeader() = header.showClose()
@@ -1149,8 +1153,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** `--disabled-color`: the control buttons' and the select's background, at 20 %. */
     private fun disabledColor(): Int =
-        ThemeResolver.parseColor(theme.vars["disabled-color"]?.let { ThemeResolver.resolveValue(it, theme.vars, 0) })
-            ?: if (theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        theme.color("disabled-color")
 
     /**
      * HA's `setProtectedAlarmControlPanelMode`: [mode]'s service, after the code when it needs one and the entity
@@ -1416,6 +1419,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** The dialog's width (`--ha-dialog-width-md`) and the height it leaves the window (`--ha-space-20`). */
         const val DIALOG_WIDTH = 580f
+
         const val DIALOG_MARGIN = 80f
         const val DIALOG_RADIUS = 24f
         const val SHEET_RADIUS = 20f
@@ -1447,12 +1451,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val COVER_ACTION_BITS = mapOf("open_cover" to 1, "close_cover" to 2, "stop_cover" to 8)
         const val COVER_SET_POSITION = 4
 
-        fun alarmIcon(state: String): String = when (state) {
-            "disarmed" -> "mdi:shield-off"
-            "armed_home" -> "mdi:shield-home"
-            "triggered" -> "mdi:bell"
-            else -> if (state.startsWith("armed") || state == "arming" || state == "pending") "mdi:shield-lock" else "mdi:shield-home"
-        }
+        fun alarmIcon(state: String): String =
+            MdiIcons.resolveIconName(null, EntityState("alarm_control_panel.", state, emptyMap()))
 
         fun alarmColor(state: String): Int = when {
             state == "triggered" -> 0xFFF44336.toInt()

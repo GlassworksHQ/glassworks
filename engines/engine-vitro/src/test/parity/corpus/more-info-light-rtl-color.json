@@ -1,0 +1,74 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): More Info of a color light switched to its color wheel (#3087): the eyedropper at the wheel's start corner, the mode bar from power on the right, and the favorite colors from the right. Over an empty view: HA mirrors the dashboard behind the dialog and Vitro doesn't yet (#3065)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "light.living_room",
+ "expect": {
+  "light.living_room": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.living_room": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "סלון תקרה",
+     "supported_features": 0,
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "color_mode": "hs",
+     "brightness": 180,
+     "hs_color": [
+      30,
+      70
+     ],
+     "rgb_color": [
+      255,
+      166,
+      76
+     ],
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room",
+    "pl": "hue",
+    "di": "dev-living-room-light",
+    "en": "תקרה",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-light",
+    "name": "סלון"
+   }
+  ]
+ },
+ "more_info_light_color": true,
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ]
+}

@@ -21,11 +21,14 @@ import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraStreamInfo
 import dev.glassworks.engine.vitro.cards.DialogSurface
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeDefaults
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,10 +59,13 @@ class CameraStreamInfoTest {
 
     private fun open(dark: Boolean = true): Dialog = details(dark).show()
 
-    private fun details(dark: Boolean, status: CameraStatus = CameraStatus(WEB_RTC, false)): CameraStreamInfo {
+    private fun details(
+        dark: Boolean, status: CameraStatus = CameraStatus(WEB_RTC, false), version: String? = null, catalog: ThemeCatalog = ThemeCatalog(),
+    ): CameraStreamInfo {
         val ctx = VitroCardContext(
+            haConfig = { org.json.JSONObject().apply { version?.let { put("version", it) } } },
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
-            theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
+            theme = ThemeResolver.resolve(catalog, dark), resources = emptyList(),
             accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
@@ -78,6 +84,19 @@ class CameraStreamInfoTest {
         val views = ArrayList<View>()
         findViewsWithText(views, prefix, View.FIND_VIEWS_WITH_TEXT)
         return views.filterIsInstance<TextView>().single { it.text.startsWith(prefix) }
+    }
+
+    /** Before 2026.12 (HaChange.CAMERA_STREAM_STATE) the dialog has no alert for an unavailable or disconnected camera. */
+    @Test fun theUnavailableAndDisconnectedAlertsComeWith2026_12() {
+        fun alerts(v: View): Int = (if (v is dev.glassworks.engine.vitro.cards.HaAlert) 1 else 0) +
+            ((v as? ViewGroup)?.let { g -> (0 until g.childCount).sumOf { alerts(g.getChildAt(it)) } } ?: 0)
+        for (status in listOf(CameraStatus(connecting = false, unavailable = true), CameraStatus(connecting = false, disconnected = "home_assistant"))) {
+            for ((version, count) in listOf("2026.11.3" to 0, "2026.12.2" to 1)) {
+                val dialog = details(true, status, version).show()
+                assertEquals("$status on $version", count, alerts(layout(dialog)))
+                dialog.dismiss()
+            }
+        }
     }
 
     @Test fun protocolUsesTheListHeadlineAndSupportingTextStylesInBothThemes() {
@@ -172,6 +191,28 @@ class CameraStreamInfoTest {
         val fill = tag.background as android.graphics.drawable.GradientDrawable
         assertEquals(0xff141414.toInt(), fill.color!!.defaultColor)
         dialog.dismiss()
+    }
+
+    /**
+     * A theme that sets only `primary-color`: from 2026.12 HA derives its primary palette from it, and the "enhanced by
+     * cloud" tag follows (`--ha-color-on-primary-quiet` over `--ha-color-fill-primary-quiet-resting`). Read only where
+     * the theme set the name itself, the tag kept HA's default blue (#3092).
+     */
+    @Test fun cloudTagFollowsAThemesOwnPrimaryColor() {
+        val catalog = ThemeCatalog(defaultTheme = "red", themes = mapOf("red" to ThemeCatalog.ThemeDefinition(base = mapOf("primary-color" to "#d32f2f"))))
+        for (dark in listOf(false, true)) {
+            val theme = ThemeResolver.resolve(catalog, dark)
+            val dialog = details(dark, catalog = catalog).show()
+            val label = HaText.ui("ui.dialogs.camera_stream_info.enhanced_by_cloud")
+            // Shown once HA answers that cloud is on; found here whether or not it shows yet.
+            fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+            val tag = all(layout(dialog)).filterIsInstance<TextView>().single { it.text.toString() == label }
+            assertEquals(theme.color("ha-color-on-primary-quiet"), tag.currentTextColor)
+            assertNotEquals(ThemeDefaults.color("ha-color-on-primary-quiet", dark), tag.currentTextColor)
+            val fill = tag.background as android.graphics.drawable.GradientDrawable
+            assertEquals(theme.color("ha-color-fill-primary-quiet-resting"), fill.color!!.defaultColor)
+            dialog.dismiss()
+        }
     }
 
     @Test fun currentTagUsesTheSuccessQuietPaletteAndTheRowsLineHeight() {

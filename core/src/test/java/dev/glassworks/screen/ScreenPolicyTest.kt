@@ -96,6 +96,92 @@ class ScreenPolicyTest {
         assertEquals(null, button.press)
     }
 
+    @Test fun aSaverNeverChangesThePowerDeadlineAndWakesResetIdleImmediately() {
+        val presence = FakeSource()
+        val screen = policy(presence, sleepMode = SleepMode.BACKLIGHT_OFF)
+        var idle = 0L
+        screen.onIdle = { idle = it }
+        screen.start(context)
+        try {
+            advance(60_000)
+            assertTrue(idle >= 60_000)
+            presence.presence!!(true, 1f)
+            assertEquals(0L, idle)
+            presence.presence!!(false, 0f)
+            advance(60_000)
+            screen.voiceRunning(true)
+            assertEquals(0L, idle)
+            screen.voiceRunning(false)
+            advance(60_000)
+            screen.userActivity()
+            assertEquals(0L, idle)
+            advance(119_000)
+            assertTrue(idle >= 119_000)
+            advance(1_000)
+            assertTrue(screen.blackout)
+            assertEquals(0L, idle)
+        } finally { screen.stop() }
+    }
+
+    @Test fun alwaysOnReportsIdleOnlyToAnInstalledListenerAndExplicitSleepStillWins() {
+        val screen = policy(settings = Settings(screenMode = "always"), sleepMode = SleepMode.BACKLIGHT_OFF)
+        var idle = 0L
+        screen.start(context)
+        try {
+            advance(60_000)
+            screen.onIdle = { idle = it }
+            advance(120_000)
+            assertTrue(idle >= 120_000)
+            assertTrue(screen.screenOn)
+            screen.sleep("manual")
+            assertEquals(0L, idle)
+            assertTrue(screen.blackout)
+        } finally { screen.stop() }
+    }
+
+    /** #2929: with the screen not following presence, someone walking past neither ends nor puts off the screensaver. */
+    @Test fun inAlwaysPresenceLeavesTheScreensaverAlone() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings(screenMode = "always"))
+        var idle = 0L
+        var ends = 0
+        screen.onIdle = { idle = it; if (it == 0L) ends++ }
+        screen.start(context)
+        try {
+            advance(60_000)
+            ends = 0
+            presence.presence!!(true, 1f)
+            screen.arrived()
+            advance(10_000)
+            assertEquals("nothing ended the idle period", 0, ends)
+            assertTrue("near doesn't hold it back", idle >= 70_000)
+            assertTrue("presence is still reported", screen.near)
+            screen.userActivity()
+            assertEquals("a touch still ends it", 1, ends)
+        } finally { screen.stop() }
+    }
+
+    /**
+     * #2929: a screen that starts following presence counts its idle timeout from that moment, so a screensaver that has
+     * been up longer than the timeout keeps showing for the whole timeout instead of going dark on the next tick.
+     */
+    @Test fun turningPresenceOnCountsTheIdleTimeoutFromThen() {
+        val settings = Settings(screenMode = "always")
+        val screen = policy(settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
+        var idle = 0L
+        screen.onIdle = { idle = it }
+        screen.start(context)
+        try {
+            advance(300_000)
+            settings.screenMode = "presence"
+            advance(119_000)
+            assertFalse("not off before the timeout", screen.blackout)
+            assertTrue("the screensaver kept its time", idle >= 419_000)
+            advance(2_000)
+            assertTrue("off after the timeout", screen.blackout)
+        } finally { screen.stop() }
+    }
+
     private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private val holdFile get() = File(context.noBackupFilesDir, "test_hold")
@@ -957,6 +1043,62 @@ class ScreenPolicyTest {
     /** Robolectric's lockNow() locks the keyguard; nothing else here does. */
     private fun lockedNow() = context.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
 
+    @Test fun idleFiresOnceBeforeLockEvenWhileWaitingForTheScreenOffBroadcast() {
+        activeAdmin()
+        val screen = policy(settings = Settings().apply { idleOffSec = 10 })
+        val lockedAtIdle = mutableListOf<Boolean>()
+        screen.onIdleTimeout = { lockedAtIdle += lockedNow() }
+        screen.start(context)
+
+        advance(9_000)
+        assertTrue(lockedAtIdle.isEmpty())
+        advance(5_000)
+        assertEquals(listOf(false), lockedAtIdle)
+        assertTrue(lockedNow())
+
+        screen.userActivity()
+        advance(9_000)
+        assertEquals(1, lockedAtIdle.size)
+        advance(5_000)
+        assertEquals(2, lockedAtIdle.size)
+        screen.stop()
+    }
+
+    @Test fun powerKeyJustBeforeTheTimeoutDoesNotSignalIdleWhileScreenOffIsQueued() {
+        val screen = policy(settings = Settings().apply { idleOffSec = 10 })
+        var idle = 0
+        screen.onIdleTimeout = { idle++ }
+        screen.start(context)
+        advance(9_990)
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(false)
+        advance(20)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        advance(1_000)
+        assertEquals(0, idle)
+        screen.stop()
+    }
+
+    @Test fun manualOffAndDisabledTimeoutsNeverSignalIdle() {
+        activeAdmin()
+        val settings = Settings(screenMode = "always").apply { idleOffSec = 10 }
+        val screen = policy(settings = settings)
+        var idle = 0
+        screen.onIdleTimeout = { idle++ }
+        screen.start(context)
+
+        advance(15_000)
+        settings.screenMode = "presence"
+        settings.idleOffSec = 0
+        advance(15_000)
+        settings.idleOffSec = 10
+        screen.sleep("home assistant")
+        advance(15_000)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        advance(15_000)
+        assertEquals(0, idle)
+        screen.stop()
+    }
+
     @Test fun backlightOffIdleSleepNeverLocksAndKeepsTheDisplayOn() {
         activeAdmin()
         val settings = Settings(autoBrightness = false, manualBrightness = 0.6f).apply { idleOffSec = 30 }
@@ -1066,6 +1208,8 @@ class ScreenPolicyTest {
 
     @Test fun backlightOffAHoldWakesTheScreenAndKeepsIt() {
         val screen = policy(settings = Settings().apply { idleOffSec = 30 }, sleepMode = SleepMode.BACKLIGHT_OFF)
+        var idle = 0
+        screen.onIdleTimeout = { idle++ }
         screen.start(context)
         val h = Hooks(screen)
         screen.sleep("home assistant")
@@ -1075,9 +1219,14 @@ class ScreenPolicyTest {
         assertEquals(listOf(true, false), h.blackout)
         advance(120_000)
         assertEquals("held past the timeout", listOf(true, false), h.blackout)
+        assertEquals(0, idle)
         screen.release("notification")
         advance(31_000)
         assertEquals(listOf(true, false, true), h.blackout)
+        assertEquals(1, idle)
+        screen.wake("touch")
+        advance(31_000)
+        assertEquals(2, idle)
         screen.stop()
     }
 

@@ -4,7 +4,7 @@
 //
 // The reference capture (capture.mjs) launches it with launchForCapture and checks it with checkCaptureEnv: a panel
 // draws HA's page in GeckoView on Android, and a host's Chromium has to draw it the same way where the host differs
-// (#1869). Two differences found on Linux (METIS's WSL Chromium, 2026-12-10):
+// (#1869). Differences found on Linux (METIS's WSL Chromium, 2026-12-10):
 //   - Scrollbars. Android's are overlays and take no room; so are a Mac's. Linux Chromium's are classic ones, and
 //     reserves 10 px for an element with `scrollbar-gutter: stable` (HA's More Info `.content`), even headless with
 //     Playwright's --hide-scrollbars: the dialog's content and its history chart came out 10 px narrower. Chromium's
@@ -16,11 +16,16 @@
 //     draws Android's Roboto glyph, at the text's weight. A Linux host has no font with it and drew a missing-glyph box
 //     (#2907). u2e31_fallback.py builds the fallback: a subset of AOSP Roboto (U+2E31 only), named Noto so HA's font
 //     stack picks it by weight, not the Noto font family.
-// The check measures all three in the launched browser and the capture stops if any is off, rather than write wrong
+//   - Hebrew. A panel draws it in Android's Noto Sans Hebrew, and GeckoView's normal line with Hebrew in it is that
+//     font's box. A Linux host drew it in DejaVu Sans, its generic sans, a shorter line (#3086). u2e31_fallback.py
+//     installs Android 10's Noto Sans Hebrew, which capture environment 5 gives HA's Roboto (lib/panel-fonts.mjs).
+//   - Thai. Without Noto Sans Thai, the host drew boxes for names (#3144). Check both weights before loading the page.
+// The check measures all five in the launched browser and the capture stops if any is off, rather than write wrong
 // references.
 //
 // Touches: launches a browser with a throwaway profile; nothing else.
 import { chromium } from 'playwright-core';
+import { DEFAULT_CAPTURE_ENV } from './args.mjs';
 
 /**
  * The flags a reference capture adds: overlay scrollbars, as a panel's (#1869). Chromium keeps only the last
@@ -71,7 +76,8 @@ export async function openCaptureDocument(page, url, fake) {
  * What decides whether the browser [page] belongs to draws as a panel: the room a `scrollbar-gutter: stable` box
  * gives its scrollbar (CSS px), the advance of "国" at 12 px in the generic sans (zrender's line height), and the
  * advance of "⸱" (U+2E31) at 12 px in "Noto" at weights 400, 500 and 700, next to a missing glyph's
- * (U+0378, unassigned) in the same font.
+ * (U+0378, unassigned) in the same font, and the advance of "ל" (lamed) in "Noto Sans Hebrew"
+ * and "ก" in "Noto Sans Thai" at 100 px, weights 400 and 700.
  */
 export async function measureCaptureEnv(page) {
   return page.evaluate(() => {
@@ -90,7 +96,15 @@ export async function measureCaptureEnv(page) {
       ctx.font = `${weight} 12px Noto`;
       joiner[weight] = { advance: ctx.measureText('\u2E31').width, missing: ctx.measureText('\u0378').width };
     }
-    return { gutter, cjkAdvance, joiner };
+    const hebrew = {};
+    const thai = {};
+    for (const weight of [400, 700]) {
+      ctx.font = `${weight} 100px "Noto Sans Hebrew"`;
+      hebrew[weight] = ctx.measureText('\u05DC').width;
+      ctx.font = `${weight} 100px "Noto Sans Thai"`;
+      thai[weight] = ctx.measureText('ก').width;
+    }
+    return { gutter, cjkAdvance, joiner, hebrew, thai };
   });
 }
 
@@ -99,11 +113,17 @@ export async function measureCaptureEnv(page) {
 const JOINER_WEIGHTS = [400, 500, 700];
 const JOINER_UNITS = { 400: 390, 500: 471, 700: 545 };
 
+// "ל" (lamed) in Android 10's Noto Sans Hebrew 1.04, Regular and Bold: 1085 and 1171 units of 2048, so 52.98 and
+// 57.18 px at 100 px. DejaVu Sans, the host's generic sans, is 56.84 and 60.50; the check allows half a pixel.
+const HEBREW_UNITS = { 400: 1085, 700: 1171 };
+// "ก" in Android 10's Noto Sans Thai 1.04, Regular and Bold, also in units of 2048.
+const THAI_UNITS = { 400: 1264, 700: 1335 };
+
 /**
  * Why a browser measured as [env] (measureCaptureEnv) on [platform] would capture references unlike a panel's; empty
  * if it won't. "国" is 12 px in Noto Sans CJK (Linux) and 12.25 in a Mac's PingFang: within half a pixel of 12.
  */
-export function captureEnvProblems(env, platform = process.platform) {
+export function captureEnvProblems(env, platform = process.platform, captureEnv = DEFAULT_CAPTURE_ENV) {
   const problems = [];
   if (!(env.gutter === 0)) {
     // A Mac's scrollbars are overlays unless the system says to show them always; FluentOverlayScrollbar is a Linux
@@ -132,14 +152,28 @@ export function captureEnvProblems(env, platform = process.platform) {
       + 'named Noto so HA\'s font stack picks it by weight; not the Noto font family) and set FONTCONFIG_FILE to '
       + 'the fonts.conf it writes');
   }
+  // Only revision 5 and later install the Android Hebrew and Thai faces on the page.
+  if (captureEnv < 5) return problems;
+  function checkFaces(measured, units, glyph, family, reason) {
+    const weights = Object.keys(units);
+    const advances = weights.map((w) => measured?.[w]);
+    const wanted = weights.map((w) => (units[w] / 2048) * 100);
+    if (advances.every((v, i) => Number.isFinite(v) && Math.abs(v - wanted[i]) <= 0.5)) return;
+    const px = (v) => Number(v).toFixed(2);
+    problems.push(`"${glyph}" at 100 px in "${family}" is ${px(advances[0])} px at 400 and ${px(advances[1])} at 700, not `
+      + `${px(wanted[0])} and ${px(wanted[1])} (Android 10's ${family}). ${reason} Install it with `
+      + 'tools/vitro-parity/u2e31_fallback.py and set FONTCONFIG_FILE to the fonts.conf it writes');
+  }
+  checkFaces(env.hebrew, HEBREW_UNITS, 'ל', 'Noto Sans Hebrew', 'The host may draw Hebrew on shorter lines (#3086).');
+  checkFaces(env.thai, THAI_UNITS, 'ก', 'Noto Sans Thai', 'The host may draw boxes for Thai names (#3144).');
   return problems;
 }
 
 /** Throws, naming each problem, unless [browser] draws as a panel does (captureEnvProblems). */
-export async function checkCaptureEnv(browser) {
+export async function checkCaptureEnv(browser, captureEnv) {
   const page = await browser.newPage();
   try {
-    const problems = captureEnvProblems(await measureCaptureEnv(page));
+    const problems = captureEnvProblems(await measureCaptureEnv(page), process.platform, captureEnv);
     if (problems.length) {
       throw new Error(`this browser can't capture references as a panel draws them (#1869):\n  - ${problems.join('\n  - ')}`);
     }

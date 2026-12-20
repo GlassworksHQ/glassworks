@@ -45,7 +45,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         val den = n * UNIT
         // The row's own fraction ([ExactOrigin.of]): its cards' edges round where they fall on the page, as GeckoView's do.
         val origin = Math.round(ExactOrigin.of(this).toDouble() * den)
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         var k = 0L
         for (i in 0 until childCount) {
             val v = getChildAt(i)
@@ -66,6 +66,13 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             k++
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    // `display: flex` from the inline start: the first card on the right in a right-to-left page ([mirrorChildren]),
+    // inside the row's padding, which a card-mod `padding` sets physically.
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        mirrorChildren(this, withinPadding = true)
     }
 
     /**

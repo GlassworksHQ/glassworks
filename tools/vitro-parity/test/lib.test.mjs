@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { parseArgs, pick } from '../lib/args.mjs';
 import { assetDestination } from '../lib/assets.mjs';
-import { denyPattern, referencedEntities, scrubStates, scrubText } from '../lib/scrub.mjs';
+import { denyPattern, referencedEntities, scrubStates, scrubText, scrubTextAt } from '../lib/scrub.mjs';
 import { installCaptureFonts, islandFontFaces } from '../lib/panel-fonts.mjs';
 
 test('parseArgs takes known options with values', () => {
@@ -63,6 +63,28 @@ test('even demo media choices are scrubbed outside the fake home', () => {
 test('scrub drops API keys at every depth', () => {
   const states = { 'sensor.x': { s: '1', a: { api_key: 'k1', nested: { api_key: 'k2', list: [{ api_key: 'k3', keep: 1 }] } } } };
   assert.deepEqual(scrubStates(states, null)['sensor.x'].a, { nested: { list: [{ keep: 1 }] } });
+});
+
+test('a wrapped text scrubbed keeps its line starts where its words went (#2589)', () => {
+  // HA's "192.168.100.100 X" breaks before "X" (16); scrubbed to "192.0.2.1 X", "X" is at 10.
+  assert.deepEqual(scrubTextAt('192.168.100.100 X', [16], null), { text: '192.0.2.1 X', offsets: [10] });
+  // Before, between and after replacements; one inside an address goes to where its replacement starts.
+  assert.deepEqual(scrubTextAt('a 10.1.2.3 b fe80::1c2b:3cff:fe4d:5e6f c', [0, 2, 11, 13, 39, 41], null),
+    { text: 'a 192.0.2.1 b 2001:db8::1 c', offsets: [0, 2, 12, 14, 26, 28] });
+  assert.deepEqual(scrubTextAt('ip 10.1.2.3', [5], null).offsets, [3]);
+  // A version-like "address" the scrub keeps (999.999.999.999), or a token that is its own replacement, moves nothing.
+  assert.deepEqual(scrubTextAt('999.999.999.999 X', [4, 16], null), { text: '999.999.999.999 X', offsets: [4, 16] });
+  assert.deepEqual(scrubTextAt('a <token> b', [4, 10], { token: '<token>', origin: 'http://ha.example' }), { text: 'a <token> b', offsets: [4, 10] });
+  // The HA origin and token too, and a text with nothing to scrub as it was.
+  const creds = { token: 'tok123', origin: 'http://ha.example:8123' };
+  assert.deepEqual(scrubTextAt('at http://ha.example:8123/x tok123 end', [28, 35], creds), { text: 'at /x <token> end', offsets: [6, 14] });
+  assert.deepEqual(scrubTextAt('alpha beta', [6], creds), { text: 'alpha beta', offsets: [6] });
+  // Every occurrence, each moving what comes after it.
+  assert.deepEqual(scrubTextAt('tok123 x tok123', [7, 9], creds), { text: '<token> x <token>', offsets: [8, 10] });
+  // scrubText is what scrubTextAt writes.
+  for (const s of ['host 10.1.2.3 and 192.0.2.7', 'eyJabcdefghijk.abcdefghijkl.abcdefghijkl x?token=a&b', 'aa:bb:cc:dd:ee:ff']) {
+    assert.equal(scrubTextAt(s, [], null).text, scrubText(s, null));
+  }
 });
 
 test('scrub replaces IPv6 literals, but not times, CSS or the documentation prefix', () => {
@@ -761,6 +783,8 @@ function installedFonts(faces, captureEnv, island = false) {
       constructor(family, bytes, descriptors) {
         Object.assign(this, { family, path: Buffer.from(bytes).toString() }, descriptors);
       }
+
+      load() { return Promise.resolve(this); }
     },
   });
   return installed;
@@ -796,6 +820,33 @@ test('the serialized page installer registers each Roboto weight under all panel
   }
   // No folder (frontend_pin.py failed): no faces, and the island draws in the host's fonts.
   assert.deepEqual(islandFontFaces(null, read), []);
+});
+
+test('revision 5 adds only Noto Sans Hebrew and Thai under every Roboto name (#3086, #3144)', () => {
+  const faces = islandFontFaces('/fonts', (path) => Buffer.from(path));
+  const env4 = installedFonts(faces, 4);
+  assert.ok(env4.every((f) => f.unicodeRange === undefined), 'revision 4 has no script-specific faces');
+  for (const island of [false, true]) {
+    const expected = [...env4];
+    // Chromium matches weight first. Only HA's page also has Thin and Black, and only under Roboto.
+    for (const family of ['Roboto', 'Arial', 'Helvetica', 'Tahoma', 'Verdana', 'Helvetica Neue']) {
+      const weights = family === 'Roboto' && !island ? ['100', '300', '400', '500', '700', '900'] : ['300', '400', '500', '700'];
+      for (const weight of weights) {
+        // Both fallbacks keep their own line box and draw weight 500 in Regular.
+        const bold = Number(weight) > 500;
+        expected.push({
+          family, weight, style: 'normal', unicodeRange: 'U+0590-05FF, U+FB1D-FB4F',
+          path: bold ? 'local("Noto Sans Hebrew Bold"), local("NotoSansHebrew-Bold")'
+            : 'local("Noto Sans Hebrew"), local("NotoSansHebrew")',
+        }, {
+          family, weight, style: 'normal', unicodeRange: 'U+0E00-0E7F',
+          path: bold ? 'local("Noto Sans Thai Bold"), local("NotoSansThai-Bold")'
+            : 'local("Noto Sans Thai"), local("NotoSansThai")',
+        });
+      }
+    }
+    assert.deepEqual(installedFonts(faces, 5, island), expected);
+  }
 });
 
 test('referencedEntities keeps the zones a person or device tracker is drawn against, and only then', () => {

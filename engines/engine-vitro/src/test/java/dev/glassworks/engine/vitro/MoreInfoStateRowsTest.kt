@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
@@ -255,6 +256,26 @@ class MoreInfoStateRowsTest {
             // Android's ellipsis, or Gecko's cut (the "…" a run of its own where the last kept letter would kern against it).
             assertTrue("the name ellipsizes", (name.layout?.getEllipsisCount(0) ?: 0) > 0 || name.layout?.text?.toString()?.replace("﻿", "")?.endsWith("…") == true)
         }
+    }
+
+    // ---- scene ----
+
+    /**
+     * state-card-scene's row is `.horizontal.justified.layout`, with no `align-items`, so its small Activate button
+     * (32 px) stretches to the 40 px row and draws at the row's top: its label's center is 16 px down, not 20 (#3097:
+     * more-info-scene-members' "Activate" drew 6 device px lower in Vitro than in GeckoView).
+     */
+    @Test
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun aScenesActivateButtonSitsAtTheTopOfItsRow() {
+        val scene = EntityState("scene.lights_on", "2026-11-12T15:00:00+00:00", mapOf("friendly_name" to "Lights on"))
+        val sheet = open(store(scene), scene.entityId)
+        assertEquals("scene", sheet.row().shownType)
+        val button = all(sheet.row()).single { it is HaButton }
+        val row = button.parent as View
+        assertEquals(60, row.height)
+        assertEquals(48, button.height)
+        assertEquals(0, button.top)
     }
 
     // ---- button, input_button ----

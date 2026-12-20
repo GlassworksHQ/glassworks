@@ -1,0 +1,82 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a heading with a Latin title, an entity badge and a button badge. HA's badges set no direction, so \"21.4 °C\" reads \"C° 21.4\" (#3027)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "heading",
+  "heading": "Living Room",
+  "icon": "mdi:sofa",
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "sensor.living_room_temperature"
+   },
+   {
+    "type": "entity",
+    "entity": "sensor.living_room_humidity"
+   },
+   {
+    "type": "button",
+    "text": "All off",
+    "icon": "mdi:power"
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "sensor.living_room_temperature": {
+    "state": "21.42",
+    "last_changed": "-131m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Sensor Temperature"
+    }
+   },
+   "sensor.living_room_humidity": {
+    "state": "47.3",
+    "last_changed": "-148m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Living Room Sensor Humidity"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.living_room_humidity",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "dev-living-room-sensor",
+    "en": "Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "dev-living-room-sensor",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-sensor",
+    "name": "Living Room Sensor"
+   }
+  ]
+ }
+}

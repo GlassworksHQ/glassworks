@@ -15,7 +15,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -26,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.floor
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
 /**
  * HA's cover helpers (`data/cover.ts`, `common/entity/cover_icon.ts`). [modern] is HA 2026.12's frontend (20261125.1):
@@ -146,9 +146,10 @@ internal object FanSpeeds {
 /**
  * HA's `ha-control-select` as a card feature styles it (`card-feature-styles.ts`): the options side by side with no gap,
  * on the background color at 20%, each a 12 px rounded box; the selected one filled with the feature color and its
- * content white. An option shows its 20 px icon, its label (14 px / 500, up to two lines), or both.
+ * content white. An option shows its 20 px icon, its label (14 px / 500, up to two lines), or both. The options run from
+ * the right in a right-to-left page ([MirrorLinearLayout], #3104).
  */
-internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout(ctx.context) {
+internal class HaControlSelect(private val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context) {
     class Option(val value: String, val icon: String?, val label: String?, val ariaLabel: String?, val onSelect: (String) -> Unit)
 
     private val fill = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
@@ -223,8 +224,7 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout
     }
 
     private fun disabledColor(): Int =
-        ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-            ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        ctx.theme.color("disabled-color")
 
     private fun paint() {
         val selectColor = if (disabled) disabledColor() else color

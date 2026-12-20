@@ -12,8 +12,13 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.FractionalColumn
+import dev.glassworks.engine.vitro.cards.FractionalHeight
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaSpinner
+import dev.glassworks.engine.vitro.cards.baselineAt
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -132,6 +137,8 @@ internal class SourcesPaneView(
                 ctx.main.post { if (id in follows && rowKey(id) != shown[id]) build() }
             }
         }
+        // What landed while it wasn't attached, and no follow heard: HA's icons for a battery's level (#3179), a name.
+        if (query.entityIds.any { rowKey(it) != shown[it] }) build()
     }
 
     /** Navigation can stop the page while its view stays attached under the hand-off curtain. */
@@ -220,7 +227,7 @@ internal class SourcesPaneView(
                 background = GradientDrawable().apply {
                     cornerRadius = 12f * ctx.dp
                     // `--ha-color-fill-neutral-quiet-resting`: neutral-05 dark, neutral-95 light (as More Info's Stop).
-                    setColor(color("ha-color-fill-neutral-quiet-resting", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
+                    setColor(theme.color("ha-color-fill-neutral-quiet-resting"))
                 }
                 setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
                 minimumHeight = ctx.px(92f)
@@ -278,8 +285,7 @@ internal class SourcesPaneView(
 
     /** `.item-groups`: a 1 px divider-colored border, `--ha-border-radius-lg` (12 px), around the Entities group. */
     private fun groups(ids: List<String>): View {
-        val box = LinearLayout(ctx.context).apply {
-            orientation = VERTICAL
+        val box = FractionalColumn(ctx.context).apply {
             background = GradientDrawable().apply {
                 cornerRadius = 12f * ctx.dp
                 setStroke(hairline(), theme.dividerColor)
@@ -298,7 +304,7 @@ internal class SourcesPaneView(
             val bottom = if (entitiesOpen) 0f else r
             background = GradientDrawable().apply {
                 cornerRadii = floatArrayOf(r, r, r, r, bottom, bottom, bottom, bottom)
-                setColor(color("ha-color-surface-low", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
+                setColor(theme.color("ha-color-surface-low"))
             }
             isClickable = true
         }
@@ -329,16 +335,6 @@ internal class SourcesPaneView(
      */
     private fun entityRow(id: String): View {
         val notFound = ctx.store.isMissing(id)
-        val row = LinearLayout(ctx.context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-            minimumHeight = ctx.px(ROW)
-            if (notFound) setBackgroundColor(color("ha-color-fill-warning-quiet-resting", if (theme.dark) 0xFF2A0800.toInt() else 0xFFFFF0E5.toInt()))
-        }
-        val iconColor = color("ha-color-on-neutral-normal", if (theme.dark) 0xFF989898.toInt() else 0xFF5E5E5E.toInt())
-        row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
-            LayoutParams(ctx.px(24f), ctx.px(24f)))
         val (primary, context) = pickerDisplay(id)
         val secondary = if (notFound) HaText.ui("ui.components.target-picker.entity_not_found") else context
         val texts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
@@ -347,24 +343,62 @@ internal class SourcesPaneView(
             cssNoOptionalLigatures()
             maxLines = 1
         }
-        lineBox(ctx, name, 14f, if (secondary == null) 1.6f else 1.5f, gecko = true)
+        lineBox(ctx, name, 14f, 1.6f, gecko = true)
         texts.addView(name, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        if (secondary != null) {
-            val tint = if (notFound) color("ha-color-on-warning-normal", if (theme.dark) 0xFFF36D00.toInt() else 0xFFB45309.toInt()) else theme.secondaryTextColor
-            val line = cssText(ctx, 12f, tint).apply {
-                text = secondary
+        val support = secondary?.let { value ->
+            val tint = if (notFound) theme.color("ha-color-on-warning-normal") else theme.secondaryTextColor
+            cssText(ctx, 12f, tint).apply {
+                text = value
                 maxLines = 1
+                lineBox(ctx, this, 12f, 1.6f, gecko = true)
+                texts.addView(this, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
-            lineBox(ctx, line, 12f, SUPPORTING_LINE / 12f)
-            texts.addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            // A two-line row: 12 px over and under its lines (HA's capture: 65.6 px).
-            row.setPadding(row.paddingLeft, ctx.px(12f), row.paddingRight, ctx.px(12f))
         }
+        val row = (if (support == null) LinearLayout(ctx.context) else TwoLineSourceRow(name, support)).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val inset = if (support == null) 0 else ctx.px(12f)
+            setPadding(ctx.px(16f), inset, ctx.px(16f), inset)
+            minimumHeight = ctx.px(ROW)
+            if (notFound) setBackgroundColor(theme.color("ha-color-fill-warning-quiet-resting"))
+        }
+        val iconColor = theme.color("ha-color-on-neutral-normal")
+        row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
+            LayoutParams(ctx.px(24f), ctx.px(24f)))
         row.addView(texts, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(16f) })
         // HA's label: `ui.common.remove` alone.
         row.addView(control(iconButton("mdi:close", theme.primaryTextColor, HaText.ui("ui.common.remove"), 32f) { onRemove(id) }),
             LayoutParams(ctx.px(32f), ctx.px(32f)))
         return row
+    }
+
+    /**
+     * Both labels inherit 1.6 line height. With 12 px above and below, the row is 65.6 CSS px. At hdpi
+     * the two lines take 62.4 device px together, where rounding each one separately gives 34 + 29.
+     */
+    private inner class TwoLineSourceRow(private val name: TextView, private val support: TextView) :
+        LinearLayout(ctx.context), FractionalHeight {
+        private val dp = ctx.dp
+        private val first = GeckoSnap.lineAu(name.paint, dp)
+        private val second = GeckoSnap.lineAu(support.paint, dp)
+        private val heightAu = maxOf(Math.round(ROW * 60), 24 * 60 + first + second)
+
+        override fun fractionalHeight() = heightAu.toFloat() / GeckoSnap.perPx(dp)
+
+        override fun placeAt(exactTop: Float, top: Int) {
+            val origin = GeckoSnap.au(exactTop - top, dp)
+            val labels = name.parent as View
+            val start = origin + (heightAu - first - second) / 2
+            fun place(label: TextView, y: Int, line: Int) {
+                label.baselineAt(GeckoSnap.snap(y + GeckoSnap.baselineInLine(label.paint, line, dp), dp) - labels.top)
+            }
+            place(name, start, first)
+            place(support, start + first, second)
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child !== labels) child.offsetTopAndBottom(GeckoSnap.centeredTop(origin, heightAu, child.height, dp) - child.top)
+            }
+        }
     }
 
     /**
@@ -439,8 +473,5 @@ internal class SourcesPaneView(
 
         /** A target row: `ha-list-item-base`'s 56 px at least. */
         const val ROW = 56f
-
-        /** The supporting text's line under a row's name: 20.6 px in HA's capture (12 px text). */
-        const val SUPPORTING_LINE = 20.58f
     }
 }

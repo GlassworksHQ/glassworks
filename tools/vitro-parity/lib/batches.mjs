@@ -62,6 +62,39 @@ const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow'];
  *   - a More Info case with `device_viewports`: those bottom-sheet viewports in addition to its centered `dialog` on [CANVAS];
  *   - any other case: [] (runs on [CANVAS]).
  */
+/** The access token More Info's camera gets: made up, and shaped like no real one (hard rule 2, secret scanners). */
+export const PARITY_CAMERA_TOKEN = 'parity-fixture-token';
+
+/**
+ * [fixture] with the access token HA's MJPEG stream needs for More Info's camera [moreInfo]: HA's
+ * computeMJPEGStreamUrl draws the stream only with one (frontend 20261125.1), and the fake camera endpoint takes any
+ * ([PARITY_CAMERA_TOKEN]). A copy, so the case keeps its own fixture; snapshots (no More Info camera), STREAM
+ * cameras, an unavailable camera (HA gives it none) and a camera with a token of its own are left alone. The device batches and the host capture both use it,
+ * so both draw the same camera (#2938: the host refs stayed black at "Connecting" without it).
+ */
+export function withMjpegToken(moreInfo, fixture) {
+  const state = moreInfo?.startsWith('camera.') && fixture?.states?.[moreInfo];
+  // An unavailable entity's state has no state_attributes in HA, so an unavailable camera has no access_token either.
+  if (!state || state.state === 'unavailable' || state.attributes?.supported_features & 2 || state.attributes?.access_token) return fixture;
+  return { ...fixture, states: { ...fixture.states, [moreInfo]: { ...state, attributes: { ...state.attributes, access_token: PARITY_CAMERA_TOKEN } } } };
+}
+
+/**
+ * A reference's recorded [states] (`{s, a, …}` per entity) without the access token [withMjpegToken] gave More Info's
+ * camera [moreInfo] when the case was served: a reference records the case's own states, as its [fixture] has them,
+ * not what the harness adds (a token in a committed reference is a private attribute, and a state out of step with
+ * its fixture: #2948 review). Only the harness's own token is taken out ([PARITY_CAMERA_TOKEN]): one a transition
+ * gives the camera is the case's. A copy when it takes one out; [states] as they are otherwise.
+ */
+export function withoutMjpegToken(states, moreInfo, fixture) {
+  if (withMjpegToken(moreInfo, fixture) === fixture) return states;
+  const shown = states?.[moreInfo];
+  if (shown?.a?.access_token !== PARITY_CAMERA_TOKEN) return states;
+  const a = { ...shown.a };
+  delete a.access_token;
+  return { ...states, [moreInfo]: { ...shown, a } };
+}
+
 export function caseViewports(c) {
   if (Array.isArray(c.device_viewports) && c.device_viewports.length) {
     for (const v of c.device_viewports) {
@@ -518,13 +551,9 @@ export function planBatches(cases, {
   return out.map((b, i) => {
     const first = b.cases[0];
     const fx = b.fixture;
-    // HA's computeMJPEGStreamUrl needs an access_token. For the fake camera endpoint the
-    // fictional entity ID itself suffices. Leave snapshots, STREAM and the shared input alone.
-    const camera = first.more_info;
-    const state = camera?.startsWith('camera.') && fx.states?.[camera];
-    if (state && !(state.attributes?.supported_features & 2) && !state.attributes?.access_token) {
-      fx.states[camera] = { ...state, attributes: { ...state.attributes, access_token: camera } };
-    }
+    // HA's computeMJPEGStreamUrl needs an access_token (withMjpegToken; the host capture uses it too).
+    const tokened = withMjpegToken(first.more_info, fx);
+    if (tokened !== fx) fx.states = tokened.states;
     if (first.fixture && 'user_data' in first.fixture) fx.user_data = first.fixture.user_data;
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
@@ -544,14 +573,15 @@ export function planBatches(cases, {
 /**
  * What a screen takes from its first case beyond its fixture (the batch key makes it every case's): its stylesheets
  * (`resources`, which the fake lists as Lovelace resources while it draws) and a More Info case's entity (`more_info`,
- * whose dialog the run opens once the cards have drawn), with the light group's color mode or the vacuum's area picks
- * (`more_info_clean_areas`, #1907).
+ * whose dialog the run opens once the cards have drawn), with the light group's color mode, the vacuum's area picks
+ * (`more_info_clean_areas`, #1907) or the camera's Talk state (`more_info_camera_talk`, #2880).
  */
 export function screenExtras(c) {
   if (c.more_info && c.more_info_handoff === true) {
     const subview = c.more_info_tab ? 'more_info_tab'
       : Array.isArray(c.more_info_clean_areas) ? 'more_info_clean_areas'
-      : c.more_info_light_color ? 'more_info_light_color' : null;
+      : c.more_info_light_color ? 'more_info_light_color'
+      : c.more_info_camera_talk ? 'more_info_camera_talk' : null;
     if (subview) throw new Error(`more_info_handoff cannot be combined with ${subview} on ${c.more_info}`);
   }
   return {
@@ -562,6 +592,9 @@ export function screenExtras(c) {
     ...(c.dialog ? { dialog: c.dialog } : {}),
     ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
+    ...(c.more_info && c.more_info_camera_talk ? { more_info_camera_talk: c.more_info_camera_talk } : {}),
+    // A two-way camera (its fixture's `camera_capabilities`, #2880): Vitro gets a player that can talk, step or not.
+    ...(c.more_info && Object.values(c.fixture?.camera_capabilities || {}).some((cap) => cap?.two_way_audio === true) ? { camera_can_talk: true } : {}),
     ...(c.panel ? { panel: c.panel } : {}),
     ...(c.panel && c.panel_action ? { panel_action: c.panel_action } : {}),
     ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),

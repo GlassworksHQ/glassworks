@@ -2,9 +2,10 @@
  "case": "r-wall-panel",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "244813b747607fd770e142ddd1c42d280c2d020514f90e8fe43c71b1d11ca28d",
+ "pngSha256": "37903d43e9c712ee82747868aa26aef1755b76816c8718b2ae503d8a8049977f",
  "captureEnv": 4,
- "haVersion": "2026.12.0b2",
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -106,7 +107,7 @@
    "text": "Sunny ⸱ 14.2 °C",
    "x": 113.7,
    "y": 115.59,
-   "w": 76.03,
+   "w": 74.11,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -117,7 +118,7 @@
    "slot": 0,
    "clipped": false,
    "text": "Locked",
-   "x": 241.13,
+   "x": 239.2,
    "y": 115.59,
    "w": 35.17,
    "h": 13,
@@ -293,7 +294,11 @@
    "size": 16,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    8
+   ],
+   "lh": 19.2
   },
   {
    "slot": 3,
@@ -306,7 +311,11 @@
    "size": 16,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    8
+   ],
+   "lh": 19.2
   },
   {
    "slot": 3,
@@ -319,7 +328,11 @@
    "size": 16,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    8
+   ],
+   "lh": 19.2
   },
   {
    "slot": 4,

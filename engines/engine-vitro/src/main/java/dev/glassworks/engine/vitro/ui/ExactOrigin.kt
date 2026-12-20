@@ -30,6 +30,14 @@ internal object ExactOrigin {
     }
 
     /**
+     * Layout params that carry their child's exact-top fraction ([ofY]), set by the parent that stacks it as it measures
+     * it: a sections grid's cell ([HaGridLayout.LayoutParams]), a sections sidebar's section ([SidebarColumn]).
+     */
+    interface CarrierY {
+        var originFractionY: Float
+    }
+
+    /**
      * 1/9600 device px. An app unit (1/60 CSS px) is `densityDpi` of them, so every position GeckoView lays out is a
      * whole number of them, thirds and 40ths of a px included. Rounding happens on those whole numbers, never on a
      * float a hair short of a tie (#2921 review: 1/3 px is 0.33333334 as a Float).
@@ -62,6 +70,20 @@ internal object ExactOrigin {
         var v: View? = view
         while (v != null && v !is VitroView) {
             (v.layoutParams as? Carrier)?.let { return it.originFraction }
+            v = v.parent as? View
+        }
+        return 0f
+    }
+
+    /**
+     * [view]'s vertical origin fraction: the exact-top fraction the nearest stacking parent up the tree gave it
+     * ([CarrierY]: a grid cell, a sidebar section), 0 at the dashboard. A section placed at 74.4 px rounds its own rows
+     * from 0.4, as GeckoView rounds their edges on the page (#3007 review). Layout only, no allocation.
+     */
+    fun ofY(view: View): Float {
+        var v: View? = view
+        while (v != null && v !is VitroView) {
+            (v.layoutParams as? CarrierY)?.let { return it.originFractionY }
             v = v.parent as? View
         }
         return 0f
@@ -142,6 +164,21 @@ internal object ExactOrigin {
         val offset = card.paddingLeft - borderDp * dp + padDp * dp.toDouble()
         val delta = snap(f, offset) - roundHalfUp(offset)
         if (delta != 0) content.layout(content.left + delta, content.top, content.right + delta, content.bottom)
+    }
+
+    /**
+     * The name and state lines of a tile whose content [alignTile] just placed, drawn from the content's exact origin
+     * (#2230): the same offset unsnapped. GeckoView snaps the icon's box but draws text glyphs at the fraction, so
+     * each line gets what the snap took as its draw-time origin ([GeckoCutText.textOriginPx]): −0.5 px for a card at a
+     * whole px at 1.5x (14.5 drawn at 15), 0 where the fraction lands the content on a whole px. Layout only.
+     */
+    fun alignTileText(card: CardSurface, borderDp: Float, padDp: Float, name: View, state: View) {
+        val dp = card.resources.displayMetrics.density
+        val f = of(card)
+        val offset = card.paddingLeft - borderDp * dp + padDp * dp.toDouble()
+        val origin = (f + offset - snap(f, offset)).toFloat()
+        (name as? GeckoCutText)?.textOriginPx = origin
+        (state as? GeckoCutText)?.textOriginPx = origin
     }
 }
 

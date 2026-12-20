@@ -21,6 +21,8 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -67,10 +69,18 @@ internal fun buildSelectMenuControl(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
+        // `.select-anchor { text-align: left }` is physical: the value stays on the left of its box in a right-to-left page.
+        if (rtlByHand(this)) gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
     }
     var leading: MdiIconView? = null
     lateinit var arrow: MdiIconView
-    val box = HaSelectMenuBox(ctx.context, featureFill(ctx)).apply {
+    // `.select-anchor` is a flex row: the icon on the right in a right-to-left page and the arrow on the left (#3104).
+    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
+        }
+    }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPaddingRelative(ctx.px(if (hasLeadingIcon) 10f else 20f), 0, ctx.px(10f), 0)

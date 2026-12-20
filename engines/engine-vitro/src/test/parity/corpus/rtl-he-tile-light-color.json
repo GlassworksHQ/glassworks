@@ -1,0 +1,66 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a light's tile with the hue and saturation sliders. HA puts hue on the right and runs the saturation gradient from the right (#3104)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.light_on_color",
+  "features": [
+   {
+    "type": "light-color",
+    "controls": "hue_saturation"
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.light_on_color": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535,
+     "min_mireds": 153,
+     "max_mireds": 500,
+     "supported_features": 40,
+     "color_mode": "hs",
+     "brightness": 204,
+     "hs_color": [
+      24.0,
+      84.0
+     ],
+     "rgb_color": [
+      255,
+      129,
+      40
+     ],
+     "xy_color": [
+      0.594,
+      0.371
+     ],
+     "friendly_name": "מנורה תלויה"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_color",
+    "pl": "demo",
+    "en": "מנורה תלויה"
+   }
+  ]
+ }
+}

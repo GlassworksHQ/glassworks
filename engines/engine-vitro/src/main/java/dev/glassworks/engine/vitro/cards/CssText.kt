@@ -9,7 +9,6 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.TextDirectionHeuristics
 import android.util.TypedValue
 import android.view.ViewGroup
 import android.widget.TextView
@@ -21,6 +20,8 @@ import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.directionMark
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -95,16 +96,18 @@ internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, wei
  * width, its end padding and all, runs past the card too, and nothing between it and the card clips it ([CardSpill]), as
  * `ha-card`, which sets no `overflow`, clips nothing: GeckoView draws the ")" of "(הטמפרטורות)" past a 150 px card's edge.
  * [getText] then answers those lines; TalkBack reads the whole text from the content description, unless the caller set
- * one of its own, which it never replaces or clears (#2680). In a right-to-left view, or in a script Gecko breaks
+ * one of its own, which it never replaces or clears (#2680). In a right-to-left page, or in a script Gecko breaks
  * between characters, it stays Android's.
  *
- * Its paragraph takes the view's direction, as the header takes the page's (CSS's inherited `direction`, which HA sets
+ * Its paragraph takes the page's direction ([pageRtl]), as the header does (CSS's inherited `direction`, which HA sets
  * from the language; `.card-header` has no `dir="auto"`), never its text's first strong letter, Android's default: in a
  * left-to-right dashboard a title in Hebrew starts at the card's left edge and an overlong word of it runs past the
  * right one, as GeckoView draws it, where Android set it against the right edge and moved it by the widening (#2679).
  * Android ignores a view's `textDirection` in an app that doesn't declare `supportsRtl` (none of ours do), so a text
- * whose first strong letter disagrees with the view shows behind a zero-width mark of the view's direction (U+200E or
- * U+200F), which the paragraph then takes; [getText] answers it, and the description reads the text without it.
+ * whose first strong letter disagrees with the page shows behind a zero-width mark of the page's direction (U+200E or
+ * U+200F), which the paragraph then takes; [getText] answers it, and the description reads the text without it. On a
+ * panel, where Android lays every view out left to right, a Hebrew dashboard's page is right to left all the same: there
+ * an English title is a right-to-left paragraph, as HA's is (#2828).
  */
 internal open class CssBlockText(context: Context) : TextView(context), dev.glassworks.engine.vitro.ui.PicksLigatures {
     /** Its optional ligatures, picked by its text (VitroFonts.kt, cssLigatures). */
@@ -163,15 +166,11 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
     }
 
     /**
-     * The mark that gives the paragraph [text] (chars [start] to [end]) the view's direction, or null when its first
-     * strong letter already does (a text with none takes the view's).
+     * The mark that gives the paragraph [text] (chars [start] to [end]) the page's direction ([pageRtl]), or null when
+     * Android already gives it that one.
      */
-    private fun mark(text: CharSequence = whole, start: Int = 0, end: Int = text.length): Char? {
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        val first = if (rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
-        if (first.isRtl(text, start, end - start) == rtl) return null
-        return if (rtl) '\u200F' else '\u200E'
-    }
+    private fun mark(text: CharSequence = whole, start: Int = 0, end: Int = text.length): Char? =
+        directionMark(this, pageRtl(this), text, start, end)
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
@@ -235,7 +234,7 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
     /** Lays [whole] out in a [box] px wide: whole while every word fits, else on GeckoView's lines. */
     private fun fit(box: Int) {
         val p = paint
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         if (madeFor === whole && madeRtl == rtl && madeBox == box && madeSize == p.textSize && madeTypeface === p.typeface && madeSpacing == p.letterSpacing) return
         madeFor = whole
         madeRtl = rtl

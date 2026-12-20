@@ -15,7 +15,9 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /** The serial path ZHA (bellows, radio type EZSP) uses for the coordinator mode. */
-fun zhaPath(panelIp: String?): String = "socket://${panelIp ?: "<panel IP>"}:${RadioReports.ZIGBEE_TCP_PORT}"
+fun zhaPath(panelIp: String?): String = "socket://${coordinatorAddress(panelIp)}"
+
+internal fun coordinatorAddress(panelIp: String?): String = "${panelIp ?: "<panel IP>"}:${RadioReports.ZIGBEE_TCP_PORT}"
 
 /** System properties as seen by the app (getprop/setprop; `ctl.*` controls init services). */
 interface SysProps {
@@ -125,6 +127,9 @@ class RadioController(
     private val coordinatorBackup: (() -> String)? = { EzspCoordinatorBackup.capture(log = log) },
 ) {
     companion object {
+        /** The agent's status while it holds the bridge on loopback for a coordinator network backup. */
+        private const val WAITING_FOR_BACKUP = "waiting for a backup"
+
         /** The radio helper's own `ok <version>` (`sys.s1kiosk.radio.bundle`), shown when there is no record. */
         private val LEGACY_OK = Regex("ok [0-9]+")
 
@@ -159,6 +164,8 @@ class RadioController(
     @Volatile private var backingUp = false
     @Volatile private var backupFailedAt = 0L
     @Volatile private var backupNote: String? = null
+    /** [backupNote] in the panel's words. */
+    @Volatile private var backupPanelNote: (() -> String)? = null
 
     // Take one snapshot for both the initial choice and the first change check. The agent can
     // publish its version even between two reads during construction (#2819).
@@ -174,13 +181,16 @@ class RadioController(
     private val routerHost: RouterHost? by lazy { routerHostFactory?.invoke { refreshSoon() } }
     /** Local (no-helper) status. */
     @Volatile private var status = "starting"
-    /** What the sensor shows; recomputed on the radio thread by [refresh] (spawns getprop). */
-    @Volatile private var shown = "starting"
+    /** Publish one snapshot so the panel never pairs a new reading with the previous one's words. */
+    internal class Reading(val english: String, val panelDetail: (() -> String)? = null)
+    @Volatile internal var shown = Reading("starting")
+        private set
     /** Who the helper's firewall lets in now (setup channel); recomputed by [refresh]. */
     @Volatile private var allowedShown: String? = null
 
     /** Text for the "Radio status" sensor. Cheap: no process spawn on the caller's thread. */
-    fun statusText(): String = shown
+    fun statusText(): String = shown.english
+
     /** `Radio helper` and `Radio firmware` texts, the firmware select's state: cached like [statusText]. */
     @Volatile private var helperShown = ""
     @Volatile private var firmwareShown = ""
@@ -258,8 +268,8 @@ class RadioController(
      * `Radio allowed clients` (HA text entity): addresses/CIDRs, `any`, or empty for automatic.
      * Returns null when stored, else why not (the old value stays). Any thread.
      */
-    fun setAllowedClients(text: String): String? {
-        val p = RadioAllow.parse(text)
+    fun setAllowedClients(text: String, panel: Boolean = false): String? {
+        val p = RadioAllow.parse(text, panel)
         val v = p.value ?: return p.error
         if (allow.explicit != v) {
             allow.explicit = v
@@ -275,27 +285,29 @@ class RadioController(
      * seconds, and the helper every 3 s. Home Assistant's address (its last authenticated ESPHome connection)
      * is named; the time it connected is in the panel's time zone.
      */
-    fun connectedNow(): String {
-        if (mode != RadioMode.ZIGBEE_TCP) return "Only the Zigbee coordinator takes a client"
+    fun connectedNow(panel: Boolean = false): String {
+        if (mode != RadioMode.ZIGBEE_TCP) return if (panel) radioText("radio.coordinatorOnly") else "Only the Zigbee coordinator takes a client"
         return when (val p = RadioReports.parsePeer(radio.peek(RadioStatus.PEER))) {
-            RadioReports.Peer.NotReported -> "Not known (the root helper doesn't report it yet)"
-            RadioReports.Peer.Nobody -> "Nobody"
+            RadioReports.Peer.NotReported -> if (panel) radioText("radio.notReported") else "Not known (the root helper doesn't report it yet)"
+            RadioReports.Peer.Nobody -> if (panel) radioText("radio.nobody") else "Nobody"
             is RadioReports.Peer.Connected -> {
                 val name = when {
-                    p.address == "127.0.0.1" || p.address == "::1" -> "The panel itself"
+                    p.address == "127.0.0.1" || p.address == "::1" -> if (panel) radioText("radio.local") else "The panel itself"
                     p.address == allow.haV4 || p.address == allow.haV6 -> "Home Assistant"
                     else -> null
                 }
-                listOfNotNull(name, p.address, "since ${since(p.sinceEpochSeconds * 1000)}").joinToString(" · ")
+                val time = since(p.sinceEpochSeconds * 1000, panel)
+                listOfNotNull(name, p.address, if (panel) radioText("radio.since", "time" to time) else "since $time").joinToString(" · ")
             }
         }
     }
 
     /** "14:32" today, else "14 Nov 14:32". */
-    private fun since(ms: Long): String {
+    private fun since(ms: Long, panel: Boolean): String {
         val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT)
         val today = day.format(java.util.Date(ms)) == day.format(java.util.Date(clock()))
-        return java.text.SimpleDateFormat(if (today) "HH:mm" else "d MMM HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(ms))
+        val locale = if (panel) java.util.Locale.forLanguageTag(radioText.language()) else java.util.Locale.ENGLISH
+        return java.text.SimpleDateFormat(if (today) "HH:mm" else "d MMM HH:mm", locale).format(java.util.Date(ms))
     }
 
     /** Radio thread (or inline): recompute [shown]; notifies [onChange] when it changed. */
@@ -337,7 +349,8 @@ class RadioController(
         threadShown = RadioReports.parseStatus(raw)
             ?.takeIf { mode == RadioMode.THREAD_ROUTER && it.mode == RadioMode.THREAD_ROUTER && it.state == "ok" }
             ?.let { ThreadRouterState.parse(it.detail) }
-        var s = if (helper) helperStatusText(raw, allowed) else status
+        val reading = if (helper) helperStatusText(raw, allowed) else Reading(status)
+        var s = reading.english
         if (s.length > 250) s = s.take(249) + "…" // ESPHome text sensors are capped at 255 bytes
         pending?.let { h ->
             // After the status read: a file still there means that status is from before the take.
@@ -359,8 +372,9 @@ class RadioController(
         val fw = firmware.statusText().let { if (it.length > 250) it.take(249) + "…" else it }
         val sel = firmware.selected()
         val c = connectedNow()
-        if (s != shown || h != helperShown || fw != firmwareShown || sel != fwSelectedShown || c != connectedShown) {
-            shown = s; helperShown = h; firmwareShown = fw; fwSelectedShown = sel; connectedShown = c
+        if (s != shown.english || h != helperShown || fw != firmwareShown || sel != fwSelectedShown || c != connectedShown) {
+            shown = Reading(s, reading.panelDetail)
+            helperShown = h; firmwareShown = fw; fwSelectedShown = sel; connectedShown = c
             onChange()
         }
     }
@@ -569,11 +583,11 @@ class RadioController(
      * owner-only to the app's files dir, where the root helper picks it up within seconds (and deletes
      * it). Never logged. Returns null when stored, else why not.
      */
-    fun setThreadDataset(hex: String): String? {
+    fun setThreadDataset(hex: String, panel: Boolean = false): String? {
         // Invisible characters a copy carries (spaces, line breaks, no-break and zero-width spaces) are dropped.
-        ThreadDataset.problem(hex)?.let { return it }
+        ThreadDataset.problem(hex, panel)?.let { return it }
         val d = ThreadDataset.clean(hex)
-        val dir = filesDir ?: return "No place to store the dataset."
+        val dir = filesDir ?: return if (panel) radioText("radio.noStorage") else "No place to store the dataset."
         val f = File(dir, radio.file(RadioFile.THREAD_DATASET))
         return try {
             f.parentFile?.let { d ->
@@ -592,7 +606,7 @@ class RadioController(
             refreshSoon()
             null
         } catch (e: Exception) {
-            "Couldn't store the dataset: ${e.message}"
+            if (panel) radioText("radio.saveError", "error" to e.message) else "Couldn't store the dataset: ${e.message}"
         }
     }
 
@@ -771,11 +785,11 @@ class RadioController(
     private fun zigbeeBackupHandOff(rawStatus: String) {
         val st = RadioReports.parseStatus(rawStatus)
         if (st?.mode == RadioMode.ZIGBEE_TCP && st.state == "ok") {
-            if (!backingUp) { backupNote = null; backupFailedAt = 0L }
+            if (!backingUp) { backupNote = null; backupPanelNote = null; backupFailedAt = 0L }
             return
         }
         if (mode != RadioMode.ZIGBEE_TCP || st?.mode != RadioMode.ZIGBEE_TCP ||
-            st.state != "applying" || "waiting for a backup" !in st.detail
+            st.state != "applying" || WAITING_FOR_BACKUP !in st.detail
         ) return
         val dir = filesDir ?: return
         val f = File(dir, radio.file(RadioFile.ZIGBEE_BACKUP))
@@ -784,6 +798,7 @@ class RadioController(
         val capture = coordinatorBackup ?: return
         backingUp = true
         backupNote = "backing up the radio's network over loopback"
+        backupPanelNote = { radioText("radio.backingUp") }
         slowly {
             try {
                 val json = capture()
@@ -800,11 +815,14 @@ class RadioController(
                 if (!tmp.renameTo(f)) throw java.io.IOException("rename failed")
                 backupFailedAt = 0L
                 backupNote = "backup handed to the agent"
+                backupPanelNote = { radioText("radio.backupHanded") }
                 log("radio backup handed to the agent (${json.length} bytes)")
                 exec?.schedule({ post { refresh() } }, 4, TimeUnit.SECONDS)
             } catch (e: Exception) {
                 backupFailedAt = clock()
-                backupNote = "backup failed (${e.message ?: e.javaClass.simpleName}); retrying"
+                val reason = e.message ?: e.javaClass.simpleName
+                backupNote = "backup failed ($reason); retrying"
+                backupPanelNote = { radioText("radio.backupFailed", "reason" to reason) }
                 log("radio backup failed: ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 backingUp = false
@@ -820,6 +838,21 @@ class RadioController(
         }
         val a = allowed ?: return "? (firewall not reported yet)"
         return RadioAllow.describe(a, allow.explicit.isNotEmpty(), allow.haV4, allow.haV6)
+    }
+
+    private fun panelClient(allowed: RadioReports.Allowed?): () -> String {
+        val version = helperFactsShown.version
+        val firewall = agent.offers(AgentCapability.RADIO_FIREWALL)
+        val explicit = allow.explicit.isNotEmpty()
+        val v4 = allow.haV4
+        val v6 = allow.haV6
+        return {
+            when {
+                !firewall -> radioText("radio.noFirewallVersion", "version" to version)
+                allowed == null -> radioText("radio.firewallPending")
+                else -> RadioAllow.describe(allowed, explicit, v4, v6, panel = true)
+            }
+        }
     }
 
     private fun applyMode(m: RadioMode, why: String, forceHelperRestart: Boolean) {
@@ -871,32 +904,61 @@ class RadioController(
         status = "helper: ${m.label}"
     }
 
-    private fun helperStatusText(raw: String, allowed: RadioReports.Allowed?): String {
+    private fun helperStatusText(raw: String, allowed: RadioReports.Allowed?): Reading {
         val st = RadioReports.parseStatus(raw)
-            ?: return "Root helper ${radio.state()}, no status yet (wanted ${mode.label})"
+            ?: return Reading("Root helper ${radio.state()}, no status yet (wanted ${mode.label})")
         val label = st.mode?.label ?: "?"
         val inMode = st.mode == mode && st.state == "ok"
+        var display: (() -> String)? = null
         val tail = when {
             // The helper only runs the bridge; the router's state is the host's.
-            inMode && mode == RadioMode.ZIGBEE_ROUTER && routerHost != null -> ": ${routerHost!!.status}"
+            inMode && mode == RadioMode.ZIGBEE_ROUTER && routerHost != null -> {
+                val host = requireNotNull(routerHost)
+                display = host.panelStatus
+                ": ${host.status}"
+            }
             inMode && mode == RadioMode.ZIGBEE_TCP -> {
-                val range = RANGE.find(st.detail)?.groupValues?.get(1)?.let { " (socat range $it)" } ?: ""
-                val z2m = if ("EZSP 18" in st.detail) {
-                    " Silicon Labs zigbeed $SISDK_V (EZSP 18). Zigbee2MQTT: adapter ember, port tcp://${panelIp() ?: "<panel IP>"}:${RadioReports.ZIGBEE_TCP_PORT}."
+                val scope = RANGE.find(st.detail)?.groupValues?.get(1)
+                val range = scope?.let { " (socat range $it)" } ?: ""
+                val ip = panelIp()
+                val client = panelClient(allowed)
+                val address = "tcp://${coordinatorAddress(ip)}"
+                val ember = "EZSP 18" in st.detail
+                display = {
+                    val who = client() + (scope?.let { radioText("radio.range", "range" to it) } ?: "")
+                    val port = RadioReports.ZIGBEE_TCP_PORT
+                    val extra = if (ember) radioText("radio.emberPort", "version" to SISDK_V, "port" to address) else ""
+                    radioText("radio.listeningFor", "port" to port, "client" to who) +
+                        extra + radioText("radio.zhaSerial", "path" to zhaPath(ip))
+                }
+                val z2m = if (ember) {
+                    " Silicon Labs zigbeed $SISDK_V (EZSP 18). Zigbee2MQTT: adapter ember, port $address."
                 } else ""
                 ": listening on :${RadioReports.ZIGBEE_TCP_PORT} for ${whoText(allowed)}$range.$z2m ZHA: radio type EZSP, serial path " +
-                    zhaPath(panelIp())
+                    zhaPath(ip)
             }
             // waiting for Silicon Labs' zigbeed: say how the download goes
-            st.state == "applying" && "waiting for zigbeed $SISDK_V" in st.detail -> ": ${st.detail}${stackNote?.let { "; $it" } ?: ""}"
+            st.state == "applying" && "waiting for zigbeed $SISDK_V" in st.detail -> {
+                val note = stackNote?.let { "; $it" }.orEmpty()
+                display = { radioText("radio.waitZigbeed", "version" to SISDK_V) + note }
+                ": ${st.detail}$note"
+            }
             // waiting for a backup of the vendor's Zigbee network over loopback
-            st.state == "applying" && "waiting for a backup" in st.detail -> ": ${st.detail}${backupNote?.let { "; $it" } ?: ""}"
+            st.state == "applying" && WAITING_FOR_BACKUP in st.detail -> {
+                val panelNote = backupPanelNote
+                display = { radioText("radio.waitBackup") + (panelNote?.let { "; " + it() } ?: "") }
+                ": ${st.detail}${backupNote?.let { "; $it" } ?: ""}"
+            }
             st.state == "error" && stackNote != null && st.mode == RadioMode.ZIGBEE_TCP -> ": ${st.detail}; $stackNote"
             // Thread router: the role and the network's name, said plainly (never keys or ids).
             inMode && mode == RadioMode.THREAD_ROUTER && ThreadRouterState.parse(st.detail) != null ->
                 ": ${ThreadRouterState.parse(st.detail)!!.describe()}"
             // Border router: its REST API (which exposes the network key) is behind the same firewall.
-            inMode && mode == RadioMode.THREAD && "REST :" in st.detail -> ": ${st.detail}; REST open to ${whoText(allowed)}"
+            inMode && mode == RadioMode.THREAD && "REST :" in st.detail -> {
+                val client = panelClient(allowed)
+                display = { radioText("radio.restOpen", "detail" to st.detail, "client" to client()) }
+                ": ${st.detail}; REST open to ${whoText(allowed)}"
+            }
             st.detail.isNotEmpty() -> ": ${st.detail}"
             else -> ""
         }
@@ -907,7 +969,9 @@ class RadioController(
                 " (Zigbee stack: Silicon Labs needs the root helper v${RadioReports.BUNDLE_VERSION}; running Aqara's)"
             else -> ""
         }
-        return "${st.state} $label$tail$mismatch$stack${threadLeaveSuffix()}"
+        val suffix = threadLeaveSuffix()
+        val english = "${st.state} $label$tail$mismatch$stack$suffix"
+        return Reading(english, display?.let { words -> { words() + stack + suffix } })
     }
 
     /** " (Thread network left: …)" after a Leave in this mode; the helper's answer once it is there. */

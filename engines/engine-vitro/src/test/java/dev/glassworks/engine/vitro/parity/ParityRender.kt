@@ -4,12 +4,14 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.os.Looper
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
@@ -138,6 +140,9 @@ class VitroText(
     val offsets: IntArray,
 )
 
+/** Across, a TextView's own clip ([ParityViews.ownRows]) is left open this far past the view, px. */
+private const val OPEN = 1e6f
+
 /** One Vitro render of a case on a frame. Rectangles are CSS px in the page (the scrolled content). */
 class VitroRender(
     val bitmap: Bitmap,
@@ -186,6 +191,9 @@ class VitroRender(
         val map = ArrayList<Int>()
         var lastSpace = true
         raw.forEachIndexed { idx, ch ->
+            // A bidi control (the direction mark a layout holds, [ParityViews.laidOutText]) isn't text HA shows: it
+            // stays out of what the reader compares, and the offsets still index the layout (#3076 review).
+            if (ch.isBidiControl()) return@forEachIndexed
             val space = ch.isWhitespace() || ch == ' '
             if (space) {
                 if (!lastSpace) { sb.append(' '); map += idx }
@@ -227,22 +235,81 @@ class VitroRender(
         var r = maxOf(x0, x1)
         var t = top
         var b = bottom
+        // Where a scaled or rotated view draws it (#3172).
+        if (ParityViews.transformed(root, vt.view)) {
+            val m = drawn(vt.view, (l * d).toFloat(), (t * d).toFloat(), (r * d).toFloat(), (b * d).toFloat())
+            l = m.left / d; r = m.right / d; t = m.top / d; b = m.bottom / d
+        }
         // What its ancestors let show, as the capture's `showing` cuts HA's run by each ancestor that hides its overflow
         // (a forecast's scroller inside a wider dialog), up to the slot's own view.
         if (clipTo != null) {
-            var child: View = vt.view
-            while (child !== clipTo) {
-                val p = child.parent as? android.view.ViewGroup ?: break
-                if (p.clipChildren) {
-                    val (px, py) = ParityViews.offsetIn(root, p)
-                    l = maxOf(l, px / d); r = minOf(r, (px + p.width) / d)
-                    t = maxOf(t, py / d); b = minOf(b, (py + p.height) / d)
-                }
-                child = p
-            }
+            ancestorClip(vt, clipTo)?.let { c -> l = maxOf(l, c.left / d); r = minOf(r, c.right / d); t = maxOf(t, c.top / d); b = minOf(b, c.bottom / d) }
             if (r <= l || b <= t) return false
         }
         return r - slot.x > 1.0 && l - slot.x < slot.w - 1.0 && b - slot.y > 1.0 && t - slot.y < slot.h - 1.0
+    }
+
+    /**
+     * Whether more than half a CSS px of line [line]'s glyphs shows through the ancestors of [vt] that clip it, up to
+     * [clipTo]: the capture's rule for HA's lines (#2987, `lineBreaks` in lib/texts.mjs). Its glyphs, from its baseline
+     * less the paint's ascent to its descent, not its line box, which a line spacing makes taller.
+     */
+    fun lineGlyphsShow(vt: VitroText, line: Int, clipTo: View?): Boolean {
+        val layout = vt.layout ?: return true
+        val (_, vy) = ParityViews.contentOrigin(root, vt.view)
+        val baseline = vy + vt.originY + layout.getLineBaseline(line)
+        val (vx, _) = ParityViews.contentOrigin(root, vt.view)
+        val glyphs = drawn(vt.view, vx + vt.originX + layout.getLineLeft(line), baseline + vt.paint.ascent(),
+            vx + vt.originX + layout.getLineRight(line), baseline + vt.paint.descent())
+        var t = glyphs.top
+        var b = glyphs.bottom
+        if (clipTo != null) ancestorClip(vt, clipTo)?.let { c -> t = maxOf(t, c.top); b = minOf(b, c.bottom) }
+        return b - t > 0.5f * density
+    }
+
+    /**
+     * [l], [t], [r], [b], in [root]'s px as laid out (each view's place and translation, [ParityViews.offsetIn]), where
+     * [v] draws it: through the scale and rotation of [v] and the views above it, about their pivots (#3172). Unchanged
+     * where none of them is scaled or rotated.
+     */
+    private fun drawn(v: View, l: Float, t: Float, r: Float, b: Float): RectF {
+        if (!ParityViews.transformed(root, v)) return RectF(l, t, r, b)
+        val (ox, oy) = ParityViews.offsetIn(root, v)
+        return ParityViews.drawnRect(root, v, l - ox, t - oy, r - ox, b - oy)
+    }
+
+    /**
+     * What [vt]'s ancestors up to [clipTo] let show of it, in [root]'s px, as Android draws it: a parent that clips its
+     * children cuts each child at the child's own bounds, from the text's view up to [clipTo] itself; a parent with
+     * padding that clips to it (`clipToPadding`, on by default) cuts them at its padded content box; and one with clip
+     * bounds cuts at those, whether it clips its children or not (Markdown's MdBox clips `overflow: hidden` that way,
+     * #2987). A TextView cuts its own text at its padded box, down ([ParityViews.ownRows], #3172), and every box is cut
+     * where it's drawn, scaled or rotated ([ParityViews.drawnRect]). Null where none cuts. Each view is cut at its own
+     * bounds, not its parent's: a date card's flex column
+     * shrinks the date's box below its three lines, and read at the column's bounds the third line, which the box hides,
+     * counted as shown (#3025).
+     */
+    private fun ancestorClip(vt: VitroText, clipTo: View): RectF? {
+        var clip: RectF? = null
+        fun cut(l: Float, t: Float, r: Float, b: Float) {
+            clip = clip?.apply { set(maxOf(left, l), maxOf(top, t), minOf(right, r), minOf(bottom, b)) } ?: RectF(l, t, r, b)
+        }
+        fun cut(v: View, l: Float, t: Float, r: Float, b: Float) =
+            ParityViews.drawnRect(root, v, l, t, r, b).let { cut(it.left, it.top, it.right, it.bottom) }
+        ParityViews.ownRows(vt.view)?.let { (t, b) -> cut(vt.view, -OPEN, t, vt.view.width + OPEN, b) }
+        var child: View = vt.view
+        while (child !== root) {
+            val p = child.parent as? android.view.ViewGroup ?: break
+            if (p.clipChildren) cut(child, 0f, 0f, child.width.toFloat(), child.height.toFloat())
+            // ViewGroup.dispatchDraw clips to the padded box at the view's own place, whatever it has scrolled.
+            if (p.clipToPadding && (p.paddingLeft or p.paddingTop or p.paddingRight or p.paddingBottom) != 0) {
+                cut(p, p.paddingLeft.toFloat(), p.paddingTop.toFloat(), (p.width - p.paddingRight).toFloat(), (p.height - p.paddingBottom).toFloat())
+            }
+            if (child === clipTo) break
+            p.clipBounds?.let { c -> cut(p, c.left.toFloat(), c.top.toFloat(), c.right.toFloat(), c.bottom.toFloat()) }
+            child = p
+        }
+        return clip
     }
 
     /**
@@ -321,6 +388,64 @@ object ParityViews {
      */
     fun contentOrigin(root: View, v: View): Pair<Float, Float> = offsetIn(root, v).let { (x, y) -> x - v.scrollX to y - v.scrollY }
 
+    /** Whether [v] or a view above it, up to [root], is scaled or rotated: drawn other than where it's laid out (#3172). */
+    fun transformed(root: View, v: View): Boolean {
+        var cur: View? = v
+        while (cur != null && cur !== root) {
+            if (cur.scaleX != 1f || cur.scaleY != 1f || cur.rotation != 0f || cur.rotationX != 0f || cur.rotationY != 0f) return true
+            cur = cur.parent as? View
+        }
+        return false
+    }
+
+    /**
+     * The box [l], [t], [r], [b] in [v]'s own px, in [root]'s where it's drawn: through each view's matrix (its
+     * translation, and its scale and rotation about its pivot), its place, and its parent's scroll, up to [root]; the
+     * bounds of what it covers there. Where nothing is scaled or rotated, [offsetIn] plus the box (#3172).
+     *
+     * Only a box stays a box: a view rotated by other than a quarter turn, or in 3D, would make a clip its bounding box
+     * and count text it hides as shown, so it fails the case instead ("rotated clip not modelled", #3186).
+     */
+    fun drawnRect(root: View, v: View, l: Float, t: Float, r: Float, b: Float): RectF {
+        if (!transformed(root, v)) return offsetIn(root, v).let { (x, y) -> RectF(x + l, y + t, x + r, y + b) }
+        val m = android.graphics.Matrix()
+        var cur: View? = v
+        while (cur != null && cur !== root) {
+            check(cur.rotation % 90f == 0f && cur.rotationX == 0f && cur.rotationY == 0f) {
+                "rotated clip not modelled: ${cur.javaClass.simpleName} is rotated ${cur.rotation}° (${cur.rotationX}° and " +
+                    "${cur.rotationY}° in 3D), so a clip there isn't a box on the screen (#3186)"
+            }
+            m.postConcat(cur.matrix)
+            m.postTranslate(cur.left.toFloat(), cur.top.toFloat())
+            val parent = cur.parent as? View
+            if (parent != null && parent !== root) m.postTranslate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
+            cur = parent
+        }
+        return RectF(l, t, r, b).also { m.mapRect(it) }
+    }
+
+    /**
+     * The rows a TextView's own draw lets its text show in, in its own px: TextView.onDraw clips to its padded box, its
+     * top at the view's while it isn't scrolled and its bottom at the view's once it's scrolled to its end, and out by
+     * its shadow. GeckoCutText's line on its CSS line box clips at the view's bounds. Null for a view that isn't a
+     * TextView. Across, the clip readers cut characters themselves (ExactTextClip, an elided line).
+     */
+    fun ownRows(v: View): Pair<Float, Float>? {
+        val tv = v as? TextView ?: return null
+        if (tv is dev.glassworks.engine.vitro.ui.GeckoCutText && tv.lineBoxShiftPx != 0) return 0f to tv.height.toFloat()
+        val layout = tv.layout ?: return null
+        // As TextView.onDraw: how far it scrolls is its layout past its text space, the box less its compound padding;
+        // the extended padding (a maxLines box's room below its lines) is clipped only short of that end.
+        val maxScrollY = layout.height - (tv.height - tv.compoundPaddingTop - tv.compoundPaddingBottom)
+        var top = if (tv.scrollY == 0) 0f else tv.extendedPaddingTop.toFloat()
+        var bottom = (tv.height - if (tv.scrollY == maxScrollY) 0 else tv.extendedPaddingBottom).toFloat()
+        if (tv.shadowRadius != 0f) {
+            top += minOf(0f, tv.shadowDy - tv.shadowRadius)
+            bottom += maxOf(0f, tv.shadowDy + tv.shadowRadius)
+        }
+        return top to bottom
+    }
+
     /** [v]'s top-left in [root]'s content. Nested viewports move text and clip boxes together. */
     fun offsetIn(root: View, v: View): Pair<Float, Float> {
         var x = 0f
@@ -386,12 +511,25 @@ object ParityViews {
         .filter { (it is TextView || it is EntityRowView) && it.width > 0 && it.height > 0 && shown(it, slot) }
         .flatMap { v ->
             when (v) {
-                is TextView -> if (v.text.isBlank()) emptyList() else listOf(v to Drawn(v.text, v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
+                is TextView -> if (v.text.isBlank()) emptyList() else listOf(v to Drawn(laidOutText(v), v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
                     .map { v to Drawn(it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint) }
                 else -> emptyList()
             }
         }.toList()
+
+    /**
+     * [v]'s text as its layout holds it, when that's the text behind a direction mark
+     * ([dev.glassworks.engine.vitro.ui.GeckoCutText]'s, which its getText() leaves out); else its text. A reader's
+     * offsets then index the layout: a Hebrew title in a left-to-right page was matched a char early, without its last
+     * letter, the leftmost one, and read 15.7 px right (#3033).
+     */
+    fun laidOutText(v: TextView): CharSequence {
+        val shown = v.layout?.text ?: return v.text
+        val text = v.text
+        return if (shown.length == text.length + 1 && (shown[0] == '\u200e' || shown[0] == '\u200f') &&
+            shown.subSequence(1, shown.length).toString() == text.toString()) shown else text
+    }
 
     /** The views that draw their own text, described for screen readers: shown leaves that aren't TextViews. */
     fun describedViews(slot: View): List<View> = all(slot)
@@ -742,6 +880,15 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             view.useTestSession(
                 testSession(
                     haBase = http.base,
+                    // A two-way camera's case (#2880): a WebRTC player that can talk and never plays, as CameraTalkProbe says,
+                    // and the fake's HLS of its still, which plays as HA's does in the host capture (#2967).
+                    cameraPlayers = if (case.cameraCanTalk || case.moreInfoCameraTalk != null) {
+                        dev.glassworks.engine.vitro.camera.CameraPlayers(mapOf(
+                            dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC to dev.glassworks.engine.vitro.device.CameraTalkProbe.webRtc,
+                            dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS to
+                                ParityStillStream.factory(activity, File(root, "fixtures")) { id -> store[id]?.entityPicture },
+                        ))
+                    } else null,
                     store = store,
                     accessToken = { if (islands) ParityIslands.TOKEN else null },
                     islandServer = islandServer,
@@ -823,6 +970,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     },
                 ),
             )
+            // A Talk case (#2880): a page that can talk, as a panel's, whose host grants no microphone.
+            if (case.cameraCanTalk || case.moreInfoCameraTalk != null) view.session?.cameraTalk = dev.glassworks.engine.vitro.camera.CameraTalkPage(ParityTalkHost)
             shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it, haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
             // A panel case (#1736) draws over a view with nothing in it, as the panel opens over whatever was on screen.
@@ -873,11 +1022,22 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.LightModeButton>()
                             .single { it.isShown && it.contentDescription == label }.performClick()
                         settle(view, ref, w, h)
-                        check(ParityViews.all(sheet).any { it.isShown && it.tag == "tile-feature:light-color" })
-                        ParityViews.all(sheet).filterIsInstance<ScrollView>().single { it.isShown }.apply { scrollTo(0, getChildAt(0).height) }
-                        settle(view, ref, w, h)
+                        // A group's member at the bottom; a single light has none (#3087).
+                        if (store[id]?.attributes?.get("entity_id") is List<*>) {
+                            check(ParityViews.all(sheet).any { it.isShown && it.tag == "tile-feature:light-color" })
+                            ParityViews.all(sheet).filterIsInstance<ScrollView>().single { it.isShown }.apply { scrollTo(0, getChildAt(0).height) }
+                            settle(view, ref, w, h)
+                        }
                     }
                     if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
+                    // A Talk case (#2880): the sheet's microphone row in the case's state, as HA's dialog is told it.
+                    if (ref != null) case.moreInfoCameraTalk?.let { talk ->
+                        val sheet = view.openSheet ?: error("$id: the camera dialog didn't open")
+                        ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.CameraTalkRow>().singleOrNull { it.isShown }
+                            ?.probeMicrophone(dev.glassworks.engine.vitro.device.CameraTalkProbe.state(talk), dev.glassworks.engine.vitro.device.CameraTalkProbe.level(talk))
+                            ?: error("${case.id}: Vitro's camera sheet shows no Talk row")
+                        settle(view, ref, w, h)
+                    }
                 } finally {
                     android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, scale)
                     // Whatever the open did, the recorder goes with it: no later case's hand-off lands in this list.
@@ -1209,4 +1369,19 @@ internal fun pinPanelViewport(view: View, width: Int, height: Int) {
         this.width = width
         this.height = height
     }
+}
+
+/** A Talk case's page host (#2880): it grants no microphone permission and never hands Assist's microphone over. */
+private object ParityTalkHost : dev.glassworks.engine.PageHost {
+    override fun onPageStart(url: String) {}
+    override fun onPageStop(success: Boolean) {}
+    override fun onFirstPaint() {}
+    override fun onLocationChange(url: String?) {}
+    override fun redirect(url: String): String? = null
+    override fun onContentGone(killed: Boolean) {}
+    override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
+    override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit { ready(false); return {} }
+    override fun trusts(url: String): Boolean = false
+    override fun onConnect(port: dev.glassworks.engine.PagePort) {}
+    override fun onPortMessage(port: dev.glassworks.engine.PagePort, message: org.json.JSONObject) {}
 }

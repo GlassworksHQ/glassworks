@@ -36,7 +36,6 @@ import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -47,18 +46,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
-
-/** One item of a `todo.*` list, as `todo/item/subscribe` sends it. */
-/** [pending]: added here and not yet listed by Home Assistant (its [uid] is made up; a real one can look alike). */
-/** [due]: a date (`2026-11-26`) or a date and time; [description] as HA keeps it. */
-data class TodoItem(
-    val uid: String,
-    val summary: String,
-    val completed: Boolean,
-    val pending: Boolean = false,
-    val due: String? = null,
-    val description: String? = null,
-)
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** Native HA `todo-list` card (`hui-todo-list-card`): live items, checkboxes, completed section and add row. */
 class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
@@ -169,7 +157,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // The list starts 24 px under the field (measured: 8 px under the add row, then 16 to the first header).
         val list = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            if (modern) setPadding(0, ctx.px(8f), 0, 0) else setPadding(0, ctx.px(16f), 0, ctx.px(8f))
+            if (modern) setPadding(0, ctx.px(TODO_LIST_TOP), 0, 0) else setPadding(0, ctx.px(16f), 0, ctx.px(8f))
         }
         list.addView(activeHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx(activeHeader)))
         list.addView(activeBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -425,7 +413,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val d = ctx.dp
         // The title's 28.8 px line box and 20 + 24 px around it, the add row's 16 + 56 + 8, the list's top padding.
         var y = ((if (titleView.visibility == VISIBLE) 44f + 28.8f * (if (modern) ctx.theme.fontScale else 1f) else 0f) +
-            (if (addRow.visibility == VISIBLE) 80f else 0f) + (if (modern) 8f else 16f)) * d
+            (if (addRow.visibility == VISIBLE) 80f else 0f) + (if (modern) TODO_LIST_TOP else 16f)) * d
         fun box(v: View, hPx: Float) {
             if (v is TodoRow) v.snap(y, hPx)
             val px = Math.round(y + hPx) - Math.round(y)
@@ -489,10 +477,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         activeRowsCss = FloatArray(active.size) { rowHeightCss(active[it]) }
         activeHeader.visibility = if (active.isNotEmpty()) VISIBLE else GONE
         if (active.isEmpty()) {
-            activeBox.addView(todoLabel(14f, ctx.theme.primaryTextColor).apply {
-                text = HaText.ui("ui.panel.lovelace.cards.todo-list.no_unchecked_items")
-                setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
-            })
+            activeBox.addView(todoLabel(14f, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
         }
         val showCompleted = done.isNotEmpty() && !hideCompleted
         completedDivider.visibility = if (showCompleted) VISIBLE else GONE
@@ -558,6 +543,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         if (wraps) {
             text.maxLines = Int.MAX_VALUE
             text.ellipsize = null
+            // Fill the first line before wrapping, as white-space: normal does (#3128).
+            text.cssWrap()
             lineBox(ctx, text, 14f, 1.6f, cumulative = true)
         } else {
             // Before 2026.12, mwc's text box is `white-space: nowrap` for every line of the row: the summary is one line,
@@ -586,7 +573,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             // `.due`: a 14 px clock, then the time, in the secondary color (`--warning-color` once overdue, unless
             // the item is done: `.completed .due.overdue` is the secondary color again). A flex row centered on its
             // items: the clock stays in the middle of a time that wraps.
-            val color = if (overdue && !item.completed) ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: WARNING else ctx.theme.secondaryTextColor
+            val color = if (overdue && !item.completed) ctx.theme.color("warning-color") else ctx.theme.secondaryTextColor
             val time = todoLabel(12f, color).apply {
                 this.text = label
                 if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true) else {
@@ -648,7 +635,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val iconTop = (h - icon.measuredHeight) / 2
             val timeTop = (h - time.measuredHeight) / 2
             // Right to left the flex row runs from the end: the clock at the right edge, the time to its left (#2936).
-            if (layoutDirection == LAYOUT_DIRECTION_RTL) {
+            if (pageRtl(this)) {
                 val w = r - l
                 icon.layout(w - icon.measuredWidth, iconTop, w, iconTop + icon.measuredHeight)
                 val timeRight = w - icon.measuredWidth - gapPx
@@ -768,7 +755,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private const val RESUBSCRIBE_MS = 30_000L
         /** HA's checked checkbox: its brand fill (#009ac7, measured). */
         private const val CHECKED = 0xFF009AC7.toInt()
-        private const val WARNING = 0xFFFFA600.toInt()
         private const val CREATE = 1
         private const val DELETE = 2
         private const val MOVE = 8

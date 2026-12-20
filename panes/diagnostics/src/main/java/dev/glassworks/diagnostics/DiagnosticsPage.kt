@@ -21,21 +21,21 @@ object DiagnosticsPage {
         val free = sample?.storageFreeBytes
         val total = sample?.storageTotalBytes?.takeIf { it > 0 }
         return listOfNotNull(
-            SettingsItem.Tile("CPU", number(last("cpu_usage"), 0), "%", last("app_cpu_usage")?.let { "App ${number(it, 0)} %" }.orEmpty(), hour("cpu_usage")),
-            if (hasTemperature) SettingsItem.Tile("Temperature", number(last("cpu_temperature"), 1), "°C", "CPU", hour("cpu_temperature")) else null,
-            SettingsItem.Tile("RAM", number(last("memory_available"), 0), "MiB free", last("app_memory")?.let { "App ${number(it, 0)} MiB" }.orEmpty(), hour("memory_available")),
+            SettingsItem.Tile("CPU", number(last("cpu_usage"), 0), "%", last("app_cpu_usage")?.let { diagnosticsText("diagnostics.appCpu", "value" to number(it, 0)) }.orEmpty(), hour("cpu_usage")),
+            if (hasTemperature) SettingsItem.Tile(diagnosticsText("diagnostics.temperature"), number(last("cpu_temperature"), 1), "°C", "CPU", hour("cpu_temperature")) else null,
+            SettingsItem.Tile("RAM", number(last("memory_available"), 0), diagnosticsText("diagnostics.freeRam"), last("app_memory")?.let { diagnosticsText("diagnostics.appMemory", "value" to number(it, 0)) }.orEmpty(), hour("memory_available")),
             SettingsItem.Tile(
-                "Wi-Fi", rssi?.let { number(it, 0).replace('-', '−') } ?: NONE, "dBm",
+                diagnosticsText("diagnostics.wifi"), rssi?.let { number(it, 0).replace('-', '−') } ?: NONE, "dBm",
                 listOfNotNull(rssi?.let { wifiQuality(it.toInt()) }, last("wifi_link_speed")?.let { "${number(it, 0)} Mbit/s" }).joinToString(" · "),
                 hour("wifi_signal"),
             ),
             SettingsItem.Tile(
-                "Storage", number(free?.let { it / GIB }, 2), "GiB free", total?.let { "of ${number(it / GIB, 1)} GiB" }.orEmpty(),
+                diagnosticsText("diagnostics.storage"), number(free?.let { it / GIB }, 2), diagnosticsText("diagnostics.freeStorage"), total?.let { diagnosticsText("diagnostics.total", "total" to number(it / GIB, 1)) }.orEmpty(),
                 meter = if (free != null && total != null) 1f - free.toFloat() / total else null,
             ),
             SettingsItem.Tile(
-                "Uptime", duration(nowElapsedMs), "",
-                sample?.appStartElapsedMs?.let { "App ${duration(nowElapsedMs - it)}" }.orEmpty(),
+                diagnosticsText("diagnostics.uptime"), duration(nowElapsedMs), "",
+                sample?.appStartElapsedMs?.let { diagnosticsText("diagnostics.appUptime", "duration" to duration(nowElapsedMs - it)) }.orEmpty(),
             ),
         )
     }
@@ -46,17 +46,17 @@ object DiagnosticsPage {
      * ApplicationExitInfo is Android 11) leaves it out; a reason the words don't know still shows.
      */
     fun footer(exitReason: Int?, contentProcesses: Int?): String = listOfNotNull(
-        "Lines show the last hour.",
-        exitReason?.let { "Last app restart: ${exitReasonText(it)}." },
-        contentProcesses?.let { "Web content processes: $it." },
+        diagnosticsText("diagnostics.lines"),
+        exitReason?.let { diagnosticsText("diagnostics.lastRestart", "reason" to displayExitReason(it)) },
+        contentProcesses?.let { diagnosticsText("diagnostics.processes", "it" to it) },
     ).joinToString(" ")
 
     /** A Wi-Fi signal in words, by fixed bands of its RSSI in dBm. */
     fun wifiQuality(rssi: Int): String = when {
-        rssi >= -50 -> "Excellent"
-        rssi >= -60 -> "Good"
-        rssi >= -70 -> "Fair"
-        else -> "Weak"
+        rssi >= -50 -> diagnosticsText("diagnostics.excellent")
+        rssi >= -60 -> diagnosticsText("diagnostics.good")
+        rssi >= -70 -> diagnosticsText("diagnostics.fair")
+        else -> diagnosticsText("diagnostics.weak")
     }
 
     /** A length of time the way the page says it: `3 d 4 h`, `2 h 10 min`, `5 min`. */
@@ -64,13 +64,13 @@ object DiagnosticsPage {
         val min = (ms / 60_000).coerceAtLeast(0)
         val d = min / (24 * 60); val h = min / 60 % 24; val m = min % 60
         return when {
-            d > 0 -> "$d d $h h"
-            h > 0 -> "$h h $m min"
-            else -> "$m min"
+            d > 0 -> diagnosticsText("diagnostics.days", "d" to d, "h" to h)
+            h > 0 -> diagnosticsText("diagnostics.hours", "h" to h, "m" to m)
+            else -> diagnosticsText("diagnostics.minutes", "m" to m)
         }
     }
 
-    private fun number(v: Float?, decimals: Int) = v?.let { String.format(Locale.ROOT, "%.${decimals}f", it) } ?: NONE
+    private fun number(v: Float?, decimals: Int) = v?.let { String.format(Locale.forLanguageTag(diagnosticsText.language()), "%.${decimals}f", it) } ?: NONE
 
     private const val NONE = "—"
     private const val GIB = 1024f * 1024f * 1024f

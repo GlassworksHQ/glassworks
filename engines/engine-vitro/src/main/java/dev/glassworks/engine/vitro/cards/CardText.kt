@@ -4,8 +4,10 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.annotation.TargetApi
 import android.content.Context
 import android.graphics.Canvas
+import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
 import android.widget.LinearLayout
@@ -13,6 +15,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -118,6 +121,20 @@ internal fun cutTextView(ctx: VitroCardContext, sp: Float, color: Int, weight: I
         includeFontPadding = false
     }
 
+/**
+ * Keeps this one-line text's height at its own font's, for a CSS line box with a set `line-height`. Android 9 and later
+ * grow a line to fit a fallback font's ascent and descent (a Hebrew title in Roboto), and GeckoView doesn't: such a
+ * line box is its `line-height` whatever font draws the glyphs (#3033).
+ */
+internal fun TextView.ownFontLineHeight() {
+    if (Platform.hasFallbackLineSpacing) FallbackSpacing.off(this)
+}
+
+private object FallbackSpacing {
+    @TargetApi(Build.VERSION_CODES.P)
+    fun off(tv: TextView) { tv.isFallbackLineSpacing = false }
+}
+
 /** Gecko's TextOverflow keeps no character of [tv]'s line in [boxCss]: its first one and the "…" are wider. */
 internal fun noLetterFits(tv: TextView, boxCss: Float, dp: Float): Boolean {
     val t = tv.text
@@ -153,10 +170,19 @@ internal class ClippedNameText(context: Context, private val density: Float) : G
     override val textShiftPx: Float get() = 0f
     override val clipRightPx: Float? get() = clipCss?.let { it * density }
 
-    override fun drawnX(offset: Int): Float? {
+    override fun drawnX(offset: Int): Float? = bareCut()?.drawnX(offset)
+
+    override fun drawnSpan(offset: Int): Pair<Float, Float>? = bareCut()?.drawnSpan(offset)
+
+    /** The direction [bare] was laid out in: a page that turns right to left (its language changed) lays it out again. */
+    private var bareRtl = false
+
+    private fun bareCut(): GeckoBareCut? {
         val box = clipCss ?: return null
-        val b = bare ?: GeckoBareCut(text, paint, 0, Math.round(box * density), density).also { bare = it }
-        return b.drawnX(offset)
+        val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
+        bare?.takeIf { bareRtl == rtl }?.let { return it }
+        bareRtl = rtl
+        return GeckoBareCut(text, paint, 0, Math.round(box * density), density, rtl, boxRight = box * density).also { bare = it }
     }
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {

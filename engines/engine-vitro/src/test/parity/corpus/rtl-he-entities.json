@@ -1,0 +1,79 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): an entities card with a title, a toggle row, a sensor row and a switch that is off. HA mirrors each row: the icon on the right, the state or toggle on the left (#3065)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "סלון",
+  "entities": [
+   "light.salon_lamp",
+   "sensor.salon_temperature",
+   "switch.salon_fan"
+  ]
+ },
+ "expect": {
+  "light.salon_lamp": "on",
+  "switch.salon_fan": "off"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.salon_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 77,
+     "friendly_name": "מנורה",
+     "supported_features": 0
+    }
+   },
+   "sensor.salon_temperature": {
+    "state": "21.5",
+    "last_changed": "-12m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "טמפרטורה"
+    }
+   },
+   "switch.salon_fan": {
+    "state": "off",
+    "last_changed": "-80m",
+    "attributes": {
+     "friendly_name": "מאוורר"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.salon_lamp",
+    "pl": "template",
+    "en": "מנורה"
+   },
+   {
+    "ei": "sensor.salon_temperature",
+    "pl": "template",
+    "dp": 1,
+    "en": "טמפרטורה"
+   },
+   {
+    "ei": "switch.salon_fan",
+    "pl": "template",
+    "en": "מאוורר"
+   }
+  ]
+ }
+}

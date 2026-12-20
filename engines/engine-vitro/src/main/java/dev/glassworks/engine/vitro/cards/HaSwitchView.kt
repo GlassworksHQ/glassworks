@@ -12,6 +12,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -142,7 +143,8 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
         val room = (h - 2f * thumbR) / 2f
         val top = room
         val snapped = p <= 0f || p >= 1f
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        // Web Awesome's thumb runs to the inline end: the left in a right-to-left page ([pageRtl]).
+        val rtl = pageRtl(this)
         val left = if (snapped && endAlignedCard != null) {
             // Web Awesome centers the 14 px thumb and translates it by ±9 px. Its nearest edge
             // is 3 px (on) or 21 px (off) from the row end. Anchor there before snapping: the
@@ -218,16 +220,14 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
     private fun colors(): Colors {
         val theme = ctx.theme
         colorsCache?.takeIf { colorsFor === theme }?.let { return it }
-        val dark = theme.dark
-        fun pick(switchVar: String, token: String, light: Int, darkColor: Int): Int =
-            varColor(switchVar) ?: varColor(token) ?: if (dark) darkColor else light
+        fun pick(switchVar: String, token: String): Int = varColor(switchVar) ?: theme.color(token)
         return Colors(
-            offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting", NEUTRAL_95, NEUTRAL_10),
-            offBorder = pick("ha-switch-border-color", "ha-color-border-neutral-normal", NEUTRAL_60, NEUTRAL_50),
-            offThumb = pick("ha-switch-thumb-background-color", "ha-color-on-neutral-normal", NEUTRAL_40, NEUTRAL_60),
-            onTrack = pick("ha-switch-checked-background-color", "ha-color-fill-primary-normal-resting", PRIMARY_90, PRIMARY_10),
-            onBorder = pick("ha-switch-checked-border-color", "ha-color-border-primary-loud", PRIMARY_40, PRIMARY_40),
-            onThumb = pick("ha-switch-checked-thumb-background-color", "ha-color-on-primary-normal", PRIMARY_40, PRIMARY_60),
+            offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting"),
+            offBorder = pick("ha-switch-border-color", "ha-color-border-neutral-normal"),
+            offThumb = pick("ha-switch-thumb-background-color", "ha-color-on-neutral-normal"),
+            onTrack = pick("ha-switch-checked-background-color", "ha-color-fill-primary-normal-resting"),
+            onBorder = pick("ha-switch-checked-border-color", "ha-color-border-primary-loud"),
+            onThumb = pick("ha-switch-checked-thumb-background-color", "ha-color-on-primary-normal"),
         ).also { colorsCache = it; colorsFor = theme }
     }
 
@@ -238,16 +238,6 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
     }
 
     private companion object {
-        // HA's core color tokens (`color/core.globals.ts`).
-        const val NEUTRAL_10 = 0xFF202020.toInt()
-        const val NEUTRAL_40 = 0xFF5E5E5E.toInt()
-        const val NEUTRAL_50 = 0xFF7A7A7A.toInt()
-        const val NEUTRAL_60 = 0xFF989898.toInt()
-        const val NEUTRAL_95 = 0xFFF3F3F3.toInt()
-        const val PRIMARY_10 = 0xFF002E3E.toInt()
-        const val PRIMARY_40 = 0xFF009AC7.toInt()
-        const val PRIMARY_60 = 0xFF37C8FD.toInt()
-        const val PRIMARY_90 = 0xFFDFF3FC.toInt()
         val SHADOW_DARK = listOf(2f to 0.4f, 3f to 0.5f)
         val SHADOW_LIGHT = listOf(2f to 0.08f, 3f to 0.12f)
         const val SLIDE_MS = 180L

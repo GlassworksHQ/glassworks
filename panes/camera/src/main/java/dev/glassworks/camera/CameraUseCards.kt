@@ -33,13 +33,12 @@ class CameraUseCards(context: Context) : LinearLayout(context), CameraUsePicker 
     private var chosen = CameraUse.PRESENCE
     private var on = true
 
-    private inner class Card(val use: CameraUse, title: String, line: String, glyph: CameraGlyph.Kind) {
+    private inner class Card(val use: CameraUse, glyph: CameraGlyph.Kind) {
         val icon = CameraGlyph(context, glyph, Glass.MU)
-        val name = g.text(19f).apply { text = title }
-        val sub = g.text(14f, Glass.MU).apply { text = line; setLineSpacing(0f, 1.2f) }
+        val name = g.text(19f)
+        val sub = g.text(14f, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
         val frame = Lit(context).apply {
             isClickable = true
-            contentDescription = title
             setOnClickListener { pick(use) }
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
@@ -51,6 +50,12 @@ class CameraUseCards(context: Context) : LinearLayout(context), CameraUsePicker 
         }
 
         fun bind() {
+            val presence = use == CameraUse.PRESENCE
+            val title = if (presence) CameraPrefs.presenceLabel else CameraPrefs.cameraLabel
+            val line = if (presence) CameraPrefs.USE_PRESENCE_LINE else CameraPrefs.USE_CAMERA_LINE
+            if (name.text != title) name.text = title
+            if (sub.text != line) sub.text = line
+            frame.contentDescription = title
             val lit = use == chosen
             frame.lit = lit
             frame.isSelected = lit
@@ -60,8 +65,8 @@ class CameraUseCards(context: Context) : LinearLayout(context), CameraUsePicker 
     }
 
     private val cards = listOf(
-        Card(CameraUse.PRESENCE, CameraPrefs.USE_PRESENCE, CameraPrefs.USE_PRESENCE_LINE, CameraGlyph.Kind.PERSON),
-        Card(CameraUse.PRESENCE_AND_SNAPSHOTS, CameraPrefs.USE_CAMERA, CameraPrefs.USE_CAMERA_LINE, CameraGlyph.Kind.CAMERA),
+        Card(CameraUse.PRESENCE, CameraGlyph.Kind.PERSON),
+        Card(CameraUse.PRESENCE_AND_SNAPSHOTS, CameraGlyph.Kind.CAMERA),
     )
 
     init {

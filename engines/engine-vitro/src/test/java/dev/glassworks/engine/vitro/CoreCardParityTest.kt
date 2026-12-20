@@ -116,6 +116,15 @@ class CoreCardParityTest {
     }
 
     @Test
+    fun alarmChipHonorsEntityIconAttribute() {
+        // hui-alarm-panel-card renders <ha-state-icon .stateObj=${stateObj}>, which honors the entity's own icon first.
+        put("alarm_control_panel.house", "arming", "friendly_name" to "Alarm", "icon" to "mdi:home-alert")
+        val card = show(AlarmPanelCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house"}"""))))
+        val chip = all(card).filterIsInstance<LinearLayout>().single { it.isClickable && it.childCount == 2 && it.getChildAt(0) is MdiIconView }
+        assertEquals("mdi:home-alert", (chip.getChildAt(0) as MdiIconView).icon)
+    }
+
+    @Test
     fun alarmButtonsAreHasFilledButtons() {
         // hui-alarm-panel-card's ha-button `appearance="filled"`: brand (arm) and danger (disarm), the label in
         // `--ha-color-on-<variant>-normal` on `--ha-color-fill-<variant>-normal-resting` (color/wa.globals.ts).
