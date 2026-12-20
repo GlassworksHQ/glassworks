@@ -249,6 +249,10 @@ class ParityGatesTest {
         image[5 * w + 3] = grey(48)
         val original = measure()
         for (y in 12..24) image[y * w + 12] = grey(225)
+        for (y in 12..24) image[y * w + 13] = grey(48)
+        assertEquals(original, measure())
+        // w498 rtl-he-calendar-month: the taller link box admits a faint grid line.
+        for (x in 0 until w) image[x] = grey(48)
         assertEquals(original, measure())
     }
 
@@ -283,6 +287,7 @@ class ParityGatesTest {
         val original = crossingInk(7, stem, mask = false)
         assertEquals(original, crossingInk(7, stem))
         assertEquals(crossingInk(10, stem, mask = false), crossingInk(10, stem))
+        assertEquals(crossingInk(11, stem, mask = false), crossingInk(11, stem))
     }
 
     @Test
