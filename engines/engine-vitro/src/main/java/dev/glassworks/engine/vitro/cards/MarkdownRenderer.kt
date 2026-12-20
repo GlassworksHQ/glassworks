@@ -332,7 +332,8 @@ class MdSpacerSpan(private val widthPx: Int) : ReplacementSpan() {
  * A CSS block box: a vertical [LinearLayout] that honors `width` / `height` / `max-width` (content-box, so
  * padding adds to them) and draws its background, radius and borders.
  */
-class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
+class MdBox(context: Context, private val dp: Float) : LinearLayout(context), MdStacked {
+    override val stack = MdStack()
     /** A single paragraph's vertical padding, borders and collapsed margins before pixel rounding. */
     internal var verticalInsetsPx = 0f
     var cssWidth: CssLen? = null
@@ -359,6 +360,7 @@ class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        stack.place(this)
         if (clipsOverflow) {
             val want = android.graphics.Rect(0, 0, r - l, b - t)
             if (clipBounds != want) clipBounds = want
@@ -384,6 +386,8 @@ class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
         w?.let { ws = MeasureSpec.makeMeasureSpec(if (mode == MeasureSpec.UNSPECIFIED) it else minOf(it, avail), MeasureSpec.EXACTLY) }
         cssHeight?.takeIf { !it.relative }?.let { hs = MeasureSpec.makeMeasureSpec((it.value * dp).roundToInt() + paddingTop + paddingBottom, MeasureSpec.EXACTLY) }
         super.onMeasure(ws, hs)
+        val exact = stack.measured(this, hs)
+        if (MeasureSpec.getMode(hs) != MeasureSpec.EXACTLY) setMeasuredDimension(measuredWidth, resolveSize(exact, hs))
     }
 }
 
@@ -866,7 +870,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val runs = ArrayList<RunRecord>()
         recording = runs
         try {
-            fill(into, root)
+            // More than one block are stacked as GeckoView does ([MdStack]); one is laid out as it is.
+            MdColumn.adopt(into, MdColumn(ctx.context).also { fill(it, root) })
         } finally {
             recording = null
         }
@@ -942,7 +947,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         }
         val parentAlign = node.style!!.textAlign
         for (b in built) {
-            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            val lp = MdBlockParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { exactTop = b.top * dp; exactBottom = b.bottom * dp }
             lp.topMargin = (b.top * dp).roundToInt()
             lp.bottomMargin = (b.bottom * dp).roundToInt()
             if (b.view is MdBox) b.view.verticalInsetsPx += (b.top + b.bottom) * dp
@@ -1015,13 +1020,11 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 // A first child's top margin escapes a box with no padding or border above it (and the same below).
                 if (s.padding[0] == 0f && s.borderWidth[0] == 0f && box.childCount > 0) {
                     val lp = box.getChildAt(0).layoutParams as LinearLayout.LayoutParams
-                    top = collapse(top, lp.topMargin / dp)
-                    lp.topMargin = 0
+                    top = collapse(top, lp.takeTopMargin() / dp)
                 }
                 if (s.padding[2] == 0f && s.borderWidth[2] == 0f && s.height == null && box.childCount > 0) {
                     val lp = box.getChildAt(box.childCount - 1).layoutParams as LinearLayout.LayoutParams
-                    bottom = collapse(bottom, lp.bottomMargin / dp)
-                    lp.bottomMargin = 0
+                    bottom = collapse(bottom, lp.takeBottomMargin() / dp)
                 }
                 val shrink = s.width != null && !s.width!!.relative && (m[3].isNaN() || m[1].isNaN())
                 Built(box, top, bottom, m[3], m[1], shrinks = shrink)
@@ -1043,6 +1046,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             ((s.padding[2] + border[2]) * dp).roundToInt(),
         )
         box.verticalInsetsPx = (s.padding[0] + border[0] + s.padding[2] + border[2]) * dp
+        box.stack.padTop = (s.padding[0] + border[0]) * dp
+        box.stack.padBottom = (s.padding[2] + border[2]) * dp
         box.cssWidth = s.width
         box.cssHeight = s.height
         box.cssMaxWidth = s.maxWidth
@@ -1222,7 +1227,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
         // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
         // at 150 px was 2.4 CSS px taller than HA's card).
-        sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true, snapsBaselines = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         state.backgrounds.attach(sb)
         tv.text = sb
         tv.gravity = when (block.textAlign) {
@@ -1442,7 +1447,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val (ascent, descent, _) = fontMetrics(s, tf)
         val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(ascent, descent, s.fontSize * dp, tf) else null
         val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
-        val above = normal?.get(1) ?: CssLineBoxSpan.above(ascent, descent, lh, dp)
+        // GeckoView's split, unrounded: its ascent and descent in whole device px, the leading halved (#2648).
+        val above = normal?.get(1) ?: CssLineBoxSpan.geckoAbove(ascent, descent, s.fontSize * dp, lh)
         return CssLineBoxSpan.Run(start, end, above, lh - above)
     }
 

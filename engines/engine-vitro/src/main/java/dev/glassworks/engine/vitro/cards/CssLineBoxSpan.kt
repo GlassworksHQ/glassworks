@@ -25,6 +25,13 @@ class CssLineBoxSpan(
      * keeps the rounded split.
      */
     private val baselineAbove: Float = Float.NaN,
+    /**
+     * With [cumulative]: each line's baseline at the device px nearest its exact place, the line's top plus how far its
+     * tallest box reaches above the baseline, unrounded, from an exact top of fraction [origin], as GeckoView snaps it
+     * (Markdown, #2647). A 14 px line of 22.4 CSS px at 1.5x reaches 23.8 px up: the second one's baseline is 57 px
+     * down, not 34 + 24.
+     */
+    private val snapsBaselines: Boolean = false,
 ) : LineHeightSpan {
     /** One inline box: chars [start, end), extending [above] px over the baseline and [below] px under it. */
     /** One inline box on a line. [above] and [topAligned] change once for an image that learns its natural size. */
@@ -36,11 +43,15 @@ class CssLineBoxSpan(
     private var laidOut = 0f
     private var laidOutPx = 0
 
+    /** With [snapsBaselines]: the fraction of the lines' exact top, in [-0.5, 0.5), which their parent gives ([MdStack]). */
+    var origin = 0f
+    private var laidFrom = 0f
+
     /**
      * With [cumulative]: the unrounded height of the lines the last layout pass made, in px (three 22.4 CSS px lines at
      * 1.5x are 100.8, which the view rounds to 101); null without [cumulative], whose lines are whole px each.
      */
-    val exactHeight: Float? get() = if (cumulative) laidOut else null
+    val exactHeight: Float? get() = if (cumulative) laidOut - laidFrom else null
 
     /**
      * An inline box on the first line only, beside the text's: a list item's outside marker, which GeckoView lays out
@@ -58,7 +69,7 @@ class CssLineBoxSpan(
         fun start(i: Int) = if (i <= from) i else if (i < from + removed) from else i - removed + 1
         fun end(i: Int) = if (i <= from) i else if (i <= from + removed) from + 1 else i - removed + 1
         val moved = runs.map { r -> if (r.end <= from) r else Run(start(r.start), end(r.end), r.above, r.below, r.topAligned) }
-        return CssLineBoxSpan(moved, strut, cumulative, baselineAbove).also { it.firstLine = firstLine }
+        return CssLineBoxSpan(moved, strut, cumulative, baselineAbove, snapsBaselines).also { it.firstLine = firstLine; it.origin = origin }
     }
 
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
@@ -83,11 +94,19 @@ class CssLineBoxSpan(
             // Gecko stacks line boxes unrounded (22.4 CSS px is 33.6 device px at 1.5x) and snaps each line to a device px
             // where it falls, so a block of three lines is 101 px and not 3 x 34: each line takes what rounding the
             // running total to a px adds.
-            if (start <= lastStart) { laidOut = 0f; laidOutPx = 0 }
+            if (start <= lastStart || lastStart < 0) {
+                laidFrom = if (snapsBaselines) origin else 0f
+                laidOut = laidFrom
+                laidOutPx = 0
+            }
             lastStart = start
             // A second 22.4 px line's top is 33.6 device px down: its baseline at 33.6 + 23.8 = 57.4 is 57, one px over
             // the rounded top (34) plus the rounded split (24).
-            val ascent = if (baselineAbove.isNaN()) top else (laidOut + baselineAbove).roundToInt() - laidOutPx
+            val ascent = when {
+                !baselineAbove.isNaN() -> (laidOut + baselineAbove).roundToInt() - laidOutPx
+                snapsBaselines -> (laidOut + above).roundToInt() - laidOutPx
+                else -> top
+            }
             laidOut += above + below
             val end2 = laidOut.roundToInt()
             val height = (end2 - laidOutPx).coerceAtLeast(1)

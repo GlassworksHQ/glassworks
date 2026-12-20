@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MarkedLite
 import dev.glassworks.engine.vitro.cards.MdBox
+import dev.glassworks.engine.vitro.cards.MdColumn
 import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.MdHtml
 import dev.glassworks.engine.vitro.cards.MdIconSpan
@@ -88,6 +89,9 @@ class MarkdownEngineTest {
         MdCascade.apply(root, parent, MdSheet.parse(sheet), emptyMap())
         return root
     }
+
+    /** The column a render's blocks are in: the render's own, or the [MdColumn] that stacks more than one. */
+    private fun LinearLayout.blocks(): ViewGroup = getChildAt(0) as? MdColumn ?: this
 
     private fun measure(v: View, width: Int) {
         v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -323,13 +327,14 @@ class MarkdownEngineTest {
             MarkdownRenderer(context()).defaultRootStyle(),
             MdSheet.parse("ha-markdown-element h2 { margin: 0 } ha-markdown-element p { margin: 10px 0 } ha-markdown-element hr { margin: 12px 8px }"),
         )
-        val lps = (0 until into.childCount).map { into.getChildAt(it).layoutParams as LinearLayout.LayoutParams }
+        val blocks = into.blocks()
+        val lps = (0 until blocks.childCount).map { blocks.getChildAt(it).layoutParams as LinearLayout.LayoutParams }
         val dp = activity.resources.displayMetrics.density
         // h2, hr, p, p: the hr's 12 beats the paragraphs' 10; two paragraphs share one 10.
         assertEquals(listOf(0, 12, 12, 10).map { (it * dp).toInt() }, lps.map { it.topMargin })
         assertEquals((8 * dp).toInt(), lps[1].leftMargin)
-        assertEquals(MarkdownRenderer.RULE_TAG, into.getChildAt(1).tag)
-        val icons = ((into.getChildAt(2) as ViewGroup).getChildAt(0) as TextView).text as Spanned
+        assertEquals(MarkdownRenderer.RULE_TAG, blocks.getChildAt(1).tag)
+        val icons = ((blocks.getChildAt(2) as ViewGroup).getChildAt(0) as TextView).text as Spanned
         assertEquals("mdi:weather-fog", icons.getSpans(0, icons.length, MdIconSpan::class.java).single().iconName)
     }
 
@@ -413,7 +418,7 @@ class MarkdownEngineTest {
         // The four F83 captures at 1.5x have 25 device px of padding and border on each side.
         val actual = listOf(150, 324, 498, 672).map { width ->
             measure(into, (width * 1.5f).roundToInt() - 50)
-            into.getChildAt(0).width to into.getChildAt(1).width
+            into.blocks().getChildAt(0).width to into.blocks().getChildAt(1).width
         }
         assertEquals(listOf(159 to 167, 290 to 363, 420 to 559, 551 to 755), actual)
     }
