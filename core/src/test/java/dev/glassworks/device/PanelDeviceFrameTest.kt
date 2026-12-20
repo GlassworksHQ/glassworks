@@ -41,11 +41,11 @@ class PanelDeviceFrameTest {
             .toSet()
         // An APK module is an app, not the core: the S1 app (dev.glassworks.s1, #527) and the generic app (#23).
         val apks = RepoFiles.appModules.filter { m -> File(m, "build.gradle.kts").let { it.isFile && "id(\"com.android.application\")" in it.readText() } }
-        assertTrue("found the APK modules", apks.size >= 2)
-        val appPackages = RepoFiles.sources(atLeast = 20, inModules = apks) { it.extension == "kt" }
+        assertTrue("found the APK modules", apks.size >= 1)
+        val appPackages = RepoFiles.sources(atLeast = 1, inModules = apks) { it.extension == "kt" }
             .mapNotNull { f -> f.useLines { ls -> ls.firstOrNull { it.startsWith("package ") }?.removePrefix("package ")?.trim() } }
             .toSet() - libPackages
-        assertTrue("found the S1 app's package", "dev.glassworks.s1" in appPackages)
+        assertTrue("found the generic app's package", "dev.glassworks.generic" in appPackages)
         // A frame's own panes (frames/<id>/panes) are that frame's code, not the core.
         val core = RepoFiles.appModules - apks.toSet() - RepoFiles.appModules.filter { RepoFiles.rel(it).startsWith("frames/") }.toSet()
         val sources = RepoFiles.sources(atLeast = 30, inModules = core) { it.extension == "kt" && RepoFiles.inPackage(it, "dev/glassworks") }

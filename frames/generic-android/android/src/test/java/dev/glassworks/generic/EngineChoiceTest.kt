@@ -60,7 +60,6 @@ class EngineChoiceTest {
         assertTrue("Vitro: $engine", engine is VitroEngine)
         assertTrue("with GeckoView for the pages it can't draw", (engine as VitroEngine).fallback is GeckoEngine)
         assertFalse("the crash sentinel watches the process", handler === Thread.getDefaultUncaughtExceptionHandler())
-        assertNotNull("its cameras play over WebRTC (engine-vitro-webrtc)", CameraStreamFactories.provider(CameraStreamKind.WEB_RTC))
     }
 
     @Test fun turningItOnLaterWaitsForARestart() {

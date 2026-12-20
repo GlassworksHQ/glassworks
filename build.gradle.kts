@@ -30,7 +30,7 @@ val releaseAbis = frameAbis.values.flatten().distinct()
     .ifEmpty { throw GradleException("no frame declares abis (frames/*/design/frame.json)") }
 val s1Abi: String = ((findProperty("s1Abi") as String?) ?: System.getenv("S1_ABI"))
     ?.trim()?.takeIf { it.isNotEmpty() }
-    ?: frameAbis["aqara-s1-plus"]?.first() ?: throw GradleException("frames/aqara-s1-plus/design/frame.json is missing")
+    ?: releaseAbis.first()
 if (s1Abi !in releaseAbis) throw GradleException("s1Abi '$s1Abi' must be one of ${releaseAbis.joinToString()}")
 extra["s1Abi"] = s1Abi
 // The legacy engine's test APK (engines/engine-gecko-legacy, #198): -PlegacyAbi or LEGACY_ABI. Unset: the lululemon

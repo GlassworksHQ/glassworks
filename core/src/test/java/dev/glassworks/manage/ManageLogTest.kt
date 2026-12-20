@@ -129,6 +129,7 @@ class ManageLogTest {
     }
 
     @Test fun logcatTailIngestsThreadtimeOutput() {
+        org.junit.Assume.assumeFalse("needs sh", System.getProperty("os.name").startsWith("Windows"))
         val dir: File = Files.createTempDirectory("manage-log-tail").toFile()
         val now = utcMs(2026, 11, 27, 23, 56, 0)
         val log = ManageLog(dir, clock = { now })

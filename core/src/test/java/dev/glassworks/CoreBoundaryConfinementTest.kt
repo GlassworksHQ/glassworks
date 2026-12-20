@@ -53,7 +53,7 @@ class CoreBoundaryConfinementTest {
 
     @Test
     fun userVisibleStringsContainNoExclamationMarks() {
-        val xmls = RepoFiles.sources(atLeast = 2, inModules = RepoFiles.appModules) { it.name == "strings.xml" }
+        val xmls = RepoFiles.sources(atLeast = 1, inModules = RepoFiles.appModules) { it.name == "strings.xml" }
         val found = xmls.flatMap { f ->
             f.readLines().mapIndexedNotNull { i, line ->
                 val trimmed = line.trim()

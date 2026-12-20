@@ -92,15 +92,15 @@ fun Test.readsRepoFiles(repo: File) {
     val readsDocs = project.path in setOf(":glassworks-core", ":pane-camera")
     // ApkAbiListsTest reads the workflows, every frame's frame.json and frame-abis.sh; WakeWordsTest the host
     // fetch script.
-    inputs.dir(File(repo, ".github/workflows")).withPropertyName("workflows")
+    inputs.files(File(repo, ".github/workflows")).withPropertyName("workflows")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(fileTree(File(repo, "frames")) { include("*/design/frame.json") }, File(repo, "tools/release/frame-abis.sh"))
         .withPropertyName("frameAbis").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.file(File(repo, "tools/voice/fetch-models.sh")).withPropertyName("fetchModels")
+    inputs.files(File(repo, "tools/voice/fetch-models.sh")).withPropertyName("fetchModels")
         .withPathSensitivity(PathSensitivity.NONE)
     // CaptivePortalTest: the app's portal ports are the S1 radio helper's (#197).
     if (project.path == ":glassworks-core") {
-        inputs.file(File(repo, "frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh")).withPropertyName("radioHelper")
+        inputs.files(File(repo, "frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh")).withPropertyName("radioHelper")
             .withPathSensitivity(PathSensitivity.NONE)
     }
     val roots = listOf("libs", "core", "pane-api", "engines", "panes", "frames") // RepoFiles.SEARCH, by top folder
