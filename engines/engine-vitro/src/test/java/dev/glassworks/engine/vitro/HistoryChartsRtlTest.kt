@@ -1,0 +1,139 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Application
+import android.graphics.Color
+import android.graphics.Paint
+import dev.glassworks.engine.vitro.cards.ChartLine
+import dev.glassworks.engine.vitro.cards.HaLineChart
+import dev.glassworks.engine.vitro.cards.HaTimelineChart
+import dev.glassworks.engine.vitro.cards.LineChartSpec
+import dev.glassworks.engine.vitro.cards.TimelineRow
+import dev.glassworks.engine.vitro.cards.TimelineState
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+
+/**
+ * In RTL HA languages (Hebrew), `state-history-chart-line` and `state-history-chart-timeline` place the y-axis on the
+ * right and swap the grid's left/right margins (`computeRTL`, HA frontend 20261125.5), while keeping the time x-axis
+ * running left to right and leaving `statistics-chart` (`containLabel = true`) on the left (#3216).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HistoryChartsRtlTest {
+    private val tz = TimeZone.getDefault()
+    private val start = 1_794_470_400_000L
+    private val end = start + 12 * 3_600_000L
+
+    @Before
+    fun chicago() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Chicago"))
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    @After
+    fun restore() {
+        HaLocale.set(FrontendLocale(), notify = false)
+        TimeZone.setDefault(tz)
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
+
+    private fun lineSpec(containLabel: Boolean = false): LineChartSpec {
+        val line = ChartLine(
+            doubleArrayOf(start.toDouble(), (start + 6 * 3_600_000L).toDouble(), end.toDouble()),
+            doubleArrayOf(1013.0, 1018.0, 1015.0),
+            Color.BLUE,
+            1.5f,
+            step = true,
+        )
+        return LineChartSpec(listOf(line), start, end, "hPa", 233f, containLabel = containLabel)
+    }
+
+    private fun horizontalBounds(scene: dev.glassworks.engine.vitro.cards.ChartScene): Pair<Float, Float> {
+        val pts = scene.strokes.first().path.approximate(0.5f)
+        val xs = (pts.indices step 3).map { pts[it + 1] }
+        return xs.minOrNull()!! to xs.maxOrNull()!!
+    }
+
+    @Test
+    fun hebrewLineChartMovesYAxisAndTicksToRightAndKeepsTimeLeftToRight() {
+        val ctx = chartTestContext(end)
+        val width = 466f
+        val spec = lineSpec()
+
+        HaLocale.set(FrontendLocale(), notify = false)
+        val ltr = HaLineChart.scene(spec, width, ctx)
+        val (ltrLeft, ltrRight) = horizontalBounds(ltr)
+        val ltrLabels = ltr.texts.filter { it.align == Paint.Align.RIGHT }
+        assertTrue("LTR value labels sit left of plot", ltrLabels.isNotEmpty() && ltrLabels.all { it.x < ltrLeft })
+        assertTrue("LTR leaves y-axis room on left (left=$ltrLeft, right=${width - ltrRight})", ltrLeft > 25f && ltrLeft > width - ltrRight)
+
+        hebrew()
+        val rtl = HaLineChart.scene(spec, width, ctx)
+        val (rtlLeft, rtlRight) = horizontalBounds(rtl)
+        val rtlUnit = rtl.texts.single { it.text == "hPa" }
+        val rtlLabels = rtl.texts.filter { it.text != "hPa" && it.align == Paint.Align.LEFT }
+        assertTrue("RTL puts y-axis room on right (left=$rtlLeft, right=${width - rtlRight})", width - rtlRight > 30f && width - rtlRight > rtlLeft && rtlLeft < 20f)
+        assertTrue("RTL value labels sit right of plot (right=$rtlRight, labels=${rtlLabels.map { it.x }})", rtlLabels.isNotEmpty() && rtlLabels.all { it.x > rtlRight })
+        assertEquals("RTL unit name stays left-aligned at grid.right", Paint.Align.LEFT, rtlUnit.align)
+        assertEquals("RTL unit name starts at grid.right", rtlRight, rtlUnit.x, 0.5f)
+
+        // X-axis time still runs left to right: the line's first sample is at the plot's left edge.
+        val rtlPath = rtl.strokes.single { it.color == Color.BLUE }.path.approximate(0.5f)
+        assertEquals("time x-axis starts on the left", rtlLeft, rtlPath[1], 1f)
+    }
+
+    @Test
+    fun statisticsChartStaysOnLeftInHebrew() {
+        hebrew()
+        val ctx = chartTestContext(end)
+        val width = 466f
+        val scene = HaLineChart.scene(lineSpec(containLabel = true), width, ctx)
+        val (left, right) = horizontalBounds(scene)
+        val labels = scene.texts.filter { it.align == Paint.Align.RIGHT }
+        assertTrue("statistics-chart keeps y-axis on left in Hebrew (left=$left, right=${width - right})", left > 30f && left > width - right)
+        assertTrue("statistics-chart value labels stay left of plot", labels.isNotEmpty() && labels.all { it.x < left })
+        val unit = scene.texts.single { it.text == "hPa" }
+        assertEquals("statistics-chart keeps unit at grid.left", left, unit.x, 0.5f)
+    }
+
+    @Test
+    fun hebrewTimelineChartMirrorsSideAndInsideEntityLabels() {
+        hebrew()
+        val ctx = chartTestContext(end)
+        val width = 466f
+        val row = TimelineRow(
+            "sensor.door",
+            "Front door",
+            listOf(
+                TimelineState("on", "Open", start.toDouble()),
+                TimelineState("off", "Closed", (start + 6 * 3_600_000L).toDouble()),
+            ),
+        )
+        val side = HaTimelineChart.scene(listOf(row), mapOf("sensor.door" to "דלת"), start, end, 40f, width, ctx, showNames = true, insideLabels = false)
+        val sideName = side.texts.single { it.text == "דלת" }
+        assertEquals("RTL side name aligns LEFT against grid.right + 5", Paint.Align.LEFT, sideName.align)
+        assertTrue("RTL side name sits on right margin (x=${sideName.x})", sideName.x > width - 80f)
+
+        val inside = HaTimelineChart.scene(listOf(row), mapOf("sensor.door" to "דלת"), start, end, 40f, width, ctx, showNames = true, insideLabels = true)
+        val insideName = inside.texts.single { it.text == "דלת" }
+        assertEquals("RTL inside label aligns RIGHT against grid.right", Paint.Align.RIGHT, insideName.align)
+        assertTrue("RTL inside label sits at plot right edge (x=${insideName.x})", insideName.x > width - 80f)
+    }
+}
