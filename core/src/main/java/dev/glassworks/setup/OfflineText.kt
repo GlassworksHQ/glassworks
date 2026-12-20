@@ -2,6 +2,9 @@ package dev.glassworks.setup
 
 import android.net.wifi.WifiManager
 import dev.glassworks.frame.Input
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("onboarding")
 
 /**
  * What the loading screen says when the dashboard didn't load because the panel has no network.
@@ -32,13 +35,13 @@ object OfflineText {
     /** [action]: the button under the text, null on a screen that takes no tap. */
     data class Text(val title: String, val detail: String, val connecting: Boolean, val action: String? = null)
 
-    const val CONNECTING_TITLE = "Connecting to Wi-Fi…"
-    const val CONNECTING_DETAIL = "Home Assistant loads as soon as it's connected"
-    const val NO_NETWORK_TITLE = "No network yet"
-    const val WIFI_OFF_TITLE = "Wi-Fi is off"
-    const val SETUP_HINT = "Set it up from the setup screen, or from Home Assistant."
+    val CONNECTING_TITLE: String get() = T("onboarding.offline.connecting")
+    val CONNECTING_DETAIL: String get() = T("onboarding.offline.connecting.detail")
+    val NO_NETWORK_TITLE: String get() = T("onboarding.offline.no_network")
+    val WIFI_OFF_TITLE: String get() = T("onboarding.offline.wifi_off")
+    val SETUP_HINT: String get() = T("onboarding.offline.setup_hint")
     /** The button under [SETUP_HINT]: Android's Wi-Fi settings, where Wi-Fi can be turned on and a network chosen. */
-    const val SETUP_ACTION = "Set up Wi-Fi"
+    val SETUP_ACTION: String get() = T("onboarding.offline.setup_action")
 
     /**
      * Wi-Fi is joining a network right now, from WifiManager's SupplicantState and ConnectivityManager's

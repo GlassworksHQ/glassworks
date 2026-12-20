@@ -4,6 +4,7 @@
 // Every failure is a LanTransferError with a kind, so the orchestrator can tell "the browser said no" (show a hint)
 // from a drop or a timeout (fall back to Bluetooth without a word).
 import { isAbortError, type LanErrorKind, type TransferProgress } from './types';
+import { kilnText as t } from '../../i18n/kiln';
 
 export class LanTransferError extends Error {
   override name = 'LanTransferError';
@@ -80,12 +81,12 @@ export async function fetchBundleOverLan(url: string, opts: LanFetchOptions = {}
   const timeoutMs = opts.timeoutMs ?? 10_000;
   const stallMs = opts.stallTimeoutMs ?? timeoutMs;
   const now = opts.now ?? (() => Date.now());
-  if (opts.signal?.aborted) throw new LanTransferError('aborted', 'The transfer was stopped');
+  if (opts.signal?.aborted) throw new LanTransferError('aborted', t('lan.error.stopped'));
 
   const ctrl = new AbortController();
   let why: 'timeout' | 'aborted' | null = null;
   const stopped = new Promise<never>((_, reject) => {
-    ctrl.signal.addEventListener('abort', () => reject(new LanTransferError(why ?? 'aborted', why === 'timeout' ? 'The device stopped answering on the local network' : 'The transfer was stopped')), { once: true });
+    ctrl.signal.addEventListener('abort', () => reject(new LanTransferError(why ?? 'aborted', why === 'timeout' ? t('lan.error.timeout') : t('lan.error.stopped'))), { once: true });
   });
   stopped.catch(() => {});
   const onAbort = () => { why ??= 'aborted'; ctrl.abort(); };
@@ -98,11 +99,11 @@ export async function fetchBundleOverLan(url: string, opts: LanFetchOptions = {}
 
   const classify = async (e: unknown): Promise<LanTransferError> => {
     if (e instanceof LanTransferError) return e;
-    if (why) return new LanTransferError(why, why === 'timeout' ? 'The device stopped answering on the local network' : 'The transfer was stopped', e);
-    if (isAbortError(e)) return new LanTransferError('aborted', 'The transfer was stopped', e);
+    if (why) return new LanTransferError(why, why === 'timeout' ? t('lan.error.timeout') : t('lan.error.stopped'), e);
+    if (isAbortError(e)) return new LanTransferError('aborted', t('lan.error.stopped'), e);
     const state = await (opts.localNetworkPermission ?? queryLocalNetworkPermission)().catch(() => null);
-    if (state === 'denied') return new LanTransferError('lna-denied', 'This browser isn\'t allowed to reach devices on your local network', e);
-    return new LanTransferError('network-error', 'The device couldn\'t be reached on the local network', e);
+    if (state === 'denied') return new LanTransferError('lna-denied', t('lan.error.denied'), e);
+    return new LanTransferError('network-error', t('lan.error.unreachable'), e);
   };
 
   try {
@@ -115,7 +116,7 @@ export async function fetchBundleOverLan(url: string, opts: LanFetchOptions = {}
     } catch (e) {
       throw await classify(e);
     }
-    if (!res.ok) throw new LanTransferError('http-error', `The device answered HTTP ${res.status}`);
+    if (!res.ok) throw new LanTransferError('http-error', t('lan.error.http', { status: res.status }));
 
     const declared = Number(res.headers.get('content-length'));
     const total = Number.isFinite(declared) && declared > 0 ? declared : opts.expectedBytes ?? 0;
@@ -160,7 +161,7 @@ export async function fetchBundleOverLan(url: string, opts: LanFetchOptions = {}
       for (const p of parts) { bytes.set(p, at); at += p.length; }
     }
     if (total && bytes.length !== total) {
-      throw new LanTransferError('network-error', `The connection closed after ${bytes.length} of ${total} bytes`);
+      throw new LanTransferError('network-error', t('lan.error.closed', { got: bytes.length, total }));
     }
     report(bytes.length, true);
     return bytes;

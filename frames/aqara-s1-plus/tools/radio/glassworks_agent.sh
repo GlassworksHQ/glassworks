@@ -1486,14 +1486,14 @@ PUB_DIR=${GWA_PUB:-/data/glassworks-pub} # as glassworks_loader.sh: root 0755, a
 # with the loader, so this agent checks what the writer promised: the loader ran (ro.glassworks.frame.id), the
 # slots are up (glassworks_agent, glassworks_netwatch), boot still holds the image written, and the radio mode
 # carried over to persist.glassworks.radio_mode. The result goes to $PUB_DIR/boot-writer, as the writer's own
-# lines did, for Manage's Device page: "ok|error <epoch> <detail>". Once: the state becomes "checked".
+# lines did: the original English line, then a GW_BW_ code and arguments for newer apps. Once: the state becomes "checked".
 # The keys mode (#1430: the hybrid verifier and keyring into a loader image, started by bu_start below) keeps its
 # state in $BU_DIR and is checked the same way, plus the keyring now in the boot image.
 BW_DIR=$DIR/boot-writer
 BU_DIR=$DIR/boot-upgrade
 bw_pub() {
   { [ -d "$PUB_DIR" ] || { mkdir -p "$PUB_DIR" && chown root:root "$PUB_DIR" && chmod 755 "$PUB_DIR"; }; } || return 0
-  printf '%s %s %s\n' "$1" "$(date +%s)" "$2" > "$PUB_DIR/boot-writer.tmp" && chmod 644 "$PUB_DIR/boot-writer.tmp" &&
+  printf '%s %s %s\n%s\n' "$1" "$(date +%s)" "$2" "$3" > "$PUB_DIR/boot-writer.tmp" && chmod 644 "$PUB_DIR/boot-writer.tmp" &&
     mv -f "$PUB_DIR/boot-writer.tmp" "$PUB_DIR/boot-writer"
   say "boot writer: $1: $2"
 }
@@ -1505,10 +1505,10 @@ bw_check() { # state dir
   ( i_=0
     while :; do
       why_=""
-      if [ "$(getprop ro.glassworks.frame.id)" != aqara-s1-plus ]; then why_="the loader didn't run"
+      if [ "$(getprop ro.glassworks.frame.id)" != aqara-s1-plus ]; then why_="the loader didn't run"; code_="GW_BW_NOT_RUNNING"
       else
         for s_ in glassworks_agent glassworks_netwatch; do
-          [ "$(getprop init.svc.$s_)" = running ] || { why_="$s_ isn't running"; break; }
+          [ "$(getprop init.svc.$s_)" = running ] || { why_="$s_ isn't running"; code_="GW_BW_SERVICE $s_"; break; }
         done
       fi
       [ -z "$why_" ] && break
@@ -1517,22 +1517,22 @@ bw_check() { # state dir
     done
     if [ -z "$why_" ]; then
       m_=$(getprop persist.glassworks.radio_mode)
-      [ "$m_" = "$want_mode" ] || why_="the radio mode is '${m_:-off}', was '${want_mode:-off}' before the write"
+      [ "$m_" = "$want_mode" ] || { why_="the radio mode is '${m_:-off}', was '${want_mode:-off}' before the write"; code_="GW_BW_RADIO ${m_:-off} ${want_mode:-off}"; }
     fi
     if [ -z "$why_" ]; then
       dev_=${GWA_BOOTDEV:-/dev/block/by-name/boot}
       set -- $(dd if="$dev_" bs=1048576 2>/dev/null | sha256sum)
-      [ "$1" = "$want_sha" ] || why_="boot no longer holds the image written"
+      [ "$1" = "$want_sha" ] || { why_="boot no longer holds the image written"; code_="GW_BW_IMAGE_CHANGED"; }
     fi
     if [ -z "$why_" ] && [ "$bwd_" = "$BU_DIR" ]; then
-      [ -s "$BOOT/glassworks_bundle.keys" ] || why_="the boot image has no keyring"
+      [ -s "$BOOT/glassworks_bundle.keys" ] || { why_="the boot image has no keyring"; code_="GW_BW_NO_KEYRING"; }
     fi
     if [ -z "$why_" ]; then
       if [ "$bwd_" = "$BU_DIR" ]; then
-        bw_pub ok "boot checks both signatures now: the keyring is in, the loader ran, radio mode ${want_mode:-off} kept"
-      else bw_pub ok "the frame loader is in boot: it ran, the services are up, radio mode ${want_mode:-off} kept"; fi
+        bw_pub ok "boot checks both signatures now: the keyring is in, the loader ran, radio mode ${want_mode:-off} kept" "GW_BW_KEYS_OK ${want_mode:-off}"
+      else bw_pub ok "the frame loader is in boot: it ran, the services are up, radio mode ${want_mode:-off} kept" "GW_BW_LOADER_OK ${want_mode:-off}"; fi
       r_=ok
-    else bw_pub error "after the restart: $why_"; r_=error; fi
+    else bw_pub error "after the restart: $why_" "$code_"; r_=error; fi
     echo "checked $r_" > "$bwd_/state.tmp" && chmod 600 "$bwd_/state.tmp" && mv -f "$bwd_/state.tmp" "$bwd_/state"
   ) &
 }

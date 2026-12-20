@@ -3,13 +3,13 @@
 // (./report.ts): the privacy pass, the escaping, the time token, the honeypot and the rate limit. As there, the route
 // rebuilds the title and body from these fields alone, so what the preview shows is what GitHub gets.
 import { DIAGNOSTICS, isDiagnostic, type Diagnostic } from './diagnostics';
-import { cleanContact, contactBlock, encoded, escapeMarkdown, fit, FORM_URL_MAX, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
+import { PROBLEM_TEMPLATE, cleanContact, contactBlock, encoded, escapeMarkdown, fit, FORM_URL_MAX, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
 
 /** A report's kind: a device report (the default) or a problem report from any step. */
 export type ReportKind = 'device' | 'problem';
 
 /** The issue form GitHub's own fallback opens, and the labels a sent problem gets (the template's, and Kiln's area). */
-export const PROBLEM_TEMPLATE = 'bug.yml';
+export { PROBLEM_TEMPLATE };
 export const PROBLEM_LABELS = ['bug', 'area: kiln'] as const;
 /** The template's `area` option for Kiln, word for word. */
 export const AREA = 'Web installer';

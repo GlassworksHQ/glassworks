@@ -2,7 +2,7 @@
 // /android/tablet (#403, part 3): Glassworks from the tablet's own browser. Which screen comes first, which build
 // and APK it offers through Kiln's release route, "not out yet" before a release, and every demo screen with at
 // most one ember button.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { identifyBrowser } from '@glassworks/generic-android-installer';
 import { BROWSERS } from '@glassworks/generic-android-installer/browsers';
 import type { ReactNode } from 'react';
@@ -12,6 +12,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { abiFor, buildFor, download, firstScreen, loadRelease, rail, SETTINGS_LINKS, type Line, type Release } from '../src/device/onDevice/model';
 import { TABLET_DEMOS, TabletPage, TabletScreens, tabletDemo, type TabletDemo } from './android-frame';
+import { KilnI18n } from '../src/i18n/KilnI18n';
 import { ApkDownload } from '../src/components/ApkDownload';
 import { lookOf } from '../src/device/onDevice/OnDevicePage';
 import { FRAMES, RENDERS } from '../src/frames/catalog';
@@ -154,6 +155,17 @@ describe('the screens', () => {
     await show('galaxy');
     expect(heading()).toBe('This is a Galaxy Tab A8');
     expect(document.querySelector('.kv')?.textContent).toContain('Galaxy Tab A8 (SM-X200)');
+  });
+
+  it('uses the German short name and dative on the tablet page', async () => {
+    using languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de']);
+    const demo = tabletDemo('computer')!;
+    render(<KilnI18n><TabletScreens on={demo.on} load={demo.load} /></KilnI18n>);
+    expect(screen.getByText('On the tablet, open')).toBeTruthy();
+    expect(await screen.findByText('Öffne auf dem Tablet')).toBeTruthy();
+    expect(heading()).toBe('App herunterladen');
+    // The title is set in an effect, which can run after the text is found.
+    await waitFor(() => expect(document.title).toBe('Android-Tablet · Kiln'));
   });
 
   it('retries a failed release lookup and an unavailable ABI without changing the chosen build', async () => {

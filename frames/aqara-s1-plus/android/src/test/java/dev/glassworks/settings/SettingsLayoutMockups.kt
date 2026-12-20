@@ -270,9 +270,9 @@ class SettingsLayoutMockups {
         o.previewSection("dashboard")
         Mockup.idle()
         Mockup.save("dashboard", o, 750, 1334)
-        o.previewSection(CoreSettings.LABS)
+        o.previewSection(CoreSettings.SECURITY)
         o.previewRestart()
         Mockup.idle()
-        Mockup.save("labs", o, 750, 1334)
+        Mockup.save("restart", o, 750, 1334)
     }
 }

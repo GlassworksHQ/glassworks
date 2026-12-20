@@ -9,6 +9,7 @@ import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.keyed
 import dev.glassworks.pane.SettingsSection
 import java.net.URI
 
@@ -31,10 +32,11 @@ class SendspinDefinition(
     // pane that was off stays off. Home Assistant's `sendspin` switch, the panel's since the start, keeps meaning
     // Sendspin: it is now the Sendspin source's switch inside the pane (SendspinPane).
     override val switch = PaneSwitch(
-        file, SendspinPrefs.KEY_ENABLED, default = true, title = "Music", detail = "A Sendspin speaker",
+        file, SendspinPrefs.KEY_ENABLED, default = true,
+        title = { musicText("sendspin.title") }, detail = { musicText("sendspin.detail") },
         objectId = "music", entityName = "Music", icon = "mdi:music",
         inSetup = true,
-        offNote = "Music is off. Music Assistant and AirPlay don't see this panel as a speaker until you turn it on.",
+        offNote = { musicText("sendspin.off") },
     )
 
     /**
@@ -48,49 +50,49 @@ class SendspinDefinition(
         // The Music Assistant player's status is the line under the heading, while it's on; Home Assistant's own
         // sensors are listed too. Each source is a card with its switch first.
         return listOf(SettingsSection(
-            id, "Music", covers = setOf(SENDSPIN_SWITCH, AIRPLAY_SWITCH, CARD_SWITCH),
+            id, musicText("sendspin.title"), covers = setOf(SENDSPIN_SWITCH, AIRPLAY_SWITCH, CARD_SWITCH),
             status = { PaneState(PaneState.Kind.RUNNING, sources(player.sendspinOn, player.airplayOn)) },
             items = listOfNotNull(
                 if (!sendspinOn) null else SettingsItem.Status(text = { status(player.status, player.serverUrl) }, ok = { connected(player.status.phase) }),
                 SettingsItem.Group(MUSIC_ASSISTANT, listOf(
-                    SettingsItem.Switch("Sendspin", "Music Assistant plays to the panel, in sync with its other speakers", { player.sendspinOn }) { on, done ->
+                    SettingsItem.Switch("Sendspin", musicText("sendspin.sendspinDetail"), { player.sendspinOn }) { on, done ->
                         player.setSendspin(on); done(null)
-                    },
+                    }.keyed("Sendspin"),
                 ) + if (!sendspinOn) emptyList() else listOf(
-                    SettingsItem.Info({ "Now playing" }, { player.nowPlayingText ?: "Nothing" }),
+                    SettingsItem.Info({ musicText("sendspin.playing") }, { player.nowPlayingText ?: musicText("sendspin.nothing") }),
                     SettingsItem.Slider(MUSIC_VOLUME, { player.volume.toFloat() }, 0f, 100f, 1f, { "${it.toInt()} %" }) { v, done ->
                         background { player.setVolume(v.toInt()); done(null) }
-                    },
-                    SettingsItem.Info({ "Audio" }, { audio(player.status) }),
-                )),
+                    }.keyed("Music volume"),
+                    SettingsItem.Info({ musicText("sendspin.audio") }, { audio(player.status) }),
+                )).keyed(MUSIC_ASSISTANT),
                 SettingsItem.Group(AIRPLAY, listOf(
-                    SettingsItem.Switch("AirPlay", "iPhones, iPads and Macs play to the panel from their AirPlay menu", { player.airplayOn }) { on, done ->
+                    SettingsItem.Switch("AirPlay", musicText("sendspin.airplayDetail"), { player.airplayOn }) { on, done ->
                         player.setAirplay(on); done(null)
-                    },
+                    }.keyed("AirPlay"),
                 ) + if (!player.airplayOn) emptyList() else listOf(
-                    SettingsItem.Info({ "Now playing" }, { airplayText(player.airplay) }),
-                )),
+                    SettingsItem.Info({ musicText("sendspin.playing") }, { airplayText(player.airplay) }),
+                )).keyed(AIRPLAY),
                 SettingsItem.Group(ON_THE_SCREEN, listOf(
                     SettingsItem.Switch(SHOW_PLAYING, SHOW_PLAYING_DETAIL, { player.cardOn }) { on, done ->
                         player.setCard(on); done(null)
-                    },
-                )),
+                    }.keyed("Show what's playing"),
+                )).keyed("On the screen"),
             ),
         ))
     }
 
     companion object {
         /** Music Assistant's volume for this player, under the panel's master volume (the Sound page). */
-        const val MUSIC_VOLUME = "Music volume"
+        val MUSIC_VOLUME: String get() = musicText("sendspin.volume")
 
         /** The cards on the Music page, one per source. */
         const val MUSIC_ASSISTANT = "Music Assistant"
         const val AIRPLAY = "AirPlay"
-        const val ON_THE_SCREEN = "On the screen"
+        val ON_THE_SCREEN: String get() = musicText("sendspin.screen")
 
         /** The Now playing card's switch. */
-        const val SHOW_PLAYING = "Show what's playing"
-        const val SHOW_PLAYING_DETAIL = "A soft glow along the bottom edge while music plays. Pull it up to see the track"
+        val SHOW_PLAYING: String get() = musicText("sendspin.show")
+        val SHOW_PLAYING_DETAIL: String get() = musicText("sendspin.showDetail")
 
         private fun connected(phase: SendspinPlayer.Phase) = phase == SendspinPlayer.Phase.READY || phase == SendspinPlayer.Phase.PLAYING
 
@@ -99,11 +101,11 @@ class SendspinDefinition(
             val name = s.serverName ?: "Music Assistant"
             val host = url?.let { runCatching { URI(it).host }.getOrNull() }
             return when (s.phase) {
-                SendspinPlayer.Phase.READY, SendspinPlayer.Phase.PLAYING -> "Connected to $name" + (host?.let { " · $it" } ?: "")
-                SendspinPlayer.Phase.CONNECTING, SendspinPlayer.Phase.HANDSHAKE -> "Connecting to Music Assistant"
-                SendspinPlayer.Phase.HELD -> "Waiting for $name to let the panel in"
-                SendspinPlayer.Phase.PAIRING -> "Pairing with $name"
-                SendspinPlayer.Phase.CLOSED -> "Not connected to Music Assistant"
+                SendspinPlayer.Phase.READY, SendspinPlayer.Phase.PLAYING -> musicText("sendspin.connected", "name" to name) + (host?.let { " · $it" } ?: "")
+                SendspinPlayer.Phase.CONNECTING, SendspinPlayer.Phase.HANDSHAKE -> musicText("sendspin.connecting")
+                SendspinPlayer.Phase.HELD -> musicText("sendspin.held", "name" to name)
+                SendspinPlayer.Phase.PAIRING -> musicText("sendspin.pairing", "name" to name)
+                SendspinPlayer.Phase.CLOSED -> musicText("sendspin.disconnected")
             }
         }
 
@@ -112,20 +114,20 @@ class SendspinDefinition(
             sendspin && airplay -> "Sendspin · AirPlay"
             sendspin -> "Sendspin · Music Assistant"
             airplay -> "AirPlay"
-            else -> "No source on"
+            else -> musicText("sendspin.noSources")
         }
 
         /** AirPlay's line: what plays, or how to start. */
         fun airplayText(s: AirPlaySpeaker.Status): String = when {
-            !s.running -> s.problem?.let { "Stopped: $it" } ?: "Starting"
-            s.sender == null -> if (s.announced) "Nothing. Pick this panel in an AirPlay menu"
-                else "Nothing. The network didn't accept the announcement, so the panel may be missing from AirPlay menus"
-            else -> s.track?.let { t -> listOfNotNull(t.artist, t.title).joinToString(" – ").ifEmpty { null } } ?: "A track from AirPlay"
+            !s.running -> s.displayProblem?.let { musicText("sendspin.stopped", "it" to it) } ?: musicText("sendspin.starting")
+            s.sender == null -> if (s.announced) musicText("sendspin.pick")
+                else musicText("sendspin.unannounced")
+            else -> s.track?.let { t -> listOfNotNull(t.artist, t.title).joinToString(" – ").ifEmpty { null } } ?: musicText("sendspin.track")
         }
 
         /** The stream's format. The player offers only 48 kHz stereo, so the server sends that: the codec is the choice. */
         fun audio(s: SendspinPlayer.Status): String =
-            s.codec.let { codec -> if (s.phase != SendspinPlayer.Phase.PLAYING || codec == null) "Not playing" else "${codec.uppercase()} · 48 kHz · stereo" }
+            s.codec.let { codec -> if (s.phase != SendspinPlayer.Phase.PLAYING || codec == null) musicText("sendspin.silent") else musicText("sendspin.codec", "codec" to codec.uppercase()) }
     }
 
     override val extras = listOf(

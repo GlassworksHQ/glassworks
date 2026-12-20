@@ -1,6 +1,6 @@
 # Clarity report: Aqara S1 Plus
 
-Allwinner QUAD-CORE R818 EVB2, Android 10 (API 29), armeabi-v7a, 4 cores, 1976 MB RAM, app 1.0.1-33a683a, measured on Vitro (Settings → Labs).
+Allwinner QUAD-CORE R818 EVB2, Android 10 (API 29), armeabi-v7a, 4 cores, 1976 MB RAM, app 1.0.1-33a683a, measured on Vitro (Settings → Home Assistant & dashboard).
 
 Graded compiled: speed-profile (unknown, arm, armeabi-v7a). Clarity compiled the app before the runs, as an update does, from speed-profile (install).
 

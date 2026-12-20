@@ -4,6 +4,7 @@
 
 package dev.glassworks.camera
 
+import dev.glassworks.i18n.Language
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,6 +20,23 @@ class CameraPageTest {
     private val time: (Long) -> String = { "14:31" }
 
     private fun status(r: CameraReading) = CameraPage.status(r)
+
+    @Test fun cameraWordsFollowTheLanguageWhileHomeAssistantOptionsStayEnglish() {
+        val viewers = watching.copy(watchers = listOf("192.0.2.20", "192.0.2.25"))
+        val fit = streamFitFor(640 to 480, emptyList()) { _, _ -> true }
+        try {
+            Language.setProfile("de-CH")
+            assertEquals("Stream für 2 Personen", CameraPage.tiles(viewers, time)[2].detail)
+            assertEquals("Anwesenheit + Kamera", CameraPrefs.cameraLabel)
+            assertEquals("Presence + camera", CameraPrefs.USE_CAMERA)
+            assertTrue(CameraPage.streamDetail(false, CameraUse.PRESENCE_AND_SNAPSHOTS, fit).startsWith("Die Kamera kann"))
+            Language.setProfile("en")
+            assertEquals("Stream to 2 viewers", CameraPage.tiles(viewers, time)[2].detail)
+            assertEquals(CameraPrefs.USE_CAMERA, CameraPrefs.cameraLabel)
+        } finally {
+            Language.reset()
+        }
+    }
 
     @Test fun presenceOnlySaysNoImageLeaves() {
         assertEquals("Watching for people · no image leaves the panel" to CameraPage.Tone.OK, status(watching))

@@ -51,6 +51,9 @@ interface Glassworks {
     /** The panel's master volume ([dev.glassworks.audio.MasterVolume]): one for the process, made on first use. */
     fun volume(context: Context): dev.glassworks.audio.MasterVolume
 
+    /** Present only in distributions that can load additional panes. */
+    val extensions: PanelExtensions?
+
     /**
      * Every pane's definition, made once: their on/off, setup steps, settings sections and adb extras.
      * MainActivity and KioskService ask for them first thing, before discovery can save an HA URL in

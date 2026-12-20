@@ -3,6 +3,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import Link from 'next/link';
 import type { DetectedFrame } from '@glassworks/frames/catalog';
+import { useKilnT } from '../i18n/kiln';
 
 export function WrongFrameDialog({
   detected,
@@ -15,6 +16,7 @@ export function WrongFrameDialog({
   onSwitch: () => void;
   onDismiss: () => void;
 }) {
+  const t = useKilnT();
   const target = detected ? (detected.hasGlassworks ? `${detected.route}/set-up` : detected.route) : '/';
   return (
     <Dialog.Root open={!!detected} onOpenChange={(open) => { if (!open) onDismiss(); }}>
@@ -23,14 +25,14 @@ export function WrongFrameDialog({
         <Dialog.Content className="sheet dialog">
           {detected && (
             <>
-              <Dialog.Title asChild><h3>Different panel detected</h3></Dialog.Title>
+              <Dialog.Title asChild><h3>{t('wrongFrame.title')}</h3></Dialog.Title>
               <Dialog.Description>
-                {`You selected ${expectedName}, but Kiln detected ${detected.name}. Nothing was changed. Switch to the matching setup?`}
+                {t('wrongFrame.body', { expected: expectedName, detected: detected.name })}
               </Dialog.Description>
               <div className="dlg-foot">
-                <button type="button" className="btn ghost" onClick={onDismiss}>Cancel</button>
+                <button type="button" className="btn ghost" onClick={onDismiss}>{t('usb.allow.mock.cancel')}</button>
                 <Link className="btn ember" href={target} onClick={onSwitch}>
-                  {`Switch to ${detected.name}`}
+                  {t('wrongFrame.switch', { name: detected.name })}
                 </Link>
               </div>
             </>

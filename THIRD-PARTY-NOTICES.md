@@ -2,8 +2,9 @@
 
 Glassworks' own code is MIT ([LICENSE](LICENSE)), except the Glassworks core, which is MPL-2.0
 ([its README](pane-api/src/main/java/dev/glassworks/README.md#licence)). This file lists the third-party code that the
-project distributes: in the S1 app's APK (with the signed radio bundle that release APKs carry), and in
-the files Kiln, the web installer at https://kiln.glassworks.dev, serves. For each part it gives the version, the licence
+project distributes: in the S1 app's APK (with the signed radio bundle that release APKs carry), in
+the official shards (`.gwp` add-ons, [section 5](#5-official-shards)), and in the files Kiln, the web installer at
+https://kiln.glassworks.dev, serves. For each part it gives the version, the licence
 (as an SPDX identifier), where it comes from and where its source is. The libraries published to Maven
 Central (`dev.glassworks:*`, [docs/releasing.md](docs/releasing.md#libraries)) contain only this
 project's MIT code and the ported files named under [Code ported into the app](#code-ported-into-the-app); their
@@ -32,8 +33,10 @@ missing from section 1.
 4. [The web installer page itself](#4-the-web-installer-page-itself)
    - [Kiln, the Next.js installer](#kiln-the-nextjs-installer)
    - [glassworks.dev, the project site](#glassworksdev-the-project-site)
-5. [Not distributed by this project](#5-not-distributed-by-this-project)
-6. [Corresponding source for GPL, LGPL and MPL parts](#6-corresponding-source-for-gpl-lgpl-and-mpl-parts)
+5. [Official shards](#5-official-shards)
+   - [Intercom](#intercom)
+6. [Not distributed by this project](#6-not-distributed-by-this-project)
+7. [Corresponding source for GPL, LGPL and MPL parts](#7-corresponding-source-for-gpl-lgpl-and-mpl-parts)
 
 ---
 
@@ -441,6 +444,13 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - **Comic Neue** (`ofl/comicneue/ComicNeue-Regular.ttf` and `-Bold.ttf`, SHA-256
     `a0ee5a37c8b27c4db0700137d928598b1e23b0089e1546a8961909176b779360` and
     `3e7e5fccfd7e0788f317b43312151c1bd5cf058c9697a8d83eac3939050bd61e`): Copyright 2014 The Comic Neue Project Authors.
+- **D8** (`com.android.tools:r8` 9.3.28, BSD-3-Clause, Copyright (c) 2016, the R8 project authors;
+  https://r8.googlesource.com/r8): the shard Gradle plugin (`libs/shard-gradle-plugin`, #940) runs it at build time to
+  make a shard's `classes.dex`, from Google's Maven repository in the shard author's own build. Neither the plugin nor a
+  shard contains it.
+- `libs/shard-format/src/test/resources/dev/glassworks/shard/format/slh-dsa-sha2-128s-acvp.json` (a unit test
+  fixture): one FIPS 205 SLH-DSA test case from NIST's ACVP-Server repository
+  (https://github.com/usnistgov/ACVP-Server), a U.S. government work not subject to copyright.
 
 ---
 
@@ -780,7 +790,43 @@ renders above:
 
 ---
 
-## 5. Not distributed by this project
+## 5. Official shards
+
+Shards are add-ons a panel owner installs, each a signed `.gwp` file ([docs/design/shards](docs/design/shards/README.md)).
+Their own code is this project's MIT code. What else an official shard carries is listed here. The Google Play build
+(`dev.glassworks.play`) carries the official Photos and Intercom shards compiled into the app instead (#2483), with
+the same libraries: what's listed here ships in that app too, and its Open source licences screen shows this file.
+
+### Intercom
+
+The SIP intercom shard (`shards/intercom`, #940) carries three native libraries per ABI (armeabi-v7a, arm64-v8a),
+built from pinned, hash-checked sources by `shards/intercom/native/build.sh` with the Android NDK r27c
+([docs/research/sip-intercom-baresip.md](docs/research/sip-intercom-baresip.md)). Nothing GPL or LGPL is compiled in.
+
+- **baresip** 4.14.0 (tag commit `96a5de241db5f6a57fab30e8b73f9f54bdf9be53`), in `libbaresip.so`, with these of its
+  modules only: account, contact, menu, cons, stdio, debug_cmd, g711, opus, aaudio, opensles, ausine, aufile, auconv,
+  auresamp, ice, stun, turn, srtp, dtls_srtp, in_band_dtmf, rtcpsummary, vumeter. Licence: BSD-3-Clause, Copyright (C)
+  2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2021, Richard
+  Aas; Copyright (c) 2010 - 2021, Creytiv.com. https://github.com/baresip/baresip
+  **Modified:** Glassworks carries two patches to it, `shards/intercom/native/patches/` (custom headers on a call's
+  2xx answer both ways, and a `call_sdp()` getter), each with its upstream function and reason in its header.
+- **re (libre)** 4.14.0 (tag commit `7e18b65d09696a1b0418888d82be2e44e2917af6`), `libre.so`: BSD-3-Clause, Copyright
+  (C) 2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2020,
+  Richard Aas; Copyright (c) 2010 - 2020, Creytiv.com. https://github.com/baresip/re
+- **OpenSSL** 3.5.10, linked statically into `libre.so`: Apache-2.0, Copyright 1995-2026 The OpenSSL Project
+  Authors. https://www.openssl.org
+- **Opus** 1.5.2, linked into `libbaresip.so`: BSD-3-Clause, Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
+  Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla,
+  Amazon. Opus is subject to the royalty-free patent licences in its `COPYING` (IETF IPR disclosures 1524, 1914 and
+  1526). https://opus-codec.org
+- **LLVM's compiler runtime and libunwind**, which the NDK links into every native library: Apache-2.0 WITH
+  LLVM-exception (`LICENSES/LLVM-exception.txt`), the LLVM Project contributors. https://github.com/llvm/llvm-project
+- `libintercom.so`, the shard's bridge to baresip (`shards/intercom/native/jni/intercom.c`), is this project's MIT
+  code.
+
+Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked from the system, not shipped.
+
+## 6. Not distributed by this project
 
 - **Silicon Labs `zigbeed`** (EmberZNet 8.2.2). This is Silicon Labs object code under the Silicon Labs
   MSLA. The project neither ships nor hosts it. The panel downloads it from Silicon Labs' own release
@@ -891,7 +937,7 @@ renders above:
 
 ---
 
-## 6. Corresponding source for GPL, LGPL and MPL parts
+## 7. Corresponding source for GPL, LGPL and MPL parts
 
 | Component | Licence | Where it ships | Corresponding source |
 |---|---|---|---|

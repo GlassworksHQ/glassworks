@@ -50,8 +50,12 @@ class ManageLog(
         val since = clock() - keepMs
         val all = (readFile(old) + readFile(current)).filter { it.timeMs >= since && it.level >= level }
         val q = search.trim().lowercase()
+        // A source is found by its stored English name and by the word the Log page shows for it (LogSource.shown), so
+        // "Bildschirm" finds the Screen lines on a German panel.
+        val shown = HashMap<String, String>()
+        fun shownOf(source: String) = shown.getOrPut(source) { LogSource.shown(source)?.lowercase().orEmpty() }
         return all.asReversed().asSequence()
-            .filter { q.isEmpty() || q in it.text.lowercase() || q in it.source.lowercase() }
+            .filter { q.isEmpty() || q in it.text.lowercase() || q in it.source.lowercase() || q in shownOf(it.source) }
             .take(limit).toList()
     }
 

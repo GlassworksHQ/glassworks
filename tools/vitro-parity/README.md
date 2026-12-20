@@ -512,6 +512,7 @@ A pull request draws the cases its change can affect, plus a fixed smoke set, in
 | The corpus | A changed case or its references; the cases whose `device-known.json` entries changed; the cases that name a changed fixture file (everything, for one no case names). The host harness's own lists (`open.json`, `baseline.json`, `layout.json`, …) draw nothing |
 | The device harness, the fake HA, the engines' other code, the core, the build, the workflow, `affected.py` | The whole corpus |
 | The harness's host-only parts (capture, sweep, combinations, the reporter, `summary.py`) | The smoke set alone: it still runs the job's summary and the reporter's dry run |
+| The panel's own text and pages (`core/src/main/resources/dev/glassworks/i18n`, docs/i18n.md; `core/src/main/assets/manage` and `setup`) | The smoke set alone: no card reads them, and the smoke set still starts the app that loads them |
 | Nothing the device draws | No device run: the job is skipped, and the selection's summary says so |
 
 The smoke set (`SMOKE` in `affected.py`) is seven cases every selection adds, so the device harness always runs: a tile (a native card), an entities card (rows), a vertical stack (a container), `x-census-apexcharts-card-line-title` (an island: a community card Vitro never draws), `d-sections-home` (a whole Sections view), `t-tile-available-to-unavailable` (a transition, whose change the run pushes between two draws) and `history-panel-picker-layout-dark` (a native panel with the Add target picker).

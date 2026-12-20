@@ -1,5 +1,6 @@
 // After the radio role is applied: what to do in Home Assistant to use it. Shared by Kiln's wizard (over
 // USB) and the panel's own setup page (over the LAN, #34), so it imports nothing heavier than types.
+import { setupText as t } from '../i18n/setup';
 import type { RadioPlan, RadioStep } from '../wizard/state';
 
 /**
@@ -25,48 +26,48 @@ export function radioPlan(mode: string, ip: string, haUrl: string, allowed: stri
   const otbrAdd = ha ? `${ha}/config/integrations/dashboard/add?domain=otbr` : 'https://my.home-assistant.io/redirect/config_flow_start/?domain=otbr';
   const threadPage = ha ? `${ha}/config/thread` : 'https://my.home-assistant.io/redirect/integration/?domain=thread';
   const esphome = ha ? `${ha}/config/integrations/integration/esphome` : 'https://my.home-assistant.io/redirect/integration/?domain=esphome';
-  const joining: RadioStep = { title: 'Watch it join', body: 'The panel\'s Radio status says “joined … as a child”, then “as a router” once the network promotes it, which takes a few minutes.' };
+  const joining: RadioStep = { title: t('radioPlan.watch.title'), body: t('radioPlan.watch.body') };
   const plans: Record<string, RadioPlan> = {
     zigbee_tcp: {
-      title: 'Use the radio in Home Assistant', lead: 'The panel is now a Zigbee coordinator. Add it to Home Assistant, then pair your devices.',
+      title: t('radioPlan.zigbee.title'), lead: t('radioPlan.zigbee.lead'),
       steps: [
-        { title: 'Add the radio to Home Assistant', body: 'Opens Zigbee (ZHA) setup. Choose Enter manually, then use these values. When ZHA asks about network settings, keep the radio\'s current ones: creating a new network from ZHA doesn\'t work with this radio yet.',
-          kv: [['Radio type', 'EZSP'], ['Serial path', `socket://${ip}:6638`, true], ['Port speed', 'Leave as is (115200)']],
+        { title: t('radioPlan.zigbee.add.title'), body: t('radioPlan.zigbee.add.body'),
+          kv: [[t('radioPlan.zigbee.add.radioType'), 'EZSP'], [t('radioPlan.zigbee.add.serialPath'), `socket://${ip}:6638`, true], [t('radioPlan.zigbee.add.portSpeed'), t('radioPlan.zigbee.add.portSpeedValue')]],
           link: 'https://my.home-assistant.io/redirect/config_flow_start/?domain=zha' },
-        { title: 'Pair your Zigbee devices', body: 'Opens Home Assistant\'s Zigbee “Add device”, which starts pairing for a few minutes. Put each device in pairing mode.', link: zhaAdd },
-        { title: 'Using Zigbee2MQTT instead?', body: 'On the panel\'s ESPHome device in Home Assistant, set Zigbee stack to Silicon Labs 8.2.2. The panel downloads it from Silicon Labs, which takes a minute. Then point Zigbee2MQTT at the panel. If you installed the panel with an older version of Kiln, run Kiln once more to update its system software first.',
+        { title: t('radioPlan.zigbee.pair.title'), body: t('radioPlan.zigbee.pair.body'), link: zhaAdd },
+        { title: t('radioPlan.zigbee.z2m.title'), body: t('radioPlan.zigbee.z2m.body'),
           kv: [['adapter', 'ember'], ['port', `tcp://${ip}:6638`, true]] },
       ],
     },
     thread: {
-      title: 'Use the border router in Home Assistant', lead: 'The panel now runs its own Thread network for Home Assistant\'s OpenThread Border Router integration.',
+      title: t('radioPlan.thread.title'), lead: t('radioPlan.thread.lead'),
       steps: [
-        { title: 'Add OpenThread Border Router', body: 'Opens the integration setup in Home Assistant. Enter this URL. If you already have a border router, Home Assistant can use both.',
+        { title: t('radioPlan.thread.add.title'), body: t('radioPlan.thread.add.body'),
           kv: [['URL', `http://${ip}:8081`, true]], link: otbrAdd },
       ],
     },
     zigbee_router: {
-      title: 'Join your Zigbee network', lead: 'The panel is now a Zigbee router (repeater). It joins your existing network and extends it.',
+      title: t('radioPlan.zigbeeRouter.title'), lead: t('radioPlan.zigbeeRouter.lead'),
       steps: [
-        { title: 'Open pairing in Home Assistant', body: 'Opens your Zigbee “Add device”, which lets new devices join for a few minutes.', link: zhaAdd },
-        { title: 'Tell the panel to join', body: 'In Home Assistant, open the panel\'s ESPHome device and press Join Zigbee network. It shows up in ZHA as a router.' },
+        { title: t('radioPlan.zigbeeRouter.open.title'), body: t('radioPlan.zigbeeRouter.open.body'), link: zhaAdd },
+        { title: t('radioPlan.zigbeeRouter.join.title'), body: t('radioPlan.zigbeeRouter.join.body') },
       ],
     },
     thread_router: (app.code ?? 0) >= THREAD_FROM_HA ? {
-      title: 'Join your Thread network', lead: 'The panel is now a Thread router (repeater). It gets your Thread network from Home Assistant and extends it.',
+      title: t('radioPlan.threadRouter.title'), lead: t('radioPlan.threadRouter.lead'),
       steps: [
-        { title: 'Let the panel get it from Home Assistant', body: 'On the panel\'s ESPHome device in Home Assistant, press Join Home Assistant\'s Thread network. Or tap Get it from Home Assistant on the panel\'s Thread router card. The panel reads your preferred Thread network from Home Assistant itself. Home Assistant gives it only to administrators: if the panel isn\'t signed in as one, it shows a QR code. Scan it and sign in as an administrator on your phone; the panel uses that sign-in once.',
-          link: esphome, primary: 'Open the panel in Home Assistant' },
-        { ...joining, body: `The panel's Thread join sensor says how it went. ${joining.body}` },
+        { title: t('radioPlan.threadRouter.get.title'), body: t('radioPlan.threadRouter.get.body'),
+          link: esphome, primary: t('radioPlan.threadRouter.get.open') },
+        { ...joining, body: t('radioPlan.threadRouter.watch.body') },
       ],
     } : {
-      title: 'Join your Thread network',
-      lead: `The panel is now a Thread router (repeater). Glassworks ${app.version ?? 'on this panel'} can't get your Thread network from Home Assistant itself; newer versions can. Until it updates, More help shows how to give it the network by hand.`,
+      title: t('radioPlan.threadRouter.title'),
+      lead: app.version ? t('radioPlan.threadRouter.old.lead', { version: app.version }) : t('radioPlan.threadRouter.old.leadNoVersion'),
       steps: [joining],
       more: [
-        { title: 'Give it your Thread network\'s dataset', body: 'In ESPHome, open the panel\'s device → Configuration and paste the dataset into Thread dataset. Spaces or line breaks in the copy are fine. The dataset contains the network key: paste it only there. It is never shown again.',
+        { title: t('radioPlan.threadRouter.dataset.title'), body: t('radioPlan.threadRouter.dataset.body'),
           link: esphome,
-          how: { title: 'Where to copy the dataset', body: 'On Home Assistant\'s Thread page, under Preferred network, open ⓘ Network information and copy Active dataset TLVs. Home Assistant shows it to admin users, for a network from an OpenThread Border Router it manages.', link: threadPage, linkText: 'Open the Thread page' } },
+          how: { title: t('radioPlan.threadRouter.dataset.how.title'), body: t('radioPlan.threadRouter.dataset.how.body'), link: threadPage, linkText: t('radioPlan.threadRouter.dataset.how.link') } },
       ],
     },
   };
@@ -74,7 +75,7 @@ export function radioPlan(mode: string, ip: string, haUrl: string, allowed: stri
   if (!plan) return undefined;
   // Helper v3 firewall: the radio's ports only open to Home Assistant, once it has added the panel.
   if ((mode === 'zigbee_tcp' || mode === 'thread') && allowed === '') {
-    return { ...plan, steps: [{ title: 'First, add the panel to Home Assistant', body: 'Only Home Assistant can reach the radio, and the panel learns its address when Home Assistant adds it. If you haven\'t done that yet, open Settings → Devices & services in Home Assistant and add the panel under Discovered (ESPHome). This keeps the radio private on your network until Home Assistant connects.',
+    return { ...plan, steps: [{ title: t('radioPlan.addPanel.title'), body: t('radioPlan.addPanel.body'),
       link: 'https://my.home-assistant.io/redirect/integrations/' }, ...plan.steps] };
   }
   return plan;

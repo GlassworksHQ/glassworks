@@ -9,7 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import dev.glassworks.manage.AppManage
 import dev.glassworks.manage.Tile
-import dev.glassworks.settings.CoreSettings
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,7 +82,7 @@ class VitroSentinelTest {
         assertEquals(wall, p.vitroTurnedOff?.atMs)
         val (_, on3) = start()
         assertFalse("the next start runs on the browser engine", on3)
-        // The panel says so once; Labs keeps why.
+        // The panel says so once; the dashboard settings keep the reason.
         assertTrue(p.takeVitroOffNotice())
         assertFalse(p.takeVitroOffNotice())
         assertNotNull(p.vitroTurnedOff)
@@ -293,7 +292,7 @@ class VitroSentinelTest {
         prefs().vitroCrashStrikes = 1
         prefs().turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", wall)
         assertNotNull(prefs().vitroTurnedOff)
-        // Settings → Labs (or `--ez vitro true`).
+        // Settings → Home Assistant & dashboard (or `--ez vitro true`).
         prefs().vitroEnabled = true
         assertNull(prefs().vitroTurnedOff)
         assertEquals(0, prefs().vitroCrashStrikes)
@@ -414,11 +413,11 @@ class VitroSentinelTest {
         assertTrue(prefs().vitroTurnedOff!!.reason.startsWith("IllegalStateException"))
     }
 
-    @Test fun theManageOverviewsEngineTileSaysSoAndOpensLabs() {
+    @Test fun theManageOverviewsEngineTileSaysSoAndOpensDashboardSettings() {
         val ok = AppManage.engineTile("GeckoView 145.0.1")
         assertEquals(Tile("Engine", "GeckoView 145", "Version 145.0.1", Tile.Tone.OK), ok)
         val off = AppManage.engineTile("GeckoView 145.0.1", vitroTurnedOff = true)
-        assertEquals(Tile("Engine", "GeckoView 145", AppManage.VITRO_OFF_TILE, Tile.Tone.PROBLEM, href = "/${CoreSettings.LABS}"), off)
+        assertEquals(Tile("Engine", "GeckoView 145", AppManage.VITRO_OFF_TILE, Tile.Tone.PROBLEM, href = "/dashboard"), off)
         assertEquals(Tile("Engine", "Unknown", "", Tile.Tone.OK), AppManage.engineTile(""))
     }
 }

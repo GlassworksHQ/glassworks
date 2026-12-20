@@ -24,6 +24,7 @@
     "@glassworks/fel": "0.1.1",
     "@glassworks/frame-card": "0.0.0",
     "@glassworks/frames": "0.0.0",
+    "@glassworks/i18n": "0.0.0",
     "@glassworks/generic-android-installer": "0.0.0",
     "@glassworks/kiln-core": "0.0.0",
     "@glassworks/lululemon-mirror-installer": "0.0.0",

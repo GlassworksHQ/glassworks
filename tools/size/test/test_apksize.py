@@ -113,6 +113,13 @@ class Owners(unittest.TestCase):
             self.assertEqual(A.owner_of_file(path, PARTS, []), (("engine", "vitro"), "other"))
         self.assertEqual(A.owner_of_file("dev/glassworks/other.json", PARTS, []), (("core", None), "other"))
 
+    def test_a_panes_catalog_is_its_own(self):
+        """A pane's texts (Java resources at dev/glassworks/i18n/<pane>/, docs/i18n.md) count in its row; pane-api's
+        language table and another module's catalog are core's."""
+        self.assertEqual(A.owner_of_file("dev/glassworks/i18n/timers/de.json", PARTS, []), (("pane", "timers"), "other"))
+        self.assertEqual(A.owner_of_file("dev/glassworks/i18n/languages.json", PARTS, []), (("core", None), "other"))
+        self.assertEqual(A.owner_of_file("dev/glassworks/i18n/core/en.json", PARTS, []), (("core", None), "other"))
+
     def test_vitro_carries_libwebrtc(self):
         """Vitro's WebRTC cameras (libs/ha-webrtc, engines/engine-vitro-webrtc): libwebrtc's classes, the library's and
         its native library count in Vitro's row, not core's."""

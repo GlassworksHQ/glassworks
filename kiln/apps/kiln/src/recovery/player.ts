@@ -10,7 +10,9 @@ import { MATERIAL as M } from './materials';
 
 export type { RecoveryData, Screw } from '@glassworks/kiln-core';
 
-export const LABELS: Record<string, string> = { screws: 'Take out the screws', cover: 'Remove the back cover', uart: 'Connect the UART leads', hold: 'Hold the button', plug: 'Plug in the USB cable', cord: 'Plug in the power cord', power: 'Switch the power on' };
+import { PLAYER_WORDS, type PlayerWords } from './labels';
+
+export { LABELS, PLAYER_WORDS, type PlayerWords } from './labels';
 
 const C = Math.cos(Math.PI / 6);
 const SN = 0.5;
@@ -150,7 +152,7 @@ export interface Player { draw(t: number): void; play(): void; seek(index: numbe
 interface Cam { f: Mm; a: Mm; z: number; r: number; dim: number }
 
 /** Draws `f` into `svg`. `onBeat` hears which step is playing (for the step chips). */
-export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) => void): Player {
+export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) => void, words: PlayerWords = PLAYER_WORDS): Player {
   const W = f.body.w, H = f.body.h;
   const { k, g } = fit(f);
   const s = S;
@@ -261,8 +263,8 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   const uartNote = uart ? `<g id="kr-uartNote" opacity="0" text-anchor="middle" font-family="var(--f-sans)">
     <rect x="100" y="300" width="440" height="82" rx="16" style="fill:var(--night);stroke:var(--ember-a)" stroke-opacity=".5"/>
     <text id="kr-uartTitle" x="320" y="325" font-size="18" font-weight="600" style="fill:var(--ember-b)"/>
-    <text x="320" y="348" font-size="16" style="fill:var(--s-fg)">Adapter → board · RX → TX · TX → RX · GND → GND</text>
-    <text x="320" y="369" font-size="15" style="fill:var(--s-fg)">Leave the adapter’s VCC disconnected.</text>
+    <text x="320" y="348" font-size="16" style="fill:var(--s-fg)">${words.wiring}</text>
+    <text x="320" y="369" font-size="15" style="fill:var(--s-fg)">${words.vcc}</text>
   </g>` : '';
 
   // A plug on its cable, pointing in along +x of its own frame; `id` names its parts (the USB's has none).
@@ -392,7 +394,7 @@ ${uartNote}
   bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
   const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
   const title = $('uartTitle');
-  if (title && uart) title.textContent = `${uart.label} · ${uart.voltage} V USB-TTL only`;
+  if (title && uart) title.textContent = words.uartTitle(uart.label, uart.voltage);
   const adjacent = $('adjacent');
   if (adjacent && row) adjacent.textContent = row.label;
   const never: Span = { start: 1e9, end: 1e9 };

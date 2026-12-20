@@ -1,7 +1,10 @@
 package dev.glassworks.auth
 
+import dev.glassworks.i18n.Catalog
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executor
+
+private val T = Catalog("auth")
 
 /**
  * "Join Home Assistant's Thread network" (GitHub issue #1): the panel gets the active dataset of HA's
@@ -44,7 +47,11 @@ class ThreadJoin(
         class Joined(val networkName: String, val revoked: Boolean = true) : State() {
             override fun toString() = "Joined($networkName${if (revoked) "" else ", sign-in not revoked"})"
         }
-        class Failed(val reason: String) : State() { override fun toString() = "Failed($reason)" }
+        /**
+         * [reason] in English: the Thread join sensor's state and the log's (docs/i18n.md). [shown]: the same in the
+         * panel's language, for a reason the panel words itself; null for one the radio or Home Assistant gave.
+         */
+        class Failed(val reason: String, val shown: (() -> String)? = null) : State() { override fun toString() = "Failed($reason)" }
     }
 
     /** Hands the dataset to the radio; returns null when accepted, else why not. Set by the service. */
@@ -96,7 +103,7 @@ class ThreadJoin(
             ++attempt
         }
         val base = haBase()
-        if (base == null) { set(State.Failed("Home Assistant's address isn't known yet")); return }
+        if (base == null) { set(State.Failed("Home Assistant's address isn't known yet") { T("auth.thread.no_address") }); return }
         val signedInTo = tokenBase()
         if (signedInTo != null && OAuth.origin(signedInTo) != OAuth.origin(base)) {
             needsAdmin("the panel's sign-in is for another Home Assistant address")
@@ -112,7 +119,7 @@ class ThreadJoin(
                     when (r) {
                         is ThreadFetch.Ok -> finish(r)
                         ThreadFetch.NotAdmin -> needsAdmin("the panel's Home Assistant user isn't an administrator")
-                        is ThreadFetch.NoPreferred -> set(State.Failed(noPreferred(r)))
+                        is ThreadFetch.NoPreferred -> set(State.Failed(noPreferred(r)) { noPreferredText(r) })
                         is ThreadFetch.Failed -> set(State.Failed(r.reason))
                     }
                 }
@@ -138,23 +145,23 @@ class ThreadJoin(
             if (revoked) AuthLog.i("Thread join: one-off sign-in revoked")
             else AuthLog.w("Thread join: couldn't revoke the one-off sign-in (Home Assistant not reachable)")
         }
-        val notRevoked = " The panel couldn't delete this sign-in: remove it under your Home Assistant profile → Security → Refresh tokens."
+        // The page's words are the panel's language; the state's reason stays as the log and the Thread join sensor say it.
+        fun notRevoked(text: String) = if (revoked) text else "$text ${T("auth.thread.not_revoked")}"
         return when (r) {
             is ThreadFetch.Ok -> {
                 val err = finish(r, revoked)
-                if (err == null) Outcome(true, "Joining ${r.networkName.ifEmpty { "your Thread network" }}",
-                    "The panel has the network's settings and is joining as a router. You can close this page." +
-                        if (revoked) "" else notRevoked,
+                if (err == null) Outcome(true,
+                    if (r.networkName.isEmpty()) T("auth.thread.joining.yours") else T("auth.thread.joining", "network" to r.networkName),
+                    notRevoked(T("auth.thread.joining.body")),
                     network = r.networkName.ifEmpty { null }, channel = r.channel)
-                else Outcome(false, "Couldn't join", err + if (revoked) "" else notRevoked)
+                else Outcome(false, T("auth.thread.failed"), notRevoked(err))
             }
             ThreadFetch.NotAdmin -> {
                 needsAdmin("the user who signed in isn't an administrator")
-                Outcome(false, "An administrator is needed",
-                    "Only Home Assistant administrators can read the Thread network's settings. Scan the code again and sign in as one.")
+                Outcome(false, T("auth.thread.admin_needed"), T("auth.thread.admin_needed.body"))
             }
-            is ThreadFetch.NoPreferred -> noPreferred(r).let { set(State.Failed(it)); Outcome(false, "No Thread network", it) }
-            is ThreadFetch.Failed -> { set(State.Failed(r.reason)); Outcome(false, "Couldn't join", r.reason.replaceFirstChar { it.uppercase() } + ".") }
+            is ThreadFetch.NoPreferred -> { set(State.Failed(noPreferred(r)) { noPreferredText(r) }); Outcome(false, T("auth.thread.none"), noPreferredText(r)) }
+            is ThreadFetch.Failed -> { set(State.Failed(r.reason)); Outcome(false, T("auth.thread.failed"), r.reason.replaceFirstChar { it.uppercase() } + ".") }
         }
     }
 
@@ -174,6 +181,10 @@ class ThreadJoin(
         set(if (err == null) State.Joined(r.networkName, revoked) else State.Failed(err))
         return err
     }
+
+    /** [noPreferred] for a person to read, in the panel's language. */
+    private fun noPreferredText(r: ThreadFetch.NoPreferred) =
+        if (r.known == 0) T("auth.thread.none.yet") else T("auth.thread.none.preferred", "count" to r.known)
 
     private fun noPreferred(r: ThreadFetch.NoPreferred) =
         if (r.known == 0) "Home Assistant has no Thread network yet (Settings → Devices & services → Thread)"
