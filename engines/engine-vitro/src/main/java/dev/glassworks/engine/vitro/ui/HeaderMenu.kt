@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -76,7 +77,8 @@ internal class HaDropdown(
     private val iconColor = theme.color("ha-color-on-neutral-normal")
     private val size = theme.headerSize(false)
     private val shadow = DialogShadow(theme.dark, dp, radius, theme.cardBackgroundColor, medium = true)
-    private val rows = LinearLayout(context).apply {
+    private var options = 0
+    private val rows = OptionList(context).apply {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
         clipToPadding = false
@@ -225,7 +227,7 @@ internal class HaDropdown(
      * `--ha-color-fill-primary-quiet-resting`. HA doesn't add a check mark.
      */
     fun addOption(label: String, selected: Boolean): View {
-        val item = row(label, if (selected) theme.color("ha-color-fill-primary-quiet-resting") else null)
+        val item = row(label, if (selected) theme.color("ha-color-fill-primary-quiet-resting") else null, OptionRow(context, options++, selected))
         item.isSelected = selected
         // Android lays the row out left to right on a panel (no supportsRtl), so the page's inline start is put by hand.
         if (pageRtl(this)) item.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
@@ -238,7 +240,7 @@ internal class HaDropdown(
     }
 
     /** An `ha-dropdown-item`: 1em inline padding, [fill] (a selected item's) under the ripple, and the focus ring. */
-    private fun row(label: String, fill: Int?) = LinearLayout(context).apply {
+    private fun row(label: String, fill: Int?, item: LinearLayout = LinearLayout(context)) = item.apply {
         contentDescription = label
         gravity = Gravity.CENTER_VERTICAL
         setPadding(px(size), 0, px(size), 0)
@@ -300,6 +302,31 @@ internal class HaDropdown(
         (rows.getChildAt(0)?.takeIf { it.isEnabled } ?: this).apply {
             isFocusableInTouchMode = true
             requestFocus()
+        }
+    }
+
+    /**
+     * The options' list for TalkBack, as the PopupMenu it replaces read: a list of so many items, one of them selected.
+     * A menu of actions (the header's, the camera's) has no options and stays a plain group.
+     */
+    private inner class OptionList(context: android.content.Context) : LinearLayout(context) {
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            if (options == 0) return
+            info.className = "android.widget.ListView"
+            info.collectionInfo = AccessibilityNodeInfo.CollectionInfo.obtain(options, 1, false, AccessibilityNodeInfo.CollectionInfo.SELECTION_MODE_SINGLE)
+        }
+    }
+
+    /** One option for TalkBack: item [index] of the list, checkable, and checked and selected when it's the [selected] one. */
+    private class OptionRow(context: android.content.Context, private val index: Int, private val selected: Boolean) : LinearLayout(context) {
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            info.className = "android.widget.CheckedTextView"
+            info.isCheckable = true
+            info.isChecked = selected
+            info.isSelected = selected
+            info.collectionItemInfo = AccessibilityNodeInfo.CollectionItemInfo.obtain(index, 1, 0, 1, false, selected)
         }
     }
 

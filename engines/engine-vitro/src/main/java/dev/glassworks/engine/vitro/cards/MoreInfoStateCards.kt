@@ -360,7 +360,8 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
      * with `--ha-border-radius-lg` corners, drawn over the value and the arrow as HA's `.select-anchor::before` is
      * ([HaSelectMenuBox]); its icon box empty (only its 10 px gap shows), the selected option's label (14 px), and a
      * 20 px `mdi:menu-down` 10 px from the end. The label (the entity's name) is visually hidden: it names
-     * the menu for TalkBack. A tap lists the options, the selected one checked; another one picked is selected.
+     * the menu for TalkBack. A tap lists the options ([showOptions]), the selected one highlighted; another one picked is
+     * selected.
      */
     @SuppressLint("ViewConstructor")
     private inner class SelectMenu : HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {

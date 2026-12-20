@@ -46,6 +46,8 @@ internal open class HaSelectMenuBox(context: Context, private val fill: Drawable
         val menu = HaDropdown(this, theme, centred = true) { window.dismiss() }
         for ((value, label) in options) {
             menu.addOption(label, value == selected).setOnClickListener {
+                // A list already closed (its sheet closing, say) picks nothing.
+                if (!window.isShowing) return@setOnClickListener
                 window.dismiss()
                 pick(value)
             }
@@ -64,9 +66,20 @@ internal open class HaSelectMenuBox(context: Context, private val fill: Drawable
         if (!isInTouchMode) menu.focusFirstRow()
     }
 
-    override fun onDetachedFromWindow() {
+    /** Closes the open option list, if any: its window stays up until this box leaves its own, or something closes it. */
+    fun closeOptions() {
         openMenu?.dismiss()
+    }
+
+    override fun onDetachedFromWindow() {
+        closeOptions()
         super.onDetachedFromWindow()
+    }
+
+    // The list was placed and sized for the old screen; a rotation (or any change the activity handles itself) closes it.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        closeOptions()
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -89,6 +102,15 @@ internal open class HaSelectMenuBox(context: Context, private val fill: Drawable
         if (underFill && child is MdiIconView) false else super.drawChild(canvas, child, drawingTime)
 
     companion object {
+        /**
+         * Closes every option list opened under [root]: a More Info sheet that starts closing takes its lists with it, as
+         * it does the camera's menu, instead of leaving them over its exit animation, where a tap would still pick.
+         */
+        fun closeOptionsUnder(root: View) {
+            if (root is HaSelectMenuBox) root.closeOptions()
+            if (root is android.view.ViewGroup) for (i in 0 until root.childCount) closeOptionsUnder(root.getChildAt(i))
+        }
+
         /** The value's `letter-spacing`: `.select-anchor`'s 0.25px, which `.value` inherits, on its 14 px. */
         const val VALUE_LETTER_SPACING_EM = 0.25f / 14f
     }
