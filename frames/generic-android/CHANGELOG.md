@@ -16,6 +16,13 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Every panel’s Screen, Camera and Notifications pages offer their Home Assistant blueprints,** not just the Aqara S1’s. (#2832)
 - **Holding the Home Assistant title or menu button in Vitro’s sidebar opens Home Assistant’s sidebar editor,** as it does in Home Assistant. Closing the editor returns you to the same page. (#2833)
 
+### Changed
+
+- **Vitro dashboards open faster on slower panels.** The app compiles the libraries that Vitro’s cards and cameras use ahead of time, and the video player no longer keeps a hidden video surface when nothing plays. On an NSPanel Pro 120, the heavy reference dashboard’s median open went from 12.5 s to 7.3 s. (#3057, #3077)
+- **Vitro draws one-line text a little faster.** Names, labels and states no longer measure their text twice; they look the same. (#3081)
+- **Panels return to the saved dashboard when the screen times out.** To keep a subview or a page opened by Home Assistant on screen, turn off **Return to dashboard when idle** in Screen settings. (#3145)
+- **Kiln points tablets that only run 32-bit apps to the 32-bit build.** When the browser can’t tell which build fits, the download page shows a clear “Get the 32-bit build” option for when Android says “App not installed”. (#3074)
+
 ### Fixed
 
 - **Vitro’s Shortcut cards keep their default label and icon when you leave those options blank.** An empty description no longer shows “null”.
@@ -65,6 +72,15 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Vitro draws Home Assistant 2026.12.2’s updated cover, camera and media details.** That covers the cover dialog’s handle and arrows, a camera’s More Info filling the phone sheet with its picture, the camera placeholder and Live badge, and the narrow media card’s Pause button at full size. (#3015)
 - **Vitro’s Activity panel matches Home Assistant more closely.** On the wide layout, event times and later days’ rows no longer sit a pixel above or below Home Assistant’s, and the arrow between a name and its state is dimmed instead of as dark as the text. (#3022, #3048)
 - **Vitro draws the alarm panel’s state chip at Home Assistant’s width.** In narrow cards the chip no longer runs a pixel further past the card. (#3054)
+- **Vitro mirrors the dashboard, More Info and more cards in right-to-left languages, as Home Assistant does.** In Hebrew and Arabic, sections start on the right, tiles show their icon on the right, and entity rows put the toggle on the left. Rows with sliders, dropdowns and buttons, tile features, and the weather, to-do, glance, alarm panel and bar cards run from the right. More Info’s header buttons, thermostat ± controls, cover buttons and select menus, and the weather and light dialogs, follow the right-to-left order too. (#3056, #3085, #3095, #3110)
+- **A Hebrew or Arabic name in an English dashboard starts at the left, as in Home Assistant.** Tile, entities, Mushroom and other names no longer sit against the right edge, card titles in a Hebrew dashboard sit at the right again, and a long Hebrew name cut short keeps its end. (#3035)
+- **Hebrew and Arabic titles sit where Home Assistant draws them.** A Hebrew More Info title no longer sits a few pixels low with its last letter cut, an entities card with a Hebrew title keeps Home Assistant’s header height, and an Arabic glance card title no longer draws a few pixels high. (#3076, #3094, #3123)
+- **Menu values with a modifier letter read as in Home Assistant in right-to-left languages.** A select value such as “Autoˆ” puts the modifier letter where Home Assistant does in Hebrew and Arabic. (#3131)
+- **Vitro’s alarm panel card and alarm More Info match Home Assistant.** The chip shows Home Assistant’s shield icon while the alarm arms or disarms, and the arm buttons are Home Assistant’s width. The title, chip label, code label and keypad digits sit on Home Assistant’s rows, the code field’s line is one pixel thick, and the More Info mode labels no longer sit high in their buttons. (#3066, #3067, #3080, #3129)
+- **Vitro’s History and Activity panels line up with Home Assistant.** Two-line rows on the wide Activity panel, and narrow rows and later days’ headers, no longer sit a pixel low. The “No results found” heading and “Change sources” button sit on Home Assistant’s rows. (#3069, #3114, #3125, #3146)
+- **Vitro draws the letters of one-line labels at Home Assistant’s subpixel positions,** so labels like “Add target” no longer have letters shifted by a fraction of a pixel. (#3034)
+- **Vitro draws a few theme colors as Home Assistant does.** The calendar’s Today button and the entities card’s Run button use Home Assistant’s blue in light mode, a loading tile’s placeholder bar is Home Assistant’s grey, and the camera’s “enhanced by cloud” tag follows a theme that sets only a primary color. (#3084, #3130)
+- **A scene’s Activate button and an event entity’s row line up with Home Assistant’s.** The Activate label and the event’s time and type no longer sit a few pixels low. (#3120, #3126)
 
 ## [1.1.8] - 2026-12-15
 
