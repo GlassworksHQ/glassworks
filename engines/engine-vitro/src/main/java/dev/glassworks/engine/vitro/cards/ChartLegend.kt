@@ -268,8 +268,9 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         }
         var y = topPad.toFloat()
         val w = r - l
-        // The `ul` wraps from the inline start: from the right in a right-to-left page (#3027).
-        val rtl = dev.glassworks.engine.vitro.ui.rtlByHand(this)
+        // The `ul` wraps from the inline start: from the right in a right-to-left page (#3027). The rows are placed by hand,
+        // which Android's own direction doesn't flip, so a page laid out right to left by Android reads so too (#3222 review).
+        val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
         for (row in rows(w)) {
             val total = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
             val rowH = row.maxOf { it.measuredHeight }
