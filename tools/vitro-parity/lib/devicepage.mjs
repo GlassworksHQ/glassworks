@@ -208,7 +208,66 @@ export async function pageProbe(opts, topLevelViewCards) {
   // yet: one with a state object and neither an `ha-icon` nor its fallback `ha-svg-icon` drawn is waiting too.
   const iconsPending = all.filter((e) => (e.localName === 'ha-icon' && e.icon && !(e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon')?.path))
     || (e.localName === 'ha-state-icon' && e.stateObj && e.hasUpdated && !(e.shadowRoot && e.shadowRoot.querySelector('ha-icon, ha-svg-icon')))).length;
-  const updating = all.filter((e) => e.isUpdatePending === true).length;
+  // An `ha-button` whose default-slot label hasn't rendered yet (GeckoView b674, #3219: every `t-row-button-*` pill
+  // captured empty and collapsed while light DOM held "Run", `hasUpdated`/`isUpdatePending` stayed settled). Counted in
+  // `updating` too so DeviceParityRun's existing `webFlagsPending` gate waits for it without Kotlin changes.
+  const defaultSlot = (root) => (root ? [...root.querySelectorAll('slot')].find((s) => !s.getAttribute?.('name')) || null : null);
+  const buttonPending = (e) => {
+    if (e.localName !== 'ha-button' || e.isConnected === false) return false;
+    if (e.loading === true || (typeof e.hasAttribute === 'function' && e.hasAttribute('loading'))) return false;
+    const st = getComputedStyle(e);
+    if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return false;
+    const rect = typeof e.getBoundingClientRect === 'function' ? e.getBoundingClientRect() : null;
+    if (rect && (rect.width <= 0 || rect.height <= 0)) return false;
+    if (e.hasUpdated === false) return true;
+    const defaultLight = [...(e.childNodes || [])].filter((n) => {
+      if (n.nodeType === 3) return (n.textContent || '').trim() !== '';
+      if (n.nodeType !== 1 || n.getAttribute?.('slot') || (n.textContent || '').trim() === '') return false;
+      const ns = getComputedStyle(n);
+      return ns.display !== 'none' && ns.visibility !== 'hidden';
+    });
+    if (!defaultLight.length) return false;
+    const sr = e.shadowRoot;
+    if (!sr) return true;
+    const wa = sr.querySelector('wa-button');
+    if (wa && wa.hasUpdated === false) return true;
+    const slots = [defaultSlot(sr), defaultSlot(wa?.shadowRoot)].filter(Boolean);
+    if (!slots.length) return true;
+    for (const slot of slots) {
+      if (typeof slot.assignedNodes !== 'function') continue;
+      const nodes = slot.assignedNodes({ flatten: true }).filter((n) => (
+        n.nodeType === 3 ? (n.textContent || '').trim() !== ''
+          : n.nodeType === 1 && (n.textContent || '').trim() !== ''
+      ));
+      if (!nodes.length) return true;
+      const drawn = nodes.some((n) => {
+        if (n.nodeType === 1) {
+          const ns = getComputedStyle(n);
+          if (ns.display === 'none' || ns.visibility === 'hidden') return false;
+          const nr = typeof n.getBoundingClientRect === 'function' ? n.getBoundingClientRect() : null;
+          return !nr || (nr.width >= 1 && nr.height >= 1);
+        }
+        if (typeof document.createRange !== 'function') return true;
+        try {
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          const nr = r.getBoundingClientRect();
+          return nr.width >= 1 && nr.height >= 1;
+        } catch (err) {
+          return true;
+        }
+      });
+      if (!drawn) return true;
+    }
+    const label = wa?.shadowRoot?.querySelector('.label, [part~="label"]');
+    if (label && typeof label.getBoundingClientRect === 'function') {
+      const lr = label.getBoundingClientRect();
+      if (lr.width < 1 || lr.height < 1) return true;
+    }
+    return false;
+  };
+  const buttonsPending = all.filter(buttonPending).length;
+  const updating = all.filter((e) => e.isUpdatePending === true).length + buttonsPending;
   // A card or element whose code is still a lazy chunk on its way (a custom element not defined yet), and a chart whose
   // ECharts hasn't drawn (no canvas or svg in it yet): the page isn't finished either (CI caught graphs and shortcut
   // cards still blank on a screen that held still).
@@ -1426,7 +1485,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, mjpegBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, mjpegBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
