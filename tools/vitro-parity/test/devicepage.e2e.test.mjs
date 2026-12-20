@@ -310,6 +310,38 @@ test('visible text: a surrogate pair whose halves have boxes of their own is rea
   }
 });
 
+// Simulate split ranges and zero-width carets even in browsers that return the whole glyph for each unit.
+test('visible text: flags and joined emoji cross the clip as whole graphemes (#3135)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    const clusters = ['\u{1F1E8}\u{1F1E6}', '\u{1F469}\u200D\u{1F4BB}', '\u{1F44D}\u{1F3FD}', '\u2764\uFE0F', 'e\u0301'];
+    await page.setContent('<style>body{margin:0;font:16px/24px sans-serif}.c{overflow:hidden;width:200px;white-space:nowrap;text-transform:uppercase}</style>'
+      + '<masonry-layout><hui-card><div>' + clusters.map((c) => '<div class="c">Hall ' + c + '</div>').join('') + '</div></hui-card></masonry-layout>');
+    await page.evaluate(() => {
+      const orig = Range.prototype.getClientRects;
+      Range.prototype.getClientRects = function () {
+        const n = this.startContainer;
+        if (n.nodeType === 3 && n === this.endContainer && this.endOffset === this.startOffset + 1 && this.startOffset >= 5) {
+          const top = n.parentElement.getBoundingClientRect().top;
+          // One interior unit carries the advance. The others sit at the trailing caret.
+          if (n.textContent.includes('\u200D')) {
+            return [this.startOffset === 7 ? new DOMRect(190.25, top, 20, 20) : new DOMRect(210.25, top, 0, 20)];
+          }
+          const width = 20 / (n.length - 5);
+          return [new DOMRect(190.25 + (this.startOffset - 5) * width, top, width, 20)];
+        }
+        return orig.call(this);
+      };
+    });
+    const r = await page.evaluate('(' + probeSource(topLevelViewCards) + ')({})');
+    assert.deepEqual(r.texts.map((t) => [t.visible, t.inner, t.outer]), clusters.map((c) => ['HALL', 'HALL', 'HALL ' + c.toUpperCase()]));
+  } finally {
+    await browser.close();
+  }
+});
+
 // #3035's device run (w150 tile-name-hebrew-full-width): in a left-to-right line, a Hebrew name's kept letters are its
 // visual left, so the last one kept is the leftmost. The "…" is still at the line's right, after the rightmost glyph,
 // and the run's box takes it in there, as Vitro's dump does.

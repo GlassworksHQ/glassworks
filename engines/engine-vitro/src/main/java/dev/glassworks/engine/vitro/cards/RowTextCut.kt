@@ -9,27 +9,26 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristic
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import kotlin.math.ceil
 
-/**
- * The cut of an entities row's name that is a left-to-right line holding right-to-left text, as Gecko cuts it (#3045):
- * the clusters that fit from the visual left ([GeckoTextCut.ltrCut]), for a Hebrew name its last letters, then the "…".
- * When none with ink fits, Gecko clips the line bare, and so does the row (its name [squeezes]).
- */
+/** A row keeps the clusters at the paragraph's visual start, up to the ellipsis (#3045, #3111). */
 internal object RowTextCut {
-    /**
-     * Whether a cut ([keep] chars of [text], not [GeckoTextCut.WHOLE]) of a [dir] paragraph is such a line. Not in a
-     * right-to-left page ([pageRtl]), whose names keep their logical cut (#3027 tracks those pages).
-     */
-    fun applies(text: CharSequence, keep: Int, dir: TextDirectionHeuristic, pageRtl: Boolean): Boolean =
-        !pageRtl && keep != GeckoTextCut.WHOLE && !dir.isRtl(text, 0, text.length) && GeckoTextCut.hasRtl(text)
+    fun fromRight(dir: TextDirectionHeuristic): Boolean =
+        dir === TextDirectionHeuristics.RTL || dir === TextDirectionHeuristics.FIRSTSTRONG_RTL
 
-    /** The clusters Gecko keeps before the "…" in [width] px, or null when it clips the line bare. */
-    fun prefix(text: CharSequence, paint: TextPaint, width: Int, density: Float, keep: Int): String? =
-        GeckoTextCut.ltrCut(text, paint, width.toFloat(), density, keep, GeckoTextCut.CLIP).second
+    fun applies(text: CharSequence, keep: Int, dir: TextDirectionHeuristic): Boolean =
+        keep != GeckoTextCut.WHOLE && (fromRight(dir) || (!dir.isRtl(text, 0, text.length) && GeckoTextCut.hasRtl(text)))
+
+    /** Null when the marker leaves no visible cluster, so the row clips the line bare. */
+    fun prefix(text: CharSequence, paint: TextPaint, width: Int, density: Float, rtl: Boolean): String? {
+        val box = width.toFloat()
+        val kept = if (rtl) GeckoTextCut.rtlPrefix(text, paint, box, density) else GeckoTextCut.ltrPrefix(text, paint, box, density)
+        return kept.ifEmpty { null }
+    }
 
     /**
      * [kept] chars (a [prefix], or the logical start Android's ellipsis keeps) and the "…", a run of its own as Gecko's

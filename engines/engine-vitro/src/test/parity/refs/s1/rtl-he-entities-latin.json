@@ -1,0 +1,293 @@
+{
+ "case": "rtl-he-entities-latin",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3be08bf8452d42b594d8ee7e4d4cbc542c0dd81de93418d708e5ebf4020649c8",
+ "captureEnv": 5,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 240
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 223.58,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen ceiling light",
+   "x": 281.08,
+   "y": 21,
+   "w": 201.92,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen ceiling light",
+   "x": 305.69,
+   "y": 77.59,
+   "w": 121.31,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen temperature sensor",
+   "x": 254.91,
+   "y": 125.59,
+   "w": 172.09,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.5 °C",
+   "x": 17,
+   "y": 125.59,
+   "w": 45.08,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מכונת קפה",
+   "x": 362.14,
+   "y": 164.8,
+   "w": 64.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "switch.coffee_maker",
+   "x": 297.55,
+   "y": 187.19,
+   "w": 129.45,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "light.kitchen_ceiling": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness",
+    "brightness": 77,
+    "friendly_name": "Kitchen ceiling light",
+    "supported_features": 0
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "sensor.kitchen_temperature": {
+   "s": "21.5",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Kitchen temperature sensor"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "switch.coffee_maker": {
+   "s": "off",
+   "a": {
+    "friendly_name": "מכונת קפה"
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "light.kitchen_ceiling",
+    "pl": "template",
+    "en": "Kitchen ceiling light"
+   },
+   {
+    "ei": "sensor.kitchen_temperature",
+    "pl": "template",
+    "dp": 1,
+    "en": "Kitchen temperature sensor"
+   },
+   {
+    "ei": "switch.coffee_maker",
+    "pl": "demo",
+    "en": "מכונת קפה"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "light",
+    "sensor",
+    "switch"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.light.entity_component._.state.off": "כבוי",
+    "component.light.entity_component._.state.on": "מופעל",
+    "component.light.entity_component._.state_attributes.brightness.name": "בהירות",
+    "component.light.entity_component._.state_attributes.color_mode.name": "מצב צבע",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "בהירות בלבד",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "טמפרטורת צבע",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "הפעלה/כיבוי",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "לא ידוע",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "לבן",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "טמפרטורת צבע (קלווין)",
+    "component.light.entity_component._.state_attributes.effect.name": "אפקט",
+    "component.light.entity_component._.state_attributes.effect.state.off": "כבוי",
+    "component.light.entity_component._.state_attributes.effect_list.name": "אפקטים זמינים",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "טמפרטורת צבע מקסימלית (קלווין)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "טמפרטורת צבע מינימלית (קלווין)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "מצבי צבע זמינים",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "בהירות בלבד",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "טמפרטורת צבע",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "הפעלה/כיבוי",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "לא ידוע",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "לבן",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.sensor.entity_component._.state.off": "כבוי",
+    "component.sensor.entity_component._.state.on": "מופעל",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "איפוס אחרון",
+    "component.sensor.entity_component._.state_attributes.options.name": "מצבים אפשריים",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "מצב מחלקה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "זווית מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "סה\"כ",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "סה\"כ גידול",
+    "component.sensor.entity_component.temperature.name": "טמפרטורה",
+    "component.switch.entity_component._.state.off": "כבוי",
+    "component.switch.entity_component._.state.on": "מופעל"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

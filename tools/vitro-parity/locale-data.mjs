@@ -364,6 +364,9 @@ const same = (a, b) => {
 };
 const wrong = (t, tag) => !same(t.locale, tag)
   || Object.values(t.date).some((f) => (f.months || []).some((m) => /^M\d\d$/.test(m)));
+// GeckoView uses the newer Hebrew relative-time patterns (CLDR 48, #3115). Take all
+// relative units from the pinned Node ICU so hours, minutes and dates agree.
+const relativeFromNode = ['he'];
 const fromNode = [];
 const rejected = [];
 for (const tag of tags) {
@@ -373,6 +376,15 @@ for (const tag of tags) {
     t.source = 'node';
     fromNode.push(tag);
     if (wrong(t, tag)) { rejected.push(`${tag} (resolved to ${t.locale})`); continue; }
+  }
+  if (relativeFromNode.includes(tag)) {
+    const node = t.source === 'node' ? t : capture(tag);
+    const resolved = new Intl.RelativeTimeFormat(tag).resolvedOptions().locale;
+    if (wrong(node, tag) || !same(resolved, tag)) {
+      await browser.close();
+      throw new Error(`Node ICU did not resolve ${tag} (table: ${node.locale}, relative time: ${resolved})`);
+    }
+    t.relative = node.relative;
   }
   tables[tag] = t;
 }
@@ -449,6 +461,7 @@ writeFileSync(join(OUT, 'languages.json'), JSON.stringify({
   // Where the tables marked "source": "node" came from (Chromium's own ICU version isn't visible to a page). A full
   // run takes all of theirs from this one; `--duration-only` records its own Node as `durationNode`.
   node: { icu: process.versions.icu, cldr: process.versions.cldr },
+  relativeFromNode,
   // findAvailableLanguage's list: the languages the frontend has translations for.
   languages,
   tags: Object.keys(tables).sort(),
