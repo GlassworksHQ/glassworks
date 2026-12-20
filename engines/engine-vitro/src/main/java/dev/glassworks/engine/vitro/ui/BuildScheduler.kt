@@ -60,6 +60,7 @@ internal class SlicedBuild(
     var longestMs = 0L
     /** [VitroView.onFirstScreenDrawn] has been told for this build. */
     var firstScreenTold = false
+    var previousFrameOverBudget = false
     val run = Runnable { scheduler.runSlice(this, budgetMs = scheduler.restBudget()) }
     private var scheduled: (() -> Unit)? = null
 
@@ -390,8 +391,15 @@ internal class BuildScheduler(private val view: VitroView) {
     fun restBudget(): Long {
         val began = frameWorkStartedAt
         frameWorkStartedAt = -1L
-        if (began < 0) return REST_SLICE_BUDGET_MS
-        return (FRAME_TARGET_MS - (sliceClock() - began)).coerceIn(MIN_REST_SLICE_MS, REST_SLICE_BUDGET_MS)
+        val frameMs = if (began < 0) 0L else sliceClock() - began
+        val build = building
+        val over = frameMs >= FRAME_TARGET_MS
+        // When traversal alone repeatedly uses the whole target, the 8 ms minimum can force
+        // one traversal per card. Give the next batch the first pass's 16 ms instead. A single
+        // expensive layout (or the first normal frame after a run of them) keeps its usual budget.
+        val floor = if (over && build?.previousFrameOverBudget == true) SLICE_BUDGET_MS else MIN_REST_SLICE_MS
+        build?.previousFrameOverBudget = over
+        return (FRAME_TARGET_MS - frameMs).coerceIn(floor, REST_SLICE_BUDGET_MS)
     }
 
     /**
