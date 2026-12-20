@@ -14,6 +14,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
@@ -110,13 +113,20 @@ internal class MoreInfoHistoryView(
     init {
         orientation = VERTICAL
         val side = px(24f)
-        // .header: History (and the aggregate note) on the left, Show more on the right, centred on each other.
-        val header = LinearLayout(ctx.context).apply {
+        // .header: History (and the aggregate note) at the inline start, Show more at the end, centred on each other:
+        // from the right in a right-to-left page.
+        val header = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(side, 0, side, 0)
         }
-        val titles = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+        // Each title at the column's inline start: on its right in a right-to-left page.
+        val titles = object : LinearLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                mirrorChildren(this)
+            }
+        }.apply { orientation = VERTICAL }
         val h2 = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM)
         line(h2, HaText.ui("ui.dialogs.more_info_control.history"), 20f, 1.6f)
         titles.addView(h2, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -133,6 +143,8 @@ internal class MoreInfoHistoryView(
         }
         line(showMore, HaText.ui("ui.dialogs.more_info_control.show_more"), 14f, 1.6f)
         header.addView(showMore, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // HA's history section sets no `direction`: its texts read in the page's (#3027).
+        listOf(h2, aggregate, showMore).forEach { (it as? GeckoCutText)?.pageParagraph = true }
         addView(header, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = px(8f) })
 
         val body = LinearLayout(ctx.context).apply {
