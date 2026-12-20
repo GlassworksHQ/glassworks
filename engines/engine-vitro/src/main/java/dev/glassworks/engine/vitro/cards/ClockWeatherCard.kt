@@ -139,7 +139,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 rightOffset = 0
             }
             val target = (max - rightOffset).coerceIn(0, max)
-            val geometryChanged = changed || max != lastMax || width != lastWidth || scrollX != prevScrollX || scrollX != target
+            val geometryChanged = max != lastMax || width != lastWidth || scrollX != prevScrollX || scrollX != target
             lastMax = max
             lastWidth = width
             if (geometryChanged) {

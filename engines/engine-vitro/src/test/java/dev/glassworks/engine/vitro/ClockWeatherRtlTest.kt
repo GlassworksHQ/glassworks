@@ -111,6 +111,22 @@ class ClockWeatherRtlTest {
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     @Test
+    fun verticalShiftKeepsHebrewStripFlingMoving() {
+        hebrew()
+        val strip = all(show(card(stripCount = 10, hourlyCount = 12), widthPx = 300))
+            .filterIsInstance<HorizontalScrollView>().single()
+        val end = strip.getChildAt(0).width - strip.width
+        assertTrue("strip overflows", end > 0)
+        strip.scrollTo(end, 0)
+        ShadowLooper.idleMainLooper()
+        strip.fling(-1000)
+        strip.layout(strip.left, strip.top + 10, strip.right, strip.bottom + 10)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50))
+        strip.computeScroll()
+        assertTrue("a vertical shift left the fling at ${strip.scrollX} of $end", strip.scrollX < end)
+    }
+
+    @Test
     fun hebrewMirrorsTemperatureDateAndHeaderOrder() {
         hebrew()
         val views = all(show(card()))
