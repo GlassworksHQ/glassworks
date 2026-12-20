@@ -336,7 +336,7 @@ object ParityGates {
      * weight alone doesn't count either. A modifier changing ends moves the rest of the word by several px
      * even when the reader reports the same string and both runs have the same width, weight and height.
      */
-    private fun horizontalDistance(a: Profile, b: Profile): Double {
+    internal fun horizontalDistance(a: Profile, b: Profile): Double {
         val width = max(a.width, b.width)
         val leftA = (width - a.width) / 2
         val leftB = (width - b.width) / 2

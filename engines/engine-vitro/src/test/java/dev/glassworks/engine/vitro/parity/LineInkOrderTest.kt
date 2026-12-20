@@ -41,6 +41,22 @@ class LineInkOrderTest {
         assertEquals(emptyList<String>(), problems(pixels("fixed-vitro"), fixed = true))
     }
 
+    private fun profile(weights: List<Double>): ParityGates.Profile {
+        val mass = weights.sum()
+        return ParityGates.Profile(mass, weights.size, 1, columns = weights.map { it / mass })
+    }
+
+    @Test fun aTwoPercentStretchOfALongLineOnlyChangesItsWidth() {
+        fun stripes(width: Int) = profile(List(width) { if ((it * 8 / width) % 2 == 0) 1.0 else 0.25 })
+        assertEquals(0.0, ParityGates.horizontalDistance(stripes(400), stripes(408)), 1e-9)
+    }
+
+    @Test fun evenAndOddExtentsShareAFractionalCenter() {
+        val even = profile(List(40) { 1.0 })
+        val odd = profile(List(41) { 1.0 })
+        assertEquals(0.0, ParityGates.horizontalDistance(even, odd), 1e-9)
+    }
+
     @Test fun fractionalPlacementDoesNotChangeTheOrder() {
         val web = pixels("web")
         // Half a device pixel right, averaging adjacent grey pixels.
