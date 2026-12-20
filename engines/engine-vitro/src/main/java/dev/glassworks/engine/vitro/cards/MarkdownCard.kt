@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import kotlin.math.roundToInt
 
@@ -211,7 +212,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         val cardHost = MdNode("hui-markdown-card", mapOf(CssSelector.HOST_ATTR to ""))
         val haCard = cardHost.add(MdNode("ha-card", if (classes.isEmpty()) emptyMap() else mapOf("class" to classes)))
         val haMarkdown = haCard.add(MdNode("ha-markdown"))
-        MdCascade.apply(cardHost, renderer.defaultRootStyle(), listOf(CARD_HOST to 1, cardSheet to 2, CARD_STYLES to 3), ctx.theme.vars)
+        MdCascade.apply(cardHost, renderer.defaultRootStyle(), listOf(CARD_HOST to 1, cardSheet to 2, CARD_STYLES to 3), ctx.theme.vars, pageRtl(this))
         // A card rule the surface's own reading can't place (`ha-card:has(ha-markdown) { background }`, which needs
         // the card's content): the cascade's background for ha-card fills the card.
         cascadeFill = if (!textOnly && cardCss?.contains(":has(") == true) haCard.style?.background else null

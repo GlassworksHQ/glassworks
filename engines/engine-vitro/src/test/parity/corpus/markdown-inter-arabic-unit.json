@@ -1,0 +1,19 @@
+{
+ "title": "Inter keeps Latin and Arabic labels on the same line height with a smaller temperature unit (#3188).",
+ "frames": ["s1"],
+ "theme": "Vitro Glass",
+ "card": {
+  "type": "markdown",
+  "text_only": true,
+  "content": "Kitchen <small>°C</small>\n\nالمطبخ <small>°C</small>",
+  "card_mod": {
+   "style": {
+    "ha-markdown$": "ha-markdown-element p { font-size: 24px; line-height: 1.5; margin: 0 } ha-markdown-element small { font-size: 0.8em }"
+   }
+  }
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}
