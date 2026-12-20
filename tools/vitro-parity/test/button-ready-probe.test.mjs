@@ -249,3 +249,80 @@ test('icon-only (start, default, and slot=""), loading, hidden, detached, and hi
   r = await pageProbe({}, () => []);
   assert.deepEqual([r.buttonsPending, r.updating], [0, 0]);
 });
+
+test('a perform-action row rendered before its Run translation waits for HA to redraw it (#3268)', async () => {
+  const light = [];
+  const button = makeHaButton({ light, labelRect: { width: 0, height: 17 }, buttonRect: { width: 25, height: 32 } });
+  let label = '';
+  let requests = 0;
+  const row = new El('hui-call-service-row', {
+    shadow: [new El('div', { children: [button] })],
+    props: {
+      _config: { type: 'button', action_name: '' },
+      hass: { localize: (key) => key === 'ui.card.service.run' ? label : '' },
+      requestUpdate() { requests++; },
+    },
+  });
+  button.getRootNode = () => row.shadowRoot;
+  mount([row]);
+  const check = async (opts = {}) => {
+    const r = await pageProbe(opts, () => []);
+    return [r.buttonsPending, r.updating, requests];
+  };
+  assert.deepEqual(await check(), [1, 1, 0], 'no translation yet');
+  label = 'Exécuter';
+  assert.deepEqual(await check({ freeze: true }), [1, 1, 0], 'capture only observes');
+  assert.deepEqual(await check(), [1, 1, 1], 'hass changed without a Lit update');
+  assert.deepEqual(await check(), [1, 1, 1], 'do not keep scheduling the same render');
+  light.push(new TextNode(label, { width: 54, height: 17 }));
+  button._rect = { width: 79, height: 32 };
+  assert.deepEqual(await check(), [1, 1, 1], 'the slot is still collapsed');
+  button.shadowRoot.querySelector('.label')._rect = { width: 54, height: 17 };
+  assert.deepEqual(await check(), [0, 0, 1]);
+  light.length = 0;
+  assert.deepEqual(await check(), [1, 1, 2], 'a later empty render can recover independently');
+
+  light.push(new TextNode(label, { width: 54, height: 17 }));
+  assert.deepEqual(await check({ freeze: true }), [0, 0, 2], 'only a frozen probe sees the restored label');
+  light.length = 0;
+  assert.deepEqual(await check({ freeze: true }), [1, 1, 2], 'capture cannot request another render');
+  assert.deepEqual(await check(), [1, 1, 3], 'the next readiness probe can refresh the same button');
+});
+
+test('empty, icon-only, hidden and deliberately blank labels need no Run translation (#3268)', async () => {
+  const rowWith = (button, config) => {
+    const row = new El('hui-call-service-row', {
+      shadow: [button],
+      props: { _config: config, hass: { localize: () => 'Run' }, requestUpdate: () => assert.fail('unexpected render') },
+    });
+    button.getRootNode = () => row.shadowRoot;
+    return row;
+  };
+  mount([
+    makeHaButton({ light: [] }),
+    rowWith(makeHaButton({ light: [new El('ha-icon')] }), { type: 'button' }),
+    rowWith(makeHaButton({ light: [], buttonStyle: { display: 'none' } }), { type: 'button' }),
+    rowWith(makeHaButton({ light: [new TextNode(' ')] }), { type: 'button', action_name: ' ' }),
+  ]);
+  const result = await pageProbe({}, () => []);
+  assert.deepEqual([result.buttonsPending, result.updating], [0, 0]);
+});
+
+test('a button row uses the same default, but leaves an in-flight Lit update alone (#3268)', async () => {
+  const button = makeHaButton({ light: [] });
+  let requests = 0;
+  const row = new El('hui-button-row', {
+    shadow: [button],
+    props: {
+      _config: { type: 'button' }, isUpdatePending: true,
+      hass: { localize: () => 'Run' }, requestUpdate() { requests++; },
+    },
+  });
+  button.getRootNode = () => row.shadowRoot;
+  mount([row]);
+  assert.equal((await pageProbe({}, () => [])).buttonsPending, 1);
+  assert.equal(requests, 0);
+  row.isUpdatePending = false;
+  assert.equal((await pageProbe({}, () => [])).buttonsPending, 1);
+  assert.equal(requests, 1);
+});
