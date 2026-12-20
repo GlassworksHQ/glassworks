@@ -221,7 +221,6 @@ class PanelDevice(
 
     /** The shards that are on, run like panes: started after them, stopped before them. */
     @Volatile private var shards: List<Pane> = emptyList()
-    @Volatile private var announcing = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -276,7 +275,7 @@ class PanelDevice(
         synchronized(stopHooks) { stopHooks.toList().also { stopHooks.clear() } }.forEach { hook ->
             try { hook() } catch (e: Exception) { EspHomeLog.w("A pane's stop hook failed: $e") }
         }
-        host?.let { it.cancelVoice = null; it.onVoicePlaying = null }
+        host?.let { it.cancelVoice = null }
         dockWatcher?.let { w -> if (Looper.myLooper() == Looper.getMainLooper()) w.stop() else main.post { w.stop() } }
         exec.shutdownNow()
         mdns.stop()
@@ -618,14 +617,12 @@ class PanelDevice(
 
     private inner class Host(override val paneContext: PaneContext, override val cantRun: Set<String>) : DeviceHost {
         override val exec get() = this@PanelDevice.exec
-        override val announcing get() = this@PanelDevice.announcing
         override fun chimes() = this@PanelDevice.chimes()
         override fun silenceChimes() { synchronized(this@PanelDevice) { chimePlayer }?.cancel() }
         override fun resolveUrl(url: String) = this@PanelDevice.resolveUrl(url)
         override fun ipAddress() = this@PanelDevice.ipAddress()
         override fun onStop(block: () -> Unit) { synchronized(stopHooks) { stopHooks += block } }
         @Volatile override var cancelVoice: (() -> Unit)? = null
-        @Volatile override var onVoicePlaying: ((Boolean) -> Unit)? = null
     }
 
     // ------------------------------------------------------------------ entities
