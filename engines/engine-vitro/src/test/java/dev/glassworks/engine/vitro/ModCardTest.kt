@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ModCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.cards.cardModVar
 import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -907,5 +908,30 @@ class ModCardTest {
         assertFalse("layout-card direct child ignores its own card_mod margin", layoutMod.child is dev.glassworks.engine.vitro.ui.MarginCardFrame)
         val layoutStack = all(layoutMod).filterIsInstance<LinearLayout>().first { it.orientation == LinearLayout.VERTICAL && it.childCount == 2 }
         assertEquals("layout-card ignores its own custom property override", expectedGap, layoutStack.getChildAt(1).top - layoutStack.getChildAt(0).bottom)
+    }
+
+    /**
+     * The text color a card_mod gives a heading's card ([cardModVar], #3231 review) follows the CSS cascade: of the
+     * card's own `ha-card` declarations, `!important` beats normal and then the later one wins; a `:host` declaration
+     * only reaches `ha-card` by inheritance, so it counts when `ha-card` declares none, whatever its importance.
+     */
+    @Test
+    fun aCardModColorFollowsTheCascade() {
+        fun color(style: String) = cardModVar(JSONObject().put("type", "heading").put("card_mod", JSONObject().put("style", style)), emptyMap(), "primary-text-color")
+        assertEquals("!important beats a later normal one", "red",
+            color("ha-card { --primary-text-color: red !important } ha-card { --primary-text-color: blue }"))
+        assertEquals("of two normal ones, the later", "blue",
+            color("ha-card { --primary-text-color: red } ha-card { --primary-text-color: blue }"))
+        assertEquals("of two important ones, the later", "blue",
+            color("ha-card { --primary-text-color: red !important; --primary-text-color: blue ! important }"))
+        assertEquals("a direct ha-card beats a later :host", "red",
+            color("ha-card { --primary-text-color: red } :host { --primary-text-color: blue }"))
+        assertEquals("a direct ha-card beats an inherited :host !important", "red",
+            color(":host { --primary-text-color: blue !important } ha-card { --primary-text-color: red }"))
+        assertEquals("without ha-card's, :host's, !important first", "blue",
+            color(":host { --primary-text-color: blue !important } :host { --primary-text-color: green }"))
+        assertEquals("a rule for both is ha-card's own", "red",
+            color("ha-card, :host { --primary-text-color: red } :host { --primary-text-color: blue !important }"))
+        assertNull("none set", color("ha-card { color: red }"))
     }
 }
