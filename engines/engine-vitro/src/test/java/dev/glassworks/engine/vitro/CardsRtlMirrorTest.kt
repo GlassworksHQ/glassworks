@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.ViewHeaderLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -76,9 +77,9 @@ class CardsRtlMirrorTest {
 
     private fun store(vararg states: EntityState) = EntityStore().also { s -> states.forEach { s.putLocal(it) } }
 
-    private fun blind() = EntityState(
+    private fun blind(features: Int = 15) = EntityState(
         "cover.office_blind", "open",
-        mapOf("friendly_name" to "תריס", "current_position" to 40, "supported_features" to 15), lastChanged = 0.0,
+        mapOf("friendly_name" to "תריס", "current_position" to 40, "supported_features" to features), lastChanged = 0.0,
     )
 
     private fun entities(json: String, vararg states: EntityState): View =
@@ -190,6 +191,42 @@ class CardsRtlMirrorTest {
         val open = described(card, HaText.ui("ui.card.cover.open_cover"))
         val close = described(card, HaText.ui("ui.card.cover.close_cover"))
         assertTrue("Hebrew: open right of close (${x(open)} > ${x(close)})", x(open) > x(close))
+    }
+
+    @Test
+    fun coverButtonsSnapTheirEdgesAndIconsSeparatelyInBothDirections() {
+        // The device run's w498 track is 497.8 CSS px. The other three widths have whole device px.
+        for (rtl in listOf(false, true)) {
+            if (rtl) hebrew()
+            checkCoverRow(747, 497.8f, listOf(18, 243, 261, 486, 504, 729), listOf(115, 366, 602))
+            checkCoverRow(225, 150f, listOf(18, 69, 87, 138, 156, 208), listOf(28, 106, 167))
+            checkCoverRow(486, 324f, listOf(18, 156, 174, 312, 330, 469), listOf(72, 236, 384))
+            checkCoverRow(1008, 672f, listOf(18, 330, 348, 660, 678, 991), listOf(159, 497, 819))
+        }
+    }
+
+    @Test
+    fun coverWithoutStopSplitsTheTrackFromItsFractionalOrigin() {
+        hebrew()
+        checkCoverRow(747, 497.8f, listOf(17, 364, 382, 729), listOf(176, 541), stop = false, origin = -0.25f)
+    }
+
+    private fun checkCoverRow(
+        widthPx: Int, track: Float, edges: List<Int>, icons: List<Int>, stop: Boolean = true, origin: Float = 0f,
+    ) {
+        val json = """{"type":"tile","entity":"cover.office_blind","features":[{"type":"cover-open-close"}]}"""
+        val card = TileCardView(ctx(store(blind(if (stop) 15 else 3))), CardConfig("tile", JSONObject(json)))
+        card.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = track; originFraction = origin }
+        card.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, widthPx, 180)
+        fun left(v: View): Int = android.graphics.Rect().also { card.offsetDescendantRectToMyCoords(v, it) }.left
+        val actions = if (stop) listOf("open", "stop", "close") else listOf("open", "close")
+        val buttons = actions.map {
+            described(card, HaText.ui("ui.card.cover.${it}_cover")) as ViewGroup
+        }.sortedBy { left(it) }
+        assertEquals("button edges at $track", edges, buttons.flatMap { listOf(left(it), left(it) + it.width) })
+        if (stop) assertEquals("stop square", 15, buttons[1].getChildAt(0).width)
+        assertEquals("icon origins at $track", icons, buttons.map { left(it.getChildAt(0)) })
     }
 
     /** The toggle feature: ha-control-switch's off half on the right, on on the left (`:dir(rtl)`). */
