@@ -62,7 +62,7 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // A new fraction measures its card again, so its height follows it in this pass.
-        if (ExactHeight.giveFractionsY(this, ExactOrigin.ofY(this))) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        ExactHeight.settleFractionsY(this, ExactOrigin.ofY(this)) { super.onMeasure(widthMeasureSpec, heightMeasureSpec) }
         val content = contentPx()
         val extra = ExactHeight.fractions(this)
         exactHeightPx = if (extra.isNaN()) Float.NaN else (content + extra).toFloat()

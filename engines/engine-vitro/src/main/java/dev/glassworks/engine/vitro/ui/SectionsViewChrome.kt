@@ -384,7 +384,7 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
     // its sections' exact heights, which [onLayout] moves them by (#3007 review).
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        if (ExactHeight.giveFractionsY(this)) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        ExactHeight.settleFractionsY(this) { super.onMeasure(widthMeasureSpec, heightMeasureSpec) }
         if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
         val grow = ExactHeight.grownBy(this)
         if (grow != 0) setMeasuredDimension(measuredWidth, measuredHeight + grow)

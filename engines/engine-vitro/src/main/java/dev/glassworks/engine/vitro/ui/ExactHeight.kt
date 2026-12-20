@@ -99,6 +99,20 @@ interface ExactHeight {
          * read it from the cell over them. Whether any changed: a new one lays the child out again, and the stack measures
          * again. Right after the stack's own measure, no allocation.
          */
+        /**
+         * [giveFractionsY], and [measure] again after each change, until none changes: a child that reads its fraction as it
+         * measures (a Markdown card) can come back another height, which moves every child under it, so their fractions are
+         * given again, as [HaGridLayout] does its cells' (#3235 review). A change only moves what's under it, so it
+         * settles within a pass a child.
+         */
+        inline fun settleFractionsY(group: ViewGroup, fy: Float = 0f, measure: () -> Unit) {
+            var passes = 0
+            while (giveFractionsY(group, fy)) {
+                measure()
+                if (++passes > group.childCount) break
+            }
+        }
+
         fun giveFractionsY(group: ViewGroup, fy: Float = 0f): Boolean {
             var extra = 0.0
             var exactRun = true
