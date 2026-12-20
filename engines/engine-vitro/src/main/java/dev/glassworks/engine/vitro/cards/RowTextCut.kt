@@ -9,6 +9,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristic
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import dev.glassworks.engine.vitro.ui.GeckoMarkerRun
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -16,8 +17,9 @@ import kotlin.math.ceil
 
 /** A row keeps the clusters at the paragraph's visual start, up to the ellipsis (#3045, #3111). */
 internal object RowTextCut {
-    fun applies(text: CharSequence, keep: Int, dir: TextDirectionHeuristic, pageRtl: Boolean): Boolean =
-        keep != GeckoTextCut.WHOLE && (pageRtl || (!dir.isRtl(text, 0, text.length) && GeckoTextCut.hasRtl(text)))
+    fun applies(text: CharSequence, keep: Int, dir: TextDirectionHeuristic): Boolean =
+        keep != GeckoTextCut.WHOLE && (dir === TextDirectionHeuristics.RTL ||
+            (dir !== TextDirectionHeuristics.FIRSTSTRONG_RTL && !dir.isRtl(text, 0, text.length) && GeckoTextCut.hasRtl(text)))
 
     /** Null when the marker leaves no visible cluster, so the row clips the line bare. */
     fun prefix(text: CharSequence, paint: TextPaint, width: Int, density: Float, rtl: Boolean): String? {

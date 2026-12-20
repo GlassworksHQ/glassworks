@@ -197,9 +197,10 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         direct()
     }
 
-    /** A dashboard card's line (a tile's name, a row's name, a header): it takes HA's `direction: rtl` too ([wantedMark], #3065). */
-    private val cutFromRight: Boolean get() = rtlEllipsis || (pageParagraph && pageRtl(this))
+    // Match wantedMark: a native RTL view already owns its paragraph. On a panel we supply it.
+    private val cutFromRight: Boolean get() = rtlEllipsis || (pageParagraph && rtlByHand(this))
 
+    /** A dashboard card's line (a tile's name, a row's name, a header): it takes HA's `direction: rtl` too ([wantedMark], #3065). */
     internal var pageParagraph = false
         set(value) {
             if (field == value) return
@@ -710,7 +711,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             val t = inner?.getTransformation(source, view) ?: source ?: return null
             // No visual cluster fits with a marker. Clip the original line on
             // the left, even when an English word starts the RTL paragraph.
-            if (keep == GeckoTextCut.CLIP && rtl != null) return SpannableStringBuilder("\u200f").append(t)
+            if (keep == GeckoTextCut.CLIP && rtl != null && !t.startsWith('\u200f')) return SpannableStringBuilder("\u200f").append(t)
             if (keep == GeckoTextCut.WHOLE || keep == GeckoTextCut.CLIP || keep >= t.length) return t
             // The "…" is a run of its own, as Gecko's marker is: an empty metric-affecting span makes Minikin shape it
             // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).

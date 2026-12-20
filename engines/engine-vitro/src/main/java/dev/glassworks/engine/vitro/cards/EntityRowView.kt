@@ -61,9 +61,7 @@ internal class EntityRowView(
     private val stateAlignStart: Boolean = false,
     private val badgeInsetAu: Int = SpecialRows.badgeIconInsetAu(paint, ctx.dp),
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
-    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, density = ctx.context.resources.displayMetrics.density) {
-        dev.glassworks.engine.vitro.ui.pageRtl(this)
-    }
+    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, density = ctx.context.resources.displayMetrics.density)
     private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
     private var badgePicture: EntityRowSupport.RowBadgePicture? = null
     private val showingSwitch: Boolean get() = switch != null && switch.visibility != GONE
@@ -526,8 +524,6 @@ internal class EntityRowView(
      */
     private class RowText(
         val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean, private val density: Float = 1f,
-        /** Whether to keep clusters from the right when a name overflows. */
-        private val pageRtl: () -> Boolean = { false },
     ) {
         /**
          * Android 13's BoringLayout calls, with fallback fonts' line heights, in a class of their own: Android 10's
@@ -731,10 +727,10 @@ internal class EntityRowView(
          */
         private fun cutLine(width: Int, dir: TextDirectionHeuristic): Layout? {
             val keep = cutKeep(width)
-            val rtl = pageRtl()
-            if (RowTextCut.applies(text, keep, dir, rtl)) {
+            val rtl = dir === TextDirectionHeuristics.RTL
+            if (RowTextCut.applies(text, keep, dir)) {
                 val prefix = RowTextCut.prefix(text, paint, width, density, rtl) ?: return null
-                return RowTextCut.layout(prefix, paint, width, alignment, if (rtl) TextDirectionHeuristics.RTL else dir)
+                return RowTextCut.layout(prefix, paint, width, alignment, dir)
             }
             if (dir.isRtl(text, 0, text.length)) return null
             if (keep == GeckoTextCut.CLIP) return null
@@ -749,8 +745,8 @@ internal class EntityRowView(
         /** Whether the row clips its name bare ([squeezes]): no character fits before the "…" in [width] px ([RowTextCut]). */
         fun cutsBare(width: Int, dir: TextDirectionHeuristic): Boolean {
             val keep = cutKeep(width)
-            val rtl = pageRtl()
-            return if (RowTextCut.applies(text, keep, dir, rtl)) RowTextCut.prefix(text, paint, width, density, rtl) == null else keep == GeckoTextCut.CLIP
+            val rtl = dir === TextDirectionHeuristics.RTL
+            return if (RowTextCut.applies(text, keep, dir)) RowTextCut.prefix(text, paint, width, density, rtl) == null else keep == GeckoTextCut.CLIP
         }
 
         /**
