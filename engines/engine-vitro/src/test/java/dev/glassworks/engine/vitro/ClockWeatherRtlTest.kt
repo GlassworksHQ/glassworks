@@ -234,6 +234,23 @@ class ClockWeatherRtlTest {
         assertTrue("refill actually replaces strip items", row.getChildAt(0) !== beforeRefill)
         val max2 = (row.width - scroll.width).coerceAtLeast(0)
         assertEquals("refill keeps scroll offset from right edge", (max2 - rightOffset).coerceIn(0, max2), scroll.scrollX)
+
+        // Start a fling, advance time so OverScroller moves past beforeNarrowX, then narrow the viewport;
+        // the next fling frame must not jump back to the pre-resize X.
+        scroll.fling(-1000)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50))
+        scroll.computeScroll()
+        val beforeNarrowX = scroll.scrollX
+        assertTrue("fling actually moved scrollX left (beforeNarrowX=$beforeNarrowX, start=${max2 - rightOffset})", beforeNarrowX < max2 - rightOffset)
+        val offsetBeforeNarrow = (max2 - beforeNarrowX).coerceAtLeast(0)
+        relayout(240)
+        val maxAfterNarrow = (row.width - scroll.width).coerceAtLeast(0)
+        val correctedX = (maxAfterNarrow - offsetBeforeNarrow).coerceIn(0, maxAfterNarrow)
+        assertTrue("narrowing increases maxScroll (max2=$max2, maxAfterNarrow=$maxAfterNarrow)", maxAfterNarrow > max2)
+        assertEquals("narrowing corrects scrollX from right edge", correctedX, scroll.scrollX)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50))
+        scroll.computeScroll()
+        assertEquals("active fling does not jump back after resize correction", correctedX, scroll.scrollX)
     }
 
     @Test

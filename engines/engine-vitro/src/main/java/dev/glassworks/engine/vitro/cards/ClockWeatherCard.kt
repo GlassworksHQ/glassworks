@@ -136,7 +136,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val target = (max - rightOffset).coerceIn(0, max)
             if (scrollX != target) {
                 syncing = true
-                try { scrollTo(target, scrollY) } finally { syncing = false }
+                try {
+                    scrollTo(target, scrollY)
+                    // Replace any active OverScroller fling so its next frame doesn't jump back to the pre-resize X.
+                    fling(0)
+                } finally {
+                    syncing = false
+                }
             }
         }
     }
