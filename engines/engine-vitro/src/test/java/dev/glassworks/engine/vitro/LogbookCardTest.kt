@@ -35,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -56,12 +57,12 @@ class LogbookCardTest {
 
     private fun card(
         rows: JSONArray, admin: Boolean = true, title: String? = null, store: EntityStore = EntityStore(),
-        stream: ((JSONObject) -> Unit) -> Unit = {},
+        fontScale: Float = 1f, stream: ((JSONObject) -> Unit) -> Unit = {},
     ): LogbookCardView {
         store.putLocal(EntityState("light.accent", "on", mapOf("friendly_name" to "Accent")))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haUser = { JSONObject().put("is_admin", admin) },
@@ -74,6 +75,56 @@ class LogbookCardTest {
         )
         val titled = title?.let { """, "title": "$it"""" } ?: ""
         return LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": ["light.accent"]$titled}""")))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun inlineRowScalesWith24HourTime() = checkInlineRow("24", 4.5f)
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun inlineRowScalesWith12HourTime() = checkInlineRow("12", 6f)
+
+    private fun checkInlineRow(format: String, em: Float) {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(timeFormat = format), notify = false)
+            val c = card(JSONArray().put(row("on", 60.0)), fontScale = 1.25f)
+            showAt(c, 324)
+            val line = all(c).filterIsInstance<LogbookInlineLine>().single()
+            val labels = all(line).filterIsInstance<TextView>()
+            val time = LogbookCardView.timeText(now - 60_000)
+            val chip = labels.single { it.text.toString() == time }
+            val value = labels.single { it !== chip && it.text.isNotEmpty() }
+            assertEquals("inline value", 14f * 1.5f * 1.25f, value.textSize, 0.001f)
+            assertEquals("time", 12f * 1.5f * 1.25f, chip.textSize, 0.001f)
+            assertEquals("minimum time width", Math.round(em * chip.textSize), chip.minWidth)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun emptyMessageTracksTheThemeScale() = checkEmptySize(1.25f)
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun emptyMessageIgnoresAndroidFontScale() {
+        val previous = RuntimeEnvironment.getFontScale()
+        try {
+            RuntimeEnvironment.setFontScale(1.3f)
+            checkEmptySize(1f)
+        } finally {
+            RuntimeEnvironment.setFontScale(previous)
+        }
+    }
+
+    private fun checkEmptySize(scale: Float) {
+        val c = card(JSONArray(), fontScale = scale)
+        showAt(c, 324)
+        val message = all(c).filterIsInstance<TextView>().single { it.isShown && it.text.isNotEmpty() }
+        assertEquals(14f * 1.5f * scale, message.textSize, 0.001f)
     }
 
     private fun row(state: String, agoSec: Double, vararg extra: Pair<String, Any?>) =
