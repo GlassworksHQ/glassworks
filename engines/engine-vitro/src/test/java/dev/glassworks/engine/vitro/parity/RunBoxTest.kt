@@ -138,7 +138,7 @@ class RunBoxTest {
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haConfig = { JSONObject().put("time_zone", "UTC") },
         )
-        val clock = ClockCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "clock", "show_seconds": true, "time_format": "12"}""")))
+        val clock = ClockCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "clock", "show_seconds": true, "time_format": "12", "time_zone": "server"}""")))
         activity.setContentView(FrameLayout(activity).apply { addView(clock, FrameLayout.LayoutParams((150 * dp).toInt(), (56 * dp).toInt())) })
         val at = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC"), java.util.Locale.US).apply {
             clear(); set(2026, java.util.Calendar.NOVEMBER, 23, 10, 8, 0)
