@@ -119,7 +119,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            super.onLayout(changed, l, t, r, b)
+            // HorizontalScrollView.onLayout can clamp scrollX during resize; ignore that clamp as user scrolling.
+            syncing = true
+            try { super.onLayout(changed, l, t, r, b) } finally { syncing = false }
             if (!rtlByHand(this)) {
                 rtlAnchored = false
                 rightOffset = 0

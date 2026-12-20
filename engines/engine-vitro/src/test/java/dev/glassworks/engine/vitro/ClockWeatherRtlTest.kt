@@ -163,14 +163,14 @@ class ClockWeatherRtlTest {
                 ),
             )
         }
-        fun makeHours(count: Int) = org.json.JSONArray().apply {
+        fun makeHours(count: Int, tempOffset: Double = 0.0) = org.json.JSONArray().apply {
             val start = java.time.Instant.parse("2026-11-12T16:00:00Z")
             for (h in 0 until count) {
                 put(
                     JSONObject()
                         .put("datetime", start.plusSeconds(h * 3600L).toString())
                         .put("condition", "rainy")
-                        .put("temperature", 11.0 + h * 0.5)
+                        .put("temperature", 11.0 + tempOffset + h * 0.5)
                         .put("precipitation_probability", 10 + h * 5),
                 )
             }
@@ -208,18 +208,28 @@ class ClockWeatherRtlTest {
         assertTrue("strip overflows at 300 px (row=${row.width}, scroll=${scroll.width})", max0 > 0)
         assertEquals("RTL strip opens scrolled to the right edge", max0, scroll.scrollX)
 
-        // User scrolls 60 px away from the right edge; resize and refill must preserve that offset.
+        // User scrolls 60 px away from the right edge; widening past that offset and narrowing back must keep it.
         val rightOffset = 60
         scroll.scrollTo(max0 - rightOffset, 0)
         val host = view.parent as FrameLayout
-        view.layoutParams = FrameLayout.LayoutParams(360, ViewGroup.LayoutParams.WRAP_CONTENT)
-        host.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        host.layout(0, 0, 360, host.measuredHeight)
-        val max1 = (row.width - scroll.width).coerceAtLeast(0)
-        assertEquals("resize keeps scroll offset from right edge", (max1 - rightOffset).coerceIn(0, max1), scroll.scrollX)
+        fun relayout(w: Int) {
+            view.layoutParams = FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT)
+            host.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            host.layout(0, 0, w, host.measuredHeight)
+        }
+        relayout(300 + rightOffset + 120)
+        val maxWide = (row.width - scroll.width).coerceAtLeast(0)
+        assertTrue("widening shrinks maxScroll by more than rightOffset (max0=$max0, maxWide=$maxWide)", max0 - maxWide > rightOffset)
+        assertEquals("widening clamps scroll offset from right edge", (maxWide - rightOffset).coerceIn(0, maxWide), scroll.scrollX)
 
-        pushHours!!.invoke(makeHours(13))
+        relayout(300)
+        val maxNarrow = (row.width - scroll.width).coerceAtLeast(0)
+        assertEquals("narrowing restores preserved offset from right edge", maxNarrow - rightOffset, scroll.scrollX)
+
+        val beforeRefill = row.getChildAt(0)
+        pushHours!!.invoke(makeHours(12, tempOffset = 5.0))
         repeat(3) { ShadowLooper.idleMainLooper() }
+        assertTrue("refill actually replaces strip items", row.getChildAt(0) !== beforeRefill)
         val max2 = (row.width - scroll.width).coerceAtLeast(0)
         assertEquals("refill keeps scroll offset from right edge", (max2 - rightOffset).coerceIn(0, max2), scroll.scrollX)
     }
