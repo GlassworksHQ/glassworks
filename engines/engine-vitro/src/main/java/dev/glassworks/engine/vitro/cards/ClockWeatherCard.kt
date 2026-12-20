@@ -461,10 +461,13 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private fun stripItem(item: ClockWeatherCardModel.StripItem, first: Boolean, last: Boolean): View = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        minimumWidth = ctx.px(40f) + (if (first) 0 else ctx.px(7f)) + (if (last) 0 else ctx.px(7f))
-        // `padding: 4px 7px`, none at the inline start of the first and the inline end of the last (logical sides).
-        val padStart = if (first) 0 else ctx.px(7f)
-        val padEnd = if (last) 0 else ctx.px(7f)
+        // `padding: 4px 7px` around a 40 px icon (54 CSS px = 81 px at 1.5x). Rounding the 14 px total instead of
+        // truncating each 7 px side avoids an 80 px pitch that drifts 1 px per item in `w324/rtl-he-clock-weather`.
+        val halfPad = ctx.px(7f)
+        val otherPad = (14f * ctx.dp).roundToInt() - halfPad
+        val padStart = if (first) 0 else halfPad
+        val padEnd = if (last) 0 else otherPad
+        minimumWidth = ((40f + (if (first) 0f else 7f) + (if (last) 0f else 7f)) * ctx.dp).roundToInt()
         if (rtlByHand(this@ClockWeatherCardView)) setPadding(padEnd, ctx.px(4f), padStart, ctx.px(4f))
         else setPaddingRelative(padStart, ctx.px(4f), padEnd, ctx.px(4f))
         // `.time`: 0.8em at 70 %, at most 5em wide, cut with an ellipsis. Every child is its own width, centered

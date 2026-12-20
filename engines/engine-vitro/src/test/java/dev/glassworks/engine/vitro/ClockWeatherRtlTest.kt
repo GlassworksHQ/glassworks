@@ -199,7 +199,8 @@ class ClockWeatherRtlTest {
         val row = scroll.getChildAt(0) as ViewGroup
         val first = row.getChildAt(0)
         assertEquals("first strip item drops right padding in Hebrew", 0, first.paddingRight)
-        assertTrue("first strip item keeps left padding in Hebrew", first.paddingLeft > 0)
+        assertEquals("first strip item keeps 11 px left padding at 1.5x (47 CSS px total)", 11, first.paddingLeft)
+        assertEquals("middle strip item keeps 54 CSS px (81 px at 1.5x) pitch", 81, row.getChildAt(1).width)
         val water = all(first).filterIsInstance<MdiIconView>().first { it.icon == "mdi:water" }
         val pct = (water.parent as ViewGroup).let { p -> all(p).filterIsInstance<TextView>().single() }
         assertTrue("strip attribute icon sits right of percentage in Hebrew (${x(water)} vs ${x(pct)})", x(water) > x(pct))
