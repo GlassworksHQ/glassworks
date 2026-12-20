@@ -2,10 +2,12 @@
 most five hops, each https. A fake connection stands in for the network. And its Noto Sans Hebrew (#3086): pinned to
 an AOSP tag, base64 as Gitiles serves it, refused unless its sha256 is the pinned one."""
 import base64
+import http.client
 import os
 import tempfile
 import sys
 import unittest
+from unittest.mock import call, patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -20,6 +22,8 @@ class FakeResponse:
         return self._location if name == 'Location' else None
 
     def read(self):
+        if isinstance(self._body, Exception):
+            raise self._body
         return self._body
 
 
@@ -38,7 +42,12 @@ class FakeNet:
                 self.key = f'https://{host}{path}'
 
             def getresponse(self):
-                return net.routes.get(self.key, FakeResponse(404))
+                reply = net.routes.get(self.key, FakeResponse(404))
+                if isinstance(reply, list):
+                    reply = reply.pop(0)
+                if isinstance(reply, Exception):
+                    raise reply
+                return reply
 
             def close(self):
                 pass
@@ -92,6 +101,51 @@ class FetchTest(unittest.TestCase):
             F.fetch('https://h/a', connect=FakeNet({'https://h/a': FakeResponse(302)}).connect)
         with self.assertRaisesRegex(F.DownloadError, 'HTTP 404'):
             F.fetch('https://h/missing', connect=FakeNet({}).connect)
+
+    @patch('time.sleep')
+    def test_gitiles_recovers_after_two_unavailable_responses(self, sleep):
+        url = F.HEBREW_URL.format(style='Bold')
+        net = FakeNet({url: [FakeResponse(503), FakeResponse(503), FakeResponse(200, body=b'ok')]})
+        self.assertEqual(F.fetch(url, connect=net.connect), b'ok')
+        self.assertEqual(len(net.requests), 3)
+        self.assertEqual(sleep.call_args_list, [call(2), call(4)])
+
+    @patch('time.sleep')
+    def test_timeout_and_reset_share_the_retry_budget_with_server_errors(self, sleep):
+        url = 'https://h/font'
+        net = FakeNet({
+            url: [TimeoutError(), FakeResponse(302, '/asset')],
+            'https://h/asset': [ConnectionResetError(), FakeResponse(502), FakeResponse(503)],
+        })
+        with self.assertRaisesRegex(F.DownloadError, 'HTTP 503'):
+            F.fetch(url, connect=net.connect)
+        self.assertEqual(len(net.requests), 5)
+        self.assertEqual(sleep.call_args_list, [call(2), call(4), call(8)])
+
+    @patch('time.sleep')
+    def test_connection_errors_retry_on_a_fresh_connection(self, sleep):
+        url = 'https://h/font'
+        net = FakeNet({url: [ConnectionRefusedError(), BrokenPipeError(),
+                             FakeResponse(200, body=ConnectionAbortedError()), FakeResponse(200, body=b'complete')]})
+        self.assertEqual(F.fetch(url, connect=net.connect), b'complete')
+        self.assertEqual(len(net.requests), 4)
+        self.assertEqual(sleep.call_args_list, [call(2), call(4), call(8)])
+
+    @patch('time.sleep')
+    def test_a_truncated_body_is_discarded_before_retrying(self, sleep):
+        url = 'https://h/font'
+        truncated = FakeResponse(200, body=http.client.IncompleteRead(b'partial'))
+        net = FakeNet({url: [FakeResponse(503), truncated, FakeResponse(200, body=b'complete')]})
+        self.assertEqual(F.fetch(url, connect=net.connect), b'complete')
+        self.assertEqual(sleep.call_args_list, [call(2), call(4)])
+
+    @patch('time.sleep')
+    def test_a_missing_font_fails_at_once(self, sleep):
+        net = FakeNet({})
+        with self.assertRaisesRegex(F.DownloadError, 'HTTP 404'):
+            F.fetch('https://h/missing', connect=net.connect)
+        self.assertEqual(len(net.requests), 1)
+        sleep.assert_not_called()
 
     def test_the_pinned_url_is_https(self):
         self.assertTrue(F.ROBOTO_URL.startswith('https://'))
