@@ -30,6 +30,9 @@ repositories='repositories {
 
 # Android: :latest and :oldest differ only in compileSdk.
 mkdir -p "$dir/android"
+# This standalone build doesn't inherit the repo's Gradle heap. Packaging the WebRTC and
+# LiteRT native libraries can exhaust the default 512 MiB. Use the shard samples' heap (#3257).
+echo 'org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8' > "$dir/android/gradle.properties"
 cat > "$dir/android/settings.gradle.kts" <<EOF
 pluginManagement { repositories { google(); maven("https://maven-central.storage-download.googleapis.com/maven2/"); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement {
@@ -150,8 +153,8 @@ fun main() {
 }
 EOF
 
-"$repo/gradlew" -p "$dir/android" --no-daemon --quiet :latest:assembleDebug :oldest:assembleDebug
-"$repo/gradlew" -p "$dir/jvm" --no-daemon --quiet compileKotlin
+"$repo/gradlew" -p "$dir/android" --no-daemon --quiet --stacktrace :latest:assembleDebug :oldest:assembleDebug
+"$repo/gradlew" -p "$dir/jvm" --no-daemon --quiet --stacktrace compileKotlin
 echo "Built against esphome-api $(version esphome-api), esphome-api-android $(version esphome-api-android), improv $(version improv),"
 echo "sendspin $(version sendspin), voice $(version voice) and ha-webrtc $(version ha-webrtc):"
 echo "minSdk 23 apps at compileSdk 37.2 and 23, and a Kotlin $kotlin_min JVM app."
