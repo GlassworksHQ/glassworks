@@ -333,7 +333,11 @@ ${bridgeJs}</script>
         inherited: Map<String, String> = emptyMap(),
         backdrop: Backdrop = Backdrop(viewBackdrop(ctx), emptyList()),
     ): String {
-        val vars = ctx.theme.toCssRootBlock(inherited)
+        // hui-panel-view gives its card `--ha-card-border-width: 0`, which reaches the cards a stack holds; the island is a
+        // page of its own and loses it. Mushroom's `margin: calc(-1 * var(--ha-card-border-width, 1px))` then took a px off
+        // each end of its card (#3100). An enclosing card's own value stays.
+        val panel = if (ctx.viewType == "panel" && "ha-card-border-width" !in inherited) inherited + ("ha-card-border-width" to "0") else inherited
+        val vars = ctx.theme.toCssRootBlock(panel)
         if (fillViewport) return vars + "html:root { background-color: ${ctx.theme.hex(ctx.theme.backgroundColor)}; }\n"
         // An inline island paints what lies under it on the panel itself: Gecko gives a page an opaque canvas (white
         // where the page is transparent), so a page can't show the views under it. Over one opaque color (the

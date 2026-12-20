@@ -295,7 +295,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             VisibilityCondition.evaluateAt(c, ctx.now(), { id -> ctx.store[id] }, ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024,
                 ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns)
         }
-        val textColor = if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
+        // `.title` and its icon read `--primary-text-color`, a subtitle `--secondary-text-color`: a card_mod's on this
+        // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
+        val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
+        val textColor = (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
+            ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
+            ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
         val row = HeadingRow(ctx)
@@ -624,3 +629,17 @@ internal object HeadingCardSpec : CardSpec(
     masonry = MasonrySize.Static { 1 },
     gridDefaults = { HaGridSize(null, null) },
 )
+
+/** The custom property [name] a card_mod sets on the card's own `ha-card` (or `:host`), its `!important` dropped; null when none does. */
+internal fun cardModVar(raw: org.json.JSONObject, vars: Map<String, String>, name: String): String? {
+    val css = ThemeResolver.cardStyle(raw, vars) ?: return null
+    var found: String? = null
+    ThemeResolver.forEachRule(css) { selector, text, from, until ->
+        if (ThemeResolver.selectorList(selector).none { it.trim() == "ha-card" || it.trim() == ":host" }) return@forEachRule
+        for (d in ThemeResolver.splitDeclarations(text.substring(from, until))) {
+            val colon = d.indexOf(':')
+            if (colon > 0 && d.substring(0, colon).trim() == "--$name") found = d.substring(colon + 1).replace("!important", "").trim()
+        }
+    }
+    return found?.takeIf { it.isNotEmpty() }
+}
