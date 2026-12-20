@@ -145,6 +145,46 @@ class ParityGatesTest {
     }
 
     @Test
+    fun aDayNumberContinuingBelowAnOverflowLinkDoesNotWeighDownTheLink() {
+        // b004 w150/locale-de-calendar-month (#3236): a 19 x 21 "+1" over a dim 4.
+        // The 4 sits between the two glyphs. Its crossbar lands inside the box on one side only.
+        val w = 19
+        val h = 30
+        val link = intArrayOf(0, 0, w, 21)
+        val day = intArrayOf(5, 8, 10, 22)
+        val clean = IntArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            if ((x in 4..5 && y in 5..13) || (x in 1..8 && y in 8..9) || (x in 14..15 && y in 3..14)) grey(225) else grey(28)
+        }
+        fun profile(image: IntArray, box: IntArray = day) = ParityGates.inkProfile(
+            image, w, h, link, grey(225), withColumns = true, otherBoxes = listOf(box),
+            minGapPx = 11 * 1.5 * ParityGates.NEIGHBOUR_GAP_EM,
+        )!!
+        // The same overlap can enter from above, as on the Hebrew grid's 17.
+        fun fromAbove(image: IntArray) = ParityGates.inkProfile(
+            IntArray(image.size) { image[(h - 1 - it / w) * w + it % w] }, w, h,
+            intArrayOf(0, h - link[3], w, link[3]), grey(225), withColumns = true,
+            otherBoxes = listOf(intArrayOf(day[0], 0, day[2], day[3])),
+            minGapPx = 11 * 1.5 * ParityGates.NEIGHBOUR_GAP_EM,
+        )!!
+        val expected = profile(clean)
+        for (bar in 20..21) {
+            val image = clean.clone()
+            for (y in bar - 9..bar + 3) image[y * w + 11] = grey(111)
+            for (x in 5..13) image[bar * w + x] = grey(111)
+            assertEquals("crossbar at row $bar", expected, profile(image))
+            assertEquals(fromAbove(clean), fromAbove(image))
+            val strong = IntArray(image.size) { if (image[it] == grey(111)) grey(225) else image[it] }
+            assertTrue("keep a full-strength descender", profile(strong).mass > expected.mass)
+            // A second box alone proves nothing. The stroke must cross the edge inside that same box.
+            assertTrue(profile(image, intArrayOf(5, 8, 10, 13)).mass > expected.mass)
+            image[21 * w + 11] = grey(28)
+            assertTrue("keep a detached mark that stops at the edge", profile(image).mass > expected.mass)
+        }
+    }
+
+    @Test
     fun neighbourInkInsideAnotherRunsBoxIsMaskedWithoutDroppingOwnInk() {
         val density = 1.5f
         val bg = grey(0x1c)

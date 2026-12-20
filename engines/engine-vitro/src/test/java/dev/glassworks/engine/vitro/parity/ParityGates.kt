@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.parity
 
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -276,8 +277,8 @@ object ParityGates {
     const val INK_OVER = 1.5
 
     /**
-     * Vertical gap (as a share of the target run's font size in device px) required before an 8-connected ink
-     * component lying entirely inside another same-slot run's box is dropped as foreign ink (#3226).
+     * Vertical separation in em for detached neighbour ink (#3226). For an overlapping, dimmer stroke,
+     * require this much continuous ink on either side of the line boundary instead (#3236).
      * Keeps a run's own detached marks (acute accents, i/j dots: typically 1–3 px gap) even inside a neighbour's box,
      * while dropping a neighbour row's descenders/ascenders across blank rows (e.g. w324 "10:08": 16 px at 84 px font).
      */
@@ -295,7 +296,7 @@ object ParityGates {
      * peak is at most the color's own contrast, so whatever else the box holds (an image under the text) is neither
      * ink nor the peak the ink is measured against.
      *
-     * An 8-connected ink component is dropped only when ALL of these hold (#3226):
+     * An 8-connected ink component is dropped when all of these hold (#3226):
      * (a) it lies entirely inside another same-slot run's box ([otherBoxes], from [neighbourBoxes] using
      *     `weighBox ?: box` identically on both sides);
      * (b) it does not connect to any of the target's ink outside that box (guaranteed by (a) on an 8-connected
@@ -305,6 +306,8 @@ object ParityGates {
      *     (`size × density × `[NEIGHBOUR_GAP_EM]);
      * (d) it does not overlap horizontally (with 1 px of slack) the column span of that anchor ink, keeping a
      *     run's own colons, i/j dots, accents, ÷ dots, underlines, and split digit tops even inside a neighbour's box.
+     * When a component sits between the target's strokes on the same rows, (c) and (d) cannot separate
+     * them. Require a dimmer component with a stroke continuing into the same neighbour (#3236).
      */
     fun inkProfile(
         px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
@@ -339,7 +342,11 @@ object ParityGates {
         val boxH = y1 - y0
         val on = BooleanArray(sub.size) { min(1.0, contrast[it] / peak) >= INK_CUT }
         if (otherBoxes.isNotEmpty() && minGapPx > 0.0) {
-            dropForeignComponents(on, boxW, boxH, x0, y0, otherBoxes, minGapPx)
+            dropForeignComponents(on, boxW, boxH, x0, y0, otherBoxes, minGapPx) { x, y ->
+                // Only disown ink too faint to be the target at full strength. A descender of our
+                // own can cross the line too. Use the same contrast ratio as the color check above.
+                y in 0 until h && abs(luma(px[y * w + x]) - bg) / (255.0 * peak) in INK_CUT..(1.0 / INK_OVER)
+            }
         }
         val columns = if (withColumns) DoubleArray(boxW) else null
         var mass = 0.0
@@ -358,9 +365,10 @@ object ParityGates {
         return Profile(mass, maxX - minX + 1, maxY - minY + 1, minY, shares)
     }
 
-    /** Clears 8-connected components of [on] that sit wholly inside a box of [otherBoxes] and ≥ [minGapPx] away vertically. */
+    /** Removes detached ink owned by a neighbouring run. [dimInkAt] reads beyond the measured rows. */
     private fun dropForeignComponents(
         on: BooleanArray, boxW: Int, boxH: Int, x0: Int, y0: Int, otherBoxes: List<IntArray>, minGapPx: Double,
+        dimInkAt: (Int, Int) -> Boolean,
     ) {
         val seen = BooleanArray(on.size)
         val stack = IntArray(on.size)
@@ -408,7 +416,35 @@ object ParityGates {
         val anchors = outside.filter { it.pixels.size * 20 >= maxOutside }
         val anchorMinX = anchors.minOf { it.minX }
         val anchorMaxX = anchors.maxOf { it.maxX }
+        // A clipped edge alone could be our own mark. Require a continuous stroke into the
+        // neighbour for at least the same distance as the blank gap test (three pixels at 11 sp, 1.5x).
+        val depth = ceil(minGapPx).toInt().coerceAtLeast(2)
+        fun continues(cand: Comp, edge: Int, step: Int): Boolean {
+            // Restrict this to ink between the target strokes. Leave a detached mark on its own
+            // rows to the usual gap test, even if its box clips a pixel from another line.
+            if (cand.minX <= anchorMinX || cand.maxX >= anchorMaxX) return false
+            if (anchors.none { cand.minY <= it.maxY && it.minY <= cand.maxY }) return false
+            if (!cand.pixels.all { dimInkAt(x0 + it % boxW, y0 + it / boxW) }) return false
+            val end = y0 + edge + step * depth
+            if (otherBoxes.none { ob ->
+                    x0 + cand.minX >= ob[0] && x0 + cand.maxX < ob[0] + ob[2] &&
+                        y0 + cand.minY >= ob[1] && y0 + cand.maxY < ob[1] + ob[3] && end in ob[1] until ob[1] + ob[3]
+                }) return false
+            return cand.pixels.any { i ->
+                i / boxW == edge && (1..depth).all { d ->
+                    val insideY = edge - step * (d - 1)
+                    insideY in 0 until boxH && on[insideY * boxW + i % boxW] &&
+                        dimInkAt(x0 + i % boxW, y0 + edge + step * d)
+                }
+            }
+        }
         for (cand in inside) {
+            if ((cand.maxY == boxH - 1 && continues(cand, boxH - 1, 1)) ||
+                (cand.minY == 0 && continues(cand, 0, -1))
+            ) {
+                for (idx in cand.pixels) on[idx] = false
+                continue
+            }
             // Condition (d): keep components overlapping the anchor ink's column span (with 1 px slack).
             if (cand.maxX >= anchorMinX - 1 && cand.minX <= anchorMaxX + 1) continue
             val gap = anchors.minOf { o ->
