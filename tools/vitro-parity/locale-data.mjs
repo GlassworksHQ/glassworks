@@ -374,6 +374,9 @@ for (const tag of tags) {
     fromNode.push(tag);
     if (wrong(t, tag)) { rejected.push(`${tag} (resolved to ${t.locale})`); continue; }
   }
+  // GeckoView includes the number in Hebrew's dual week forms (#3115, rtl-he-todo-list).
+  // The pinned Node ICU has those CLDR patterns. Chromium 141 still omits the number.
+  if (tag === 'he') t.relative.week = capture(tag).relative.week;
   tables[tag] = t;
 }
 // A tag neither runtime has gets no table and isn't in languages.json's tags: Vitro falls back to English for it

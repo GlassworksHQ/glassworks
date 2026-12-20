@@ -286,6 +286,16 @@ class HaLocaleTest {
     }
 
     @Test
+    fun hebrewRelativeWeeksIncludeTheNumberInTheDualForm() {
+        // rtl-he-todo-list: from Thursday, a due date 12 days ahead falls two calendar weeks later.
+        fun weeksAway(days: Int) = HaFormat.relativeTime(evening + days * 86_400_000L, evening, locale("he"))
+        assertEquals("בעוד שבועיים (2)", weeksAway(12))
+        assertEquals("לפני שבועיים (2)", weeksAway(-14))
+        assertEquals("השבוע הבא", weeksAway(7))
+        assertEquals("בעוד 3 שבועות", weeksAway(21))
+    }
+
+    @Test
     fun russianPicksItsOneFewAndManyFormsAsHaDoes() {
         // #2971: Russian's plural forms by the last digits (1, 21: one; 2-4, 22: few; 5-20, 11: many), which HA
         // 20261125.1-.3 lost to an English-only polyfill and 20261125.4 has again. HA's own message, from its strings.
