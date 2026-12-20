@@ -41,12 +41,14 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
+private const val GRID_BOTTOM_CSS = 4f
+
 /** Native HA `glance` card, in `hui-glance-card`'s order: name on top, icon in the middle, state at the bottom. */
 class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val grid: GlanceGrid
 
     override val exactHeightPx: Float
-        get() = paddingTop + grid.rowsEnd + 4f * ctx.dp + paddingBottom
+        get() = paddingTop + grid.rowsEnd + GRID_BOTTOM_CSS * ctx.dp + paddingBottom
 
     /**
      * hui-glance-card (frontend 20261028.5): ha-card's `.card-header` (20 / 16 / 24 px padding, a 24 px title on
@@ -81,7 +83,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             if (header != null) (20f + 24f + 28.8f * ctx.theme.fontScale * header.lineCount.coerceAtLeast(1)) * ctx.dp else 16f * ctx.dp
         }.apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(4f))
+            setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(GRID_BOTTOM_CSS))
             // An item narrower than its 24 px icon (two columns of a 150 px stack, #2206) lets the icon out on both
             // sides, centered, as `.entity` (no overflow of its own) does in HA: into the next item and the padding.
             clipChildren = false
@@ -93,7 +95,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val cardColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         val entities = config.entities().filter { it.isEntity }
         val cols = config.raw.optInt("columns", minOf(entities.size.coerceAtLeast(1), 5)).coerceIn(1, 6)
-        val line = (22.4f * ctx.dp).roundToInt()
+        val line = grid.lineHeightPx.roundToInt()
 
         entities.chunked(cols).forEach { chunk ->
             // `.entities` is a flex row: from the right in a right-to-left page (#3104).
@@ -214,14 +216,17 @@ internal class GlanceGrid(
     private val start: () -> Float,
 ) : LinearLayout(ctx.context) {
     /** One item: its layout params in its row, and the views it shows. A [warned] item lays itself out. */
-    class Cell(val lp: LinearLayout.LayoutParams, val name: View?, val icon: View?, val state: View?) {
+    class Cell(val lp: LinearLayout.LayoutParams, val name: GlanceLine?, val icon: View?, val state: GlanceLine?) {
         var warned = false
+        var nameTop = 0f
+        var iconTop = 0f
         var stateTop = 0f
         /** The item's share of its row (`calc(100% / columns)`), which [lp] gives up while a warning in the row sets exact widths. */
         val weight = lp.weight
     }
 
     val cells = ArrayList<Cell>()
+    val lineHeightPx = 22.4f * ctx.theme.fontScale * ctx.dp
     var rowsEnd = Float.NaN
         private set
 
@@ -269,14 +274,12 @@ internal class GlanceGrid(
             val box = c.weight * colW - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
             place(c.name, card, cardOrigin + boxLeft, box)
             place(c.state, card, cardOrigin + boxLeft, box)
-            // Centering the state in a rounded 33 px box loses the fraction from the stack above
-            // and the name's 33.6 px line. Snap the baseline from their unrounded sum (#2912).
-            val state = c.state as? GlanceLine ?: continue
-            val top = GeckoSnap.au(fraction + c.stateTop, dp)
-            // All states share the same typeface and size.
-            if (above == Int.MIN_VALUE) above = GeckoSnap.baselineInLine(state.paint, GeckoSnap.au(22.4f * dp, dp), dp)
-            val baseline = card.paddingTop + GeckoSnap.snap(top + above, dp)
-            state.baselineAt(baseline - GeckoSnap.topIn(cell, card))
+            // Snap each baseline from its own exact top. The name and state share a face and size.
+            val text = c.name ?: c.state ?: continue
+            if (above == Int.MIN_VALUE) above = GeckoSnap.baselineInLine(text.paint, GeckoSnap.lineAu(text.paint, dp), dp)
+            val origin = card.paddingTop - GeckoSnap.topIn(cell, card)
+            c.name?.baselineAt(origin + GeckoSnap.snap(GeckoSnap.au(fraction + c.nameTop, dp) + above, dp))
+            c.state?.baselineAt(origin + GeckoSnap.snap(GeckoSnap.au(fraction + c.stateTop, dp) + above, dp))
         }
     }
 
@@ -353,6 +356,7 @@ internal class GlanceGrid(
     private fun snapIcons() {
         val card = rowGeometry() ?: return
         val icon24 = 24f * ctx.dp
+        val fraction = ExactOrigin.ofY(card)
         for (c in cells) {
             val icon = c.icon ?: continue
             if (c.warned) continue
@@ -366,8 +370,10 @@ internal class GlanceGrid(
                 laidOut += v.left
                 v = v.parent as? View ?: break
             }
-            val delta = ExactOrigin.snap(cardOrigin, exact.toDouble()) - laidOut
-            if (delta != 0) icon.layout(icon.left + delta, icon.top, icon.right + delta, icon.bottom)
+            val dx = ExactOrigin.snap(cardOrigin, exact.toDouble()) - laidOut
+            // Like the text, the icon can stay on its pixel even when the whole card moves.
+            val dy = card.paddingTop + ExactOrigin.snap(fraction, c.iconTop.toDouble()) - GeckoSnap.topIn(icon, card)
+            if (dx != 0 || dy != 0) icon.layout(icon.left + dx, icon.top + dy, icon.right + dx, icon.bottom + dy)
         }
     }
 
@@ -407,8 +413,8 @@ internal class GlanceGrid(
                 }
                 // Once laid out, a text's box comes from the card's exact width ([alignText]): set here again at each
                 // measure, it would go back and forth with the layout's and ask for a layout every pass (#2933 review).
-                (c.name as? GeckoCutText)?.let { if (!it.clipAtExactBox) it.exactBox = box }
-                (c.state as? GeckoCutText)?.let { if (!it.clipAtExactBox) it.exactBox = box }
+                c.name?.let { if (!it.clipAtExactBox) it.exactBox = box }
+                c.state?.let { if (!it.clipAtExactBox) it.exactBox = box }
                 if (exact) {
                     c.lp.width = (Math.round(to) - Math.round(from) - c.lp.leftMargin - c.lp.rightMargin).coerceAtLeast(0)
                     c.lp.weight = 0f
@@ -422,7 +428,7 @@ internal class GlanceGrid(
 
     private fun place() {
         val dp = ctx.dp
-        val line = 22.4f * dp
+        val line = lineHeightPx
         var y = start()
         for (r in 0 until childCount) {
             val row = getChildAt(r) as? ViewGroup ?: continue
@@ -466,6 +472,8 @@ internal class GlanceGrid(
                     it.height = px(iconEnd) - px(iconTop)
                     it.bottomMargin = px(badgeEnd) - px(iconEnd)
                 }
+                c.nameTop = y
+                c.iconTop = iconTop
                 c.stateTop = badgeEnd
                 (c.state?.layoutParams as? LinearLayout.LayoutParams)?.height = px(stateEnd) - px(badgeEnd)
                 c.lp.bottomMargin = px(end) - px(stateEnd)

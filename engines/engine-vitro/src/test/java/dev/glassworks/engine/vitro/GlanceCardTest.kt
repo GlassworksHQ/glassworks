@@ -44,7 +44,7 @@ import org.robolectric.annotation.GraphicsMode
 class GlanceCardTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
-    private fun context(): VitroCardContext {
+    private fun context(fontScale: Float = 1f): VitroCardContext {
         val store = EntityStore()
         store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen Pendant")))
         store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio Heater")))
@@ -53,7 +53,7 @@ class GlanceCardTest {
             context = activity,
             haBase = FakeHaServer.BASE,
             store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale),
             resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> },
@@ -104,11 +104,58 @@ class GlanceCardTest {
                 rect.top + it.baseline
             }
         }
+        // The GeckoView strips in run 50549685471 put the states at 272 for one title line,
+        // 459 for seven and 396 for five. These are device px from the stack's top.
         for (width in listOf(237, 367, 498)) {
             assertEquals(listOf(105, 154, 272), baselines("Humidity", width))
         }
         assertEquals(listOf(292, 341, 459), baselines("Humidity", 107))
         assertEquals(listOf(230, 279, 396), baselines("Boost", 106))
+    }
+
+    @Test
+    fun aStandaloneGlanceKeepsItsFractionalHeaderAboveTheState() {
+        // w324 s-glance-title-living-room, run 50549685471: the ink ends at 251 (baseline 252).
+        val card = glance(""", "title": "Living Room"""")
+        val state = texts(card).first { it.text.toString() == "On" }
+        val rect = android.graphics.Rect()
+        card.offsetDescendantRectToMyCoords(state, rect)
+        assertEquals(252, rect.top + state.baseline)
+    }
+
+    @Test
+    fun twoGlanceHeadersCarryTheirFractionIntoTheFollowingCard() {
+        // glance-stack-fractional-heights: two 202.4 px cards, each followed by a 12 px gap.
+        val hall = glance(""", "title": "Hall", "show_icon": false""")
+        val loft = glance(""", "title": "Loft", "show_icon": false""")
+        val desk = glance()
+        val cards = listOf(hall, loft, desk)
+        stackCards(cards, gap = 12)
+        assertEquals(listOf(0, 214, 429), cards.map { it.top })
+        // The icon starts at 428.8 + 1 + 24 + 33.6 + 24 = 511.4.
+        val iconBox = android.graphics.Rect()
+        (desk.parent as ViewGroup).offsetDescendantRectToMyCoords(icons(desk).first(), iconBox)
+        assertEquals(511, iconBox.top)
+    }
+
+    @Test
+    fun aGlanceNameSnapsFromTheExactTopOfItsCard() {
+        val first = glance(""", "show_name": false""")
+        val next = glance()
+        stackCards(listOf(first, next))
+        val name = texts(next).first()
+        val box = android.graphics.Rect()
+        (next.parent as ViewGroup).offsetDescendantRectToMyCoords(name, box)
+        // The first card ends at 167.6. The name's baseline is 1 + 24 + 23.8 px below it.
+        assertEquals(216, box.top + name.baseline)
+    }
+
+    @Test
+    fun aScaledGlanceReservesItsFullNameAndStateLines() {
+        val card = glance(ctx = context(fontScale = 1.25f))
+        // Two 28 CSS px lines, a 56 px badge and 32 px of padding and margins.
+        assertEquals(216, card.content())
+        assertEquals(listOf(42, 42), texts(card).take(2).map { it.height })
     }
 
     @Test
@@ -138,9 +185,13 @@ class GlanceCardTest {
         checkCards("ha-markdown-element p { padding-top: 1px; margin-bottom: 1px !important; }", 28.4f)
     }
 
-    private fun stackCards(cards: List<View>) {
+    private fun stackCards(cards: List<View>, gap: Int = 0) {
         val stack = ExactStackColumn(activity)
-        for (card in cards) stack.addView(card, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        for ((index, card) in cards.withIndex()) {
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            if (index > 0) lp.topMargin = gap
+            stack.addView(card, lp)
+        }
         stack.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         stack.layout(0, 0, 500, stack.measuredHeight)
     }

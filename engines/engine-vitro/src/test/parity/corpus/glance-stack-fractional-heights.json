@@ -1,0 +1,68 @@
+{
+ "title": "Glance: two titled cards carry their fractional heights into the third card",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "switch.hall": "on",
+  "switch.loft": "off",
+  "light.desk": "on"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "glance",
+    "title": "Hall",
+    "show_icon": false,
+    "entities": [
+     "switch.hall"
+    ]
+   },
+   {
+    "type": "glance",
+    "title": "Loft",
+    "show_icon": false,
+    "entities": [
+     "switch.loft"
+    ]
+   },
+   {
+    "type": "glance",
+    "entities": [
+     "light.desk"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.hall": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.loft": {
+    "state": "off",
+    "last_changed": "-14m",
+    "attributes": {
+     "friendly_name": "Heater"
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-50m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}
