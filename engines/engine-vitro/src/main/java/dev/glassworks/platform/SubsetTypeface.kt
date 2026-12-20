@@ -27,6 +27,8 @@ internal fun subsetTypeface(
 ): Typeface? {
     if (Build.VERSION.SDK_INT < 29) return null
     val rawFiles = HashMap<File, ByteArray>()
+    val restrictedCache = HashMap<Pair<File, List<IntRange>>, ByteBuffer?>()
+    val unchangedKeys = HashSet<Pair<File, List<IntRange>>>()
     val families = faces.mapNotNull { source ->
         val face = source.face
         val effective = if (source.axes.weight && face.autoWeight) weight.coerceIn(1, 1000)
@@ -36,11 +38,29 @@ internal fun subsetTypeface(
         val font = if (face.unicodeRanges.isEmpty()) {
             Font.Builder(source.file)
         } else {
-            val raw = rawFiles.getOrPut(source.file) { source.file.readBytes() }
-            val bytes = SfntUnicodeRange.restrict(raw, face.unicodeRanges) ?: return@mapNotNull null
-            if (bytes === raw) Font.Builder(source.file) else {
-                val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
-                Font.Builder(buffer)
+            val cacheKey = source.file to face.unicodeRanges
+            when {
+                cacheKey in unchangedKeys -> Font.Builder(source.file)
+                cacheKey in restrictedCache -> Font.Builder(restrictedCache[cacheKey]?.duplicate() ?: return@mapNotNull null)
+                else -> {
+                    val raw = rawFiles.getOrPut(source.file) { source.file.readBytes() }
+                    val bytes = SfntUnicodeRange.restrict(raw, face.unicodeRanges)
+                    when {
+                        bytes == null -> {
+                            restrictedCache[cacheKey] = null
+                            return@mapNotNull null
+                        }
+                        bytes === raw -> {
+                            unchangedKeys += cacheKey
+                            Font.Builder(source.file)
+                        }
+                        else -> {
+                            val buf = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
+                            restrictedCache[cacheKey] = buf
+                            Font.Builder(buf.duplicate())
+                        }
+                    }
+                }
             }
         }
         font.setWeight(effective)

@@ -308,7 +308,11 @@ object WebFonts {
         }
     }
 
-    /** CSS searches matching @font-face rules last first. Reserve the entire set or use the ordinary face. */
+    /**
+     * CSS searches matching `@font-face` rules last first. Reserve the entire set or use the ordinary face.
+     * Below Android 10 (API 29), `Platform.hasFontBuilder` is false and the ordinary single-face path loads with
+     * `unicode-range` ignored.
+     */
     private fun splitFace(request: Request, selected: FontFace, declared: List<FontFace>): Lookup? {
         val sources = linkedMapOf<String, FontFace>()
         val rules = ArrayList<Pair<String, FontFace>>()

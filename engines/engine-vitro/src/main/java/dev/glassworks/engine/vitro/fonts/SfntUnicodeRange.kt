@@ -25,6 +25,7 @@ object SfntUnicodeRange {
      */
     fun restrict(sfnt: ByteArray, ranges: List<IntRange>): ByteArray? {
         if (ranges.isEmpty()) return sfnt
+        if (ranges.size > CssFontFaces.MAX_UNICODE_RANGES) return null
         if (sfnt.size < HEADER_SIZE) return null
         val src = ByteBuffer.wrap(sfnt).order(ByteOrder.BIG_ENDIAN)
         val flavor = src.getInt(0)
@@ -131,6 +132,28 @@ object SfntUnicodeRange {
             }
         }
         return false
+    }
+
+    /** First index in sorted non-overlapping [merged] whose `last >= target`, or `merged.size`. */
+    private fun lowerBoundRange(merged: List<IntRange>, target: Int): Int {
+        var lo = 0
+        var hi = merged.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (merged[mid].last < target) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
+    /** First index in sorted non-overlapping [runs] whose `end >= target`, or `runs.size`. */
+    private fun lowerBoundRun(runs: List<LinearRun>, target: Int): Int {
+        var lo = 0
+        var hi = runs.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (runs[mid].end < target) lo = mid + 1 else hi = mid
+        }
+        return lo
     }
 
     private fun hasCodePoint(runs: List<LinearRun>, cp: Int): Boolean {
@@ -259,8 +282,9 @@ object SfntUnicodeRange {
         val effEnd = minOf(end.toLong(), effStart.toLong() + (0xFFFFL - effGid)).toInt()
         if (!coversAll(effStart, effEnd, merged)) flag.changed = true
         if (merged.isEmpty()) return true
-        for (r in merged) {
-            if (r.last < effStart) continue
+        var idx = lowerBoundRange(merged, effStart)
+        while (idx < merged.size) {
+            val r = merged[idx++]
             if (r.first > effEnd) break
             val ns = maxOf(effStart, r.first)
             val ne = minOf(effEnd, r.last)
@@ -327,28 +351,34 @@ object SfntUnicodeRange {
         }
 
         val varSelectors = if (vs.isEmpty()) emptyList() else {
-            val keptVs = ArrayList<SfntCmapFormat14.VarSelector>()
+            val deduped = LinkedHashMap<Int, SfntCmapFormat14.VarSelector>()
             for (sub in vs) {
                 val parsed = SfntCmapFormat14.read(
                     src = src,
                     sub = sub,
                     cmapEnd = end,
                     merged = merged,
+                    lowerBoundRange = { lo -> lowerBoundRange(merged, lo) },
                     coversAll = { lo, hi -> coversAll(lo, hi, merged) },
                     inRanges = { cp -> inRanges(cp, merged) },
                     hasBase = { cp -> hasCodePoint(runs, cp) },
                     baseIntervals = { a, b, emit ->
-                        for (br in runs) {
-                            if (br.end < a) continue
+                        var ri = lowerBoundRun(runs, a)
+                        while (ri < runs.size) {
+                            val br = runs[ri++]
                             if (br.start > b) break
                             emit(maxOf(a, br.start), minOf(b, br.end))
                         }
                     },
                     onChanged = { flag.changed = true },
                 ) ?: return null
-                keptVs += parsed
+                for (sel in parsed) {
+                    if (sel.selector in deduped) flag.changed = true
+                    deduped[sel.selector] = sel
+                }
             }
-            keptVs.sortedBy { it.selector }
+            if (vs.size > 1) flag.changed = true
+            deduped.values.sortedBy { it.selector }
         }
         return ParsedCmap(runs, varSelectors)
     }
@@ -498,7 +528,7 @@ object SfntUnicodeRange {
         val format4 = buildFormat4(bmp)
         val useFormat12Only = format4 == null
         val format12 = if (needsFull || useFormat12Only) buildFormat12(runs) else null
-        val format14 = if (varSelectors.isEmpty()) null else SfntCmapFormat14.build(varSelectors)
+        val format14 = if (varSelectors.isEmpty()) null else SfntCmapFormat14.build(varSelectors, MAX_OUTPUT_BYTES) ?: return null
 
         val records = ArrayList<Triple<Int, Int, ByteArray>>(5)
         if (useFormat12Only) {
