@@ -1629,9 +1629,35 @@ export async function pageProbe(opts, topLevelViewCards) {
   } else if (viewHeaderRect) {
     addReg('view-header', viewHeaderRect, true);
   }
+  // Each slot's icons as the page draws them (#3277): every shown `ha-svg-icon`'s `svg` box in device px (its CSS box
+  // times the canvas's density, unrounded), the slot that holds it, and the icon element around it. A tile's icon
+  // can land a device px off Vitro's where the card's top is fractional, and only the page knows where its icon is.
+  const iconDpr = window.devicePixelRatio || 1;
+  const devBox = (r) => ({ x: r.x * iconDpr, y: r.y * iconDpr, w: r.width * iconDpr, h: r.height * iconDpr });
+  const icons = slots.length ? all.filter((e) => e.localName === 'ha-svg-icon' && e.isConnected && visible(e)).map((e) => {
+    const svg = e.shadowRoot && e.shadowRoot.querySelector('svg');
+    const r = (svg || e).getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    const owner = ownerSlot(e);
+    let holder = null;
+    for (let h = up(e); h && h.nodeType === 1 && !holder; h = up(h)) {
+      if (['ha-state-icon', 'ha-icon', 'ha-tile-icon', 'ha-icon-button'].includes(h.localName)) holder = h.localName;
+    }
+    return { slot: owner >= 0 ? owner : slotOf(r), holder, ...devBox(r) };
+  }).filter((i) => i && i.slot >= 0) : [];
+  // Each slot's switches the same way (#3277): an `ha-switch`'s track (`.switch`) and thumb (`.thumb`) in device px.
+  // The Desk plug's toggle sits a device px off Vitro's where its row's top is fractional, as a tile's icon does.
+  const switches = slots.length ? all.filter((e) => e.localName === 'ha-switch' && e.isConnected && visible(e)).map((e) => {
+    const track = e.shadowRoot && e.shadowRoot.querySelector('.switch');
+    const thumb = track && track.querySelector('.thumb');
+    const r = (track || e).getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    const owner = ownerSlot(e);
+    return { slot: owner >= 0 ? owner : slotOf(r), track: devBox(r), ...(thumb ? { thumb: devBox(thumb.getBoundingClientRect()) } : {}) };
+  }).filter((i) => i && i.slot >= 0) : [];
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
