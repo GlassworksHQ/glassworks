@@ -318,24 +318,100 @@ class MarkdownBlockStackTest {
         override val exactHeightPx get() = measuredHeight.toFloat()
     }
 
-    @Test fun aNewFractionMeasuresOnlyWhatReadsIt() {
-        // A heading 0.6 px past whole px in the first section gives every later section a new fraction. Each section's
-        // grid measures again, but its cards, which don't read the fraction, keep their one measure (#3235 review).
-        for (stretch in listOf(true, false)) {
-            val cards = ArrayList<dev.glassworks.engine.vitro.ui.CardSurface>()
-            val sections = HaGridLayout(activity, 1, 0, 0, stretch).apply {
-                addView(HaGridLayout(activity, 1, 0, 0, true).apply { addView(Above(activity, 40.6f), HaGridLayout.LayoutParams(1)) }, HaGridLayout.LayoutParams(1))
-                repeat(3) {
-                    addView(HaGridLayout(activity, 2, 0, 0, true).apply {
-                        repeat(4) { plainCard(56).also { c -> cards += c; addView(c, HaGridLayout.LayoutParams(1)) } }
-                    }, HaGridLayout.LayoutParams(1))
+    /**
+     * Each card's measures in a column of sections ([column]) whose first holds only a heading [heading] px tall: below
+     * it, three sections of four cards each, 40 and 80 px tall beside each other (the short one stretched in a stretched
+     * row), then two of 56. With them, the fractions the later sections got.
+     */
+    private fun sectionMeasures(heading: Float, column: (List<View>) -> ViewGroup): Pair<List<Int>, List<Float>> {
+        val cards = ArrayList<dev.glassworks.engine.vitro.ui.CardSurface>()
+        val sections = listOf<View>(HaGridLayout(activity, 1, 0, 0, true).apply { addView(Above(activity, heading), HaGridLayout.LayoutParams(1)) }) +
+            List(3) {
+                HaGridLayout(activity, 2, 0, 0, true).apply {
+                    for (h in listOf(40, 80, 56, 56)) plainCard(h).also { c -> cards += c; addView(c, HaGridLayout.LayoutParams(1)) }
                 }
             }
-            sections.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
-            sections.layout(0, 0, sections.measuredWidth, sections.measuredHeight)
-            val given = (1 until sections.childCount).map { (sections.getChildAt(it).layoutParams as HaGridLayout.LayoutParams).originFractionY }
+        val root = column(sections)
+        root.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        val given = sections.drop(1).map { (it.layoutParams as dev.glassworks.engine.vitro.ui.ExactOrigin.CarrierY).originFractionY }
+        return cards.map { it.measures } to given
+    }
+
+    @Test fun aNewFractionMeasuresOnlyWhatReadsIt() {
+        // A heading 0.6 px past whole px in the first section gives every later section a new fraction. Each section's
+        // grid measures again, but its cards, which don't read the fraction, are measured as under a whole heading:
+        // stretched or not (#3235 review).
+        for (stretch in listOf(true, false)) {
+            fun grid(sections: List<View>) = HaGridLayout(activity, 1, 0, 0, stretch).apply { sections.forEach { addView(it, HaGridLayout.LayoutParams(1)) } }
+            val (whole, _) = sectionMeasures(40f, ::grid)
+            val (fractional, given) = sectionMeasures(40.6f, ::grid)
             assertTrue("stretch $stretch: the later sections got a new fraction: $given", given.all { it != 0f })
-            assertEquals("stretch $stretch: each card measured once", List(cards.size) { 1 }, cards.map { it.measures })
+            assertEquals("stretch $stretch: each card measured as under a whole heading", whole, fractional)
+        }
+    }
+
+    @Test fun aSidebarsNewFractionMeasuresOnlyWhatReadsIt() {
+        // The same in a sections sidebar, which gives its sections their fractions itself (#3235 review).
+        fun sidebar(sections: List<View>) = dev.glassworks.engine.vitro.ui.SidebarColumn(activity, 0).apply { sections.forEach { addView(it) } }
+        val (whole, _) = sectionMeasures(40f, ::sidebar)
+        val (fractional, given) = sectionMeasures(40.6f, ::sidebar)
+        assertTrue("the later sections got a new fraction: $given", given.all { it != 0f })
+        assertEquals("each card measured as under a whole heading", whole, fractional)
+    }
+
+    @Test fun aTileKeepsItsMeasureWhenItsRowGetsANewFraction() {
+        // Laid out once, then the card above becomes 40.6 px: the tiles' row gets a new fraction on the next pass. They
+        // don't read it, so neither is forced to measure again, the short one stretched beside the tall one included
+        // (#3235 review).
+        for (stretch in listOf(true, false)) {
+            val above = object : View(activity), ExactHeight {
+                var exact = 40f
+                override val exactHeightPx get() = exact
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+                    setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(exact))
+            }
+            val tiles = listOf(plainCard(40), plainCard(80))
+            val grid = HaGridLayout(activity, 2, 0, 0, stretch).apply {
+                addView(above, HaGridLayout.LayoutParams(2))
+                tiles.forEach { addView(it, HaGridLayout.LayoutParams(1)) }
+            }
+            fun pass() {
+                grid.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            }
+            pass()
+            val before = tiles.map { it.measures }
+            above.exact = 40.6f
+            above.requestLayout()
+            pass()
+            assertTrue("stretch $stretch: the row got a new fraction", tiles.all { (it.layoutParams as HaGridLayout.LayoutParams).originFractionY != 0f })
+            assertEquals("stretch $stretch: the tiles keep their measure", before, tiles.map { it.measures })
+        }
+    }
+
+    @Test fun aRowIsAsTallAsItsCardMeasuresForItsFraction() {
+        // Three 33.6 px lines, 100.8 px: 101 px from a whole top, 100 from 0.6 past one. The card in the row after a 0.6 px
+        // one measures again for its fraction, and its row follows it: the next row starts at its bottom (#3235 review).
+        fun laidOut(above: Float, stretch: Boolean): Pair<View, View> {
+            val config = JSONObject().put("type", "markdown").put("content", "Kitchen\n\nHall\n\nPorch")
+                .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", "ha-markdown-element p { margin: 0 }")))
+            val card = MarkdownCardView(testContext(activity, theme = testTheme(true)), LovelaceParser.parseCard(config))
+            val below = Above(activity, 20f)
+            val grid = HaGridLayout(activity, 1, 0, 0, stretch).apply {
+                addView(Above(activity, above), HaGridLayout.LayoutParams(1))
+                addView(card, HaGridLayout.LayoutParams(1))
+                addView(below, HaGridLayout.LayoutParams(1))
+            }
+            grid.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            return card to below
+        }
+        for (stretch in listOf(true, false)) {
+            val (whole, _) = laidOut(1f, stretch)
+            val (card, below) = laidOut(0.6f, stretch)
+            assertNotEquals("stretch $stretch: the card's row is the height it measures to for its fraction", whole.height, card.height)
+            assertEquals("stretch $stretch: the next row starts at its bottom", card.bottom, below.top)
         }
     }
 
