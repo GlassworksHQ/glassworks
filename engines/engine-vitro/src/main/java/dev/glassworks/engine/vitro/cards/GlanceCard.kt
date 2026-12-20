@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -42,10 +43,15 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
 private const val GRID_BOTTOM_CSS = 4f
+private const val TITLE_SIZE_CSS = 24f
+private const val TITLE_TOP_CSS = 20f
+private const val TITLE_LINE_HEIGHT = 1.2f
 
 /** Native HA `glance` card, in `hui-glance-card`'s order: name on top, icon in the middle, state at the bottom. */
 class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val grid: GlanceGrid
+    private val header: TextView?
+    private val titleBaselineAu: Int
 
     override val exactHeightPx: Float
         get() = paddingTop + grid.rowsEnd + GRID_BOTTOM_CSS * ctx.dp + paddingBottom
@@ -60,19 +66,25 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val root = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         val title = config.title
         // A word of the title wider than the card stays whole and runs past the title's box ([CssBlockText]).
-        val header = title?.let {
-            cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+        header = title?.let {
+            cssBlockText(ctx, TITLE_SIZE_CSS, ctx.theme.primaryTextColor).apply {
                 text = it
                 setCssLetterSpacing(-0.012f)
-                setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
-                lineBox(ctx, this, 24f, 1.2f)
-                // GeckoView draws Arabic in Android's elegant Noto Naskh Arabic, whose glyphs sit lower on the baseline
-                // than the compact "UI" face a TextView picks: an Arabic title drew 6 device px high (#3096). Latin and
-                // Hebrew have one face each, and the line's metrics (Roboto's) don't change.
-                isElegantTextHeight = true
+                setPadding(ctx.px(16f), ctx.px(TITLE_TOP_CSS), ctx.px(16f), ctx.px(24f))
+                lineBox(ctx, this, TITLE_SIZE_CSS, TITLE_LINE_HEIGHT, gecko = true)
             }
         }
-        if (header != null) root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (header != null) {
+            val line = GeckoSnap.au(header.textSize * TITLE_LINE_HEIGHT, ctx.dp)
+            titleBaselineAu = GeckoSnap.baselineInLine(header.paint, line, ctx.dp)
+            // GeckoView draws Arabic in Android's elegant Noto Naskh Arabic, whose glyphs sit lower on the baseline
+            // than the compact "UI" face a TextView picks: an Arabic title drew 6 device px high (#3096). Latin and
+            // Hebrew have one face each, and the line's metrics (Roboto's) don't change.
+            header.isElegantTextHeight = true
+            root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } else {
+            titleBaselineAu = 0
+        }
         val showName = config.raw.optBoolean("show_name", true)
         val showState = config.raw.optBoolean("show_state", true)
         val showIcon = config.raw.optBoolean("show_icon", true)
@@ -80,7 +92,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         // height (its lines are 28.8 px, scaled by the theme's font scale as [lineBox] scales them), or under the 16 px
         // `.no-header` padding.
         grid = GlanceGrid(ctx, showName, showIcon, showState) {
-            if (header != null) (20f + 24f + 28.8f * ctx.theme.fontScale * header.lineCount.coerceAtLeast(1)) * ctx.dp else 16f * ctx.dp
+            if (header == null) 16f * ctx.dp else {
+                val line = TITLE_SIZE_CSS * TITLE_LINE_HEIGHT * ctx.theme.fontScale
+                (TITLE_TOP_CSS + 24f + line * header.lineCount.coerceAtLeast(1)) * ctx.dp
+            }
         }.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(GRID_BOTTOM_CSS))
@@ -199,6 +214,16 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             grid.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         addView(root, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        val title = header ?: return
+        // A stack can put the card at 214.4 px. Snap the single line's baseline with that
+        // fraction included. For a wrapped title lineBox places each line independently.
+        val dp = ctx.dp
+        val start = GeckoSnap.au(ExactOrigin.ofY(this) + TITLE_TOP_CSS * dp, dp)
+        title.baselineAt(GeckoSnap.snap(start + titleBaselineAu, dp))
     }
 }
 

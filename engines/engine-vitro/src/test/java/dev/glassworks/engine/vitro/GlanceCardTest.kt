@@ -170,6 +170,11 @@ class GlanceCardTest {
         val cards = listOf(hall, loft, desk)
         stackCards(cards, gap = 12)
         assertEquals(listOf(0, 214, 429), cards.map { it.top })
+        // Loft starts at 214.4 px. Its title baseline at 214.4 + 1 + 30 + 34.1 snaps to 280.
+        val title = texts(loft).first { it.text.toString() == "Loft" }
+        val titleBox = android.graphics.Rect()
+        (loft.parent as ViewGroup).offsetDescendantRectToMyCoords(title, titleBox)
+        assertEquals(280, titleBox.top + title.baseline)
         // The icon starts at 428.8 + 1 + 24 + 33.6 + 24 = 511.4.
         val iconBox = android.graphics.Rect()
         (desk.parent as ViewGroup).offsetDescendantRectToMyCoords(icons(desk).first(), iconBox)
@@ -259,6 +264,20 @@ class GlanceCardTest {
         assertEquals(166, glance(""", "show_name": false""").content())
         // Without the icon: 24 + 33.6 + 33.6 + 18 + 6.
         assertEquals(115, glance(""", "show_icon": false""").content())
+    }
+
+    @Test
+    fun livingRoomTitleUsesGeckosBaselineAtEveryDeviceWidth() {
+        // s-glance-title-living-room at hdpi. The first baseline is 1 px of border + 30 px of
+        // padding + 34.1 px of ascent and half-leading. The wrapped line starts 43.2 px later.
+        for (width in listOf(150, 324, 498, 672)) {
+            val card = glance(""", "title": "Living Room"""", cssWidth = width)
+            val title = texts(card).first { it.text.toString() == "Living Room" }
+            val box = android.graphics.Rect()
+            card.offsetDescendantRectToMyCoords(title, box)
+            val baselines = (0 until title.lineCount).map { box.top + title.paddingTop + title.layout.getLineBaseline(it) }
+            assertEquals("w$width", if (width == 150) listOf(65, 108) else listOf(65), baselines)
+        }
     }
 
     @Test
