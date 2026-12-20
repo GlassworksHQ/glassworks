@@ -99,6 +99,25 @@ class ThemeDefaultsTest {
     }
 
     @Test
+    fun aColorFunctionOutsideTheParserKeepsTheDarkPageDefault() {
+        for (value in listOf("rgb(225 225 225)", "rgb(225 225 225 / .87)", "hsl(0 0% 88%)", "light-dark(white, black)")) {
+            val t = theme("""{"primary-text-color":"$value"}""", dark = true)
+            assertEquals(value, 0xFFE1E1E1.toInt(), t.primaryTextColor)
+            assertEquals(value, t.primaryTextColor, t.color("primary-text-color"))
+        }
+    }
+
+    @Test
+    fun cssWideKeywordsTakeThePageFallback() {
+        for (value in listOf("initial", "inherit", "unset")) {
+            for (dark in listOf(false, true)) {
+                val t = theme("""{"primary-text-color":"$value"}""", dark)
+                assertEquals(value, if (dark) 0xFFE1E1E1.toInt() else 0xFF212121.toInt(), t.primaryTextColor)
+            }
+        }
+    }
+
+    @Test
     fun otherUnparseableThemeColorsKeepTheirDefaults() {
         val t = theme(
             """{"secondary-text-color": "12px", "disabled-text-color": "nope",
