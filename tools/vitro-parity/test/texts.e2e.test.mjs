@@ -57,6 +57,31 @@ test("texts: a one-line name an ellipsis cuts records where (#3013)", { skip }, 
   assert.equal(bare.cut, undefined);
 });
 
+test('texts: a name whose own element overflows visibly records no cut, though it asks for an ellipsis (#3013)', { skip }, async () => {
+  // `text-overflow: ellipsis` with `overflow: visible`: the card clips the name, but Chromium draws no ellipsis, as
+  // text-overflow isn't inherited by the card that clips. Nothing records where an ellipsis takes over.
+  const [a] = await texts(tile(0, LONG).replace('overflow:hidden;text-overflow:ellipsis', 'text-overflow:ellipsis'), [A]);
+  const name = a.find((t) => t.text === LONG);
+  assert.equal(name.clipped, true);
+  assert.equal(name.cut, undefined);
+});
+
+test('texts: a name in a block or flex box inside the ellipsized element records no cut (#3013)', { skip }, async () => {
+  // `text-overflow` applies to the clipping block's own lines: a block inside it, or the anonymous item of a flex
+  // container, lays the name out in lines of its own, which Chromium cuts bare.
+  const nested = tile(0, `<div style="width:400px">${LONG}</div>`);
+  const flex = tile(0, LONG).replace('overflow:hidden;text-overflow:ellipsis', 'display:flex;overflow:hidden;text-overflow:ellipsis');
+  // An inline span is on the block's own lines, so the ellipsis cuts it.
+  const span = tile(0, `<span>${LONG}</span>`);
+  const read = async (html) => (await texts(html, [A]))[0].find((t) => t.text === LONG);
+  const a = await read(nested), b = await read(flex), c = await read(span);
+  assert.equal(a.clipped, true);
+  assert.equal(a.cut, undefined);
+  assert.equal(b.clipped, true);
+  assert.equal(b.cut, undefined);
+  assert.ok(Number.isInteger(c.cut) && c.cut > 0, `span cut ${c.cut}`);
+});
+
 test('texts: a popover in the top layer shows past the pane it sits in, whole (#1736)', { skip }, async () => {
   // HA's add-target picker: a popover opened from a narrow pane that hides its overflow, drawn wider than the pane.
   const html = `<div style="position:absolute;left:0;top:0;width:120px;height:200px;overflow:hidden">
