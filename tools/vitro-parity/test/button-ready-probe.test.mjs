@@ -53,41 +53,35 @@ class El extends Node {
   hasAttribute(name) { return Object.hasOwn(this._attrs, name); }
 }
 
-function makeSlot(assigned, name = null) {
-  const attrs = name ? { name } : {};
-  const s = new El('slot', { attrs, props: { assignedNodes: () => assigned } });
-  return s;
+function makeSlot(assigned, { name = null, attrs = {}, rect = { width: 24, height: 17 } } = {}) {
+  const slotAttrs = { ...attrs, ...(name !== null ? { name } : {}) };
+  return new El('slot', { attrs: slotAttrs, rect, props: { assignedNodes: () => assigned } });
 }
 
+/**
+ * HA 20261125.5 `ha-button` extends Web Awesome's button: its shadow tree is `button.button` containing
+ * `<slot name="start">`, `<slot class="label" part="label">` (inline-block), and `<slot name="end">`.
+ */
 function makeHaButton({
   light = [new TextNode('Run')],
   hasUpdated = true,
-  waHasUpdated = true,
-  includeWa = true,
-  haSlotNodes = light,
-  waSlotNodes = light,
-  haSlotPresent = true,
-  waSlotPresent = true,
+  slotNodes = light,
+  startNodes = [],
+  slotPresent = true,
   labelRect = { width: 24, height: 17 },
   loading = false,
   buttonRect = { x: 0, y: 0, left: 0, top: 0, right: 49, bottom: 32, width: 49, height: 32 },
   buttonStyle = null,
   connected = true,
 } = {}) {
-  const haShadow = [];
-  const label = new El('span', { attrs: { class: 'label', part: 'label' }, rect: labelRect });
-  const waShadow = [];
-  if (waSlotPresent) waShadow.push(makeSlot(waSlotNodes));
-  waShadow.push(label);
-  if (includeWa) {
-    const wa = new El('wa-button', { shadow: waShadow, props: { hasUpdated: waHasUpdated } });
-    haShadow.push(wa);
-  }
-  if (haSlotPresent) haShadow.push(makeSlot(haSlotNodes));
+  const inner = [makeSlot(startNodes, { name: 'start', rect: { width: 0, height: 0 } })];
+  if (slotPresent) inner.push(makeSlot(slotNodes, { attrs: { class: 'label', part: 'label' }, rect: labelRect }));
+  inner.push(makeSlot([], { name: 'end', rect: { width: 0, height: 0 } }));
+  const nativeBtn = new El('button', { attrs: { class: 'button', part: 'base' }, children: inner, rect: buttonRect });
   const attrs = loading ? { loading: '' } : {};
   return new El('ha-button', {
     children: light,
-    shadow: haShadow,
+    shadow: [nativeBtn],
     attrs,
     style: buttonStyle,
     rect: buttonRect,
@@ -122,18 +116,12 @@ test('a rendered ha-button with slotted text is ready (#3219)', async () => {
 });
 
 test('an ha-button with an empty default slot holds readiness via updating (#3219)', async () => {
-  mount([makeHaButton({ haSlotNodes: [] })]);
+  mount([makeHaButton({ slotNodes: [] })]);
   const r = await pageProbe({}, () => []);
   assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
 });
 
-test('an ha-button whose inner wa-button slot is empty holds readiness (#3219)', async () => {
-  mount([makeHaButton({ waSlotNodes: [] })]);
-  const r = await pageProbe({}, () => []);
-  assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
-});
-
-test('an ha-button whose slotted text or label box collapsed holds readiness (#3219)', async () => {
+test('an ha-button whose slotted text range or label slot collapsed holds readiness (#3219)', async () => {
   mount([makeHaButton({ light: [new TextNode('Run', { width: 0, height: 17 })] })]);
   let r = await pageProbe({}, () => []);
   assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
@@ -143,18 +131,14 @@ test('an ha-button whose slotted text or label box collapsed holds readiness (#3
   assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
 });
 
-test('an ha-button or inner wa-button with hasUpdated === false holds readiness (#3219)', async () => {
+test('an ha-button with hasUpdated === false holds readiness (#3219)', async () => {
   mount([makeHaButton({ hasUpdated: false })]);
-  let r = await pageProbe({}, () => []);
-  assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
-
-  mount([makeHaButton({ waHasUpdated: false })]);
-  r = await pageProbe({}, () => []);
+  const r = await pageProbe({}, () => []);
   assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
 });
 
 test('an ha-button missing its default slot while light DOM has text holds readiness (#3219)', async () => {
-  mount([makeHaButton({ haSlotPresent: false, waSlotPresent: false })]);
+  mount([makeHaButton({ slotPresent: false })]);
   const r = await pageProbe({}, () => []);
   assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
 });
@@ -169,30 +153,40 @@ test('a visible ha-button collapsed to zero width or height with a label holds r
   assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
 });
 
-test('icon-only, loading, hidden, detached, and hidden-ancestor zero-size ha-buttons do not hold readiness (#3219)', async () => {
-  const iconOnly = makeHaButton({
+test('icon-only (start, default, and slot=""), loading, hidden, detached, and hidden-ancestor ha-buttons do not hold readiness (#3219)', async () => {
+  const startIconOnly = makeHaButton({
     light: [new El('ha-icon', { attrs: { slot: 'start', icon: 'mdi:plus' } })],
-    haSlotNodes: [],
-    waSlotNodes: [],
+    slotNodes: [],
   });
-  const loadingBtn = makeHaButton({ haSlotNodes: [], loading: true });
-  const hiddenBtn = makeHaButton({ haSlotNodes: [], buttonStyle: { visibility: 'hidden', display: 'inline-block', opacity: '1' } });
-  const displayNoneBtn = makeHaButton({ haSlotNodes: [], buttonStyle: { visibility: 'visible', display: 'none', opacity: '1' } });
-  const hiddenAttrBtn = makeHaButton({ haSlotNodes: [], buttonRect: { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } });
+  const defaultSlotIcon = new El('ha-icon', { attrs: { icon: 'mdi:plus' } });
+  const defaultIconOnly = makeHaButton({
+    light: [defaultSlotIcon],
+    slotNodes: [defaultSlotIcon],
+    labelRect: { width: 24, height: 24 },
+  });
+  const emptySlotAttrIcon = new El('ha-svg-icon', { attrs: { slot: '' } });
+  const fabIconOnly = makeHaButton({
+    light: [emptySlotAttrIcon],
+    slotNodes: [emptySlotAttrIcon],
+    labelRect: { width: 24, height: 24 },
+  });
+  const loadingBtn = makeHaButton({ slotNodes: [], loading: true });
+  const hiddenBtn = makeHaButton({ slotNodes: [], buttonStyle: { visibility: 'hidden', display: 'inline-block', opacity: '1' } });
+  const displayNoneBtn = makeHaButton({ slotNodes: [], buttonStyle: { visibility: 'visible', display: 'none', opacity: '1' } });
+  const hiddenAttrBtn = makeHaButton({ slotNodes: [], buttonRect: { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } });
   hiddenAttrBtn._attrs.hidden = '';
-  const detachedBtn = makeHaButton({ haSlotNodes: [], connected: false });
+  const detachedBtn = makeHaButton({ slotNodes: [], connected: false });
   const hiddenChildBtn = makeHaButton({
     light: [new El('span', { children: [new TextNode('Hidden')], style: { visibility: 'visible', display: 'none', opacity: '1' } })],
-    haSlotNodes: [],
-    waSlotNodes: [],
+    slotNodes: [],
   });
-  mount([iconOnly, loadingBtn, hiddenBtn, displayNoneBtn, hiddenAttrBtn, detachedBtn, hiddenChildBtn]);
+  mount([startIconOnly, defaultIconOnly, fabIconOnly, loadingBtn, hiddenBtn, displayNoneBtn, hiddenAttrBtn, detachedBtn, hiddenChildBtn]);
   let r = await pageProbe({}, () => []);
   assert.deepEqual([r.buttonsPending, r.updating], [0, 0]);
 
   // A zero-size button inside a display:none shadow host ancestor is meant to be hidden.
   const zeroInHiddenHost = makeHaButton({
-    haSlotNodes: [],
+    slotNodes: [],
     buttonRect: { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
   });
   const row = new El('hui-button-entity-row', {

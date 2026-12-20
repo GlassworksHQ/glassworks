@@ -237,17 +237,15 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (rect && (rect.width <= 0 || rect.height <= 0)) return true;
     const sr = e.shadowRoot;
     if (!sr) return true;
-    const wa = sr.querySelector('wa-button');
-    if (wa && wa.hasUpdated === false) return true;
-    const slots = [defaultSlot(sr), defaultSlot(wa?.shadowRoot)].filter(Boolean);
-    if (!slots.length) return true;
-    for (const slot of slots) {
-      if (typeof slot.assignedNodes !== 'function') continue;
+    // HA 20261125.5 `ha-button` extends Web Awesome's button: its shadow tree is `button.button` with `<slot name="start">`,
+    // the unnamed `<slot class="label" part="label">` (inline-block), and `<slot name="end">`.
+    const slot = defaultSlot(sr);
+    if (!slot) return true;
+    if (typeof slot.assignedNodes === 'function') {
       const nodes = slot.assignedNodes({ flatten: true }).filter((n) => (
         n.nodeType === 3 ? (n.textContent || '').trim() !== ''
           : n.nodeType === 1 && (n.textContent || '').trim() !== ''
       ));
-      if (!nodes.length) return true;
       const drawn = nodes.some((n) => {
         if (n.nodeType === 1) {
           const ns = getComputedStyle(n);
@@ -267,9 +265,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       });
       if (!drawn) return true;
     }
-    const label = wa?.shadowRoot?.querySelector('.label, [part~="label"]');
-    if (label && typeof label.getBoundingClientRect === 'function') {
-      const lr = label.getBoundingClientRect();
+    if (typeof slot.getBoundingClientRect === 'function') {
+      const lr = slot.getBoundingClientRect();
       if (lr.width < 1 || lr.height < 1) return true;
     }
     return false;
