@@ -129,17 +129,18 @@ internal object CoverLogic {
         if (s?.attributes?.containsKey("current_position") == true) return number(s, "current_position") == 0.0
         return s?.state == "closed"
     }
-    private fun isFullyOpenTilt(s: EntityState?) = number(s, "current_tilt_position") == openTilt(s)
-    private fun isFullyClosedTilt(s: EntityState?): Boolean {
+    private fun isFullyOpenTilt(s: EntityState?, modern: Boolean) =
+        number(s, "current_tilt_position") == (if (modern) openTilt(s) else 100.0)
+    private fun isFullyClosedTilt(s: EntityState?, modern: Boolean): Boolean {
         val tilt = number(s, "current_tilt_position") ?: return false
-        return tilt in closedTilts(s)
+        return if (modern) tilt in closedTilts(s) else tilt == 0.0
     }
 
     fun canOpen(s: EntityState?) = !unavailable(s) && (assumed(s) || (!isFullyOpen(s) && !isOpening(s)))
     fun canClose(s: EntityState?) = !unavailable(s) && (assumed(s) || (!isFullyClosed(s) && !isClosing(s)))
     fun canStop(s: EntityState?) = !unavailable(s)
-    fun canOpenTilt(s: EntityState?) = !unavailable(s) && (assumed(s) || !isFullyOpenTilt(s))
-    fun canCloseTilt(s: EntityState?) = !unavailable(s) && (assumed(s) || !isFullyClosedTilt(s))
+    fun canOpenTilt(s: EntityState?, modern: Boolean = true) = !unavailable(s) && (assumed(s) || !isFullyOpenTilt(s, modern))
+    fun canCloseTilt(s: EntityState?, modern: Boolean = true) = !unavailable(s) && (assumed(s) || !isFullyClosedTilt(s, modern))
 
     /** `computeOpenIcon`. */
     fun openIcon(s: EntityState?): String = when (s?.deviceClass) {
