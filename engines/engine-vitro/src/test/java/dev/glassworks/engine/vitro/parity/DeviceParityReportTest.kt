@@ -745,8 +745,12 @@ class DeviceParityReportTest {
             if (p.problems.isNotEmpty() || p.web.visible.trim() != v.visible.trim()) return@mapNotNull null
             val wb = p.web.weighBox ?: p.web.box ?: return@mapNotNull null
             val vb = v.weighBox ?: v.box ?: return@mapNotNull null
-            val pw = ParityGates.inkProfile(a, aw, ah, wb, p.web.color, otherBoxes = ParityGates.neighbourBoxes(p.web, webRuns)) ?: return@mapNotNull null
-            val pv = ParityGates.inkProfile(b, bw, bh, vb, v.color, otherBoxes = ParityGates.neighbourBoxes(v, vitroRuns)) ?: return@mapNotNull null
+            val pw = ParityGates.inkProfile(a, aw, ah, wb, p.web.color,
+                otherBoxes = ParityGates.neighbourBoxes(p.web, webRuns),
+                minGapPx = p.web.size * density * ParityGates.NEIGHBOUR_GAP_EM) ?: return@mapNotNull null
+            val pv = ParityGates.inkProfile(b, bw, bh, vb, v.color,
+                otherBoxes = ParityGates.neighbourBoxes(v, vitroRuns),
+                minGapPx = v.size * density * ParityGates.NEIGHBOUR_GAP_EM) ?: return@mapNotNull null
             // Under 6 CSS px of ink (a "°", a dot) a run's weight and width are a few pixels' noise: not judged.
             if (pw.width < 6 * density || pv.width < 6 * density) return@mapNotNull null
             // A width within a glyph's rounding counts as the same ([ParityGates.MIN_WIDTH_SLACK_CSS]).
