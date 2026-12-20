@@ -51,6 +51,27 @@ class LineInkOrderTest {
         assertEquals(0.0, ParityGates.horizontalDistance(stripes(400), stripes(408)), 1e-9)
     }
 
+    @Test fun aLocalShiftAcrossOddAndEvenWidthsFailsInBothDirections() {
+        // Same top and bottom, 20 ink pixels per line. Sixteen move two columns within the width slack.
+        fun draw(columns: IntArray) = IntArray(columns.size * 20) { i ->
+            val y = i / columns.size
+            val count = columns[i % columns.size]
+            if (y < count / 2 || y >= 20 - count / 2) 0xff000000.toInt() else -1
+        }
+        fun run(w: Int) = ParityGates.Run("AB", "AB", 1, intArrayOf(0, 0, w, 20), 14.0, 400)
+        val web = IntArray(30).apply { this[0] = 18; this[29] = 2 }
+        val vitro = IntArray(31).apply { this[0] = 2; this[2] = 16; this[30] = 2 }
+        val pair = ParityGates.TextPair(run(web.size), run(vitro.size), emptyList())
+        assertTrue(vitro.size - web.size <= ParityGates.MIN_WIDTH_SLACK_CSS * 1.5)
+        repeat(2) {
+            val issues = ParityGates.rowProblems(listOf(pair), draw(web), web.size, 20, 0, draw(vitro), vitro.size, 20, 0, 1.5f)
+            assertTrue(issues.toString(), issues.singleOrNull()?.startsWith("different horizontal ink distribution") == true)
+            web.reverse()
+            vitro.reverse()
+        }
+    }
+
+
     @Test fun evenAndOddExtentsShareAFractionalCenter() {
         val even = profile(List(40) { 1.0 })
         val odd = profile(List(41) { 1.0 })
