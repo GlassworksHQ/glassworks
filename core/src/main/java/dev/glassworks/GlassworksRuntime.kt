@@ -82,8 +82,6 @@ class GlassworksRuntime(
         masterVolume ?: dev.glassworks.audio.MasterVolume.of(context).also { masterVolume = it }
     }
 
-    override val extensions: PanelExtensions? = null
-
     /**
      * The app's panes in the order the settings list them, with the frame's among them, made once. A pane the
      * frame lacks the hardware for is [CantRun].
@@ -230,11 +228,6 @@ class GlassworksRuntime(
     override val dashboardAccount = dev.glassworks.auth.DashboardAccount({ dev.glassworks.auth.HaAuth.stored }, dev.glassworks.auth.HaAuth::askAccount)
 
     @Volatile override var voiceState: String = "off"
-        set(v) {
-            val changed = field != v
-            field = v
-            if (changed) extensions?.voiceChanged(v)
-        }
 
     override var onVoiceUi: (() -> Unit)? = null
 

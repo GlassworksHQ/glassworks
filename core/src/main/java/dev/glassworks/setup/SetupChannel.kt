@@ -1,7 +1,6 @@
 package dev.glassworks.setup
 
 import dev.glassworks.i18n.Catalog
-import dev.glassworks.PanelExtensions
 import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupStep
 import org.json.JSONArray
@@ -55,7 +54,6 @@ data class ChannelState(
      * panel". Null: left out, as before.
      */
     val touch: Boolean? = null,
-    val shards: List<PanelExtensions.Offer> = emptyList(),
 ) {
     data class Ha(
         val discovered: String?,
@@ -76,10 +74,6 @@ data class ChannelState(
         ip?.let { o.put("ip", it) }
         o.put("online", online)
         touch?.let { o.put("touch", it) }
-        if (shards.isNotEmpty()) o.put("shards", JSONArray(shards.map { shard ->
-            JSONObject().put("id", shard.id).put("name", shard.name)
-                .put("description", shard.description).put("uses", JSONArray(shard.uses))
-        }))
         o.put("ha", JSONObject().apply {
             ha.discovered?.let { put("discovered", it) }
             put("url", ha.url)
@@ -155,9 +149,7 @@ class SetupChannel(
          */
         fun setDashboard(dashboard: String, engine: DisplayEngine?): Change = Change(error = "This panel can't choose a dashboard from here.")
 
-        fun installShards(ids: List<String>): String? = T("onboarding.shards.unavailable")
-
-        /** A display mode change and new shards need one restart, after Kiln's last request. */
+        /** A display mode change needs one restart, after Kiln's last request. */
         fun disconnected() {}
 
         /** Opens pairing over the LAN again for a while, though Home Assistant has adopted the panel. Null when it worked. */
@@ -245,16 +237,6 @@ class SetupChannel(
                     val change = backend.setDashboard(dashboard, engine)
                     if (change.error != null) reply(id, error = change.error) to null
                     else reply(id, state = state()) to change.afterReply
-                }
-            }
-            SHARDS_INSTALL -> {
-                val a = req.optJSONArray("ids")
-                val ids = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.opt(it) as? String }
-                if (ids.isEmpty() || ids.any { it.isBlank() } || ids.distinct().size != a?.length()) {
-                    reply(id, error = T("onboarding.shards.choose")) to null
-                } else {
-                    val error = backend.installShards(ids)
-                    (if (error == null) reply(id, state = state()) else reply(id, error = error)) to null
                 }
             }
             else -> when (val step = ops[op]) {
@@ -347,15 +329,14 @@ class SetupChannel(
         const val WIFI_SCAN = "wifi.scan"
         const val WIFI_JOIN = "wifi.join"
         const val PANES = "panes"
-        const val SHARDS_INSTALL = "shards.install"
         const val PANES_SET = "panes.set"
         const val WIFI_OFF = "The panel's Wi-Fi is turned off, and it can't turn it on itself. Turn on Wi-Fi on the panel first."
         const val ON_A_NETWORK = "The panel is on a network already. Change its Wi-Fi on the panel's screen."
         const val NOT_PAIRED = "Pair with the panel first: enter the code it shows."
         /** The core's keys in the state; no step may take them. */
-        val CORE_KEYS = setOf("ip", "ha", "online", "shards", PANES)
+        val CORE_KEYS = setOf("ip", "ha", "online", PANES)
         /** The core's requests, by every name they have. */
-        val CORE_OPS = setOf("state", HA_SET_URL, HA_SET_DASHBOARD, "set_ha", PAIRING_ARM, WIFI_SCAN, WIFI_JOIN, PANES_SET, SHARDS_INSTALL)
+        val CORE_OPS = setOf("state", HA_SET_URL, HA_SET_DASHBOARD, "set_ha", PAIRING_ARM, WIFI_SCAN, WIFI_JOIN, PANES_SET)
 
         /**
          * No network takes a longer password: at most 63 bytes of UTF-8, or 64 ASCII hex digits (a raw WPA key). Shorter ones go

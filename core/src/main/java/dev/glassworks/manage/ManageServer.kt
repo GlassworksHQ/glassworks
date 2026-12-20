@@ -65,17 +65,8 @@ class ManageServer(
     private val background: (() -> Unit) -> Unit = { work -> Thread(work, "gw-manage-stop").apply { isDaemon = true }.start() },
     /** "Allow a new computer" on the Security page, where the app can answer adb's question (#435); null elsewhere. */
     private val usb: ManageUsbDebugging? = null,
-    /** Installing and updating shards on the Shards page (#940); null leaves them out. */
-    private val shards: ManageExtensions? = null,
 ) {
     private val random = SecureRandom()
-
-    /**
-     * The requests whose body the server streams to this page instead of reading it ([dev.glassworks.web.HttpServer]'s
-     * `streamed`): a shard's upload, which [handle] checks before reading a byte of it.
-     */
-    fun streams(req: HttpRequest): Boolean = req.method == "POST" &&
-        req.path == shards?.uploadPath
 
     /** A Home Assistant token another panel's page brings, checked with this panel's own Home Assistant (#466). */
     /**
@@ -332,7 +323,6 @@ class ManageServer(
         if (req.method != "GET" && req.method != "HEAD" && req.method != "POST") return HttpResponse.text(405, manageText("manage.error.notAllowed"))
         if (req.method == "POST" && !sameOrigin(req)) return HttpResponse.text(403, manageText("manage.error.form"))
         val session = sessions.lookup(req.cookies[SESSION], haBase())
-        if (req.bodyStream != null) return shardUpload(req, session)
         // Back from the reload in signedOut() with the cookie: the same page, without the mark.
         // safeNext: a path on this panel only (`//host/` would leave it).
         if (session != null && req.method == "GET" && req.query[RELOADED] != null) return HttpResponse.seeOther(safeNext(withoutMark(req)))
@@ -651,8 +641,6 @@ class ManageServer(
         }
         val status = host.status()
         val path = req.path
-        // Opening Manage checks the links of shards installed from one, in the background and at most hourly.
-        if (path == "/" || path == "/$SHARDS_PAGE") shards?.checkUpdates()
         return when {
             path == "/" -> html(200, pages.overview(status, viewer, host.actions, notice(req.query["done"])))
             path == "/log" -> {
@@ -699,18 +687,13 @@ class ManageServer(
             d is ManagePages.Dialog.Confirm || (item != null && item !is SettingsItem.Switch && item !is SettingsItem.Slider && item !is SettingsItem.Action)
         }
         if (pane == null && id == ManagePages.SECURITY) return securityResponse(code, status, viewer, mine, sectionNotice(done), dialog = shown, problem = problem)
-        // The Shards page: its install screen or Install a shard after the list, which the panel shows too.
-        val shardsPage = id == SHARDS_PAGE && section != null
-        val content = if (shardsPage) shards?.content(mine, viewer) else null
         return html(code, pages.section(status, viewer, "/$id", pane?.title ?: section!!.title, pane?.state, section, pane?.links.orEmpty(),
-            dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = content?.lead.orEmpty(), cards = content?.cards.orEmpty()))
+            dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused))
     }
 
     private fun sectionNotice(done: String?): String? = when (done) {
         "gone" -> manageText("manage.change.gone")
         "pending" -> manageText("manage.change.pending")
-        "installed" -> manageText("manage.shards.installed")
-        "updated" -> manageText("manage.shards.updated")
         else -> null
     }
 
@@ -730,7 +713,7 @@ class ManageServer(
         val item = ManageApi.find(section, key) ?: return HttpResponse.seeOther("$page?done=gone")
         val what = ManageApi.what(section, key)
         if (item is SettingsItem.SignIn) return changeSignIn(req, s, viewer, page, key, what, item)
-        // An action only a Home Assistant administrator may run here (removing a shard): never for the panel's code alone.
+        // An action only a Home Assistant administrator may run here: never for the panel's code alone.
         if (item is SettingsItem.Action && item.needsHomeAssistant && s.with != SignedInWith.HOME_ASSISTANT) {
             event(ManageUsbDebugging.refusedWithoutHa(who(s), "run $what"))
             return settingsPage(status, viewer, page.removePrefix("/"), problem = manageText("manage.action.admin"), code = 403, mine = s.id)!!
@@ -888,7 +871,6 @@ class ManageServer(
                 Ended.LEFT -> json(200, JSONObject().put("ok", true).put("left", true))
                 Ended.NOT_CONFIRMED -> json(502, JSONObject().put("problem", manageText("manage.auth.logout")))
             }
-            in shards?.actions.orEmpty() -> shardsPost(req, s, viewer)
             ManageUsbDebugging.ALLOW, ManageUsbDebugging.REMOVE, ManageUsbDebugging.NET_ENABLE, ManageUsbDebugging.NET_DISABLE ->
                 usb?.post(req.path, req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT) ?: HttpResponse.text(404, manageText("manage.error.notFound"))
             "/security/signout" -> {
@@ -903,42 +885,6 @@ class ManageServer(
             else -> HttpResponse.text(404, manageText("manage.error.notFound"))
         }
     }
-
-    // ------------------------------------------------------------------ shards (#940)
-
-    /**
-     * A shard's upload, its body not yet read: refused unless the browser is signed in, sent this page's form (its
-     * token in the address, since the body comes last) and signed in with Home Assistant. Only then is the body read.
-     */
-    private fun shardUpload(req: HttpRequest, s: Session?): HttpResponse {
-        val sh = shards ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
-        if (s == null) return HttpResponse.text(403, manageText("manage.error.expired"))
-        val sent = req.query["csrf"]
-        if (sent == null || !MessageDigest.isEqual(sent.toByteArray(), s.csrf.toByteArray())) return HttpResponse.text(403, manageText("manage.error.expired"))
-        val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
-        if (!viewer.homeAssistant) {
-            logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "upload a shard"))
-            return shardsPage(s, viewer, manageText("manage.action.admin"), 403)
-        }
-        return sh.post(this, req, s, viewer)
-    }
-
-    /** The Shards page's own posts: a link, an update, the install screen's answer. Home Assistant administrators only. */
-    private fun shardsPost(req: HttpRequest, s: Session, viewer: ManagePages.Viewer): HttpResponse {
-        val sh = shards ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
-        if (!viewer.homeAssistant) {
-            logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "install or update a shard"))
-            return shardsPage(s, viewer, manageText("manage.action.admin"), 403)
-        }
-        return sh.post(this, req, s, viewer)
-    }
-
-    internal fun shardsPage(s: Session, viewer: ManagePages.Viewer, problem: String?, status: Int): HttpResponse =
-        settingsPage(host.status(), viewer, SHARDS_PAGE, problem = problem, code = status, mine = s.id)
-            ?: HttpResponse.text(status, problem ?: "")
-
-    /** A line for the Log about shards. */
-    internal fun logShards(line: String) = event(line)
 
     /** The panel couldn't store a sign-out: it holds until the app restarts, and the person should know. */
     private fun notSaved(): HttpResponse {

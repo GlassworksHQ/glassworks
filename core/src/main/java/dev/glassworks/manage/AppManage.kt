@@ -160,7 +160,6 @@ open class AppManage(
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
         // Without its log reader the card could see no computer asking, so it shows only with both.
         usb = (adb?.takeIf { adbRequests != null } ?: rootAdb)?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
-        shards = runtime.extensions?.manage(app) { host.actions.restartApp() },
     )
 
     /**
@@ -205,7 +204,7 @@ open class AppManage(
         runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, "Manage", msg)) }
     }
 
-    override fun http(port: Int) = HttpServer(port, server::handle, log = { Log.d(TAG, it) }, streamed = server::streams)
+    override fun http(port: Int) = HttpServer(port, server::handle, log = { Log.d(TAG, it) })
 
     /** What the Manage page shows now: its Overview, and the panel menu's. */
     override fun status(): PanelStatus = host.status()

@@ -81,7 +81,6 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
             listOf(fold(nav.off.size, open) { onTap?.invoke(nav.off.first().id) }) + if (open) nav.off.map { row(it.id, it.title, selected, it.state) } else emptyList()
         }
         group(settingsText("settings.nav.panes"), nav.panes.map { row(it.id, it.title, selected, it.state) } + off)
-        group(SettingsNav.shardsTitle, nav.shards.map { row(it.id, it.title, selected) })
         group(settingsText("settings.nav.system"), nav.system.map { row(it.id, it.title, selected) })
         // A page picked from elsewhere (the Overview's list) brings its row into view; the refresh ticks don't move the list.
         if (moved) scroll.post {

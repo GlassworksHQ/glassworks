@@ -80,7 +80,6 @@ object SetupChannelServer {
         private val paired: () -> Boolean,
     ) : SetupChannel.Backend {
         private val dashboard = SetupDashboard(ctx)
-        private val extensions = runtime.extensions.takeIf { via == SetupVia.COMPUTER }
         private val restart = SetupRestart { S1Settings.restartLater(runtime, ctx) }
         private val prefs = KioskPrefs(ctx)
 
@@ -104,7 +103,6 @@ object SetupChannelServer {
                     engine = choices?.engine,
                     compatibility = choices?.compatibility.orEmpty(),
                 ),
-                shards = extensions?.offers(ctx).orEmpty(),
             )
         }
 
@@ -152,22 +150,6 @@ object SetupChannelServer {
                 ?: return SetupChannel.Change(error = T("onboarding.dashboard.save_failed"))
             if (result.restart) restart.request()
             return SetupChannel.Change(result.error) { if (!restart.requested) result.reload(runtime) }
-        }
-
-        override fun installShards(ids: List<String>): String? {
-            val host = extensions ?: return super.installShards(ids)
-            if (!host.offers(ctx).map { it.id }.containsAll(ids)) return T("onboarding.shards.choose")
-            val done = CountDownLatch(1)
-            val result = AtomicReference<String?>()
-            restart.installing()
-            host.installAndEnable(ctx, ids) { error ->
-                result.set(error)
-                val changed = error == null || !host.offers(ctx).map { it.id }.containsAll(ids)
-                restart.installed(changed)
-                done.countDown()
-            }
-            if (!done.await(INSTALL_WAIT_SECONDS, TimeUnit.SECONDS)) return T("onboarding.shards.pending")
-            return result.get()
         }
 
         override fun disconnected() = restart.close()

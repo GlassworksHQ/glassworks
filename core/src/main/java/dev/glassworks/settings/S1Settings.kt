@@ -91,7 +91,6 @@ object S1Settings {
                 factoryReset = { done -> factoryReset(runtime, prefs, context).run(done) },
             ),
             hardware = hardware,
-            screensavers = runtime.extensions?.let { it::screensavers },
             screenBlueprints = blueprints(CoreSettings.SCREEN),
             account = runtime.dashboardAccount::shown,
             product = runtime.build.product,
@@ -109,12 +108,7 @@ object S1Settings {
         val sections = panes.flatMap { d ->
             runCatching { paneSections(listOf(d), blueprints, runtime::runningPane) }.onFailure { Log.w(TAG, "${d.id}'s settings failed", it) }.getOrDefault(emptyList())
         }
-        // The installed shards (#940): read when the page is, never at start.
-        val shards = runCatching { runtime.extensions?.page(context) { restartLater(runtime, context) } ?: shardsNotice() }
-            .onFailure { Log.w(TAG, "the Shards page failed", it) }.getOrNull()
-        // Include running shards before settingsOrder prunes links to missing sections.
-        val shardSections = runtime.extensions?.settings().orEmpty()
-        val ordered = settingsOrder(core.sections() + listOfNotNull(shards?.let { SettingsPlace.SHARDS to it }), sections + shardSections)
+        val ordered = settingsOrder(core.sections(), sections)
         val ha = withHaLink(ordered) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
         return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime))
     }
@@ -126,8 +120,7 @@ object S1Settings {
         return FactoryReset(
             signOut = { done -> HaAuth.init(app); HaAuth.signOut("factory reset", done) },
             // A sign-in started before the reset doesn't finish after it, nor after the restart (they are saved, StateStore).
-            // Shards too, with their files and settings (#940): a reset panel runs only what it shipped with.
-            clearSettings = { clearSettings(prefs, app) && runtime.extensions?.clear(app) != false },
+            clearSettings = { clearSettings(prefs, app) },
             signOutBrowsers = { HaAuth.manage?.signOutAll() },
             restart = { restartLater(runtime, app) },
             onMain = { main.post(it) },

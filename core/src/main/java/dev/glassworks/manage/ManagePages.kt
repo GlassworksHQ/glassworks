@@ -7,8 +7,6 @@ package dev.glassworks.manage
 import dev.glassworks.dock.DockRow
 import dev.glassworks.pane.copyKey
 import dev.glassworks.settings.CoreSettings
-import dev.glassworks.settings.GLASSWORKS_SITE
-import dev.glassworks.settings.ShardCatalogRows
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
 import dev.glassworks.pane.ChipTone
@@ -101,7 +99,6 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
 <nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}""" +
             (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
             (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
-            (if (n.shards.isNotEmpty()) """<h3>${esc(SettingsNav.shardsTitle)}</h3>${n.shards.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
             """<h3>${esc(manageText("manage.nav.system"))}</h3>${n.system.joinToString("") { item("/" + it.id, it.title) }}</nav>
 ${foot(viewer)}"""
     }
@@ -172,12 +169,11 @@ ${foot(viewer)}"""
      * A pane's [state] puts its chip after the heading on a phone, where the nav is folded away.
      * [dialog]: an item's edit or a question over the page. [problem]: what went wrong with the last change, a
      * link to the item at [problemSee] when it says where to fix it ([SettingsItem.Switch.see]).
-     * [restart]: a change waits for the app to start again. [lead] and [cards]: a surface's own cards before and
-     * after the section's (the Shards page's install screen, and Install a shard: [ManageShards]).
+     * [restart]: a change waits for the app to start again.
      */
     fun section(s: PanelStatus, v: Viewer, path: String, title: String, state: PaneState?, sec: SettingsSection?,
                 links: List<Pair<String, String>> = emptyList(), dialog: Dialog? = null, problem: String? = null, restart: Boolean = false,
-                notice: String? = null, problemSee: String? = null, paused: Boolean = false, lead: String = "", cards: String = ""): String {
+                notice: String? = null, problemSee: String? = null, paused: Boolean = false): String {
         val heading = sec?.heading ?: title
         val why = sec?.let { runCatching { it.unavailable() }.getOrNull() }
         val master = sec?.master?.takeIf { why == null }?.let { m -> toggle(v, sec.id, SettingsChange.MASTER, m, heading) }.orEmpty()
@@ -200,21 +196,13 @@ ${foot(viewer)}"""
             if (restart) """<div class="banner"><i class="dot work"></i><span>${esc(manageText("manage.section.restartHint"))}</span>${action(v, "/action/restart", manageText("manage.section.restart"), "pill primary")}</div>""" else null,
         ).joinToString("")
         val card = if (sec == null) """<section class="card list pg"><div class="row static note"><span>${esc(manageText("manage.section.notRunning"))}</span></div></section>"""
-            else {
-                val catalog = sec.items as? ShardCatalogRows
-                val grid = catalog?.let { rows ->
-                    shardCatalog(rows, v.homeAssistant) { group, action ->
-                        fields(v, sec.id, step(sec.id, group, group.title) + "/" + step(sec.id, action, action.title))
-                    }
-                }.orEmpty()
-                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items)}</section>"""
-            }
+            else """<section class="card list pg">${items(v, path, sec.id, sec.items)}</section>"""
         val off = state?.kind == PaneState.Kind.OFF
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->
             """<a class="row" href="${esc(href)}"><div><b>${esc(label)}</b></div><i class="chev" aria-hidden="true">›</i></a>""" }}</section>"""
         val overlay = if (dialog != null && sec != null) dialog(v, path, sec, dialog) else ""
         val reload = if (live && !paused && overlay.isEmpty()) """<meta http-equiv="refresh" content="$LIVE_RELOAD_S;url=${esc(path)}">""" else ""
-        return frame(s, path, title, v, head + lines + lead + card + more + cards, notice, overlay, reload)
+        return frame(s, path, title, v, head + lines + card + more, notice, overlay, reload)
     }
 
     /** A question or an item's edit over a settings page, as the panel's sheet ([Dialog]). */
@@ -280,9 +268,7 @@ ${foot(viewer)}"""
             is SettingsItem.Note -> """<div class="row static note"><span>${esc(safe { item.text() })}</span></div>"""
             // Another section's page opens here as on the panel; what the link opens, its twin under its title (#518).
             // Only another app (Android's settings, the licences) is on the panel alone: say so, rather than drop the row.
-            is SettingsItem.Link -> if (path == "/$SHARDS_PAGE" && item.detail == GLASSWORKS_SITE) {
-                externalLink(GLASSWORKS_SITE, item.title, GLASSWORKS_SITE)
-            } else item.section?.let { id ->
+            is SettingsItem.Link -> item.section?.let { id ->
                 """<a class="row" href="/${esc(id)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${esc(item.detail)}</span>" else ""}</div><i class="chev" aria-hidden="true">›</i></a>"""
             } ?: SettingsChange.twinOf(item).takeIf { it.isNotEmpty() }?.let { group(v, path, section, item, item.title, it, prefix) }
                 ?: row(item.title, item.detail, right = ON_THE_PANEL, dim = item.detail.isEmpty())

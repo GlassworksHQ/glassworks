@@ -125,50 +125,6 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
         }
     }
 
-    /** HA media-source identifiers stay in Core. The shard gets a handle scoped to the listing. */
-    internal fun photos(base: String, token: String, folder: String): List<Pair<String, String>>? =
-        signedIn(base, token) { ws, _ ->
-            val request = JSONObject().put("type", "media_source/browse_media").put("media_content_id", folder)
-            val answer = ask(ws, 1, request)?.takeIf { it.optBoolean("success") } ?: return@signedIn null
-            val children = answer.optJSONObject("result")?.optJSONArray("children") ?: return@signedIn null
-            buildList {
-                for (i in 0 until children.length()) {
-                    val item = children.optJSONObject(i) ?: continue
-                    if (item.optString("media_class") == "image") {
-                        add(item.optString("media_content_id") to item.optString("title"))
-                    }
-                }
-            }
-        }
-
-    /**
-     * The states of ESPHome `sensor` entities whose state starts with [prefix]: a shard's published peer values on the
-     * other panels ([dev.glassworks.shard.PeerDirectory]). Only ESPHome's: another integration that can make a sensor
-     * with a chosen state (an MQTT client through discovery) never counts. The platform comes from the entity
-     * registry's display list, which any signed-in user may read; when it can't be read, nothing is listed rather than
-     * trusting the states alone. Nothing else of HA's states leaves this call.
-     */
-    internal fun peerStates(base: String, token: String, prefix: String): List<String>? =
-        signedIn(base, token) { ws, _ ->
-            val registry = ask(ws, 1, JSONObject().put("type", "config/entity_registry/list_for_display"))
-                ?.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.optJSONArray("entities") ?: return@signedIn null
-            val esphome = HashSet<String>()
-            for (i in 0 until registry.length()) {
-                val e = registry.optJSONObject(i) ?: continue
-                if (e.optString("pl") == "esphome") esphome += e.optString("ei")
-            }
-            val answer = ask(ws, 2, JSONObject().put("type", "get_states"))?.takeIf { it.optBoolean("success") } ?: return@signedIn null
-            val states = answer.optJSONArray("result") ?: return@signedIn null
-            buildList {
-                for (i in 0 until states.length()) {
-                    val s = states.optJSONObject(i) ?: continue
-                    val id = s.optString("entity_id")
-                    val state = s.optString("state")
-                    if (id.startsWith("sensor.") && id in esphome && state.startsWith(prefix)) add(state)
-                }
-            }
-        }
-
     /**
      * Every entity's id and name (its friendly_name, or the id when it has none), for a shard setting's entity picker
      * (`Setting.EntityPicker`): what the owner picks from, never their states. Only well-formed ids

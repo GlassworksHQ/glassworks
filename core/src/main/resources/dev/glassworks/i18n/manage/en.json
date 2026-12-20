@@ -146,7 +146,6 @@
   "manage.nav.overview": "Overview",
   "manage.nav.panel": "Panel",
   "manage.nav.panels": "All panels",
-  "manage.nav.shards": "Shards",
   "manage.nav.panes": "Panes",
   "manage.nav.security": "Security",
   "manage.nav.signOut": "Sign out",
@@ -368,8 +367,5 @@
   "manage.log.source.radio": "Radio",
   "manage.log.source.timeZone": "Time zone",
   "manage.log.source.wallBase": "Wall base",
-  "manage.log.source.relay": "Relay",
-  "manage.nav.allShards": "All shards",
-  "manage.shards.installed": "The shard is installed. It's off until you turn it on.",
-  "manage.shards.updated": "The shard is updated."
+  "manage.log.source.relay": "Relay"
 }

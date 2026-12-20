@@ -542,31 +542,6 @@ class ScreenPolicy(
             if (::prefs.isInitialized) prefs.screenOffByRequest = v
         }
 
-    /** The [wakeFor]s that keep the screen on, by reason: when each ends on its own, on [SystemClock.elapsedRealtime]. */
-    private val wakes = HashMap<String, Long>()
-
-    /**
-     * Wakes the screen for [reason] as a touch would, and no more (a shard, #2489): false, and nothing changes, while it's
-     * [offByRequest], since a touch is the person's own choice and this isn't. Then pauses the idle timeout as [stayOn]
-     * does until [endWake], a sleep someone asks for, or [maxMs]. Main thread.
-     */
-    fun wakeFor(reason: String, maxMs: Long = AWAKE_MAX_MS): Boolean {
-        if (!started || offByRequest) return false
-        wake(reason)
-        wakes[reason] = SystemClock.elapsedRealtime() + maxMs
-        stayOn(reason, true)
-        return true
-    }
-
-    /** Ends [reason]'s [wakeFor]: the idle timeout counts from now. Nothing when it has none. Main thread. */
-    fun endWake(reason: String) {
-        if (wakes.remove(reason) != null) stayOn(reason, false)
-    }
-
-    private fun endWakes() {
-        wakes.keys.toList().forEach(::endWake)
-    }
-
     /** When the voice run last said something ([voiceRunning], [voiceShowing]), on [SystemClock.elapsedRealtime]. */
     private var voiceAt = 0L
 
@@ -622,7 +597,6 @@ class ScreenPolicy(
         onIdle?.invoke(0)
         if (asked) {
             offByRequest = true
-            endWakes()
         }
         if (sleepMode == SleepMode.BACKLIGHT_OFF) {
             Log.i(logTag, "sleep ($reason) backlight off")
@@ -656,10 +630,6 @@ class ScreenPolicy(
         override fun run() {
             handler.postDelayed(this, TICK_MS)
             if (testHeld && SystemClock.elapsedRealtime() >= testHoldUntil) endTestHold("expired")
-            if (wakes.isNotEmpty()) {
-                val t = SystemClock.elapsedRealtime()
-                wakes.filterValues { t >= it }.keys.forEach(::endWake)
-            }
             if ((VOICE_RUN in stays || VOICE_SHOWN in stays) && SystemClock.elapsedRealtime() - voiceAt >= VOICE_MAX_MS) {
                 Log.w(logTag, "voice run silent for ${VOICE_MAX_MS / 1000} s: idle timeout back on")
                 stayOn(VOICE_RUN, false)

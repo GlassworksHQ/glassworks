@@ -558,14 +558,6 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * line, tiles and a pane's own view sit between the cards.
      */
     private fun layOut(items: List<SettingsItem>) {
-        if (items is ShardCatalogRows) {
-            addBlock(g.text(15f, MU).apply { text = items.intro.text() })
-            addBlock(shardGrid(g, items.cards, live) { action, prefix ->
-                actionButton(action) { now(prefix + action.title) as? SettingsItem.Action ?: action }
-            })
-            layOut(items.remaining)
-            return
-        }
         var open: LinearLayout? = null
         for (i in items) when (i) {
             is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Native -> { addBlock(between(i)); open = null }
