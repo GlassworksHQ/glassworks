@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -149,12 +150,48 @@ class DashboardRtlMirrorTest {
         assertEquals(Layout.DIR_RIGHT_TO_LEFT, line.getParagraphDirection(0))
     }
 
-    @Test fun theSecondaryLineKeepsTheRightEndOfAnEntityId() {
+    @Test fun aNativeRtlParagraphAlsoKeepsTheVisualRightEnd() {
         hebrew()
+        val label = object : GeckoCutText(activity) {
+            override fun getLayoutDirection() = LAYOUT_DIRECTION_RTL
+        }.apply {
+            pageParagraph = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textSize = 14f
+            text = "Kitchen ceiling light"
+        }
+        label.measure(View.MeasureSpec.makeMeasureSpec(135, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        label.layout(0, 0, 135, label.measuredHeight)
+        val shown = visible(label.layout)
+        assertTrue(shown, shown.endsWith("light…") && !shown.contains("Kitchen"))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, label.layout.getParagraphDirection(0))
+    }
+
+    private fun secondaryLabel(): TextView {
         val raw = JSONObject("""{"type":"entities","entities":[{"entity":"switch.coffee_maker","secondary_info":"entity-id"}]}""")
         val coffee = EntityState("switch.coffee_maker", "off", mapOf("friendly_name" to "מכונת קפה"))
         val card = show(EntitiesCardView(ctx(store(coffee)), LovelaceParser.parseCard(raw)), 225)
-        val id = all(card).filterIsInstance<TextView>().first { it.text.toString() == "switch.coffee_maker" }
+        return all(card).filterIsInstance<TextView>().first { it.text.toString() == "switch.coffee_maker" }
+    }
+
+    @Test fun theSameSecondaryLineFollowsAnEnglishToHebrewSwitch() {
+        val id = secondaryLabel()
+        assertEquals(Layout.DIR_LEFT_TO_RIGHT, id.layout.getParagraphDirection(0))
+        hebrew()
+        id.requestLayout()
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        assertEquals("r…", visible(id.layout))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, id.layout.getParagraphDirection(0))
+        english()
+        id.requestLayout()
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        assertEquals(Layout.DIR_LEFT_TO_RIGHT, id.layout.getParagraphDirection(0))
+    }
+
+    @Test fun theSecondaryLineKeepsTheRightEndOfAnEntityId() {
+        hebrew()
+        val id = secondaryLabel()
         assertEquals("r…", visible(id.layout))
         assertEquals(Layout.DIR_RIGHT_TO_LEFT, id.layout.getParagraphDirection(0))
     }
