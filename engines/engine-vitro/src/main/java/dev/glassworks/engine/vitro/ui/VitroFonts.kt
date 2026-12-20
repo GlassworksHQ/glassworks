@@ -316,7 +316,8 @@ internal fun CharSequence.needsElegantFace(start: Int = 0, end: Int = length): B
 
 /**
  * Android substitutes fixed metrics for an elegant run, even inside an Inter or web-font label. Use the
- * layout's original paint for the line box. A CSS line-height span or a sized inline box owns its metrics.
+ * layout's original paint for the line box. A smaller unit fits in that box (#3188).
+ * A taller inline run or an explicit CSS line height still sizes the line.
  */
 private object PrimaryLineMetrics : LineHeightSpan.WithDensity {
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, v: Int, fm: Paint.FontMetricsInt) = Unit
@@ -325,7 +326,9 @@ private object PrimaryLineMetrics : LineHeightSpan.WithDensity {
         text: CharSequence, start: Int, end: Int, spanstartv: Int, v: Int, fm: Paint.FontMetricsInt, paint: TextPaint,
     ) {
         if (text !is Spanned || text.getSpans(start, end, ElegantRun::class.java).isEmpty()) return
-        if (text.getSpans(start, end, MetricAffectingSpan::class.java).any { it.sizesLine() }) return
+        if (text.getSpans(start, end, MetricAffectingSpan::class.java).any { it.sizesLine() } &&
+            text.hasTallerRun(start, end, paint, paint.fontMetricsInt)
+        ) return
         paint.getFontMetricsInt(fm)
     }
 }
