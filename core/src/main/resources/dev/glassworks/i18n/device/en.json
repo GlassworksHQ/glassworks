@@ -1,6 +1,5 @@
 {
   "device.page": "Device",
-  "device.checking": "Checking",
   "device.silent_updates": "Silent updates",
   "device.home": "Home screen",
   "device.home.yes": "Yes: Glassworks is the default Home app",
@@ -18,6 +17,5 @@
   "device.frame_update": "Frame update",
   "device.frame_update.install": "Install",
   "device.frame_update.confirm.title": "Install the frame update?",
-  "device.frame_update.confirm.body": "The panel downloads it, checks it, and restarts once to finish. That takes a few minutes.",
-  "device.frame_update.no_service": "The update service isn't running."
+  "device.frame_update.confirm.body": "The panel downloads it, checks it, and restarts once to finish. That takes a few minutes."
 }
