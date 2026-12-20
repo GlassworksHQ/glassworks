@@ -1834,6 +1834,85 @@ class HistoryPanelViewTest {
         assertEquals(false, pane.state.entitiesOpen)
     }
 
+    private val battery = "sensor.phone_battery"
+
+    private fun putBattery(state: String) {
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(battery, JSONObject()
+            .put("s", state).put("lc", (nowMs - 480_000) / 1000.0)
+            .put("a", JSONObject().put("friendly_name", "Phone Battery").put("device_class", "battery").put("unit_of_measurement", "%")))))
+        idle()
+    }
+
+    /** Core's sensor icons for a battery (frontend/get_icons, HA 2026.12): its level's step, as HA's `range` reads it. */
+    private fun sensorIcons() = HaDisplay.applyIcons(JSONObject().put("resources", JSONObject().put("sensor", JSONObject()
+        .put("battery", JSONObject("""{"default":"mdi:battery-unknown","range":{"0":"mdi:battery-alert","10":"mdi:battery-10",
+            "20":"mdi:battery-20","30":"mdi:battery-30","40":"mdi:battery-40","50":"mdi:battery-50","60":"mdi:battery-60",
+            "70":"mdi:battery-70","80":"mdi:battery-80","90":"mdi:battery-90","100":"mdi:battery"}}""")))), true, listOf("sensor"))
+
+    /** The source pane for the battery, not attached yet, as the panel builds it. */
+    private fun batteryPane(): Pair<Activity, dev.glassworks.engine.vitro.panels.SourcesPaneView> {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = testContext(activity, store, viewIndex = -1)
+        val q = HistoryQuery.of("/history?entity_id=$battery&$range", nowMs)
+        return activity to dev.glassworks.engine.vitro.panels.SourcesPaneView(ctx, q, "x", {}, {}, {}, {})
+    }
+
+    private fun rowIcon(pane: View): String {
+        val name = all(pane).filterIsInstance<TextView>().single { it.text.toString() == "Phone Battery" }
+        return ((name.parent.parent as ViewGroup).getChildAt(0) as dev.glassworks.engine.vitro.ui.MdiIconView).icon
+    }
+
+    @Test
+    fun aBatterySourceRowDrawsItsLevelsIcon() {
+        // #3179: HA's ha-state-icon for a battery at 88 %: core's range step at or under it, battery-80.
+        try {
+            sensorIcons()
+            putBattery("88")
+            val (_, pane) = batteryPane()
+            assertEquals("mdi:battery-80", rowIcon(pane))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun aBatterySourceRowDrawsTheIconsThatLandedBeforeItWasShown() {
+        // #3179: the rows are built before the pane is attached, and HA's icons land in between: the store's renotify
+        // reaches no row then, so the pane looks again as it's attached, not keeping battery-unknown, the icon of a
+        // battery whose level icons haven't loaded.
+        try {
+            putBattery("88")
+            val (activity, pane) = batteryPane()
+            assertEquals("the setup: no level icons yet", "mdi:battery-unknown", rowIcon(pane))
+            sensorIcons()
+            store.renotifyAll()
+            idle()
+            activity.setContentView(pane)
+            idle()
+            assertEquals("mdi:battery-80", rowIcon(pane))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun aBatterySourceRowFollowsALevelThatArrivesAfterIt() {
+        // #3179: a battery first unknown, then at 88 % once the row is shown: the row draws the level's icon.
+        try {
+            sensorIcons()
+            putBattery("unknown")
+            val (activity, pane) = batteryPane()
+            activity.setContentView(pane)
+            idle()
+            assertEquals("mdi:battery-unknown", rowIcon(pane))
+            putBattery("88")
+            idle()
+            assertEquals("mdi:battery-80", rowIcon(pane))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
     @Test
     fun wideRemovingTheLastEntityLeavesTheStartStates() {
         putDoor()

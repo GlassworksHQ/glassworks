@@ -344,7 +344,11 @@ object ParityCompare {
             } else null
             // #2589: on every text HA doesn't cut across (an elided match gets here only where HA clamps it as well).
             val clipTo = render.slotViews.getOrNull(t.slot)
-            val wrap = if (haCut) null else wrapCheck(ref, references, t, vt, idx, needle, render.density) { line -> lineShows(render, vt, line, slotAt, clipTo) }
+            // #3013: a one-line text HA cuts across is compared where an ellipsis cuts it, on both sides, as a clamp's last
+            // line is: HA cutting a name at "Living Room Tem…" and Vitro at "Living Ro…" passed while only noted.
+            val wrap = if (!haCut) wrapCheck(ref, references, t, vt, idx, needle, render.density) { line -> lineShows(render, vt, line, slotAt, clipTo) }
+                else if (t.breaks == null && t.shown == null && ref.textRev >= ParityReference.TEXT_REV_ONE_LINE_CUT) ellipsisDiff(vt, idx, needle, 1, t.cut)
+                else null
             // HA's box is its whole text's. Where Vitro elides a clamp HA makes too, its range ends at the clamp: HA's
             // centre is then its first [RefText.shown] lines', a glyph height and a line height each after, as [haLines]
             // counts them (#2987).

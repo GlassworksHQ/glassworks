@@ -36,7 +36,9 @@ import http.client
 import io
 import os
 import sys
+import time
 import zipfile
+from contextlib import closing
 from urllib.parse import urljoin, urlsplit
 
 ROBOTO_URL = 'https://github.com/googlefonts/roboto-2/releases/download/v2.138/roboto-android.zip'
@@ -61,31 +63,49 @@ class DownloadError(Exception):
     pass
 
 
+class ServerError(DownloadError):
+    """A 5xx response may succeed on another connection."""
+
+
+def _get(url, connect, timeout):
+    """Return the body or a redirect target. Close the connection before any retry."""
+    parts = urlsplit(url)
+    if parts.scheme != 'https' or not parts.hostname:
+        raise DownloadError(f'{url}: only https downloads are allowed')
+    with closing(connect(parts.hostname, parts.port or 443, timeout=timeout)) as connection:
+        connection.request('GET', parts.path + (f'?{parts.query}' if parts.query else ''),
+                           headers={'User-Agent': 'glassworks-u2e31-fallback'})
+        response = connection.getresponse()
+        if response.status == 200:
+            return response.read(), None
+        if 500 <= response.status < 600:
+            raise ServerError(f'{url}: HTTP {response.status}')
+        if response.status not in REDIRECTS:
+            raise DownloadError(f'{url}: HTTP {response.status}')
+        location = response.getheader('Location')
+        if not location:
+            raise DownloadError(f'{url}: HTTP {response.status} without a Location')
+        return None, urljoin(url, location)
+
+
 def fetch(url, connect=http.client.HTTPSConnection, timeout=120):
-    """GET [url] over https only, following at most MAX_REDIRECTS redirects (GitHub sends a release asset to its
-    storage host), each of which must stay https. [connect] makes the connection (a test passes a fake)."""
-    for _ in range(MAX_REDIRECTS + 1):
-        parts = urlsplit(url)
-        if parts.scheme != 'https' or not parts.hostname:
-            raise DownloadError(f'{url}: only https downloads are allowed')
-        connection = connect(parts.hostname, parts.port or 443, timeout=timeout)
+    """Follow HTTPS redirects. All hops share one retry budget for transient failures."""
+    delays = iter((2, 4, 8))
+    redirects = 0
+    while redirects <= MAX_REDIRECTS:
         try:
-            connection.request('GET', parts.path + (f'?{parts.query}' if parts.query else ''),
-                               headers={'User-Agent': 'glassworks-u2e31-fallback'})
-            response = connection.getresponse()
-            if response.status in REDIRECTS:
-                location = response.getheader('Location')
-                response.read()
-                if not location:
-                    raise DownloadError(f'{url}: HTTP {response.status} without a Location')
-                url = urljoin(url, location)
-                continue
-            if response.status != 200:
-                raise DownloadError(f'{url}: HTTP {response.status}')
-            return response.read()
-        finally:
-            connection.close()
-    raise DownloadError(f'{ROBOTO_URL}: more than {MAX_REDIRECTS} redirects')
+            body, location = _get(url, connect, timeout)
+        except (ServerError, TimeoutError, ConnectionError, http.client.IncompleteRead) as error:
+            delay = next(delays, None)
+            if delay is None:
+                raise DownloadError(str(error)) from error
+            time.sleep(delay)
+            continue
+        if location is None:
+            return body
+        url = location
+        redirects += 1
+    raise DownloadError(f'more than {MAX_REDIRECTS} redirects')
 
 
 def roboto_zip(out_dir):

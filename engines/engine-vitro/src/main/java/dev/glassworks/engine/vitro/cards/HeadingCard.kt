@@ -434,8 +434,14 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(cfg)
         val icon = MdiIconView(ctx.context)
-        val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; setCssLetterSpacing(0.1f / 14f) }
-        val item = LinearLayout(ctx.context).apply {
+        // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
+        val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+            maxLines = 1
+            setCssLetterSpacing(0.1f / 14f)
+            transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
+        }
+        // A flex row: from the right in a right-to-left page (#3027).
+        val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = ctx.px(20f)
@@ -510,7 +516,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
         val disabled = disabledColor(ctx)
         val size = ctx.px(26f)
-        val item = LinearLayout(ctx.context).apply {
+        // A flex row: from the right in a right-to-left page (#3027).
+        val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
             minimumWidth = size
@@ -529,6 +536,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         }
         text?.let {
             item.addView(cssText(ctx, 12f, color ?: ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                // The button badge's text takes the page's direction too (#3027).
+                (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 this.text = it
                 maxLines = 1
                 setPadding(ctx.px(4f), 0, ctx.px(4f), 0)

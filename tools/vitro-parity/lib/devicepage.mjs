@@ -640,6 +640,42 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Like ShownChars.Graphemes, read one box per grapheme. The browser can give each UTF-16 unit a separate
   // range, repeat the whole glyph or leave a zero-width caret at its edge (#3135).
   const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  // Unicode 15.1's conjunct rule (GB9c), as ShownChars.Conjuncts applies it on the device, whose ICU 63 (API 29) breaks
+  // a conjunct after its virama: no break between a consonant, a virama (with InCB=Extend marks around it) and the next
+  // consonant, in the six scripts whose virama links them, nor before an Extend mark. A browser on an older ICU breaks
+  // it too; joined here, both read one glyph (#3157). The tables are ShownChars.Conjuncts', code point for code point.
+  const EXTEND = [[0x0300, 0x034e], [0x0350, 0x036f], [0x093c, 0x093c], [0x0951, 0x0954], [0x09bc, 0x09bc], [0x09fe, 0x09fe],
+    [0x0abc, 0x0abc], [0x0b3c, 0x0b3c], [0x0c3c, 0x0c3c], [0x0c55, 0x0c56], [0x0d3b, 0x0d3c], [0x1cd0, 0x1cd2], [0x1cd4, 0x1ce0],
+    [0x1ce2, 0x1ce8], [0x1ced, 0x1ced], [0x1cf4, 0x1cf4], [0x1cf8, 0x1cf9], [0x200d, 0x200d], [0xa8e0, 0xa8f1]];
+  const LINKERS = new Set([0x094d, 0x09cd, 0x0acd, 0x0b4d, 0x0c4d, 0x0d4d]);
+  const CONSONANTS = [[0x0915, 0x0939], [0x0958, 0x095f], [0x0978, 0x097f], [0x0995, 0x09b9], [0x09dc, 0x09df], [0x09f0, 0x09f1],
+    [0x0a95, 0x0ab9], [0x0af9, 0x0af9], [0x0b15, 0x0b39], [0x0b5c, 0x0b5f], [0x0b71, 0x0b71], [0x0c15, 0x0c39], [0x0c58, 0x0c5a],
+    [0x0d15, 0x0d3a]];
+  const holds = (table, c) => table.some(([lo, hi]) => c >= lo && c <= hi);
+  const joinsConjunct = (t, at) => {
+    if (at < 1 || at >= t.length) return false;
+    const next = t.codePointAt(at);
+    if (holds(EXTEND, next)) return true;
+    if (!holds(CONSONANTS, next)) return false;
+    let linked = false;
+    for (let i = at; i > 0;) {
+      // The code point before i: a surrogate pair is one.
+      i -= i > 1 && /[\udc00-\udfff]/.test(t[i - 1]) && /[\ud800-\udbff]/.test(t[i - 2]) ? 2 : 1;
+      const c = t.codePointAt(i);
+      if (LINKERS.has(c)) linked = true;
+      else if (!holds(EXTEND, c)) return linked && holds(CONSONANTS, c);
+    }
+    return false;
+  };
+  const segments = (t) => {
+    const out = [];
+    for (const { segment, index } of graphemes.segment(t)) {
+      const last = out[out.length - 1];
+      if (last && joinsConjunct(t, index)) last.segment += segment;
+      else out.push({ segment, index });
+    }
+    return out;
+  };
   const clusterBox = (rects, start, end) => {
     let box = rects[start];
     for (let i = start + 1; i < end; i++) {
@@ -820,7 +856,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         return k;
       };
       const chars = [];
-      for (const { segment, index } of graphemes.segment(whole)) {
+      for (const { segment, index } of segments(whole)) {
         const end = index + segment.length;
         const r = clusterBox(rects, index, end);
         chars.push({ ch: segment, drawn: segment.length === 1 ? drawn[index] : drawn.slice(index, end).join(''), r, line: r ? lineOf(r) : -1 });

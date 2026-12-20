@@ -81,16 +81,92 @@ internal object ShownChars {
         return min(x0, x1) to max(x0, x1)
     }
 
-    /** One iterator per run. A clip keeps or drops the entire flag, joined emoji or accented letter (#3135). */
-    class Graphemes(text: CharSequence) {
-        private val following: (Int) -> Int = if (Build.VERSION.SDK_INT >= 24) {
-            android.icu.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
-        } else {
-            java.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
+    /**
+     * One iterator per run. A clip keeps or drops the entire flag, joined emoji or accented letter (#3135), and the
+     * entire conjunct ([Conjuncts], #3157). [following]: the break after an offset, the platform's own unless a test
+     * stands in for an older ICU.
+     */
+    class Graphemes(private val text: CharSequence, private val following: (Int) -> Int = platform(text)) {
+        /** Never read through an ellipsis or into the next line. */
+        fun units(offset: Int, end: Int): Int {
+            var next = following(offset)
+            // Past [end] is clamped below; BreakIterator.DONE (-1) at the text's end stops it.
+            while (next > offset && Conjuncts.joins(text, next)) next = following(next)
+            return min(next, end) - offset
         }
 
-        /** Never read through an ellipsis or into the next line. */
-        fun units(offset: Int, end: Int): Int = min(following(offset), end) - offset
+        private companion object {
+            fun platform(text: CharSequence): (Int) -> Int = if (Build.VERSION.SDK_INT >= 24) {
+                android.icu.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
+            } else {
+                java.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
+            }
+        }
+    }
+
+    /**
+     * Unicode 15.1's conjunct rule (GB9c): no grapheme break between a consonant, then a virama (with InCB=Extend marks
+     * around it), and the next consonant, in the six scripts whose virama links them (Devanagari, Bengali, Gujarati,
+     * Oriya, Telugu, Malayalam; Tamil's doesn't). The web's Intl.Segmenter follows it, and so does API 34's ICU 72
+     * (CLDR's conjunct rule); the API 29 image's ICU 63 breaks after the virama, so a clip through `क्ष` read two
+     * characters there and one on the web. The probe applies the same rule (lib/devicepage.mjs `joinsConjunct`), so both
+     * read one glyph whatever their ICU.
+     *
+     * InCB=Extend is a table, not the platform's marks: ICU 63 is Unicode 11, which hasn't Telugu's nukta (U+0C3C,
+     * Unicode 14), and a vowel sign such as `ु`, a non-spacing mark of combining class 0, isn't one. ICU 63 breaks before
+     * an Extend mark it doesn't know, which is joined too: 15.1 never breaks before one (GB9).
+     */
+    object Conjuncts {
+        private val LINKERS = intArrayOf(0x094D, 0x09CD, 0x0ACD, 0x0B4D, 0x0C4D, 0x0D4D)
+
+        /** InCB=Consonant, as ranges: the scripts' consonants, their nukta forms and later additions. */
+        private val CONSONANTS = intArrayOf(
+            0x0915, 0x0939, 0x0958, 0x095F, 0x0978, 0x097F,
+            0x0995, 0x09B9, 0x09DC, 0x09DF, 0x09F0, 0x09F1,
+            0x0A95, 0x0AB9, 0x0AF9, 0x0AF9,
+            0x0B15, 0x0B39, 0x0B5C, 0x0B5F, 0x0B71, 0x0B71,
+            0x0C15, 0x0C39, 0x0C58, 0x0C5A,
+            0x0D15, 0x0D3A,
+        )
+
+        /**
+         * InCB=Extend, as ranges, for these scripts: the combining diacritics, the nuktas, Devanagari's stress signs,
+         * Bengali's sandhi mark, Telugu's length marks, Malayalam's other viramas, the Vedic marks (all of combining
+         * class other than 0) and ZWJ.
+         */
+        private val EXTEND = intArrayOf(
+            0x0300, 0x034E, 0x0350, 0x036F,
+            0x093C, 0x093C, 0x0951, 0x0954,
+            0x09BC, 0x09BC, 0x09FE, 0x09FE,
+            0x0ABC, 0x0ABC, 0x0B3C, 0x0B3C,
+            0x0C3C, 0x0C3C, 0x0C55, 0x0C56,
+            0x0D3B, 0x0D3C,
+            0x1CD0, 0x1CD2, 0x1CD4, 0x1CE0, 0x1CE2, 0x1CE8, 0x1CED, 0x1CED, 0x1CF4, 0x1CF4, 0x1CF8, 0x1CF9,
+            0x200D, 0x200D,
+            0xA8E0, 0xA8F1,
+        )
+
+        private fun IntArray.holds(c: Int) = (indices step 2).any { c in this[it]..this[it + 1] }
+
+        /** Whether the break before [at] in [text] is inside a conjunct, or before an Extend mark. */
+        fun joins(text: CharSequence, at: Int): Boolean {
+            if (at !in 1 until text.length) return false
+            val next = Character.codePointAt(text, at)
+            if (EXTEND.holds(next)) return true
+            if (!CONSONANTS.holds(next)) return false
+            var linked = false
+            var i = at
+            while (i > 0) {
+                val c = Character.codePointBefore(text, i)
+                i -= Character.charCount(c)
+                when {
+                    c in LINKERS -> linked = true
+                    EXTEND.holds(c) -> Unit
+                    else -> return linked && CONSONANTS.holds(c)
+                }
+            }
+            return false
+        }
     }
 
     /** Whether [line] of [layout] is laid out right to left, or holds a right-to-left char ([span]). */

@@ -141,6 +141,14 @@ test('with PLAYWRIGHT_LEGACY_SCREENSHOT, as Playwright, it leaves the new screen
   assert.deepEqual(captureArgs({ PLAYWRIGHT_LEGACY_SCREENSHOT: '1' }), ['--enable-features=FluentOverlayScrollbar']);
 });
 
+test('a revision 4 capture needs the joiner and CJK fonts but can run without Hebrew', () => {
+  const env = panel({ gutter: 0, cjkAdvance: 12, hebrew: {} });
+  assert.deepEqual(captureEnvProblems(env, 'linux', 4), []);
+  assert.equal(captureEnvProblems(env, 'linux', 5).length, 1);
+  assert.equal(captureEnvProblems({ ...env, joiner: NO_JOINER }, 'linux', 4).length, 1);
+  assert.equal(captureEnvProblems({ ...env, cjkAdvance: 7 }, 'linux', 4).length, 1);
+});
+
 test('the fractional advance flag is confined to revision 4', () => {
   for (const revision of [undefined, 1, 2, 3]) assert.deepEqual(fontArgs(revision), []);
   assert.deepEqual(fontArgs(4), ['--font-render-hinting=none']);
@@ -151,7 +159,7 @@ test('capture.mjs launches its browser with launchForCapture and checks it befor
   assert.match(src, /import \{[^}]*\bcheckCaptureEnv\b[^}]*\blaunchForCapture\b[^}]*\} from '\.\/lib\/browser\.mjs'/);
   assert.doesNotMatch(src, /\blaunch\(/, 'capture.mjs launches no browser without the capture\'s args');
   const launchAt = src.indexOf('const browser = await launchForCapture(captureEnv)');
-  const checkAt = src.indexOf('await checkCaptureEnv(browser)');
+  const checkAt = src.indexOf('await checkCaptureEnv(browser, captureEnv)');
   const firstPage = src.indexOf('await newPage(browser');
   assert.ok(launchAt > 0, 'capture() launches with launchForCapture');
   assert.ok(checkAt > launchAt && checkAt < firstPage, 'the check runs after the launch and before the first page');
