@@ -42,6 +42,21 @@ test('texts: a name its tile cuts counts in its own slot only, though its range 
   assert.deepEqual(b.map((t) => t.text), ['Fan']);
 });
 
+test("texts: a one-line name an ellipsis cuts records where (#3013)", { skip }, async () => {
+  // Chromium lays an ellipsized line out whole and again cut where the ellipsis takes over, as it does a clamped one:
+  // the glyphs left showing have a box in both. `cut` is after the last of them, in the collapsed text.
+  const [a] = await texts(tile(0, LONG), [A]);
+  const name = a.find((t) => t.text === LONG);
+  assert.equal(name.clipped, true);
+  assert.ok(Number.isInteger(name.cut) && name.cut > 0 && name.cut < LONG.length, `cut ${name.cut}`);
+  assert.equal(name.breaks, undefined);
+  // Cut bare, with no ellipsis, a name records none.
+  const [b] = await texts(tile(0, LONG).replace('text-overflow:ellipsis', 'text-overflow:clip'), [A]);
+  const bare = b.find((t) => t.text === LONG);
+  assert.equal(bare.clipped, true);
+  assert.equal(bare.cut, undefined);
+});
+
 test('texts: a popover in the top layer shows past the pane it sits in, whole (#1736)', { skip }, async () => {
   // HA's add-target picker: a popover opened from a narrow pane that hides its overflow, drawn wider than the pane.
   const html = `<div style="position:absolute;left:0;top:0;width:120px;height:200px;overflow:hidden">

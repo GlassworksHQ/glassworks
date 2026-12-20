@@ -612,6 +612,26 @@ class ParityWrapTest {
         tv.layout.takeIf { it.getEllipsisCount(line) > 0 }?.let { it.getLineStart(line) + it.getEllipsisStart(line) }
 
     @Test
+    fun atTextRevisionFiveAOneLineEllipsisIsComparedToACharacter() {
+        // #3013: HA cuts a one-line name with `text-overflow: ellipsis` (a tile's `.primary`), Vitro ellipsizes it too;
+        // where each one's ellipsis cuts it is compared, to a character either way, as a clamp's last line is.
+        val name = label(SENSOR, 150) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        layout()
+        val at = checkNotNull(vitroCut(name, 0)) { "the setup: Vitro elides the name" }
+        fun cut(rev: Int, cut: Int?) = wraps(measure(rev, ha(SENSOR, C14, clipped = true, cut = cut)))
+        for (off in -1..1) assertEquals("HA's ellipsis $off from Vitro's", emptyList<String>(), cut(5, at + off))
+        for (off in listOf(-2, 2)) {
+            val reason = cut(5, at + off).single()
+            assertTrue(reason, "line 1's ellipsis" in reason && SENSOR.substring(0, at + off).takeLast(8) + "” in HA" in reason)
+        }
+        // HA cuts it bare at revision 5 (an overflow clip, no ellipsis): Vitro's ellipsis is one HA doesn't draw.
+        assertTrue("no ellipsis in HA" in cut(5, null).single())
+        // Before revision 5 a one-line record has no cut, so it isn't compared.
+        assertEquals(emptyList<String>(), cut(4, at - 5))
+        assertEquals(emptyList<String>(), cut(4, null))
+    }
+
+    @Test
     fun atTextRevisionFourAClampsEllipsisIsComparedToACharacter() {
         // #2997: HA's line clamp and Vitro's both show two of three lines and start the second at the same word; where
         // each one's ellipsis cuts the second line is compared, to a character either way.
