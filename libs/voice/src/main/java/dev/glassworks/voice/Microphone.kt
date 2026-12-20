@@ -37,9 +37,14 @@ internal class Microphone(
      */
     private val reuseFrame: Boolean = false,
     private val onExit: () -> Unit = {},
+    /** Waits for a stopping reader to finish, as long as a stop may: [STOP_WAIT_MS]. Tests decide when it gives up (#3256). */
+    private val awaitReader: (Thread) -> Unit = { it.join(STOP_WAIT_MS) },
 ) {
     companion object {
         const val RATE = 16_000
+
+        /** How long a stop waits for a reader stuck in a device read before it reports the recorder still held. */
+        const val STOP_WAIT_MS = 2_000L
         private val readers = AtomicInteger()
         /** No reader thread of any instance is still running, an engine being replaced included. */
         val allReleased: Boolean get() = readers.get() == 0
@@ -83,7 +88,7 @@ internal class Microphone(
         reader.interrupt()
         if (reader !== Thread.currentThread()) {
             try {
-                reader.join(2_000)
+                awaitReader(reader)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
                 return false

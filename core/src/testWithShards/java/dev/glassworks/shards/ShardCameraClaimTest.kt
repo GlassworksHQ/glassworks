@@ -119,27 +119,226 @@ class ShardCameraClaimTest {
         assertEquals(0, camera.leavingOpen)
     }
 
+    @Test fun framesAndStateFromAReplacedSinkAreIgnored() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val lost = CopyOnWriteArrayList<Boolean>()
+        val a = claim.Handle("a", declared = true, selfLost = { lost += it })
+        assertTrue(a.take())
+        val oldSink = camera.sinks.single().second
+        val widths = CopyOnWriteArrayList<Int>()
+        val workerThread = java.util.concurrent.atomic.AtomicReference<Thread>()
+        val started6 = CountDownLatch(1)
+        val release6 = CountDownLatch(1)
+        val done6 = CountDownLatch(1)
+        val done8 = CountDownLatch(1)
+        a.analyze(5f) { f ->
+            widths += f.width
+            when (f.width) {
+                6 -> {
+                    workerThread.set(Thread.currentThread())
+                    started6.countDown()
+                    release6.await(5, TimeUnit.SECONDS)
+                    done6.countDown()
+                }
+                8 -> done8.countDown()
+            }
+        }
+        assertEquals(1, camera.leavingOpen)
+        // Hold the worker on the first accepted frame so a stale frame cannot be overwritten before it runs (#3249).
+        camera.send(frame(6))
+        assertTrue(started6.await(5, TimeUnit.SECONDS))
+        oldSink.frame(frame(1))
+        oldSink.lost()
+        assertEquals(1, camera.leavingOpen)
+        assertEquals(emptyList<Boolean>(), lost.toList())
+        release6.countDown()
+        assertTrue(done6.await(5, TimeUnit.SECONDS))
+        waitForWorkerIdle(workerThread.get()!!)
+        assertEquals("stale frame(1) must not run before frame(8) arrives", listOf(6), widths.toList())
+        camera.send(frame(8))
+        assertTrue(done8.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf(6, 8), widths.toList())
+        oldSink.started()
+        assertEquals(emptyList<Boolean>(), lost.toList())
+        a.release()
+    }
+
+    @Test fun aFrameQueuedBeforeRateChangeDoesNotReachNewAnalyzer() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        assertTrue(a.take())
+        val widths = CopyOnWriteArrayList<Int>()
+        val workerThread = java.util.concurrent.atomic.AtomicReference<Thread>()
+        val started6 = CountDownLatch(1)
+        val release6 = CountDownLatch(1)
+        val done6 = CountDownLatch(1)
+        val done8 = CountDownLatch(1)
+        val analyzer = dev.glassworks.shard.CameraAnalyzer { f ->
+            widths += f.width
+            when (f.width) {
+                6 -> {
+                    workerThread.set(Thread.currentThread())
+                    started6.countDown()
+                    release6.await(5, TimeUnit.SECONDS)
+                    done6.countDown()
+                }
+                8 -> done8.countDown()
+            }
+        }
+        a.analyze(ShardCameraClaim.TAKE_FPS, analyzer)
+        camera.send(frame(6))
+        assertTrue(started6.await(5, TimeUnit.SECONDS))
+        // Queue frame(7) on the live 2 fps sink while frame(6) blocks the worker, then swap to 5 fps.
+        camera.send(frame(7))
+        a.analyze(5f, analyzer)
+        release6.countDown()
+        assertTrue(done6.await(5, TimeUnit.SECONDS))
+        waitForWorkerIdle(workerThread.get()!!)
+        assertEquals("queued frame from replaced sink must be dropped", listOf(6), widths.toList())
+        camera.send(frame(8))
+        assertTrue(done8.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf(6, 8), widths.toList())
+        a.release()
+    }
+
+    @Test fun aFailedRateChangeKeepsThePreviousSinkRateAndAnalyzer() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        assertTrue(a.take())
+        val before = CopyOnWriteArrayList<Int>()
+        val after = CopyOnWriteArrayList<Int>()
+        val done = CountDownLatch(1)
+        a.analyze(ShardCameraClaim.TAKE_FPS) { f ->
+            before += f.width
+            done.countDown()
+        }
+        assertEquals(1, camera.leavingOpen)
+        camera.failOpen = true
+        assertTrue(runCatching { a.analyze(5f) { f -> after += f.width } }.isFailure)
+        camera.failOpen = false
+        assertEquals("previous sink stays open", listOf(ShardCameraClaim.TAKE_FPS), camera.sinks.map { it.first })
+        assertEquals("the indicator stays on for the analyzer that still runs", 1, camera.leavingOpen)
+        camera.send(frame(4))
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals("the previous analyzer keeps its frames (#3250 review)", listOf(4), before.toList())
+        assertEquals(emptyList<Int>(), after.toList())
+        a.analyze(5f) {}
+        assertEquals("rolled-back fps lets a follow-up analyze(5f) reopen at 5 fps", listOf(5f), camera.sinks.map { it.first })
+        a.release()
+    }
+
+    @Test fun aFailedInitialAnalyzeLeavesNoAnalyzerAndIndicatorOff() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        assertTrue(a.take())
+        val widths = CopyOnWriteArrayList<Int>()
+        camera.failOpen = true
+        assertTrue(runCatching { a.analyze(5f) { f -> widths += f.width } }.isFailure)
+        camera.failOpen = false
+        assertEquals("indicator stays off", 0, camera.leavingOpen)
+        assertEquals("take sink stays open", listOf(ShardCameraClaim.TAKE_FPS), camera.sinks.map { it.first })
+        camera.send(frame(4))
+        a.awaitAnalyzed(5_000)
+        assertEquals("frames on take sink must not reach a failed initial analyzer", emptyList<Int>(), widths.toList())
+        assertEquals(0, camera.leavingOpen)
+        a.release()
+    }
+
+    @Test fun aFrameWaitingForTheAnalyzerIsDroppedWhenFramesAreLost() {
+        // Privacy goes on while the analyzer is busy with one frame and the next waits behind it: the indicator goes off,
+        // and the waiting frame never reaches the shard (#3250 review).
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        assertTrue(a.take())
+        val sink = camera.sinks.single().second
+        val analyzed = CopyOnWriteArrayList<Int>()
+        val busy = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        a.analyze(ShardCameraClaim.TAKE_FPS) { f ->
+            analyzed += f.width
+            if (f.width == 2) {
+                busy.countDown()
+                go.await(5, TimeUnit.SECONDS)
+            }
+        }
+        camera.send(frame(2))
+        assertTrue(busy.await(5, TimeUnit.SECONDS))
+        camera.send(frame(3))
+        sink.lost()
+        assertEquals(0, camera.leavingOpen)
+        go.countDown()
+        a.awaitAnalyzed(5_000)
+        assertEquals("only the frame analyzed before the camera was lost", listOf(2), analyzed.toList())
+        a.release()
+    }
+
+    @Test fun framesOnReplacementSinkWithoutStartedRestoreIndicatorAndRecovery() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val lost = CopyOnWriteArrayList<Boolean>()
+        val a = claim.Handle("a", declared = true, selfLost = { lost += it })
+        assertTrue(a.take())
+        val oldSink = camera.sinks.single().second
+        val done = CountDownLatch(1)
+        val leavingWhenAnalyzed = java.util.concurrent.atomic.AtomicInteger(-1)
+        a.analyze(ShardCameraClaim.TAKE_FPS) {
+            leavingWhenAnalyzed.set(camera.leavingOpen)
+            done.countDown()
+        }
+        assertEquals(1, camera.leavingOpen)
+        oldSink.lost()
+        assertEquals(0, camera.leavingOpen)
+        assertEquals(listOf(true), lost.toList())
+        // Swap to a new sink; CameraHub starts it with on=true and emits no started() if the gate is unchanged.
+        a.analyze(5f) {
+            leavingWhenAnalyzed.set(camera.leavingOpen)
+            done.countDown()
+        }
+        oldSink.started()
+        assertEquals("stale started() from replaced sink stays ignored", listOf(true), lost.toList())
+        oldSink.frame(frame(6))
+        assertEquals("a frame finishing on the replaced sink recovers nothing", listOf(true), lost.toList())
+        assertEquals(0, camera.leavingOpen)
+        camera.send(frame(6))
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals("indicator is back on before the frame is analyzed", 1, leavingWhenAnalyzed.get())
+        assertEquals(1, camera.leavingOpen)
+        assertEquals("recovery reported when frames flow on replacement sink", listOf(true, false), lost.toList())
+        a.release()
+    }
+
     @Test fun aSlowAnalyzerGetsTheNewestFrameNotEveryOne() {
         val camera = Camera()
         val claim = ShardCameraClaim { camera }
         val a = claim.Handle("a", declared = true)
         assertTrue(a.take())
+        val firstStarted = CountDownLatch(1)
         val gate = CountDownLatch(1)
         val widths = CopyOnWriteArrayList<Int>()
+        val workerThread = java.util.concurrent.atomic.AtomicReference<Thread>()
         val two = CountDownLatch(2)
         a.analyze(10f) { f ->
             widths += f.width
-            if (widths.size == 1) gate.await(5, TimeUnit.SECONDS)
+            if (widths.size == 1) {
+                workerThread.set(Thread.currentThread())
+                firstStarted.countDown()
+                gate.await(5, TimeUnit.SECONDS)
+            }
             two.countDown()
         }
         camera.send(frame(2))
-        Thread.sleep(200) // the analyzer is busy with the first
+        assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
         camera.send(frame(4))
         camera.send(frame(6))
         camera.send(frame(8))
         gate.countDown()
         assertTrue(two.await(5, TimeUnit.SECONDS))
-        Thread.sleep(200)
+        waitForWorkerIdle(workerThread.get()!!)
         assertEquals("the first, then only the newest that waited", listOf(2, 8), widths.toList())
         a.release()
     }
@@ -288,6 +487,10 @@ class ShardCameraClaimTest {
         Thread.sleep(300)
         assertEquals("nothing after stop", after, calls.get())
         assertEquals(1, most.get())
+    }
+
+    private fun waitForWorkerIdle(worker: Thread) {
+        waitFor { worker.state == Thread.State.WAITING }
     }
 
     private fun waitFor(condition: () -> Boolean) {

@@ -2877,7 +2877,8 @@ export function apexSettle(opts) {
  *   `thumbnail` for its picture yet, or a fetch still running (a new track keeps the last one's thumbnail until its
  *   own fetch answers: the class's `computeArtwork`, wrapped to count each card's calls in flight);
  * - `decode`: the thumbnail's image, decoded (an `Image` from [newImage], once per card and thumbnail, kept in
- *   [memo]); one that fails to decode is done, as the page then has nothing more to draw;
+ *   [memo]); one that fails to decode is done, as the page then has nothing more to draw. An island's optional
+ *   [sample] prepares a sampler once after decode. The island supplies its displayed size at report time;
  * - `colors`: colors it takes from the art (`shouldExtractColors`) not set yet (`foregroundColor` still undefined;
  *   a failed extraction sets `''`, which is done);
  * - `render`: a Lit update queued, or none drawn yet;
@@ -2892,7 +2893,7 @@ export function apexSettle(opts) {
  *
  * Returns `pending` and, for the first four cards, what each waits on (`wait`: null when done) and its `artwork`.
  */
-export function mediaArtPending(root, memo, newImage) {
+export function mediaArtPending(root, memo, newImage, sample) {
   const all = [];
   const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
   walk(root);
@@ -2943,7 +2944,7 @@ export function mediaArtPending(root, memo, newImage) {
       try {
         const img = newImage();
         img.src = src;
-        img.decode().then(done, done);
+        img.decode().then(() => { if (sample) seen.sample = sample(img); }).then(done, done);
       } catch (err) {
         done();
       }
