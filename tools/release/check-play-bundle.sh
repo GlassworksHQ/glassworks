@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 # Checks the Google Play build's app bundle (#1499, docs/releasing.md "Google Play"): dev.glassworks.play, targetSdk
-# 36 with the onBackPressed opt-out, none of the permissions Play's policies refuse, no update receiver, and GeckoView
-# for exactly the frame's ABIs. PR CI checks the unsigned bundle; play-bundle.yml the signed one it hands over.
+# 36 with the onBackPressed opt-out, none of the permissions Play's policies refuse, no update receiver, GeckoView
+# for exactly the frame's ABIs, R8's shrinking with Vitro's code in Vitro's classes (r8-mapping.py), no class loader but
+# the official shards compiled in (check_shard_dex.py), and every native library 16 KB-aligned, Intercom's in each ABI
+# and each ABI's download within its budget (check_play_natives.py), and every Java name the Intercom shard's native code
+# reaches by name kept by R8 (check_jni_names.py, #2483). PR CI checks
+# the unsigned bundle; play-bundle.yml the signed one it hands over.
 #   tools/release/check-play-bundle.sh <aab>
 #   tools/release/check-play-bundle.sh --version 1.1.1 --signed <aab>   also its version and Glassworks' release key
-# Needs java (bundletool, keytool, jarsigner), unzip and jq. bundletool is downloaded once, pinned by its digest.
+#   tools/release/check-play-bundle.sh --github-apk release.apk <aab>   also check the GitHub host is present
+# Needs python3, java (bundletool, keytool, jarsigner), unzip and jq. bundletool is downloaded once, pinned by its digest.
 set -euo pipefail
-usage="usage: check-play-bundle.sh [--version X.Y.Z] [--signed] <aab>"
-version='' signed=false
+usage="usage: check-play-bundle.sh [--version X.Y.Z] [--signed] [--github-apk release.apk] <aab>"
+version='' signed=false github=()
 while [ $# -gt 1 ]; do
   case "$1" in
     --version) version="${2:?$usage}"; shift 2 ;;
     --signed) signed=true; shift ;;
+    --github-apk) github=(--github-apk "${2:?$usage}"); shift 2 ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
 done
@@ -19,6 +25,8 @@ aab="${1:?$usage}"
 [ -f "$aab" ] || { echo "::error::no bundle at $aab"; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)" root="$(cd "$here/../.." && pwd)"
 fail() { echo "::error::$aab: $*"; exit 1; }
+
+python3 "$here/check_shard_dex.py" "$aab" "${github[@]}"
 
 BUNDLETOOL_URL=https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
 BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
@@ -47,6 +55,19 @@ for a in $abis; do
 done
 others="$(sed -n 's|.*base/lib/\([^/]*\)/.*|\1|p' <<< "$listing" | sort -u | grep -vxF -f <(printf '%s\n' "$abis") || true)"
 [ -z "$others" ] || fail "carries other ABIs: $others"
+# shellcheck disable=SC2086 # one ABI per word
+python3 "$here/check_play_natives.py" "$aab" --abis $abis --budgets "$root/frames/generic-android/budgets.json"
+# R8 kept every name the Intercom shard's native code reaches by name (its JNI functions, GetMethodID's callbacks).
+python3 "$here/check_jni_names.py" "$aab" --native-dir "$root/shards/intercom/native/jni"
+
+# Shrunk and obfuscated by R8 (#2287): the bundle carries R8's mapping, which Play reads from it to deobfuscate crash
+# reports, and Vitro's code stayed in Vitro's classes, as VitroSentinel needs (engine-vitro's consumer-rules.pro).
+mapping=BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map
+grep -q " $mapping\$" <<< "$listing" || fail "has no R8 mapping: built without R8"
+map="$(mktemp)"
+unzip -p "$aab" "$mapping" > "$map"
+python3 "$here/r8-mapping.py" --kept dev.glassworks.engine.vitro "$map" || { rm -f "$map"; fail "R8 moved Vitro's code out of its package"; }
+rm -f "$map"
 
 if [ -n "$version" ]; then
   code="$(python3 "$here/appversion.py" code "$version")"

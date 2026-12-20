@@ -11,12 +11,15 @@ import { Assets, BackupRefused, checkRestorable, fmtSize, type BackupFile, type 
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
+import { kilnText as t } from '../i18n/kiln';
+import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
 import { firstStart, undoCanFactoryReset, undoDepth, type Changed } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
+import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'ask-fastboot', 'install', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+export const DEMOS = ['run', 'selftest', 'connect', 'ask-fastboot', 'install', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
   'done', 'done-old-boot', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
@@ -48,9 +51,10 @@ export interface DemoPanes { cards: PaneCard[]; refuse?: string }
  * The app's setup channel on a simulated panel. `radio`: the app reports one (a frame without one leaves it out).
  * `panes`: the app offers the Panes step (issue 621); without, it has none, as apps before it.
  */
-function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<SetupState['ha']>): ByteStream {
+function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<SetupState['ha']>, shards?: SetupState['shards']): ByteStream {
   let cb: (c: Uint8Array) => void = () => {};
   const state: SetupState = {
+    shards,
     ip: net.online ? IP : undefined,
     ha: { discovered: 'http://homeassistant.local:8123', url: '', signedIn: false, signinUrl: `http://${IP}:8099/signin`, ...ha },
     radio: {
@@ -72,14 +76,18 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<Set
     close: async () => {},
     write: async (data) => {
       for (const line of new TextDecoder().decode(data).split('\n').filter(Boolean)) {
-        const m = JSON.parse(line) as { id: number; op: string; url?: string; dashboard?: string; mode?: string; on?: string };
+        const m = JSON.parse(line) as { id: number; op: string; url?: string; dashboard?: string; engine?: SetupState['ha']['engine']; ids?: string[]; mode?: string; on?: string };
         if (m.op === 'panes.set' && panes?.refuse) { send({ id: m.id, ok: false, error: panes.refuse }, 1200); continue; }
         if (m.op === 'panes.set') {
           const on = new Set((m.on ?? '').split(',').filter(Boolean));
           state.panes = state.panes?.map((c) => ({ ...c, on: on.has(c.id) }));
         }
         if (m.op === 'set_ha') { state.ha.url = m.url; setTimeout(() => { state.ha.signedIn = true; send({ event: 'state', state }); }, 6000); }
-        if (m.op === 'ha.set_dashboard' && m.dashboard) state.ha.dashboard = m.dashboard;
+        if (m.op === 'ha.set_dashboard' && m.dashboard) {
+          state.ha.dashboard = m.dashboard;
+          if (m.engine) state.ha.engine = m.engine;
+        }
+        if (m.op === 'shards.install') state.shards = state.shards?.filter((card) => !m.ids?.includes(card.id));
         if (m.op === 'set_radio') {
           state.radio.mode = m.mode!;
           state.radio.answered = true;
@@ -87,7 +95,7 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<Set
           state.radio.allowed = m.mode === 'off' ? undefined : '';
         }
         state.ip = net.online ? IP : undefined;
-        send({ id: m.id, ok: true, state }, m.op === 'set_radio' || m.op === 'panes.set' ? 1500 : 200);
+        send({ id: m.id, ok: true, state }, m.op === 'set_radio' || m.op === 'panes.set' || m.op === 'shards.install' ? 1500 : 200);
       }
     },
   };
@@ -97,7 +105,7 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<Set
 function improvStream(fail: boolean, net: Net): ByteStream {
   const reader = new PacketReader();
   let cb: (c: Uint8Array) => void = () => {};
-  const send = (t: number, d: Uint8Array, ms = 0) => setTimeout(() => cb(packet(t, d)), ms);
+  const send = (type: number, d: Uint8Array, ms = 0) => setTimeout(() => cb(packet(type, d)), ms);
   const result = (cmd: number, ss: string[], ms = 0) => {
     const b = strings(...ss);
     send(PacketType.RpcResult, Uint8Array.of(cmd, b.length, ...b), ms);
@@ -152,7 +160,7 @@ export function withAppStreams(p: PanelShell, o: { online: boolean; wifiFails?: 
  * `app`: Glassworks' version on the device (`dumpsys package`), or null when it isn't installed. `current`: its
  * software is current, so it answers the frame's `sim.props`.
  */
-export function simulatedPanel({ frame, sim }: DemoFrame, wifiFails = false, online = true, app: { name: string; code: number } | null = { name: '0.5.0', code: 500 }, current = true, panes?: DemoPanes, ha?: Partial<SetupState['ha']>): PanelShell {
+export function simulatedPanel({ frame, sim }: DemoFrame, wifiFails = false, online = true, app: { name: string; code: number } | null = { name: '0.5.0', code: 500 }, current = true, panes?: DemoPanes, ha?: Partial<SetupState['ha']>, shards?: SetupState['shards']): PanelShell {
   const net: Net = { online };
   const pkg = frame.appId.package;
   const prop = (cmd: string) => (current ? sim.props[cmd.replace(/^getprop /, '')] : undefined);
@@ -165,7 +173,7 @@ export function simulatedPanel({ frame, sim }: DemoFrame, wifiFails = false, onl
   return {
     run: async (cmd) => ({ out: out(cmd), code: 0 }),
     push: async () => {},
-    openStream: async (svc) => (svc === SETUP_SOCKET ? setupStream(net, true, panes, ha) : improvStream(wifiFails, net)),
+    openStream: async (svc) => (svc === SETUP_SOCKET ? setupStream(net, true, panes, ha, shards) : improvStream(wifiFails, net)),
   };
 }
 
@@ -227,10 +235,16 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     : which === 'radio-thread-old' ? { name: '0.4.3', code: 403 } : { name: '0.5.0', code: 500 };
   // the Panes mockup (issue 621, for approval): an app that offers the step; every other state's app has none, as today's
   const panes = which.startsWith('panes') ? { cards: sim.panes ?? [], refuse: which === 'panes-refused' ? 'Voice couldn\'t open the microphone. Try again, or leave Voice off.' : undefined } : undefined;
-  const ha = which === 'home-assistant-signed-in'
+  const picker = which === 'dashboard' || which === 'dashboard-many' || which === 'shards';
+  const shards = picker ? fixture.shards : undefined;
+  const ha: Partial<SetupState['ha']> | undefined = picker ? {
+    url: 'http://homeassistant.local:8123', signedIn: true, dashboard: fixture.dashboards[0], engine: 'vitro',
+    dashboards: which === 'dashboard-many' ? [...fixture.dashboards, ...fixture.more] : fixture.dashboards,
+    compatibility: fixture.compatibility,
+  } : which === 'home-assistant-signed-in'
     ? { url: 'http://homeassistant.local:8123', signedIn: true, dashboards: ['Default', 'Tablet', 'Energy'], dashboard: 'Default' }
     : undefined;
-  const panel = simulatedPanel(d, which === 'wifi-fail', which !== 'wifi-fail' && which !== 'wifi-new', app, true, panes, ha);
+  const panel = simulatedPanel(d, which === 'wifi-fail', which !== 'wifi-fail' && which !== 'wifi-new', app, true, panes, ha, shards);
   const connectedPanel = async () => which === 'run' && sim.android
     ? withAppStreams(await sim.android(), { online: true, radio: false })
     : panel;
@@ -279,7 +293,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
   /** what the real check says of `files` against `p`, worded as the give-back shows it */
   const refused = async (p: typeof plan, files: Map<string, Uint8Array>) => {
     const why = await checkRestorable(p, files).then(() => '', (e: Error) => e.message);
-    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: 'This backup can\'t undo the install', sub: `${why.charAt(0).toUpperCase()}${why.slice(1).replace(/\.$/, '')}. Your panel is safe and nothing was changed.`, link: { href: frame.help.undo, text: 'Manual restore guide' } } } });
+    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: t('explain.backupRefused.title'), sub: t('undo.check.body', { reason: `${why.charAt(0).toUpperCase()}${why.slice(1).replace(/\.$/, '')}` }), link: { href: frame.help.undo, text: t('undo.check.guide') } } } });
   };
   const never = new AbortController().signal;
   const progress = (overall: number, phase: 'boot' | 'backup' | 'patch' | 'flash' | 'verify', title: string, sub: string) =>
@@ -333,8 +347,13 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await session.route('wifi');
       return;
     case 'home-assistant':
+    case 'dashboard':
+    case 'dashboard-many':
     case 'home-assistant-signed-in':
       await session.route('home-assistant');
+      return;
+    case 'shards':
+      await session.route('shards');
       return;
     case 'panes': // the Panes step (issue 621): a switch per pane the app offers
     case 'panes-refused': // Continue, and a pane couldn't apply its switch (click Continue)
@@ -357,14 +376,16 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await session.applyRadio('thread_router');
       return;
     case 'done':
-    case 'done-old-boot': // set up on a panel whose boot image is from before the root update service
+    case 'done-old-boot': { // set up on a panel whose boot image is from before the root update service
+      const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which === 'done'))).state;
       dispatch({ type: 'done', done: {
-        title: 'You\'re all set', body: 'The panel is on Home Net. Home Assistant finds it by itself.',
-        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: 'Original software, backed up. Keep it.' },
+        title: t('done.title'), body: cap(t('done.body.onWifi', { the: 'the panel', ssid: 'Home Net' })),
+        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: t('backup.demoHint') },
         managePage: `http://${IP}:8099/`,
-        updates: frame.silent[(await frame.updates(simulatedPanel(d, false, true, undefined, which === 'done'))).state],
+        updates: frame.silent[updates], updatesState: updates,
       } });
       return;
+    }
     case 'undo':
       await session.openUndo();
       return;
@@ -401,7 +422,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     }
     case 'undo-reset-no-usb': // step 2 in factory mode when no panel was picked: try again or continue to recovery mode
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: { kind: 'ok', title: 'Couldn\'t reach the panel over USB', sub: `No panel was selected. The factory reset will remove ${frame.app} instead.` } } });
+      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: { kind: 'ok', title: t('undo.unreachable.title'), sub: t('undo.unreachable.wipes', { reason: t('undo.noPanelPicked'), app: frame.app }, ['reason']) } } });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
     case 'undo-unreadable': // this browser has a backup, but IndexedDB fails to read it
@@ -425,7 +446,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'undo-done':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
-      dispatch({ type: 'done', done: { title: 'Original software restored', body: frame.undo[undoDepth(session.store.state.undo, frame)].restored } });
+      dispatch({ type: 'done', done: { title: t('undo.restored.title'), body: frame.undo[undoDepth(session.store.state.undo, frame)].restored } });
       return;
     case 'error':
       install();
@@ -436,7 +457,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'log', line: '10:15:00 vbmeta flashed and verified' });
       dispatch({ type: 'fail', failure: {
         ...explain(new Error('boot: read-back does not match what was written'), 2, 'verified'),
-        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: 'Original software, backed up. Keep it.' },
+        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: t('backup.demoHint') },
       } });
       return;
     default: {

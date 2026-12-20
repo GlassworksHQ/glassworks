@@ -18,6 +18,7 @@ import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.frame.RadioStatus
 import dev.glassworks.manage.AgentAdbComputers
 import dev.glassworks.manage.AppManage
+import dev.glassworks.manage.LogSource
 import dev.glassworks.nspanel120.frame.NsPanelAgent
 import dev.glassworks.nspanel120.frame.NsPanelFrame
 import java.io.File
@@ -92,8 +93,8 @@ class NsPanelParts(manage: AppManage.Own = NSPANEL_MANAGE) : PanelParts(manage) 
             },
             logSource = { tag ->
                 when {
-                    tag.startsWith("Glassworks.Radio") -> "Radio"
-                    tag.startsWith("Glassworks.TimeZone") -> "Time zone"
+                    tag.startsWith("Glassworks.Radio") -> LogSource.RADIO
+                    tag.startsWith("Glassworks.TimeZone") -> LogSource.TIME_ZONE
                     else -> null
                 }
             },

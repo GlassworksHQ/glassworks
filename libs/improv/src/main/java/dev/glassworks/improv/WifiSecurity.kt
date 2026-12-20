@@ -45,11 +45,11 @@ internal object WifiSecurityRules {
         WifiSecurity.PSK -> when {
             isHex(password) && password.length == 64 -> null
             password.length in 8..63 && password.all { it.code in 0x20..0x7E } -> null
-            else -> "WPA/WPA2 passwords are 8-63 printable ASCII characters (or 64 hex digits)"
+            else -> WifiProvisioner.PSK_PASSWORD
         }
-        WifiSecurity.SAE -> if (password.isNotEmpty()) null else "WPA3 needs a password"
-        WifiSecurity.WEP -> if (wepKey(password) != null) null else "WEP keys are 5/13/16 characters or 10/26/32 hex digits"
-        WifiSecurity.EAP -> "WPA2/WPA3 Enterprise (EAP) networks need a username/certificate; not supported over Improv"
+        WifiSecurity.SAE -> if (password.isNotEmpty()) null else WifiProvisioner.SAE_PASSWORD
+        WifiSecurity.WEP -> if (wepKey(password) != null) null else WifiProvisioner.WEP_KEY
+        WifiSecurity.EAP -> WifiProvisioner.EAP_UNSUPPORTED
     }
 
     /** WifiConfiguration.preSharedKey value: quoted passphrase, or the raw 64-hex PSK unquoted. */

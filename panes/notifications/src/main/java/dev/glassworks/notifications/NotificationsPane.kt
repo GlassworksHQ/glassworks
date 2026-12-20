@@ -62,7 +62,9 @@ class NotificationsPane(
      * ([dev.glassworks.audio.MasterVolume.full]). None: the alert plays at the panel's volume.
      */
     private val fullVolume: (maxMs: Long) -> () -> Unit = { {} },
-) : Pane {
+) : Pane, dev.glassworks.pane.DoNotDisturb {
+    override val doNotDisturb: Boolean get() = prefs.doNotDisturb
+
     override val id = "notifications" // ID; tools/size reads this literal
 
     private val lock = Any()

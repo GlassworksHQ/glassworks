@@ -170,6 +170,11 @@ class GlanceCardTest {
         val cards = listOf(hall, loft, desk)
         stackCards(cards, gap = 12)
         assertEquals(listOf(0, 214, 429), cards.map { it.top })
+        // Loft starts at 214.4 px. Its title baseline at 214.4 + 1 + 30 + 34.1 snaps to 280.
+        val title = texts(loft).first { it.text.toString() == "Loft" }
+        val titleBox = android.graphics.Rect()
+        (loft.parent as ViewGroup).offsetDescendantRectToMyCoords(title, titleBox)
+        assertEquals(280, titleBox.top + title.baseline)
         // The icon starts at 428.8 + 1 + 24 + 33.6 + 24 = 511.4.
         val iconBox = android.graphics.Rect()
         (desk.parent as ViewGroup).offsetDescendantRectToMyCoords(icons(desk).first(), iconBox)
@@ -239,15 +244,15 @@ class GlanceCardTest {
         checkCards("ha-markdown-element p { padding-top: 1px; margin-bottom: 1px !important; }", 28.4f)
     }
 
-    private fun stackCards(cards: List<View>, gap: Int = 0) {
+    private fun stackCards(cards: List<View>, gap: Int = 0, width: Int = 500) {
         val stack = ExactStackColumn(activity)
         for ((index, card) in cards.withIndex()) {
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             if (index > 0) lp.topMargin = gap
             stack.addView(card, lp)
         }
-        stack.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        stack.layout(0, 0, 500, stack.measuredHeight)
+        stack.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        stack.layout(0, 0, width, stack.measuredHeight)
     }
 
     @Test
@@ -259,6 +264,40 @@ class GlanceCardTest {
         assertEquals(166, glance(""", "show_name": false""").content())
         // Without the icon: 24 + 33.6 + 33.6 + 18 + 6.
         assertEquals(115, glance(""", "show_icon": false""").content())
+    }
+
+    private fun livingRoomBaselines(card: GlanceCardView, root: ViewGroup = card): List<Int> {
+        val title = texts(card).first { it.text.toString() == "Living Room" }
+        val box = android.graphics.Rect()
+        root.offsetDescendantRectToMyCoords(title, box)
+        return (0 until title.lineCount).map { box.top + title.paddingTop + title.layout.getLineBaseline(it) }
+    }
+
+    @Test
+    fun wrappedTitleSnapsEachLineFromTheExactStackTop() {
+        val hall = glance(""", "title": "Hall", "show_icon": false""", cssWidth = 150)
+        val room = glance(""", "title": "Living Room"""", cssWidth = 150)
+        stackCards(listOf(hall, room), gap = 12, width = 225)
+        // The first card and gap take 214.4 px. The baselines are at 279.5 and 322.7.
+        assertEquals(214, room.top)
+        assertEquals(listOf(280, 323), livingRoomBaselines(room, room.parent as ViewGroup))
+    }
+
+    @Test
+    fun fractionalTitleCanMoveOnlyItsSecondLine() {
+        // At 0.2 px the baselines are 65.3 and 108.5. Moving the whole title cannot give a 44 px gap.
+        val room = glance(""", "title": "Living Room"""", cssWidth = 150, originY = 0.2f)
+        assertEquals(listOf(65, 109), livingRoomBaselines(room))
+    }
+
+    @Test
+    fun livingRoomTitleUsesGeckosBaselineAtEveryDeviceWidth() {
+        // s-glance-title-living-room at hdpi. The first baseline is 1 px of border + 30 px of
+        // padding + 34.1 px of ascent and half-leading. The wrapped line starts 43.2 px later.
+        for (width in listOf(150, 324, 498, 672)) {
+            val card = glance(""", "title": "Living Room"""", cssWidth = width)
+            assertEquals("w$width", if (width == 150) listOf(65, 108) else listOf(65), livingRoomBaselines(card))
+        }
     }
 
     @Test

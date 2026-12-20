@@ -26,6 +26,7 @@ function panel() {
       if (dashboards) { st.ha.dashboards = dashboards; st.ha.dashboard = 'Default'; }
       send({ event: 'state', state: st });
     },
+    shardError: undefined as string | undefined,
     asked: [] as { op: string; dashboard?: string }[],
     stream: {
       onData: (f: (c: Uint8Array) => void) => { cb = f; },
@@ -38,6 +39,10 @@ function panel() {
           if (m.op === 'set_ha') {
             st.ha.url = m.url;
             if (self.setHaGate) { const r = { id: m.id, ok: true, state: st }; void self.setHaGate.then(() => send(r)); continue; }
+          }
+          if (m.op === 'shards.install' && self.shardError) {
+            send({ id: m.id, ok: false, error: self.shardError });
+            continue;
           }
           if (m.op === 'ha.set_dashboard') st.ha.dashboard = m.dashboard;
           send({ id: m.id, ok: true, state: st });
@@ -59,6 +64,7 @@ function kiln(p: ReturnType<typeof panel>) {
     phase: () => phase,
     show: (s) => { phase = s; },
     here: () => true,
+    has: () => true,
     done,
     unreachable: (e) => { throw e; },
     app: async () => undefined,
@@ -104,6 +110,61 @@ describe('Kiln\'s sign-in', () => {
     await k.steps.saveHa('http://192.0.2.20:8123', 'Tablet');
     expect(p.asked.some((m) => m.op === 'ha.set_dashboard' && m.dashboard === 'Tablet')).toBe(true);
     expect(p.st.ha.dashboard).toBe('Tablet');
+    expect(k.phase()).toMatchObject({ phase: 'radio' });
+    k.steps.close();
+  });
+
+  it('waits for the engine choice even with only Default and sends both choices together', async () => {
+    const p = panel();
+    const k = kiln(p);
+    await k.steps.homeAssistant();
+    k.steps.signIn('http://homeassistant.local:8123');
+    await vi.waitFor(() => expect(k.win.location.href).toMatch(/then=kiln$/));
+    p.st.ha.engine = 'browser';
+    p.st.shards = [];
+    p.signIn(['Default']);
+    await vi.waitFor(() => expect(k.phase()).toMatchObject({ phase: 'ha', ha: { signedIn: true } }));
+    await k.steps.saveHa(p.st.ha.url!, 'Default', 'vitro');
+    expect(p.asked.filter((m) => m.op === 'ha.set_dashboard')).toEqual([
+      expect.objectContaining({ dashboard: 'Default', engine: 'vitro' }),
+    ]);
+    expect(k.phase()).toMatchObject({ phase: 'radio' });
+    k.steps.close();
+  });
+
+  it('keeps a failed install on Shards, retries only missing installs, then continues to Panes', async () => {
+    const p = panel();
+    p.st.shards = ['photos', 'intercom'].map((id) => ({ id, name: id, description: '', uses: [] }));
+    p.st.panes = [{ id: 'assist', title: 'Voice', detail: '', on: true }];
+    const k = kiln(p);
+    await k.steps.homeAssistant();
+    await k.steps.skipHa('');
+    expect(k.phase()).toMatchObject({ phase: 'shards' });
+    p.shardError = 'Could not download Intercom';
+    const ids = ['photos', 'intercom'];
+    const first = k.steps.installShards(ids);
+    expect(k.phase()).toMatchObject({ phase: 'shards', busy: true });
+    await first;
+    expect(k.phase()).toMatchObject({ phase: 'shards', busy: false, error: p.shardError });
+    p.shardError = undefined;
+    p.st.shards.shift();
+    await k.steps.installShards(ids);
+    expect(p.asked.filter((m) => m.op === 'shards.install')).toEqual([
+      expect.objectContaining({ ids }), expect.objectContaining({ ids: ['intercom'] }),
+    ]);
+    expect(k.phase()).toMatchObject({ phase: 'panes' });
+    k.steps.close();
+  });
+
+  it('skips Shards without writing when nothing is selected', async () => {
+    const p = panel();
+    p.st.shards = [{ id: 'photos', name: 'Photos', description: '', uses: [] }];
+    const k = kiln(p);
+    await k.steps.homeAssistant();
+    await k.steps.skipHa('');
+    expect(k.phase()).toMatchObject({ phase: 'shards' });
+    await k.steps.installShards([]);
+    expect(p.asked.some((m) => m.op === 'shards.install')).toBe(false);
     expect(k.phase()).toMatchObject({ phase: 'radio' });
     k.steps.close();
   });

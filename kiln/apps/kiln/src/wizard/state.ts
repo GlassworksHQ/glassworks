@@ -5,6 +5,8 @@ import type { DetectedFrame } from '@glassworks/frames/catalog';
 import type { AskKind, BackupMeta, PartState, Phase, Progress } from '@glassworks/kiln-core';
 import type { SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
+import { kilnText as t } from '../i18n/kiln';
+import { cap } from '../i18n/made';
 import { SET_UP, type SetUpStep } from './routes';
 import type { SilentWords } from '../components/SilentUpdates';
 import type { AppPhase, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
@@ -49,6 +51,7 @@ export type Setup =
     }
   /** signingIn: a sign-in window is open (Kiln's), or the page is leaving for the sign-in (the panel's setup page), and the panel isn't signed in yet */
   | { phase: 'ha'; ha: SetupState['ha']; note?: string; error?: string; busy?: boolean; signingIn?: boolean }
+  | { phase: 'shards'; shards: NonNullable<SetupState['shards']>; error?: string; busy?: boolean }
   /** The Panes step: a switch per card the app offers (`SetupState.panes`), as the person set them. */
   | { phase: 'panes'; panes: NonNullable<SetupState['panes']>; error?: string; busy?: boolean }
   | { phase: 'radio'; radio: SetupState['radio']; note: string; error?: string; busy?: boolean }
@@ -128,14 +131,25 @@ export interface DoneState {
   backup?: { name: string; info: string; hint: string; error?: string; diagnostic?: true };
   /** Whether the app's updates install by themselves, as read back from the device (issue 422). */
   updates?: SilentWords;
+  /** The read-back's state (the key of [updates] in the frame's `silent`), so Done can say it in the page's language. */
+  updatesState?: string;
 }
+
+/**
+ * Done's Silent updates words in the page's language: the read-back's state looked up in [silent], the display frame's
+ * words (useDisplayFrame, the frame's words file over its English), else the words the session kept.
+ */
+export const shownUpdates = (d: DoneState, silent?: Record<string, SilentWords>): SilentWords | undefined =>
+  (d.updatesState !== undefined && silent && Object.hasOwn(silent, d.updatesState) ? silent[d.updatesState] : undefined) ?? d.updates;
 
 /** A backup a run in this tab saved: what Done offers. The serial stays in IndexedDB only. */
 export type SavedBackup = Omit<BackupMeta, 'serial'>;
 
 export interface Part { state: PartState; size?: number; sha256?: string; pct?: number }
 
-export interface WizardState {
+export interface SetupOffers { panes: boolean; shards: boolean; dashboard: boolean }
+
+export interface WizardState extends Partial<SetupOffers> {
   flow: Flow;
   screen: Screen;
   ask?: { kind: AskKind; busy: boolean; error?: string };
@@ -170,8 +184,6 @@ export interface WizardState {
   done?: DoneState;
   /** A clicked action is running; its buttons are off until it ends (Session.click). */
   busy?: string;
-  /** The app on the device offers setup's Panes step (its setup state lists `panes`). Older apps don't: no Panes step. */
-  panes?: boolean;
   /** A different dedicated frame detected over ADB before anything was written (shown in WrongFrameDialog). */
   wrongFrame?: DetectedFrame;
 }
@@ -193,7 +205,7 @@ export type Action =
   | { type: 'busy'; busy?: string }
   | { type: 'changed'; by: Changed }
   | { type: 'backup'; backup: SavedBackup }
-  | { type: 'panes'; offered: boolean }
+  | { type: 'offered'; steps: SetupOffers }
   | { type: 'wrong-frame'; detected?: DetectedFrame };
 
 export const LOG_LIMIT = 400;
@@ -202,7 +214,7 @@ export function initial(flow: Flow = 'install'): WizardState {
   return {
     flow,
     screen: flow === 'undo' ? 'undo' : 'connect',
-    progress: { overall: 0, phase: 'boot', title: 'Starting', sub: '', started: 0 },
+    progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: 0 },
     wrote: false,
     touched: false,
     log: [],
@@ -225,7 +237,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
         ...s, flow: a.flow, screen: 'firing', ask: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined, backupSavedThisRun: false,
         // an install changes what undo would give back: a give-back before it no longer counts, nor its backup's lock
         ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false } } : {}),
-        progress: { overall: 0, phase: 'boot', title: 'Starting', sub: '', started: a.now },
+        progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: a.now },
       };
     case 'progress': {
       // Progress never goes backwards, even when the flow's phases alternate.
@@ -265,8 +277,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return { ...s, busy: a.busy };
     case 'backup':
       return { ...s, backup: a.backup, backupSavedThisRun: true };
-    case 'panes': // unset and false are the same: an app without the step leaves the state as it was
-      return !!s.panes === a.offered ? s : { ...s, panes: a.offered };
+    case 'offered':
+      return !!s.panes === a.steps.panes && !!s.shards === a.steps.shards && !!s.dashboard === a.steps.dashboard ? s : { ...s, ...a.steps };
     case 'wrong-frame':
       return { ...s, wrongFrame: a.detected, ask: undefined };
     case 'changed': // a write outranks the apps, and both outrank not knowing
@@ -276,9 +288,10 @@ export function reduce(s: WizardState, a: Action): WizardState {
 
 // ---- derived views ------------------------------------------------------------------------------
 
+/** The rail's steps by flow, named in English (shown through useText). */
 export const STEPS: Record<Flow, readonly string[]> = {
-  install: ['Panel', 'Connect', 'Install', 'Set up', 'Done'],
-  undo: ['Backup', 'Remove Glassworks', 'Recovery', 'Restore', 'Done'],
+  install: [t('wizard.rail.panel'), t('wizard.rail.connect'), t('wizard.rail.install'), t('wizard.rail.setUp'), t('wizard.rail.done')],
+  undo: [t('wizard.rail.backup'), t('wizard.rail.removeGlassworks'), t('wizard.rail.recovery'), t('wizard.rail.restore'), t('wizard.rail.done')],
 };
 
 export type RailMark = 'done' | 'now' | 'turn' | 'bad' | 'todo';
@@ -294,8 +307,8 @@ export function railIndex(s: WizardState): number {
 }
 
 /** Set up's own steps on the rail: routes.ts SET_UP, named. */
-const SET_UP_NAMES: Record<(typeof SET_UP)[number], string> = { 'set-up': 'App', wifi: 'Wi-Fi', 'home-assistant': 'Home Assistant', panes: 'Panes', radio: 'Radio' };
-const SET_UP_AT: Record<Setup['phase'], number> = { waiting: 0, settings: 0, wifi: 1, ha: 2, panes: 3, radio: 4, 'radio-next': 4 };
+const setUpName = (step: (typeof SET_UP)[number]) => t(`wizard.rail.sub.${step}`);
+const SET_UP_AT: Record<Setup['phase'], number> = { waiting: 0, settings: 0, wifi: 1, ha: 2, shards: 3, panes: 4, radio: 5, 'radio-next': 5 };
 
 export interface RailStep {
   name: string;
@@ -312,15 +325,15 @@ export interface RailStep {
  * Set up's own steps on the rail, marked by where set-up is: `steps`, the ones this frame's set-up has (the standard
  * flow's, less what the frame's data leaves out; standard.ts).
  */
-export function setUpSub(setup: Setup, steps: readonly SetUpStep[] = SET_UP): NonNullable<RailStep['sub']> {
+export function setUpSub(setup: Setup, steps: readonly SetUpStep[] = SET_UP, dashboard = false): NonNullable<RailStep['sub']> {
   const at = SET_UP_AT[setup.phase];
-  return SET_UP.map((route, j) => ({ name: SET_UP_NAMES[route], route, mark: j < at ? 'done' as const : j > at ? 'todo' as const : 'now' as const }))
+  return SET_UP.map((route, j) => ({ name: dashboard && route === 'home-assistant' ? t('wizard.rail.sub.dashboard') : setUpName(route), route, mark: j < at ? 'done' as const : j > at ? 'todo' as const : 'now' as const }))
     .filter((x) => steps.includes(x.route));
 }
 
-/** The set-up steps this session shows: the frame's (`steps`, its data), Panes once the app offers it. */
-export const setUpSteps = (s: Pick<WizardState, 'panes'>, steps: readonly SetUpStep[] = SET_UP): SetUpStep[] =>
-  steps.filter((x) => x !== 'panes' || !!s.panes);
+/** The set-up steps this session shows: the frame's (`steps`, its data), Shards and Panes once the app offers them. */
+export const setUpSteps = (s: Pick<WizardState, 'panes' | 'shards'>, steps: readonly SetUpStep[] = SET_UP): SetUpStep[] =>
+  steps.filter((x) => (x !== 'panes' && x !== 'shards') || s[x]);
 
 /** `steps`: the frame's set-up steps (standard/frame.ts). */
 export function rail(s: WizardState, steps: readonly SetUpStep[] = SET_UP): RailStep[] {
@@ -329,7 +342,7 @@ export function rail(s: WizardState, steps: readonly SetUpStep[] = SET_UP): Rail
   return STEPS[s.flow].map((name, i) => ({
     name,
     mark: all || i < now ? 'done' : i > now ? 'todo' : s.screen === 'error' ? 'bad' : s.ask ? 'turn' : 'now',
-    ...(s.flow === 'install' && s.screen === 'setup' && i === now ? { sub: setUpSub(s.setup, setUpSteps(s, steps)) } : {}),
+    ...(s.flow === 'install' && s.screen === 'setup' && i === now ? { sub: setUpSub(s.setup, setUpSteps(s, steps), s.dashboard) } : {}),
   }));
 }
 
@@ -338,13 +351,13 @@ export function rail(s: WizardState, steps: readonly SetUpStep[] = SET_UP): Rail
  * with the frame's set-up steps, and Done. An error here is set-up's.
  */
 export function standardRail(s: WizardState, before: readonly string[], steps: readonly SetUpStep[]): RailStep[] {
-  const names = [...before, 'Set up', 'Done'];
+  const names = [...before, t('wizard.rail.setUp'), t('wizard.rail.done')];
   const all = s.screen === 'done';
   const now = names.length - 2;
   return names.map((name, i) => ({
     name,
     mark: all || i < now ? 'done' : i > now ? 'todo' : s.screen === 'error' ? 'bad' : s.ask ? 'turn' : 'now',
-    ...(s.screen === 'setup' && i === now ? { sub: setUpSub(s.setup, setUpSteps(s, steps)) } : {}),
+    ...(s.screen === 'setup' && i === now ? { sub: setUpSub(s.setup, setUpSteps(s, steps), s.dashboard) } : {}),
   }));
 }
 
@@ -376,18 +389,18 @@ export function milestones(s: WizardState, panelName: string, writesLoader = fal
   const restarting = overall >= 0.98;
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [
-        [`Found your ${panelName}`, overall > 0, overall >= 0.01],
-        ['Started the temporary installer', overall >= 0.01, at >= 3],
-        ['Restoring your original software', at >= 3, restarting],
-        ['Restarting the panel', restarting, false],
+        [t('wizard.log.found', { short: panelName }), overall > 0, overall >= 0.01],
+        [t('wizard.log.undo.started'), overall >= 0.01, at >= 3],
+        [t('wizard.log.undo.restoring'), at >= 3, restarting],
+        [t('wizard.log.restarting'), restarting, false],
       ]
     : [
-        [`Found your ${panelName}`, overall > 0, overall >= 0.01],
-        [writesLoader ? 'Started the temporary installer' : 'Started the installer in memory', overall >= 0.01, at >= 1],
-        ['Backed up and verified the copy', at >= 1, at >= 2],
-        ['Prepared the new software', at >= 2, at >= 3],
-        ['Writing and verifying the new software', at >= 3, restarting],
-        ['Restarting the panel', restarting, false],
+        [t('wizard.log.found', { short: panelName }), overall > 0, overall >= 0.01],
+        [writesLoader ? t('wizard.log.startedTemporary') : t('wizard.log.started'), overall >= 0.01, at >= 1],
+        [t('wizard.log.backedUp'), at >= 1, at >= 2],
+        [t('wizard.log.prepared'), at >= 2, at >= 3],
+        [t('wizard.log.writing'), at >= 3, restarting],
+        [t('wizard.log.restarting'), restarting, false],
       ];
   return rows.filter(([, reached]) => reached).map(([text, , done]) => ({ text, done }));
 }
@@ -403,7 +416,7 @@ export function milestones(s: WizardState, panelName: string, writesLoader = fal
 export function firstStart(f: Pick<KilnFrame, 'time' | 'the' | 'short'>): Extract<Setup, { phase: 'waiting' }> {
   const the = f.the ?? `the ${f.short}`;
   const typical = f.time?.steps?.['first-boot'];
-  return { phase: 'waiting', note: `${the.charAt(0).toUpperCase()}${the.slice(1)} is starting its new software`, ...(typical ? { typical } : {}) };
+  return { phase: 'waiting', note: cap(t('wizard.firstStart', { the })), ...(typical ? { typical } : {}) };
 }
 
 /** `step`: the install flow's step a row belongs to, where it maps to one (installer.json), so its time can be said. */
@@ -415,18 +428,18 @@ export function firingSteps(s: WizardState, panelName: string, writesLoader = fa
   const restarting = overall >= 0.98;
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [
-        [`Find your ${panelName}`, overall > 0, overall >= 0.01],
-        ['Start the temporary installer', overall >= 0.01, at >= 3],
-        ['Restore and verify your original software', at >= 3, restarting],
-        ['Restart the panel', restarting, false],
+        [t('wizard.firing.find', { short: panelName }), overall > 0, overall >= 0.01],
+        [t('wizard.firing.undo.start'), overall >= 0.01, at >= 3],
+        [t('wizard.firing.undo.restore'), at >= 3, restarting],
+        [t('wizard.firing.restart'), restarting, false],
       ]
     : [
-        [`Find your ${panelName}`, overall > 0, overall >= 0.01],
-        [writesLoader ? 'Start the temporary installer' : 'Start the installer in its memory', overall >= 0.01, at >= 1],
-        ['Back up your original software and check the copy', at >= 1, at >= 2],
-        ['Prepare the new software', at >= 2, at >= 3],
-        ['Write the new software and check every write', at >= 3, restarting],
-        ['Restart the panel', restarting, false, 'first-boot'],
+        [t('wizard.firing.find', { short: panelName }), overall > 0, overall >= 0.01],
+        [writesLoader ? t('wizard.firing.startTemporary') : t('wizard.firing.start'), overall >= 0.01, at >= 1],
+        [t('wizard.firing.backUp'), at >= 1, at >= 2],
+        [t('wizard.firing.prepare'), at >= 2, at >= 3],
+        [t('wizard.firing.write'), at >= 3, restarting],
+        [t('wizard.firing.restart'), restarting, false, 'first-boot'],
       ];
   return rows.map(([text, reached, done, step]) => ({ text, reached, done, ...(step ? { step } : {}) }));
 }
@@ -438,7 +451,7 @@ export function eta(s: WizardState, now: number): string {
   const elapsed = (now - started) / 1000;
   if (overall < 0.08 || overall >= 0.97 || elapsed < 20) return pct;
   const left = (elapsed / overall) * (1 - overall);
-  return left > 90 ? `${pct} · ~${Math.round(left / 60)} min` : left > 15 ? `${pct} · under a minute` : pct;
+  return left > 90 ? t('wizard.eta.minutes', { pct, min: Math.round(left / 60) }) : left > 15 ? t('wizard.eta.underMinute', { pct }) : pct;
 }
 
 /** Whether leaving the page now could interrupt a write (the leave-page warning). */

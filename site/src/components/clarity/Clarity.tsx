@@ -511,7 +511,7 @@ function EngineHead({ c, id, name, tag, lit, cta }: { c: Clarity; id: string; na
 
 /** The frame's grade on the web engine, its default, beside its grade on Vitro: both the same size, Vitro's lit */
 function TwoEngines({ frame, web, vitro, vitroHref, checkHref }: { frame: FrameDesign; web: Clarity; vitro: Clarity; vitroHref?: string; checkHref?: string }) {
-  const labs = vitroMaturity(frame) === "labs";
+  const maturity = vitroMaturity(frame);
   const both = web.state === "graded" && vitro.state === "graded";
   const views = [
     ...(both
@@ -549,7 +549,7 @@ function TwoEngines({ frame, web, vitro, vitroHref, checkHref }: { frame: FrameD
                     <VitroMark /> Vitro
                   </>
                 }
-                tag={labs ? "Labs" : undefined}
+                tag={maturity === "stable" ? undefined : maturity === "beta" ? "Beta" : "Labs"}
                 cta={
                   (vitroHref || checkHref) && (
                     <span className={s.ctas}>

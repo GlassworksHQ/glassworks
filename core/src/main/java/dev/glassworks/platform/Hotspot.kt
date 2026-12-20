@@ -9,10 +9,13 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.util.Log
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.secrets.SecretStore
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
+
+private val T = Catalog("provisioning")
 
 /**
  * The panel's own Wi-Fi for setup (#197): a phone joins it and opens the setup page. One start at a time;
@@ -64,15 +67,27 @@ data class HotspotNetwork(val ssid: String, val passphrase: String) {
 }
 
 /** Why a hotspot didn't start, in words for the setup screen. */
-enum class HotspotFailure(val text: String) {
-    NO_PERMISSION("Glassworks doesn't have permission to open a setup Wi-Fi network."),
-    LOCATION_OFF("Android requires Location to be turned on before Glassworks can open its setup Wi-Fi."),
-    TETHERING_ON("Turn off Android's hotspot first so Glassworks can open its setup Wi-Fi."),
-    NOT_ALLOWED("This device doesn't allow apps to open a Wi-Fi hotspot."),
-    NO_CHANNEL("No free Wi-Fi channel is available for setup Wi-Fi right now."),
-    NOT_TETHERED("The setup Wi-Fi started, but Android didn't assign it an address, so a phone can't reach the panel."),
-    WIFI_OFF("Wi-Fi is turned off, and Glassworks can't turn it on automatically. Turn on Wi-Fi first."),
-    FAILED("Couldn't start the setup Wi-Fi network."),
+enum class HotspotFailure {
+    NO_PERMISSION,
+    LOCATION_OFF,
+    TETHERING_ON,
+    NOT_ALLOWED,
+    NO_CHANNEL,
+    NOT_TETHERED,
+    WIFI_OFF,
+    FAILED;
+
+    /** What it says on the setup screen, in the panel's language. */
+    val text: String get() = when (this) {
+        NO_PERMISSION -> T("provisioning.hotspot.no_permission")
+        LOCATION_OFF -> T("provisioning.hotspot.location_off")
+        TETHERING_ON -> T("provisioning.hotspot.tethering_on")
+        NOT_ALLOWED -> T("provisioning.hotspot.not_allowed")
+        NO_CHANNEL -> T("provisioning.hotspot.no_channel")
+        NOT_TETHERED -> T("provisioning.hotspot.not_tethered")
+        WIFI_OFF -> T("provisioning.hotspot.wifi_off")
+        FAILED -> T("provisioning.hotspot.failed")
+    }
 }
 
 /** The address a phone on the hotspot reaches the panel on. */

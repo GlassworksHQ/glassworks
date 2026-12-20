@@ -11,6 +11,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.keyed
 import dev.glassworks.pane.SettingsSection
 
 /**
@@ -29,9 +30,10 @@ class VideoDefinition(
     private val prefs = VideoPrefs(file)
 
     override val switch = PaneSwitch(
-        file, VideoPrefs.KEY_ENABLED, default = VideoPrefs.DEFAULT_ENABLED, title = "Video", detail = "Plays links from Home Assistant",
+        file, VideoPrefs.KEY_ENABLED, default = VideoPrefs.DEFAULT_ENABLED,
+        title = { videoText("video.title") }, detail = { videoText("video.detail") },
         objectId = "video", entityName = "Video", icon = "mdi:play-box-outline",
-        offNote = OFF_NOTE,
+        offNote = { OFF_NOTE },
     )
 
     override val extras = listOf(
@@ -39,24 +41,23 @@ class VideoDefinition(
     )
 
     override fun settings(running: Pane?): List<SettingsSection> = listOf(
-        SettingsSection(id, "Video", listOf(
+        SettingsSection(id, videoText("video.title"), listOf(
             // A Status row, not a Note: the panel's page reads it again while it's open, so it follows playback.
             SettingsItem.Status({ status(hub.state) }, { hub.state.phase == Phase.PLAYING }, { hub.state.phase == Phase.ERROR }),
-            SettingsItem.Group("Picture", listOf(
+            SettingsItem.Group(videoText("video.picture"), listOf(
                 SettingsItem.Choice(
-                    "Shape",
+                    videoText("video.shape"),
                     value = { prefs.fit },
-                    options = { listOf(VideoPrefs.FIT to "Whole picture", VideoPrefs.FILL to "Fill the screen") },
-                    line = { if (it == VideoPrefs.FILL) "Fill the screen · crops the edges" else "Whole picture" },
-                ) { v, done -> prefs.fit = v; done(null) },
-            )),
+                    options = { listOf(VideoPrefs.FIT to videoText("video.fit"), VideoPrefs.FILL to videoText("video.fill")) },
+                    line = { if (it == VideoPrefs.FILL) videoText("video.crop") else videoText("video.fit") },
+                ) { v, done -> prefs.fit = v; done(null) }.keyed("Shape"),
+            )).keyed("Picture"),
             fcastGroup(running as? VideoPane),
-            SettingsItem.Group("In Home Assistant", listOf(
-                SettingsItem.Info({ "Play" }, { nodeName()?.let { action(it, "play_media") } ?: "esphome.<this panel>_play_media" }),
-                SettingsItem.Info({ "Stop" }, { nodeName()?.let { action(it, "stop_media") } ?: "esphome.<this panel>_stop_media" }),
+            SettingsItem.Group(videoText("video.ha"), listOf(
+                SettingsItem.Info({ videoText("video.play") }, { nodeName()?.let { action(it, "play_media") } ?: "esphome.<this panel>_play_media" }),
+                SettingsItem.Info({ videoText("video.stop") }, { nodeName()?.let { action(it, "stop_media") } ?: "esphome.<this panel>_stop_media" }),
                 SettingsItem.Note {
-                    "Send a link to a video or audio file, or an HLS stream, from any script or automation: url, title, " +
-                        "and data with subtitle, artwork and start. Close on the panel stops it, and the Video sensor goes idle."
+                    videoText("video.how")
                 },
             )),
         )),
@@ -66,43 +67,42 @@ class VideoDefinition(
     private fun fcastGroup(pane: VideoPane?): SettingsItem.Group {
         val on = pane?.fcastOn ?: prefs.fcast
         return SettingsItem.Group(FCAST, listOf(
-            SettingsItem.Switch("FCast", "Phones and computers cast videos and music to the panel from Grayjay or an FCast app", { pane?.fcastOn ?: prefs.fcast }) { v, done ->
+            SettingsItem.Switch("FCast", videoText("video.castDetail"), { pane?.fcastOn ?: prefs.fcast }) { v, done ->
                 if (pane != null) pane.setFcast(v) else prefs.fcast = v
                 done(null)
-            },
+            }.keyed("FCast"),
         ) + if (!on) emptyList() else listOfNotNull(
-            pane?.let { p -> SettingsItem.Info({ "Status" }, { fcastText(p.fcast.status) }) },
+            pane?.let { p -> SettingsItem.Info({ videoText("video.status") }, { fcastText(p.fcast.status) }) },
             SettingsItem.Note { FCAST_NOTE },
-        ))
+        )).keyed("Cast from a phone")
     }
 
     private fun status(s: VideoState): String {
         val title = s.item?.title?.takeIf { it.isNotEmpty() }
         return when (s.phase) {
-            Phase.IDLE -> "Ready · nothing playing"
-            Phase.LOADING -> listOfNotNull("Loading", title).joinToString(" · ")
-            Phase.PLAYING -> listOfNotNull("Playing", title).joinToString(" · ")
-            Phase.PAUSED -> listOfNotNull("Paused", title).joinToString(" · ")
-            Phase.ERROR -> listOfNotNull("Couldn't play", s.error).joinToString(" · ")
+            Phase.IDLE -> videoText("video.idle")
+            Phase.LOADING -> listOfNotNull(videoText("video.loading"), title).joinToString(" · ")
+            Phase.PLAYING -> listOfNotNull(videoText("video.playing"), title).joinToString(" · ")
+            Phase.PAUSED -> listOfNotNull(videoText("video.paused"), title).joinToString(" · ")
+            Phase.ERROR -> listOfNotNull(videoText("video.failed"), s.displayError).joinToString(" · ")
         }
     }
 
     companion object {
         /** The card for casting from a phone. */
-        const val FCAST = "Cast from a phone"
-        const val FCAST_NOTE = "Anyone on your network can cast to the panel while FCast is on. " +
-            "FCast is a trademark of FUTO; Glassworks isn't affiliated."
+        val FCAST: String get() = videoText("video.cast")
+        val FCAST_NOTE: String get() = videoText("video.castNote")
 
         /** FCast's line: whether senders can find the panel, and how many are connected. */
         fun fcastText(s: FcastSource.Status): String = when {
-            !s.running -> s.problem?.let { "Stopped: $it" } ?: "Starting"
-            s.senders > 0 -> "Ready · ${s.senders} ${if (s.senders == 1) "sender" else "senders"} connected"
-            !s.announced -> "Ready on port ${s.port}, but the network didn't accept the announcement. Add the panel by its address in the sender app"
-            else -> "Ready. Pick this panel in Grayjay or an FCast app"
+            !s.running -> s.displayProblem?.let { videoText("video.stopped", "it" to it) } ?: videoText("video.starting")
+            s.senders > 0 -> videoText("video.senders", "count" to s.senders)
+            !s.announced -> videoText("video.notAnnounced", "port" to s.port)
+            else -> videoText("video.ready")
         }
 
-        const val OFF_NOTE =
-            "Video is off. The panel's play action stays in Home Assistant and answers “Video is off on this panel” until you turn it on."
+        val OFF_NOTE: String get() =
+            videoText("video.off")
 
         /** What Home Assistant calls the action [name] of the device named [nodeName]. */
         fun action(nodeName: String, name: String) = "esphome.${nodeName.replace('-', '_')}_$name"

@@ -85,7 +85,7 @@ function fakePanel({ open = true, online = undefined as boolean | undefined, rad
               else { panel.joined = { ssid: m.ssid, password: m.password }; r = { id: m.id, ok: true, state: st }; }
             } else {
               if (m.op === 'set_ha') st.ha.url = m.url;
-              if (m.op === 'ha.set_dashboard') st.ha.dashboard = m.dashboard;
+              if (m.op === 'ha.set_dashboard') { st.ha.dashboard = m.dashboard; st.ha.engine = m.engine; }
               if (m.op === 'set_radio') { st.radio.mode = m.mode; st.radio.answered = true; }
               r = { id: m.id, ok: true, state: st };
             }
@@ -512,6 +512,22 @@ describe('the panel\'s setup page', () => {
       expect(panel.asked).toContain('ha.set_dashboard');
       expect(panel.st.ha.dashboard).toBe('Energy');
       expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
+    });
+
+    it('waits for an engine on return, saves even Default, skips USB extras and closes on Done', async () => {
+      const panel = fakePanel({ radio: false });
+      panel.paired = true;
+      panel.st.ha = { url: 'http://homeassistant.local:8123', signedIn: true, engine: 'vitro' };
+      panel.st.shards = [{ id: 'photos', name: 'Photos', description: '', uses: [] }];
+      const lan = new LanSession({ ...panel, backFromSignIn: true });
+      await lan.start();
+      expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha' } });
+      const closed = panel.closedChannels;
+      await lan.saveHa(panel.st.ha.url!, 'Default', 'browser');
+      expect(panel.st.ha).toMatchObject({ dashboard: 'Default', engine: 'browser' });
+      expect(lan.state.view).toEqual({ at: 'done' });
+      expect(panel.closedChannels).toBe(closed + 1);
+      expect(panel.asked).not.toContain('shards.install');
     });
 
     it('back from it on a panel without a radio: Done', async () => {

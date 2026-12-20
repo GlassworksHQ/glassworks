@@ -12,6 +12,7 @@ and glassworks.dev read them from here.
 | `<id>/research/` | Its research notes (the index of every note: [docs/research](../docs/research/README.md)) |
 | `<id>/design/installer.json` | Its install in Kiln, as data: route, touch, each flow's steps and transports, downloads, taps, way back (format: [frames as data](../docs/design/kiln/frames-as-data.md)). Every frame with a Kiln page has one |
 | `<id>/design/recovery.json` | The steps into recovery mode, as drawing data (format: [docs/design/kiln](../docs/design/kiln/README.md#the-recovery-section)) |
+| `<id>/design/words/<lang>.json` | Its installer.json text in another language, any part of it, in the same shape; what isn't there stays English (format: [docs/i18n.md](../docs/i18n.md#a-frames-words)). Optional |
 
 Every frame in this folder, and its status, as [glassworks.dev/frames](https://www.glassworks.dev/frames) shows them. The card is drawn from each `design/frame.json` at every deploy, so no list here needs updating when a frame is added or changes stage:
 
@@ -195,7 +196,7 @@ per engine). Every app carries both today, so every frame lists both. A frame wi
 ```json
 "engines": [
   { "id": "web", "default": true },
-  { "id": "vitro", "maturity": "labs", "published": true }
+  { "id": "vitro", "maturity": "beta", "published": true }
 ]
 ```
 
@@ -203,7 +204,7 @@ per engine). Every app carries both today, so every frame lists both. A frame wi
 |---|---|
 | `id` | `web` (Home Assistant's own frontend in GeckoView) or `vitro` (the native renderer, [docs/vitro.md](../docs/vitro.md)) |
 | `default` | `true` on the one the app runs out of the box. Its Clarity grade is the frame's grade, so it is stable and published |
-| `maturity` | `labs` for an engine behind *Settings → Labs*; left out, stable |
+| `maturity` | `labs` for an experiment, `beta` for a beta release, omitted for stable |
 | `published` | `false` keeps the engine's Clarity grade off glassworks.dev and Kiln's picker, for an engine no release has shipped to the frame's panels yet, or whose result isn't ready to show (Vitro on every frame without a committed Vitro result, the Mirror included). `true`, or left out, both show it beside the frame's grade, or "not graded yet" on the site when it has no result |
 
 Clarity grades each engine on its own and publishes it in `clarity/<engine>/` ([docs/perf.md](../docs/perf.md#published-results)),

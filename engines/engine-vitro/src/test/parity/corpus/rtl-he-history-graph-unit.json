@@ -1,0 +1,56 @@
+{
+ "title": "Hebrew history graph with one-digit ticks and a wider unit on the right (#3216)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "history-graph",
+  "entities": [
+   "sensor.office_pm25"
+  ],
+  "show_names": false
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "sensor.office_pm25": {
+    "state": "5.0",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "µg/m³",
+     "friendly_name": "Office PM2.5",
+     "device_class": "pm25"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.office_pm25",
+    "pl": "template",
+    "dp": 0,
+    "en": "Office PM2.5"
+   }
+  ],
+  "history": {
+   "sensor.office_pm25": {
+    "wave": {
+     "min": 1,
+     "max": 8,
+     "period": "18h",
+     "step": "10m",
+     "decimals": 1,
+     "quantum": 1,
+     "phase": 0.4
+    }
+   }
+  }
+ }
+}

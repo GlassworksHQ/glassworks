@@ -144,6 +144,439 @@ class ParityGatesTest {
         assertEquals(ga.weight, gb.weight, 1e-9)
     }
 
+    @Test
+    fun aDayNumberContinuingBelowAnOverflowLinkDoesNotWeighDownTheLink() {
+        // b004 w150/locale-de-calendar-month (#3236): a 19 x 21 "+1" over a dim 4.
+        // The 4 sits between the two glyphs. Its crossbar lands inside the box on one side only.
+        val w = 19
+        val h = 30
+        val link = intArrayOf(0, 0, w, 21)
+        val day = intArrayOf(5, 8, 10, 22)
+        val clean = IntArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            if ((x in 4..5 && y in 5..13) || (x in 1..8 && y in 8..9) || (x in 14..15 && y in 3..14)) grey(225) else grey(28)
+        }
+        fun profile(image: IntArray, box: IntArray = day) = ParityGates.inkProfile(
+            image, w, h, link, grey(225), withColumns = true, otherBoxes = listOf(ParityGates.Neighbour(box, grey(111))),
+            minGapPx = 11 * 1.5 * ParityGates.NEIGHBOUR_GAP_EM,
+        )!!
+        // The same overlap can enter from above, as on the Hebrew grid's 17.
+        fun fromAbove(image: IntArray, box: IntArray = day) = ParityGates.inkProfile(
+            IntArray(image.size) { image[(h - 1 - it / w) * w + it % w] }, w, h,
+            intArrayOf(0, h - link[3], w, link[3]), grey(225), withColumns = true,
+            otherBoxes = listOf(ParityGates.Neighbour(intArrayOf(box[0], h - box[1] - box[3], box[2], box[3]), grey(111))),
+            minGapPx = 11 * 1.5 * ParityGates.NEIGHBOUR_GAP_EM,
+        )!!
+        val expected = profile(clean)
+        for (bar in 20..21) {
+            val image = clean.clone()
+            for (y in bar - 9..bar + 3) image[y * w + 11] = grey(111)
+            for (x in 5..13) image[bar * w + x] = grey(111)
+            assertEquals("crossbar at row $bar", expected, profile(image))
+            assertEquals(fromAbove(clean), fromAbove(image))
+            val strong = IntArray(image.size) { if (image[it] == grey(111)) grey(225) else image[it] }
+            assertTrue("keep a full-strength descender", profile(strong).mass > expected.mass)
+            assertTrue(fromAbove(strong).mass > expected.mass)
+            // A second box alone proves nothing. The stroke must cross the edge inside that same box.
+            assertTrue(profile(image, intArrayOf(5, 8, 10, 13)).mass > expected.mass)
+            assertTrue(fromAbove(image, intArrayOf(5, 8, 10, 13)).mass > expected.mass)
+            image[21 * w + 11] = grey(28)
+            if (bar == 21) {
+                // The crossbar still joins the stem diagonally on both sides of the missing pixel.
+                assertEquals(expected, profile(image))
+                for (x in listOf(10, 12)) image[21 * w + x] = grey(28)
+            }
+            assertTrue("keep a detached mark that stops at the edge", profile(image).mass > expected.mass)
+            assertTrue(fromAbove(image).mass > expected.mass)
+        }
+    }
+
+    @Test
+    fun aFadedLinkOverTheDayNumberStillHasTheFullTextColourInTheDump() {
+        // b005 w672 day 17. The link is drawn at half opacity, but both runs report #e1e1e1.
+        val w = 25
+        val day = ParityGates.Run("17", "17", 1, intArrayOf(0, 10, w, 22), 12.0, 400, grey(225))
+        fun link(height: Int) = ParityGates.Run("+1", "+1", 1, intArrayOf(5, 0, 14, height), 11.0, 400, grey(225))
+        val image = IntArray(w * 32) { grey(28) }
+        for (y in 14..26) for (x in listOf(1, 2, 22, 23)) image[y * w + x] = grey(225)
+        for (y in 6..17) image[y * w + 11] = grey(126)
+        fun weighDay(runs: List<ParityGates.Run>) = ParityGates.inkProfile(
+            image, w, 32, day.box!!, day.color, withColumns = true,
+            otherBoxes = ParityGates.neighbourBoxes(day, runs), minGapPx = 3.0,
+        )
+        val original = weighDay(emptyList())
+        assertEquals(original, weighDay(listOf(link(22))))
+        assertEquals(original, weighDay(listOf(link(26))))
+        val paired = ParityGates.pairedProfiles(
+            ParityGates.TextPair(day, day, emptyList()), image, w, 32, image, w, 32, 1.5f,
+            listOf(day, link(26)), listOf(day, link(22)), withColumns = true,
+        )
+        assertEquals(original to original, paired)
+    }
+
+    @Test
+    fun aTallerLinkBoxOnOneSideAloneCannotRemoveTheDayStroke() {
+        val w = 25
+        val image = IntArray(w * 32) { grey(28) }
+        for (y in 5..14) for (x in listOf(1, 2, 22, 23)) image[y * w + x] = grey(225)
+        for (y in 13..27) image[y * w + 12] = grey(111)
+        val day = ParityGates.Run("4", "4", 1, intArrayOf(5, 10, 14, 22), 12.0, 400, grey(111))
+        fun link(height: Int) = ParityGates.Run("+1", "+1", 1, intArrayOf(0, 0, w, height), 11.0, 400, grey(225))
+        // The visible pixels agree. A box ending one row before the required depth on just one
+        // side must not turn identical screenshots into a row change.
+        val web = link(25)
+        val vitro = link(26)
+        val pair = ParityGates.TextPair(web, vitro, emptyList())
+        assertTrue(ParityGates.rowProblems(
+            listOf(pair), image, w, 32, 0, image, w, 32, 0, 1.5f,
+            webRuns = listOf(web, day), vitroRuns = listOf(vitro, day),
+        ).isEmpty())
+    }
+
+    @Test
+    fun aBrightDigitBetweenFadedLinkStrokesBelongsToTheNeighbour() {
+        val w = 25
+        val link = ParityGates.Run("+1", "+1", 1, intArrayOf(0, 0, w, 21), 11.0, 400, grey(225))
+        val day = ParityGates.Run("4", "4", 1, intArrayOf(5, 8, 14, 22), 12.0, 400, grey(225))
+        val image = IntArray(w * 30) { grey(28) }
+        for (y in 4..14) for (x in listOf(1, 2, 22, 23)) image[y * w + x] = grey(126)
+        fun measure() = ParityGates.inkProfile(
+            image, w, 30, link.box!!, link.color, withColumns = true,
+            otherBoxes = ParityGates.neighbourBoxes(link, listOf(link, day)), minGapPx = 3.0,
+        )
+        // The edge of the faded stroke is above the link's cut but below the digit's cut.
+        image[5 * w + 3] = grey(48)
+        val original = measure()
+        for (y in 12..24) image[y * w + 12] = grey(225)
+        assertEquals(original, measure())
+    }
+
+    private fun crossingInk(start: Int, column: (Int) -> Int, mask: Boolean = true, gap: Int = -1): ParityGates.Profile {
+        val w = 25
+        val image = IntArray(w * 30) { grey(28) }
+        for (y in 4..14) for (x in listOf(1, 2, 22, 23)) image[y * w + x] = grey(225)
+        for (y in start..23) if (y != gap) image[y * w + column(y)] = grey(111)
+        val neighbour = intArrayOf(4, 6, 17, 24)
+        return ParityGates.inkProfile(
+            image, w, 30, intArrayOf(0, 0, w, 21), grey(225), withColumns = true,
+            otherBoxes = if (mask) listOf(ParityGates.Neighbour(neighbour, grey(111))) else emptyList(), minGapPx = 3.0,
+        )!!
+    }
+
+    @Test
+    fun aDiagonalStrokeContinuesAcrossTheEdgeInEightConnectedSteps() {
+        val clean = crossingInk(24, { 0 })
+        val diagonal = { y: Int -> y - 6 }
+        assertEquals(clean, crossingInk(11, diagonal))
+        assertEquals(clean, crossingInk(11, { y -> 24 - diagonal(y) }))
+        assertTrue(crossingInk(11, diagonal, gap = 22).mass > clean.mass)
+        // A diagonal that exits the neighbouring box cannot establish ownership.
+        assertTrue(crossingInk(11, { y -> y - 2 }).mass > clean.mass)
+    }
+
+    @Test
+    fun aThinTargetGlyphKeepsItsFaintDescenderInsideTheNeighbourBox() {
+        // A partially covered stem spans the target's middle. Its lower end crosses the line
+        // exactly like a neighbouring digit. Contrast alone cannot tell them apart.
+        val stem = { _: Int -> 12 }
+        val original = crossingInk(7, stem, mask = false)
+        assertEquals(original, crossingInk(7, stem))
+        assertEquals(crossingInk(10, stem, mask = false), crossingInk(10, stem))
+    }
+
+    @Test
+    fun neighbourInkInsideAnotherRunsBoxIsMaskedWithoutDroppingOwnInk() {
+        val density = 1.5f
+        val bg = grey(0x1c)
+        val ink = grey(0xe1)
+        fun minGap(run: ParityGates.Run) = run.size * density * ParityGates.NEIGHBOUR_GAP_EM
+
+        // Exact b556 w324/rtl-he-clock-weather "10:08" geometry (#3226): a 210x100 glyph box where "מעונן חלקית"
+        // (rows -23..7) leaves 'ת' at rows 0..0 (x=1..4, gap=16 px >= 12.6 px), 12+ blank rows sit above "10:08"
+        // (rows 17..78 at x=8..205, 198 px wide), and "12 בנובמבר 2026" (rows 90..120) touches rows 97..99 (gap=18 px).
+        val w = 210
+        val h = 100
+        val px = IntArray(w * h) { bg }
+        for (x in 1..4) px[x] = ink
+        // Unowned icon corner at the far right edge (same y=0..3 as 'ת', as on device b556 w324) must not mask the gap check.
+        for (y in 0..3) for (x in 195..200) px[y * w + x] = ink
+        fun isDigit(y: Int, x: Int) = y in 17..78 && (x in 8..16 || x in 95..103 || x in 197..205)
+        for (y in 17..78) for (x in 8..205) if (isDigit(y, x)) px[y * w + x] = ink
+        for (y in 97..99) for (x in 20..30) px[y * w + x] = ink
+        val clockBox = intArrayOf(0, 0, w, h)
+        val condBox = intArrayOf(0, -23, 108, 30)
+        val dateBox = intArrayOf(12, 90, 158, 30)
+        val clockRun = ParityGates.Run("10:08", "10:08", 1, clockBox, 56.0, 400, ink)
+        val condRun = ParityGates.Run("מעונן חלקית", "מעונן חלקית", 1, condBox, 14.0, 400, ink)
+        val dateRun = ParityGates.Run("12 בנובמבר 2026", "12 בנובמבר 2026", 1, dateBox, 14.0, 400, ink)
+        val clean = IntArray(w * h) { i ->
+            val y = i / w; val x = i % w
+            if (isDigit(y, x) || (y in 0..3 && x in 195..200) || (y in 97..99 && x in 20..30)) ink else bg
+        }
+
+        val web = ParityGates.inkProfile(
+            px, w, h, clockBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(clockRun, listOf(clockRun, condRun, dateRun)),
+            minGapPx = minGap(clockRun),
+        )!!
+        val vitro = ParityGates.inkProfile(clean, w, h, clockBox, ink)!!
+        assertEquals(198, web.width)
+        assertEquals(198, vitro.width)
+        // Owned 'ת' at y=0, x=1..4 (left of x=8..205) is dropped; unowned icon corner (x=195..200) and
+        // bottom pixels overlapping the anchor columns (x=20..30) are kept by (a) and (d).
+        assertEquals(0, web.top)
+        assertEquals(100, web.height)
+        assertEquals(vitro.weight, web.weight, 1e-9)
+
+        // When no neighbour box covers the stray ink, it stays in the profile.
+        val uncovered = ParityGates.inkProfile(
+            px, w, h, clockBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(clockRun, listOf(clockRun)),
+            minGapPx = minGap(clockRun),
+        )!!
+        assertEquals(205, uncovered.width)
+        assertEquals(0, uncovered.top)
+
+        // "Partly cloudy" (14 px) over "10:08 AM" (56 px): "AM" tops entering Partly cloudy's box stay connected to AM outside it.
+        val cwW = 360; val cwH = 100
+        val cwPx = IntArray(cwW * cwH) { bg }
+        for (y in 0..78) for (x in 280..290) cwPx[y * cwW + x] = ink // stroke spanning into header box
+        val cwClockBox = intArrayOf(0, 0, cwW, cwH)
+        val cwHeaderBox = intArrayOf(240, -16, 120, 24)
+        val cwClockRun = ParityGates.Run("10:08 AM", "10:08 AM", 1, cwClockBox, 56.0, 400, ink)
+        val cwHeaderRun = ParityGates.Run("Partly cloudy", "Partly cloudy", 1, cwHeaderBox, 14.0, 400, ink)
+        val cwProfile = ParityGates.inkProfile(
+            cwPx, cwW, cwH, cwClockBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(cwClockRun, listOf(cwClockRun, cwHeaderRun)),
+            minGapPx = minGap(cwClockRun),
+        )!!
+        assertEquals(0, cwProfile.top)
+        assertEquals(79, cwProfile.height)
+
+        // "Off" (12 px) over Pacifico name (14 px): name's lower strokes connect outside "Off"'s box and survive,
+        // while "Off"'s own detached ink inside "Off"'s box far below is dropped.
+        val fmW = 120; val fmH = 40
+        val fmPx = IntArray(fmW * fmH) { bg }
+        for (y in 4..26) for (x in 4..10) fmPx[y * fmW + x] = ink // Pacifico stroke entering Off's box (y=20..39)
+        for (y in 34..38) for (x in 20..28) fmPx[y * fmW + x] = ink // detached "Off" stroke (gap=7 >= 3.15)
+        val fmNameBox = intArrayOf(0, 0, fmW, fmH)
+        val fmOffBox = intArrayOf(0, 20, 40, 20)
+        val fmNameRun = ParityGates.Run("Hallway", "Hallway", 1, fmNameBox, 14.0, 500, ink)
+        val fmOffRun = ParityGates.Run("Off", "Off", 1, fmOffBox, 12.0, 400, ink)
+        val fmProfile = ParityGates.inkProfile(
+            fmPx, fmW, fmH, fmNameBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(fmNameRun, listOf(fmNameRun, fmOffRun)),
+            minGapPx = minGap(fmNameRun),
+        )!!
+        assertEquals(4, fmProfile.top)
+        assertEquals(23, fmProfile.height)
+        assertEquals(7, fmProfile.width)
+
+        // "00" and "AM" (10 px, line-height 0.9) overlapping at their edges both keep their own strokes.
+        val scW = 24; val scH = 30
+        val scPx = IntArray(scW * scH) { bg }
+        for (y in 2..14) for (x in 4..10) scPx[y * scW + x] = ink // "00"
+        for (y in 16..28) for (x in 4..12) scPx[y * scW + x] = ink // "AM"
+        val secBox = intArrayOf(0, 0, scW, 17)
+        val amBox = intArrayOf(0, 14, scW, 16)
+        val secRun = ParityGates.Run("00", "00", 1, secBox, 10.0, 500, ink)
+        val amRun = ParityGates.Run("AM", "AM", 1, amBox, 10.0, 500, ink)
+        val secProfile = ParityGates.inkProfile(
+            scPx, scW, scH, secBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(secRun, listOf(secRun, amRun)),
+            minGapPx = minGap(secRun),
+        )!!
+        assertEquals(2, secProfile.top)
+        assertEquals(15, secProfile.height) // row 16 is only 1 px below 14 (< 0.15 * 15 = 2.25)
+
+        // Grok #1 WITH a real neighbour box covering the j-dot: Pacifico 21 px "jump", gap=3 < 4.725 -> full 46 px survives.
+        val jumpW = 50; val jumpH = 44
+        val jumpPx = IntArray(jumpW * jumpH) { bg }
+        for (y in 14..16) for (x in 2..6) jumpPx[y * jumpW + x] = ink
+        for (y in 20 until jumpH) for (x in 2..47) {
+            if (x in 2..6 || x in 20..24 || x in 43..47) jumpPx[y * jumpW + x] = ink
+        }
+        val jumpBox = intArrayOf(0, 0, jumpW, jumpH)
+        val jumpNeighbour = ParityGates.Run("Above", "Above", 1, intArrayOf(0, 0, 12, 18), 14.0, 400, ink)
+        val jumpRun = ParityGates.Run("jump", "jump", 1, jumpBox, 21.0, 400, ink)
+        val jumpProfile = ParityGates.inkProfile(
+            jumpPx, jumpW, jumpH, jumpBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(jumpRun, listOf(jumpRun, jumpNeighbour)),
+            minGapPx = minGap(jumpRun),
+        )!!
+        assertEquals(46, jumpProfile.width)
+        assertEquals(14, jumpProfile.top)
+        assertEquals(30, jumpProfile.height)
+
+        // Grok #2 WITH a real neighbour box covering the acute: Comic Neue 21 px "É", gap=1 < 4.725 -> acute survives.
+        val eW = 20; val eH = 21
+        val eAcutePx = IntArray(eW * eH) { bg }
+        val ePlainPx = IntArray(eW * eH) { bg }
+        for (y in 0..3) for (x in 8..12) eAcutePx[y * eW + x] = ink
+        for (y in 5..20) for (x in 4..14) {
+            if (x in 4..6 || y in 5..7 || y in 11..13 || y in 18..20) {
+                eAcutePx[y * eW + x] = ink
+                ePlainPx[y * eW + x] = ink
+            }
+        }
+        val eBox = intArrayOf(0, 0, eW, eH)
+        val eNeighbour = ParityGates.Run("Above", "Above", 1, intArrayOf(0, 0, eW, 4), 14.0, 400, ink)
+        val eAcuteRun = ParityGates.Run("É", "É", 1, eBox, 21.0, 400, ink)
+        val ePlainRun = ParityGates.Run("É", "É", 1, eBox, 21.0, 400, ink)
+        val eAcuteProfile = ParityGates.inkProfile(
+            eAcutePx, eW, eH, eBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(eAcuteRun, listOf(eAcuteRun, eNeighbour)),
+            minGapPx = minGap(eAcuteRun),
+        )!!
+        assertEquals(0, eAcuteProfile.top)
+        assertEquals(21, eAcuteProfile.height)
+        val eProblems = ParityGates.rowProblems(
+            listOf(ParityGates.TextPair(eAcuteRun, ePlainRun, emptyList())),
+            eAcutePx, eW, eH, 0, ePlainPx, eW, eH, 0, density,
+            webRuns = listOf(eAcuteRun, eNeighbour), vitroRuns = listOf(ePlainRun, eNeighbour),
+        )
+        assertTrue("missing acute on E must fail row check (+5 px top): $eProblems", eProblems.any { it.contains("ink top +5") })
+
+        // Grok #3 WITH a real neighbour box covering the i-dot: Roboto 15 px "min" at line-height 0.9, gap=1 < 3.375.
+        val minW = 30; val minH = 14
+        val minPx = IntArray(minW * minH) { bg }
+        val minDotlessPx = IntArray(minW * minH) { bg }
+        for (y in 0..1) for (x in 14..15) minPx[y * minW + x] = ink
+        for (y in 3..13) for (x in 3..26) {
+            if (x in 3..5 || x in 14..15 || x in 24..26) {
+                minPx[y * minW + x] = ink
+                minDotlessPx[y * minW + x] = ink
+            }
+        }
+        val minBox = intArrayOf(0, 0, minW, minH)
+        val minNeighbour = ParityGates.Run("Above", "Above", 1, intArrayOf(10, 0, 10, 2), 14.0, 400, ink)
+        val minRun = ParityGates.Run("min", "min", 1, minBox, 15.0, 400, ink)
+        val minProfile = ParityGates.inkProfile(
+            minPx, minW, minH, minBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(minRun, listOf(minRun, minNeighbour)),
+            minGapPx = minGap(minRun),
+        )!!
+        val dotlessProfile = ParityGates.inkProfile(
+            minDotlessPx, minW, minH, minBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(minRun, listOf(minRun, minNeighbour)),
+            minGapPx = minGap(minRun),
+        )!!
+        assertEquals(0, minProfile.top)
+        assertEquals(14, minProfile.height)
+        assertEquals(3, dotlessProfile.top)
+        assertTrue("i-dot must contribute to ink mass", minProfile.weight > dotlessProfile.weight)
+
+        // Condition (d) keeps standalone ":" dots (gap 7 > 3.15) even when a neighbour box covers the upper dot.
+        val colonW = 12; val colonH = 22
+        val colonPx = IntArray(colonW * colonH) { bg }
+        for (y in 2..4) for (x in 4..6) colonPx[y * colonW + x] = ink
+        for (y in 12..14) for (x in 4..6) colonPx[y * colonW + x] = ink
+        val colonBox = intArrayOf(0, 0, colonW, colonH)
+        val colonNeighbour = ParityGates.Run("Above", "Above", 1, intArrayOf(0, 0, colonW, 6), 14.0, 400, ink)
+        val colonRun = ParityGates.Run(":", ":", 1, colonBox, 14.0, 400, ink)
+        val colonProfile = ParityGates.inkProfile(
+            colonPx, colonW, colonH, colonBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(colonRun, listOf(colonRun, colonNeighbour)),
+            minGapPx = minGap(colonRun),
+        )!!
+        assertEquals(2, colonProfile.top)
+        assertEquals(13, colonProfile.height)
+
+        // Condition (d) keeps a 14 px "j" dot (gap 5 > 3.15) covered by a neighbour box.
+        val jW = 14; val jH = 24
+        val jPx = IntArray(jW * jH) { bg }
+        for (y in 1..2) for (x in 6..7) jPx[y * jW + x] = ink
+        for (y in 8..21) for (x in 6..7) jPx[y * jW + x] = ink
+        val jBox = intArrayOf(0, 0, jW, jH)
+        val jNeighbour = ParityGates.Run("Above", "Above", 1, intArrayOf(0, 0, jW, 4), 14.0, 400, ink)
+        val jRun = ParityGates.Run("j", "j", 1, jBox, 14.0, 400, ink)
+        val jProfile = ParityGates.inkProfile(
+            jPx, jW, jH, jBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(jRun, listOf(jRun, jNeighbour)),
+            minGapPx = minGap(jRun),
+        )!!
+        assertEquals(1, jProfile.top)
+        assertEquals(21, jProfile.height)
+
+        // Condition (d) keeps Light 56 px "21.4°" split top fragments (gap 24 > 12.6) over its own digit columns.
+        val degW = 120; val degH = 90
+        val degPx = IntArray(degW * degH) { bg }
+        for (y in 2..4) for (x in 15..25) degPx[y * degW + x] = ink // split top fragment
+        for (y in 29..78) for (x in 12..108) {
+            if (x in 12..24 || x in 96..108) degPx[y * degW + x] = ink
+        }
+        val degBox = intArrayOf(0, 0, degW, degH)
+        val degNeighbour = ParityGates.Run("Header", "Header", 1, intArrayOf(0, 0, 60, 8), 14.0, 400, ink)
+        val degRun = ParityGates.Run("21.4°", "21.4°", 1, degBox, 56.0, 300, ink)
+        val degProfile = ParityGates.inkProfile(
+            degPx, degW, degH, degBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(degRun, listOf(degRun, degNeighbour)),
+            minGapPx = minGap(degRun),
+        )!!
+        assertEquals(2, degProfile.top)
+        assertEquals(77, degProfile.height)
+
+        // Condition (d) keeps "÷" dots (gap 3 > 2.7 at 12 px) and a 12 px underline (gap 3 > 2.7).
+        val divW = 16; val divH = 18
+        val divPx = IntArray(divW * divH) { bg }
+        for (y in 1..2) for (x in 7..8) divPx[y * divW + x] = ink
+        for (y in 6..7) for (x in 3..12) divPx[y * divW + x] = ink
+        for (y in 11..12) for (x in 7..8) divPx[y * divW + x] = ink
+        val divBox = intArrayOf(0, 0, divW, divH)
+        val divNeighbourTop = ParityGates.Run("Top", "Top", 1, intArrayOf(0, 0, divW, 4), 12.0, 400, ink)
+        val divNeighbourBot = ParityGates.Run("Bot", "Bot", 1, intArrayOf(0, 10, divW, 8), 12.0, 400, ink)
+        val divRun = ParityGates.Run("÷", "÷", 1, divBox, 12.0, 300, ink)
+        val divProfile = ParityGates.inkProfile(
+            divPx, divW, divH, divBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(divRun, listOf(divRun, divNeighbourTop, divNeighbourBot)),
+            minGapPx = minGap(divRun),
+        )!!
+        assertEquals(1, divProfile.top)
+        assertEquals(12, divProfile.height)
+
+        val ulW = 24; val ulH = 18
+        val ulPx = IntArray(ulW * ulH) { bg }
+        for (y in 2..10) for (x in 4..19) {
+            if (x in 4..6 || x in 17..19) ulPx[y * ulW + x] = ink
+        }
+        for (y in 14..15) for (x in 4..19) ulPx[y * ulW + x] = ink // underline, gap=3 > 2.7
+        val ulBox = intArrayOf(0, 0, ulW, ulH)
+        val ulNeighbour = ParityGates.Run("Below", "Below", 1, intArrayOf(0, 13, ulW, 5), 12.0, 400, ink)
+        val ulRun = ParityGates.Run("ab", "ab", 1, ulBox, 12.0, 400, ink)
+        val ulProfile = ParityGates.inkProfile(
+            ulPx, ulW, ulH, ulBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(ulRun, listOf(ulRun, ulNeighbour)),
+            minGapPx = minGap(ulRun),
+        )!!
+        assertEquals(2, ulProfile.top)
+        assertEquals(14, ulProfile.height)
+
+        // Empty-outside keep path: when every component lies inside a neighbour box, nothing is dropped.
+        val allInside = ParityGates.inkProfile(
+            colonPx, colonW, colonH, colonBox, ink,
+            otherBoxes = listOf(ParityGates.Neighbour(intArrayOf(0, 0, colonW, colonH), null)),
+            minGapPx = minGap(colonRun),
+        )!!
+        assertEquals(2, allInside.top)
+        assertEquals(13, allInside.height)
+
+        // One-sided weighBox difference: a neighbour box covers the upper dot on only one side, yet (d) keeps both equal.
+        val coveredSide = ParityGates.inkProfile(
+            colonPx, colonW, colonH, colonBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(colonRun, listOf(colonRun, colonNeighbour)),
+            minGapPx = minGap(colonRun),
+        )!!
+        val uncoveredSide = ParityGates.inkProfile(
+            colonPx, colonW, colonH, colonBox, ink,
+            otherBoxes = ParityGates.neighbourBoxes(colonRun, listOf(colonRun)),
+            minGapPx = minGap(colonRun),
+        )!!
+        assertEquals(uncoveredSide.top, coveredSide.top)
+        assertEquals(uncoveredSide.height, coveredSide.height)
+        assertEquals(uncoveredSide.weight, coveredSide.weight, 1e-9)
+    }
+
     private fun run(visible: String, text: String = visible.removeSuffix("…"), lines: Int = 1) =
         ParityGates.Run(visible, text, lines, null, 14.0, 400)
 

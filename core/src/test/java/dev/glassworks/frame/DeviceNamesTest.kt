@@ -102,6 +102,13 @@ class DeviceNamesTest {
         "dev/glassworks/radio/ZigbeeRouterHost.kt" to setOf("S1 Panel Zigbee router"),
     )
 
+    /**
+     * RadioFollowUp's S1-only "Aqara (for ZHA)" label lives in the radio pane's catalog since #1350: its line, in every
+     * language, is allowed like the literal above (`radio.aqara`, gated behind `RADIO_FIRMWARE` too).
+     */
+    private fun allowedCatalogLine(path: String?, text: String) =
+        path != null && path.startsWith("resources/dev/glassworks/i18n/radio/") && text.trimStart().startsWith("\"radio.aqara\":")
+
     private val shared: List<File> get() = RepoFiles.modules.filter { m ->
         val rel = RepoFiles.rel(m)
         !rel.startsWith("frames/") && rel !in FRAME_ONLY_PANES
@@ -192,8 +199,9 @@ class DeviceNamesTest {
     fun `the shared app names no device`() {
         val files = scanned()
         val found = files.flatMap { f ->
-            val allowed = runCatching { ALLOWED[RepoFiles.packagePath(f)] }.getOrNull().orEmpty()
-            texts(f).filter { (_, text) -> text !in allowed && names(text).isNotEmpty() }
+            val path = runCatching { RepoFiles.packagePath(f) }.getOrNull()
+            val allowed = ALLOWED[path].orEmpty()
+            texts(f).filter { (_, text) -> text !in allowed && !allowedCatalogLine(path, text) && names(text).isNotEmpty() }
                 .map { (line, text) -> "${RepoFiles.rel(f)}:$line: ${names(text).distinct()} in \"${text.take(160)}\"" }
         }
         assertTrue(

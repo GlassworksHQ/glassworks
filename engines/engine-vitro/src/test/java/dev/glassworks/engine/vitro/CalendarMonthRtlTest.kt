@@ -251,6 +251,29 @@ class CalendarMonthRtlTest {
     }
 
     @Test
+    fun persianOverflowLinkUsesFunctionTemplateWithoutDuplicatePrefix() {
+        HaLocale.set(FrontendLocale(language = "fa"), notify = false)
+        val store = EntityStore().apply {
+            putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "خانواده")))
+        }
+        val events = JSONArray()
+            .put(JSONObject().put("summary", "A").put("start", "2026-11-17").put("end", "2026-11-18"))
+            .put(JSONObject().put("summary", "B").put("start", "2026-11-17").put("end", "2026-11-18"))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", events)); ({}) },
+            now = { 1794499680000L },
+        )
+        val raw = JSONObject("""{"type":"calendar","entities":["calendar.family"]}""")
+        val view = show(CalendarCardView(ctx, CardConfig("calendar", raw)), widthPx = 750, heightPx = 300)
+        val texts = all(view).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }.map { it.text.toString() }
+        assertTrue("expected '+2 بیشتر' overflow link in Persian (got $texts)", "+2 بیشتر" in texts)
+    }
+
+    @Test
     fun toggleGroupSnapsCumulativeCssEdgesInBothDirections() {
         for (rtl in listOf(false, true)) {
             if (rtl) hebrew() else english()

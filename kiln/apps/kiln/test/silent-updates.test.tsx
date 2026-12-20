@@ -22,6 +22,9 @@ import { demoSession, enterDemo } from '../src/wizard/demo';
 import type { Session } from '../src/wizard/session';
 import { Wizard } from '../src/wizard/Wizard';
 import { appOn, handTo, mirrorEntry } from './mirror-frame';
+import { readFileSync } from 'node:fs';
+import { I18nProvider } from '../src/i18n/I18n';
+import { loadFrameNames } from '../src/i18n/frameNames';
 
 beforeAll(() => {
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });
@@ -56,6 +59,21 @@ describe('the S1', () => {
   it('Done: a tap each on a boot image from before the service, and how to add it', async () => {
     await s1('done-old-boot');
     expect(block()).toBe('Silent updatesA tap eachEach update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates.');
+  });
+
+  it("Done in German: the frame's own word for the read-back, in the block and the live region", async () => {
+    const de = (ns: string) => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/de.json`, 'utf8'));
+    const german = { lang: 'de', catalogs: { setup: de('setup'), kiln: de('kiln'), names: await loadFrameNames('de') } };
+    const s = demoSession(s1Demo, 'done');
+    sessions.push(s);
+    render(<I18nProvider loaders={{}} initial={german}><Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" /></I18nProvider>);
+    await act(() => enterDemo(s, s1Demo, 'done'));
+    const word = document.querySelector('.su i')?.textContent;
+    expect(word).toBe('An');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain(': An.');
+    // the session keeps the English words; only the screen says them in the page's language
+    expect(s.store.state.done?.updates?.word).toBe('On');
+    expect(s.store.state.done?.updatesState).toBe('on');
   });
 
   /** A set-up session on the simulated panel reaches Done; `prop` is what the panel answers for the update service's prop. */
@@ -114,6 +132,22 @@ describe('the Mirror', () => {
     await setUp();
     await done(standard());
     expect(screen.getByRole('group', { name: 'Silent updates' }).textContent).toMatch(/^Silent updatesOn/);
+  });
+
+  it("Done in another language: the block and the live line both take the frame's word for it", async () => {
+    const de = (ns: string) => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/de.json`, 'utf8'));
+    // The Mirror's German words file has no Silent updates words yet: these stand in for one that does.
+    const names = { the: new Map(), frames: new Map([['lululemon-mirror', { device: { silent: { on: { word: 'An' } } } }]]) };
+    const h = handTo();
+    await imageDemo(mirrorEntry, 'flash-done', true, {}, h.handOver);
+    const ss = h.standard();
+    render(<I18nProvider loaders={{}} initial={{ lang: 'de', catalogs: { setup: de('setup'), kiln: de('kiln'), names } }}>
+      <StandardWizard session={ss} base="/lululemon-mirror" before={[]} />
+    </I18nProvider>);
+    await until('Done', () => ss.store.state.screen === 'done' && !!document.querySelector('.su i'));
+    expect(document.querySelector('.su i')?.textContent).toBe('An');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain(': An.');
+    expect(ss.store.state.done?.updates?.word).toBe('On');
   });
 
   it('a read that fails says Not confirmed, and undo shows no block', async () => {

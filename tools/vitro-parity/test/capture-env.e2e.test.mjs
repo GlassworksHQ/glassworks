@@ -1,6 +1,6 @@
 // The reference capture's browser, measured (lib/browser.mjs, #1869): launched as capture.mjs launches it, a box with
 // HA's More Info `.content` scrollbar style gives its scrollbar no room, "国" is a full 12 px at 12 px and "⸱" (U+2E31)
-// has a glyph per weight, and Android's Noto Sans Hebrew is there (#3086), so the check capture.mjs runs first passes.
+// has a glyph per weight, and Android's Noto Sans Hebrew and Thai are there (#3086, #3144), so the check capture.mjs runs first passes.
 // Needs Chromium, a CJK font (Ubuntu: fonts-noto-cjk) and FONTCONFIG_FILE at the fonts u2e31_fallback.py builds
 // (#2907, #3086), so it runs only with
 // GW_VITRO_CAPTURE_ENV_E2E=1 (CI's Node step has no browser and skips it; its engine-vitro-parity shard runs it).
@@ -160,7 +160,7 @@ test('island Roboto and Arial match captured Roboto across revisions in one work
   }
 });
 
-test('revision 5 draws Hebrew in Android\'s Noto Sans Hebrew, on its taller normal line; other text as revision 4 (#3086)', { skip }, async () => {
+test('revision 5 draws Hebrew in Android\'s Noto Sans Hebrew, and Thai by weight, keeping Latin as in revision 4 (#3086, #3144)', { skip }, async () => {
   const faces = robotoFaces();
   async function lines(captureEnv) {
     const browser = await launchForCapture(captureEnv);
@@ -181,7 +181,8 @@ test('revision 5 draws Hebrew in Android\'s Noto Sans Hebrew, on its taller norm
           document.body.append(line);
           return line;
         };
-        const shown = [['תחזית:', 400, 16.8], ['יומי', 500, 14], ['תחזית', 700, 16.8], ['Forecast:', 400, 16.8], ['ל', 500, 100], ['ל', 700, 100]]
+        const shown = [['תחזית:', 400, 16.8], ['יומי', 500, 14], ['תחזית', 700, 16.8], ['Forecast:', 400, 16.8], ['ל', 500, 100], ['ל', 700, 100],
+          ['ก', 400, 100], ['ก', 700, 100]]
           .map(([text, weight, size]) => box(text, weight, size));
         await document.fonts.ready;
         return shown.map((line) => [line.getBoundingClientRect().height, line.getBoundingClientRect().width]);
@@ -199,6 +200,9 @@ test('revision 5 draws Hebrew in Android\'s Noto Sans Hebrew, on its taller norm
   // Its Regular at 500 (as Android picks it) and its Bold at 700: "ל" is 1085 and 1171 units of 2048.
   assert.ok(Math.abs(after[4][1] - 52.98) <= 0.5, `500: ${after[4][1]}`);
   assert.ok(Math.abs(after[5][1] - 57.18) <= 0.5, `700: ${after[5][1]}`);
+  // Verify the HA stack reaches both Thai faces on a page with Roboto web fonts (#3144).
+  assert.ok(Math.abs(after[6][1] - 61.72) <= 0.5, 'Thai Regular width ' + after[6][1]);
+  assert.ok(Math.abs(after[7][1] - 65.19) <= 0.5, 'Thai Bold width ' + after[7][1]);
   // Latin text draws as revision 4 drew it.
   assert.deepEqual(after[3], before[3]);
 });

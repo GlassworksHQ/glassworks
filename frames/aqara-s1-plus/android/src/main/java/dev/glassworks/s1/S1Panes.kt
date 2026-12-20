@@ -129,12 +129,15 @@ class S1Panes : AppParts {
     override fun overlays(runtime: GlassworksRuntime, host: OverlayHost): List<PaneOverlay> {
         val activity = host.activity
         val panePrefs = PanePrefs(activity)
-        val timers = TimerOverlay(activity, runtime.orbs).apply { touch = { runtime.frame.input == dev.glassworks.frame.Input.TOUCH } }
+        val timers = TimerOverlay(activity, runtime.orbs).apply {
+            touch = { runtime.frame.input == dev.glassworks.frame.Input.TOUCH }
+            onDoneShown = host::hideMenu
+        }
         // The edge light the timers and the audio halo share (11 dp): one light per stretch of the edge.
         val lights = EdgeLights(activity)
         timers.edgeLights = lights
         // Both Assist looks report whether they show; the timers and the screen hear one signal (either shows).
-        val showing = VoiceShowing { showing ->
+        val showing = VoiceShowing(onReveal = host::hideMenu) { showing ->
             timers.voiceShowing(showing)
             lights.spark(showing) // the halo's light yields, and its sheet closes on a wake word
             runtime.screen.voiceShowing(showing) // the screen stays on while a run shows, either look
@@ -164,8 +167,7 @@ class S1Panes : AppParts {
         runtime.onVoiceUi = {
             val enabled = panePrefs.voice.overlay
             val edge = kiosk.assistLook == KioskPrefs.ASSIST_GLOW
-            voice.update(voiceUi, enabled && !edge)
-            glow.update(voiceUi, enabled && edge)
+            showing.update(voice, glow, voiceUi, enabled, edge)
         }
         // The music pane's audio halo, hidden while the video player shows anything.
         val musicCard = MusicWiring.overlay(runtime, host, music, panePrefs.paneFile("sendspin"), lights) { KioskPrefs(activity).overlayPick }

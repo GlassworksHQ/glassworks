@@ -17,7 +17,7 @@ The Glassworks core never talks to a browser directly. It shows the dashboard th
 |---|---|---|
 | GeckoView, current | [`engines/engine-gecko`](../engines/engine-gecko) | Android 8 and later |
 | GeckoView, legacy (frozen, locked to the dashboard's origin) | [`engines/engine-gecko-legacy`](../engines/engine-gecko-legacy) | Android 6 and later |
-| Vitro, experimental native Lovelace, over a Gecko engine for every page that isn't a dashboard | [`engines/engine-vitro`](../engines/engine-vitro) | Android 6 and later |
+| Vitro (Beta), native Lovelace, over a Gecko engine for every page that isn't a dashboard | [`engines/engine-vitro`](../engines/engine-vitro) | Android 6 and later |
 
 This page says what an engine must do for the core, and which test holds it to that. The test is the same for every
 engine, and it runs on real Android emulators, so a new engine passes the same checks or the build says why.
