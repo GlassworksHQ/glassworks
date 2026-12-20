@@ -5,8 +5,11 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Typeface
+import android.text.BoringLayout
 import android.text.Layout
+import android.text.Spanned
 import android.text.TextPaint
+import android.text.style.MetricAffectingSpan
 import android.view.Gravity
 
 /**
@@ -19,9 +22,10 @@ import android.view.Gravity
  * spacing split half before and half after each glyph. In a box much wider than a short line that shifts Android's
  * draw up to 1 device px right of GeckoView's.
  *
- * Cached per `(layout, text, box, textSize, letterSpacing, typeface, appUnitsPerDevPx, direction)` so repeated layout
- * passes cost nothing without returning stale offsets after face, density, or bidi changes. Returns `0f` for empty,
- * multi-line, overflowing or ellipsized lines (Gecko starts an overflowing line at its box's start).
+ * Cached per `(layout, text, box, textSize, letterSpacing, typeface, textScaleX, flags, fontFeatureSettings,
+ * appUnitsPerDevPx, direction)` so repeated layout passes cost nothing without returning stale offsets after paint,
+ * density, or bidi changes. Returns `0f` for empty, multi-line, overflowing or ellipsized lines (Gecko starts an
+ * overflowing line at its box's start).
  */
 internal class GeckoTextCentre {
     private var centredLayout: Layout? = null
@@ -30,6 +34,9 @@ internal class GeckoTextCentre {
     private var centredSize = 0f
     private var centredSpacing = 0f
     private var centredTypeface: Typeface? = null
+    private var centredScaleX = 1f
+    private var centredFlags = 0
+    private var centredFeatures: String? = null
     private var centredAu = 0
     private var centredDir = 0
     private var cachedOffset = 0f
@@ -38,10 +45,14 @@ internal class GeckoTextCentre {
         val size = paint.textSize
         val spacing = paint.letterSpacing
         val typeface = paint.typeface
+        val scaleX = paint.textScaleX
+        val flags = paint.flags
+        val features = paint.fontFeatureSettings
         val au = GeckoTextCut.appUnitsPerDevPx(dp)
         val dir = if (line != null && line.lineCount > 0) line.getParagraphDirection(0) else 0
         if (line === centredLayout && text === centredText && box == centredBox &&
             size == centredSize && spacing == centredSpacing && typeface === centredTypeface &&
+            scaleX == centredScaleX && flags == centredFlags && features == centredFeatures &&
             au == centredAu && dir == centredDir
         ) return cachedOffset
         centredLayout = line
@@ -50,6 +61,9 @@ internal class GeckoTextCentre {
         centredSize = size
         centredSpacing = spacing
         centredTypeface = typeface
+        centredScaleX = scaleX
+        centredFlags = flags
+        centredFeatures = features
         centredAu = au
         centredDir = dir
         cachedOffset = if (line != null && line.lineCount == 1 && text.isNotEmpty() && box > 0 && line.getEllipsisCount(0) == 0) {
@@ -66,7 +80,18 @@ internal class GeckoTextCentre {
         fun androidCentredLeft(line: Layout, box: Int, paint: TextPaint): Float {
             val spacing = paint.letterSpacing * paint.textSize
             val rtl = line.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
-            val extent = line.getLineMax(0)
+            // BoringLayout.getLineMax returns its ceil-rounded mMax (and Paint.measureText rounds up too), whereas
+            // Layout.drawText truncates the unrounded float extent from TextLine.metrics / getRunAdvance.
+            val text = line.text
+            val extent = if (line is BoringLayout && line.getEllipsisCount(0) == 0 && !line.getLineContainsTab(0) &&
+                (text !is Spanned || text.getSpans(0, text.length, MetricAffectingSpan::class.java).isEmpty())
+            ) {
+                val start = line.getLineStart(0)
+                val end = line.getLineVisibleEnd(0)
+                paint.getRunAdvance(text, start, end, start, end, false, end)
+            } else {
+                line.getLineMax(0)
+            }
             val androidLeft = if (rtl) ((box - (-extent.toInt() and 1.inv())) shr 1) - extent
             else ((box - (extent.toInt() and 1.inv())) shr 1).toFloat()
             return androidLeft + spacing / 2f

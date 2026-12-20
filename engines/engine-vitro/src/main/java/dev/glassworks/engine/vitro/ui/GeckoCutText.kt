@@ -94,10 +94,12 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * box at a whole px): GeckoView draws the line from the box's exact left, glyphs at fractional positions (#2933).
      * Set by the layout that knows the box ([dev.glassworks.engine.vitro.cards.GlanceGrid]); draw only.
      */
-    var textOriginPx: Float = 0f
+    private var originPx: Float = 0f
+    var textOriginPx: Float
+        get() = originPx
         set(v) {
-            if (field == v) return
-            field = v
+            if (originPx == v) return
+            originPx = v
             invalidate()
         }
 
@@ -441,6 +443,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * TextView's own clip is its content box in whole px ([GeckoTextCut.clipEdge]).
      */
     override fun onDraw(canvas: Canvas) {
+        syncCentreOrigin()
         if (clipAtExactBox || textOriginPx != 0f) {
             // The line from its box's exact left, clipped at its exact edges (#2933): GeckoView's box, to a fraction of a px.
             val save = canvas.save()
@@ -631,6 +634,14 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
 
     /** The caller's transformation under [method]: [method] without the mark [Directed] put over it. */
     private fun own(method: TransformationMethod?): TransformationMethod? = GeckoCutTransforms.unwrapDirected(method)
+
+    /** Recomputes [textOriginPx] lazily for [centreExactly] (reusing [exactCentre]) without invalidating inside draw. */
+    protected fun syncCentreOrigin() {
+        if (!centreExactly || rtlEllipsis) return
+        originPx = if (GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) {
+            exactCentre.offset(layout, text, width - compoundPaddingLeft - compoundPaddingRight, paint, resources.displayMetrics.density)
+        } else 0f
+    }
 
     /** A right-to-left menu's line drawn from where Gecko draws it ([rtlLeftOrigin], #2292). */
     private fun updateRtlLeftOrigin() {

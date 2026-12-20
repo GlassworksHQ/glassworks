@@ -1786,6 +1786,7 @@ class CssLineText(context: Context) : GeckoCutText(context) {
         }
         paint.color = currentTextColor
         paint.drawableState = drawableState
+        syncCentreOrigin()
         canvas.save()
         val big = height.toFloat() + 10_000f
         if (clipsInline) canvas.clipRect((compoundPaddingLeft + scrollX).toFloat(), -big, (width - compoundPaddingRight + scrollX).toFloat(), big)
