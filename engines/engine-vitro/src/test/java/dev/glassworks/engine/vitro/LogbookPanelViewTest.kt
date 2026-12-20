@@ -34,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -429,6 +430,52 @@ class LogbookPanelViewTest {
         for (row in rows) {
             val content = all(row).filterIsInstance<android.widget.LinearLayout>().first { it.orientation == android.widget.LinearLayout.VERTICAL }
             assertTrue("its drawn lines (${content.measuredHeight} px) fit its ${row.height} px", content.measuredHeight <= row.height)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun listTextFollowsTheDashboardScale() = checkActivityText(wide = false, scale = 1.25f)
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun timelineTextFollowsTheDashboardScale() = checkActivityText(wide = true, scale = 1.25f)
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun androidFontScaleDoesNotResizeActivityText() {
+        val previous = RuntimeEnvironment.getFontScale()
+        try {
+            RuntimeEnvironment.setFontScale(1.3f)
+            checkActivityText(wide = false, scale = 1f)
+        } finally {
+            RuntimeEnvironment.setFontScale(previous)
+        }
+    }
+
+    private fun checkActivityText(wide: Boolean, scale: Float) {
+        val v = panel(wide = wide, theme = testTheme().copy(fontScale = scale))
+        val chunk = eventsAgo(100)
+        chunk.getJSONArray("events").getJSONObject(0)
+            .put("context_event_type", "automation_triggered").put("context_name", "Bedtime")
+        subs.single().event(chunk, true)
+        settle(v)
+        val item = items(v).single()
+        val header = item.getChildAt(0) as TextView
+        val row = all(item).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single()
+        val labels = all(row).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }.toList()
+        val primary = 14f * 1.5f * scale
+        val secondary = 12f * 1.5f * scale
+        assertEquals("day header", primary, header.textSize, 0.001f)
+        val expected = if (wide) listOf(secondary, primary, secondary) else listOf(primary, primary, secondary, secondary)
+        assertEquals("row text sizes", expected, labels.map { it.textSize })
+        if (wide) {
+            // The 70 px column centers in 72 px. The cause starts at 1 + 8 + 28 + 2 CSS px.
+            row.placeAt(0f, 0)
+            val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+            val cause = labels.last()
+            val baseline = snap.snap(39 * 60 + snap.baselineInLine(cause.paint, 24 * 60, 1.5f), 1.5f)
+            assertEquals("cause baseline", baseline, snap.topIn(cause, row) + cause.baseline)
         }
     }
 

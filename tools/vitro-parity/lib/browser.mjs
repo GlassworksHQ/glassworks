@@ -24,6 +24,7 @@
 //
 // Touches: launches a browser with a throwaway profile; nothing else.
 import { chromium } from 'playwright-core';
+import { DEFAULT_CAPTURE_ENV } from './args.mjs';
 
 /**
  * The flags a reference capture adds: overlay scrollbars, as a panel's (#1869). Chromium keeps only the last
@@ -115,7 +116,7 @@ const HEBREW_UNITS = { 400: 1085, 700: 1171 };
  * Why a browser measured as [env] (measureCaptureEnv) on [platform] would capture references unlike a panel's; empty
  * if it won't. "国" is 12 px in Noto Sans CJK (Linux) and 12.25 in a Mac's PingFang: within half a pixel of 12.
  */
-export function captureEnvProblems(env, platform = process.platform) {
+export function captureEnvProblems(env, platform = process.platform, captureEnv = DEFAULT_CAPTURE_ENV) {
   const problems = [];
   if (!(env.gutter === 0)) {
     // A Mac's scrollbars are overlays unless the system says to show them always; FluentOverlayScrollbar is a Linux
@@ -144,6 +145,8 @@ export function captureEnvProblems(env, platform = process.platform) {
       + 'named Noto so HA\'s font stack picks it by weight; not the Noto font family) and set FONTCONFIG_FILE to '
       + 'the fonts.conf it writes');
   }
+  // Only revision 5 and later install the Android Hebrew faces on the page.
+  if (captureEnv < 5) return problems;
   const hebrewWeights = Object.keys(HEBREW_UNITS);
   const lamed = hebrewWeights.map((w) => env.hebrew?.[w]);
   const lamedExpected = hebrewWeights.map((w) => (HEBREW_UNITS[w] / 2048) * 100);
@@ -159,10 +162,10 @@ export function captureEnvProblems(env, platform = process.platform) {
 }
 
 /** Throws, naming each problem, unless [browser] draws as a panel does (captureEnvProblems). */
-export async function checkCaptureEnv(browser) {
+export async function checkCaptureEnv(browser, captureEnv) {
   const page = await browser.newPage();
   try {
-    const problems = captureEnvProblems(await measureCaptureEnv(page));
+    const problems = captureEnvProblems(await measureCaptureEnv(page), process.platform, captureEnv);
     if (problems.length) {
       throw new Error(`this browser can't capture references as a panel draws them (#1869):\n  - ${problems.join('\n  - ')}`);
     }

@@ -5,6 +5,9 @@
   "icu": "78.3",
   "cldr": "48.0"
  },
+ "relativeFromNode": [
+  "he"
+ ],
  "languages": [
   "af",
   "ar",
