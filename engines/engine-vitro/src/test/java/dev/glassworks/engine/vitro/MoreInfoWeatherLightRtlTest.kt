@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.FavoriteColorsView
+import dev.glassworks.engine.vitro.cards.ForecastFadeBox
 import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoWeatherView
@@ -105,6 +106,35 @@ class MoreInfoWeatherLightRtlTest {
         val ctx = ctx(lang, days)
         val sheet = open(ctx, WEATHER, widthPx = 500)
         return all(sheet).filterIsInstance<MoreInfoWeatherView>().single() to ctx
+    }
+
+    @Test @Config(sdk = [29, 34])
+    fun aFlingCannotUndoTheRightEdgeAfterTheForecastResizes() {
+        ctx("he")
+        val scroll = ForecastFadeBox(activity)
+        val content = View(activity)
+        scroll.addView(content, 900, 100)
+        fun layout(width: Int) {
+            scroll.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
+            scroll.layout(0, 0, width, 100)
+        }
+        fun frame() {
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(32))
+            scroll.computeScroll()
+        }
+        layout(300)
+        assertEquals(600, scroll.scrollX)
+        scroll.fling(-1800)
+        frame()
+        val fromEnd = 600 - scroll.scrollX
+        assertTrue("a fling is in progress", fromEnd in 1..399)
+        layout(500)
+        assertEquals(400 - fromEnd, scroll.scrollX)
+        repeat(4) {
+            frame()
+            assertEquals("the old trajectory must not resume", 400 - fromEnd, scroll.scrollX)
+        }
     }
 
     @Test fun weatherMirrorsItsPictureRowsTabsAndForecastInHebrew() {
