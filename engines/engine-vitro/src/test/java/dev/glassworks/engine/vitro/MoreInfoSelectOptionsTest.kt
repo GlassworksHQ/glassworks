@@ -61,7 +61,7 @@ class MoreInfoSelectOptionsTest {
 
     private fun page(language: String) = HaLocale.set(previous.copy(language = language), notify = false)
 
-    private fun context(store: EntityStore) = VitroCardContext(
+    private fun context(store: EntityStore, theme: dev.glassworks.engine.vitro.theme.ResolvedTheme = this.theme) = VitroCardContext(
         context = activity, store = store, haBase = FakeHaServer.BASE, theme = theme, resources = emptyList(),
         accessToken = { null }, callService = { d, s, data, _ -> services += "$d.$s" to data },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -198,6 +198,117 @@ class MoreInfoSelectOptionsTest {
         idleMainLooper()
         assertTrue(rows(shownPopup())[0].isFocused)
         shownPopup().dismiss()
+    }
+
+    /** A climate-sized [HaControlSelectMenu] (160 px) [top] px down the window, its list opened by a tap. */
+    private fun openControl(
+        options: List<Pair<String, String>>, selected: String, top: Int = 0,
+        theme: dev.glassworks.engine.vitro.theme.ResolvedTheme = this.theme,
+    ): Pair<HaControlSelectMenu, PopupWindow> {
+        val ctx = context(EntityStore(), theme)
+        val menu = HaControlSelectMenu(ctx, "mdi:fan", "Mode")
+        menu.bind(options, selected, true)
+        val host = FrameLayout(activity)
+        host.addView(menu, FrameLayout.LayoutParams(ctx.px(160f), ctx.px(48f)).apply { leftMargin = ctx.px(40f); topMargin = top })
+        activity.setContentView(host)
+        showWindow(activity.window.decorView)
+        idleMainLooper()
+        menu.performClick()
+        idleMainLooper()
+        return menu to shownPopup()
+    }
+
+    @Test
+    fun aClimateSizedMenusListIsCentredUnderItAndAtLeastAsWide() {
+        page("en")
+        val (menu, popup) = openControl(listOf("off" to "Off", "heat" to "Heat"), "heat")
+        val surface = all(popup.contentView).single { it is ScrollView }
+        assertTrue("${surface.width} < ${menu.width}", surface.width >= menu.width)
+        assertEquals((menu.xOnScreen() * 2 + menu.width) / 2f, (surface.xOnScreen() * 2 + surface.width) / 2f, 1f)
+        assertEquals(menu.yOnScreen() + menu.height, surface.yOnScreen())
+        popup.dismiss()
+    }
+
+    @Test
+    fun aLongListWithMoreRoomBelowStaysBelowAndScrolls() {
+        // best-fit: neither side fits forty options, and below has more room, so the list stays there, fitted to it.
+        page("en")
+        val (menu, popup) = openControl((1..40).map { "o$it" to "Option $it" }, "o1", top = 20)
+        val surface = all(popup.contentView).single { it is ScrollView } as ScrollView
+        assertEquals(menu.yOnScreen() + menu.height, surface.yOnScreen())
+        assertTrue("it scrolls", surface.getChildAt(0).height > surface.height)
+        val layer = popup.contentView
+        assertEquals("10 px from the window's bottom", layer.yOnScreen() + layer.height - (10 * activity.resources.displayMetrics.density).toInt(),
+            surface.yOnScreen() + surface.height)
+        popup.dismiss()
+    }
+
+    @Test
+    fun aDarkThemesSelectedOptionTakesTheDarkFill() {
+        page("en")
+        val dark = ThemeResolver.resolve(ThemeCatalog(), true)
+        val (_, popup) = openControl(listOf("off" to "Off", "heat" to "Heat"), "heat", theme = dark)
+        val selected = rows(popup)[1]
+        assertEquals(dark.color("ha-color-fill-primary-quiet-resting"), (selected.background as GradientDrawable).color?.defaultColor)
+        assertTrue(dark.color("ha-color-fill-primary-quiet-resting") != theme.color("ha-color-fill-primary-quiet-resting"))
+        assertEquals(dark.primaryColor, selected.label().currentTextColor)
+        popup.dismiss()
+    }
+
+    @Test
+    fun talkBackReadsAListOfOptionsWithTheSelectedOneChecked() {
+        page("en")
+        val (_, popup) = openControl(listOf("low" to "Low", "mid" to "Medium", "high" to "High"), "mid")
+        val rows = rows(popup)
+        val list = rows[0].parent as View
+        val listNode = list.createAccessibilityNodeInfo()
+        assertEquals("android.widget.ListView", listNode.className)
+        assertEquals(3, listNode.collectionInfo.rowCount)
+        assertEquals(android.view.accessibility.AccessibilityNodeInfo.CollectionInfo.SELECTION_MODE_SINGLE, listNode.collectionInfo.selectionMode)
+        rows.forEachIndexed { i, row ->
+            val node = row.createAccessibilityNodeInfo()
+            assertEquals("android.widget.CheckedTextView", node.className)
+            assertEquals(i, node.collectionItemInfo.rowIndex)
+            assertTrue(node.isCheckable)
+            assertEquals(i == 1, node.isChecked)
+            assertEquals(i == 1, node.isSelected)
+            assertEquals(i == 1, node.collectionItemInfo.isSelected)
+        }
+        // The D-pad moves from option to option.
+        assertEquals(rows[1], rows[0].focusSearch(View.FOCUS_DOWN))
+        assertEquals(rows[1], rows[2].focusSearch(View.FOCUS_UP))
+        popup.dismiss()
+    }
+
+    @Test
+    fun aConfigurationChangeClosesTheList() {
+        page("en")
+        val (menu, popup) = openControl(listOf("off" to "Off", "heat" to "Heat"), "heat")
+        menu.dispatchConfigurationChanged(android.content.res.Configuration(activity.resources.configuration))
+        idleMainLooper()
+        assertFalse(popup.isShowing)
+    }
+
+    @Test
+    fun aClosingSheetClosesItsListSoATapPicksNothing() {
+        page("en")
+        val sheet = MoreInfoSheet(context(EntityStore().apply { putLocal(dryer("2. Cotton")) })) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show("input_select.dryer")
+        idleMainLooper()
+        all(sheet).single { it is HaSelectMenuBox && it.isShown }.performClick()
+        idleMainLooper()
+        val popup = shownPopup()
+        val wool = rows(popup)[2]
+        sheet.dismiss()
+        // The sheet is still sliding out, its menu still attached; its list is gone all the same.
+        assertTrue(all(sheet).any { it is HaSelectMenuBox && it.isAttachedToWindow })
+        assertFalse(popup.isShowing)
+        idleMainLooper()
+        wool.performClick()
+        idleMainLooper()
+        assertEquals(emptyList<Pair<String, JSONObject?>>(), services)
     }
 
     @Test
