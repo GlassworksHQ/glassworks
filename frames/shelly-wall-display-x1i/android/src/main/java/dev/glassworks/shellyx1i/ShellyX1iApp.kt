@@ -44,7 +44,7 @@ class ShellyX1iApp : Application(), GlassworksApp {
         }
 
         fun frame(app: Application, device: String): Frame =
-            ShellyX1iFrame.orElse(device, app) {
+            ShellyX1iFrame.orElse(device, app, bootScaleFloor = BuildConfig.BOOT_SCALE_FLOOR) {
                 GenericAndroid(app, presence = ProximityPresence("Glassworks.Screen"), light = AmbientLight("Glassworks.Screen"))
             }
 

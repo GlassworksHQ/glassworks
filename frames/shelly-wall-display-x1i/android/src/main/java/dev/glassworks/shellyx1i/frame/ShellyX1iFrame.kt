@@ -28,7 +28,6 @@ import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.screen.AmbientLight
 import dev.glassworks.screen.ProximityPresence
-import dev.glassworks.shelly_x1i.BuildConfig
 import dev.glassworks.shelly_x1i.R
 import dev.glassworks.shellyxl.relay.RelayDefinition
 import dev.glassworks.shellyxl.relay.SysfsRelayDriver
@@ -44,7 +43,7 @@ import java.util.concurrent.ScheduledExecutorService
  */
 class ShellyX1iFrame(
     private val context: Context,
-    override val bootScaleFloor: Float = BuildConfig.BOOT_SCALE_FLOOR,
+    override val bootScaleFloor: Float = 1f,
     override val agent: ShellyX1iAgent = ShellyX1iAgent(),
     private val prop: (String) -> String = DeviceFrame::systemProperty,
 ) : Frame {
@@ -115,7 +114,7 @@ class ShellyX1iFrame(
 
         fun relayFile(context: Context): SharedPreferences = PaneFiles.openFile(context, "relay")
 
-        fun orElse(device: String, context: Context, generic: () -> Frame): Frame =
-            if (device == DEVICE) ShellyX1iFrame(context.applicationContext ?: context) else generic()
+        fun orElse(device: String, context: Context, bootScaleFloor: Float = 1f, generic: () -> Frame): Frame =
+            if (device == DEVICE) ShellyX1iFrame(context.applicationContext ?: context, bootScaleFloor = bootScaleFloor) else generic()
     }
 }
