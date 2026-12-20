@@ -26,14 +26,79 @@ internal object CardOverflow {
     /** The sides, in [extents]' order. */
     val SIDES = listOf("left", "top", "right", "bottom")
 
-    /** What [measure] finds on one screen: [extents], and which pixels past the cell are the card's own ink ([owns]). */
-    class Reach(val extents: DoubleArray, private val own: BitSet, private val w: Int, private val h: Int) {
+    /**
+     * What [measure] finds on one screen: [extents], which pixels past the cell are the card's own ink ([owns]), which of
+     * them it holds provably ([eachOwned]), and what it decided row by row ([hints]), for [measurePair] to agree on
+     * across both screens.
+     */
+    class Reach(
+        val extents: DoubleArray, private val own: BitSet, private val held: BitSet, private val w: Int, private val h: Int, val hints: Hints,
+    ) {
         /** Whether screen pixel ([x], [y]) is ink of the card's own that [extents] followed out of its cell. */
         fun owns(x: Int, y: Int): Boolean = x in 0 until w && y in 0 until h && own[y * w + x]
+
+        /**
+         * Each pixel the card holds provably in screen px [x0] until [x1], [y0] until [y1], row by row: its own ink on rows
+         * that touch its cell and no other, or that cross into another by its clear lead, and their rim. Not a row that
+         * touches neither cell, nor one both cards own: a badge of another card's hanging off this card's pill isn't this
+         * card's to leave out of the other's crop (in-house review of #3139).
+         */
+        fun eachOwned(x0: Int, y0: Int, x1: Int, y1: Int, f: (Int, Int) -> Unit) {
+            val l = max(0, x0); val r = min(w, x1)
+            if (l >= r) return
+            for (y in max(0, y0) until min(h, y1)) {
+                var i = held.nextSetBit(y * w + l)
+                while (i >= 0 && i < y * w + r) {
+                    f(i - y * w, y)
+                    i = held.nextSetBit(i + 1)
+                }
+            }
+        }
     }
+
+    /**
+     * Per side, left, top, right, bottom, keyed by a row's place along the side from the cell's start ([side]'s `p -
+     * from`): whose each row that crosses the whole gap is ([lead]), and which rows have ink touching the cell ([seeded]).
+     */
+    class Hints(val lead: List<HashMap<Int, Byte>> = List(4) { HashMap() }, val seeded: List<HashSet<Int>> = List(4) { HashSet() })
+
+    /** One screen of a pair ([measurePair]): its pixels, size, the card's cell and the other cells. */
+    class Screen(val px: IntArray, val w: Int, val h: Int, val cell: IntArray, val others: List<IntArray>)
 
     /** [measure]'s extents alone. */
     fun extents(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>): DoubleArray = measure(px, w, h, cell, others).extents
+
+    /**
+     * The card measured on both screens, HA's and Vitro's, with what they decide agreed between them ([agree]): a row
+     * that crosses the gap is one card's only where both screens give it to that card, and both cards' otherwise; and a
+     * row whose ink touches the cell on either screen is followed on both. Decided on each screen alone, ownership
+     * stepped: a run of 21 px into the neighbour against 10 into the card was both cards', 22 the neighbour's, and the
+     * card's extent dropped from 36 px to 0, a false fail of the whole gap; a tip ending 1 px out was followed and one
+     * ending 2 px out wasn't (#3118).
+     */
+    fun measurePair(a: Screen, b: Screen): Pair<Reach, Reach> {
+        val agreed = agree(measure(a.px, a.w, a.h, a.cell, a.others).hints, measure(b.px, b.w, b.h, b.cell, b.others).hints)
+        return measure(a.px, a.w, a.h, a.cell, a.others, agreed) to measure(b.px, b.w, b.h, b.cell, b.others, agreed)
+    }
+
+    /**
+     * What two screens' [Hints] agree on: a row's owner where they give the same, both cards where they don't. A row
+     * reads the rows next to it on both screens too, since the engines can place a cell a px apart: a row one screen
+     * gives the neighbour and the other, a px away, gives both is both cards' (in-house review of #3139). A row that
+     * crosses on one screen only keeps that screen's owner, and the other screen decides its own row alone: made both
+     * cards', #3043's pill would decide the card it runs into again ([CardOverflowTest]).
+     */
+    private fun agree(x: Hints, y: Hints): Hints = Hints(
+        lead = List(4) { s ->
+            HashMap<Int, Byte>().apply {
+                for (key in x.lead[s].keys + y.lead[s].keys) {
+                    val near = (key - 1..key + 1).flatMap { listOfNotNull(x.lead[s][it], y.lead[s][it]) }.distinct()
+                    put(key, near.singleOrNull() ?: BOTH)
+                }
+            }
+        },
+        seeded = List(4) { s -> HashSet(x.seeded[s]).apply { addAll(y.seeded[s]) } },
+    )
 
     /**
      * How far the card's ink runs past each side of [cell] (screen px, x, y, w, h) on a [w] x [h] screen [px]: device
@@ -44,10 +109,12 @@ internal object CardOverflow {
      * neighbour's overflow, not this card's. With the pixels of the ink it counts as the card's own ([Reach.owns]): a
      * crop leaves out only what another card's reach holds and its own doesn't ([NeighbourSpill.entering]).
      */
-    fun measure(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>): Reach {
+    fun measure(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>, agreed: Hints? = null): Reach {
         val own = BitSet()
+        val held = BitSet()
         val ends = ends(px, w, h, cell)
-        return Reach(DoubleArray(4) { side(px, w, h, cell, others, it, ends[it], own) }, own, w, h)
+        val hints = Hints()
+        return Reach(DoubleArray(4) { side(px, w, h, cell, others, it, ends[it], own, held, hints, agreed) }, own, held, w, h, hints)
     }
 
     /** [side]'s span along [cell]: from, until. */
@@ -95,7 +162,10 @@ internal object CardOverflow {
      * edge, so an overflow keeps its whole length, and under a steep gradient that read as ink, ints for every pixel
      * came to tens of MB a side.
      */
-    private fun side(px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>, side: Int, ends: IntArray, own: BitSet): Double {
+    private fun side(
+        px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>, side: Int, ends: IntArray, own: BitSet, held: BitSet,
+        hints: Hints, agreed: Hints?,
+    ): Double {
         val (from, until) = span(cell, side)
         val along = if (side % 2 == 0) h else w
         // The sides round this side's two corners: top and bottom for left and right, left and right for top and bottom.
@@ -123,6 +193,20 @@ internal object CardOverflow {
             return if (i < 0) 0 else NeighbourSpill.channelDiff(px[i], bg(lo + r))
         }
         fun ink(r: Int, k: Int) = diff(r, k) > NeighbourSpill.EDGE_INK
+        // The card's own px at row [r], [k] px out, and its antialiased rim: the px round it in the gap, off the background
+        // but under ink, which a neighbour's crop then leaves out with it ([NeighbourSpill.entering]); into [held] too
+        // when the card holds the row provably. Not in a cell: a dark card's fill (#1c1c1c is 11 off #111111) beside
+        // a neighbour's pill read as the pill's rim (in-house review of #3139).
+        fun keep(r: Int, k: Int, provably: Boolean) {
+            val at = at(w, h, cell, side, lo + r, k)
+            own.set(at)
+            if (provably) held.set(at)
+            for (dr in -1..1) for (dk in -1..1) {
+                val nr = r + dr; val nk = k + dk
+                if (nr !in 0 until rows || nk !in 0 until caps[nr]) continue
+                if (diff(nr, nk) in RIM + 1..NeighbourSpill.EDGE_INK) at(w, h, cell, side, lo + nr, nk).let { own.set(it); if (provably) held.set(it) }
+            }
+        }
         // How far the ink at row [r], px [edge], carries on into a cell from [start], a px at a time by [step] (into the
         // next cell: 1, into this one: -1): off the background, and its color within [NeighbourSpill.EDGE_INK] of the
         // ink's. A cell's own fill or border isn't the ink: a blue button card's fill read as ink ran the whole card and
@@ -137,72 +221,135 @@ internal object CardOverflow {
                 n++
             }
         }
+        // Whether the run's far end at row [r], [k] px out (in the next cell) borders the other card's own surface there: a
+        // step at the far end to a region a little off the run's color, past [RIM] and within [NeighbourSpill.EDGE_INK]
+        // (a tile's #1c1c1c fill under its #343434 border), that runs on, 8-connected in the next cell and off the
+        // background past [RIM], to a row more than [BAND] outside [low] to [high], the rows of the shape that crosses
+        // the gap, at least as deep as [k] (round the tile's corner, or down its straight edge, #3205). The step keeps a
+        // pill of this card's that runs on into a tile of its own color this card's: nothing at its far end says where
+        // the pill ends and the tile starts. A card's fill under a pill of another color isn't a step, a pill ends
+        // within the rows it crosses on, and one that ends over a surface reaching past it on its own row ends there.
+        fun runsOnPast(r: Int, k: Int, low: Int, high: Int): Boolean {
+            val end = at(w, h, cell, side, lo + r, k).takeIf { it >= 0 }?.let { px[it] } ?: return false
+            fun inNext(rr: Int, kk: Int) = rr in 0 until rows && gaps[rr] != Int.MAX_VALUE && kk >= gaps[rr] && diff(rr, kk) > RIM
+            // Past the far end on its own row, a step to another surface: the run ended on top of it (a grey pill over a
+            // dark tile that reaches deeper), so where it ends is the run's own, and the row stays this card's.
+            if (inNext(r, k + 1) && NeighbourSpill.channelDiff(px[at(w, h, cell, side, lo + r, k + 1)], end) > RIM) return false
+            val visited = HashSet<Long>()
+            val todo = ArrayDeque<Long>()
+            var surface = 0
+            for (dr in -1..1) for (dk in -1..1) {
+                val rr = r + dr; val kk = k + dk
+                if (!inNext(rr, kk)) continue
+                val c = px[at(w, h, cell, side, lo + rr, kk)]
+                val step = NeighbourSpill.channelDiff(c, end)
+                if (step <= RIM || step > NeighbourSpill.EDGE_INK) continue
+                surface = c
+                if (visited.add(rr.toLong() shl 32 or kk.toLong())) todo.addLast(rr.toLong() shl 32 or kk.toLong())
+            }
+            if (todo.isEmpty()) return false
+            fun push(rr: Int, kk: Int) {
+                if (!inNext(rr, kk)) return
+                if (NeighbourSpill.channelDiff(px[at(w, h, cell, side, lo + rr, kk)], surface) > NeighbourSpill.EDGE_INK) return
+                val key = rr.toLong() shl 32 or kk.toLong()
+                if (visited.add(key)) todo.addLast(key)
+            }
+            while (todo.isNotEmpty() && visited.size <= RUN_ON_LIMIT) {
+                val key = todo.removeFirst()
+                val rr = (key shr 32).toInt(); val kk = key.toInt()
+                if ((rr < low - BAND || rr > high + BAND) && kk >= k) return true
+                for (dr in -1..1) for (dk in -1..1) if (dr != 0 || dk != 0) push(rr + dr, kk + dk)
+            }
+            return false
+        }
         val seen = BitSet()
         val shape = BitSet()
         val kept = BitSet()
-        // Per row of the shape: where it touches this card's cell (the least k in the first BAND px, or -1) and the next
-        // cell (the most k in the last BAND px before it, or -1), and whose the row is ([rowOwner]).
-        val nearK = IntArray(rows) { -1 }
-        val farK = IntArray(rows) { -1 }
+        // Per row of the shape: its least and most k and how many px it has there, and whose the row is ([rowOwner]).
+        val minK = IntArray(rows) { Int.MAX_VALUE }
+        val maxK = IntArray(rows) { -1 }
+        val count = IntArray(rows)
         val whose = ByteArray(rows)
         var queue = IntArray(256)
         var peak = (first until last).maxOf { diff(it, -1) }
         var most = 0.0
-        for (r0 in first until last) for (k0 in 0 until BAND) {
-            if (k0 >= caps[r0] || seen[r0 * depth + k0] || !ink(r0, k0)) continue
-            seen.set(r0 * depth + k0)
-            queue[0] = r0 * depth + k0
-            var head = 0
-            var size = 1
-            var low = r0
-            var high = r0
-            while (size > 0) {
-                val cur = queue[head]
-                head = (head + 1) % queue.size
-                size--
-                shape.set(cur)
-                val r = cur / depth; val k = cur % depth
-                low = min(low, r); high = max(high, r)
-                if (k < BAND && r in first until last && (nearK[r] < 0 || k < nearK[r])) nearK[r] = k
-                if (caps[r] == gaps[r] && k >= caps[r] - BAND) farK[r] = max(farK[r], k)
-                for (dr in -1..1) for (dk in -1..1) {
-                    val nr = r + dr; val nk = k + dk
-                    if (nr !in 0 until rows || nk < 0 || nk >= caps[nr]) continue
-                    val i = nr * depth + nk
-                    if (seen[i] || !ink(nr, nk)) continue
-                    seen.set(i)
-                    if (size == queue.size) {
-                        // Full: unroll the ring into one twice the size.
-                        queue = IntArray(queue.size * 2).also { for (q in 0 until size) it[q] = queue[(head + q) % queue.size] }
-                        head = 0
+        for (r0 in first until last) {
+            val key = lo + r0 - from
+            // On a row whose ink touches the cell on the other screen, ink a px or two further out is followed too.
+            val peer = agreed?.seeded?.get(side)?.contains(key) == true
+            for (k0 in 0 until min(if (peer) PEER_BAND else BAND, caps[r0])) {
+                if (!ink(r0, k0)) continue
+                if (k0 < BAND) hints.seeded[side] += key
+                if (seen[r0 * depth + k0]) continue
+                seen.set(r0 * depth + k0)
+                queue[0] = r0 * depth + k0
+                var head = 0
+                var size = 1
+                var low = r0
+                var high = r0
+                while (size > 0) {
+                    val cur = queue[head]
+                    head = (head + 1) % queue.size
+                    size--
+                    shape.set(cur)
+                    val r = cur / depth; val k = cur % depth
+                    low = min(low, r); high = max(high, r)
+                    minK[r] = min(minK[r], k); maxK[r] = max(maxK[r], k); count[r]++
+                    for (dr in -1..1) for (dk in -1..1) {
+                        val nr = r + dr; val nk = k + dk
+                        if (nr !in 0 until rows || nk < 0 || nk >= caps[nr]) continue
+                        val i = nr * depth + nk
+                        if (seen[i] || !ink(nr, nk)) continue
+                        seen.set(i)
+                        if (size == queue.size) {
+                            // Full: unroll the ring into one twice the size.
+                            queue = IntArray(queue.size * 2).also { for (q in 0 until size) it[q] = queue[(head + q) % queue.size] }
+                            head = 0
+                        }
+                        queue[(head + size) % queue.size] = i
+                        size++
                     }
-                    queue[(head + size) % queue.size] = i
-                    size++
                 }
-            }
-            // Whose each row is, and whether this card owns any of the shape, which a row touching neither cell goes with.
-            var any = false
-            for (r in low..high) {
-                val ours = if (nearK[r] >= 0) run(r, nearK[r], -1, -1) else 0
-                val theirs = if (farK[r] >= 0) run(r, farK[r], gaps[r], 1) else 0
-                whose[r] = rowOwner(nearK[r] >= 0, farK[r] >= 0, ours, theirs)
-                if (whose[r] == OURS || whose[r] == BOTH) any = true
-                // Across the whole gap, this card's: as far as it runs into the next cell.
-                if (whose[r] == OURS && farK[r] >= 0) most = max(most, (gaps[r] + theirs).toDouble())
-            }
-            var i = shape.nextSetBit(low * depth)
-            while (i >= 0) {
-                val r = i / depth; val k = i % depth
-                if (whose[r] == OURS || whose[r] == BOTH || whose[r] == NEITHER && any) {
-                    kept.set(i)
-                    own.set(at(w, h, cell, side, lo + r, k))
-                    peak = max(peak, diff(r, k))
+                for (r in low..high) {
+                    if (count[r] == 0) continue
+                    val near = minK[r] < BAND && r in first until last
+                    val far = caps[r] == gaps[r] && maxK[r] >= caps[r] - BAND
+                    val ours = if (near) run(r, minK[r], -1, -1) else 0
+                    val theirs = if (far) run(r, maxK[r], gaps[r], 1) else 0
+                    // A row that crosses with a break in it, or with something of another shape between, isn't one run of
+                    // ink across the gap: it can be a badge touching a neighbour's pill. Both cards own it.
+                    val whole = count[r] == maxK[r] - minK[r] + 1
+                    whose[r] = rowOwner(near, far, ours, theirs, whole)
+                    // Its far end in the next cell is that card's shape, which runs on down (or along) its cell past the rows
+                    // this one crosses the gap on: a neighbour's tile edge run into the card's border of the same color. Both
+                    // cards own the row then, each to the gap (#3205).
+                    if (whose[r] == OURS && far && theirs > 0 && runsOnPast(r, gaps[r] + theirs - 1, low, high)) whose[r] = BOTH
+                    if (near && far) {
+                        val rowKey = lo + r - from
+                        hints.lead[side][rowKey] = whose[r]
+                        agreed?.lead?.get(side)?.get(rowKey)?.let { whose[r] = it }
+                    }
+                    if (whose[r] == OURS && far) {
+                        // Across the whole gap, this card's: as far as it runs into the next cell, which px are its own too.
+                        most = max(most, (gaps[r] + theirs).toDouble())
+                        for (j in 0 until theirs) keep(r, gaps[r] + j, provably = true)
+                    }
                 }
-                i = shape.nextSetBit(i + 1)
+                var i = shape.nextSetBit(low * depth)
+                while (i >= 0) {
+                    val r = i / depth; val k = i % depth
+                    if (whose[r] != THEIRS) {
+                        kept.set(i)
+                        keep(r, k, provably = whose[r] == OURS)
+                        peak = max(peak, diff(r, k))
+                    }
+                    i = shape.nextSetBit(i + 1)
+                }
+                shape.clear(low * depth, (high + 1) * depth)
+                minK.fill(Int.MAX_VALUE, low, high + 1)
+                maxK.fill(-1, low, high + 1)
+                count.fill(0, low, high + 1)
             }
-            shape.clear(low * depth, (high + 1) * depth)
-            nearK.fill(-1, low, high + 1)
-            farK.fill(-1, low, high + 1)
         }
         var i = kept.nextSetBit(0)
         while (i >= 0) {
@@ -218,16 +365,19 @@ internal object CardOverflow {
     /**
      * Whose a shape's row is, from whether it touches this card's cell ([near]) and the next ([far]), within [BAND] px,
      * and how far it runs on into each ([ours], [theirs]). A row that touches one cell only is that card's. A row that
-     * crosses the whole gap is the card it runs into by a clear lead ([lead]), and both cards' otherwise: each measures
-     * it to the gap, and neither crop leaves it out. One that touches neither goes with the rest of the shape.
+     * crosses the whole gap in one run ([whole]) is the card it runs into by a clear lead ([lead]), and both cards'
+     * otherwise: each measures it to the gap, and neither crop leaves it out. One that touches neither cell is nobody's
+     * provably, so this card keeps it ([NEITHER] isn't [THEIRS]): an icon of the card's own touching a neighbour's pill
+     * only at a corner went with the pill, and was left out of the card's crop (#3118).
      *
      * The rule is that ink is left out of a card's crop only when another card provably owns it ([NeighbourSpill.entering]).
      * Decided over the whole shape, a neighbour's pill that touched the card's own bar took the bar along, or the bar took
      * the pill; a row next to a crossing one went to the deeper card; and a near tie flipped the owner, so the extent
      * jumped by the whole gap over a 1 px end (in-house reviews of #3078).
      */
-    private fun rowOwner(near: Boolean, far: Boolean, ours: Int, theirs: Int): Byte = when {
+    private fun rowOwner(near: Boolean, far: Boolean, ours: Int, theirs: Int, whole: Boolean): Byte = when {
         near && far -> when {
+            !whole -> BOTH
             lead(theirs, ours) -> THEIRS
             lead(ours, theirs) -> OURS
             else -> BOTH
@@ -241,6 +391,9 @@ internal object CardOverflow {
     private fun lead(a: Int, b: Int): Boolean = a >= 2 * b + LEAD_PX
 
     private const val LEAD_PX = 2
+
+    /** How far off the background, in a channel, a px beside the card's ink must be to be its antialiased rim. */
+    private const val RIM = NeighbourSpill.EDGE_INK / 4
     private const val NEITHER: Byte = 0
     private const val OURS: Byte = 1
     private const val THEIRS: Byte = 2
@@ -251,6 +404,16 @@ internal object CardOverflow {
      * would otherwise decide whether a ring past the card is followed at all (in-house review of 8fc40d5).
      */
     private const val BAND = 2
+
+    /**
+     * How far out ink is followed on a row whose ink touches the cell on the other screen ([measurePair]): [BAND] and
+     * 2 px more, an antialiased tip a px or two apart between the engines. Followed out to the first ink at any depth,
+     * such a row reached a layout-card's tile 14 px further out on one screen only (#3118's replay).
+     */
+    private const val PEER_BAND = BAND + 2
+
+    /** How many px of the next cell's ink [side]'s `runsOnPast` follows from a crossing row's far end before it stops. */
+    private const val RUN_ON_LIMIT = 4096
 
     /** How far out from [cell]'s [side] the screen's edge lies, px. */
     private fun room(w: Int, h: Int, cell: IntArray, side: Int): Int = when (side) {

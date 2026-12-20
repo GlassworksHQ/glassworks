@@ -310,6 +310,108 @@ test('visible text: a surrogate pair whose halves have boxes of their own is rea
   }
 });
 
+// Simulate split ranges and zero-width carets even in browsers that return the whole glyph for each unit.
+test('visible text: flags and joined emoji cross the clip as whole graphemes (#3135)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    const clusters = ['\u{1F1E8}\u{1F1E6}', '\u{1F469}\u200D\u{1F4BB}', '\u{1F44D}\u{1F3FD}', '\u2764\uFE0F', 'e\u0301'];
+    await page.setContent('<style>body{margin:0;font:16px/24px sans-serif}.c{overflow:hidden;width:200px;white-space:nowrap;text-transform:uppercase}</style>'
+      + '<masonry-layout><hui-card><div>' + clusters.map((c) => '<div class="c">Hall ' + c + '</div>').join('') + '</div></hui-card></masonry-layout>');
+    await page.evaluate(() => {
+      const orig = Range.prototype.getClientRects;
+      Range.prototype.getClientRects = function () {
+        const n = this.startContainer;
+        if (n.nodeType === 3 && n === this.endContainer && this.endOffset === this.startOffset + 1 && this.startOffset >= 5) {
+          const top = n.parentElement.getBoundingClientRect().top;
+          // One interior unit carries the advance. The others sit at the trailing caret.
+          if (n.textContent.includes('\u200D')) {
+            return [this.startOffset === 7 ? new DOMRect(190.25, top, 20, 20) : new DOMRect(210.25, top, 0, 20)];
+          }
+          const width = 20 / (n.length - 5);
+          return [new DOMRect(190.25 + (this.startOffset - 5) * width, top, width, 20)];
+        }
+        return orig.call(this);
+      };
+    });
+    const r = await page.evaluate('(' + probeSource(topLevelViewCards) + ')({})');
+    assert.deepEqual(r.texts.map((t) => [t.visible, t.inner, t.outer]), clusters.map((c) => ['HALL', 'HALL', 'HALL ' + c.toUpperCase()]));
+  } finally {
+    await browser.close();
+  }
+});
+
+// Unicode 15.1 makes a conjunct (consonant, virama, consonant) one grapheme; the API 29 image's ICU 63 and a browser
+// on an older one break it after the virama (API 34's ICU 72 joins it, as CLDR's rule does). `Hall <cluster>` in a
+// 200 px clip, each unit of the cluster its share of 20 px across the clip's edge, read in Chromium's own segmenter and
+// then in one that breaks after a virama, as ICU 63 does (#3157).
+async function readConjuncts(clusters) {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<style>body{margin:0;font:16px/24px sans-serif}.c{overflow:hidden;width:200px;white-space:nowrap}</style>'
+      + '<masonry-layout><hui-card><div>' + clusters.map((c) => '<div class="c">Hall ' + c + '</div>').join('') + '</div></hui-card></masonry-layout>');
+    await page.evaluate(() => {
+      const orig = Range.prototype.getClientRects;
+      // Each unit of the conjunct its share of 20 px across the 200 px clip: the virama's middle is inside, the last
+      // consonant's past it, the conjunct's own middle just past it.
+      Range.prototype.getClientRects = function () {
+        const n = this.startContainer;
+        if (n.nodeType === 3 && n === this.endContainer && this.endOffset === this.startOffset + 1 && this.startOffset >= 5) {
+          const top = n.parentElement.getBoundingClientRect().top;
+          const width = 20 / (n.length - 5);
+          return [new DOMRect(190.25 + (this.startOffset - 5) * width, top, width, 20)];
+        }
+        return orig.call(this);
+      };
+    });
+    const read = async () => (await page.evaluate('(' + probeSource(topLevelViewCards) + ')({})')).texts.map((t) => [t.visible, t.inner, t.outer]);
+    const own = await read();
+    await page.evaluate(() => {
+      const Real = Intl.Segmenter;
+      // ICU 63's break: after a virama, before a letter.
+      Intl.Segmenter = class {
+        constructor(locale, options) { this.real = new Real(locale, options); }
+        segment(t) {
+          const out = [];
+          for (const { segment, index } of this.real.segment(t)) {
+            let from = 0;
+            for (let j = 1; j < segment.length; j++) {
+              if (/[\u094D\u09CD]/.test(segment[j - 1]) && /\p{L}/u.test(segment[j])) { out.push({ segment: segment.slice(from, j), index: index + from }); from = j; }
+            }
+            out.push({ segment: segment.slice(from), index: index + from });
+          }
+          return out;
+        }
+      };
+    });
+    return { own, icu63: await read() };
+  } finally {
+    await browser.close();
+  }
+}
+
+// A conjunct the clip cuts through its middle is kept or dropped whole, by either segmenter.
+test('visible text: a conjunct crosses the clip as one grapheme, on any ICU (#3157)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const clusters = ['क्ष', 'ক্ষ', 'क\u093C\u094Dष'];
+  const whole = clusters.map((c) => ['Hall', 'Hall', 'Hall ' + c]);
+  const { own, icu63 } = await readConjuncts(clusters);
+  assert.deepEqual(own, whole, "Chromium's own segmenter");
+  assert.deepEqual(icu63, whole, 'a segmenter that breaks after the virama');
+});
+
+// Where Unicode 15.1 makes no conjunct, neither segmenter does: Tamil's virama links nothing, and a non-joiner after a
+// virama asks for none. Their first grapheme, the virama's, shows inside the clip; the consonant after it doesn't.
+test('visible text: a Tamil virama and a non-joiner make no conjunct, on any ICU (#3157)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const clusters = ['க்ஷ', 'क्\u200Cष'];
+  const split = [['Hall க்', undefined, undefined], ['Hall क्\u200C', undefined, undefined]];
+  const { own, icu63 } = await readConjuncts(clusters);
+  assert.deepEqual(own, split, "Chromium's own segmenter");
+  assert.deepEqual(icu63, split, 'a segmenter that breaks after the virama');
+});
+
 // #3035's device run (w150 tile-name-hebrew-full-width): in a left-to-right line, a Hebrew name's kept letters are its
 // visual left, so the last one kept is the leftmost. The "…" is still at the line's right, after the rightmost glyph,
 // and the run's box takes it in there, as Vitro's dump does.

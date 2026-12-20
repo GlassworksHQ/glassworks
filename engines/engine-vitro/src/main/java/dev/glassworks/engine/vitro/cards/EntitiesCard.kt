@@ -469,11 +469,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
             val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart) else null
             val secondaryView = if (control?.hideName != true && hasSecondary) {
-                textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                cutTextView(ctx, 14f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    // `.secondary` takes the page's paragraph: "21.5 °C" reads "C° 21.5" in a right-to-left page (#3104).
-                    transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
                 }
             } else null
             val secSpec = rowCfg.secondaryInfoSpec ?: rowCfg.secondaryInfo
