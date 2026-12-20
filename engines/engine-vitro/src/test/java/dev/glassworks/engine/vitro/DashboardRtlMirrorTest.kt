@@ -155,6 +155,7 @@ class DashboardRtlMirrorTest {
         val label = object : GeckoCutText(activity) {
             override fun getLayoutDirection() = LAYOUT_DIRECTION_RTL
         }.apply {
+            layoutParams = FrameLayout.LayoutParams(135, ViewGroup.LayoutParams.WRAP_CONTENT)
             pageParagraph = true
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
