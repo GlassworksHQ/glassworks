@@ -459,11 +459,11 @@ public class CustomWords internal constructor(
      * never one that couldn't be read, which may be that copy. At each add, and before the engine loads the word
      * ([VoiceEngine]).
      *
-     * With nothing aside it only lists the folder. The hashing (up to 8 MB a file) is done outside [lock], so [word],
-     * [add] and [remove] don't wait on it. What it found is acted on under the lock only if the record is still the one
-     * hashed against, and only on the files hashed that still exist: only a commit or a remove writes the model or the
-     * record, both under the lock, so with the record unchanged the model's hash still holds. A commit or a remove in
-     * between wins, and the next call sees the rest.
+     * With nothing aside it only lists the folder. The files set aside are hashed outside [lock] (up to 8 MB each), so
+     * [word], [add] and [remove] don't wait on it. What it found is acted on under the lock only if the record is still
+     * the one hashed against, and only on the files hashed that still exist. The model itself is hashed again under the
+     * lock before a copy of it is deleted, since a same-phrase commit that failed changes it and puts the same record
+     * back. A commit or a remove in between wins, and the next call sees the rest.
      */
     internal fun recover() {
         val asides = dir.listFiles { f -> f.name.endsWith(".old") }
@@ -471,9 +471,14 @@ public class CustomWords internal constructor(
         val w = word
         val target = w?.let { modelFile(it) }
         val hashes = asides.map { it to runCatching { hash(it) }.getOrNull() }
-        val targetGood = w != null && target != null && target.isFile && runCatching { hash(target) }.getOrNull() == w.model.sha256
+        val targetWasGood = w != null && target != null && target.isFile && runCatching { hash(target) }.getOrNull() == w.model.sha256
         synchronized(lock) {
             if (word != w) return
+            // The model again, under the lock, before a copy of it is deleted: a same-phrase commit that failed puts the same
+            // record back, so the record alone doesn't say the model is still the one hashed (#3217 review).
+            val targetGood by lazy(LazyThreadSafetyMode.NONE) {
+                targetWasGood && target != null && runCatching { hash(target) }.getOrNull() == w?.model?.sha256
+            }
             for ((old, sha) in hashes) {
                 if (!old.exists()) continue
                 when {
@@ -524,8 +529,14 @@ public class CustomWords internal constructor(
 
         private val ADDRESS_IN_TEXT = Regex("""[A-Za-z][A-Za-z0-9+.-]*://[^\s'"<>]+""")
 
-        /** The words of a query name that make it a secret: `access_token`, `X-Amz-Signature`, `apiKey`. */
-        private val SECRET_WORDS = setOf("token", "key", "apikey", "secret", "password", "passwd", "pwd", "auth", "sig", "signature", "jwt", "credential", "credentials")
+        /**
+         * The words of a query name that make it a secret: `access_token`, `X-Amz-Signature`, `apiKey`, `session_id`,
+         * `authorization`. Whole words only, so `author` or `monkey` isn't one.
+         */
+        private val SECRET_WORDS = setOf(
+            "token", "key", "apikey", "secret", "password", "passwd", "pwd", "passphrase", "sig", "signature", "jwt", "credential",
+            "credentials", "auth", "authorization", "authentication", "oauth", "bearer", "session", "sessionid",
+        )
 
         private val CAMEL = Regex("([a-z0-9])([A-Z])")
 
