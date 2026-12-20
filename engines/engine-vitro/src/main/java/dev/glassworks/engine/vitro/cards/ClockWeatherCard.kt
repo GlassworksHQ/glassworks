@@ -103,6 +103,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         private var rtlAnchored = false
         private var rightOffset = 0
         private var syncing = false
+        private var lastMax = -1
+        private var lastWidth = -1
 
         init {
             isHorizontalScrollBarEnabled = false
@@ -120,12 +122,15 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val prevScrollX = scrollX
             // HorizontalScrollView.onLayout can clamp scrollX during resize; ignore that clamp as user scrolling.
             syncing = true
             try { super.onLayout(changed, l, t, r, b) } finally { syncing = false }
             if (!rtlByHand(this)) {
                 rtlAnchored = false
                 rightOffset = 0
+                lastMax = -1
+                lastWidth = -1
                 return
             }
             val max = maxScroll()
@@ -134,15 +139,20 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 rightOffset = 0
             }
             val target = (max - rightOffset).coerceIn(0, max)
-            syncing = true
-            try {
-                if (scrollX != target) scrollTo(target, scrollY)
-                // Stop any running OverScroller unconditionally: onLayout can clamp scrollX onto target, and
-                // Android 12+ can absorb fling(0) during an edge stretch. Two zero-delta calls hit abortAnimation().
-                smoothScrollBy(0, 0)
-                smoothScrollBy(0, 0)
-            } finally {
-                syncing = false
+            val geometryChanged = changed || max != lastMax || width != lastWidth || scrollX != prevScrollX || scrollX != target
+            lastMax = max
+            lastWidth = width
+            if (geometryChanged) {
+                syncing = true
+                try {
+                    if (scrollX != target) scrollTo(target, scrollY)
+                    // Stop any running OverScroller on resize/clamp: Android 12+ can absorb fling(0) during an edge
+                    // stretch. Two zero-delta calls hit abortAnimation() unconditionally.
+                    smoothScrollBy(0, 0)
+                    smoothScrollBy(0, 0)
+                } finally {
+                    syncing = false
+                }
             }
         }
     }

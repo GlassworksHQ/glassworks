@@ -274,22 +274,41 @@ class ClockWeatherRtlTest {
         scroll.fling(-1000)
         assertFalse("fling is running before edge-stretch resize", scroller.isFinished)
         var edgeAbsorbed = false
+        val edgeRightField = android.widget.HorizontalScrollView::class.java.getDeclaredField("mEdgeGlowRight")
+            .apply { isAccessible = true }
+        val prevEdgeRight = edgeRightField.get(scroll)
         val edgeRight = object : android.widget.EdgeEffect(scroll.context) {
             override fun isFinished(): Boolean = false
             override fun getDistance(): Float = 0.5f
             override fun onAbsorb(velocity: Int) { edgeAbsorbed = true }
         }
-        android.widget.HorizontalScrollView::class.java.getDeclaredField("mEdgeGlowRight")
-            .apply { isAccessible = true }.set(scroll, edgeRight)
-        assertFalse("right edge stretch is active", edgeRight.isFinished)
+        edgeRightField.set(scroll, edgeRight)
+        val maxAfterStretch: Int
+        try {
+            assertFalse("right edge stretch is active", edgeRight.isFinished)
+            relayout(380)
+            maxAfterStretch = (row.width - scroll.width).coerceAtLeast(0)
+            assertTrue("widening with stretch decreases maxScroll ($maxAfterStretch < $maxAfterWiden)", maxAfterStretch < maxAfterWiden)
+            assertFalse("resize with active edge stretch does not absorb into EdgeEffect", edgeAbsorbed)
+            assertTrue("resize with active edge stretch aborts OverScroller", scroller.isFinished)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50))
+            scroll.computeScroll()
+            assertEquals("active fling with edge stretch stops after resize", maxAfterStretch, scroll.scrollX)
+        } finally {
+            edgeRightField.set(scroll, prevEdgeRight)
+        }
+
+        // A relayout with unchanged geometry (e.g. an image load calling requestLayout) must leave a user fling running.
+        scroll.scrollTo(maxAfterStretch, 0)
+        ShadowLooper.idleMainLooper()
+        scroll.fling(-1000)
+        assertFalse("fling is running before unchanged relayout", scroller.isFinished)
+        scroll.requestLayout()
         relayout(380)
-        val maxAfterStretch = (row.width - scroll.width).coerceAtLeast(0)
-        assertTrue("widening with stretch decreases maxScroll ($maxAfterStretch < $maxAfterWiden)", maxAfterStretch < maxAfterWiden)
-        assertFalse("resize with active edge stretch does not absorb into EdgeEffect", edgeAbsorbed)
-        assertTrue("resize with active edge stretch aborts OverScroller", scroller.isFinished)
+        assertFalse("unchanged relayout leaves active fling running", scroller.isFinished)
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50))
         scroll.computeScroll()
-        assertEquals("active fling with edge stretch stops after resize", maxAfterStretch, scroll.scrollX)
+        assertTrue("fling continues moving after unchanged relayout", scroll.scrollX < maxAfterStretch)
     }
 
     @Test
